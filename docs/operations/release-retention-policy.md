@@ -64,7 +64,7 @@ The per-image report gains `archived_history_references`, so the owner can see w
    artifact exists; if the artifact has expired, keep the ZIP.
 4. **Workspaces.** Superseded release-artifact directories in the Commander workspaces are regenerable build
    output once the release they built is neither live nor the rollback release. `storage.workspace-report` (broker
-   v1.10) lists every workspace with its size and class; only `candidate` rows go into a removal manifest, and
+   v1.13) lists every workspace with its size and class; only `candidate` rows go into a removal manifest, and
    `storage.remove-workspaces` re-checks names, ownership, size and references before removing them as the owner.
    Workspaces named in project state or runbooks as evidence stay.
 5. **Dry run first.** Every step is reported as a dry run (exact paths/images and bytes freed) before an approval

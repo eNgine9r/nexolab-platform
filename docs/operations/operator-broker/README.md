@@ -132,10 +132,30 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 
 `storage.image-references`, and the scan that `storage.remove-images` re-runs, classify references found in an archived Stage 2 workspace (`nexolab-wp2c-stage2-<sha8>-archived-<UTC>`) as `archived_history`, not rollback context, only after the replacement release is live and verified (the newest active report is a `STAGE2_FRONTEND_GREEN` execute newer than the archive, with a recorded rollback image). The live rollback image is never downgraded; Stage 3 (backend) records are not affected. Recovery paths stay recovery context. The per-image report adds `archived_history_references`. Policy: `docs/operations/release-retention-policy.md`.
 
-## Workspace retention (v1.10, #1876)
+## Workspace retention (v1.13, #1876)
 
 - **`storage.workspace-report` (read, heavy):** for every Commander workspace: allocated bytes (one filesystem, links never followed, ≤ 500 000 files), newest mtime, class (`candidate`, `protected`, `referenced`, `other`) and up to five references. A workspace is `referenced` when its name appears in release, recovery, backup, systemd or project-state records, in the development checkout's `.project`/`docs`, or in another workspace on a rollback/evidence/receipt/report line. Non-NEXOLAB names are masked.
 - **`storage.remove-workspaces` (approved, never grantable):** removes the exact workspaces of a hash-bound inbox manifest `{"purpose", "workspaces": [{"name", "bytes"}]}` (≤ 20). Refused unless every entry is a NEXOLAB name outside the protected patterns (recovery, backup, evidence, rollback, baseline, protected, keep, retain, custody, DR, key, the active Stage 2/3 and platform checkouts), a real directory owned by the owner on the workspace filesystem, has no protective reference, and is not larger than the approved size (+10 %); entries failing the reference or size check are skipped and reported, the rest are removed. Deletion runs **as the owner, never root**, in a bounded transient unit: `rm -r --one-file-system --preserve-root` (no `-f`); it stops at the first failure.
+
+## Tailscale `:8444` through the LAN gateway (v1.12, #1874)
+
+Approved `network.tailscale-lan-route action=apply` retargets only `:8444` `/` to the LAN gateway (`http://127.0.0.1:80`), which already serves the LAN and `:8443`. Since WP2c Stage 2 the dashboard is same-origin, and `:8444` proxied straight to the dashboard container, so `/api` answered a Next.js 404 and the WebSocket did not upgrade.
+
+- **Precondition:** `:8444` has exactly one handler, `/` → `http://<loopback or Docker 172.16/12 address>:3000`, and the LAN gateway serves a Stage 2 build. Anything else is refused with nothing changed.
+- **Change:** saves `tailscale serve get-config --all` (0600, `/var/lib/nexolab-operator/tailscale/lan-route-before-8444-<UTC>.json`), then sets one path. Funnel is never touched.
+- **Verification through Tailscale HTTPS:** pages 200, identity = LAN build, `/api/v1/telemetry/latest` 401 without a token, WebSocket upgrade 101, and every other serve entry (`:443`, `:8443`, `:8445`, TCP) byte-identical. Any failure restores the saved configuration.
+- **Undo:** `action=restore` (newest `:8444` backup). `network.*` is never grantable, so each run needs an owner approval.
+
+## Telemetry storage report (v1.11, #1551)
+
+`telemetry.storage-report` (read, heavy) measures the PostgreSQL volume `nexolab-central-postgres-data` on disk with `lstat()` only: cluster bytes, `pg_wal`, bytes per database under `base/`, and the 15 largest relation files (segments, FSM and VM grouped by relfilenode). It never reads file contents, runs no SQL and runs no command inside a container, so no measurement value is read. Each run appends a snapshot (0600, ≤ 400 lines) to `/var/lib/nexolab-operator/telemetry-growth.jsonl`; from a snapshot 20 h to 8 days old it reports bytes per day for the cluster and for each large relation file, and the days until the 20 GiB reserve.
+
+Relation file numbers map to table names with one owner-run catalog query (read-only, no values):
+
+```bash
+docker exec nexolab-central-postgres-1 psql -X -At -U nexolab -d nexolab -c \
+  "select relfilenode, relname, pg_total_relation_size(oid) from pg_class where relfilenode in (<numbers>)"
+```
 
 ## Use (development account)
 

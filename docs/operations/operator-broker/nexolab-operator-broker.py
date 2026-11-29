@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.10.0"
+VERSION = "1.13.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1726,6 +1726,122 @@ def op_storage_remove_workspaces(broker: "Broker", args: dict) -> dict:
     return {"removed": results, "free_before": before, "free_after": free_bytes()}
 
 
+# ----------------------------------------------------------------------------- telemetry storage report (#1551)
+# Read-only measurement of the PostgreSQL volume on disk: only lstat() of the data directory, never the file
+# contents, never a command inside a container and never SQL (no measurement value is read). It reports the cluster, `base/` per
+# database, `pg_wal` and the largest relation files (segments, FSM and VM grouped by relfilenode), and appends a
+# bounded snapshot so the daily growth and the days until the 20 GiB reserve can be measured.
+PG_VOLUME = "nexolab-central-postgres-data"
+GROWTH_FILE = Path("/var/lib/nexolab-operator/telemetry-growth.jsonl")
+GROWTH_KEEP = 400
+PG_WALK_MAX = 400_000
+RELFILE = re.compile(r"^(\d+)(?:_(?:fsm|vm|init))?(?:\.\d+)?$")
+
+
+def volume_mountpoint(broker: "Broker", name: str) -> Path:
+    result = broker.runner(["docker", "volume", "inspect", "--format", "{{.Mountpoint}}", "--", name], 20)
+    mount = result.output.strip()
+    if result.exit != 0 or not re.fullmatch(r"/var/lib/docker/volumes/[A-Za-z0-9_.-]+/_data", mount):
+        raise Rejected("precondition_failed", f"volume {name} not found")
+    return Path(mount)
+
+
+def pg_disk_usage(data: Path) -> dict:
+    """Allocated bytes of the PostgreSQL data directory by area, from lstat() only."""
+    if data.is_symlink() or not data.is_dir():
+        raise Rejected("precondition_failed", "PostgreSQL data directory missing")
+    pgdata = data / "pgdata" if (data / "pgdata" / "PG_VERSION").is_file() else data
+    if not (pgdata / "PG_VERSION").is_file():
+        raise Rejected("precondition_failed", "not a PostgreSQL data directory")
+    total, wal, databases, relfiles, seen = 0, 0, {}, {}, 0
+    dev = pgdata.lstat().st_dev
+    for current, dirs, files in os.walk(pgdata, followlinks=False):
+        here = Path(current)
+        dirs[:] = [d for d in dirs if (here / d).lstat().st_dev == dev and not (here / d).is_symlink()]
+        rel = here.relative_to(pgdata).parts
+        for name in files:
+            seen += 1
+            if seen > PG_WALK_MAX:
+                raise Rejected("precondition_failed", "PostgreSQL data directory has too many files")
+            try:
+                size = (here / name).lstat().st_blocks * 512
+            except OSError:
+                continue
+            total += size
+            if rel[:1] == ("pg_wal",):
+                wal += size
+            elif len(rel) == 2 and rel[0] == "base":
+                databases[rel[1]] = databases.get(rel[1], 0) + size
+                match = RELFILE.fullmatch(name)
+                if match:
+                    key = f"{rel[1]}/{match.group(1)}"
+                    relfiles[key] = relfiles.get(key, 0) + size
+    top = sorted(relfiles.items(), key=lambda kv: kv[1], reverse=True)[:15]
+    return {"cluster_bytes": total, "wal_bytes": wal, "databases": databases,
+            "largest_relfiles": [{"relfile": k, "bytes": v} for k, v in top], "files": seen}
+
+
+def growth_per_day(history: list[dict], now: float, current: dict) -> dict:
+    """Bytes per day since the oldest snapshot 20 h .. 8 days ago (None when there is none yet)."""
+    window = [h for h in history if 20 * 3600 <= now - h.get("ts", 0) <= 8 * 86400]
+    if not window:
+        return {"cluster_bytes_per_day": None, "relfiles_bytes_per_day": {}, "span_hours": None}
+    base = min(window, key=lambda h: h["ts"])
+    days = (now - base["ts"]) / 86400
+    then = base.get("relfiles") or {}
+    return {"cluster_bytes_per_day": int((current["cluster_bytes"] - base["cluster_bytes"]) / days),
+            "relfiles_bytes_per_day": {r["relfile"]: int((r["bytes"] - then[r["relfile"]]) / days)
+                                       for r in current["largest_relfiles"] if r["relfile"] in then},
+            "span_hours": round(days * 24, 1)}
+
+
+def read_growth(path: Path | None = None) -> list[dict]:
+    path = path or GROWTH_FILE
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        with os.fdopen(fd, "r", encoding="utf-8") as handle:
+            lines = handle.read(4 * 1024 * 1024).splitlines()
+    except OSError:
+        return []
+    history = []
+    for line in lines[-GROWTH_KEEP:]:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(item, dict) and isinstance(item.get("ts"), (int, float)) \
+                and isinstance(item.get("cluster_bytes"), int):
+            history.append(item)
+    return history
+
+
+def write_growth(history: list[dict], path: Path | None = None) -> None:
+    path = path or GROWTH_FILE
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(h, sort_keys=True) + "\n" for h in history[-GROWTH_KEEP:]))
+    os.replace(tmp, path)
+
+
+def op_telemetry_storage_report(broker: "Broker", _args: dict) -> dict:
+    """Read-only: PostgreSQL on-disk size by area, largest relation files, growth per day, days to the reserve."""
+    usage = pg_disk_usage(volume_mountpoint(broker, PG_VOLUME))
+    now = time.time()
+    history = read_growth()
+    growth = growth_per_day(history, now, usage)
+    history.append({"ts": int(now), "cluster_bytes": usage["cluster_bytes"], "wal_bytes": usage["wal_bytes"],
+                    "relfiles": {r["relfile"]: r["bytes"] for r in usage["largest_relfiles"]}})
+    write_growth(history)
+    free = free_bytes()
+    per_day = growth["cluster_bytes_per_day"]
+    return {"usage": usage, "growth": growth, "snapshots": len(history), "free_bytes": free,
+            "days_to_reserve": (round((free - 20 * 1024**3) / per_day, 1) if per_day and per_day > 0 else None),
+            "file_contents_read": False,
+            "note": "map relfile numbers to table names with the owner-run catalog query in the #1551 runbook"}
+
+
 NMCLI_FIELD_SPLIT = re.compile(r"(?<!\\):")
 
 
@@ -1947,6 +2063,127 @@ def op_tailscale_inspection_route(broker: "Broker", args: dict) -> dict:
             "restored_exit": restored.exit, "restored": final == before, "final": final, "backup": backup.name}
 
 
+# ----------------------------------------------------------------------------- Tailscale :8444 -> LAN gateway (#1874)
+# Since WP2c Stage 2 the dashboard is same-origin: :8444 proxied straight to the dashboard container, so /api and the
+# WebSocket reached Next.js (404, no upgrade). apply retargets only :8444 "/" to the LAN gateway, which already serves
+# the LAN and :8443, and only from the known direct-to-dashboard shape. Every other serve entry (Funnel :443, :8443,
+# :8445, TCP) must be byte-identical afterwards. Verified through Tailscale HTTPS: pages 200, the identity is the LAN
+# build, the API answers 401 without a token and the WebSocket upgrades (101); any failure restores the saved config.
+LAN_ROUTE_PORT = "8444"
+LAN_ROUTE_DIRECT = re.compile(r"^http://(127\.0\.0\.1|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):3000/?$")
+WS_KEY = "dGhlIHNhbXBsZSBub25jZQ=="
+
+
+def serve_status_all(broker: "Broker") -> dict:
+    result = broker.runner(["tailscale", "serve", "status", "--json"], 20)
+    if result.exit != 0:
+        raise Rejected("precondition_failed", "tailscale serve status unavailable")
+    try:
+        status = json.loads(result.output)
+    except ValueError:
+        raise Rejected("precondition_failed", "tailscale serve status is not JSON") from None
+    if not isinstance(status, dict):
+        raise Rejected("precondition_failed", "tailscale serve status is not an object")
+    return status
+
+
+def lan_route_host(status: dict) -> str:
+    host = next((k for k in (status.get("Web") or {}) if k.endswith(":" + LAN_ROUTE_PORT)), "")
+    if not host:
+        raise Rejected("precondition_failed", f"no :{LAN_ROUTE_PORT} serve configuration")
+    return host
+
+
+def other_serve_entries(status: dict, host: str) -> str:
+    """Everything except the :8444 web handlers, canonicalised, so any side effect is detected."""
+    rest = json.loads(json.dumps(status))
+    (rest.get("Web") or {}).pop(host, None)
+    return json.dumps(rest, sort_keys=True)
+
+
+def probe_lan_route(broker: "Broker", host: str) -> dict:
+    name = host.rsplit(":", 1)[0]
+    ip_result = broker.runner(["tailscale", "ip", "-4"], 10)
+    address = ip_result.output.strip().splitlines()[0] if ip_result.exit == 0 and ip_result.output.strip() else ""
+    if not re.fullmatch(r"100\.\d{1,3}\.\d{1,3}\.\d{1,3}", address):
+        raise Rejected("precondition_failed", "tailnet IPv4 address unknown")
+    base = f"https://{name}:{LAN_ROUTE_PORT}"
+    resolve = ["--resolve", f"{name}:{LAN_ROUTE_PORT}:{address}"]
+    out = {}
+    for path in ("/", "/api/runtime-identity", "/api/v1/telemetry/latest"):
+        result = broker.runner(["curl", "-s", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}", *resolve,
+                                base + path], 20)
+        out[path] = result.output.strip()[-3:]
+    ws = broker.runner(["curl", "-s", "-m", "5", "-o", "/dev/null", "-w", "%{http_code}", "--http1.1", *resolve,
+                        "-H", "Connection: Upgrade", "-H", "Upgrade: websocket", "-H", "Sec-WebSocket-Version: 13",
+                        "-H", f"Sec-WebSocket-Key: {WS_KEY}", base + "/api/v1/telemetry/live"], 15)
+    out["websocket"] = ws.output.strip()[-3:]   # curl times out after a 101 upgrade; the code is still printed
+    identity = broker.runner(["curl", "-s", "-m", "10", *resolve, base + "/api/runtime-identity"], 20)
+    try:
+        out["identity_build"] = json.loads(identity.output).get("build_id")
+    except (ValueError, AttributeError):
+        out["identity_build"] = None
+    return out
+
+
+def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
+    """apply: :8444 "/" -> LAN gateway from the known direct-to-dashboard shape, verified, restored on failure.
+    restore: the newest :8444 backup."""
+    status = serve_status_all(broker)
+    host = lan_route_host(status)
+    before = inspection_handlers(status, host)
+    if args["action"] == "restore":
+        backups = sorted(SERVE_BACKUP_DIR.glob(f"lan-route-before-{LAN_ROUTE_PORT}-*.json")) if SERVE_BACKUP_DIR.is_dir() else []
+        if not backups:
+            raise Rejected("precondition_failed", f"no saved :{LAN_ROUTE_PORT} serve configuration")
+        restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backups[-1])], 30)
+        after = inspection_handlers(serve_status_all(broker), host)
+        return {"action": "restore", "backup": backups[-1].name, "exit": restored.exit, "before": before, "after": after}
+    if set(before) != {"/"} or not LAN_ROUTE_DIRECT.fullmatch(before["/"]):
+        raise Rejected("precondition_failed", f"unexpected :{LAN_ROUTE_PORT} handlers {before}; nothing changed")
+    build = lan_dashboard_build(broker)
+    if not build or build == PRE_STAGE2_BUILD:
+        raise Rejected("precondition_failed", f"LAN gateway does not serve the Stage 2 same-origin build ({build})")
+    others_before = other_serve_entries(status, host)
+    SERVE_BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    backup = SERVE_BACKUP_DIR / f"lan-route-before-{LAN_ROUTE_PORT}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
+    saved = broker.runner(["tailscale", "serve", "get-config", "--all"], 20)
+    if saved.exit != 0 or not saved.output.strip().startswith("{"):
+        raise Rejected("precondition_failed", "could not save the current serve configuration; nothing changed")
+    fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(saved.output)
+    result = broker.runner(["tailscale", "serve", "--bg", "--yes", f"--https={LAN_ROUTE_PORT}", "--set-path=/",
+                            INSPECTION_GATEWAY], 30)
+    after, others_unchanged, probe = {}, False, {}
+    try:
+        time.sleep(2)
+        status_after = serve_status_all(broker)
+        after = inspection_handlers(status_after, host)
+        others_unchanged = other_serve_entries(status_after, host) == others_before
+        probe = probe_lan_route(broker, host)
+    except Exception as exc:  # noqa: BLE001 - verification that cannot complete counts as failed
+        probe = {"error": f"verification incomplete: {str(exc)[:200]}"}
+    ok = (result.exit == 0 and after == {"/": INSPECTION_GATEWAY} and others_unchanged
+          and probe.get("/") == "200" and probe.get("/api/runtime-identity") == "200"
+          and probe.get("identity_build") == build and probe.get("/api/v1/telemetry/latest") == "401"
+          and probe.get("websocket") == "101")
+    if ok:
+        return {"action": "apply", "ok": True, "before": before, "after": after, "probe": probe,
+                "others_unchanged": True, "backup": backup.name,
+                "undo": "approved network.tailscale-lan-route action=restore"}
+    restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backup)], 30)
+    try:
+        final_status = serve_status_all(broker)
+        final = inspection_handlers(final_status, host)
+        restored_ok = final == before and other_serve_entries(final_status, host) == others_before
+    except Rejected:
+        final, restored_ok = {}, False
+    return {"action": "apply", "ok": False, "before": before, "after": after, "probe": probe,
+            "others_unchanged": others_unchanged, "set_exit": result.exit, "restored_exit": restored.exit,
+            "restored": restored_ok, "final": final, "backup": backup.name}
+
+
 # ----------------------------------------------------------------------------- DR backup (#1775, #1428)
 DR_UNIT = "nexolab-dr-backup.service"
 DR_TIMER = "nexolab-dr-backup.timer"
@@ -2079,6 +2316,10 @@ def production_ops() -> dict[str, Operation]:
                   "#1876 owner-approved removal of the exact superseded workspaces of a hash-bound manifest "
                   "(as the owner, no -f, refused on any protective reference)",
                   op_storage_remove_workspaces, {"manifest_sha256": Name(SHA256)}, timeout=3600, heavy=True),
+        Operation("telemetry.storage-report", "read",
+                  "#1551 PostgreSQL volume size by area and largest relation files from lstat() only, growth per "
+                  "day and days to the reserve (no SQL, no container command, no file contents)",
+                  op_telemetry_storage_report, {}, timeout=600, heavy=True),
         Operation("storage.image-references", "read",
                   "Reconcile an inbox image manifest against root-only release/rollback/recovery/backup records",
                   op_storage_image_references, {"manifest_sha256": Name(SHA256)}, timeout=1000, heavy=True),
@@ -2097,6 +2338,10 @@ def production_ops() -> dict[str, Operation]:
                   "Owner-approved #1784: route Tailscale :8443 / and /api through the LAN gateway (backup, verify, "
                   "automatic restore) or restore the saved configuration",
                   op_tailscale_inspection_route, {"action": Enum(("apply", "restore"))}, timeout=180),
+        Operation("network.tailscale-lan-route", "approved",
+                  "#1874: Tailscale :8444 / -> LAN gateway (same-origin API and WebSocket), verified through "
+                  "Tailscale HTTPS; every other serve entry must stay identical; restored on any failure",
+                  op_tailscale_lan_route, {"action": Enum(("apply", "restore"))}, timeout=180),
         Operation("backup.health", "read", "DR backup units, config presence, bundle list, free space vs reserve",
                   op_backup_health),
         Operation("backup.start", "approved", "Owner-approved: start the installed DR backup unit once (#1630)",
