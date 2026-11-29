@@ -1395,6 +1395,25 @@ class BrokerWorkspaceRetentionTests(unittest.TestCase):
         for name in ("nexolab-1603-release-artifacts", "nexolab-1575-publish.ciUiJRqw", "nexolab-1520-artifacts-4be678f6"):
             self.assertTrue((self.root / name).is_dir(), name)
 
+    def test_protection_survives_many_ordinary_references_and_oversized_records(self) -> None:
+        # #1876 review: 25 ordinary hits first must not hide a later checkpoint reference
+        self.workspace("nexolab-1643-inputs")
+        self.workspace("nexolab-1560-ui-release-staging")
+        for n in range(25):
+            self.workspace(f"nexolab-9{n:03d}-other", text="copied from nexolab-1643-inputs\n")
+        (self.checkout / ".project" / "LAST_CHECKPOINT.json").write_text('{"x": "nexolab-1643-inputs"}\n')
+        # an oversized record naming the other workspace, beyond the per-file read size
+        big = self.checkout / ".project" / "evidence.json"
+        with mock_patch_max(1024):
+            big.write_text("x" * 5000 + " nexolab-1560-ui-release-staging " + "y" * 5000 + "\n")
+            sha = self.manifest([("nexolab-1643-inputs", 10 * 1024 * 1024),
+                                 ("nexolab-1560-ui-release-staging", 10 * 1024 * 1024)])
+            result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(self.status(result), {"nexolab-1643-inputs": "skipped_referenced",
+                                               "nexolab-1560-ui-release-staging": "skipped_referenced"})
+        self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
+        self.assertTrue((self.root / "nexolab-1560-ui-release-staging").is_dir())
+
     def test_ineligible_names_links_and_missing_dirs_refuse_the_whole_manifest(self) -> None:
         self.workspace("nexolab-1643-inputs")
         for name in ("nexolab-1518-recovery-3aaec39a", "nexolab-platform", "nexolab-wp2c-stage3", "other-tool",
@@ -1416,6 +1435,11 @@ class BrokerWorkspaceRetentionTests(unittest.TestCase):
         self.assertEqual((ops["storage.workspace-report"].kind, ops["storage.workspace-report"].heavy), ("read", True))
         self.assertEqual(ops["storage.remove-workspaces"].kind, "approved")
         self.assertRegex("storage.remove-workspaces", broker_module.NEVER_GRANTABLE)
+
+
+def mock_patch_max(size: int):
+    from unittest import mock
+    return mock.patch.object(broker_module, "REFERENCE_MAX_FILE", size)
 
 
 def WORKSPACE_SAFE(name: str) -> bool:

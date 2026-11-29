@@ -1558,13 +1558,26 @@ def tree_bytes(path: Path, budget: list[int]) -> tuple[int, float, bool]:
     return total, newest, True
 
 
-def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] = ()) -> dict[str, list[dict]]:
-    """References to each workspace name from records outside that workspace (bounded, links never followed)."""
-    found: dict[str, list[dict]] = {n: [] for n in names}
+def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] = ()) -> dict[str, dict]:
+    """References to each workspace name from records outside that workspace (links never followed).
+
+    Counts are never capped (only the displayed evidence is), and records above the per-file read size are
+    streamed completely; any hit in such a record counts as protective. An incomplete scan raises (fail closed)."""
+    found: dict[str, dict] = {n: {"references": 0, "protective": 0, "evidence": []} for n in names}
     if not names:
         return found
     pattern = re.compile("|".join(re.escape(n) + r"(?![A-Za-z0-9._-])" for n in sorted(names, key=len, reverse=True)))
+    overlap = max(len(n) for n in names) + 1
     scanned, deadline = 0, time.monotonic() + REFERENCE_DEADLINE
+
+    def hit(target: str, path: Path, line: str, protective: bool) -> None:
+        entry = found[target]
+        entry["references"] += 1
+        entry["protective"] += protective
+        if len(entry["evidence"]) < 20 and (protective or len(entry["evidence"]) < 10):
+            snippet, _ = redact(line.strip()[:200])
+            entry["evidence"].append({"path": str(path), "line": snippet, "protective": protective})
+
     for base in REFERENCE_ROOTS + extra:
         if not base.is_dir() or base.is_symlink():
             continue
@@ -1576,30 +1589,43 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
                 path = Path(current) / name
                 if path.suffix.lower() not in REFERENCE_SUFFIXES:
                     continue
+                in_workspaces = str(path).startswith(str(root) + "/")
+                inside = str(path)[len(str(root)) + 1:].split("/", 1)[0] if in_workspaces else None
                 try:
                     st = path.lstat()
-                    if not stat.S_ISREG(st.st_mode) or st.st_size > REFERENCE_MAX_FILE:
+                    if not stat.S_ISREG(st.st_mode):
                         continue
                     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
-                    with os.fdopen(fd, "rb") as handle:
-                        data = handle.read(REFERENCE_MAX_FILE)
                 except OSError:
                     continue
                 scanned += 1
-                if b"\0" in data[:4096]:
-                    continue
-                inside = str(path).startswith(str(root) + "/") and str(path)[len(str(root)) + 1:].split("/", 1)[0]
-                for line in data.decode("utf-8", "replace").splitlines():
-                    for match in pattern.finditer(line):
-                        target = match.group(0)
-                        if inside == target or len(found[target]) >= 20:
+                with os.fdopen(fd, "rb") as handle:
+                    if st.st_size <= REFERENCE_MAX_FILE:
+                        data = handle.read(REFERENCE_MAX_FILE)
+                        if b"\0" in data[:4096]:
                             continue
-                        in_workspaces = str(path).startswith(str(root) + "/")
-                        snippet, _ = redact(line.strip()[:200])
-                        found[target].append({
-                            "path": str(path), "line": snippet,
-                            "protective": (not in_workspaces) or bool(ROLLBACK_WORDS.search(line))
-                            or bool(re.search(r"evidence|receipt|report", line, re.I))})
+                        for line in data.decode("utf-8", "replace").splitlines():
+                            for match in pattern.finditer(line):
+                                if match.group(0) != inside:
+                                    hit(match.group(0), path, line,
+                                        (not in_workspaces) or bool(ROLLBACK_WORDS.search(line))
+                                        or bool(re.search(r"evidence|receipt|report", line, re.I)))
+                        continue
+                    tail = ""                         # oversized record: stream it completely
+                    seen: set[str] = set()
+                    while True:
+                        if time.monotonic() > deadline:
+                            raise Rejected("precondition_failed", "workspace reference scan incomplete; nothing changed")
+                        chunk = handle.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        text = tail + chunk.decode("utf-8", "replace")
+                        for match in pattern.finditer(text):
+                            if match.group(0) != inside:
+                                seen.add(match.group(0))
+                        tail = text[-overlap:]
+                    for target in seen:
+                        hit(target, path, f"<record larger than {REFERENCE_MAX_FILE} bytes names {target}>", True)
     return found
 
 
@@ -1642,10 +1668,10 @@ def op_storage_workspace_report(broker: "Broker", _args: dict) -> dict:
             names.append(name)
     refs = workspace_references(names, root, project_record_roots(broker))
     for row in rows:
-        r = refs.get(row["name"], [])
-        row["references"] = len(r)
-        row["protective_references"] = sum(x["protective"] for x in r)
-        row["evidence"] = r[:5]
+        r = refs.get(row["name"], {"references": 0, "protective": 0, "evidence": []})
+        row["references"] = r["references"]
+        row["protective_references"] = r["protective"]
+        row["evidence"] = [e for e in r["evidence"] if e["protective"]][:5] or r["evidence"][:5]
         if row["class"] == "candidate" and (row["protective_references"] or not row["complete"]):
             row["class"] = "referenced"
     eligible = [r for r in rows if r["class"] == "candidate"]
@@ -1679,9 +1705,10 @@ def op_storage_remove_workspaces(broker: "Broker", args: dict) -> dict:
     before = free_bytes()
     results = []
     for name, approved, path in entries:
-        protective = [r for r in refs[name] if r["protective"]]
-        if protective:
-            results.append({"name": name, "status": "skipped_referenced", "references": protective[:5]})
+        if refs[name]["protective"]:
+            results.append({"name": name, "status": "skipped_referenced",
+                            "protective_references": refs[name]["protective"],
+                            "references": [e for e in refs[name]["evidence"] if e["protective"]][:5]})
             continue
         size, _newest, complete = tree_bytes(path, [WORKSPACE_WALK_MAX])
         if not complete or size > approved * (1 + WORKSPACE_SIZE_TOLERANCE):
