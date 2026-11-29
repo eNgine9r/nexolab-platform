@@ -1,3 +1,9 @@
+## 2026-11-29 — #1877 read-only SSD capacity monitor
+
+- **What:** `infrastructure/observability/nexolab-disk-monitor.py` writes `disk-space.prom` (free, headroom over the 20 GiB reserve, journal, optional read-only Docker usage, 24 h forecast of days to the reserve) and offers `preflight` (`free − need − reserve`). Sandboxed unprivileged unit/timer templates; opt-in alerts (warn < 25 GiB, critical < 21 GiB, reserve in < 7 days) with promtool tests in CI.
+- **Live reading (read-only):** free 21.87 GB, headroom ~0.39 GB over the reserve and slowly falling; the LAN release `0b07c693` is short by ~2.8 GB.
+- **Owner, once:** install the timer (and optionally the alerts) with the next broker upgrade. Automatic regenerable reclamation and the telemetry DB forecast (#1551) are follow-ups.
+
 ## 2026-11-29 — #1876 retention policy; broker v1.8.1 archived-workspace history
 
 - **Policy:** `docs/operations/release-retention-policy.md` defines the keep set per channel (live, one rollback target, protected/recovery, evidence; backend untouched until DR #1428) and the reclamation steps; every deletion stays an owner-approved exact manifest.

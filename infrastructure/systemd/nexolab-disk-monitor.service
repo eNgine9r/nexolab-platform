@@ -1,0 +1,43 @@
+# NEXOLAB #1877 source template only. Install/enable only through the owner-approved observability install.
+# Read-only: measures the root filesystem, journal and (optionally) Docker usage; never deletes anything.
+[Unit]
+Description=NEXOLAB read-only SSD capacity monitor (Prometheus textfile)
+Documentation=https://github.com/eNgine9r/nexolab-platform/issues/1877
+
+[Service]
+Type=oneshot
+User=nexolab
+Group=nexolab
+# Journal size is readable through systemd-journal. Docker usage is optional: add `docker` here only by an
+# explicit owner decision (that group is root-equivalent); without it the metric reports docker_ok 0.
+SupplementaryGroups=systemd-journal
+StateDirectory=nexolab-disk-monitor
+StateDirectoryMode=0700
+ExecStart=/usr/bin/python3 -I -B /opt/nexolab/current/infrastructure/observability/nexolab-disk-monitor.py monitor --output /home/nexolab/nexolab-platform/runtime/observability/disk-space.prom --history /var/lib/nexolab-disk-monitor/history.json
+Nice=19
+IOSchedulingClass=idle
+MemoryMax=96M
+TimeoutStartSec=120s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+ReadWritePaths=/home/nexolab/nexolab-platform/runtime/observability

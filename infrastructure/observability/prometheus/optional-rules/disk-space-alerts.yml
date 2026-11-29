@@ -1,0 +1,37 @@
+# NEXOLAB #1877 — OPT-IN only. Do not place in auto-loaded rules/ until the nexolab-disk-monitor timer and its
+# textfile metrics are installed with owner approval; otherwise NexolabDiskMonitorMissing fires immediately.
+groups:
+  - name: nexolab-disk-space
+    rules:
+      - alert: NexolabDiskMonitorMissing
+        expr: absent(nexolab_disk_monitor_last_run_timestamp_seconds) or (time() - nexolab_disk_monitor_last_run_timestamp_seconds > 3600)
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: NEXOLAB disk monitor has not reported in the last hour
+          description: The read-only SSD capacity monitor did not run (timer disabled, Pi off, or repeated failures). Free-space alerts are blind.
+      - alert: NexolabDiskFreeLow
+        expr: nexolab_disk_free_bytes < 26843545600
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: NEXOLAB SSD free space is below 25 GiB
+          description: Releases need working space above the 20 GiB protected reserve. Plan reclamation under the retention policy (#1876) before the next release.
+      - alert: NexolabDiskFreeCritical
+        expr: nexolab_disk_free_bytes < 22548578304
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: NEXOLAB SSD free space is below 21 GiB
+          description: Free space is about to reach the 20 GiB protected reserve. Releases and backups will refuse to start; reclaim regenerable data only.
+      - alert: NexolabDiskReserveForecast
+        expr: nexolab_disk_forecast_ok == 1 and nexolab_disk_forecast_days_to_reserve < 7
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: NEXOLAB SSD reaches the 20 GiB reserve within a week at the current trend
+          description: The 24 h free-space trend reaches the protected reserve in under seven days. Check telemetry growth (#1551) and retention (#1876).
