@@ -8,7 +8,7 @@ during a release. This part measures only; reclamation stays regenerable-only an
 
 | File                                                                           | Role                                                                 |
 | ------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-| `scripts/nexolab-disk-monitor.py`                                              | `monitor`: textfile metrics; `preflight`: `free − need − reserve`    |
+| `infrastructure/observability/nexolab-disk-monitor.py`                         | `monitor`: textfile metrics; `preflight`: `free − need − reserve`    |
 | `infrastructure/systemd/nexolab-disk-monitor.service` / `.timer`               | Unprivileged, sandboxed oneshot every 10 minutes (template)          |
 | `infrastructure/observability/prometheus/optional-rules/disk-space-alerts.yml` | Opt-in alerts: warn < 25 GiB, critical < 21 GiB, reserve in < 7 days |
 
@@ -38,7 +38,7 @@ serves in directory mode. The reserve can be raised with `--reserve-bytes` but n
 ## Release preflight
 
 ```bash
-python3 -I scripts/nexolab-disk-monitor.py preflight --need-bytes <build + unpack bytes>
+python3 -I infrastructure/observability/nexolab-disk-monitor.py preflight --need-bytes <build + unpack bytes>
 ```
 
 It prints `free_bytes`, `margin_bytes` and `short_bytes` as JSON and exits 1 when the release would cut into the

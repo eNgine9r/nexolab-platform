@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "scripts" / "nexolab-disk-monitor.py"
+SOURCE = ROOT / "infrastructure" / "observability" / "nexolab-disk-monitor.py"
 SERVICE = ROOT / "infrastructure" / "systemd" / "nexolab-disk-monitor.service"
 TIMER = ROOT / "infrastructure" / "systemd" / "nexolab-disk-monitor.timer"
 RULES = ROOT / "infrastructure" / "observability" / "prometheus" / "optional-rules" / "disk-space-alerts.yml"
