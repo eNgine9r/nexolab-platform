@@ -108,6 +108,12 @@ class DiskMonitorTests(unittest.TestCase):
     def test_reserve_can_never_be_lowered(self) -> None:
         self.assertEqual(monitor.main(["preflight", "--need-bytes", "1", "--reserve-bytes", str(10 * GIB)]), 2)
 
+    def test_negative_need_is_rejected(self) -> None:
+        # #1877 review: a negative estimate must never turn a short capacity check into approval
+        self.assertEqual(monitor.main(["preflight", "--need-bytes", str(-2 * GIB)]), 2)
+        with self.assertRaises(ValueError):
+            monitor.preflight(19 * GIB, -2 * GIB, 20 * GIB)
+
     def test_preflight_reports_margin_and_short_bytes(self) -> None:
         self.assertEqual(monitor.preflight(24 * GIB, 3 * GIB, 20 * GIB), (True, 1 * GIB))
         ok, margin = monitor.preflight(21 * GIB, 3 * GIB, 20 * GIB)

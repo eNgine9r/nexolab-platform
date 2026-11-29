@@ -46,7 +46,14 @@ reserve, so a release can be planned before any approval is requested.
 
 ## Owner installation (once)
 
-Copy the unit and timer to `/etc/systemd/system`, then enable the timer. To activate the alerts, copy
-`disk-space-alerts.yml` into the loaded `rules/` directory. Do this only after the first `disk-space.prom` exists;
-otherwise `NexolabDiskMonitorMissing` fires immediately (by design). The DB growth forecast for telemetry (#1551)
+1. Copy the unit and timer to `/etc/systemd/system`, enable the timer and confirm that
+   `runtime/observability/disk-space.prom` is written.
+2. The textfile exporter defaults to single-file mode (`NEXOLAB_TEXTFILE_PATH=…/disaster-recovery.prom`), which
+   does **not** serve `disk-space.prom`. Switching it to directory mode (`NEXOLAB_TEXTFILE_PATH=/var/lib/nexolab-observability`)
+   is a separate owner-approved observability change (#1468); verify that Prometheus scrapes
+   `nexolab_disk_free_bytes` before the next step.
+3. Only then copy `disk-space-alerts.yml` into the loaded `rules/` directory; otherwise
+   `NexolabDiskMonitorMissing` fires immediately (by design).
+
+The DB growth forecast for telemetry (#1551)
 and automatic regenerable reclamation on a timer are follow-ups.

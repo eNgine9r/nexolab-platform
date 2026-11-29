@@ -221,6 +221,8 @@ def cmd_monitor(args: argparse.Namespace) -> int:
 
 
 def preflight(free: int, need: int, reserve: int) -> tuple[bool, int]:
+    if need < 0 or reserve < RESERVE_BYTES:
+        raise ValueError("need must be >= 0 and the reserve >= 20 GiB")
     margin = free - need - reserve
     return margin >= 0, margin
 
@@ -253,6 +255,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if getattr(args, "reserve_bytes", RESERVE_BYTES) < RESERVE_BYTES:
         print("the reserve can be raised but never lowered below 20 GiB", file=sys.stderr)
+        return 2
+    if getattr(args, "need_bytes", 0) < 0:
+        print("--need-bytes must not be negative", file=sys.stderr)
         return 2
     return args.func(args)
 
