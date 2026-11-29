@@ -3,6 +3,51 @@ import type { TelemetrySample } from "./types";
 
 export type TelemetryInventoryState = "online" | "warning" | "offline";
 
+/**
+ * #1853: distinct channel status categories from the existing latest-value contract (quality and alarm),
+ * instead of one "error or alarm" bucket. Nothing is hidden: every issue lands in exactly one category, and an
+ * alarm (out of limits) wins over a quality problem so a real alarm is never shown as a lesser issue.
+ */
+export type ChannelStatusCategory =
+  "active" | "out_of_limits" | "sensor_error" | "communication_error" | "unknown";
+
+export const CHANNEL_STATUS_ISSUE_ORDER: readonly ChannelStatusCategory[] = [
+  "out_of_limits",
+  "communication_error",
+  "sensor_error",
+  "unknown",
+];
+
+export type ChannelStatusCounts = Record<ChannelStatusCategory, number>;
+
+export function channelStatusCategory(
+  sample: Pick<TelemetrySample, "quality" | "alarm">,
+): ChannelStatusCategory {
+  if (sample.alarm !== null) return "out_of_limits";
+  switch (sample.quality) {
+    case "valid":
+      return "active";
+    case "sensor_error":
+      return "sensor_error";
+    case "communication_error":
+      return "communication_error";
+    default:
+      return "unknown";
+  }
+}
+
+export function channelStatusCounts(samples: readonly TelemetrySample[]): ChannelStatusCounts {
+  const counts: ChannelStatusCounts = {
+    active: 0,
+    out_of_limits: 0,
+    sensor_error: 0,
+    communication_error: 0,
+    unknown: 0,
+  };
+  for (const sample of samples) counts[channelStatusCategory(sample)] += 1;
+  return counts;
+}
+
 export type TelemetryNodeInventory = {
   nodeId: string;
   state: TelemetryInventoryState;
@@ -10,6 +55,7 @@ export type TelemetryNodeInventory = {
   channelCount: number;
   validCount: number;
   issueCount: number;
+  statusCounts: ChannelStatusCounts;
   lastCapturedAt: string | null;
 };
 
@@ -19,6 +65,7 @@ export type TelemetryEquipmentInventory = {
   channelCount: number;
   validCount: number;
   issueCount: number;
+  statusCounts: ChannelStatusCounts;
   lastCapturedAt: string | null;
 };
 
@@ -80,6 +127,7 @@ export function deriveTelemetryInventory(
         .length,
       issueCount: equipmentSamples.filter((sample) => sample.quality !== "valid" || sample.alarm !== null)
         .length,
+      statusCounts: channelStatusCounts(equipmentSamples),
       lastCapturedAt: newest(equipmentSamples),
     }))
     .sort((left, right) => left.equipmentId.localeCompare(right.equipmentId));
@@ -92,6 +140,7 @@ export function deriveTelemetryInventory(
       channelCount: uniqueChannels(nodeSamples),
       validCount: nodeSamples.filter((sample) => sample.quality === "valid" && sample.alarm === null).length,
       issueCount: nodeSamples.filter((sample) => sample.quality !== "valid" || sample.alarm !== null).length,
+      statusCounts: channelStatusCounts(nodeSamples),
       lastCapturedAt: newest(nodeSamples),
     }))
     .sort((left, right) => left.nodeId.localeCompare(right.nodeId));

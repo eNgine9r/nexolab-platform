@@ -10,13 +10,23 @@ import tempfile
 import unittest
 
 LIMIT = 256 * 1024
-TARGETS = (
-    ("permission", "Notification", "permission_prompt"),
-    ("elicitation", "Notification", "elicitation_dialog"),
-    ("turn_end", "Stop", ""),
-    ("rate_limit", "StopFailure", "rate_limit"),
-    ("other_api_error", "StopFailure", "server_error"),
-)
+TARGETS = {
+    "Notification": ("permission_prompt", "elicitation_dialog"),
+    "Stop": ("turn_end",),
+    "StopFailure": (
+        "rate_limit",
+        "authentication_failed",
+        "oauth_org_not_allowed",
+        "account_on_hold",
+        "billing_error",
+        "invalid_request",
+        "model_not_found",
+        "server_error",
+        "max_output_tokens",
+        "cloud_credential_error",
+        "unknown",
+    ),
+}
 
 
 def load(path):
@@ -30,37 +40,46 @@ def load(path):
     return json.loads(raw)
 
 
+def matched_samples(event, samples, matcher):
+    # Interpret a fixed subset of Claude's syntax without running user regex.
+    if event == "Stop" or matcher in ("", "*", ".*"):
+        return samples
+    if matcher in samples:
+        return (matcher,)
+    if event == "StopFailure" and matcher == "^(?!rate_limit$).*":
+        return tuple(sample for sample in samples if sample != "rate_limit")
+    return None
+
+
 def audit(settings):
     if not isinstance(settings, dict) or not isinstance(settings.get("hooks"), dict):
         raise ValueError("invalid settings")
     hooks = settings["hooks"]
     counts = {}
     unknown = 0
-    for label, event, sample in TARGETS:
+    for event, samples in TARGETS.items():
         groups = hooks.get(event, [])
         if not isinstance(groups, list):
             raise ValueError("invalid groups")
-        count = 0
+        counts.update(dict.fromkeys(samples, 0))
         for group in groups:
             if not isinstance(group, dict) or not isinstance(group.get("hooks"), list):
                 raise ValueError("invalid group")
             matcher = group.get("matcher", "")
             if not isinstance(matcher, str):
                 raise ValueError("invalid matcher")
-            # Recognize only a bounded, known subset; never evaluate arbitrary regex.
-            matches = event == "Stop" or matcher in ("", "*", ".*") or matcher == sample
-            if event == "StopFailure" and matcher == "^(?!rate_limit$).*":
-                matches = sample != "rate_limit"
-            elif not matches and matcher not in {x[2] for x in TARGETS}:
+            matches = matched_samples(event, samples, matcher)
+            if matches is None:
                 unknown += 1
-            if matches:
-                count += sum(
-                    isinstance(h, dict) and h.get("type") == "command"
-                    and isinstance(h.get("command"), str) and bool(h["command"].strip())
-                    for h in group["hooks"]
-                )
-        counts[label] = count
-    return {"sample_command_counts": counts, "unclassified_matcher_checks": unknown,
+                continue
+            command_count = sum(
+                isinstance(hook, dict) and hook.get("type") == "command"
+                and isinstance(hook.get("command"), str) and bool(hook["command"].strip())
+                for hook in group["hooks"]
+            )
+            for sample in matches:
+                counts[sample] += command_count
+    return {"sample_command_counts": counts, "unclassified_matchers": unknown,
             "one_handler_per_sample": all(n == 1 for n in counts.values()),
             "delivery_verified": False, "release_ready": False}
 
@@ -76,10 +95,15 @@ def inspect(path):
 class Tests(unittest.TestCase):
     def fixture(self):
         command = {"type": "command", "command": "SYNTHETIC_PRIVATE_TEXT"}
+
         def group(matcher):
             return {"matcher": matcher, "hooks": [command]}
-        return {"hooks": {"Notification": [group("permission_prompt"), group("elicitation_dialog")],
-                          "Stop": [group("")], "StopFailure": [group("rate_limit"), group("^(?!rate_limit$).*")]}}
+
+        return {"hooks": {
+            "Notification": [group("permission_prompt"), group("elicitation_dialog")],
+            "Stop": [group("")],
+            "StopFailure": [group("rate_limit"), group("^(?!rate_limit$).*")],
+        }}
 
     def test_coverage_and_redaction(self):
         result = audit(self.fixture())
@@ -94,7 +118,23 @@ class Tests(unittest.TestCase):
         groups.pop(0)
         self.assertFalse(audit(settings)["one_handler_per_sample"])
         groups.extend([groups[0]])
-        self.assertEqual(audit(settings)["sample_command_counts"]["elicitation"], 2)
+        self.assertEqual(audit(settings)["sample_command_counts"]["elicitation_dialog"], 2)
+
+    def test_single_error_matcher_is_not_full_coverage(self):
+        settings = self.fixture()
+        settings["hooks"]["StopFailure"][1]["matcher"] = "server_error"
+        result = audit(settings)
+        self.assertEqual(result["sample_command_counts"]["server_error"], 1)
+        self.assertEqual(result["sample_command_counts"]["authentication_failed"], 0)
+        self.assertFalse(result["one_handler_per_sample"])
+
+    def test_unclassified_matcher_is_counted_once_and_redacted(self):
+        settings = self.fixture()
+        settings["hooks"]["StopFailure"].append({"matcher": "SYNTHETIC_PRIVATE_REGEX.*", "hooks": []})
+        result = audit(settings)
+        self.assertEqual(result["unclassified_matchers"], 1)
+        self.assertTrue(result["one_handler_per_sample"])
+        self.assertNotIn("SYNTHETIC_PRIVATE_REGEX", json.dumps(result))
 
     def test_bad_files(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -119,7 +159,7 @@ def main():
         return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
     result = inspect(args.settings)
     print(json.dumps(result, indent=2))
-    return 0 if result.get("one_handler_per_sample") and not result.get("unclassified_matcher_checks") else 1
+    return 0 if result.get("one_handler_per_sample") and not result.get("unclassified_matchers") else 1
 
 
 if __name__ == "__main__":

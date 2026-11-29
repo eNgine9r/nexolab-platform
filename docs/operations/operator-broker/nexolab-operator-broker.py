@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.12.0"
+VERSION = "1.13.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1502,6 +1502,252 @@ def op_storage_image_references(broker: "Broker", args: dict) -> dict:
     return result
 
 
+# ----------------------------------------------------------------------------- workspace retention (#1876)
+# Superseded release/build workspaces of the owner account are the largest regenerable SSD consumer. The report is
+# read-only; removal is owner-approved per hash-bound manifest (never grantable) and re-checks everything first:
+# a NEXOLAB name outside the protected patterns, a real directory owned by the owner on the root filesystem, no
+# reference from release, recovery, backup, systemd or project-state/doc records, no rollback/evidence reference from
+# another workspace, and a size not above the approved one (+10 %); entries failing a check are skipped and
+# reported, the rest are removed. Deletion runs as the owner (never root) in a
+# bounded transient unit: `rm -r --one-file-system --preserve-root` (no -f, links are never followed).
+WORKSPACE_NAME = re.compile(r"^nexolab-[A-Za-z0-9][A-Za-z0-9._-]{2,120}$")
+PROTECTED_WORKSPACE = re.compile(
+    r"recover|backup|evidence|rollback|baseline|protect|keep|retain|custody|\bdr\b|dr-|-dr|offdevice|key|secret|"
+    r"^nexolab-platform$|^nexolab-wp2c-stage[23]$|^nexolab-p0-network$|^nexolab-external-stage$", re.I)
+MAX_MANIFEST_WORKSPACES = 20
+WORKSPACE_SIZE_TOLERANCE = 0.10
+WORKSPACE_WALK_MAX = 500_000             # files per workspace; a larger tree is reported incomplete (never eligible)
+
+
+def project_record_roots(broker: "Broker") -> tuple[Path, ...]:
+    """The development checkout's state and runbooks: evidence named there keeps its workspace."""
+    checkout = inbox_dir(broker).parent / "nexolab-platform"
+    return (checkout / ".project", checkout / "docs")
+
+
+def workspaces_root(broker: "Broker") -> Path:
+    _user, home, _gid = deploy_account(broker)
+    return home / "commander-workspaces"
+
+
+def tree_bytes(path: Path, budget: list[int]) -> tuple[int, float, bool]:
+    """Allocated bytes and newest mtime of a tree on one filesystem, never following links; False if the budget ran out."""
+    root_dev = path.lstat().st_dev
+    total, newest = 0, 0.0
+    for current, dirs, files in os.walk(path, followlinks=False):
+        keep = []
+        for d in dirs:
+            try:
+                st = (Path(current) / d).lstat()
+            except OSError:
+                continue
+            if stat.S_ISDIR(st.st_mode) and st.st_dev == root_dev:
+                keep.append(d)
+                total += st.st_blocks * 512
+        dirs[:] = keep
+        for name in files:
+            budget[0] -= 1
+            if budget[0] <= 0:
+                return total, newest, False
+            try:
+                st = (Path(current) / name).lstat()
+            except OSError:
+                continue
+            total += st.st_blocks * 512
+            newest = max(newest, st.st_mtime)
+    return total, newest, True
+
+
+def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] = ()) -> dict[str, dict]:
+    """References to each workspace name from records outside that workspace (links never followed).
+
+    Counts are never capped (only the displayed evidence is), and records above the per-file read size are
+    streamed completely; any hit in such a record counts as protective. An incomplete scan raises (fail closed)."""
+    found: dict[str, dict] = {n: {"references": 0, "protective": 0, "evidence": []} for n in names}
+    if not names:
+        return found
+    pattern = re.compile("|".join(re.escape(n) + r"(?![A-Za-z0-9._-])" for n in sorted(names, key=len, reverse=True)))
+    overlap = max(len(n) for n in names) + 1
+    scanned, deadline = 0, time.monotonic() + REFERENCE_DEADLINE
+
+    def hit(target: str, path: Path, line: str, protective: bool) -> None:
+        entry = found[target]
+        entry["references"] += 1
+        entry["protective"] += protective
+        if len(entry["evidence"]) < 20 and (protective or len(entry["evidence"]) < 10):
+            snippet, _ = redact(line.strip()[:200])
+            entry["evidence"].append({"path": str(path), "line": snippet, "protective": protective})
+
+    for base in REFERENCE_ROOTS + extra:
+        if not base.is_dir() or base.is_symlink():
+            continue
+        def walk_error(error: OSError) -> None:
+            if isinstance(error, FileNotFoundError):
+                return                      # vanished during the walk: it can no longer hold a reference
+            raise Rejected("precondition_failed", f"workspace reference scan incomplete ({error.strerror}); "
+                                                  "nothing changed")
+
+        for current, dirs, files in os.walk(base, followlinks=False, onerror=walk_error):
+            dirs[:] = sorted(d for d in dirs if d not in REFERENCE_SKIP_DIRS)
+            for name in sorted(files):
+                if scanned >= REFERENCE_MAX_FILES or time.monotonic() > deadline:
+                    raise Rejected("precondition_failed", "workspace reference scan incomplete; nothing changed")
+                path = Path(current) / name
+                if path.suffix.lower() not in REFERENCE_SUFFIXES:
+                    continue
+                in_workspaces = str(path).startswith(str(root) + "/")
+                inside = str(path)[len(str(root)) + 1:].split("/", 1)[0] if in_workspaces else None
+                # a record inside a recovery path or a protected workspace protects whatever its line says
+                record_protects = (not in_workspaces) or bool(RECOVERY_PATH.search(str(path))) \
+                    or bool(re.search(r"/recover[^/]*/", str(path))) \
+                    or bool(inside and PROTECTED_WORKSPACE.search(inside))
+                try:
+                    st = path.lstat()
+                    if not stat.S_ISREG(st.st_mode):
+                        continue
+                    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
+                except FileNotFoundError:
+                    continue                        # vanished during the walk
+                except OSError as error:
+                    raise Rejected("precondition_failed", f"workspace reference scan could not read {path.name} "
+                                                          f"({error.strerror}); nothing changed") from None
+                scanned += 1
+                try:
+                    handle = os.fdopen(fd, "rb")
+                except OSError:
+                    os.close(fd)
+                    raise
+                with handle:
+                    try:
+                        if st.st_size <= REFERENCE_MAX_FILE:
+                            data = handle.read(REFERENCE_MAX_FILE)
+                            if b"\0" in data[:4096]:
+                                continue
+                            for line in data.decode("utf-8", "replace").splitlines():
+                                for match in pattern.finditer(line):
+                                    if match.group(0) != inside:
+                                        hit(match.group(0), path, line,
+                                            record_protects or bool(ROLLBACK_WORDS.search(line))
+                                            or bool(re.search(r"evidence|receipt|report", line, re.I)))
+                            continue
+                        tail = ""                         # oversized record: stream it completely
+                        seen: set[str] = set()
+                        while True:
+                            if time.monotonic() > deadline:
+                                raise Rejected("precondition_failed", "workspace reference scan incomplete; nothing changed")
+                            chunk = handle.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            text = tail + chunk.decode("utf-8", "replace")
+                            for match in pattern.finditer(text):
+                                if match.group(0) != inside:
+                                    seen.add(match.group(0))
+                            tail = text[-overlap:]
+                        for target in seen:
+                            hit(target, path, f"<record larger than {REFERENCE_MAX_FILE} bytes names {target}>", True)
+                    except OSError as error:
+                        raise Rejected("precondition_failed", f"workspace reference scan could not read {path.name} "
+                                                              f"({error.strerror}); nothing changed") from None
+    return found
+
+
+def workspace_entry(root: Path, name: str, uid: int) -> tuple[Path, os.stat_result]:
+    if not WORKSPACE_NAME.fullmatch(name) or PROTECTED_WORKSPACE.search(name):
+        raise Rejected("precondition_failed", f"workspace name not eligible: {name}")
+    path = root / name
+    try:
+        st = path.lstat()
+    except FileNotFoundError:
+        raise Rejected("precondition_failed", f"workspace not found: {name}") from None
+    if not stat.S_ISDIR(st.st_mode):
+        raise Rejected("precondition_failed", f"not a real directory: {name}")
+    if st.st_uid != uid or st.st_dev != root.lstat().st_dev:
+        raise Rejected("precondition_failed", f"not owned by the owner on the workspace filesystem: {name}")
+    return path, st
+
+
+def op_storage_workspace_report(broker: "Broker", _args: dict) -> dict:
+    """Read-only dry run: size, age, protection class and references of every Commander workspace."""
+    root = workspaces_root(broker)
+    if not root.is_dir() or root.is_symlink():
+        raise Rejected("precondition_failed", f"{root} missing")
+    rows, names = [], []
+    for entry in sorted(root.iterdir()):
+        name = entry.name
+        try:
+            st = entry.lstat()
+        except OSError:
+            continue
+        if not stat.S_ISDIR(st.st_mode):
+            continue
+        nexolab = bool(WORKSPACE_NAME.fullmatch(name))
+        size, newest, complete = tree_bytes(entry, [WORKSPACE_WALK_MAX]) if nexolab else (0, 0.0, True)
+        rows.append({"name": name if nexolab else "<non-nexolab-workspace>", "bytes": size, "complete": complete,
+                     "newest_mtime": int(newest),
+                     "class": "other" if not nexolab else ("protected" if PROTECTED_WORKSPACE.search(name)
+                                                           else "candidate")})
+        if nexolab:
+            names.append(name)
+    refs = workspace_references(names, root, project_record_roots(broker))
+    for row in rows:
+        r = refs.get(row["name"], {"references": 0, "protective": 0, "evidence": []})
+        row["references"] = r["references"]
+        row["protective_references"] = r["protective"]
+        row["evidence"] = [e for e in r["evidence"] if e["protective"]][:5] or r["evidence"][:5]
+        if row["class"] == "candidate" and (row["protective_references"] or not row["complete"]):
+            row["class"] = "referenced"
+    eligible = [r for r in rows if r["class"] == "candidate"]
+    return {"root": str(root), "workspaces": rows, "eligible": len(eligible),
+            "eligible_bytes": sum(r["bytes"] for r in eligible), "free_bytes": free_bytes(),
+            "note": "candidates still need an owner-approved manifest (storage.remove-workspaces)"}
+
+
+def op_storage_remove_workspaces(broker: "Broker", args: dict) -> dict:
+    """Owner-approved: remove the exact superseded workspaces of a hash-bound inbox manifest, as the owner."""
+    manifest = read_inbox_json(broker, args["manifest_sha256"])
+    items = manifest.get("workspaces") if isinstance(manifest, dict) else None
+    if not isinstance(items, list) or not 0 < len(items) <= MAX_MANIFEST_WORKSPACES:
+        raise Rejected("precondition_failed", f"manifest needs 1..{MAX_MANIFEST_WORKSPACES} workspaces")
+    user, home, _gid = deploy_account(broker)
+    import pwd
+    uid = pwd.getpwnam(user).pw_uid
+    root = home / "commander-workspaces"
+    if not root.is_dir() or root.is_symlink():
+        raise Rejected("precondition_failed", f"{root} missing")
+    entries = []
+    for item in items:
+        name, approved = (item.get("name"), item.get("bytes")) if isinstance(item, dict) else (None, None)
+        if not isinstance(name, str) or not isinstance(approved, int) or approved <= 0:
+            raise Rejected("precondition_failed", "manifest entry needs a workspace name and its bytes")
+        path, _st = workspace_entry(root, name, uid)
+        entries.append((name, approved, path))
+    if len({n for n, _, _ in entries}) != len(entries):
+        raise Rejected("precondition_failed", "duplicate workspace in manifest")
+    refs = workspace_references([n for n, _, _ in entries], root, project_record_roots(broker))
+    before = free_bytes()
+    results = []
+    for name, approved, path in entries:
+        if refs[name]["protective"]:
+            results.append({"name": name, "status": "skipped_referenced",
+                            "protective_references": refs[name]["protective"],
+                            "references": [e for e in refs[name]["evidence"] if e["protective"]][:5]})
+            continue
+        size, _newest, complete = tree_bytes(path, [WORKSPACE_WALK_MAX])
+        if not complete or size > approved * (1 + WORKSPACE_SIZE_TOLERANCE):
+            results.append({"name": name, "status": "skipped_larger_than_approved", "bytes": size,
+                            "approved": approved, "complete": complete})
+            continue
+        workspace_entry(root, name, uid)    # re-check immediately before removal
+        done = run_as_owner(broker, user, ["/usr/bin/rm", "-r", "--one-file-system", "--preserve-root", "--",
+                                           str(path)], 1800)
+        removed = not path.exists()
+        results.append({"name": name, "status": "removed" if removed else "error", "bytes": size,
+                        "exit": done.exit, "timed_out": done.timed_out})
+        if not removed:
+            break                           # stop at the first failure; later entries stay untouched
+    return {"removed": results, "free_before": before, "free_after": free_bytes()}
+
+
 # ----------------------------------------------------------------------------- telemetry storage report (#1551)
 # Read-only measurement of the PostgreSQL volume on disk: only lstat() of the data directory, never the file
 # contents, never a command inside a container and never SQL (no measurement value is read). It reports the cluster, `base/` per
@@ -2085,6 +2331,13 @@ def production_ops() -> dict[str, Operation]:
         Operation("storage.remove-images", "approved",
                   "Owner-approved: remove the exact unused NEXOLAB images of a hash-bound inbox manifest (never -f)",
                   op_storage_remove_images, {"manifest_sha256": Name(SHA256)}, timeout=1800, heavy=True),
+        Operation("storage.workspace-report", "read",
+                  "#1876 dry run: size, age, protection class and references of every Commander workspace",
+                  op_storage_workspace_report, {}, timeout=2400, heavy=True),
+        Operation("storage.remove-workspaces", "approved",
+                  "#1876 owner-approved removal of the exact superseded workspaces of a hash-bound manifest "
+                  "(as the owner, no -f, refused on any protective reference)",
+                  op_storage_remove_workspaces, {"manifest_sha256": Name(SHA256)}, timeout=3600, heavy=True),
         Operation("telemetry.storage-report", "read",
                   "#1551 PostgreSQL volume size by area and largest relation files from lstat() only, growth per "
                   "day and days to the reserve (no SQL, no container command, no file contents)",

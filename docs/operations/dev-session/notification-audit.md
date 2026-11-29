@@ -16,7 +16,7 @@ Storage work #1876/#1877 remains the primary P0 programme. Keep the 20 GiB reser
 | Notification / elicitation_dialog | An MCP elicitation form needs attention | Every question or blocker detected |
 | Stop | One response ended | Work Package finished, CI GREEN |
 | StopFailure / rate_limit | Turn ended with a rate-limit error | Reset time or automatic recovery |
-| StopFailure / other error | API failure | Root cause or production failure |
+| StopFailure / other API error | Turn ended with another API error | Root cause or production failure |
 
 See [Claude hooks reference](https://code.claude.com/docs/en/hooks). Only fixed, generic status messages may be exported to an approved notification channel. No transcripts, prompts, tool input, command lines, paths, credentials or internal code. Notification hooks must not decide permissions, block the turn or modify production. Production approvals remain with the existing owner/broker boundary.
 
@@ -31,11 +31,13 @@ python3 -I -B docs/operations/dev-session/audit-notification-hooks.py
 
 For a non-default Claude configuration directory, supply the exact settings file with `--settings`. The audit never executes hooks, opens the Telegram configuration, writes files or uses the network. It reads at most 256 KiB from a regular settings file and emits only counts and fixed statuses. The output must not be pasted together with surrounding secret-bearing terminal output.
 
-The audit is deliberately limited to one file, command hooks and representative sample events; unknown matchers need manual assessment. It does not validate handler targets, other settings scopes, organization policies, effective settings, or actual delivery. A passing sample count is not an end-to-end pass. Check `/hooks` in the current session for effective registrations. Do not change permission mode to manufacture an approval prompt.
+The audit counts command entries in one settings file for the two notification types above, `Stop` and all documented `StopFailure` error values. It returns exit code 1 if coverage differs from one entry per value, a matcher falls outside the supported subset, or the file cannot be read or parsed. Supported matchers are exact target values, match-all and the existing rate-limit exclusion. Check `/hooks` for effective registrations and review unclassified matchers locally. Handler behavior, other settings scopes, organization policies and actual delivery require separate verification.
+
+In a terminal session, the permission and MCP form notifications can take about six seconds to fire. Use natural prompts and leave the terminal idle during that window.
 
 ## Acceptance checklist
 
-- [x] Synthetic five-handler layout, missing/duplicate handlers, malformed/oversized input and output redaction exercised locally.
+- [x] Synthetic five-handler layout, missing/duplicate handlers, a partial API-error matcher, unclassified matcher redaction and malformed/oversized input exercised locally.
 - [ ] Structural audit in the actual development identity.
 - [ ] At a natural turn boundary, a harmless response produces one notification with Termius disconnected.
 - [ ] At the next legitimate permission request, exactly one notification arrives; the decision stays in the authorized console.
