@@ -31,13 +31,13 @@ python3 -I -B docs/operations/dev-session/audit-notification-hooks.py
 
 For a non-default Claude configuration directory, supply the exact settings file with `--settings`. The audit never executes hooks, opens the Telegram configuration, writes files or uses the network. It reads at most 256 KiB from a regular settings file and emits only counts and fixed statuses. The output must not be pasted together with surrounding secret-bearing terminal output.
 
-The audit counts command entries in one settings file for the two notification types above, `Stop` and all documented `StopFailure` error values. It returns exit code 1 if coverage differs from one entry per value, a matcher falls outside the supported subset, or the file cannot be read or parsed. Supported matchers are exact target values, match-all and the existing rate-limit exclusion. Check `/hooks` for effective registrations and review unclassified matchers locally. Handler behavior, other settings scopes, organization policies and actual delivery require separate verification.
+The audit counts command entries in one settings file for the two notification types above, `Stop` and all documented `StopFailure` error values. It returns exit code 1 if coverage differs from one entry per value, a matcher falls outside the supported subset, or the file cannot be read or parsed. Supported matchers include exact target values, match-all, the existing rate-limit exclusion and literal `Notification` alternatives separated by `|` or `,`. For example, one entry for `elicitation_dialog|elicitation_url_dialog` covers the audited form notification. Check `/hooks` for effective registrations and review unclassified matchers locally. Handler behavior, other settings scopes, organization policies and actual delivery require separate verification.
 
 In a terminal session, the permission and MCP form notifications can take about six seconds to fire. Use natural prompts and leave the terminal idle during that window.
 
 ## Acceptance checklist
 
-- [x] Synthetic five-handler layout, missing/duplicate handlers, a partial API-error matcher, unclassified matcher redaction and malformed/oversized input exercised locally.
+- [x] Synthetic five-handler layout, literal Notification alternatives, missing/duplicate handlers, a partial API-error matcher, unclassified matcher redaction and malformed/oversized input exercised locally.
 - [ ] Structural audit in the actual development identity.
 - [ ] At a natural turn boundary, a harmless response produces one notification with Termius disconnected.
 - [ ] At the next legitimate permission request, exactly one notification arrives; the decision stays in the authorized console.
@@ -51,4 +51,4 @@ DEV-02: an independently permissioned, fixed-event notification service, with cr
 
 ## Checkpoint
 
-Source-only DEV-01 candidate; the live settings were not inspected or modified. No production, hardware or network changes. Do not overwrite the active storage programme's state/checkpoint while it is being edited by Claude. Issue #1888 and its focused PR carry the work-package evidence pending coordinated project-state reconciliation. CI and real automatic notification acceptance remain gates.
+Issue #1888 records the first operator-run audit under `nexolab-dev`. A sanitized follow-up identified one literal Notification matcher covering both MCP prompt forms. Issue #1893 tracks the parser fix and the repeat structural audit. The automatic Telegram acceptance checklist above tracks delivery evidence.
