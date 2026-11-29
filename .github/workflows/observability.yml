@@ -103,6 +103,15 @@ jobs:
             prom/prometheus:v3.13.0 \
             check config /etc/prometheus/prometheus.yml
 
+      - name: Test opt-in disk-space alert rules (#1877)
+        run: |
+          docker run --rm \
+            --entrypoint /bin/promtool \
+            -v "$PWD/infrastructure/observability/prometheus/optional-rules:/rules:ro" \
+            -w /rules \
+            prom/prometheus:v3.13.0 \
+            test rules disk-space-alerts.test.yml
+
       - name: Validate Alertmanager configuration
         run: |
           docker run --rm \

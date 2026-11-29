@@ -1,0 +1,14 @@
+# NEXOLAB #1877 source template only. Timer must remain disabled until the owner installs it.
+[Unit]
+Description=NEXOLAB read-only SSD capacity monitor every 10 minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+AccuracySec=1min
+RandomizedDelaySec=30s
+Persistent=false
+Unit=nexolab-disk-monitor.service
+
+[Install]
+WantedBy=timers.target
