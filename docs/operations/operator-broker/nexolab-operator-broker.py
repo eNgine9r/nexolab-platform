@@ -1507,7 +1507,8 @@ def op_storage_image_references(broker: "Broker", args: dict) -> dict:
 # read-only; removal is owner-approved per hash-bound manifest (never grantable) and re-checks everything first:
 # a NEXOLAB name outside the protected patterns, a real directory owned by the owner on the root filesystem, no
 # reference from release, recovery, backup, systemd or project-state/doc records, no rollback/evidence reference from
-# another workspace, and a size within 10 % of the approved one. Deletion runs as the owner (never root) in a
+# another workspace, and a size not above the approved one (+10 %); entries failing a check are skipped and
+# reported, the rest are removed. Deletion runs as the owner (never root) in a
 # bounded transient unit: `rm -r --one-file-system --preserve-root` (no -f, links are never followed).
 WORKSPACE_NAME = re.compile(r"^nexolab-[A-Za-z0-9][A-Za-z0-9._-]{2,120}$")
 PROTECTED_WORKSPACE = re.compile(
@@ -1675,25 +1676,25 @@ def op_storage_remove_workspaces(broker: "Broker", args: dict) -> dict:
     if len({n for n, _, _ in entries}) != len(entries):
         raise Rejected("precondition_failed", "duplicate workspace in manifest")
     refs = workspace_references([n for n, _, _ in entries], root, project_record_roots(broker))
-    blocked = {n: [r for r in refs[n] if r["protective"]] for n, _, _ in entries}
-    if any(blocked.values()):
-        return {"removed": [], "refused": {n: r[:5] for n, r in blocked.items() if r},
-                "note": "protective references found; nothing removed"}
-    sizes = {}
-    for name, approved, path in entries:
-        size, _newest, complete = tree_bytes(path, [WORKSPACE_WALK_MAX])
-        if not complete or abs(size - approved) > approved * WORKSPACE_SIZE_TOLERANCE:
-            raise Rejected("precondition_failed", f"{name} is {size} bytes, approved {approved}; nothing removed")
-        sizes[name] = size
     before = free_bytes()
     results = []
-    for name, _approved, path in entries:
+    for name, approved, path in entries:
+        protective = [r for r in refs[name] if r["protective"]]
+        if protective:
+            results.append({"name": name, "status": "skipped_referenced", "references": protective[:5]})
+            continue
+        size, _newest, complete = tree_bytes(path, [WORKSPACE_WALK_MAX])
+        if not complete or size > approved * (1 + WORKSPACE_SIZE_TOLERANCE):
+            results.append({"name": name, "status": "skipped_larger_than_approved", "bytes": size,
+                            "approved": approved, "complete": complete})
+            continue
         workspace_entry(root, name, uid)    # re-check immediately before removal
         done = run_as_owner(broker, user, ["/usr/bin/rm", "-r", "--one-file-system", "--preserve-root", "--",
                                            str(path)], 1800)
-        results.append({"name": name, "bytes": sizes[name], "exit": done.exit, "timed_out": done.timed_out,
-                        "removed": not path.exists()})
-        if done.exit != 0 or path.exists():
+        removed = not path.exists()
+        results.append({"name": name, "status": "removed" if removed else "error", "bytes": size,
+                        "exit": done.exit, "timed_out": done.timed_out})
+        if not removed:
             break                           # stop at the first failure; later entries stay untouched
     return {"removed": results, "free_before": before, "free_after": free_bytes()}
 

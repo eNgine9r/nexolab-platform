@@ -1359,12 +1359,15 @@ class BrokerWorkspaceRetentionTests(unittest.TestCase):
         self.assertGreater(result["eligible_bytes"], 1024 * 1024)
         self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
 
+    def status(self, result: dict) -> dict:
+        return {r["name"]: r["status"] for r in result["removed"]}
+
     def test_removal_deletes_only_the_approved_unreferenced_workspace_as_the_owner(self) -> None:
         keep = self.workspace("nexolab-1569-ui-release-staging.SyxIOk")
         self.workspace("nexolab-1560-ui-release-staging")
         sha = self.manifest([("nexolab-1560-ui-release-staging", self.size("nexolab-1560-ui-release-staging"))])
         result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
-        self.assertEqual([r["name"] for r in result["removed"] if r["removed"]], ["nexolab-1560-ui-release-staging"])
+        self.assertEqual(self.status(result), {"nexolab-1560-ui-release-staging": "removed"})
         self.assertTrue(keep.is_dir())
         rm = [c for c in self.calls if "/usr/bin/rm" in c]
         self.assertEqual(len(rm), 1)
@@ -1373,36 +1376,40 @@ class BrokerWorkspaceRetentionTests(unittest.TestCase):
                                                                  "--preserve-root", "--"])
         self.assertNotIn("-f", rm[0])
 
-    def test_removal_refuses_referenced_protected_moved_or_resized_workspaces(self) -> None:
+    def test_referenced_or_grown_workspaces_are_skipped_and_the_rest_removed(self) -> None:
         self.workspace("nexolab-1603-release-artifacts")
         (self.records / "baseline.json").write_text('{"rollback": "commander-workspaces/nexolab-1603-release-artifacts"}\n')
-        sha = self.manifest([("nexolab-1603-release-artifacts", self.size("nexolab-1603-release-artifacts"))])
-        result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
-        self.assertEqual(result["removed"], [])
-        self.assertIn("nexolab-1603-release-artifacts", result["refused"])
-        # a doc in the development checkout naming evidence also protects
         self.workspace("nexolab-1575-publish.ciUiJRqw")
         (self.checkout / "docs" / "x.md").write_text("evidence in nexolab-1575-publish.ciUiJRqw/report.json\n")
-        sha = self.manifest([("nexolab-1575-publish.ciUiJRqw", self.size("nexolab-1575-publish.ciUiJRqw"))])
-        self.assertEqual(broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})["removed"], [])
+        self.workspace("nexolab-1520-artifacts-4be678f6", mib=2)
+        self.workspace("nexolab-1643-inputs")
+        sha = self.manifest([("nexolab-1603-release-artifacts", 10 * 1024 * 1024),
+                             ("nexolab-1575-publish.ciUiJRqw", 10 * 1024 * 1024),
+                             ("nexolab-1520-artifacts-4be678f6", 512 * 1024),          # grew beyond approval
+                             ("nexolab-1643-inputs", 10 * 1024 * 1024)])
+        result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(self.status(result), {"nexolab-1603-release-artifacts": "skipped_referenced",
+                                               "nexolab-1575-publish.ciUiJRqw": "skipped_referenced",
+                                               "nexolab-1520-artifacts-4be678f6": "skipped_larger_than_approved",
+                                               "nexolab-1643-inputs": "removed"})
+        for name in ("nexolab-1603-release-artifacts", "nexolab-1575-publish.ciUiJRqw", "nexolab-1520-artifacts-4be678f6"):
+            self.assertTrue((self.root / name).is_dir(), name)
+
+    def test_ineligible_names_links_and_missing_dirs_refuse_the_whole_manifest(self) -> None:
+        self.workspace("nexolab-1643-inputs")
         for name in ("nexolab-1518-recovery-3aaec39a", "nexolab-platform", "nexolab-wp2c-stage3", "other-tool",
-                     "nexolab-dr-a-20261126", "../nexolab-1560"):
-            if WORKSPACE_SAFE(name):
+                     "nexolab-dr-a-20261126", "../nexolab-1560", "nexolab-9999-missing"):
+            if WORKSPACE_SAFE(name) and name != "nexolab-9999-missing":
                 self.workspace(name)
-            sha = self.manifest([(name, 1024)])
+            sha = self.manifest([("nexolab-1643-inputs", 10 * 1024 * 1024), (name, 1024)])
             with self.assertRaises(broker_module.Rejected):
                 broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
-        self.workspace("nexolab-1520-artifacts-4be678f6", mib=2)
-        sha = self.manifest([("nexolab-1520-artifacts-4be678f6", 512 * 1024)])     # approved size far off
-        with self.assertRaises(broker_module.Rejected):
-            broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
-        target = self.root / "nexolab-1561-link"
-        target.symlink_to(self.root / "nexolab-1520-artifacts-4be678f6")
+        (self.root / "nexolab-1561-link").symlink_to(self.root / "nexolab-1643-inputs")
         sha = self.manifest([("nexolab-1561-link", 1024)])
         with self.assertRaises(broker_module.Rejected):
             broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
         self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
-        self.assertTrue((self.root / "nexolab-1520-artifacts-4be678f6").is_dir())
+        self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
 
     def test_ops_are_registered_and_removal_is_never_grantable(self) -> None:
         ops = broker_module.production_ops()
