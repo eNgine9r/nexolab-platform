@@ -10,13 +10,13 @@ Storage work #1876/#1877 remains the primary P0 programme. Keep the 20 GiB reser
 
 ## Event contract
 
-| Event | Meaning | Never infer |
-| --- | --- | --- |
-| Notification / permission_prompt | A permission prompt needs attention | Approval granted |
+| Event                             | Meaning                                 | Never infer                        |
+| --------------------------------- | --------------------------------------- | ---------------------------------- |
+| Notification / permission_prompt  | A permission prompt needs attention     | Approval granted                   |
 | Notification / elicitation_dialog | An MCP elicitation form needs attention | Every question or blocker detected |
-| Stop | One response ended | Work Package finished, CI GREEN |
-| StopFailure / rate_limit | Turn ended with a rate-limit error | Reset time or automatic recovery |
-| StopFailure / other API error | Turn ended with another API error | Root cause or production failure |
+| Stop                              | One response ended                      | Work Package finished, CI GREEN    |
+| StopFailure / rate_limit          | Turn ended with a rate-limit error      | Reset time or automatic recovery   |
+| StopFailure / other API error     | Turn ended with another API error       | Root cause or production failure   |
 
 See [Claude hooks reference](https://code.claude.com/docs/en/hooks). Only fixed, generic status messages may be exported to an approved notification channel. No transcripts, prompts, tool input, command lines, paths, credentials or internal code. Notification hooks must not decide permissions, block the turn or modify production. Production approvals remain with the existing owner/broker boundary.
 
