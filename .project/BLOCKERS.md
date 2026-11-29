@@ -1,3 +1,12 @@
+## 2026-11-29 — Consolidated owner package (broker v1.13.0); SSD is the critical path
+
+**One owner action unblocks the autonomous work:** `/home/nexolab-dev/operator-inbox/owner-package-20261129/nexolab-owner-package-20261129-v1.13.0.sh` (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`), payload from main `e4b1e1c7`. Phase A verifies everything without change; Phase B: broker upgrade 1.7 → 1.13.0, `frontend-release` grant (14 days, ≤ 2 switches/24 h), single-use approvals for image manifest G (`35d1e79b…`, 3 dashboard images) and workspace manifest W (`63941f56…`, 6 superseded workspaces ≤ 4.27 GiB), deletion of 3 superseded ZIPs. `--with-8444` also approves the guarded `:8444` route (#1874, network decision).
+
+- **SSD (P0):** free 21.78 GB, headroom ≈ 0.3 GB above the 20 GiB reserve, falling ≈ 0.53 GB/day. Cause measured: Docker volumes 35.92 → 36.45 GB in one day = PostgreSQL telemetry growth (#1551; deletion off until DR #1428). The reserve is reached around 2026-11-30; the disk itself would fill in ≈ 41 days.
+- **Circular gate:** DR A2 `backup.start` needs ≥ 28 GiB free; telemetry retention needs DR. Breaking it needs the owner package (workspaces/images/ZIPs ≈ 5–6 GB) and, if still short, further owner-reviewed workspace manifests from `storage.workspace-report`.
+- **Release 0b07c693:** blocked until the broker is upgraded and ≈ 2.8 GB are freed (LAN `prepare` needs 24.70 GB free).
+- **Kept by decision:** ZIPs of 84cf45e7 (live) and 47e9dd94 (rollback) and of the candidate 0b07c693.
+
 ## 2026-11-27 — Reconciliation: current blockers (this section supersedes older entries where they differ)
 
 Older entries below are kept as history. Where they disagree with this section, this section is current.
