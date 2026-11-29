@@ -86,6 +86,7 @@ function qualityLabel(quality: string, locale: "en" | "uk"): string {
 
 export function ChartShell({
   title,
+  titleDetail,
   context,
   selectedRange,
   series,
@@ -102,6 +103,8 @@ export function ChartShell({
   requestedWindow,
 }: {
   title: string;
+  /** Technical detail for the title (tooltip), e.g. the equipment ID behind an operator name. */
+  titleDetail?: string;
   context: string;
   selectedRange: string;
   series: readonly ChartSeries[];
@@ -261,7 +264,9 @@ export function ChartShell({
         <header className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.07] p-4 sm:p-5">
           <div className="min-w-0">
             <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">{context}</p>
-            <h2 className="mt-1 truncate text-lg font-semibold text-white">{title}</h2>
+            <h2 className="mt-1 truncate text-lg font-semibold text-white" title={titleDetail}>
+              {title}
+            </h2>
             <p className="mt-1 text-xs text-slate-400" data-testid="chart-display-timezone">
               Часова зона: {displayTimeZone}
             </p>
