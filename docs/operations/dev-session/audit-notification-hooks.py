@@ -5,11 +5,13 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import tempfile
 import unittest
 
 LIMIT = 256 * 1024
+NOTIFICATION_LITERAL_LIST = re.compile(r" *[A-Za-z0-9_-]+ *(?:[|,] *[A-Za-z0-9_-]+ *)*")
 TARGETS = {
     "Notification": ("permission_prompt", "elicitation_dialog"),
     "Stop": ("turn_end",),
@@ -46,6 +48,9 @@ def matched_samples(event, samples, matcher):
         return samples
     if matcher in samples:
         return (matcher,)
+    if event == "Notification" and NOTIFICATION_LITERAL_LIST.fullmatch(matcher):
+        alternatives = {value.strip(" ") for value in matcher.replace(",", "|").split("|")}
+        return tuple(sample for sample in samples if sample in alternatives)
     if event == "StopFailure" and matcher == "^(?!rate_limit$).*":
         return tuple(sample for sample in samples if sample != "rate_limit")
     return None
@@ -119,6 +124,18 @@ class Tests(unittest.TestCase):
         self.assertFalse(audit(settings)["one_handler_per_sample"])
         groups.extend([groups[0]])
         self.assertEqual(audit(settings)["sample_command_counts"]["elicitation_dialog"], 2)
+
+    def test_notification_matcher_with_literal_alternatives(self):
+        for separator in ("|", " , "):
+            with self.subTest(separator=separator):
+                settings = self.fixture()
+                settings["hooks"]["Notification"][1]["matcher"] = (
+                    f"elicitation_dialog{separator}elicitation_url_dialog"
+                )
+                result = audit(settings)
+                self.assertEqual(result["sample_command_counts"]["elicitation_dialog"], 1)
+                self.assertEqual(result["unclassified_matchers"], 0)
+                self.assertTrue(result["one_handler_per_sample"])
 
     def test_single_error_matcher_is_not_full_coverage(self):
         settings = self.fixture()
