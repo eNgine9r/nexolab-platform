@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.9.0"
+VERSION = "1.12.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1502,6 +1502,122 @@ def op_storage_image_references(broker: "Broker", args: dict) -> dict:
     return result
 
 
+# ----------------------------------------------------------------------------- telemetry storage report (#1551)
+# Read-only measurement of the PostgreSQL volume on disk: only lstat() of the data directory, never the file
+# contents, never a command inside a container and never SQL (no measurement value is read). It reports the cluster, `base/` per
+# database, `pg_wal` and the largest relation files (segments, FSM and VM grouped by relfilenode), and appends a
+# bounded snapshot so the daily growth and the days until the 20 GiB reserve can be measured.
+PG_VOLUME = "nexolab-central-postgres-data"
+GROWTH_FILE = Path("/var/lib/nexolab-operator/telemetry-growth.jsonl")
+GROWTH_KEEP = 400
+PG_WALK_MAX = 400_000
+RELFILE = re.compile(r"^(\d+)(?:_(?:fsm|vm|init))?(?:\.\d+)?$")
+
+
+def volume_mountpoint(broker: "Broker", name: str) -> Path:
+    result = broker.runner(["docker", "volume", "inspect", "--format", "{{.Mountpoint}}", "--", name], 20)
+    mount = result.output.strip()
+    if result.exit != 0 or not re.fullmatch(r"/var/lib/docker/volumes/[A-Za-z0-9_.-]+/_data", mount):
+        raise Rejected("precondition_failed", f"volume {name} not found")
+    return Path(mount)
+
+
+def pg_disk_usage(data: Path) -> dict:
+    """Allocated bytes of the PostgreSQL data directory by area, from lstat() only."""
+    if data.is_symlink() or not data.is_dir():
+        raise Rejected("precondition_failed", "PostgreSQL data directory missing")
+    pgdata = data / "pgdata" if (data / "pgdata" / "PG_VERSION").is_file() else data
+    if not (pgdata / "PG_VERSION").is_file():
+        raise Rejected("precondition_failed", "not a PostgreSQL data directory")
+    total, wal, databases, relfiles, seen = 0, 0, {}, {}, 0
+    dev = pgdata.lstat().st_dev
+    for current, dirs, files in os.walk(pgdata, followlinks=False):
+        here = Path(current)
+        dirs[:] = [d for d in dirs if (here / d).lstat().st_dev == dev and not (here / d).is_symlink()]
+        rel = here.relative_to(pgdata).parts
+        for name in files:
+            seen += 1
+            if seen > PG_WALK_MAX:
+                raise Rejected("precondition_failed", "PostgreSQL data directory has too many files")
+            try:
+                size = (here / name).lstat().st_blocks * 512
+            except OSError:
+                continue
+            total += size
+            if rel[:1] == ("pg_wal",):
+                wal += size
+            elif len(rel) == 2 and rel[0] == "base":
+                databases[rel[1]] = databases.get(rel[1], 0) + size
+                match = RELFILE.fullmatch(name)
+                if match:
+                    key = f"{rel[1]}/{match.group(1)}"
+                    relfiles[key] = relfiles.get(key, 0) + size
+    top = sorted(relfiles.items(), key=lambda kv: kv[1], reverse=True)[:15]
+    return {"cluster_bytes": total, "wal_bytes": wal, "databases": databases,
+            "largest_relfiles": [{"relfile": k, "bytes": v} for k, v in top], "files": seen}
+
+
+def growth_per_day(history: list[dict], now: float, current: dict) -> dict:
+    """Bytes per day since the oldest snapshot 20 h .. 8 days ago (None when there is none yet)."""
+    window = [h for h in history if 20 * 3600 <= now - h.get("ts", 0) <= 8 * 86400]
+    if not window:
+        return {"cluster_bytes_per_day": None, "relfiles_bytes_per_day": {}, "span_hours": None}
+    base = min(window, key=lambda h: h["ts"])
+    days = (now - base["ts"]) / 86400
+    then = base.get("relfiles") or {}
+    return {"cluster_bytes_per_day": int((current["cluster_bytes"] - base["cluster_bytes"]) / days),
+            "relfiles_bytes_per_day": {r["relfile"]: int((r["bytes"] - then[r["relfile"]]) / days)
+                                       for r in current["largest_relfiles"] if r["relfile"] in then},
+            "span_hours": round(days * 24, 1)}
+
+
+def read_growth(path: Path | None = None) -> list[dict]:
+    path = path or GROWTH_FILE
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        with os.fdopen(fd, "r", encoding="utf-8") as handle:
+            lines = handle.read(4 * 1024 * 1024).splitlines()
+    except OSError:
+        return []
+    history = []
+    for line in lines[-GROWTH_KEEP:]:
+        try:
+            item = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(item, dict) and isinstance(item.get("ts"), (int, float)) \
+                and isinstance(item.get("cluster_bytes"), int):
+            history.append(item)
+    return history
+
+
+def write_growth(history: list[dict], path: Path | None = None) -> None:
+    path = path or GROWTH_FILE
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write("".join(json.dumps(h, sort_keys=True) + "\n" for h in history[-GROWTH_KEEP:]))
+    os.replace(tmp, path)
+
+
+def op_telemetry_storage_report(broker: "Broker", _args: dict) -> dict:
+    """Read-only: PostgreSQL on-disk size by area, largest relation files, growth per day, days to the reserve."""
+    usage = pg_disk_usage(volume_mountpoint(broker, PG_VOLUME))
+    now = time.time()
+    history = read_growth()
+    growth = growth_per_day(history, now, usage)
+    history.append({"ts": int(now), "cluster_bytes": usage["cluster_bytes"], "wal_bytes": usage["wal_bytes"],
+                    "relfiles": {r["relfile"]: r["bytes"] for r in usage["largest_relfiles"]}})
+    write_growth(history)
+    free = free_bytes()
+    per_day = growth["cluster_bytes_per_day"]
+    return {"usage": usage, "growth": growth, "snapshots": len(history), "free_bytes": free,
+            "days_to_reserve": (round((free - 20 * 1024**3) / per_day, 1) if per_day and per_day > 0 else None),
+            "file_contents_read": False,
+            "note": "map relfile numbers to table names with the owner-run catalog query in the #1551 runbook"}
+
+
 NMCLI_FIELD_SPLIT = re.compile(r"(?<!\\):")
 
 
@@ -1969,6 +2085,10 @@ def production_ops() -> dict[str, Operation]:
         Operation("storage.remove-images", "approved",
                   "Owner-approved: remove the exact unused NEXOLAB images of a hash-bound inbox manifest (never -f)",
                   op_storage_remove_images, {"manifest_sha256": Name(SHA256)}, timeout=1800, heavy=True),
+        Operation("telemetry.storage-report", "read",
+                  "#1551 PostgreSQL volume size by area and largest relation files from lstat() only, growth per "
+                  "day and days to the reserve (no SQL, no container command, no file contents)",
+                  op_telemetry_storage_report, {}, timeout=600, heavy=True),
         Operation("storage.image-references", "read",
                   "Reconcile an inbox image manifest against root-only release/rollback/recovery/backup records",
                   op_storage_image_references, {"manifest_sha256": Name(SHA256)}, timeout=1000, heavy=True),

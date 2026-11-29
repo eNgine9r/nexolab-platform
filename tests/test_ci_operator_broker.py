@@ -1420,6 +1420,79 @@ class BrokerV19LanRouteTests(unittest.TestCase):
         self.assertEqual(op.kind, "approved")
         self.assertRegex(op.name, broker_module.NEVER_GRANTABLE)
 
+class BrokerTelemetryStorageReportTests(unittest.TestCase):
+    """#1551: PostgreSQL on-disk size and growth from lstat() only."""
+
+    def setUp(self) -> None:
+        from unittest import mock
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        base = Path(self.temp.name)
+        self.data = base / "_data"
+        pg = self.data / "pgdata"
+        (pg / "base" / "16384").mkdir(parents=True)
+        (pg / "pg_wal").mkdir()
+        (pg / "PG_VERSION").write_text("16\n")
+        (pg / "base" / "16384" / "24601").write_bytes(b"x" * 300_000)
+        (pg / "base" / "16384" / "24601.1").write_bytes(b"x" * 200_000)
+        (pg / "base" / "16384" / "24601_fsm").write_bytes(b"x" * 10_000)
+        (pg / "base" / "16384" / "24700").write_bytes(b"x" * 50_000)
+        (pg / "pg_wal" / "000000010000000000000001").write_bytes(b"x" * 100_000)
+        (pg / "base" / "16384" / "secret-link").symlink_to(base)
+        self.growth = base / "growth.jsonl"
+        self.calls: list[list[str]] = []
+        for patch in (mock.patch.object(broker_module, "GROWTH_FILE", self.growth),
+                      mock.patch.object(broker_module, "free_bytes", lambda *_a: 21 * 1024**3)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def broker(self, mount: str | None = None) -> object:
+        mountpoint = mount or "/var/lib/docker/volumes/nexolab-central-postgres-data/_data"
+
+        def runner(argv, _timeout, **_kw):
+            self.calls.append(argv)
+            return broker_module.RunResult(0, mountpoint + "\n", False, False)
+        return type("B", (), {"runner": staticmethod(runner)})()
+
+    def report(self) -> dict:
+        with unittest.mock.patch.object(broker_module, "volume_mountpoint", lambda _b, _n: self.data):
+            return broker_module.op_telemetry_storage_report(self.broker(), {})
+
+    def test_report_groups_relation_files_and_wal_without_reading_contents(self) -> None:
+        result = self.report()
+        usage = result["usage"]
+        self.assertEqual(usage["largest_relfiles"][0]["relfile"], "16384/24601")
+        self.assertGreaterEqual(usage["largest_relfiles"][0]["bytes"], 510_000)
+        self.assertGreaterEqual(usage["wal_bytes"], 100_000)
+        self.assertFalse(result["file_contents_read"])
+        self.assertIsNone(result["growth"]["cluster_bytes_per_day"])
+        self.assertEqual(oct(self.growth.stat().st_mode & 0o777), "0o600")
+
+    def test_growth_and_days_to_reserve_from_an_older_snapshot(self) -> None:
+        now = time.time()
+        current = broker_module.pg_disk_usage(self.data)
+        older = {"ts": int(now - 86400), "cluster_bytes": current["cluster_bytes"] - 530_000_000,
+                 "relfiles": {"16384/24601": current["largest_relfiles"][0]["bytes"] - 500_000_000}}
+        broker_module.write_growth([older], self.growth)
+        result = self.report()
+        per_day = result["growth"]["cluster_bytes_per_day"]
+        self.assertAlmostEqual(per_day, 530_000_000, delta=5_000_000)
+        self.assertAlmostEqual(result["growth"]["relfiles_bytes_per_day"]["16384/24601"], 500_000_000, delta=5_000_000)
+        self.assertAlmostEqual(result["days_to_reserve"], 1024**3 / per_day, places=0)
+        self.assertEqual(result["snapshots"], 2)
+
+    def test_volume_mountpoint_is_validated_and_source_never_runs_sql(self) -> None:
+        self.assertEqual(broker_module.volume_mountpoint(self.broker(), "nexolab-central-postgres-data"),
+                         Path("/var/lib/docker/volumes/nexolab-central-postgres-data/_data"))
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.volume_mountpoint(self.broker("/home/x/_data"), "v")
+        source = BROKER.read_text()
+        part = source[source.index("def pg_disk_usage"):source.index("def growth_per_day")]
+        self.assertNotIn("open(", part)
+        self.assertNotIn("read_", part)
+        op = broker_module.production_ops()["telemetry.storage-report"]
+        self.assertEqual((op.kind, op.heavy), ("read", True))
+
 
 class BrokerV18GrantTests(unittest.TestCase):
     """v1.8 (#1881): standing owner grants for fixed frontend-release profiles."""
