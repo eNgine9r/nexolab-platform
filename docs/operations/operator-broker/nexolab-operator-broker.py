@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.8.1"
+VERSION = "1.9.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1723,6 +1723,120 @@ def op_tailscale_inspection_route(broker: "Broker", args: dict) -> dict:
             "restored_exit": restored.exit, "restored": final == before, "final": final, "backup": backup.name}
 
 
+# ----------------------------------------------------------------------------- Tailscale :8444 -> LAN gateway (#1874)
+# Since WP2c Stage 2 the dashboard is same-origin: :8444 proxied straight to the dashboard container, so /api and the
+# WebSocket reached Next.js (404, no upgrade). apply retargets only :8444 "/" to the LAN gateway, which already serves
+# the LAN and :8443, and only from the known direct-to-dashboard shape. Every other serve entry (Funnel :443, :8443,
+# :8445, TCP) must be byte-identical afterwards. Verified through Tailscale HTTPS: pages 200, the identity is the LAN
+# build, the API answers 401 without a token and the WebSocket upgrades (101); any failure restores the saved config.
+LAN_ROUTE_PORT = "8444"
+LAN_ROUTE_DIRECT = re.compile(r"^http://(127\.0\.0\.1|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}):3000/?$")
+WS_KEY = "dGhlIHNhbXBsZSBub25jZQ=="
+
+
+def serve_status_all(broker: "Broker") -> dict:
+    result = broker.runner(["tailscale", "serve", "status", "--json"], 20)
+    if result.exit != 0:
+        raise Rejected("precondition_failed", "tailscale serve status unavailable")
+    try:
+        status = json.loads(result.output)
+    except ValueError:
+        raise Rejected("precondition_failed", "tailscale serve status is not JSON") from None
+    if not isinstance(status, dict):
+        raise Rejected("precondition_failed", "tailscale serve status is not an object")
+    return status
+
+
+def lan_route_host(status: dict) -> str:
+    host = next((k for k in (status.get("Web") or {}) if k.endswith(":" + LAN_ROUTE_PORT)), "")
+    if not host:
+        raise Rejected("precondition_failed", f"no :{LAN_ROUTE_PORT} serve configuration")
+    return host
+
+
+def other_serve_entries(status: dict, host: str) -> str:
+    """Everything except the :8444 web handlers, canonicalised, so any side effect is detected."""
+    rest = json.loads(json.dumps(status))
+    (rest.get("Web") or {}).pop(host, None)
+    return json.dumps(rest, sort_keys=True)
+
+
+def probe_lan_route(broker: "Broker", host: str) -> dict:
+    name = host.rsplit(":", 1)[0]
+    ip_result = broker.runner(["tailscale", "ip", "-4"], 10)
+    address = ip_result.output.strip().splitlines()[0] if ip_result.exit == 0 and ip_result.output.strip() else ""
+    if not re.fullmatch(r"100\.\d{1,3}\.\d{1,3}\.\d{1,3}", address):
+        raise Rejected("precondition_failed", "tailnet IPv4 address unknown")
+    base = f"https://{name}:{LAN_ROUTE_PORT}"
+    resolve = ["--resolve", f"{name}:{LAN_ROUTE_PORT}:{address}"]
+    out = {}
+    for path in ("/", "/api/runtime-identity", "/api/v1/telemetry/latest"):
+        result = broker.runner(["curl", "-s", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}", *resolve,
+                                base + path], 20)
+        out[path] = result.output.strip()[-3:]
+    ws = broker.runner(["curl", "-s", "-m", "5", "-o", "/dev/null", "-w", "%{http_code}", "--http1.1", *resolve,
+                        "-H", "Connection: Upgrade", "-H", "Upgrade: websocket", "-H", "Sec-WebSocket-Version: 13",
+                        "-H", f"Sec-WebSocket-Key: {WS_KEY}", base + "/api/v1/telemetry/live"], 15)
+    out["websocket"] = ws.output.strip()[-3:]   # curl times out after a 101 upgrade; the code is still printed
+    identity = broker.runner(["curl", "-s", "-m", "10", *resolve, base + "/api/runtime-identity"], 20)
+    try:
+        out["identity_build"] = json.loads(identity.output).get("build_id")
+    except (ValueError, AttributeError):
+        out["identity_build"] = None
+    return out
+
+
+def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
+    """apply: :8444 "/" -> LAN gateway from the known direct-to-dashboard shape, verified, restored on failure.
+    restore: the newest :8444 backup."""
+    status = serve_status_all(broker)
+    host = lan_route_host(status)
+    before = inspection_handlers(status, host)
+    if args["action"] == "restore":
+        backups = sorted(SERVE_BACKUP_DIR.glob(f"serve-before-{LAN_ROUTE_PORT}-*.json")) if SERVE_BACKUP_DIR.is_dir() else []
+        if not backups:
+            raise Rejected("precondition_failed", f"no saved :{LAN_ROUTE_PORT} serve configuration")
+        restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backups[-1])], 30)
+        after = inspection_handlers(serve_status_all(broker), host)
+        return {"action": "restore", "backup": backups[-1].name, "exit": restored.exit, "before": before, "after": after}
+    if set(before) != {"/"} or not LAN_ROUTE_DIRECT.fullmatch(before["/"]):
+        raise Rejected("precondition_failed", f"unexpected :{LAN_ROUTE_PORT} handlers {before}; nothing changed")
+    build = lan_dashboard_build(broker)
+    if not build or build == PRE_STAGE2_BUILD:
+        raise Rejected("precondition_failed", f"LAN gateway does not serve the Stage 2 same-origin build ({build})")
+    others_before = other_serve_entries(status, host)
+    SERVE_BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    backup = SERVE_BACKUP_DIR / f"serve-before-{LAN_ROUTE_PORT}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
+    saved = broker.runner(["tailscale", "serve", "get-config", "--all"], 20)
+    if saved.exit != 0 or not saved.output.strip().startswith("{"):
+        raise Rejected("precondition_failed", "could not save the current serve configuration; nothing changed")
+    fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        handle.write(saved.output)
+    result = broker.runner(["tailscale", "serve", "--bg", "--yes", f"--https={LAN_ROUTE_PORT}", "--set-path=/",
+                            INSPECTION_GATEWAY], 30)
+    time.sleep(2)
+    status_after = serve_status_all(broker)
+    after = inspection_handlers(status_after, host)
+    others_unchanged = other_serve_entries(status_after, host) == others_before
+    probe = probe_lan_route(broker, host)
+    ok = (result.exit == 0 and after == {"/": INSPECTION_GATEWAY} and others_unchanged
+          and probe.get("/") == "200" and probe.get("/api/runtime-identity") == "200"
+          and probe.get("identity_build") == build and probe.get("/api/v1/telemetry/latest") == "401"
+          and probe.get("websocket") == "101")
+    if ok:
+        return {"action": "apply", "ok": True, "before": before, "after": after, "probe": probe,
+                "others_unchanged": True, "backup": backup.name,
+                "undo": "approved network.tailscale-lan-route action=restore"}
+    restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backup)], 30)
+    final_status = serve_status_all(broker)
+    final = inspection_handlers(final_status, host)
+    return {"action": "apply", "ok": False, "before": before, "after": after, "probe": probe,
+            "others_unchanged": others_unchanged, "set_exit": result.exit, "restored_exit": restored.exit,
+            "restored": final == before and other_serve_entries(final_status, host) == others_before,
+            "final": final, "backup": backup.name}
+
+
 # ----------------------------------------------------------------------------- DR backup (#1775, #1428)
 DR_UNIT = "nexolab-dr-backup.service"
 DR_TIMER = "nexolab-dr-backup.timer"
@@ -1866,6 +1980,10 @@ def production_ops() -> dict[str, Operation]:
                   "Owner-approved #1784: route Tailscale :8443 / and /api through the LAN gateway (backup, verify, "
                   "automatic restore) or restore the saved configuration",
                   op_tailscale_inspection_route, {"action": Enum(("apply", "restore"))}, timeout=180),
+        Operation("network.tailscale-lan-route", "approved",
+                  "#1874: Tailscale :8444 / -> LAN gateway (same-origin API and WebSocket), verified through "
+                  "Tailscale HTTPS; every other serve entry must stay identical; restored on any failure",
+                  op_tailscale_lan_route, {"action": Enum(("apply", "restore"))}, timeout=180),
         Operation("backup.health", "read", "DR backup units, config presence, bundle list, free space vs reserve",
                   op_backup_health),
         Operation("backup.start", "approved", "Owner-approved: start the installed DR backup unit once (#1630)",
