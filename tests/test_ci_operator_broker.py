@@ -1494,6 +1494,198 @@ class BrokerTelemetryStorageReportTests(unittest.TestCase):
         self.assertEqual((op.kind, op.heavy), ("read", True))
 
 
+class BrokerWorkspaceRetentionTests(unittest.TestCase):
+    """#1876: read-only workspace report and owner-approved, manifest-bound workspace removal."""
+
+    def setUp(self) -> None:
+        from unittest import mock
+        self.mock = mock
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        base = Path(self.temp.name)
+        self.home = base / "owner"
+        self.root = self.home / "commander-workspaces"
+        self.root.mkdir(parents=True)
+        self.inbox = base / "dev" / "operator-inbox"
+        self.inbox.mkdir(parents=True)
+        self.records = base / "records"
+        (self.records).mkdir()
+        self.checkout = base / "dev" / "nexolab-platform"
+        (self.checkout / "docs").mkdir(parents=True)
+        (self.checkout / ".project").mkdir()
+        self.calls: list[list[str]] = []
+        for patch in (mock.patch.object(broker_module, "deploy_account",
+                                        lambda _b: (os.environ.get("USER", "x"), self.home, os.getgid())),
+                      mock.patch.object(broker_module, "inbox_dir", lambda _b: self.inbox),
+                      mock.patch.object(broker_module, "REFERENCE_ROOTS", (self.records, self.root)),
+                      mock.patch.object(broker_module, "PROTECTED_IMAGES_FILE", base / "absent")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        import pwd
+        self.user = pwd.getpwuid(os.getuid()).pw_name
+        user_patch = mock.patch.object(broker_module, "deploy_account", lambda _b: (self.user, self.home, os.getgid()))
+        user_patch.start()
+        self.addCleanup(user_patch.stop)
+
+    def workspace(self, name: str, mib: int = 1, text: str = "") -> Path:
+        path = self.root / name
+        (path / "artifact").mkdir(parents=True)
+        (path / "artifact" / "blob.bin").write_bytes(os.urandom(mib * 1024 * 1024))
+        if text:
+            (path / "notes.txt").write_text(text)
+        return path
+
+    def broker(self) -> object:
+        def runner(argv, _timeout, **_kw):
+            self.calls.append(argv)
+            if "/usr/bin/rm" in argv:
+                import shutil
+                shutil.rmtree(argv[-1])
+            return broker_module.RunResult(0, "", False, False)
+        return type("B", (), {"runner": staticmethod(runner)})()
+
+    def manifest(self, entries: list[tuple[str, int]]) -> str:
+        data = json.dumps({"purpose": "test", "workspaces": [{"name": n, "bytes": b} for n, b in entries]}).encode()
+        sha = hashlib.sha256(data).hexdigest()
+        (self.inbox / f"{sha}.json").write_bytes(data)
+        return sha
+
+    def size(self, name: str) -> int:
+        return broker_module.tree_bytes(self.root / name, [10_000])[0]
+
+    def test_report_classifies_candidates_protected_and_referenced(self) -> None:
+        self.workspace("nexolab-1560-ui-release-staging")
+        self.workspace("nexolab-1638-release-f0295409")
+        self.workspace("nexolab-1518-recovery-3aaec39a")
+        self.workspace("nexolab-wp2c-stage2")
+        self.workspace("someone-else")
+        (self.checkout / ".project" / "LAST_CHECKPOINT.json").write_text(
+            '{"frontend_runtime_evidence": "commander-workspaces/nexolab-1638-release-f0295409/report.json"}\n')
+        result = broker_module.op_storage_workspace_report(self.broker(), {})
+        rows = {r["name"]: r for r in result["workspaces"]}
+        self.assertEqual(rows["nexolab-1560-ui-release-staging"]["class"], "candidate")
+        self.assertEqual(rows["nexolab-1638-release-f0295409"]["class"], "referenced")
+        self.assertEqual(rows["nexolab-1518-recovery-3aaec39a"]["class"], "protected")
+        self.assertEqual(rows["nexolab-wp2c-stage2"]["class"], "protected")
+        self.assertEqual(rows["<non-nexolab-workspace>"]["class"], "other")
+        self.assertEqual(result["eligible"], 1)
+        self.assertGreater(result["eligible_bytes"], 1024 * 1024)
+        self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+
+    def status(self, result: dict) -> dict:
+        return {r["name"]: r["status"] for r in result["removed"]}
+
+    def test_removal_deletes_only_the_approved_unreferenced_workspace_as_the_owner(self) -> None:
+        keep = self.workspace("nexolab-1569-ui-release-staging.SyxIOk")
+        self.workspace("nexolab-1560-ui-release-staging")
+        sha = self.manifest([("nexolab-1560-ui-release-staging", self.size("nexolab-1560-ui-release-staging"))])
+        result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(self.status(result), {"nexolab-1560-ui-release-staging": "removed"})
+        self.assertTrue(keep.is_dir())
+        rm = [c for c in self.calls if "/usr/bin/rm" in c]
+        self.assertEqual(len(rm), 1)
+        self.assertIn(f"--uid={self.user}", rm[0])
+        self.assertEqual(rm[0][rm[0].index("/usr/bin/rm"):-1], ["/usr/bin/rm", "-r", "--one-file-system",
+                                                                 "--preserve-root", "--"])
+        self.assertNotIn("-f", rm[0])
+
+    def test_referenced_or_grown_workspaces_are_skipped_and_the_rest_removed(self) -> None:
+        self.workspace("nexolab-1603-release-artifacts")
+        (self.records / "baseline.json").write_text('{"rollback": "commander-workspaces/nexolab-1603-release-artifacts"}\n')
+        self.workspace("nexolab-1575-publish.ciUiJRqw")
+        (self.checkout / "docs" / "x.md").write_text("evidence in nexolab-1575-publish.ciUiJRqw/report.json\n")
+        self.workspace("nexolab-1520-artifacts-4be678f6", mib=2)
+        self.workspace("nexolab-1643-inputs")
+        sha = self.manifest([("nexolab-1603-release-artifacts", 10 * 1024 * 1024),
+                             ("nexolab-1575-publish.ciUiJRqw", 10 * 1024 * 1024),
+                             ("nexolab-1520-artifacts-4be678f6", 512 * 1024),          # grew beyond approval
+                             ("nexolab-1643-inputs", 10 * 1024 * 1024)])
+        result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(self.status(result), {"nexolab-1603-release-artifacts": "skipped_referenced",
+                                               "nexolab-1575-publish.ciUiJRqw": "skipped_referenced",
+                                               "nexolab-1520-artifacts-4be678f6": "skipped_larger_than_approved",
+                                               "nexolab-1643-inputs": "removed"})
+        for name in ("nexolab-1603-release-artifacts", "nexolab-1575-publish.ciUiJRqw", "nexolab-1520-artifacts-4be678f6"):
+            self.assertTrue((self.root / name).is_dir(), name)
+
+    def test_protection_survives_many_ordinary_references_and_oversized_records(self) -> None:
+        # #1876 review: 25 ordinary hits first must not hide a later checkpoint reference
+        self.workspace("nexolab-1643-inputs")
+        self.workspace("nexolab-1560-ui-release-staging")
+        for n in range(25):
+            self.workspace(f"nexolab-9{n:03d}-other", text="copied from nexolab-1643-inputs\n")
+        (self.checkout / ".project" / "LAST_CHECKPOINT.json").write_text('{"x": "nexolab-1643-inputs"}\n')
+        # an oversized record naming the other workspace, beyond the per-file read size
+        big = self.checkout / ".project" / "evidence.json"
+        with mock_patch_max(1024):
+            big.write_text("x" * 5000 + " nexolab-1560-ui-release-staging " + "y" * 5000 + "\n")
+            sha = self.manifest([("nexolab-1643-inputs", 10 * 1024 * 1024),
+                                 ("nexolab-1560-ui-release-staging", 10 * 1024 * 1024)])
+            result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(self.status(result), {"nexolab-1643-inputs": "skipped_referenced",
+                                               "nexolab-1560-ui-release-staging": "skipped_referenced"})
+        self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
+        self.assertTrue((self.root / "nexolab-1560-ui-release-staging").is_dir())
+
+    def test_recovery_records_inside_another_workspace_protect_whatever_the_line_says(self) -> None:
+        self.workspace("nexolab-1643-inputs")
+        catalog = self.root / "nexolab-1518-recovery-3aaec39a" / "recovery" / "catalog.json"
+        catalog.parent.mkdir(parents=True)
+        catalog.write_text('{"path": "/home/nexolab/commander-workspaces/nexolab-1643-inputs/artifact"}\n')
+        sha = self.manifest([("nexolab-1643-inputs", 10 * 1024 * 1024)])
+        result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(self.status(result), {"nexolab-1643-inputs": "skipped_referenced"})
+        self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
+
+    def test_an_unreadable_protection_record_refuses_removal(self) -> None:
+        self.workspace("nexolab-1643-inputs")
+        record = self.records / "baseline.json"
+        record.write_text('{"rollback": "nexolab-1643-inputs"}\n')
+        real_open = os.open
+
+        def failing_open(path, flags, *a, **kw):
+            if str(path) == str(record):
+                raise OSError(5, "Input/output error")
+            return real_open(path, flags, *a, **kw)
+        sha = self.manifest([("nexolab-1643-inputs", 10 * 1024 * 1024)])
+        with self.mock.patch.object(broker_module.os, "open", failing_open):
+            with self.assertRaises(broker_module.Rejected):
+                broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+        self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
+
+    def test_ineligible_names_links_and_missing_dirs_refuse_the_whole_manifest(self) -> None:
+        self.workspace("nexolab-1643-inputs")
+        for name in ("nexolab-1518-recovery-3aaec39a", "nexolab-platform", "nexolab-wp2c-stage3", "other-tool",
+                     "nexolab-dr-a-20261126", "../nexolab-1560", "nexolab-9999-missing"):
+            if WORKSPACE_SAFE(name) and name != "nexolab-9999-missing":
+                self.workspace(name)
+            sha = self.manifest([("nexolab-1643-inputs", 10 * 1024 * 1024), (name, 1024)])
+            with self.assertRaises(broker_module.Rejected):
+                broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        (self.root / "nexolab-1561-link").symlink_to(self.root / "nexolab-1643-inputs")
+        sha = self.manifest([("nexolab-1561-link", 1024)])
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+        self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
+
+    def test_ops_are_registered_and_removal_is_never_grantable(self) -> None:
+        ops = broker_module.production_ops()
+        self.assertEqual((ops["storage.workspace-report"].kind, ops["storage.workspace-report"].heavy), ("read", True))
+        self.assertEqual(ops["storage.remove-workspaces"].kind, "approved")
+        self.assertRegex("storage.remove-workspaces", broker_module.NEVER_GRANTABLE)
+
+
+def mock_patch_max(size: int):
+    from unittest import mock
+    return mock.patch.object(broker_module, "REFERENCE_MAX_FILE", size)
+
+
+def WORKSPACE_SAFE(name: str) -> bool:
+    return "/" not in name and ".." not in name
+
+
 class BrokerV18GrantTests(unittest.TestCase):
     """v1.8 (#1881): standing owner grants for fixed frontend-release profiles."""
 
@@ -1677,7 +1869,7 @@ class BrokerStaticContractTests(unittest.TestCase):
                                     "network.tailscale-inspection-route", "network.tailscale-lan-route",
                                     "service.restore-legacy-https",
                                     "service.retire-legacy-https", "storage.cleanup-regenerable",
-                                    "storage.remove-images", "wifi.connect-test",
+                                    "storage.remove-images", "storage.remove-workspaces", "wifi.connect-test",
                                     "wifi.profile-remove"])  # each one reviewed explicitly
         recover = [op for op in ops.values() if op.kind == "recover"]
         self.assertEqual([op.name for op in recover], ["service.recover"])
