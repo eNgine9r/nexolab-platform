@@ -8,6 +8,7 @@ vi.mock("@/hooks/use-display-time-zone", () => ({
 }));
 
 vi.mock("@/lib/telemetry/dashboard-inventory", () => ({
+  CHANNEL_STATUS_ISSUE_ORDER: ["out_of_limits", "communication_error", "sensor_error", "unknown"],
   deriveTelemetryInventory: () => ({
     nodes: [
       {
@@ -17,6 +18,7 @@ vi.mock("@/lib/telemetry/dashboard-inventory", () => ({
         channelCount: 8,
         validCount: 6,
         issueCount: 2,
+        statusCounts: { active: 6, out_of_limits: 1, sensor_error: 0, communication_error: 1, unknown: 0 },
         lastCapturedAt: "2026-11-06T12:00:00Z",
       },
     ],
@@ -27,6 +29,7 @@ vi.mock("@/lib/telemetry/dashboard-inventory", () => ({
         channelCount: 6,
         validCount: 4,
         issueCount: 2,
+        statusCounts: { active: 4, out_of_limits: 1, sensor_error: 0, communication_error: 1, unknown: 0 },
         lastCapturedAt: "2026-11-06T12:00:00Z",
       },
     ],
@@ -42,7 +45,9 @@ describe("LiveInventoryPanel", () => {
     expect(screen.getByText(/2 приладів · 8 каналів/)).toBeVisible();
     // #1845: counts state their denominator (all latest values, including inactive channels).
     expect(screen.getByText(/6 з 8 останніх значень коректні/)).toBeVisible();
-    expect(screen.getAllByText(/2 з помилкою/)).toHaveLength(2);
+    expect(screen.getByText(/2 з помилкою якості або тривогою/)).toBeVisible();
+    // #1853: distinct categories, the alarm first and never hidden
+    expect(screen.getAllByText("1 поза межами (тривога) · 1 немає зв'язку")).toHaveLength(2);
     expect(screen.getByText(/зокрема неактуальні/)).toBeVisible();
     expect(screen.getByText("dixell-01")).toBeVisible();
     expect(screen.getByText(/6 каналів/)).toBeVisible();

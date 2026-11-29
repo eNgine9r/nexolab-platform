@@ -5,7 +5,11 @@ import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 import { AlertTriangle, Boxes, CircleCheck, RadioTower, Server } from "lucide-react";
 
 import type { DashboardTelemetryStatus } from "@/lib/telemetry/dashboard-state";
-import { deriveTelemetryInventory } from "@/lib/telemetry/dashboard-inventory";
+import {
+  CHANNEL_STATUS_ISSUE_ORDER,
+  type ChannelStatusCounts,
+  deriveTelemetryInventory,
+} from "@/lib/telemetry/dashboard-inventory";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 function lastSeen(value: string | null, displayTimeZone: string): string {
@@ -15,6 +19,20 @@ function lastSeen(value: string | null, displayTimeZone: string): string {
     minute: "2-digit",
     second: "2-digit",
   });
+}
+
+const issueLabels = {
+  out_of_limits: "поза межами (тривога)",
+  communication_error: "немає зв'язку",
+  sensor_error: "помилка датчика",
+  unknown: "невідомий стан",
+} as const;
+
+/** #1853: each issue category with its own text, alarms first; empty when there is no issue. */
+export function issueBreakdown(counts: ChannelStatusCounts): string {
+  return CHANNEL_STATUS_ISSUE_ORDER.filter((category) => counts[category] > 0)
+    .map((category) => `${counts[category]} ${issueLabels[category as keyof typeof issueLabels]}`)
+    .join(" · ");
 }
 
 const stateClasses = {
@@ -91,6 +109,11 @@ export function LiveInventoryPanel({
                     якості або тривогою
                   </span>
                 </div>
+                {node.issueCount > 0 ? (
+                  <p className="mt-1 text-[11px] leading-4 text-amber-200" data-testid="node-issue-breakdown">
+                    {issueBreakdown(node.statusCounts)}
+                  </p>
+                ) : null}
                 <p className="mt-1 text-[11px] leading-4 text-slate-500">
                   Враховано всі канали вузла, зокрема неактуальні; деталі — у реєстрі обладнання.
                 </p>
@@ -125,7 +148,7 @@ export function LiveInventoryPanel({
                 }
               >
                 {equipment.issueCount > 0
-                  ? `${equipment.issueCount} з помилкою або тривогою`
+                  ? issueBreakdown(equipment.statusCounts)
                   : `${equipment.validCount} коректні`}
               </span>
             </div>
