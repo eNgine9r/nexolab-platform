@@ -31,19 +31,23 @@ a newer release is live and verified.
 
 ## Archived workspaces are history, not rollback targets
 
-When the Stage 2/3 release tool stages a newer release it renames the previous workspace to
-`nexolab-wp2c-stage{2,3}-<sha8>-archived-<UTC timestamp>`. That archived record still contains
+When the Stage 2 (LAN dashboard) release tool stages a newer release it renames the previous workspace to
+`nexolab-wp2c-stage2-<sha8>-archived-<UTC timestamp>`. That archived record still contains
 `previous_image_id` / `baseline_image_id`, but those name the rollback target of the _older_ release. Before
 v1.8.1 the broker's reference scan counted those lines as rollback context, so images two releases back were never
 eligible for removal.
 
 From broker v1.8.1 `storage.image-references` (and the scan that `storage.remove-images` re-runs before removal)
-classifies references found in an archived Stage 2/3 workspace as `archived_history` instead of rollback context,
-under these conditions:
+classifies references found in an archived Stage 2 workspace as `archived_history` instead of rollback context,
+only when all of these hold:
 
-- the path matches the exact archive naming pattern above (other workspaces are not affected);
-- the active sibling workspace (`nexolab-wp2c-stage2` / `nexolab-wp2c-stage3`) exists as a real directory, so the
-  live rollback target is still recorded and still protected;
+- the path matches the exact archive naming pattern above (Stage 3 backend records and other workspaces are not
+  affected; the backend stays untouched until DR #1428);
+- the replacement release is **live and verified**: the newest report in the active `nexolab-wp2c-stage2/reports`
+  is an `execute-*.json` newer than the archive timestamp, with outcome `STAGE2_FRONTEND_GREEN` and a recorded
+  rollback image. Staging alone, a rolled-back execute or a later explicit rollback keeps every archived record
+  protected; a symlinked active workspace or reports directory counts as missing;
+- the image is not the live rollback image named by that execute report;
 - the file is not inside a recovery path (`/recovery*/`, backups, version management, `/etc/nexolab-storage`),
   which stays recovery context whatever its location.
 
