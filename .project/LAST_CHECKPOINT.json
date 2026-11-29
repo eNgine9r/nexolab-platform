@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-28T09:00:00Z",
+  "timestamp": "2026-11-29T12:30:00Z",
   "actor": "claude",
-  "event": "#1881 Operator Broker v1.8 standing frontend-release grant prepared (PR); owner one-time upgrade+grant pending; release 0b07c693 still blocked by LAN SSD (#1876); production 84cf45e7",
+  "event": "#1876 retention policy + broker v1.8.1 archived-workspace history (PR); owner one-time upgrade+grant pending; release 0b07c693 blocked by LAN SSD; production 84cf45e7",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1881
+    "issue": 1876
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
