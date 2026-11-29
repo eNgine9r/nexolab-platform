@@ -128,6 +128,10 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
   --ttl-days 14 --max-switches-per-day 2 --reason "autonomous frontend releases"
 ```
 
+## Archived workspace history in reference scans (v1.8.1, #1876)
+
+`storage.image-references`, and the scan that `storage.remove-images` re-runs, classify references found in an archived Stage 2/3 workspace (`nexolab-wp2c-stage{2,3}-<sha8>-archived-<UTC>`) as `archived_history`, not rollback context, while the active sibling workspace exists as a real directory. Recovery paths stay recovery context. The per-image report adds `archived_history_references`. Policy: `docs/operations/release-retention-policy.md`.
+
 ## Use (development account)
 
 ```bash

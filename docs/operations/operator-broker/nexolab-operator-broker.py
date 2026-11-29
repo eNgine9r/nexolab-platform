@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.8.0"
+VERSION = "1.8.1"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1342,6 +1342,20 @@ ROLLBACK_WORDS = re.compile(r"rollback|roll_back|previous|protected|recovery|res
 # A reference inside a recovery package, backup or protection record is recovery context whatever the line says
 # (#1789: the recovery catalog's compose referenced minio images on lines without any rollback word).
 RECOVERY_PATH = re.compile(r"^/var/lib/nexolab/version-management/|^/var/backups/|/recovery[^/]*/|^/etc/nexolab-storage/")
+# #1876 retention policy: an archived Stage 2/3 workspace (renamed by the release tool when a newer release was
+# staged) records the rollback target of *its* release. Once a newer release exists that record is history; the
+# live rollback target is named by the active workspace, which stays rollback context. The downgrade applies only
+# while the active sibling workspace exists, so a missing active record never silently frees a rollback image.
+ARCHIVED_STAGE_WORKSPACE = re.compile(
+    r"^(?P<parent>.*/commander-workspaces)/(?P<active>nexolab-wp2c-stage[23])-[0-9a-f]{8}-archived-\d{8}T\d{6}Z/")
+
+
+def archived_history(path: Path) -> bool:
+    match = ARCHIVED_STAGE_WORKSPACE.match(str(path))
+    if not match:
+        return False
+    active = Path(match.group("parent")) / match.group("active")
+    return active.is_dir() and not active.is_symlink()
 
 
 def protected_image_ids() -> set[str]:
@@ -1399,14 +1413,17 @@ def image_references(entries: list[tuple[str, str]], roots: tuple[Path, ...] = R
                 if b"\0" in data[:4096]:
                     continue
                 text = data.decode("utf-8", "replace")
+                recovery_path = bool(RECOVERY_PATH.search(str(path)))
+                history = not recovery_path and archived_history(path)
                 for line in text.splitlines():
                     hits = {i for match in pattern.finditer(line) for i in needles[match.group(0)]}
                     for i in hits:
                         if len(found[i]) < 40:
                             snippet, _ = redact(line.strip()[:240])
-                            recovery_path = bool(RECOVERY_PATH.search(str(path)))
                             found[i].append({"path": str(path), "line": snippet, "recovery_path": recovery_path,
-                                             "rollback_context": recovery_path or bool(ROLLBACK_WORDS.search(line))})
+                                             "archived_history": history,
+                                             "rollback_context": recovery_path or (
+                                                 not history and bool(ROLLBACK_WORDS.search(line)))})
             else:
                 continue
             break
@@ -1415,6 +1432,7 @@ def image_references(entries: list[tuple[str, str]], roots: tuple[Path, ...] = R
     for (ref, image_id), refs in zip(entries, found):
         report.append({"ref": ref, "id": image_id, "references": len(refs),
                        "rollback_references": sum(r["rollback_context"] for r in refs),
+                       "archived_history_references": sum(r["archived_history"] for r in refs),
                        "in_protected_images_file": image_id in protected, "evidence": refs})
     return {"images": report, "files_scanned": scanned, "skipped_large_files": skipped_large,
             "complete": complete, "roots": [str(r) for r in roots if r.is_dir()]}

@@ -1058,6 +1058,46 @@ class BrokerV14Tests(unittest.TestCase):
             self.assertTrue(broker_module.RECOVERY_PATH.search(path), path)
         self.assertFalse(broker_module.RECOVERY_PATH.search("/home/nexolab/commander-workspaces/nexolab-1518-test/x.py"))
 
+    def test_archived_stage_workspace_records_are_history_while_active_workspace_exists(self) -> None:
+        # #1876: an archived Stage 2 workspace's previous_image_id is history once a newer release is staged
+        archived = "home/nexolab/commander-workspaces/nexolab-wp2c-stage2-47e9dd94-archived-20261127T164605Z"
+        self.write(f"{archived}/baseline.json", f'{{"previous_image_id": "{self.stale_id}"}}\n')
+        self.write("home/nexolab/commander-workspaces/nexolab-wp2c-stage2/state.json",
+                   f'{{"previous_image_id": "{self.rollback_id}"}}\n')
+        result = broker_module.image_references(self.entries, roots=(self.root / "records",))
+        by_ref = {i["ref"]: i for i in result["images"]}
+        stale = by_ref[self.entries[1][0]]
+        self.assertEqual((stale["references"], stale["rollback_references"], stale["archived_history_references"]),
+                         (1, 0, 1))
+        live_rollback = by_ref[self.entries[0][0]]   # the active workspace still names the live rollback target
+        self.assertEqual((live_rollback["rollback_references"], live_rollback["archived_history_references"]), (1, 0))
+
+    def test_archived_records_stay_rollback_context_without_an_active_workspace(self) -> None:
+        archived = "home/nexolab/commander-workspaces/nexolab-wp2c-stage3-210b478b-archived-20261127T103309Z"
+        self.write(f"{archived}/preview.json", f'{{"previous_image_id": "{self.stale_id}"}}\n')
+        result = broker_module.image_references(self.entries, roots=(self.root / "records",))
+        stale = {i["ref"]: i for i in result["images"]}[self.entries[1][0]]
+        self.assertEqual((stale["rollback_references"], stale["archived_history_references"]), (1, 0))
+        # an active workspace that is a symlink does not count either
+        workspaces = self.root / "records" / "home" / "nexolab" / "commander-workspaces"
+        (workspaces / "nexolab-wp2c-stage3").symlink_to(workspaces / archived.rsplit("/", 1)[1])
+        result = broker_module.image_references(self.entries, roots=(self.root / "records",))
+        stale = {i["ref"]: i for i in result["images"]}[self.entries[1][0]]
+        self.assertEqual(stale["rollback_references"], 1)
+
+    def test_recovery_paths_and_other_workspaces_are_never_downgraded_to_history(self) -> None:
+        for path in ("/home/nexolab/commander-workspaces/nexolab-wp2c-stage2-47e9dd94-archived/x.json",
+                     "/home/nexolab/commander-workspaces/nexolab-1643-release-7db6e1a8/x.json",
+                     "/home/nexolab/commander-workspaces/nexolab-wp2c-stage2/x.json"):
+            self.assertFalse(broker_module.ARCHIVED_STAGE_WORKSPACE.match(path), path)
+        archived = ("home/nexolab/commander-workspaces/nexolab-wp2c-stage2-47e9dd94-archived-20261127T164605Z/"
+                    "recovery-1/compose.yaml")
+        self.write(archived, f"image: {self.stale_id[7:19]}\n")
+        self.write("home/nexolab/commander-workspaces/nexolab-wp2c-stage2/state.json", "{}\n")
+        result = broker_module.image_references(self.entries, roots=(self.root / "records",))
+        stale = {i["ref"]: i for i in result["images"]}[self.entries[1][0]]
+        self.assertEqual((stale["rollback_references"], stale["archived_history_references"]), (1, 0))
+
     def test_snippets_are_redacted(self) -> None:
         self.write("ws/env.txt", f"ROLLBACK_IMAGE={self.stale_id} password=hunter2\n")
         result = broker_module.image_references(self.entries, roots=(self.root / "records",))
