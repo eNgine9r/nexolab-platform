@@ -1,3 +1,10 @@
+## 2026-11-29 — SSD stabilization tooling merged; broker v1.13.0 owner package ready
+
+- **Merged:** #1883 (retention policy; archived Stage 2 history only after a verified newer release), #1884 (read-only disk monitor + preflight, opt-in alerts), #1885 (`network.tailscale-lan-route` for `:8444`, #1874), #1886 (`storage.workspace-report` and owner-approved `storage.remove-workspaces`, as the owner, fail-closed reference scan), #1887 (`telemetry.storage-report`: PostgreSQL volume growth from `lstat()` only). Every Codex review finding (6 × P1, 6 × P2) fixed before merge.
+- **Measured:** the daily SSD loss (≈ 0.53 GB) is PostgreSQL telemetry in Docker volumes (#1551). Headroom above the reserve ≈ 0.3 GB.
+- **Owner package:** see `.project/BLOCKERS.md` (one script, SHA-256 pinned, Phase A verify-only). Production unchanged: `84cf45e7` on all interfaces; broker on the Pi is still 1.7.0, so no autonomous release was possible.
+- **Next after the package:** remove images (G) and workspaces (W) through the broker, run `telemetry.storage-report` daily, deploy 0b07c693 (LAN, then `:443`) under the grant with automatic rollback, verify every interface including `:8444` API/WebSocket.
+
 ## 2026-11-29 — #1877 read-only SSD capacity monitor
 
 - **What:** `infrastructure/observability/nexolab-disk-monitor.py` writes `disk-space.prom` (free, headroom over the 20 GiB reserve, journal, optional read-only Docker usage, 24 h forecast of days to the reserve) and offers `preflight` (`free − need − reserve`). Sandboxed unprivileged unit/timer templates; opt-in alerts (warn < 25 GiB, critical < 21 GiB, reserve in < 7 days) with promtool tests in CI.
