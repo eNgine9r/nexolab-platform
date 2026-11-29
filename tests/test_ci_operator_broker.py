@@ -1281,6 +1281,145 @@ class BrokerV17Tests(unittest.TestCase):
             broker_module.validate_args(schema, {"phase": "prove", "retain_env": "DATABASE_URL"})
 
 
+class BrokerV19LanRouteTests(unittest.TestCase):
+    """v1.9: Tailscale :8444 -> LAN gateway (#1874)."""
+
+    BASE = "nexolab-edge-01.tail7f9b04.ts.net"
+
+    def setUp(self) -> None:
+        from unittest import mock
+        self.mock = mock
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.backups = Path(self.temp.name) / "tailscale"
+        for patch in (mock.patch.object(broker_module, "SERVE_BACKUP_DIR", self.backups),
+                      mock.patch.object(broker_module.time, "sleep")):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.calls: list[list[str]] = []
+        self.web = {
+            f"{self.BASE}:8444": {"/": "http://172.18.48.66:3000"},
+            f"{self.BASE}:8443": {"/": "http://127.0.0.1:80", "/api": "http://127.0.0.1:80/api",
+                                  "/inspection-login": "unix:/run/nexolab-opera-inspection/login.sock"},
+            f"{self.BASE}:443": {"/": "http://127.0.0.1:18790"},
+        }
+        self.tcp = {"443": {"HTTPS": True}, "8443": {"HTTPS": True}, "8444": {"HTTPS": True}}
+        self.build = "hZgwiFnOtHT1zzeKaTCMl"
+        self.codes_before = {"/": "200", "/api/runtime-identity": "200", "/api/v1/telemetry/latest": "404",
+                             "/api/v1/telemetry/live": "404"}
+        self.codes_after = {"/": "200", "/api/runtime-identity": "200", "/api/v1/telemetry/latest": "401",
+                            "/api/v1/telemetry/live": "101"}
+        self.side_effect = None
+
+    def routed(self) -> bool:
+        return self.web[f"{self.BASE}:8444"] == {"/": "http://127.0.0.1:80"}
+
+    def broker(self) -> object:
+        def runner(argv, _timeout, **_kw):
+            self.calls.append(argv)
+            out = ""
+            if argv[:4] == ["tailscale", "serve", "status", "--json"]:
+                out = json.dumps({"TCP": self.tcp, "Web": {h: {"Handlers": {k: {"Proxy": v} for k, v in hs.items()}}
+                                                           for h, hs in self.web.items()}})
+            elif argv[:4] == ["tailscale", "serve", "get-config", "--all"]:
+                out = json.dumps({"saved": json.loads(json.dumps(self.web))})
+            elif argv[:3] == ["tailscale", "serve", "--bg"]:
+                port = argv[4].split("=", 1)[1]
+                self.web[f"{self.BASE}:{port}"][argv[5].split("=", 1)[1]] = argv[6]
+                if self.side_effect:
+                    self.side_effect()
+            elif argv[:4] == ["tailscale", "serve", "set-config", "--all"]:
+                self.web = json.loads(Path(argv[4]).read_text())["saved"]
+            elif argv[:3] == ["tailscale", "ip", "-4"]:
+                out = "100.113.204.81\n"
+            elif argv[0] == "curl" and "-w" in argv:
+                path = argv[-1].split(":8444", 1)[1] if ":8444" in argv[-1] else ""
+                out = (self.codes_after if self.routed() else self.codes_before)[path]
+            elif argv[0] == "curl":
+                out = json.dumps({"build_id": self.build})
+            return broker_module.RunResult(0, out, False, False)
+        return type("B", (), {"runner": staticmethod(runner)})()
+
+    def apply(self) -> dict:
+        return broker_module.op_tailscale_lan_route(self.broker(), {"action": "apply"})
+
+    def test_apply_routes_8444_to_the_gateway_and_verifies_api_and_websocket(self) -> None:
+        others = {h: dict(v) for h, v in self.web.items() if not h.endswith(":8444")}
+        result = self.apply()
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["probe"]["/api/v1/telemetry/latest"], "401")
+        self.assertEqual(result["probe"]["websocket"], "101")
+        self.assertTrue(self.routed())
+        self.assertEqual({h: v for h, v in self.web.items() if not h.endswith(":8444")}, others)
+        changed = [c for c in self.calls if c[:3] == ["tailscale", "serve", "--bg"]]
+        self.assertEqual(changed, [["tailscale", "serve", "--bg", "--yes", "--https=8444", "--set-path=/",
+                                    "http://127.0.0.1:80"]])
+        self.assertFalse([c for c in self.calls if "funnel" in c])
+        backups = list(self.backups.glob("lan-route-before-8444-*.json"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(oct(backups[0].stat().st_mode & 0o777), "0o600")
+
+    def test_apply_refuses_unknown_shapes_and_pre_stage2_builds_without_changes(self) -> None:
+        for handlers in ({"/": "http://127.0.0.1:80"}, {"/": "http://10.0.0.5:3000"},
+                         {"/": "http://172.18.48.66:3000", "/api": "http://172.18.48.66:8082/api"},
+                         {"/": "http://8.8.8.8:3000"}):
+            self.web[f"{self.BASE}:8444"] = handlers
+            with self.assertRaises(broker_module.Rejected):
+                self.apply()
+        self.web[f"{self.BASE}:8444"] = {"/": "http://172.18.48.66:3000"}
+        self.build = broker_module.PRE_STAGE2_BUILD
+        with self.assertRaises(broker_module.Rejected):
+            self.apply()
+        self.assertFalse([c for c in self.calls if c[:3] == ["tailscale", "serve", "--bg"]])
+
+    def test_failed_verification_restores_the_saved_configuration(self) -> None:
+        original = json.loads(json.dumps(self.web))
+        self.codes_after["/api/v1/telemetry/live"] = "404"     # no WebSocket upgrade
+        result = self.apply()
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["restored"])
+        self.assertEqual(self.web, original)
+
+    def test_a_side_effect_on_another_port_fails_and_restores(self) -> None:
+        original = json.loads(json.dumps(self.web))
+
+        def touch_funnel() -> None:
+            self.web[f"{self.BASE}:443"]["/"] = "http://127.0.0.1:3105"
+        self.side_effect = touch_funnel
+        result = self.apply()
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["others_unchanged"])
+        self.assertTrue(result["restored"])
+        self.assertEqual(self.web, original)
+
+    def test_verification_errors_after_the_change_restore_the_configuration(self) -> None:
+        original = json.loads(json.dumps(self.web))
+        real = self.broker()
+
+        def runner(argv, timeout, **kw):
+            if argv[:3] == ["tailscale", "ip", "-4"]:
+                return broker_module.RunResult(1, "", False, False)   # tailnet address lookup fails
+            return real.runner(argv, timeout, **kw)
+        result = broker_module.op_tailscale_lan_route(type("B", (), {"runner": staticmethod(runner)})(),
+                                                      {"action": "apply"})
+        self.assertFalse(result["ok"])
+        self.assertIn("verification incomplete", result["probe"]["error"])
+        self.assertTrue(result["restored"])
+        self.assertEqual(self.web, original)
+
+    def test_inspection_restore_never_picks_a_8444_backup(self) -> None:
+        self.apply()
+        self.assertEqual([p.name[:22] for p in self.backups.iterdir()], ["lan-route-before-8444-"])
+        self.assertFalse(list(self.backups.glob("serve-before-*.json")))   # the :8443 restore selector
+
+    def test_restore_uses_the_newest_8444_backup_and_route_is_never_grantable(self) -> None:
+        self.apply()
+        result = broker_module.op_tailscale_lan_route(self.broker(), {"action": "restore"})
+        self.assertEqual(result["after"], {"/": "http://172.18.48.66:3000"})
+        op = broker_module.production_ops()["network.tailscale-lan-route"]
+        self.assertEqual(op.kind, "approved")
+        self.assertRegex(op.name, broker_module.NEVER_GRANTABLE)
+
 class BrokerTelemetryStorageReportTests(unittest.TestCase):
     """#1551: PostgreSQL on-disk size and growth from lstat() only."""
 
@@ -1535,7 +1674,8 @@ class BrokerStaticContractTests(unittest.TestCase):
         approved = sorted(op.name for op in ops.values() if op.kind == "approved")
         self.assertEqual(approved, ["backup.start", "deploy.backend-loopback", "deploy.https-frontend",
                                     "deploy.lan-frontend",
-                                    "network.tailscale-inspection-route", "service.restore-legacy-https",
+                                    "network.tailscale-inspection-route", "network.tailscale-lan-route",
+                                    "service.restore-legacy-https",
                                     "service.retire-legacy-https", "storage.cleanup-regenerable",
                                     "storage.remove-images", "wifi.connect-test",
                                     "wifi.profile-remove"])  # each one reviewed explicitly
