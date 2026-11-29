@@ -9,6 +9,7 @@ import type { ChartCursorInspection, ChartXDomain } from "@/features/charts/doma
 import { EChartsRendererAdapter } from "@/features/charts/echarts-adapter";
 import { displayUnit } from "@/features/charts/units";
 import type { LiveChartGroup } from "@/features/live/live-chart";
+import { operatorName, technicalDetail } from "@/features/charts/operator-names";
 
 export function LiveChartPanel({
   group,
@@ -21,8 +22,11 @@ export function LiveChartPanel({
   onToggleSeries,
   onSoloSeries,
   onShowAllSeries,
+  equipmentName,
 }: {
   group: LiveChartGroup;
+  /** Registry or commissioned name of the equipment (#1852); the technical ID stays in the tooltip. */
+  equipmentName?: string | null;
   rangeLabel: string;
   sharedCursorMs: number | null;
   resetDomain: ChartXDomain;
@@ -36,11 +40,13 @@ export function LiveChartPanel({
   const adapter = useMemo(() => new EChartsRendererAdapter(), []);
   const [inspection, setInspection] = useState<ChartCursorInspection | null>(null);
   const unitLabel = group.nativeUnits.map(displayUnit).join(" · ") || "без одиниць";
+  const name = operatorName({ commissionedName: equipmentName, technicalId: group.equipmentId });
 
   return (
     <ChartShell
-      title={`Обладнання ${group.equipmentId}`}
-      onExportImage={() => void downloadChartPng(adapter, `Live ${group.equipmentId}`)}
+      title={name.isTechnical ? `Обладнання ${name.label}` : name.label}
+      titleDetail={technicalDetail(name, "equipment")}
+      onExportImage={() => void downloadChartPng(adapter, `Live ${name.label}`)}
       context={unitLabel}
       selectedRange={rangeLabel}
       locale="uk"

@@ -1,3 +1,8 @@
+## 2026-11-29 — #1852 operator names on Live charts (PR)
+
+- One helper `src/features/charts/operator-names.ts`: registry name → commissioned name → technical ID; the technical ID always stays in a tooltip. Live chart titles and selected-sensor chips now lead with the commissioned equipment name (controller label, only when all channels of an equipment agree) and channel name. Identities, history binding and telemetry sources unchanged.
+- The owner package was unreachable for the owner account (see BLOCKERS); a readable copy is in `/var/tmp`.
+
 ## 2026-11-29 — SSD stabilization tooling merged; broker v1.13.0 owner package ready
 
 - **Merged:** #1883 (retention policy; archived Stage 2 history only after a verified newer release), #1884 (read-only disk monitor + preflight, opt-in alerts), #1885 (`network.tailscale-lan-route` for `:8444`, #1874), #1886 (`storage.workspace-report` and owner-approved `storage.remove-workspaces`, as the owner, fail-closed reference scan), #1887 (`telemetry.storage-report`: PostgreSQL volume growth from `lstat()` only). Every Codex review finding (6 × P1, 6 × P2) fixed before merge.

@@ -1,3 +1,9 @@
+## 2026-11-29 (later) — Owner package not reachable by the owner account (cause found, fixed)
+
+- **Cause:** the package and payload were staged under the development account's home, which is mode 0700. The owner account `nexolab` could not read or copy them without sudo, and the documented `sudo install` copy step was not run; `/home/nexolab/pkg.sh` and the run log were never created. The broker on the Pi is still 1.7.0.
+- **Fix:** an identical copy (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`) is at `/var/tmp/nexolab-owner-package-20261129/pkg.sh` (readable by `nexolab`). Owner, as `nexolab`: `cp /var/tmp/nexolab-owner-package-20261129/pkg.sh ~/pkg.sh && sha256sum ~/pkg.sh && bash ~/pkg.sh 2>&1 | tee ~/owner-package-run.log`. Phase A reads the payload through sudo.
+- **Blocks:** broker upgrade, `frontend-release` grant, manifests G/W, release 0b07c693. Independent work continues.
+
 ## 2026-11-29 — Consolidated owner package (broker v1.13.0); SSD is the critical path
 
 **One owner action unblocks the autonomous work:** `/home/nexolab-dev/operator-inbox/owner-package-20261129/nexolab-owner-package-20261129-v1.13.0.sh` (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`), payload from main `e4b1e1c7`. Phase A verifies everything without change; Phase B: broker upgrade 1.7 → 1.13.0, `frontend-release` grant (14 days, ≤ 2 switches/24 h), single-use approvals for image manifest G (`35d1e79b…`, 3 dashboard images) and workspace manifest W (`63941f56…`, 6 superseded workspaces ≤ 4.27 GiB), deletion of 3 superseded ZIPs. `--with-8444` also approves the guarded `:8444` route (#1874, network decision).
