@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { TelemetrySample } from "./types";
-import { deriveTelemetryInventory } from "./dashboard-inventory";
+import { channelStatusCategory, channelStatusCounts, deriveTelemetryInventory } from "./dashboard-inventory";
 
 function sample(
   eventId: string,
@@ -63,5 +63,38 @@ describe("deriveTelemetryInventory", () => {
   it("marks all discovered nodes offline when the transport is offline", () => {
     const inventory = deriveTelemetryInventory([sample("event-1", "edge-01", "K106", "106-03")], "offline");
     expect(inventory.nodes[0]?.state).toBe("offline");
+  });
+});
+
+describe("channel status categories (#1853)", () => {
+  it("maps the latest-value contract to distinct categories with the alarm first", () => {
+    expect(channelStatusCategory({ quality: "valid", alarm: null })).toBe("active");
+    expect(channelStatusCategory({ quality: "sensor_error", alarm: null })).toBe("sensor_error");
+    expect(channelStatusCategory({ quality: "communication_error", alarm: null })).toBe(
+      "communication_error",
+    );
+    expect(channelStatusCategory({ quality: "unknown", alarm: null })).toBe("unknown");
+    expect(channelStatusCategory({ quality: "valid", alarm: "high" })).toBe("out_of_limits");
+    expect(channelStatusCategory({ quality: "sensor_error", alarm: "low" })).toBe("out_of_limits");
+  });
+
+  it("counts every latest value in exactly one category", () => {
+    const samples = [
+      sample("event-1", "edge-01", "K106", "a"),
+      sample("event-2", "edge-01", "K106", "b", "sensor_error"),
+      sample("event-3", "edge-01", "K106", "c", "communication_error"),
+      { ...sample("event-4", "edge-01", "K106", "d"), alarm: "high" as const },
+    ];
+    const counts = channelStatusCounts(samples);
+    expect(counts).toEqual({
+      active: 1,
+      out_of_limits: 1,
+      sensor_error: 1,
+      communication_error: 1,
+      unknown: 0,
+    });
+    const node = deriveTelemetryInventory(samples, "live").nodes[0];
+    expect(node.statusCounts).toEqual(counts);
+    expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(node.validCount + node.issueCount);
   });
 });
