@@ -1419,7 +1419,11 @@ def image_references(entries: list[tuple[str, str]], roots: tuple[Path, ...] = R
             if len(needle) >= 12:
                 needles.setdefault(needle, set()).add(index)
     pattern = re.compile("|".join(re.escape(n) for n in sorted(needles, key=len, reverse=True)))
+    # Counts are never capped; only the displayed evidence is (protective lines first), so archived-history or
+    # plain hits can never crowd out a later rollback/recovery reference (#1876 review).
     found: list[list[dict]] = [[] for _ in entries]
+    protective: list[list[dict]] = [[] for _ in entries]
+    counts = [{"references": 0, "rollback": 0, "history": 0} for _ in entries]
     scanned, skipped_large, deadline = 0, 0, time.monotonic() + REFERENCE_DEADLINE
     complete = True
     history_cache: dict = {}
@@ -1457,22 +1461,25 @@ def image_references(entries: list[tuple[str, str]], roots: tuple[Path, ...] = R
                     hits = {i for match in pattern.finditer(line) for i in needles[match.group(0)]}
                     for i in hits:
                         history = live_rollback is not None and entries[i][1] != live_rollback
-                        if len(found[i]) < 40:
+                        rollback_context = recovery_path or (not history and bool(ROLLBACK_WORDS.search(line)))
+                        counts[i]["references"] += 1
+                        counts[i]["rollback"] += rollback_context
+                        counts[i]["history"] += history
+                        target = protective[i] if rollback_context else found[i]
+                        if len(target) < 40:
                             snippet, _ = redact(line.strip()[:240])
-                            found[i].append({"path": str(path), "line": snippet, "recovery_path": recovery_path,
-                                             "archived_history": history,
-                                             "rollback_context": recovery_path or (
-                                                 not history and bool(ROLLBACK_WORDS.search(line)))})
+                            target.append({"path": str(path), "line": snippet, "recovery_path": recovery_path,
+                                           "archived_history": history, "rollback_context": rollback_context})
             else:
                 continue
             break
     protected = protected_image_ids()
     report = []
-    for (ref, image_id), refs in zip(entries, found):
-        report.append({"ref": ref, "id": image_id, "references": len(refs),
-                       "rollback_references": sum(r["rollback_context"] for r in refs),
-                       "archived_history_references": sum(r["archived_history"] for r in refs),
-                       "in_protected_images_file": image_id in protected, "evidence": refs})
+    for (ref, image_id), shown, guard, count in zip(entries, found, protective, counts):
+        report.append({"ref": ref, "id": image_id, "references": count["references"],
+                       "rollback_references": count["rollback"],
+                       "archived_history_references": count["history"],
+                       "in_protected_images_file": image_id in protected, "evidence": (guard + shown)[:40]})
     return {"images": report, "files_scanned": scanned, "skipped_large_files": skipped_large,
             "complete": complete, "roots": [str(r) for r in roots if r.is_dir()]}
 

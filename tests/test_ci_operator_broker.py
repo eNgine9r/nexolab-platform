@@ -1101,6 +1101,18 @@ class BrokerV14Tests(unittest.TestCase):
             stale = self.scan_stale()[self.entries[1][0]]
             self.assertEqual((stale["rollback_references"], stale["archived_history_references"]), (1, 0), case)
 
+    def test_protective_references_are_counted_beyond_the_evidence_limit(self) -> None:
+        # #1876 review: 40+ archived-history hits must not crowd out a later recovery reference
+        self.write(f"{self.ARCHIVED}/build.json",
+                   "".join(f'{{"previous_image_id": "{self.stale_id}", "n": {n}}}\n' for n in range(60)))
+        self.report("execute-20261128T090000123456Z.json")
+        self.write("zz/recovery-cc27b609eea2/compose.yaml", f"image: {self.entries[1][0]}\n")
+        stale = self.scan_stale()[self.entries[1][0]]
+        self.assertEqual((stale["references"], stale["archived_history_references"], stale["rollback_references"]),
+                         (61, 60, 1))
+        self.assertLessEqual(len(stale["evidence"]), 40)
+        self.assertTrue(stale["evidence"][0]["recovery_path"])
+
     def test_the_live_rollback_image_is_never_history_even_in_an_archive(self) -> None:
         self.write(f"{self.ARCHIVED}/baseline.json", f'{{"previous_image_id": "{self.rollback_id}"}}\n')
         self.report("execute-20261128T090000123456Z.json", rollback_id=self.rollback_id)
