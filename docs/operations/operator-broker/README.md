@@ -132,6 +132,17 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 
 `storage.image-references`, and the scan that `storage.remove-images` re-runs, classify references found in an archived Stage 2 workspace (`nexolab-wp2c-stage2-<sha8>-archived-<UTC>`) as `archived_history`, not rollback context, only after the replacement release is live and verified (the newest active report is a `STAGE2_FRONTEND_GREEN` execute newer than the archive, with a recorded rollback image). The live rollback image is never downgraded; Stage 3 (backend) records are not affected. Recovery paths stay recovery context. The per-image report adds `archived_history_references`. Policy: `docs/operations/release-retention-policy.md`.
 
+## Telemetry storage report (v1.11, #1551)
+
+`telemetry.storage-report` (read, heavy) measures the PostgreSQL volume `nexolab-central-postgres-data` on disk with `lstat()` only: cluster bytes, `pg_wal`, bytes per database under `base/`, and the 15 largest relation files (segments, FSM and VM grouped by relfilenode). It never reads file contents, runs no SQL and runs no command inside a container, so no measurement value is read. Each run appends a snapshot (0600, ≤ 400 lines) to `/var/lib/nexolab-operator/telemetry-growth.jsonl`; from a snapshot 20 h to 8 days old it reports bytes per day for the cluster and for each large relation file, and the days until the 20 GiB reserve.
+
+Relation file numbers map to table names with one owner-run catalog query (read-only, no values):
+
+```bash
+docker exec nexolab-central-postgres-1 psql -X -At -U nexolab -d nexolab -c \
+  "select relfilenode, relname, pg_total_relation_size(oid) from pg_class where relfilenode in (<numbers>)"
+```
+
 ## Use (development account)
 
 ```bash
