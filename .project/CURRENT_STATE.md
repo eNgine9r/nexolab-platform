@@ -1,3 +1,10 @@
+## 2026-11-29 — #1876 retention policy; broker v1.8.1 archived-workspace history
+
+- **Policy:** `docs/operations/release-retention-policy.md` defines the keep set per channel (live, one rollback target, protected/recovery, evidence; backend untouched until DR #1428) and the reclamation steps; every deletion stays an owner-approved exact manifest.
+- **Broker v1.8.1:** the reference scan treats `previous_image_id`/`baseline_image_id` lines in archived Stage 2 workspaces as history only after the replacement release is live and verified (`STAGE2_FRONTEND_GREEN` execute newer than the archive), so images two releases back become eligible. The live rollback image and Stage 3 records are never downgraded. Recovery paths are never downgraded.
+- **Process fix:** a background wait loop (`until … pgrep -f …`) hung for 17 h because `pgrep -f` matched its own shell. Waits now use concrete PIDs or `timeout` on the job itself; no unbounded loops.
+- **Owner, once:** `upgrade` to v1.8.1 (replaces the staged v1.8.0 payload) and the `frontend-release` grant. Release 0b07c693 still waits for SSD headroom; production `84cf45e7`.
+
 ## 2026-11-28 — #1881 Operator Broker v1.8: standing owner grant for autonomous frontend releases
 
 - **Why:** the Product Owner moved NEXOLAB to maximum autonomy (releases, rollback, verification by the agent). Every deployment still needed a single-use owner approval.

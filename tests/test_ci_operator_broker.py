@@ -1058,6 +1058,78 @@ class BrokerV14Tests(unittest.TestCase):
             self.assertTrue(broker_module.RECOVERY_PATH.search(path), path)
         self.assertFalse(broker_module.RECOVERY_PATH.search("/home/nexolab/commander-workspaces/nexolab-1518-test/x.py"))
 
+    WS = "home/nexolab/commander-workspaces"
+    ARCHIVED = WS + "/nexolab-wp2c-stage2-47e9dd94-archived-20261127T164605Z"
+
+    def report(self, name: str, outcome: str = "STAGE2_FRONTEND_GREEN", rollback_id: str | None = None) -> None:
+        body = {"outcome": outcome, "rollback": {"image_id": rollback_id or "sha256:" + "a" * 64}}
+        self.write(f"{self.WS}/nexolab-wp2c-stage2/reports/{name}", json.dumps(body, indent=2) + "\n")
+
+    def scan_stale(self) -> dict:
+        result = broker_module.image_references(self.entries, roots=(self.root / "records",))
+        return {i["ref"]: i for i in result["images"]}
+
+    def test_archived_records_become_history_only_after_a_verified_newer_release(self) -> None:
+        # #1876: an archived Stage 2 workspace's previous_image_id is history once a newer release is live and GREEN
+        self.write(f"{self.ARCHIVED}/baseline.json", f'{{"previous_image_id": "{self.stale_id}"}}\n')
+        self.write(f"{self.WS}/nexolab-wp2c-stage2/build.json", f'{{"previous_image_id": "{self.rollback_id}"}}\n')
+        stale = self.scan_stale()[self.entries[1][0]]
+        self.assertEqual((stale["rollback_references"], stale["archived_history_references"]), (1, 0))  # staged only
+        self.report("execute-20261128T090000123456Z.json", rollback_id=self.rollback_id)
+        by_ref = self.scan_stale()
+        stale = by_ref[self.entries[1][0]]
+        self.assertEqual((stale["references"], stale["rollback_references"], stale["archived_history_references"]),
+                         (1, 0, 1))
+        live_rollback = by_ref[self.entries[0][0]]
+        self.assertEqual((live_rollback["rollback_references"], live_rollback["archived_history_references"]), (1, 0))
+
+    def test_rolled_back_failed_old_or_symlinked_releases_keep_archived_records_protected(self) -> None:
+        self.write(f"{self.ARCHIVED}/preview.json", f'{{"baseline_image_id": "{self.stale_id}"}}\n')
+        cases = [
+            [("execute-20261128T090000123456Z.json", "ROLLED_BACK_VERIFIED")],
+            [("execute-20261127T100000123456Z.json", "STAGE2_FRONTEND_GREEN")],              # older than the archive
+            [("execute-20261128T090000123456Z.json", "STAGE2_FRONTEND_GREEN"),
+             ("rollback-20261128T100000123456Z.json", "ROLLED_BACK_VERIFIED")],             # explicit rollback after
+        ]
+        reports = self.root / "records" / self.WS / "nexolab-wp2c-stage2" / "reports"
+        for case in cases:
+            if reports.exists():
+                for old in reports.iterdir():
+                    old.unlink()
+            for name, outcome in case:
+                self.report(name, outcome)
+            stale = self.scan_stale()[self.entries[1][0]]
+            self.assertEqual((stale["rollback_references"], stale["archived_history_references"]), (1, 0), case)
+
+    def test_protective_references_are_counted_beyond_the_evidence_limit(self) -> None:
+        # #1876 review: 40+ archived-history hits must not crowd out a later recovery reference
+        self.write(f"{self.ARCHIVED}/build.json",
+                   "".join(f'{{"previous_image_id": "{self.stale_id}", "n": {n}}}\n' for n in range(60)))
+        self.report("execute-20261128T090000123456Z.json")
+        self.write("zz/recovery-cc27b609eea2/compose.yaml", f"image: {self.entries[1][0]}\n")
+        stale = self.scan_stale()[self.entries[1][0]]
+        self.assertEqual((stale["references"], stale["archived_history_references"], stale["rollback_references"]),
+                         (61, 60, 1))
+        self.assertLessEqual(len(stale["evidence"]), 40)
+        self.assertTrue(stale["evidence"][0]["recovery_path"])
+
+    def test_the_live_rollback_image_is_never_history_even_in_an_archive(self) -> None:
+        self.write(f"{self.ARCHIVED}/baseline.json", f'{{"previous_image_id": "{self.rollback_id}"}}\n')
+        self.report("execute-20261128T090000123456Z.json", rollback_id=self.rollback_id)
+        live = self.scan_stale()[self.entries[0][0]]
+        self.assertEqual((live["rollback_references"], live["archived_history_references"]), (1, 0))
+
+    def test_recovery_paths_stage3_and_other_workspaces_are_never_downgraded(self) -> None:
+        for path in ("/home/nexolab/commander-workspaces/nexolab-wp2c-stage2-47e9dd94-archived/x.json",
+                     "/home/nexolab/commander-workspaces/nexolab-wp2c-stage3-210b478b-archived-20261127T103309Z/x",
+                     "/home/nexolab/commander-workspaces/nexolab-1643-release-7db6e1a8/x.json",
+                     "/home/nexolab/commander-workspaces/nexolab-wp2c-stage2/x.json"):
+            self.assertFalse(broker_module.ARCHIVED_STAGE_WORKSPACE.match(path), path)
+        self.write(f"{self.ARCHIVED}/recovery-1/compose.yaml", f"image: {self.stale_id[7:19]}\n")
+        self.report("execute-20261128T090000123456Z.json")
+        stale = self.scan_stale()[self.entries[1][0]]
+        self.assertEqual((stale["rollback_references"], stale["archived_history_references"]), (1, 0))
+
     def test_snippets_are_redacted(self) -> None:
         self.write("ws/env.txt", f"ROLLBACK_IMAGE={self.stale_id} password=hunter2\n")
         result = broker_module.image_references(self.entries, roots=(self.root / "records",))

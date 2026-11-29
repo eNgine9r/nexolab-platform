@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.8.0"
+VERSION = "1.8.1"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1342,6 +1342,57 @@ ROLLBACK_WORDS = re.compile(r"rollback|roll_back|previous|protected|recovery|res
 # A reference inside a recovery package, backup or protection record is recovery context whatever the line says
 # (#1789: the recovery catalog's compose referenced minio images on lines without any rollback word).
 RECOVERY_PATH = re.compile(r"^/var/lib/nexolab/version-management/|^/var/backups/|/recovery[^/]*/|^/etc/nexolab-storage/")
+# #1876 retention policy: the Stage 2 release tool renames the previous workspace to
+# `nexolab-wp2c-stage2-<sha8>-archived-<UTC>` when it stages a newer release. Its previous/baseline records name the
+# rollback target of the *older* release. They become history only after the replacement release is live and
+# verified: the newest report in the active workspace must be an `execute` report newer than the archive, with
+# outcome STAGE2_FRONTEND_GREEN and a recorded rollback image. Staging alone (an active directory without such a
+# report), a rolled-back execute, or an explicit rollback keep every archived record as rollback context. The live
+# rollback image itself is never downgraded. Stage 3 (backend) records are not affected (DR #1428).
+ARCHIVED_STAGE_WORKSPACE = re.compile(
+    r"^(?P<parent>.*/commander-workspaces)/(?P<active>nexolab-wp2c-stage2)-[0-9a-f]{8}-archived-"
+    r"(?P<archived>\d{8}T\d{6})Z/")
+STAGE2_REPORT = re.compile(r"(?P<kind>execute|rollback)-(?P<ts>\d{8}T\d{6})\d{6}Z\.json")
+
+
+def verified_stage2_rollback(active: Path, archived_at: str) -> str | None:
+    """Rollback image ID of a verified Stage 2 release newer than `archived_at`, else None."""
+    reports = active / "reports"
+    try:
+        if active.is_symlink() or not active.is_dir() or reports.is_symlink() or not reports.is_dir():
+            return None
+        names = [m for m in (STAGE2_REPORT.fullmatch(n) for n in os.listdir(reports)) if m]
+    except OSError:
+        return None
+    if not names:
+        return None
+    newest = max(names, key=lambda m: (m.group(0)[len(m.group("kind")) + 1:], m.group("kind")))
+    if newest.group("kind") != "execute" or newest.group("ts") <= archived_at:
+        return None
+    try:
+        fd = os.open(reports / newest.group(0), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as handle:
+            report = json.loads(handle.read(REFERENCE_MAX_FILE))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(report, dict) or report.get("outcome") != "STAGE2_FRONTEND_GREEN":
+        return None
+    rollback = report.get("rollback")
+    image_id = rollback.get("image_id") if isinstance(rollback, dict) else None
+    if not (isinstance(image_id, str) and IMAGE_ID.fullmatch(image_id)):
+        return None
+    return image_id
+
+
+def archived_history_guard(path: Path, cache: dict) -> str | None:
+    """For a file in an archived Stage 2 workspace whose records are history: the live rollback image to keep."""
+    match = ARCHIVED_STAGE_WORKSPACE.match(str(path))
+    if not match:
+        return None
+    key = (match.group("parent"), match.group("active"), match.group("archived"))
+    if key not in cache:
+        cache[key] = verified_stage2_rollback(Path(key[0]) / key[1], key[2])
+    return cache[key]
 
 
 def protected_image_ids() -> set[str]:
@@ -1368,9 +1419,14 @@ def image_references(entries: list[tuple[str, str]], roots: tuple[Path, ...] = R
             if len(needle) >= 12:
                 needles.setdefault(needle, set()).add(index)
     pattern = re.compile("|".join(re.escape(n) for n in sorted(needles, key=len, reverse=True)))
+    # Counts are never capped; only the displayed evidence is (protective lines first), so archived-history or
+    # plain hits can never crowd out a later rollback/recovery reference (#1876 review).
     found: list[list[dict]] = [[] for _ in entries]
+    protective: list[list[dict]] = [[] for _ in entries]
+    counts = [{"references": 0, "rollback": 0, "history": 0} for _ in entries]
     scanned, skipped_large, deadline = 0, 0, time.monotonic() + REFERENCE_DEADLINE
     complete = True
+    history_cache: dict = {}
     for root in roots:
         if not root.is_dir() or root.is_symlink():
             continue
@@ -1399,23 +1455,31 @@ def image_references(entries: list[tuple[str, str]], roots: tuple[Path, ...] = R
                 if b"\0" in data[:4096]:
                     continue
                 text = data.decode("utf-8", "replace")
+                recovery_path = bool(RECOVERY_PATH.search(str(path)))
+                live_rollback = None if recovery_path else archived_history_guard(path, history_cache)
                 for line in text.splitlines():
                     hits = {i for match in pattern.finditer(line) for i in needles[match.group(0)]}
                     for i in hits:
-                        if len(found[i]) < 40:
+                        history = live_rollback is not None and entries[i][1] != live_rollback
+                        rollback_context = recovery_path or (not history and bool(ROLLBACK_WORDS.search(line)))
+                        counts[i]["references"] += 1
+                        counts[i]["rollback"] += rollback_context
+                        counts[i]["history"] += history
+                        target = protective[i] if rollback_context else found[i]
+                        if len(target) < 40:
                             snippet, _ = redact(line.strip()[:240])
-                            recovery_path = bool(RECOVERY_PATH.search(str(path)))
-                            found[i].append({"path": str(path), "line": snippet, "recovery_path": recovery_path,
-                                             "rollback_context": recovery_path or bool(ROLLBACK_WORDS.search(line))})
+                            target.append({"path": str(path), "line": snippet, "recovery_path": recovery_path,
+                                           "archived_history": history, "rollback_context": rollback_context})
             else:
                 continue
             break
     protected = protected_image_ids()
     report = []
-    for (ref, image_id), refs in zip(entries, found):
-        report.append({"ref": ref, "id": image_id, "references": len(refs),
-                       "rollback_references": sum(r["rollback_context"] for r in refs),
-                       "in_protected_images_file": image_id in protected, "evidence": refs})
+    for (ref, image_id), shown, guard, count in zip(entries, found, protective, counts):
+        report.append({"ref": ref, "id": image_id, "references": count["references"],
+                       "rollback_references": count["rollback"],
+                       "archived_history_references": count["history"],
+                       "in_protected_images_file": image_id in protected, "evidence": (guard + shown)[:40]})
     return {"images": report, "files_scanned": scanned, "skipped_large_files": skipped_large,
             "complete": complete, "roots": [str(r) for r in roots if r.is_dir()]}
 
