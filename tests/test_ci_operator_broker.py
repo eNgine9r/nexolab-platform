@@ -1627,6 +1627,33 @@ class BrokerWorkspaceRetentionTests(unittest.TestCase):
         self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
         self.assertTrue((self.root / "nexolab-1560-ui-release-staging").is_dir())
 
+    def test_recovery_records_inside_another_workspace_protect_whatever_the_line_says(self) -> None:
+        self.workspace("nexolab-1643-inputs")
+        catalog = self.root / "nexolab-1518-recovery-3aaec39a" / "recovery" / "catalog.json"
+        catalog.parent.mkdir(parents=True)
+        catalog.write_text('{"path": "/home/nexolab/commander-workspaces/nexolab-1643-inputs/artifact"}\n')
+        sha = self.manifest([("nexolab-1643-inputs", 10 * 1024 * 1024)])
+        result = broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(self.status(result), {"nexolab-1643-inputs": "skipped_referenced"})
+        self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
+
+    def test_an_unreadable_protection_record_refuses_removal(self) -> None:
+        self.workspace("nexolab-1643-inputs")
+        record = self.records / "baseline.json"
+        record.write_text('{"rollback": "nexolab-1643-inputs"}\n')
+        real_open = os.open
+
+        def failing_open(path, flags, *a, **kw):
+            if str(path) == str(record):
+                raise OSError(5, "Input/output error")
+            return real_open(path, flags, *a, **kw)
+        sha = self.manifest([("nexolab-1643-inputs", 10 * 1024 * 1024)])
+        with self.mock.patch.object(broker_module.os, "open", failing_open):
+            with self.assertRaises(broker_module.Rejected):
+                broker_module.op_storage_remove_workspaces(self.broker(), {"manifest_sha256": sha})
+        self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+        self.assertTrue((self.root / "nexolab-1643-inputs").is_dir())
+
     def test_ineligible_names_links_and_missing_dirs_refuse_the_whole_manifest(self) -> None:
         self.workspace("nexolab-1643-inputs")
         for name in ("nexolab-1518-recovery-3aaec39a", "nexolab-platform", "nexolab-wp2c-stage3", "other-tool",

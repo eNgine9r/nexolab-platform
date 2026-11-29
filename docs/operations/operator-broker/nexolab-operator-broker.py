@@ -1581,7 +1581,13 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
     for base in REFERENCE_ROOTS + extra:
         if not base.is_dir() or base.is_symlink():
             continue
-        for current, dirs, files in os.walk(base, followlinks=False):
+        def walk_error(error: OSError) -> None:
+            if isinstance(error, FileNotFoundError):
+                return                      # vanished during the walk: it can no longer hold a reference
+            raise Rejected("precondition_failed", f"workspace reference scan incomplete ({error.strerror}); "
+                                                  "nothing changed")
+
+        for current, dirs, files in os.walk(base, followlinks=False, onerror=walk_error):
             dirs[:] = sorted(d for d in dirs if d not in REFERENCE_SKIP_DIRS)
             for name in sorted(files):
                 if scanned >= REFERENCE_MAX_FILES or time.monotonic() > deadline:
@@ -1591,41 +1597,57 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
                     continue
                 in_workspaces = str(path).startswith(str(root) + "/")
                 inside = str(path)[len(str(root)) + 1:].split("/", 1)[0] if in_workspaces else None
+                # a record inside a recovery path or a protected workspace protects whatever its line says
+                record_protects = (not in_workspaces) or bool(RECOVERY_PATH.search(str(path))) \
+                    or bool(re.search(r"/recover[^/]*/", str(path))) \
+                    or bool(inside and PROTECTED_WORKSPACE.search(inside))
                 try:
                     st = path.lstat()
                     if not stat.S_ISREG(st.st_mode):
                         continue
                     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
-                except OSError:
-                    continue
+                except FileNotFoundError:
+                    continue                        # vanished during the walk
+                except OSError as error:
+                    raise Rejected("precondition_failed", f"workspace reference scan could not read {path.name} "
+                                                          f"({error.strerror}); nothing changed") from None
                 scanned += 1
-                with os.fdopen(fd, "rb") as handle:
-                    if st.st_size <= REFERENCE_MAX_FILE:
-                        data = handle.read(REFERENCE_MAX_FILE)
-                        if b"\0" in data[:4096]:
+                try:
+                    handle = os.fdopen(fd, "rb")
+                except OSError:
+                    os.close(fd)
+                    raise
+                with handle:
+                    try:
+                        if st.st_size <= REFERENCE_MAX_FILE:
+                            data = handle.read(REFERENCE_MAX_FILE)
+                            if b"\0" in data[:4096]:
+                                continue
+                            for line in data.decode("utf-8", "replace").splitlines():
+                                for match in pattern.finditer(line):
+                                    if match.group(0) != inside:
+                                        hit(match.group(0), path, line,
+                                            record_protects or bool(ROLLBACK_WORDS.search(line))
+                                            or bool(re.search(r"evidence|receipt|report", line, re.I)))
                             continue
-                        for line in data.decode("utf-8", "replace").splitlines():
-                            for match in pattern.finditer(line):
+                        tail = ""                         # oversized record: stream it completely
+                        seen: set[str] = set()
+                        while True:
+                            if time.monotonic() > deadline:
+                                raise Rejected("precondition_failed", "workspace reference scan incomplete; nothing changed")
+                            chunk = handle.read(1024 * 1024)
+                            if not chunk:
+                                break
+                            text = tail + chunk.decode("utf-8", "replace")
+                            for match in pattern.finditer(text):
                                 if match.group(0) != inside:
-                                    hit(match.group(0), path, line,
-                                        (not in_workspaces) or bool(ROLLBACK_WORDS.search(line))
-                                        or bool(re.search(r"evidence|receipt|report", line, re.I)))
-                        continue
-                    tail = ""                         # oversized record: stream it completely
-                    seen: set[str] = set()
-                    while True:
-                        if time.monotonic() > deadline:
-                            raise Rejected("precondition_failed", "workspace reference scan incomplete; nothing changed")
-                        chunk = handle.read(1024 * 1024)
-                        if not chunk:
-                            break
-                        text = tail + chunk.decode("utf-8", "replace")
-                        for match in pattern.finditer(text):
-                            if match.group(0) != inside:
-                                seen.add(match.group(0))
-                        tail = text[-overlap:]
-                    for target in seen:
-                        hit(target, path, f"<record larger than {REFERENCE_MAX_FILE} bytes names {target}>", True)
+                                    seen.add(match.group(0))
+                            tail = text[-overlap:]
+                        for target in seen:
+                            hit(target, path, f"<record larger than {REFERENCE_MAX_FILE} bytes names {target}>", True)
+                    except OSError as error:
+                        raise Rejected("precondition_failed", f"workspace reference scan could not read {path.name} "
+                                                              f"({error.strerror}); nothing changed") from None
     return found
 
 
