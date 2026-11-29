@@ -1793,7 +1793,7 @@ def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
     host = lan_route_host(status)
     before = inspection_handlers(status, host)
     if args["action"] == "restore":
-        backups = sorted(SERVE_BACKUP_DIR.glob(f"serve-before-{LAN_ROUTE_PORT}-*.json")) if SERVE_BACKUP_DIR.is_dir() else []
+        backups = sorted(SERVE_BACKUP_DIR.glob(f"lan-route-before-{LAN_ROUTE_PORT}-*.json")) if SERVE_BACKUP_DIR.is_dir() else []
         if not backups:
             raise Rejected("precondition_failed", f"no saved :{LAN_ROUTE_PORT} serve configuration")
         restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backups[-1])], 30)
@@ -1806,7 +1806,7 @@ def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
         raise Rejected("precondition_failed", f"LAN gateway does not serve the Stage 2 same-origin build ({build})")
     others_before = other_serve_entries(status, host)
     SERVE_BACKUP_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
-    backup = SERVE_BACKUP_DIR / f"serve-before-{LAN_ROUTE_PORT}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
+    backup = SERVE_BACKUP_DIR / f"lan-route-before-{LAN_ROUTE_PORT}-{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}.json"
     saved = broker.runner(["tailscale", "serve", "get-config", "--all"], 20)
     if saved.exit != 0 or not saved.output.strip().startswith("{"):
         raise Rejected("precondition_failed", "could not save the current serve configuration; nothing changed")
@@ -1815,11 +1815,15 @@ def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
         handle.write(saved.output)
     result = broker.runner(["tailscale", "serve", "--bg", "--yes", f"--https={LAN_ROUTE_PORT}", "--set-path=/",
                             INSPECTION_GATEWAY], 30)
-    time.sleep(2)
-    status_after = serve_status_all(broker)
-    after = inspection_handlers(status_after, host)
-    others_unchanged = other_serve_entries(status_after, host) == others_before
-    probe = probe_lan_route(broker, host)
+    after, others_unchanged, probe = {}, False, {}
+    try:
+        time.sleep(2)
+        status_after = serve_status_all(broker)
+        after = inspection_handlers(status_after, host)
+        others_unchanged = other_serve_entries(status_after, host) == others_before
+        probe = probe_lan_route(broker, host)
+    except Exception as exc:  # noqa: BLE001 - verification that cannot complete counts as failed
+        probe = {"error": f"verification incomplete: {str(exc)[:200]}"}
     ok = (result.exit == 0 and after == {"/": INSPECTION_GATEWAY} and others_unchanged
           and probe.get("/") == "200" and probe.get("/api/runtime-identity") == "200"
           and probe.get("identity_build") == build and probe.get("/api/v1/telemetry/latest") == "401"
@@ -1829,12 +1833,15 @@ def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
                 "others_unchanged": True, "backup": backup.name,
                 "undo": "approved network.tailscale-lan-route action=restore"}
     restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backup)], 30)
-    final_status = serve_status_all(broker)
-    final = inspection_handlers(final_status, host)
+    try:
+        final_status = serve_status_all(broker)
+        final = inspection_handlers(final_status, host)
+        restored_ok = final == before and other_serve_entries(final_status, host) == others_before
+    except Rejected:
+        final, restored_ok = {}, False
     return {"action": "apply", "ok": False, "before": before, "after": after, "probe": probe,
             "others_unchanged": others_unchanged, "set_exit": result.exit, "restored_exit": restored.exit,
-            "restored": final == before and other_serve_entries(final_status, host) == others_before,
-            "final": final, "backup": backup.name}
+            "restored": restored_ok, "final": final, "backup": backup.name}
 
 
 # ----------------------------------------------------------------------------- DR backup (#1775, #1428)

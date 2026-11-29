@@ -137,7 +137,7 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 Approved `network.tailscale-lan-route action=apply` retargets only `:8444` `/` to the LAN gateway (`http://127.0.0.1:80`), which already serves the LAN and `:8443`. Since WP2c Stage 2 the dashboard is same-origin, and `:8444` proxied straight to the dashboard container, so `/api` answered a Next.js 404 and the WebSocket did not upgrade.
 
 - **Precondition:** `:8444` has exactly one handler, `/` → `http://<loopback or Docker 172.16/12 address>:3000`, and the LAN gateway serves a Stage 2 build. Anything else is refused with nothing changed.
-- **Change:** saves `tailscale serve get-config --all` (0600, `/var/lib/nexolab-operator/tailscale/serve-before-8444-<UTC>.json`), then sets one path. Funnel is never touched.
+- **Change:** saves `tailscale serve get-config --all` (0600, `/var/lib/nexolab-operator/tailscale/lan-route-before-8444-<UTC>.json`), then sets one path. Funnel is never touched.
 - **Verification through Tailscale HTTPS:** pages 200, identity = LAN build, `/api/v1/telemetry/latest` 401 without a token, WebSocket upgrade 101, and every other serve entry (`:443`, `:8443`, `:8445`, TCP) byte-identical. Any failure restores the saved configuration.
 - **Undo:** `action=restore` (newest `:8444` backup). `network.*` is never grantable, so each run needs an owner approval.
 

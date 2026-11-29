@@ -1355,7 +1355,7 @@ class BrokerV19LanRouteTests(unittest.TestCase):
         self.assertEqual(changed, [["tailscale", "serve", "--bg", "--yes", "--https=8444", "--set-path=/",
                                     "http://127.0.0.1:80"]])
         self.assertFalse([c for c in self.calls if "funnel" in c])
-        backups = list(self.backups.glob("serve-before-8444-*.json"))
+        backups = list(self.backups.glob("lan-route-before-8444-*.json"))
         self.assertEqual(len(backups), 1)
         self.assertEqual(oct(backups[0].stat().st_mode & 0o777), "0o600")
 
@@ -1391,6 +1391,26 @@ class BrokerV19LanRouteTests(unittest.TestCase):
         self.assertFalse(result["others_unchanged"])
         self.assertTrue(result["restored"])
         self.assertEqual(self.web, original)
+
+    def test_verification_errors_after_the_change_restore_the_configuration(self) -> None:
+        original = json.loads(json.dumps(self.web))
+        real = self.broker()
+
+        def runner(argv, timeout, **kw):
+            if argv[:3] == ["tailscale", "ip", "-4"]:
+                return broker_module.RunResult(1, "", False, False)   # tailnet address lookup fails
+            return real.runner(argv, timeout, **kw)
+        result = broker_module.op_tailscale_lan_route(type("B", (), {"runner": staticmethod(runner)})(),
+                                                      {"action": "apply"})
+        self.assertFalse(result["ok"])
+        self.assertIn("verification incomplete", result["probe"]["error"])
+        self.assertTrue(result["restored"])
+        self.assertEqual(self.web, original)
+
+    def test_inspection_restore_never_picks_a_8444_backup(self) -> None:
+        self.apply()
+        self.assertEqual([p.name[:22] for p in self.backups.iterdir()], ["lan-route-before-8444-"])
+        self.assertFalse(list(self.backups.glob("serve-before-*.json")))   # the :8443 restore selector
 
     def test_restore_uses_the_newest_8444_backup_and_route_is_never_grantable(self) -> None:
         self.apply()
