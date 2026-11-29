@@ -31,6 +31,7 @@ import { annotateChartGroups } from "@/features/charts/alert-events";
 import { useDashboardAlertEvents } from "@/features/live-dashboards/use-dashboard-alert-events";
 import { LiveChannelPicker } from "@/components/live/live-channel-picker";
 import { LiveChartPanel } from "@/components/live/live-chart-panel";
+import { commissionedEquipmentNames, operatorName, technicalDetail } from "@/features/charts/operator-names";
 import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
 import { buildLiveStatisticsRows } from "@/features/live/live-interval-statistics";
 import { HttpChannelNameRepository } from "@/features/equipment/channel-name-repository";
@@ -306,11 +307,16 @@ export function LiveTelemetryExplorer({
   const [namedInventory, setNamedInventory] = useState<{
     organizationId: string;
     displayNames: Record<string, string>;
+    equipmentNames: Record<string, string>;
   } | null>(null);
   // Do not show a previous organization's labels after the account scope changes.
   const commissionedNames =
     namedInventory && namedInventory.organizationId === organizationId
       ? namedInventory.displayNames
+      : EMPTY_CHANNEL_NAMES;
+  const equipmentNames =
+    namedInventory && namedInventory.organizationId === organizationId
+      ? namedInventory.equipmentNames
       : EMPTY_CHANNEL_NAMES;
   useEffect(() => {
     if (!organizationId) return;
@@ -330,6 +336,7 @@ export function LiveTelemetryExplorer({
           displayNames: Object.fromEntries(
             inventory.items.map((item) => [item.nodeId + "/" + item.channelId, item.displayName]),
           ),
+          equipmentNames: commissionedEquipmentNames(inventory.items),
         });
       })
       .catch(() => {
@@ -685,17 +692,25 @@ export function LiveTelemetryExplorer({
             <span className="text-xs text-slate-400">Жодного каналу не обрано</span>
           ) : (
             <>
-              {selected.slice(0, 6).map((sample) => (
-                <span
-                  key={liveChannelKey(sample)}
-                  className="max-w-full rounded-lg border border-white/[0.08] bg-[#06142a]/70 px-2.5 py-1 text-xs text-slate-300"
-                  title={`Технічний канал: ${sample.channel_id}`}
-                >
-                  {sample.equipment_id} ·{" "}
-                  {commissionedNames[sample.node_id + "/" + sample.channel_id] ?? sample.channel_id} ·{" "}
-                  {sample.metric} · {displayUnit(sample.unit)}
-                </span>
-              ))}
+              {selected.slice(0, 6).map((sample) => {
+                const equipment = operatorName({
+                  commissionedName: equipmentNames[sample.equipment_id],
+                  technicalId: sample.equipment_id,
+                });
+                const channel = operatorName({
+                  commissionedName: commissionedNames[sample.node_id + "/" + sample.channel_id],
+                  technicalId: sample.channel_id,
+                });
+                return (
+                  <span
+                    key={liveChannelKey(sample)}
+                    className="max-w-full rounded-lg border border-white/[0.08] bg-[#06142a]/70 px-2.5 py-1 text-xs text-slate-300"
+                    title={`${technicalDetail(equipment, "equipment")} · ${technicalDetail(channel, "channel")}`}
+                  >
+                    {equipment.label} · {channel.label} · {sample.metric} · {displayUnit(sample.unit)}
+                  </span>
+                );
+              })}
               {selected.length > 6 ? (
                 <span className="text-xs text-slate-500">+{selected.length - 6} каналів</span>
               ) : null}
@@ -871,6 +886,7 @@ export function LiveTelemetryExplorer({
               <LiveChartPanel
                 key={group.id}
                 group={group}
+                equipmentName={equipmentNames[group.equipmentId]}
                 rangeLabel={rangeLabel}
                 sharedCursorMs={sharedCursorMs}
                 resetDomain={resetDomain}

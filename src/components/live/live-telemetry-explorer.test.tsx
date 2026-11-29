@@ -18,7 +18,15 @@ vi.mock("@/features/equipment/channel-name-repository", () => ({
     async list() {
       return {
         state: "available",
-        items: [{ nodeId: "edge-01", channelId: "106-03", displayName: "Подача повітря" }],
+        items: [
+          {
+            nodeId: "edge-01",
+            equipmentId: "K106",
+            channelId: "106-03",
+            controllerLabel: "XR75 камера 106",
+            displayName: "Подача повітря",
+          },
+        ],
       };
     }
   },
@@ -38,12 +46,14 @@ vi.mock("@/components/live/live-chart-panel", () => ({
     resetDomain,
     onResetView,
     onXDomainChange,
+    equipmentName,
   }: {
     resetDomain: { fromMs: number; toMs: number };
     onResetView: () => void;
     onXDomainChange: (domain: { fromMs: number; toMs: number }) => void;
+    equipmentName?: string | null;
   }) => (
-    <div data-testid="mock-live-chart">
+    <div data-testid="mock-live-chart" data-equipment-name={equipmentName ?? ""}>
       <button type="button" data-testid="mock-reset-view" onClick={onResetView}>
         reset
       </button>
@@ -132,7 +142,10 @@ it("finds authorized channel names and shows them in the selected chart context"
 
   const chart = screen.getByTestId("live-selected-context");
   expect(await within(chart).findByText(/Подача повітря/)).toBeVisible();
-  expect(within(chart).getByTitle("Технічний канал: 106-03")).toBeVisible();
+  // #1852: the commissioned equipment name leads; the technical IDs stay in the tooltip
+  expect(within(chart).getByText(/XR75 камера 106 · Подача повітря/)).toBeVisible();
+  expect(within(chart).queryByText(/K106 ·/)).not.toBeInTheDocument();
+  expect(within(chart).getByTitle("Технічний ID обладнання: K106 · Технічний канал: 106-03")).toBeVisible();
 
   const search = screen.getByPlaceholderText("Назва датчика, прилад або технічний ID");
   fireEvent.change(search, { target: { value: "подача" } });
