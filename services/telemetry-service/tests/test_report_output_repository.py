@@ -245,7 +245,7 @@ def test_the_person_who_generated_a_report_cannot_approve_it() -> None:
             actor_roles=MANAGER_ROLES,
         )
     assert raised.value.code == "self_approval_forbidden"
-    with Session(database) as session:
+    with Session(database.engine) as session:
         assert session.scalar(select(func.count()).select_from(TestReportApprovalEvent)) == 0
     approved = repository.approve(
         first.report.id,
