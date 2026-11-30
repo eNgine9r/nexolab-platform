@@ -75,6 +75,9 @@ vi.mock("./wizard-model", async (original) => {
       customer: "Customer",
       model: "Model",
       serialNumber: "Serial",
+      // #1933: personnel is required; the signed-in operator and an engineer are chosen in the general step
+      operatorId: "operator-a",
+      engineerId: "engineer-a",
       ...mock.formOverrides,
     }),
   };
