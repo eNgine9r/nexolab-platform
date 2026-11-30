@@ -78,7 +78,12 @@ export function SessionWizard() {
   const completed = useRef(false);
   const [step, setStep] = useState(restored?.step ?? 0);
   const selectionEnabled = step >= 3;
-  const [form, setForm] = useState<SessionWizardForm>(() => restored?.form ?? createInitialWizardForm());
+  const signedInIdentity = account?.security.session?.identity;
+  const [form, setForm] = useState<SessionWizardForm>(
+    () =>
+      restored?.form ??
+      createInitialWizardForm(signedInIdentity?.displayName ?? signedInIdentity?.email ?? null),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [createdSessionId, setCreatedSessionId] = useState<string | null>(
