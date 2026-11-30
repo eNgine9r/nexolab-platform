@@ -31,8 +31,9 @@ export type ChannelStatusCounts = Record<ChannelStatusCategory, number>;
  */
 export type FreshnessJudge = (sample: TelemetrySample) => boolean;
 
-function isStale(sample: TelemetrySample, now: number, isFresh?: FreshnessJudge): boolean {
+function isStale(sample: TelemetrySample, now: number | undefined, isFresh?: FreshnessJudge): boolean {
   if (isFresh) return !isFresh(sample);
+  if (now === undefined) return false;
   const capturedAt = Date.parse(sample.captured_at);
   return !Number.isFinite(capturedAt) || now - capturedAt > resolveLiveFreshness(sample).staleAfterMs;
 }
@@ -52,7 +53,7 @@ export function channelStatusCategory(
   switch (sample.quality) {
     case "valid":
       if (
-        now !== undefined &&
+        (now !== undefined || isFresh !== undefined) &&
         sample.captured_at !== undefined &&
         isStale(sample as TelemetrySample, now, isFresh)
       ) {
@@ -87,7 +88,8 @@ export function channelStatusCounts(
   isFresh?: FreshnessJudge,
 ): ChannelStatusCounts {
   const counts = emptyCounts();
-  const silent = now === undefined ? new Set<string>() : silentEquipment(samples, now, isFresh);
+  const judged = now !== undefined || isFresh !== undefined;
+  const silent = judged ? silentEquipment(samples, now, isFresh) : new Set<string>();
   for (const sample of samples) {
     const equipmentSilent = silent.has(`${sample.node_id}:${sample.equipment_id}`);
     counts[channelStatusCategory(sample, now, equipmentSilent, isFresh)] += 1;
@@ -97,7 +99,7 @@ export function channelStatusCounts(
 
 function silentEquipment(
   samples: readonly TelemetrySample[],
-  now: number,
+  now: number | undefined,
   isFresh?: FreshnessJudge,
 ): Set<string> {
   const fresh = new Set<string>();
@@ -160,7 +162,7 @@ function uniqueChannels(samples: readonly TelemetrySample[]): number {
 export function deriveTelemetryInventory(
   samples: readonly TelemetrySample[],
   status: DashboardTelemetryStatus,
-  now: number = Date.now(),
+  now?: number,
   isFresh?: FreshnessJudge,
 ): TelemetryInventory {
   const byNode = new Map<string, TelemetrySample[]>();

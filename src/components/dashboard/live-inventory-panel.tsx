@@ -65,7 +65,7 @@ export function LiveInventoryPanel({
   const inventory = deriveTelemetryInventory(
     samples,
     status,
-    Date.now(),
+    undefined, // freshness comes from the Overview's own judgement (clock and learned cadence)
     freshKeys ? (sample) => freshKeys.has(liveChannelKey(sample)) : undefined,
   );
 
