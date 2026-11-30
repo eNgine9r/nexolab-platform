@@ -1080,9 +1080,12 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
     identity = ["--rollback-source", args["expect_current_source"], "--rollback-build", args["expect_current_build"]]
     runs: list[tuple[str, list[str]]] = []
     staged = staged_artifact_sha(home / STAGE2_WORKSPACE)
-    archived = None
+    archived = artifact = None
     if phase == "prepare" and staged not in (None, args["artifact_sha256"]):
-        # #1898: the workspace still holds the live release; archive it (rename only) when it is verified.
+        # #1898: the workspace still holds the live release. Prove the approved artifact first, so a missing or
+        # swapped ZIP leaves the live workspace (and its rollback records) untouched; then archive (rename only)
+        # only when the workspace is the verified live release.
+        artifact = stage_artifact(broker, args["artifact_sha256"], gid)
         archived = archive_live_stage2(broker, user, home / STAGE2_WORKSPACE,
                                        args["expect_current_source"], args["expect_current_build"])
         staged = staged_artifact_sha(home / STAGE2_WORKSPACE)
@@ -1091,7 +1094,7 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
     if phase == "execute" and staged is None:
         raise Rejected("precondition_failed", "nothing staged: run phase=prepare first")
     if phase == "prepare":
-        artifact = stage_artifact(broker, args["artifact_sha256"], gid)
+        artifact = artifact or stage_artifact(broker, args["artifact_sha256"], gid)
         if staged is None:
             runs.append(("stage", ["stage", "--artifact-zip", str(artifact), "--expect-zip-sha256",
                                    args["artifact_sha256"]]))

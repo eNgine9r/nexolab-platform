@@ -771,6 +771,19 @@ class BrokerV12Tests(unittest.TestCase):
         self.assertTrue(workspace.exists())
         self.assertFalse([c for c in self.calls if "/usr/bin/mv" in c])
 
+    def test_a_missing_or_swapped_artifact_never_archives_the_live_workspace(self) -> None:
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        missing = "e" * 64
+        swapped = hashlib.sha256(b"approved").hexdigest()
+        (self.inbox / f"{swapped}.zip").write_bytes(b"swapped by the dev account")
+        for sha in (missing, swapped):
+            with self.subTest(sha[:4]):
+                with self.assertRaises(broker_module.Rejected):
+                    broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+                self.assertTrue((workspace / "stage.json").exists())
+        self.assertEqual(self.calls, [])
+        self.assertEqual(list(self.deploy.iterdir()), [])
+
     def test_prepare_refuses_when_the_rename_is_not_confirmed(self) -> None:
         sha = self.artifact()
         workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
