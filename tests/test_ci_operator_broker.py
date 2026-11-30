@@ -1891,6 +1891,130 @@ def WORKSPACE_SAFE(name: str) -> bool:
     return "/" not in name and ".." not in name
 
 
+class BrokerWorkspacePathTests(unittest.TestCase):
+    """DR space (#1428): read-only tree of a protected checkout and owner-approved sub-path removal."""
+
+    def setUp(self) -> None:
+        BrokerWorkspaceRetentionTests.setUp(self)  # same owner home, inbox, records and patched account
+        self.repo = self.root / "nexolab-platform"
+        (self.repo / "src").mkdir(parents=True)
+        (self.repo / "docs").mkdir()
+        (self.repo / "src" / "a.py").write_text("print('a')\n")
+        (self.repo / "docs" / "x.md").write_text("# x\n")
+        (self.repo / ".gitignore").write_text("node_modules/\n")
+        self.git("init", "-q")
+        self.git("add", "-A")
+        self.git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "init")
+        (self.repo / "src" / "a.py").write_text("print('uncommitted')\n")      # uncommitted change
+        (self.repo / "node_modules" / "pkg").mkdir(parents=True)
+        (self.repo / "node_modules" / "pkg" / "index.js").write_bytes(b"x" * 65536)
+        (self.repo / "guarded-update-1313-df5485f6" / "images").mkdir(parents=True)
+        (self.repo / "guarded-update-1313-df5485f6" / "images" / "a.tar").write_bytes(os.urandom(256 * 1024))
+        (self.repo / "guarded-update-1313-df5485f6" / "README.md").write_text("guarded-update-1313-df5485f6\n")
+        (self.repo / "recovery-pack").mkdir()
+        (self.repo / "recovery-pack" / "bundle.tar").write_bytes(b"r" * 4096)
+        (self.repo / "vendor-clone" / ".git").mkdir(parents=True)
+        (self.repo / "vendor-clone" / "f.txt").write_text("nested\n")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.repo), *args], check=True, capture_output=True)
+
+    def broker(self) -> object:
+        def runner(argv, timeout, **_kw):
+            self.calls.append(argv)
+            if broker_module.GIT_BIN in argv:
+                cmd = ["git", *argv[argv.index(broker_module.GIT_BIN) + 1:]]
+                done = subprocess.run(cmd, capture_output=True, timeout=timeout)
+                return broker_module.RunResult(done.returncode, done.stdout.decode(), False, False)
+            if "/usr/bin/rm" in argv:
+                shutil.rmtree(argv[-1])
+            return broker_module.RunResult(0, "", False, False)
+        return type("B", (), {"runner": staticmethod(runner)})()
+
+    def paths_manifest(self, entries: list[tuple[str, int]], workspace: str = "nexolab-platform") -> str:
+        data = json.dumps({"purpose": "test", "workspace": workspace,
+                           "paths": [{"path": p, "bytes": b} for p, b in entries]}).encode()
+        sha = hashlib.sha256(data).hexdigest()
+        (self.inbox / f"{sha}.json").write_bytes(data)
+        return sha
+
+    def test_tree_classifies_git_state_and_hints_without_changes(self) -> None:
+        result = broker_module.op_storage_workspace_tree(self.broker(), {"workspace": "nexolab-platform", "path": ""})
+        rows = {r["path"]: r for r in result["rows"]}
+        self.assertEqual(rows["node_modules"]["git"], "ignored")
+        self.assertTrue(rows["node_modules"]["regenerable_name"])
+        self.assertEqual(rows["guarded-update-1313-df5485f6"]["git"], "untracked")
+        self.assertEqual(rows["src"]["git"], "modified")
+        self.assertEqual(rows["docs"]["git"], "tracked")
+        self.assertTrue(rows["recovery-pack"]["recovery_like"])
+        self.assertTrue(rows["vendor-clone"]["nested_repository"])
+        self.assertEqual(result["uncommitted_tracked_changes"], ["src/a.py"])
+        self.assertIn([".tar", rows["guarded-update-1313-df5485f6"]["largest_suffixes"][0][1]],
+                      rows["guarded-update-1313-df5485f6"]["largest_suffixes"])
+        self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+        git_calls = [c for c in self.calls if broker_module.GIT_BIN in c]
+        self.assertTrue(git_calls)
+        for call in git_calls:
+            self.assertIn("core.hooksPath=/dev/null", call)
+            self.assertTrue({"status", "ls-tree"} & set(call))
+        sub = broker_module.op_storage_workspace_tree(self.broker(), {"workspace": "nexolab-platform",
+                                                                     "path": "guarded-update-1313-df5485f6"})
+        self.assertEqual({r["path"] for r in sub["rows"]}, {"guarded-update-1313-df5485f6/images",
+                                                            "guarded-update-1313-df5485f6/README.md"})
+
+    def test_removal_keeps_tracked_modified_recovery_and_nested_paths(self) -> None:
+        sha = self.paths_manifest([("node_modules", 10 ** 7), ("guarded-update-1313-df5485f6", 10 ** 7),
+                                   ("src", 10 ** 7), ("docs", 10 ** 7), ("recovery-pack", 10 ** 7),
+                                   ("vendor-clone", 10 ** 7)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        status = {r["path"]: r["status"] for r in result["removed"]}
+        self.assertEqual(status, {"node_modules": "removed", "guarded-update-1313-df5485f6": "removed",
+                                  "src": "skipped_contains_tracked_files", "docs": "skipped_contains_tracked_files",
+                                  "recovery-pack": "skipped_recovery_like_name",
+                                  "vendor-clone": "skipped_nested_repository"})
+        self.assertEqual((self.repo / "src" / "a.py").read_text(), "print('uncommitted')\n")
+        self.assertTrue((self.repo / "recovery-pack" / "bundle.tar").exists())
+        self.assertTrue((self.repo / "vendor-clone" / "f.txt").exists())
+        self.assertFalse((self.repo / "node_modules").exists())
+
+    def test_an_outside_rollback_record_protects_but_a_self_reference_does_not(self) -> None:
+        sha = self.paths_manifest([("guarded-update-1313-df5485f6", 10 ** 7)])
+        (self.records / "release.json").write_text('{"rollback_bundle": "guarded-update-1313-df5485f6/images"}\n')
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "skipped_referenced")
+        self.assertTrue((self.repo / "guarded-update-1313-df5485f6").exists())
+        (self.records / "release.json").unlink()
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "removed")       # its own README names it
+
+    def test_regenerable_name_must_be_ignored_and_size_is_bounded(self) -> None:
+        (self.repo / ".gitignore").write_text("")                           # node_modules no longer ignored
+        (self.repo / "cache-out").mkdir()
+        (self.repo / "cache-out" / "big.bin").write_bytes(os.urandom(512 * 1024))
+        sha = self.paths_manifest([("node_modules", 10 ** 7), ("cache-out", 4096)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        status = {r["path"]: r["status"] for r in result["removed"]}
+        self.assertEqual(status, {"node_modules": "skipped_regenerable_name_not_ignored",
+                                  "cache-out": "skipped_larger_than_approved"})
+
+    def test_paths_are_validated_and_removal_is_never_grantable(self) -> None:
+        (self.repo / "link").symlink_to(self.repo / "docs")
+        for bad in ("../nexolab-other", ".git", "src/../docs", "link", "missing"):
+            sha = self.paths_manifest([(bad, 10)])
+            with self.assertRaises(broker_module.Rejected, msg=bad):
+                broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        sha = self.paths_manifest([("node_modules", 10 ** 7), ("node_modules/pkg", 10 ** 7)])
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.op_storage_workspace_tree(self.broker(), {"workspace": "other", "path": ""})
+        self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+        ops = broker_module.production_ops()
+        self.assertEqual(ops["storage.workspace-tree"].kind, "read")
+        self.assertEqual(ops["storage.remove-workspace-paths"].kind, "approved")
+        self.assertRegex("storage.remove-workspace-paths", broker_module.NEVER_GRANTABLE)
+
+
 class BrokerV18GrantTests(unittest.TestCase):
     """v1.8 (#1881): standing owner grants for fixed frontend-release profiles."""
 
@@ -2074,7 +2198,8 @@ class BrokerStaticContractTests(unittest.TestCase):
                                     "network.tailscale-inspection-route", "network.tailscale-lan-route",
                                     "service.restore-legacy-https",
                                     "service.retire-legacy-https", "storage.cleanup-regenerable",
-                                    "storage.remove-images", "storage.remove-workspaces", "wifi.connect-test",
+                                    "storage.remove-images", "storage.remove-workspace-paths", "storage.remove-workspaces",
+                                    "wifi.connect-test",
                                     "wifi.profile-remove"])  # each one reviewed explicitly
         recover = [op for op in ops.values() if op.kind == "recover"]
         self.assertEqual([op.name for op in recover], ["service.recover"])

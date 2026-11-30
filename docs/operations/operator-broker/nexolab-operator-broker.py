@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.15.0"
+VERSION = "1.16.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1655,7 +1655,8 @@ def tree_bytes(path: Path, budget: list[int]) -> tuple[int, float, bool]:
     return total, newest, True
 
 
-def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] = ()) -> dict[str, dict]:
+def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] = (),
+                         own: dict[str, str] | None = None) -> dict[str, dict]:
     """References to each workspace name from records outside that workspace (links never followed).
 
     Counts are never capped (only the displayed evidence is), and records above the per-file read size are
@@ -1666,6 +1667,11 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
     pattern = re.compile("|".join(re.escape(n) + r"(?![A-Za-z0-9._-])" for n in sorted(names, key=len, reverse=True)))
     overlap = max(len(n) for n in names) + 1
     scanned, deadline = 0, time.monotonic() + REFERENCE_DEADLINE
+
+    def inside_own(target: str, path: Path) -> bool:
+        """A record inside the candidate path itself does not protect that path (#1428 sub-path removal)."""
+        prefix = (own or {}).get(target)
+        return bool(prefix) and str(path).startswith(prefix.rstrip("/") + "/")
 
     def hit(target: str, path: Path, line: str, protective: bool) -> None:
         entry = found[target]
@@ -1722,7 +1728,7 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
                                 continue
                             for line in data.decode("utf-8", "replace").splitlines():
                                 for match in pattern.finditer(line):
-                                    if match.group(0) != inside:
+                                    if match.group(0) != inside and not inside_own(match.group(0), path):
                                         hit(match.group(0), path, line,
                                             record_protects or bool(ROLLBACK_WORDS.search(line))
                                             or bool(re.search(r"evidence|receipt|report", line, re.I)))
@@ -1737,7 +1743,7 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
                                 break
                             text = tail + chunk.decode("utf-8", "replace")
                             for match in pattern.finditer(text):
-                                if match.group(0) != inside:
+                                if match.group(0) != inside and not inside_own(match.group(0), path):
                                     seen.add(match.group(0))
                             tail = text[-overlap:]
                         for target in seen:
@@ -1843,6 +1849,230 @@ def op_storage_remove_workspaces(broker: "Broker", args: dict) -> dict:
         if not removed:
             break                           # stop at the first failure; later entries stay untouched
     return {"removed": results, "free_before": before, "free_after": free_bytes()}
+
+
+# ----------------------------------------------------------------------------- workspace tree and paths (DR space)
+# Inside one Commander workspace (also a protected one such as the owner's `nexolab-platform` checkout):
+# `storage.workspace-tree` (read) measures the children of a sub-path with lstat() only and classifies each by its
+# git state; `storage.remove-workspace-paths` (approved, never grantable) removes exact sub-paths of a hash-bound
+# manifest. A path is removable only if git reports it ignored or untracked, it holds no tracked or modified file
+# and no nested repository, its name is not a recovery/evidence/backup/rollback/key name, no record outside it
+# names it (a generic regenerable name such as `node_modules` is exempt from the name scan but must be ignored by
+# git), and its size is within the approved bytes (+10 %). Deletion runs as the owner: `rm -r --one-file-system`.
+TREE_PATH = re.compile(r"^$|^[A-Za-z0-9._@+-]{1,200}(/[A-Za-z0-9._@+-]{1,200}){0,7}$")
+TREE_MAX_ROWS = 400
+REGENERABLE_DIR = re.compile(r"^(node_modules|\.next|__pycache__|\.pytest_cache|\.mypy_cache|\.ruff_cache|\.venv|"
+                             r"venv|\.turbo|coverage|playwright-report|test-results|\.cache|\.parcel-cache)$")
+GIT_BIN = "/usr/bin/git"
+GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=/dev/null"]
+MAX_MANIFEST_PATHS = 40
+
+
+def workspace_subpath(root: Path, workspace: str, rel: str, uid: int) -> tuple[Path, Path]:
+    """(workspace dir, target) with every component a real, owner-owned entry on the workspace filesystem."""
+    if not WORKSPACE_NAME.fullmatch(workspace):
+        raise Rejected("precondition_failed", f"workspace name not eligible: {workspace}")
+    if not TREE_PATH.fullmatch(rel) or any(p in (".", "..", ".git") for p in rel.split("/") if p):
+        raise Rejected("invalid_argument", "path must be a plain relative path without '.', '..' or '.git'")
+    device = root.lstat().st_dev
+    parts = [workspace] + [p for p in rel.split("/") if p]
+    current = root
+    for index, part in enumerate(parts):
+        current = current / part
+        try:
+            st = current.lstat()
+        except FileNotFoundError:
+            raise Rejected("precondition_failed", f"not found: {workspace}/{rel}") from None
+        last = index == len(parts) - 1
+        if stat.S_ISLNK(st.st_mode) or not (stat.S_ISDIR(st.st_mode) or (last and stat.S_ISREG(st.st_mode))):
+            raise Rejected("precondition_failed", f"not a real directory or file: {current.name}")
+        if st.st_uid != uid or st.st_dev != device:
+            raise Rejected("precondition_failed", f"not owned by the owner on the workspace filesystem: {current.name}")
+    return root / workspace, current
+
+
+def git_lines(broker: "Broker", user: str, repo: Path, args: list[str]) -> list[str] | None:
+    """NUL-separated output of a fixed read-only git command as the owner; None when `repo` is not a repository."""
+    if not (repo / ".git").exists():
+        return None
+    result = run_as_owner(broker, user, [GIT_BIN, *GIT_SAFE, "-C", str(repo), *args], 300)
+    if result.exit != 0 or result.truncated or result.timed_out:
+        raise Rejected("precondition_failed", f"git {args[0]} failed or was truncated (exit {result.exit}); nothing changed")
+    return [item for item in result.output.split("\0") if item]
+
+
+def git_status_map(broker: "Broker", user: str, repo: Path, rel: str) -> dict[str, str] | None:
+    """path -> porcelain XY code under `rel` (ignored and untracked directories collapsed)."""
+    items = git_lines(broker, user, repo, ["--no-optional-locks", "status", "--porcelain=v1", "-z",
+                                           "--ignored=traditional", "--untracked-files=normal", "--", rel or "."])
+    if items is None:
+        return None
+    codes: dict[str, str] = {}
+    skip = False
+    for item in items:
+        if skip:                                   # the source path of a rename/copy entry
+            skip = False
+            continue
+        code, path = item[:2], item[3:]
+        codes[path.rstrip("/")] = code
+        skip = code[0] in "RC"
+    return codes
+
+
+def git_class(rel: str, codes: dict[str, str] | None, tracked: set[str]) -> str:
+    if codes is None:
+        return "not_a_repository"
+    for path, code in codes.items():
+        if code == "!!" and (rel == path or rel.startswith(path + "/")):
+            return "ignored"
+    for path, code in codes.items():
+        if code == "??" and (rel == path or rel.startswith(path + "/")):
+            return "untracked"
+    if any(code not in ("!!", "??") and (path == rel or path.startswith(rel + "/")) for path, code in codes.items()):
+        return "modified"
+    return "tracked" if rel in tracked else "contains_ignored_or_untracked"
+
+
+def tree_hints(path: Path) -> dict:
+    """Name-level hints of a child: recovery-like, regenerable, nested repository, largest file suffixes."""
+    suffixes: dict[str, int] = collections.Counter()
+    nested = False
+    if path.is_dir() and not path.is_symlink():
+        nested = (path / ".git").exists()
+        budget = 20_000
+        for current, dirs, files in os.walk(path, followlinks=False):
+            dirs[:] = [d for d in dirs if not (Path(current) / d).is_symlink()]
+            if ".git" in dirs and Path(current) != path:
+                nested = True
+            for name in files:
+                budget -= 1
+                if budget <= 0:
+                    break
+                try:
+                    st = (Path(current) / name).lstat()
+                except OSError:
+                    continue
+                suffixes[Path(name).suffix.lower() or "<none>"] += st.st_blocks * 512
+            if budget <= 0:
+                break
+    return {"recovery_like": bool(PROTECTED_WORKSPACE.search(path.name)),
+            "regenerable_name": bool(REGENERABLE_DIR.fullmatch(path.name)),
+            "nested_repository": nested,
+            "largest_suffixes": [[s, b] for s, b in suffixes.most_common(5)]}
+
+
+def op_storage_workspace_tree(broker: "Broker", args: dict) -> dict:
+    """Read-only: sizes, git state and hints of the children of one sub-path of a Commander workspace."""
+    user, home, _gid = deploy_account(broker)
+    import pwd
+    uid = pwd.getpwnam(user).pw_uid
+    root = home / "commander-workspaces"
+    repo, target = workspace_subpath(root, args["workspace"], args["path"], uid)
+    if not target.is_dir():
+        raise Rejected("precondition_failed", "path is not a directory")
+    rel = args["path"].strip("/")
+    codes = git_status_map(broker, user, repo, rel)
+    listed = git_lines(broker, user, repo, ["ls-tree", "-z", "--name-only", "HEAD", "--", (rel + "/") if rel else "."])
+    tracked = {p.rstrip("/") for p in (listed or [])}
+    rows = []
+    for child in sorted(target.iterdir())[:TREE_MAX_ROWS]:
+        try:
+            st = child.lstat()
+        except OSError:
+            continue
+        child_rel = f"{rel}/{child.name}" if rel else child.name
+        if stat.S_ISLNK(st.st_mode):
+            rows.append({"path": child_rel, "kind": "symlink", "bytes": 0})
+            continue
+        if stat.S_ISDIR(st.st_mode):
+            size, newest, complete = tree_bytes(child, [WORKSPACE_WALK_MAX])
+            kind = "dir"
+        else:
+            size, newest, complete, kind = st.st_blocks * 512, st.st_mtime, True, "file"
+        rows.append({"path": child_rel, "kind": kind, "bytes": size, "complete": complete,
+                     "newest_mtime": int(newest), "git": git_class(child_rel, codes, tracked), **tree_hints(child)})
+    rows.sort(key=lambda r: -r["bytes"])
+    changed = sorted(p for p, c in (codes or {}).items() if c not in ("!!", "??"))
+    return {"workspace": args["workspace"], "path": rel, "rows": rows, "free_bytes": free_bytes(),
+            "uncommitted_tracked_changes": changed[:100], "uncommitted_count": len(changed),
+            "note": "removal needs an owner-approved manifest (storage.remove-workspace-paths)"}
+
+
+def path_references(names: dict[str, Path], root: Path, extra: tuple[Path, ...]) -> dict[str, dict]:
+    """References to each distinctive base name from records outside its own path (fail closed, as workspaces)."""
+    return workspace_references(sorted(names), root, extra, own={n: str(p) for n, p in names.items()})
+
+
+def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
+    """Owner-approved: remove exact ignored/untracked sub-paths of one workspace from a hash-bound manifest."""
+    manifest = read_inbox_json(broker, args["manifest_sha256"])
+    if not isinstance(manifest, dict) or not isinstance(manifest.get("workspace"), str):
+        raise Rejected("precondition_failed", "manifest needs a workspace and paths")
+    items = manifest.get("paths")
+    if not isinstance(items, list) or not 0 < len(items) <= MAX_MANIFEST_PATHS:
+        raise Rejected("precondition_failed", f"manifest needs 1..{MAX_MANIFEST_PATHS} paths")
+    user, home, _gid = deploy_account(broker)
+    import pwd
+    uid = pwd.getpwnam(user).pw_uid
+    root = home / "commander-workspaces"
+    workspace = manifest["workspace"]
+    entries = []
+    for item in items:
+        rel, approved = (item.get("path"), item.get("bytes")) if isinstance(item, dict) else (None, None)
+        if not isinstance(rel, str) or not rel or not isinstance(approved, int) or approved <= 0:
+            raise Rejected("precondition_failed", "manifest entry needs a path and its bytes")
+        _repo, target = workspace_subpath(root, workspace, rel, uid)
+        entries.append((rel.strip("/"), approved, target))
+    repo = root / workspace
+    rels = [r for r, _, _ in entries]
+    if len(set(rels)) != len(rels) or any(a != b and b.startswith(a + "/") for a in rels for b in rels):
+        raise Rejected("precondition_failed", "duplicate or nested paths in manifest")
+    distinctive = {target.name: target for rel, _, target in entries if not REGENERABLE_DIR.fullmatch(target.name)}
+    refs = path_references(distinctive, root, project_record_roots(broker)) if distinctive else {}
+    before = free_bytes()
+    results = []
+    for rel, approved, target in entries:
+        row = {"path": rel}
+        codes = git_status_map(broker, user, repo, rel)
+        state = git_class(rel, codes, set())
+        tracked_inside = git_lines(broker, user, repo, ["ls-files", "-z", "--cached", "--", rel]) if codes is not None else []
+        hints = tree_hints(target)
+        reason = None
+        if codes is None:
+            reason = "not_a_repository"
+        elif tracked_inside:
+            reason = "contains_tracked_files"
+        elif state not in ("ignored", "untracked"):
+            reason = f"git_{state}"
+        elif any(PROTECTED_WORKSPACE.search(part) for part in rel.split("/")):
+            reason = "recovery_like_name"
+        elif hints["nested_repository"]:
+            reason = "nested_repository"
+        elif target.name in refs and refs[target.name]["protective"]:
+            reason = "referenced"
+            row["references"] = [e for e in refs[target.name]["evidence"] if e["protective"]][:5]
+        elif REGENERABLE_DIR.fullmatch(target.name) and state != "ignored":
+            reason = "regenerable_name_not_ignored"
+        if reason:
+            results.append({**row, "status": f"skipped_{reason}"})
+            continue
+        if target.is_dir():
+            size, _newest, complete = tree_bytes(target, [WORKSPACE_WALK_MAX])
+        else:
+            size, complete = target.lstat().st_blocks * 512, True
+        if not complete or size > approved * (1 + WORKSPACE_SIZE_TOLERANCE):
+            results.append({**row, "status": "skipped_larger_than_approved", "bytes": size, "approved": approved,
+                            "complete": complete})
+            continue
+        workspace_subpath(root, workspace, rel, uid)    # re-check immediately before removal
+        done = run_as_owner(broker, user, ["/usr/bin/rm", "-r", "--one-file-system", "--preserve-root", "--",
+                                           str(target)], 1800)
+        removed = not os.path.lexists(target)
+        results.append({**row, "status": "removed" if removed else "error", "bytes": size, "git": state,
+                        "exit": done.exit, "timed_out": done.timed_out})
+        if not removed:
+            break
+    return {"workspace": workspace, "removed": results, "free_before": before, "free_after": free_bytes()}
 
 
 # ----------------------------------------------------------------------------- telemetry storage report (#1551)
@@ -2474,6 +2704,15 @@ def production_ops() -> dict[str, Operation]:
                   "#1876 owner-approved removal of the exact superseded workspaces of a hash-bound manifest "
                   "(as the owner, no -f, refused on any protective reference)",
                   op_storage_remove_workspaces, {"manifest_sha256": Name(SHA256)}, timeout=3600, heavy=True),
+        Operation("storage.workspace-tree", "read",
+                  "DR space: lstat sizes, git state (ignored/untracked/modified/tracked) and recovery hints of the "
+                  "children of one sub-path of a Commander workspace (no file contents)",
+                  op_storage_workspace_tree, {"workspace": Name(WORKSPACE_NAME),
+                                              "path": Name(TREE_PATH, "")}, timeout=2400, heavy=True),
+        Operation("storage.remove-workspace-paths", "approved",
+                  "Owner-approved removal of exact ignored/untracked sub-paths of one workspace from a hash-bound "
+                  "manifest (as the owner; never tracked, modified, nested-repository, recovery-named or referenced)",
+                  op_storage_remove_workspace_paths, {"manifest_sha256": Name(SHA256)}, timeout=3600, heavy=True),
         Operation("telemetry.storage-report", "read",
                   "#1551 PostgreSQL volume size by area and largest relation files from lstat() only, growth per "
                   "day and days to the reserve (no SQL, no container command, no file contents)",
