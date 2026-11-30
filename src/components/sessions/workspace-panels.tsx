@@ -21,6 +21,7 @@ import type {
   AttributedTelemetrySample,
   AuditLogEntry,
   LaboratorySession,
+  SessionConfigSnapshot,
   SessionNote,
   SessionStage,
   SessionStageType,
@@ -37,6 +38,11 @@ import {
 import { SessionTemperatureHistory } from "./session-temperature-history";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 import type { SessionWorkspaceData } from "./use-session-workspace";
+import {
+  CALIBRATION_STATE_LABELS,
+  readInstrumentEvidence,
+  type InstrumentEvidence,
+} from "./instrument-evidence";
 
 const STAGE_TYPE_LABELS: Record<SessionStageType, string> = {
   preparation: "Підготовка",
@@ -444,7 +450,73 @@ export function ConfigurationEvidence({ data }: { data: SessionWorkspaceData }) 
           mono
         />
       </div>
+      <InstrumentEvidenceList
+        evidence={readInstrumentEvidence(startSnapshot(data.configuration.snapshots)?.payload)}
+      />
     </section>
+  );
+}
+
+/** The snapshot frozen when the session started (later snapshots are taken at configuration changes). */
+function startSnapshot(snapshots: readonly SessionConfigSnapshot[]): SessionConfigSnapshot | undefined {
+  return snapshots
+    .filter((snapshot) => snapshot.source === "session_start")
+    .sort((left, right) => right.version - left.version)[0];
+}
+
+/** #1936: which instrument measured each channel and its calibration at the start of the session. */
+function InstrumentEvidenceList({ evidence }: { evidence: InstrumentEvidence | null }) {
+  const displayTimeZone = useDisplayTimeZone();
+  if (!evidence || evidence.items.length === 0) return null;
+  return (
+    <div className="mt-4">
+      <p className="text-[10px] font-semibold text-white">
+        Прилади та калібрування на початок випробування
+        {evidence.warningCount > 0 && (
+          <span className="ml-2 font-normal text-amber-200">· потребують уваги: {evidence.warningCount}</span>
+        )}
+      </p>
+      <ul className="mt-2 grid gap-1.5">
+        {evidence.items.map((item) => (
+          <li
+            key={item.bindingId || `${item.equipmentId}:${item.channelId}`}
+            className="flex items-start gap-2 text-[10px]"
+          >
+            {item.verdict === "ok" ? (
+              <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" aria-label="Чинне" />
+            ) : (
+              <AlertTriangle
+                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-300"
+                aria-label="Потребує уваги"
+              />
+            )}
+            <span className="text-slate-300">
+              <span className="font-mono text-cyan-200">
+                {item.equipmentId}/{item.channelId}
+              </span>
+              {item.instrumentName && (
+                <>
+                  {" "}
+                  — {item.instrumentName}
+                  {item.serialNumber ? ` (с/н ${item.serialNumber})` : ""}
+                </>
+              )}
+              {item.calibrationState && (
+                <>
+                  {" "}
+                  · калібрування: {CALIBRATION_STATE_LABELS[item.calibrationState] ?? item.calibrationState}
+                  {item.certificateReference ? `, сертифікат ${item.certificateReference}` : ""}
+                  {item.calibrationValidTo
+                    ? `, до ${formatDateTime(item.calibrationValidTo, displayTimeZone)}`
+                    : ""}
+                </>
+              )}
+              {item.verdict !== "ok" && <span className="block text-amber-200">{item.message}</span>}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
