@@ -118,6 +118,10 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     setConnectionRepository(repository);
     setDraft((current) => reconcileLiveConnection(current, inventory));
   };
+  // #1923: an unfinished quick add survives a reload or Back instead of being created a second time; it is
+  // restored inside the initial load below, so initialization can never overwrite it
+  const quickKey = organizationId ? `nexolab.quick-commissioning.${organizationId}` : null;
+  const [resumedQuickId, setResumedQuickId] = useState<string | null>(null);
   useLiveConnections(
     repository,
     security.state === "ready" && Boolean(organizationId && runtime.equipmentRepository),
@@ -133,13 +137,20 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     if (security.state !== "ready" || !organizationId || !repository || !runtime.equipmentRepository) return;
     const controller = new AbortController();
     const target = normalize(searchParams.get("target"));
+    const quickMode = !commissioningId && !target && searchParams.get("advanced") !== "1";
+    const storageKey = `nexolab.quick-commissioning.${organizationId}`;
     void Promise.all([
       repository.listProfiles(controller.signal),
       runtime.equipmentRepository.list().catch(() => []),
-      commissioningId ? repository.getSession(commissioningId, controller.signal) : Promise.resolve(null),
+      commissioningId
+        ? repository.getSession(commissioningId, controller.signal)
+        : quickMode
+          ? restoreQuickSession(repository, storageKey, controller.signal)
+          : Promise.resolve(null),
     ])
       .then(([loadedProfiles, loadedEquipment, loadedSession]) => {
         if (controller.signal.aborted) return;
+        setResumedQuickId(!commissioningId && loadedSession ? loadedSession.id : null);
         setProfiles(loadedProfiles);
         setEquipment(loadedEquipment.filter((item) => item.lifecycleStatus !== "retired"));
         setSession(loadedSession);
@@ -234,35 +245,6 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     });
     return () => controller.abort();
   }, [commissioningId, organizationId, profiles, repository, security.state, session]);
-
-  // #1923: an unfinished quick add survives a reload or Back instead of being created a second time
-  const quickKey = organizationId ? `nexolab.quick-commissioning.${organizationId}` : null;
-  const [resumedQuickId, setResumedQuickId] = useState<string | null>(null);
-  useEffect(() => {
-    if (commissioningId || advanced || !quickKey || !repository || security.state !== "ready") return;
-    let stored: string | null = null;
-    try {
-      stored = window.sessionStorage.getItem(quickKey);
-    } catch {
-      stored = null;
-    }
-    if (!stored) return;
-    const controller = new AbortController();
-    void repository
-      .getSession(stored, controller.signal)
-      .then((resumed) => {
-        if (controller.signal.aborted) return;
-        if (!QUICK_RESUMABLE.has(resumed.lifecycle)) {
-          forgetQuickSession(quickKey);
-          return;
-        }
-        setSession(resumed);
-        setDraft(sessionToWrite(resumed));
-        setResumedQuickId(resumed.id);
-      })
-      .catch(() => forgetQuickSession(quickKey));
-    return () => controller.abort();
-  }, [advanced, commissioningId, quickKey, repository, security.state]);
 
   if (
     security.state === "loading" ||
@@ -599,7 +581,13 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                     setSession(saved);
                     setDraft(sessionToWrite(saved));
                     if (quickKey) {
-                      if (QUICK_RESUMABLE.has(saved.lifecycle)) rememberQuickSession(quickKey, saved.id);
+                      // finished only when monitoring runs, or when the model cannot be activated and is verified
+                      const savedProfile = profiles.find((item) => item.id === saved.profileId);
+                      const finished =
+                        saved.lifecycle === "active" ||
+                        (saved.lifecycle === "verified" && savedProfile?.activationSupported === false);
+                      if (!finished && QUICK_RESUMABLE.has(saved.lifecycle))
+                        rememberQuickSession(quickKey, saved.id);
                       else forgetQuickSession(quickKey);
                     }
                   }}
@@ -1657,9 +1645,33 @@ function Unavailable({ message: value }: { message: string }) {
 const QUICK_RESUMABLE = new Set<CommissioningSession["lifecycle"]>([
   "draft",
   "ready_for_preflight",
+  "verified",
+  "pending_activation",
   "activation_failed",
   "rolled_back",
 ]);
+
+async function restoreQuickSession(
+  repository: { getSession(id: string, signal?: AbortSignal): Promise<CommissioningSession> },
+  key: string,
+  signal: AbortSignal,
+): Promise<CommissioningSession | null> {
+  let stored: string | null = null;
+  try {
+    stored = window.sessionStorage.getItem(key);
+  } catch {
+    stored = null;
+  }
+  if (!stored) return null;
+  try {
+    const session = await repository.getSession(stored, signal);
+    if (QUICK_RESUMABLE.has(session.lifecycle)) return session;
+  } catch {
+    // gone or not readable: start fresh
+  }
+  forgetQuickSession(key);
+  return null;
+}
 
 function rememberQuickSession(key: string, id: string): void {
   try {

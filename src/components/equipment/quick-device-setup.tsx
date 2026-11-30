@@ -146,6 +146,8 @@ export function QuickDeviceSetup(props: Props) {
           saved.id,
           {
             displayName: instrumentName.trim(),
+            deviceClass: draft.deviceClass,
+            manufacturer: draft.manufacturer,
             profileId: draft.profileId,
             model: draft.model,
             nodeId: draft.nodeId,
