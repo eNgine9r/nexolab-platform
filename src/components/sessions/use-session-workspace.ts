@@ -63,7 +63,7 @@ export interface SessionWorkspaceModel {
   readOnly: boolean;
   clock: number;
   refresh: () => void;
-  transition: (action: SessionAction) => Promise<void>;
+  transition: (action: SessionAction, reason?: string) => Promise<void>;
   advanceStage: (input: {
     stageType: SessionStageType;
     name: string;
