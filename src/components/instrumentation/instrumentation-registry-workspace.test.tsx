@@ -166,18 +166,18 @@ describe("InstrumentationRegistryWorkspace", () => {
       />,
     );
 
-    expect(await screen.findByText("Canonical Instruments не знайдено.")).toBeInTheDocument();
+    expect(await screen.findByText("Приладів у реєстрі ще немає.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Новий прилад/ }));
-    fireEvent.change(screen.getByLabelText("create instrument inventory key"), {
+    fireEvent.change(screen.getByLabelText("Новий: інвентарний номер приладу"), {
       target: { value: "PT-NEW" },
     });
-    fireEvent.change(screen.getByLabelText("create instrument display name"), {
+    fireEvent.change(screen.getByLabelText("Новий: назва приладу"), {
       target: { value: "New pressure transmitter" },
     });
-    fireEvent.change(screen.getByLabelText("create instrument kind"), {
+    fireEvent.change(screen.getByLabelText("Новий: тип приладу"), {
       target: { value: "pressure_transmitter" },
     });
-    fireEvent.change(screen.getByLabelText("create instrument pressure reference"), {
+    fireEvent.change(screen.getByLabelText("Новий: відлік тиску приладу"), {
       target: { value: "gauge" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Створити" }));
@@ -192,7 +192,7 @@ describe("InstrumentationRegistryWorkspace", () => {
         metadata: {},
       }),
     );
-    expect(await screen.findByText(/Calculation acceptance ще не надано/)).toBeInTheDocument();
+    expect(await screen.findByText(/Придатність для розрахунків ще не визначено/)).toBeInTheDocument();
   });
 
   it("creates a process-neutral Signal and appends explicit acceptance separately", async () => {
@@ -209,10 +209,10 @@ describe("InstrumentationRegistryWorkspace", () => {
     const signalForm = signalFormHeading.closest("form");
     if (!signalForm) throw new Error("Signal form missing");
 
-    fireEvent.change(within(signalForm).getByLabelText("create signal business key"), {
+    fireEvent.change(within(signalForm).getByLabelText("Новий: ключ сигналу"), {
       target: { value: "suction-pressure-source" },
     });
-    fireEvent.change(within(signalForm).getByLabelText("create signal display name"), {
+    fireEvent.change(within(signalForm).getByLabelText("Новий: назва сигналу"), {
       target: { value: "Suction pressure" },
     });
     fireEvent.change(within(signalForm).getByLabelText("Новий сигнал: фізична величина"), {
@@ -286,7 +286,7 @@ describe("InstrumentationRegistryWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Зберегти Instrument" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("instrument_version_conflict");
-    expect(screen.getByRole("alert")).toHaveTextContent("Canonical version: 2");
+    expect(screen.getByRole("alert")).toHaveTextContent("Актуальна версія: 2");
   });
 
   it("suggests a collision-free key and requires the operator to choose the pressure unit", async () => {
@@ -294,15 +294,13 @@ describe("InstrumentationRegistryWorkspace", () => {
     render(<InstrumentationRegistryWorkspace repository={repository({ createSignal })} canManage />);
     await screen.findAllByText("Suction pressure");
     const form = screen.getByText("Новий Signal").closest("form")!;
-    fireEvent.change(within(form).getByLabelText("create signal display name"), {
+    fireEvent.change(within(form).getByLabelText("Новий: назва сигналу"), {
       target: { value: "Новий датчик тиску" },
     });
     fireEvent.change(within(form).getByLabelText("Новий сигнал: фізична величина"), {
       target: { value: "pressure" },
     });
-    await waitFor(() =>
-      expect(within(form).getByLabelText("create signal business key")).toHaveValue("pressure.2"),
-    );
+    await waitFor(() => expect(within(form).getByLabelText("Новий: ключ сигналу")).toHaveValue("pressure.2"));
     expect(within(form).getByLabelText("Новий сигнал: одиниця вимірювання")).toHaveValue("");
     expect(within(form).getByRole("button", { name: "Створити Signal" })).toBeDisabled();
     expect(createSignal).not.toHaveBeenCalled();
@@ -326,7 +324,7 @@ describe("InstrumentationRegistryWorkspace", () => {
     render(<InstrumentationRegistryWorkspace repository={repository({ createSignal })} canManage />);
     await screen.findAllByText("Suction pressure");
     const form = screen.getByText("Новий Signal").closest("form")!;
-    fireEvent.change(within(form).getByLabelText("create signal business key"), {
+    fireEvent.change(within(form).getByLabelText("Новий: ключ сигналу"), {
       target: { value: "lab.explicit-key" },
     });
     fireEvent.change(within(form).getByLabelText("Новий сигнал: фізична величина"), {
@@ -339,7 +337,7 @@ describe("InstrumentationRegistryWorkspace", () => {
       target: { value: "temperature" },
     });
     expect(within(form).getByLabelText("Новий сигнал: одиниця вимірювання")).toHaveValue("degC");
-    expect(within(form).getByLabelText("create signal business key")).toHaveValue("lab.explicit-key");
+    expect(within(form).getByLabelText("Новий: ключ сигналу")).toHaveValue("lab.explicit-key");
     expect(createSignal).not.toHaveBeenCalled();
   });
 
@@ -394,7 +392,7 @@ describe("InstrumentationRegistryWorkspace", () => {
     );
     await screen.findAllByText(instrument.displayName);
     const form = screen.getByText("Новий Signal").closest("form")!;
-    fireEvent.change(within(form).getByLabelText("create signal display name"), {
+    fireEvent.change(within(form).getByLabelText("Новий: назва сигналу"), {
       target: { value: "Новий тиск" },
     });
     fireEvent.change(within(form).getByLabelText("Новий сигнал: фізична величина"), {
@@ -403,11 +401,11 @@ describe("InstrumentationRegistryWorkspace", () => {
     fireEvent.change(within(form).getByLabelText("Новий сигнал: одиниця вимірювання"), {
       target: { value: "bar" },
     });
-    expect(within(form).getByLabelText("create signal business key")).toHaveValue("");
+    expect(within(form).getByLabelText("Новий: ключ сигналу")).toHaveValue("");
     expect(within(form).getByRole("button", { name: "Створити Signal" })).toBeDisabled();
     expect(createSignal).not.toHaveBeenCalled();
     await act(async () => resolveSignals([signal]));
-    expect(within(form).getByLabelText("create signal business key")).toHaveValue("pressure.2");
+    expect(within(form).getByLabelText("Новий: ключ сигналу")).toHaveValue("pressure.2");
     expect(within(form).getByRole("button", { name: "Створити Signal" })).toBeEnabled();
   });
   it("checks keys owned by another instrument and waits for that inventory", async () => {
@@ -432,7 +430,7 @@ describe("InstrumentationRegistryWorkspace", () => {
     );
     await screen.findAllByText(instrument.displayName);
     const form = screen.getByText("Новий Signal").closest("form")!;
-    fireEvent.change(within(form).getByLabelText("create signal display name"), {
+    fireEvent.change(within(form).getByLabelText("Новий: назва сигналу"), {
       target: { value: "Новий тиск" },
     });
     fireEvent.change(within(form).getByLabelText("Новий сигнал: фізична величина"), {
@@ -442,13 +440,11 @@ describe("InstrumentationRegistryWorkspace", () => {
       target: { value: "bar" },
     });
     await waitFor(() => expect(listSignals).toHaveBeenCalledWith(other.id, expect.any(AbortSignal)));
-    expect(within(form).getByLabelText("create signal business key")).toHaveValue("");
+    expect(within(form).getByLabelText("Новий: ключ сигналу")).toHaveValue("");
     expect(within(form).getByRole("button", { name: "Створити Signal" })).toBeDisabled();
     expect(createSignal).not.toHaveBeenCalled();
     await act(async () => resolveOther([{ ...signal, instrumentId: other.id }]));
-    await waitFor(() =>
-      expect(within(form).getByLabelText("create signal business key")).toHaveValue("pressure.2"),
-    );
+    await waitFor(() => expect(within(form).getByLabelText("Новий: ключ сигналу")).toHaveValue("pressure.2"));
     fireEvent.click(within(form).getByRole("button", { name: "Створити Signal" }));
     await waitFor(() => expect(createSignal).toHaveBeenCalledOnce());
     expect(createSignal.mock.calls[0]?.[1].businessKey).toBe("pressure.2");
