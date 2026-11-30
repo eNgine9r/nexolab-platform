@@ -41,6 +41,7 @@ import {
 import { createEquipmentRegistryRuntime } from "@/features/equipment/runtime";
 import {
   CONNECTION_FAILURE_POLLS,
+  reconcileLiveConnection,
   reconcileLiveConnectionTolerant,
   useLiveConnections,
 } from "@/features/equipment/use-live-connections";
@@ -114,30 +115,54 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     activeRepository.current = repository;
   }, [repository]);
 
-  // #1923: a single slow or failed poll must not abort a running address scan or clear the selection
+  // #1923: a single slow or failed poll must not abort a running address scan or clear the selection.
+  // Counters live outside state updaters (StrictMode may run an updater twice) and belong to one repository.
   const connectionFailures = useRef(0);
   const adapterMissingPolls = useRef(0);
+  const pollRepository = useRef(repository);
+  const draftRef = useRef(draft);
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+  const pollFor = (current: typeof repository) => {
+    if (pollRepository.current !== current) {
+      pollRepository.current = current;
+      connectionFailures.current = 0;
+      adapterMissingPolls.current = 0;
+    }
+  };
   const receiveConnections = (inventory: CommissioningConnectionInventory) => {
+    pollFor(repository);
     connectionFailures.current = 0;
     setConnections((previous) =>
       JSON.stringify(previous) === JSON.stringify(inventory) ? previous : inventory,
     );
     setConnectionError(null);
     setConnectionRepository(repository);
-    setDraft((current) => {
-      const next = reconcileLiveConnectionTolerant(current, inventory, adapterMissingPolls.current);
-      adapterMissingPolls.current = next.missingPolls;
-      return next.draft;
-    });
+    const seen = draftRef.current;
+    const next = reconcileLiveConnectionTolerant(seen, inventory, adapterMissingPolls.current);
+    adapterMissingPolls.current = next.missingPolls;
+    if (next.draft !== seen) {
+      // clear only the connection the decision was made about (the operator may have picked another since)
+      setDraft((current) =>
+        current.busId === seen.busId && current.stableTransportIdentifier === seen.stableTransportIdentifier
+          ? reconcileLiveConnection(current, inventory)
+          : current,
+      );
+    }
   };
   useLiveConnections(
     repository,
     security.state === "ready" && Boolean(organizationId && runtime.equipmentRepository),
     receiveConnections,
     (cause) => {
+      pollFor(repository);
       connectionFailures.current += 1;
-      // keep the last good adapter list (and any running scan) through short outages
-      if (connectionFailures.current >= CONNECTION_FAILURE_POLLS) setConnections(null);
+      // keep the last good adapter list (and any running scan) through short outages, but never show a list
+      // that another organization's repository supplied
+      if (connectionFailures.current >= CONNECTION_FAILURE_POLLS || connectionRepository !== repository) {
+        setConnections(null);
+      }
       setConnectionError(message(cause));
       setConnectionRepository(repository);
     },
