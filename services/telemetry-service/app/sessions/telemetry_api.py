@@ -9,6 +9,11 @@ from pydantic import BaseModel
 from app.contracts import Alarm, Quality
 from app.security.authorization import AuthenticatedPrincipal, Permission, Role
 from app.security.dependencies import AuthorizedRequest, SecurityDependencies
+from app.sessions.statistics import STATISTICS_VERSION
+from app.sessions.statistics_repository import (
+    SessionStatisticsTooLargeError,
+    load_session_statistics,
+)
 from app.sessions.telemetry_attribution import (
     SessionAwareDatabase,
     SessionTelemetryQuery,
@@ -35,6 +40,40 @@ class AttributedTelemetrySampleResponse(BaseModel):
     binding_id: str
     config_snapshot_id: str
     resolver_version: str
+
+
+class SessionChannelStatisticsResponse(BaseModel):
+    equipment_id: str
+    channel_id: str
+    metric: str
+    unit: str
+    stage_id: str | None
+    sample_count: int
+    valid_count: int
+    invalid_count: int
+    paused_count: int
+    minimum: float | None
+    maximum: float | None
+    mean: float | None
+    stddev: float | None
+    first_captured_at: datetime | None
+    last_captured_at: datetime | None
+    median_interval_seconds: float | None
+    gap_count: int
+    longest_gap_seconds: float | None
+    limited_seconds: float
+    in_range_seconds: float
+    time_in_range_ratio: float | None
+    out_of_range_count: int
+    limited_count: int
+
+
+class SessionStatisticsResponse(BaseModel):
+    """#1934: the statistics the report protocol prints, computed by the same module."""
+
+    statistics_version: str
+    sample_count: int
+    items: list[SessionChannelStatisticsResponse]
 
 
 class AttributedTelemetryCollectionResponse(BaseModel):
@@ -126,6 +165,28 @@ def create_session_telemetry_router(
             offset=offset,
         )
         return _collection(rows, limit=limit, offset=offset)
+
+    @router.get("/statistics", response_model=SessionStatisticsResponse)
+    def statistics(
+        session_id: str,
+        authorized: AuthorizedRequest = Depends(read_access),
+    ) -> SessionStatisticsResponse:
+        require_session(session_id, authorized.principal.organization_id)
+        try:
+            result = load_session_statistics(database, session_id)
+        except SessionStatisticsTooLargeError as error:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail={"code": error.code, "message": str(error)},
+            ) from error
+        return SessionStatisticsResponse(
+            statistics_version=STATISTICS_VERSION,
+            sample_count=result.sample_count,
+            items=[
+                SessionChannelStatisticsResponse.model_validate(item.as_payload())
+                for item in result.items
+            ],
+        )
 
     @router.get("/history", response_model=AttributedTelemetryCollectionResponse)
     def history(

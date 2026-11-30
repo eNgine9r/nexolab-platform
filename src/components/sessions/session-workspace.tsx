@@ -10,6 +10,7 @@ import { ACTIONS_BY_STATE, SESSION_ACTION_LABELS } from "@/lib/sessions/view-mod
 
 import { useSessionWorkspace } from "./use-session-workspace";
 import { SessionReportAction } from "./session-report-action";
+import { SessionStatisticsPanel } from "./session-statistics-panel";
 import {
   ConfigurationEvidence,
   EnergyGrid,
@@ -156,6 +157,12 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
       )}
 
       <TemperatureAndChart data={data} />
+      <SessionStatisticsPanel
+        sessionId={sessionId}
+        organizationId={account?.security.membership?.organizationId}
+        sessionState={data.session.state}
+        stages={data.stages}
+      />
       <EnergyGrid samples={data.latest} />
       <StageTimeline
         stages={data.stages}
