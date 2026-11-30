@@ -1343,7 +1343,7 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   await acceptanceSection.getByLabel("Позначка стану").fill("rfx11-browser-accepted");
   await acceptanceSection.getByLabel("Діє з").fill("2026-09-18T10:00");
   await acceptanceSection.getByRole("button", { name: "Додати acceptance record" }).click();
-  await expect(registry.getByText(/Instrument accepted for calculation/)).toBeVisible();
+  await expect(registry.getByText(/Прилад визнано придатним для розрахунків/)).toBeVisible();
   await expect(acceptanceSection.getByText(/r1 · accepted/)).toBeVisible();
 
   const instrumentsResponse = await page.request.get(`${apiBaseUrl}/api/v1/instrumentation/instruments`);

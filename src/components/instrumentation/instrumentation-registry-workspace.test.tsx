@@ -192,7 +192,7 @@ describe("InstrumentationRegistryWorkspace", () => {
         metadata: {},
       }),
     );
-    expect(await screen.findByText(/Calculation acceptance ще не надано/)).toBeInTheDocument();
+    expect(await screen.findByText(/Придатність для розрахунків ще не визначено/)).toBeInTheDocument();
   });
 
   it("creates a process-neutral Signal and appends explicit acceptance separately", async () => {

@@ -372,8 +372,8 @@ export function InstrumentationRegistryWorkspace({
       setAcceptanceLabel("");
       setNotice(
         appended.acceptedForCalculation
-          ? "Instrument accepted for calculation. Це не є hardware verification або calibration."
-          : "Calculation acceptance відкликано з указаного effective time.",
+          ? "Прилад визнано придатним для розрахунків. Це не є апаратною перевіркою чи калібруванням."
+          : "Придатність для розрахунків відкликано з указаного часу набрання чинності.",
       );
       await loadDetails(selectedInstrument.id);
     });
