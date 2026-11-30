@@ -432,7 +432,11 @@ export function ConfigurationEvidence({ data }: { data: SessionWorkspaceData }) 
         <h2 className="text-sm font-semibold text-white">Докази конфігурації</h2>
       </div>
       <div className="mt-4 grid gap-3 md:grid-cols-4">
-        <Info label="Прив’язки" value={`${data.configuration.bindings.length} / 34`} />
+        <Info
+          label="Прив’язки"
+          // #1937: a re-added channel keeps its earlier interval as a separate released row; count open ones
+          value={`${data.configuration.bindings.filter((binding) => binding.released_at === null).length} / 34`}
+        />
         <Info
           label="Обмеження"
           value={`v${data.session.active_limit_version ?? "—"} · ${data.configuration.active_limits.length} правил`}

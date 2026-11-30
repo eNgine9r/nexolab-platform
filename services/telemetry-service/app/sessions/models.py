@@ -168,13 +168,17 @@ class TestSession(Base):
 class SessionChannelBinding(Base):
     __tablename__ = "session_channel_bindings"
     __table_args__ = (
-        UniqueConstraint(
+        # #1937: one row per activation interval; only one open (not released) row per channel identity
+        Index(
+            "uq_session_channel_binding_open_identity",
             "session_id",
             "node_id",
             "equipment_id",
             "channel_id",
             "metric",
-            name="uq_session_channel_binding_identity",
+            unique=True,
+            postgresql_where=text("released_at IS NULL"),
+            sqlite_where=text("released_at IS NULL"),
         ),
         CheckConstraint(
             "released_at IS NULL OR "

@@ -93,6 +93,8 @@ class BindingRepositoryMixin:
                             SessionChannelBinding.equipment_id == payload.equipment_id,
                             SessionChannelBinding.channel_id == payload.channel_id,
                             SessionChannelBinding.metric == payload.metric,
+                            # #1937: released rows are closed intervals and stay unchanged
+                            SessionChannelBinding.released_at.is_(None),
                         )
                         .with_for_update()
                     )
@@ -124,16 +126,6 @@ class BindingRepositoryMixin:
                             created_at=payload.occurred_at,
                         )
                         db_session.add(binding)
-                    else:
-                        binding.unit = specification.unit
-                        binding.binding_metadata = {
-                            **payload.binding_metadata,
-                            **specification.metadata,
-                        }
-                        binding.activated_at = (
-                            payload.occurred_at if state in ACTIVE_STATES else None
-                        )
-                        binding.released_at = None
                     db_session.flush()
 
                     snapshot = None
@@ -221,6 +213,7 @@ class BindingRepositoryMixin:
                         )
 
                     state = self._assert_configuration_change_allowed(record, payload)
+                    # #1937: only open bindings count; a released channel is re-added as a new interval row
                     existing_by_identity = {
                         (
                             item.node_id,
@@ -231,7 +224,7 @@ class BindingRepositoryMixin:
                         for item in self._bindings_for_session(
                             db_session,
                             session_id,
-                            include_released=True,
+                            include_released=False,
                         )
                     }
                     added_ids: list[str] = []
@@ -261,18 +254,6 @@ class BindingRepositoryMixin:
                                 created_at=payload.occurred_at,
                             )
                             db_session.add(binding)
-                        else:
-                            binding.unit = specification.unit
-                            binding.binding_metadata = {
-                                **payload.binding_metadata,
-                                **specification.metadata,
-                            }
-                            binding.activated_at = (
-                                payload.occurred_at
-                                if state in ACTIVE_STATES
-                                else None
-                            )
-                            binding.released_at = None
                         added_ids.append(binding.id)
                     db_session.flush()
 
