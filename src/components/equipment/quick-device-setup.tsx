@@ -23,6 +23,8 @@ type Props = {
   onDraft: (draft: CommissioningSessionWrite) => void;
   onInventory: (inventory: CommissioningConnectionInventory) => void;
   onSaved: (session: CommissioningSession) => void;
+  /** #1923: a saved session (after a reload) is continued instead of creating a duplicate. */
+  initialSession?: CommissioningSession | null;
   onAdvanced: () => void;
   onNew?: () => void;
   canManage: boolean;
@@ -30,6 +32,27 @@ type Props = {
 
 const fieldClass =
   "mt-2 min-h-11 w-full rounded-xl border border-white/15 bg-[#0b203b] px-3 text-sm text-white";
+
+const CORRECTABLE_LIFECYCLES = new Set<CommissioningSession["lifecycle"]>([
+  "draft",
+  "ready_for_preflight",
+  "activation_failed",
+  "rolled_back",
+]);
+
+function differsFromSaved(
+  saved: CommissioningSession,
+  draft: CommissioningSessionWrite,
+  name: string,
+): boolean {
+  return (
+    saved.busId !== draft.busId ||
+    saved.unitId !== draft.unitId ||
+    saved.stableTransportIdentifier !== draft.stableTransportIdentifier ||
+    saved.profileId !== draft.profileId ||
+    (saved.displayName != null && saved.displayName !== name)
+  );
+}
 
 export function QuickDeviceSetup(props: Props) {
   const { repository, profiles, inventory, draft } = props;
@@ -39,7 +62,7 @@ export function QuickDeviceSetup(props: Props) {
   const [searching, setSearching] = useState(false);
   const [status, setStatus] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<CommissioningSession | null>(null);
+  const [saved, setSaved] = useState<CommissioningSession | null>(props.initialSession ?? null);
   const [done, setDone] = useState(false);
   const pending = useRef(false);
   const alive = useRef(true);
@@ -66,6 +89,9 @@ export function QuickDeviceSetup(props: Props) {
   const instrumentName =
     name ?? draft.displayName ?? (profile && draft.unitId ? `${profile.displayName} · ${draft.unitId}` : "");
   const locked = busy || searching || !props.canManage;
+  // #1923: after a failed check the operator can correct the adapter, address and name of the same record
+  const correctable = saved !== null && !done && CORRECTABLE_LIFECYCLES.has(saved.lifecycle);
+  const fieldsLocked = locked || (saved !== null && !correctable);
   const patch = (values: Partial<CommissioningSessionWrite>) => props.onDraft({ ...draft, ...values });
   const chooseConnection = (busId: string, source = inventory) => {
     const item = source?.connections.find((entry) => entry.busId === busId && entry.present);
@@ -75,6 +101,21 @@ export function QuickDeviceSetup(props: Props) {
       stableTransportIdentifier: item?.stableTransportIdentifier ?? null,
       unitId: null,
     });
+  };
+
+  const startNew = () => {
+    setSaved(null);
+    setDone(false);
+    setName(null);
+    setError(null);
+    setStatus("");
+    keys.current = {
+      create: createCommissioningIdempotencyKey(),
+      preflight: createCommissioningIdempotencyKey(),
+      activate: createCommissioningIdempotencyKey(),
+    };
+    props.onNew?.();
+    patch({ unitId: null, displayName: null, targetEquipmentKey: null });
   };
 
   const add = async () => {
@@ -93,12 +134,31 @@ export function QuickDeviceSetup(props: Props) {
     setError(null);
     setStatus("Зберігаємо прилад…");
     try {
-      let session =
-        saved ??
-        (await repository.createSession(
+      let session: CommissioningSession;
+      if (saved === null) {
+        session = await repository.createSession(
           { ...draft, displayName: instrumentName.trim(), targetEquipmentKey: null },
           keys.current.create,
-        ));
+        );
+      } else if (correctable && differsFromSaved(saved, draft, instrumentName.trim())) {
+        setStatus("Оновлюємо дані приладу…");
+        session = await repository.updateSession(
+          saved.id,
+          {
+            displayName: instrumentName.trim(),
+            profileId: draft.profileId,
+            model: draft.model,
+            nodeId: draft.nodeId,
+            busId: draft.busId,
+            stableTransportIdentifier: draft.stableTransportIdentifier,
+            unitId: draft.unitId,
+          },
+          saved.version,
+        );
+        keys.current.preflight = createCommissioningIdempotencyKey();
+      } else {
+        session = saved;
+      }
       if (!alive.current) return;
       setSaved(session);
       props.onSaved(session);
@@ -157,7 +217,7 @@ export function QuickDeviceSetup(props: Props) {
           Оберіть підключення, знайдіть прилад і дайте йому зрозумілу назву.
         </p>
       </div>
-      <fieldset disabled={locked || saved !== null} className="grid min-w-0 gap-4 md:grid-cols-2">
+      <fieldset disabled={fieldsLocked} className="grid min-w-0 gap-4 md:grid-cols-2">
         <Card title="1. Який прилад підключаємо?">
           <label className="text-sm text-slate-200">
             Модель приладу
@@ -271,7 +331,7 @@ export function QuickDeviceSetup(props: Props) {
               busId: connection.busId,
               stableTransportIdentifier: connection.stableTransportIdentifier,
             }}
-            disabled={busy || saved !== null || !props.canManage}
+            disabled={busy || fieldsLocked}
             profiles={
               sectionCount !== null
                 ? profiles.filter((item) => item.id === "dixell-xjp60d")
@@ -312,7 +372,7 @@ export function QuickDeviceSetup(props: Props) {
               min={1}
               max={sectionCount !== null ? 242 : 247}
               className={fieldClass}
-              disabled={locked || saved !== null}
+              disabled={fieldsLocked}
               value={draft.unitId ?? ""}
               onChange={(event) => patch({ unitId: event.target.value ? Number(event.target.value) : null })}
             />
@@ -320,7 +380,7 @@ export function QuickDeviceSetup(props: Props) {
         </details>
       </Card>
       <Card title="4. Назва в моніторингу">
-        <fieldset disabled={locked || saved !== null}>
+        <fieldset disabled={fieldsLocked}>
           <label className="text-sm text-slate-200">
             Назва приладу
             <input
@@ -364,7 +424,13 @@ export function QuickDeviceSetup(props: Props) {
             onClick={() => void add()}
             className="min-h-11 rounded-xl bg-cyan-300 px-6 py-3 text-sm font-semibold text-slate-950 disabled:opacity-40"
           >
-            {busy ? "Додаємо…" : saved ? "Повторити перевірку" : "Додати прилад"}
+            {busy
+              ? "Додаємо…"
+              : !saved
+                ? "Додати прилад"
+                : differsFromSaved(saved, draft, instrumentName.trim())
+                  ? "Зберегти зміни й перевірити"
+                  : "Повторити перевірку"}
           </button>
         ) : (
           <Link
@@ -374,26 +440,14 @@ export function QuickDeviceSetup(props: Props) {
             Відкрити прилади
           </Link>
         )}
-        {done ? (
+        {done || correctable ? (
           <button
             type="button"
-            className="min-h-11 rounded-xl border border-cyan-300/30 px-4 text-sm text-cyan-200"
-            onClick={() => {
-              setSaved(null);
-              setDone(false);
-              setName(null);
-              setError(null);
-              setStatus("");
-              keys.current = {
-                create: createCommissioningIdempotencyKey(),
-                preflight: createCommissioningIdempotencyKey(),
-                activate: createCommissioningIdempotencyKey(),
-              };
-              props.onNew?.();
-              patch({ unitId: null, displayName: null, targetEquipmentKey: null });
-            }}
+            disabled={busy || searching}
+            className="min-h-11 rounded-xl border border-cyan-300/30 px-4 text-sm text-cyan-200 disabled:opacity-40"
+            onClick={startNew}
           >
-            Додати ще один
+            {done ? "Додати ще один" : "Почати новий прилад"}
           </button>
         ) : null}
         <button

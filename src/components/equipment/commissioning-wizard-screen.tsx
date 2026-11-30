@@ -235,6 +235,35 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     return () => controller.abort();
   }, [commissioningId, organizationId, profiles, repository, security.state, session]);
 
+  // #1923: an unfinished quick add survives a reload or Back instead of being created a second time
+  const quickKey = organizationId ? `nexolab.quick-commissioning.${organizationId}` : null;
+  const [resumedQuickId, setResumedQuickId] = useState<string | null>(null);
+  useEffect(() => {
+    if (commissioningId || advanced || !quickKey || !repository || security.state !== "ready") return;
+    let stored: string | null = null;
+    try {
+      stored = window.sessionStorage.getItem(quickKey);
+    } catch {
+      stored = null;
+    }
+    if (!stored) return;
+    const controller = new AbortController();
+    void repository
+      .getSession(stored, controller.signal)
+      .then((resumed) => {
+        if (controller.signal.aborted) return;
+        if (!QUICK_RESUMABLE.has(resumed.lifecycle)) {
+          forgetQuickSession(quickKey);
+          return;
+        }
+        setSession(resumed);
+        setDraft(sessionToWrite(resumed));
+        setResumedQuickId(resumed.id);
+      })
+      .catch(() => forgetQuickSession(quickKey));
+    return () => controller.abort();
+  }, [advanced, commissioningId, quickKey, repository, security.state]);
+
   if (
     security.state === "loading" ||
     security.state === "unauthenticated" ||
@@ -543,23 +572,46 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
             ) : null}
             {visibleLoadState === "error" ? <Unavailable message={error ?? "Чернетка недоступна."} /> : null}
             {visibleLoadState === "ready" && !advanced ? (
-              <QuickDeviceSetup
-                key={organizationId}
-                repository={repository}
-                profiles={profiles}
-                inventory={visibleConnections}
-                inventoryError={visibleConnectionError}
-                draft={draft}
-                onDraft={setDraft}
-                onInventory={receiveConnections}
-                onSaved={(saved) => {
-                  setSession(saved);
-                  setDraft(sessionToWrite(saved));
-                }}
-                onAdvanced={() => setAdvanced(true)}
-                onNew={() => setSession(null)}
-                canManage={canManage}
-              />
+              <>
+                {resumedQuickId && visibleSession?.id === resumedQuickId ? (
+                  <p
+                    role="status"
+                    className="mx-auto mb-3 max-w-4xl rounded-xl border border-cyan-300/20 bg-cyan-400/[0.06] p-3 text-sm text-cyan-100"
+                  >
+                    Продовжуємо незавершене додавання приладу «
+                    {visibleSession.displayName ?? visibleSession.model}». Виправте дані, якщо потрібно, або
+                    почніть новий прилад.
+                  </p>
+                ) : null}
+                <QuickDeviceSetup
+                  key={`${organizationId}:${resumedQuickId ?? "new"}`}
+                  initialSession={
+                    resumedQuickId && visibleSession?.id === resumedQuickId ? visibleSession : null
+                  }
+                  repository={repository}
+                  profiles={profiles}
+                  inventory={visibleConnections}
+                  inventoryError={visibleConnectionError}
+                  draft={draft}
+                  onDraft={setDraft}
+                  onInventory={receiveConnections}
+                  onSaved={(saved) => {
+                    setSession(saved);
+                    setDraft(sessionToWrite(saved));
+                    if (quickKey) {
+                      if (QUICK_RESUMABLE.has(saved.lifecycle)) rememberQuickSession(quickKey, saved.id);
+                      else forgetQuickSession(quickKey);
+                    }
+                  }}
+                  onAdvanced={() => setAdvanced(true)}
+                  onNew={() => {
+                    if (quickKey) forgetQuickSession(quickKey);
+                    setResumedQuickId(null);
+                    setSession(null);
+                  }}
+                  canManage={canManage}
+                />
+              </>
             ) : null}
             {visibleLoadState === "ready" && advanced ? (
               <div className="grid gap-4 xl:grid-cols-[250px_minmax(0,1fr)_330px]">
@@ -1599,6 +1651,30 @@ function Unavailable({ message: value }: { message: string }) {
       </section>
     </main>
   );
+}
+
+/** Quick-add records that are saved but not finished; they are resumed instead of duplicated (#1923). */
+const QUICK_RESUMABLE = new Set<CommissioningSession["lifecycle"]>([
+  "draft",
+  "ready_for_preflight",
+  "activation_failed",
+  "rolled_back",
+]);
+
+function rememberQuickSession(key: string, id: string): void {
+  try {
+    window.sessionStorage.setItem(key, id);
+  } catch {
+    // storage unavailable: the record still exists in the device list
+  }
+}
+
+function forgetQuickSession(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // nothing to forget
+  }
 }
 
 function sessionToWrite(session: CommissioningSession): CommissioningSessionWrite {

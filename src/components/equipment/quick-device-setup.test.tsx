@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type {
@@ -166,6 +166,30 @@ describe("quick device setup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Повторити перевірку" }));
     await waitFor(() => expect(repository.runPreflight).toHaveBeenCalledTimes(2));
     expect(create).not.toHaveBeenCalled();
+    expect(repository.createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("#1923 lets the operator correct the address after a failed check and updates the same record", async () => {
+    const { props, repository } = setup(false);
+    const updateSession = vi.fn().mockResolvedValue({ ...ready, version: 3, unitId: 9 });
+    const correctable = { ...props.repository, updateSession } as unknown as CommissioningRepository;
+    function Harness() {
+      const [current, setCurrent] = useState<CommissioningSessionWrite>(draft);
+      return <QuickDeviceSetup {...props} repository={correctable} draft={current} onDraft={setCurrent} />;
+    }
+    props.repository = correctable;
+    const view = render(<Harness />);
+    const scoped = within(view.container);
+    fireEvent.click(scoped.getByRole("button", { name: "Додати прилад" }));
+    expect(await scoped.findByRole("alert")).toHaveTextContent("не відповідає");
+    expect(scoped.getByRole("button", { name: "Почати новий прилад" })).toBeInTheDocument();
+    const address = scoped.getByLabelText("Адреса приладу");
+    expect(address).toBeEnabled();
+    fireEvent.change(address, { target: { value: "9" } });
+    fireEvent.click(scoped.getByRole("button", { name: "Зберегти зміни й перевірити" }));
+    await waitFor(() =>
+      expect(updateSession).toHaveBeenCalledWith("session-1", expect.objectContaining({ unitId: 9 }), 2),
+    );
     expect(repository.createSession).toHaveBeenCalledTimes(1);
   });
 
