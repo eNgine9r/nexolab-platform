@@ -18,6 +18,7 @@ import {
 
 import { createReportActionIdempotencyKey, createReportApiClient } from "@/lib/reports/api-client";
 import type { ReportOutputState, ReportRender, ReportRenderFormat, TestReport } from "@/lib/reports/types";
+import { ReportClientError } from "@/lib/reports/runtime-config";
 
 function formatDate(value: string | null, displayTimeZone: string): string {
   if (!value) return "—";
@@ -109,7 +110,15 @@ export function ReportOutputPanel({
       );
       await onReload();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError : new Error("Звіт не вдалося затвердити."));
+      setError(
+        nextError instanceof ReportClientError && nextError.code === "self_approval_forbidden"
+          ? new Error(
+              "Звіт сформували ви. Затвердити його має інша уповноважена особа (незалежна перевірка).",
+            )
+          : nextError instanceof Error
+            ? nextError
+            : new Error("Звіт не вдалося затвердити."),
+      );
     } finally {
       setAction(null);
     }
