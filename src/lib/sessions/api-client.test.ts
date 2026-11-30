@@ -106,6 +106,25 @@ describe("SessionApiClient", () => {
     });
   });
 
+  it("explains a refused device clock to the operator in Ukrainian (#1930)", async () => {
+    const client = new SessionApiClient("http://127.0.0.1:8082", {
+      fetch: vi
+        .fn<SessionFetch>()
+        .mockResolvedValue(
+          jsonResponse(
+            { detail: { code: "client_clock_skew", message: "the device clock differs by 7200 s" } },
+            422,
+          ),
+        ),
+    });
+
+    await expect(client.listSessions()).rejects.toMatchObject({
+      status: 422,
+      code: "client_clock_skew",
+      message: expect.stringContaining("Годинник цього пристрою"),
+    });
+  });
+
   it("enforces request timeouts", async () => {
     vi.useFakeTimers();
     const fetchMock: SessionFetch = (_input, init) =>

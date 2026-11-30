@@ -24,7 +24,8 @@ def build_client(tmp_path: Path) -> TestClient:
     return TestClient(create_app(settings))
 
 
-def create_session(client: TestClient, *, number: str) -> str:
+def create_session(client: TestClient, *, number: str, occurred_at: datetime) -> str:
+    # #1930: session events are kept in time order, so the session is created before its historical timeline
     response = client.post(
         "/api/v1/sessions",
         headers={"Idempotency-Key": f"create-{number}"},
@@ -34,6 +35,7 @@ def create_session(client: TestClient, *, number: str) -> str:
             "test_object": "K106",
             "node_id": "edge-01",
             "actor_id": "operator-1",
+            "occurred_at": occurred_at.isoformat(),
         },
     )
     assert response.status_code == 201, response.text
@@ -160,7 +162,7 @@ def test_start_pause_resume_and_completion_boundaries(tmp_path: Path) -> None:
     complete_at = base + timedelta(minutes=4)
 
     with build_client(tmp_path) as client:
-        session_id = create_session(client, number="NXL-ATTR-001")
+        session_id = create_session(client, number="NXL-ATTR-001", occurred_at=base - timedelta(minutes=1))
         binding_id = add_binding(client, session_id, occurred_at=base)
         transition(client, session_id, "prepare", occurred_at=base + timedelta(seconds=10))
         started = transition(client, session_id, "start", occurred_at=start_at)
@@ -217,7 +219,7 @@ def test_stage_attribution_changes_at_committed_transition(tmp_path: Path) -> No
     stage_change_at = base + timedelta(minutes=2)
 
     with build_client(tmp_path) as client:
-        session_id = create_session(client, number="NXL-ATTR-002")
+        session_id = create_session(client, number="NXL-ATTR-002", occurred_at=base - timedelta(minutes=1))
         add_binding(client, session_id, occurred_at=base)
         transition(client, session_id, "prepare", occurred_at=base + timedelta(seconds=10))
         transition(client, session_id, "start", occurred_at=start_at)
@@ -299,7 +301,7 @@ def test_complete_production_cycle_and_duplicate_are_attributed_once(
     captured_at = base + timedelta(minutes=2)
 
     with build_client(tmp_path) as client:
-        session_id = create_session(client, number="NXL-ATTR-003")
+        session_id = create_session(client, number="NXL-ATTR-003", occurred_at=base - timedelta(minutes=1))
         apply_production_bindings(client, session_id, occurred_at=base)
         transition(client, session_id, "prepare", occurred_at=base + timedelta(seconds=10))
         started = transition(
@@ -349,7 +351,7 @@ def test_unbound_telemetry_remains_valid_and_sessionless(tmp_path: Path) -> None
     base = datetime(2026, 7, 24, 13, 0, tzinfo=UTC)
 
     with build_client(tmp_path) as client:
-        session_id = create_session(client, number="NXL-ATTR-004")
+        session_id = create_session(client, number="NXL-ATTR-004", occurred_at=base - timedelta(minutes=1))
         unbound = event(
             captured_at=base,
             equipment_id="K999",

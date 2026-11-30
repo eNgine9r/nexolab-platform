@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.security.authorization import AuthenticatedPrincipal, Permission, Role
 from app.security.dependencies import AuthorizedRequest, SecurityDependencies
+from app.sessions.event_time import with_server_time
 from app.sessions.api import IdempotencyKey, _http_error
 from app.sessions.audit_repository import AuditedSessionRepository
 from app.sessions.audit_schemas import (
@@ -167,7 +168,8 @@ def create_session_audit_router(
 
 
 def _trusted_command(payload: object, authorized: AuthorizedRequest):
-    return payload.model_copy(
+    # #1930: the server clock is the recorded event time; a skewed client clock is rejected
+    return with_server_time(payload).model_copy(
         update={
             "actor_id": authorized.principal.subject,
             "actor_source": authorized.principal.provider,

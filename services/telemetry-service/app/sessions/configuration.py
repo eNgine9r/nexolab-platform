@@ -79,7 +79,13 @@ class ConfiguredSessionRepository(
                         action,
                         command,
                     )
-                    event_payload: dict[str, Any] = {"action": action.value}
+                    self._require_ordered_event_time(
+                        db_session, session_id, request.occurred_at
+                    )
+                    event_payload: dict[str, Any] = {
+                        "action": action.value,
+                        **self._client_time_payload(request),
+                    }
 
                     if action is SessionAction.START:
                         bindings = self._bindings_for_session(
