@@ -1062,6 +1062,29 @@ def archive_live_stage2(broker: "Broker", user: str, workspace: Path, source: st
     return {"archived_to": target.name, "verified_by": live["report"]}
 
 
+def restore_live_stage2(broker: "Broker", user: str, workspace: Path, archived_name: str) -> dict:
+    """#1898: undo the archive after a failed prepare so the unchanged live release keeps its rollback records.
+
+    A partially prepared replacement is moved aside (`-failed-prepare-<UTC>Z`, never deleted) and the archived
+    live workspace is renamed back. Errors are reported, not raised, so the failed prepare report survives.
+    """
+    archived = workspace.with_name(archived_name)
+    outcome: dict = {"restored": False, "failed_prepare_moved_to": None}
+    if os.path.lexists(workspace):
+        aside = workspace.with_name(f"{workspace.name}-failed-prepare-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}Z")
+        moved = run_as_owner(broker, user, ["/usr/bin/mv", "-n", "-T", "--", str(workspace), str(aside)], 120)
+        if moved.exit != 0 or os.path.lexists(workspace):
+            outcome["error"] = f"could not move the failed prepare aside (exit {moved.exit})"
+            return outcome
+        outcome["failed_prepare_moved_to"] = aside.name
+    back = run_as_owner(broker, user, ["/usr/bin/mv", "-n", "-T", "--", str(archived), str(workspace)], 120)
+    if back.exit != 0 or os.path.lexists(archived) or not workspace.is_dir():
+        outcome["error"] = f"could not restore {archived_name} (exit {back.exit})"
+        return outcome
+    outcome["restored"] = True
+    return outcome
+
+
 def run_as_owner(broker: "Broker", user: str, argv: list[str], limit: int) -> RunResult:
     """Run a pinned handler as the owner account (docker group) in a bounded transient unit."""
     unit = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect", f"--uid={user}",
@@ -1108,18 +1131,25 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
         runs.append(("rollback", ["rollback"]))
     deadline = time.monotonic() + STAGE2_RUNTIME_LIMIT[phase]
     report, ok = [], True
-    for title, extra in runs:
-        left = int(deadline - time.monotonic())
-        if left < 60:
-            report.append({"step": title, "exit": None, "timed_out": True, "markers": []})
-            ok = False
-            break
-        result = run_as_owner(broker, user, base + extra, left)
-        report.append({"step": title, "exit": result.exit, "timed_out": result.timed_out,
-                       "markers": STAGE2_MARKERS.findall(result.output)[-12:], "output": result.output[-6000:]})
-        if result.exit != 0:
-            ok = False
-            break
+    try:
+        for title, extra in runs:
+            left = int(deadline - time.monotonic())
+            if left < 60:
+                report.append({"step": title, "exit": None, "timed_out": True, "markers": []})
+                ok = False
+                break
+            result = run_as_owner(broker, user, base + extra, left)
+            report.append({"step": title, "exit": result.exit, "timed_out": result.timed_out,
+                           "markers": STAGE2_MARKERS.findall(result.output)[-12:], "output": result.output[-6000:]})
+            if result.exit != 0:
+                ok = False
+                break
+    except BaseException:
+        if archived:
+            restore_live_stage2(broker, user, home / STAGE2_WORKSPACE, archived["archived_to"])
+        raise
+    if archived and not ok:
+        archived["restore"] = restore_live_stage2(broker, user, home / STAGE2_WORKSPACE, archived["archived_to"])
     return {"phase": phase, "ok": ok, "steps": report, "deploy_user": user, "archived_workspace": archived,
             "production_changed": phase in ("execute", "rollback"),
             "next": {"prepare": "owner approves phase=execute with the same artifact and identity",

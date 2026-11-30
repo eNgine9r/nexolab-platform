@@ -710,13 +710,23 @@ class BrokerV12Tests(unittest.TestCase):
                 "candidate": {"source": source or self.LIVE_SOURCE, "build_id": build or self.LIVE_BUILD},
                 "rollback": {"image_id": "sha256:" + "a" * 64}}
 
-    def moving_broker(self) -> object:
+    def moving_broker(self, fail_step: str | None = None) -> object:
         def runner(argv, _timeout, **_kw):
             self.calls.append(argv)
             if "/usr/bin/mv" in argv:
                 src, dst = argv[-2], argv[-1]
                 self.assertEqual(argv[argv.index("/usr/bin/mv"):-2], ["/usr/bin/mv", "-n", "-T", "--"])
                 os.rename(src, dst)
+                return broker_module.RunResult(0, "", False, False)
+            if fail_step == "stage" and "stage" in argv:
+                # the handler created a partial workspace, then its disk-reserve gate failed
+                (self.home / broker_module.STAGE2_WORKSPACE).mkdir(parents=True)
+                (self.home / broker_module.STAGE2_WORKSPACE / "partial").write_text("x")
+                return broker_module.RunResult(2, "STOP DISK_RESERVE\n", False, False)
+            if fail_step and fail_step in argv:
+                return broker_module.RunResult(2, "STOP FAILED\n", False, False)
+            if "stage" in argv:
+                (self.home / broker_module.STAGE2_WORKSPACE).mkdir(parents=True, exist_ok=True)
             return broker_module.RunResult(0, "STAGE2_PREPARED\n", False, False)
         return type("B", (), {"runner": staticmethod(runner), "install_dir": self.install,
                               "trusted_uid": os.getuid(), "allowed_uids": {1001}})()
@@ -731,7 +741,8 @@ class BrokerV12Tests(unittest.TestCase):
         target = workspace.parent / archived
         self.assertTrue((target / "stage.json").exists())
         self.assertTrue((target / "reports" / "execute-20261127T150000000000Z.json").exists())
-        self.assertFalse(workspace.exists())
+        self.assertFalse((workspace / "stage.json").exists())  # the active path now holds only the new release
+        self.assertNotIn("restore", result["archived_workspace"])
         self.assertTrue(broker_module.ARCHIVED_STAGE_WORKSPACE.match(str(target / "reports" / "x.json")))
         mv_calls = [c for c in self.calls if "/usr/bin/mv" in c]
         self.assertEqual(len(mv_calls), 1)
@@ -783,6 +794,26 @@ class BrokerV12Tests(unittest.TestCase):
                 self.assertTrue((workspace / "stage.json").exists())
         self.assertEqual(self.calls, [])
         self.assertEqual(list(self.deploy.iterdir()), [])
+
+    def test_a_failed_prepare_restores_the_live_workspace_and_keeps_the_partial_one(self) -> None:
+        for step in ("stage", "check"):
+            with self.subTest(step):
+                sha = self.artifact(step.encode())
+                workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+                result = broker_module.op_deploy_lan_frontend(self.moving_broker(fail_step=step),
+                                                              self.args("prepare", sha))
+                self.assertFalse(result["ok"])
+                restore = result["archived_workspace"]["restore"]
+                self.assertTrue(restore["restored"], restore)
+                self.assertTrue((workspace / "reports" / "execute-20261127T150000000000Z.json").exists())
+                self.assertEqual(json.loads((workspace / "stage.json").read_text())["zip_sha256"], "f" * 64)
+                self.assertRegex(restore["failed_prepare_moved_to"],
+                                 r"^nexolab-wp2c-stage2-failed-prepare-\d{8}T\d{6}Z$")
+                self.assertTrue((workspace.parent / restore["failed_prepare_moved_to"]).is_dir())
+                self.assertFalse([p for p in workspace.parent.iterdir() if "-archived-" in p.name])
+                self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+                shutil.rmtree(workspace.parent)
+                self.calls.clear()
 
     def test_prepare_refuses_when_the_rename_is_not_confirmed(self) -> None:
         sha = self.artifact()
