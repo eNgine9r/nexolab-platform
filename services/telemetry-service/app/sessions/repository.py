@@ -30,6 +30,7 @@ from app.sessions.schemas import (
     SessionPatch,
     SessionTransitionRequest,
 )
+from app.sessions.time_utils import as_utc
 
 
 class SessionRepositoryError(RuntimeError):
@@ -305,6 +306,9 @@ class SessionRepository:
                         action,
                         command,
                     )
+                    self._require_ordered_event_time(
+                        db_session, session_id, request.occurred_at
+                    )
                     now = datetime.now(UTC)
                     event = SessionEvent(
                         id=str(uuid4()),
@@ -315,7 +319,10 @@ class SessionRepository:
                         actor_id=request.actor_id,
                         actor_source=request.actor_source,
                         reason=request.reason,
-                        payload={"action": action.value},
+                        payload={
+                            "action": action.value,
+                            **self._client_time_payload(request),
+                        },
                         idempotency_key=normalized_key,
                         occurred_at=request.occurred_at,
                         inserted_at=now,
@@ -424,6 +431,61 @@ class SessionRepository:
         if record is None:
             raise SessionNotFoundError(session_id)
         return record
+
+    def has_committed_command(self, session_id: str | None, idempotency_key: str) -> bool:
+        """#1930: whether a command with this key was already committed (``session_id`` None: a create)."""
+        try:
+            key = self._normalize_idempotency_key(idempotency_key)
+        except SessionRepositoryError:
+            return False
+        statement = (
+            select(SessionEvent.id)
+            .join(TestSession, TestSession.id == SessionEvent.session_id)
+            .where(TestSession.organization_id == self._organization_id)
+        )
+        if session_id is None:
+            scope = getattr(self, "_scoped_create_idempotency_key", None)
+            statement = statement.where(
+                SessionEvent.event_type == "session_created",
+                SessionEvent.idempotency_key == (scope(key) if scope else key),
+            )
+        else:
+            statement = statement.where(
+                SessionEvent.session_id == session_id,
+                SessionEvent.idempotency_key == key,
+            )
+        with Session(self._engine) as db_session:
+            return db_session.scalar(statement.limit(1)) is not None
+
+    @staticmethod
+    def _require_ordered_event_time(
+        db_session: Session,
+        session_id: str,
+        occurred_at: datetime,
+    ) -> None:
+        """#1930: session events are recorded in time order (start ≤ pause ≤ resume ≤ complete).
+
+        Event times come from the server clock, so an event older than the session's last event means the clock
+        stepped back (for example an edge device without a battery-backed clock before NTP). Recording it would
+        reorder the session history and shift which measurements belong to the session, so it is refused.
+        """
+        latest = db_session.scalar(
+            select(func.max(SessionEvent.occurred_at)).where(
+                SessionEvent.session_id == session_id
+            )
+        )
+        if latest is not None and as_utc(occurred_at) < as_utc(latest):
+            raise SessionConflictError(
+                "event_time_regression",
+                "the laboratory server clock is earlier than the previous session event "
+                f"({as_utc(latest).isoformat()}); check the server time before continuing",
+            )
+
+    @staticmethod
+    def _client_time_payload(request: SessionTransitionRequest) -> dict[str, Any]:
+        if request.client_occurred_at is None:
+            return {}
+        return {"client_occurred_at": as_utc(request.client_occurred_at).isoformat()}
 
     @staticmethod
     def _normalize_idempotency_key(value: str) -> str:
