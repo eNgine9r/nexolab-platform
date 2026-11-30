@@ -115,6 +115,28 @@ def test_time_in_range_uses_the_newest_effective_limit_and_a_binding_limit_wins(
     assert row.out_of_range_count == 0  # session-wide limit 0..10 applies
 
 
+def test_the_last_sample_before_a_pause_holds_only_until_the_pause() -> None:
+    pauses = [PauseInterval(T0 + timedelta(seconds=21), None)]
+    limits = [StatisticsLimit("temperature", "°C", 1, T0 - timedelta(hours=1), Decimal(0), Decimal(4))]
+    samples = [sample(0, "3"), sample(10, "3"), sample(20, "6")]
+    [row] = whole(compute_session_statistics(samples, pauses=pauses, limits=limits))
+    assert row.limited_seconds == 21
+    assert row.in_range_seconds == 20
+    assert row.time_in_range_ratio == pytest.approx(20 / 21)
+
+
+def test_a_newer_unbounded_limit_version_supersedes_earlier_bounds() -> None:
+    limits = [
+        StatisticsLimit("temperature", "°C", 1, T0 - timedelta(hours=1), None, Decimal(5)),
+        StatisticsLimit("temperature", "°C", 2, T0 + timedelta(seconds=15), None, None),
+    ]
+    samples = [sample(0, "10"), sample(10, "10"), sample(20, "10"), sample(30, "10")]
+    [row] = whole(compute_session_statistics(samples, limits=limits))
+    # only the samples before version 2 are limited (and out of range)
+    assert row.out_of_range_count == 2
+    assert row.limited_seconds == 20
+
+
 def test_statistics_are_given_for_the_whole_session_and_per_stage() -> None:
     samples = [sample(0, "1", stage_id="stage-a"), sample(10, "3", stage_id="stage-a")]
     samples += [sample(20, "10", stage_id="stage-b"), sample(30, "20", stage_id="stage-b")]

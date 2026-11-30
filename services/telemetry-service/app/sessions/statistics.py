@@ -22,7 +22,7 @@ from bisect import bisect_right
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from statistics import median
 from typing import Any
@@ -225,8 +225,7 @@ class _LimitResolver:
     def __init__(self, limits: Sequence[StatisticsLimit]) -> None:
         self._by_key: dict[tuple[str | None, str, str], list[StatisticsLimit]] = defaultdict(list)
         for limit in limits:
-            if limit.lower is None and limit.upper is None:
-                continue
+            # an unbounded version is kept: it supersedes earlier bounds (the channel is then not limited)
             self._by_key[(limit.binding_id, limit.metric, limit.unit)].append(limit)
         for candidates in self._by_key.values():
             candidates.sort(key=lambda limit: (as_utc(limit.effective_at), limit.version))
@@ -291,21 +290,22 @@ def _channel_statistics(
     out_of_range = 0
     for index, (at, value, sample) in enumerate(counted):
         limit = resolver.resolve(sample, at)
-        if limit is None:
+        if limit is None or (limit.lower is None and limit.upper is None):
             continue
         inside = (limit.lower is None or value >= limit.lower) and (limit.upper is None or value <= limit.upper)
         if not inside:
             out_of_range += 1
         if median_interval is None:
             continue
+        # a sample holds until the next counted sample, at most one median interval, and never into a pause
+        # (also the last sample before a pause or the end of the data)
         hold = median_interval
         if index + 1 < len(counted):
-            following = counted[index + 1][0]
-            if any(pause.overlaps(at, following) for pause in pauses):
-                pause_start = min(pause.start for pause in pauses if pause.overlaps(at, following))
-                hold = min(hold, max(0.0, (pause_start - at).total_seconds()))
-            else:
-                hold = min(hold, (following - at).total_seconds())
+            hold = min(hold, (counted[index + 1][0] - at).total_seconds())
+        hold_end = at + timedelta(seconds=hold)
+        pause_starts = [pause.start for pause in pauses if pause.overlaps(at, hold_end)]
+        if pause_starts:
+            hold = max(0.0, (min(pause_starts) - at).total_seconds())
         limited += hold
         if inside:
             in_range += hold
