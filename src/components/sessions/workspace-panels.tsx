@@ -21,6 +21,7 @@ import type {
   AttributedTelemetrySample,
   AuditLogEntry,
   LaboratorySession,
+  SessionConfigSnapshot,
   SessionNote,
   SessionStage,
   SessionStageType,
@@ -450,10 +451,17 @@ export function ConfigurationEvidence({ data }: { data: SessionWorkspaceData }) 
         />
       </div>
       <InstrumentEvidenceList
-        evidence={readInstrumentEvidence(data.configuration.active_snapshot?.payload)}
+        evidence={readInstrumentEvidence(startSnapshot(data.configuration.snapshots)?.payload)}
       />
     </section>
   );
+}
+
+/** The snapshot frozen when the session started (later snapshots are taken at configuration changes). */
+function startSnapshot(snapshots: readonly SessionConfigSnapshot[]): SessionConfigSnapshot | undefined {
+  return snapshots
+    .filter((snapshot) => snapshot.source === "session_start")
+    .sort((left, right) => right.version - left.version)[0];
 }
 
 /** #1936: which instrument measured each channel and its calibration at the start of the session. */
