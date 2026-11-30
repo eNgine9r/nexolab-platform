@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-30T15:00:00Z",
+  "timestamp": "2026-11-30T17:30:00Z",
   "actor": "claude",
-  "event": "M1 executed (node_modules 0.80 GB; c296c58f artifacts kept as referenced); 27.75 GiB free, 0.25 GiB short of the 28 GiB DR gate",
+  "event": "broker v1.17.0 (#1911 inbox ZIP retention) merged 339c12a1; manifest I1 (47e9dd94 ZIPs) and owner package f10a001a ready",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Owner: bash ~/owner-package-dr-space-20261130.sh --prune-https (and optionally delete 47e9dd94 ZIPs). Agent: backup.start once >= 28 GiB free, with before/during/after metrics.",
+  "next_action": "Owner: bash ~/owner-package-inbox-20261130.sh. Agent: storage.inbox-report, storage.remove-inbox-artifacts I1, then backup.start (>= 28 GiB) with before/during/after metrics.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
