@@ -90,7 +90,7 @@ export function ReportOutputPanel({
       );
       await onReload();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError : new Error("Rendered artifact не вдалося створити."));
+      setError(nextError instanceof Error ? nextError : new Error("Файл звіту не вдалося сформувати."));
     } finally {
       setAction(null);
     }
@@ -139,7 +139,7 @@ export function ReportOutputPanel({
       );
       await onReload();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError : new Error("Звіт не вдалося позначити superseded."));
+      setError(nextError instanceof Error ? nextError : new Error("Звіт не вдалося позначити заміненим."));
     } finally {
       setAction(null);
     }
@@ -154,7 +154,7 @@ export function ReportOutputPanel({
         throw new Error("SHA-256 завантаженого rendered artifact не відповідає metadata.");
       }
       if (result.manifestSha256 && result.manifestSha256 !== report.manifest_sha256) {
-        throw new Error("Rendered artifact прив’язаний до іншого manifest SHA-256.");
+        throw new Error("Файл звіту прив’язаний до іншого маніфесту (SHA-256).");
       }
       const objectUrl = URL.createObjectURL(result.blob);
       const anchor = document.createElement("a");
@@ -166,9 +166,7 @@ export function ReportOutputPanel({
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
     } catch (nextError) {
-      setError(
-        nextError instanceof Error ? nextError : new Error("Rendered artifact не вдалося завантажити."),
-      );
+      setError(nextError instanceof Error ? nextError : new Error("Файл звіту не вдалося завантажити."));
     } finally {
       setDownloading(null);
     }
@@ -188,7 +186,7 @@ export function ReportOutputPanel({
           </p>
           <h4 className="mt-2 text-base font-semibold text-white">XLSX, PDF та approval state</h4>
           <p className="mt-2 text-[10px] leading-5 text-slate-500">
-            Усі outputs прив’язані до manifest {compactHash(report.manifest_sha256)} і зберігаються
+            Усі файли звіту прив’язані до маніфесту {compactHash(report.manifest_sha256)} і зберігаються
             append-only.
           </p>
         </div>
@@ -204,7 +202,7 @@ export function ReportOutputPanel({
             type="button"
             onClick={() => void onReload()}
             className="icon-button"
-            aria-label="Оновити outputs"
+            aria-label="Оновити файли звіту"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -225,7 +223,7 @@ export function ReportOutputPanel({
 
       <div>
         <div className="flex items-center justify-between gap-3">
-          <h5 className="text-[11px] font-semibold text-slate-200">Rendered artifacts</h5>
+          <h5 className="text-[11px] font-semibold text-slate-200">Сформовані файли звіту</h5>
           {canRender ? (
             <div className="flex gap-2">
               <ActionButton
@@ -288,7 +286,7 @@ export function ReportOutputPanel({
             ))
           ) : (
             <div className="rounded-2xl border border-dashed border-white/[0.08] p-5 text-center text-[10px] text-slate-500">
-              Rendered artifacts ще не створені.
+              Файли звіту ще не сформовані.
             </div>
           )}
         </div>

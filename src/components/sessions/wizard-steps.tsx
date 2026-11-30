@@ -143,7 +143,7 @@ export function EquipmentStep({
       <div className="rounded-2xl border border-emerald-300/15 bg-emerald-400/[0.04] p-5">
         <div className="flex items-center gap-2">
           <RadioTower className="h-5 w-5 text-emerald-300" />
-          <h3 className="text-sm font-semibold text-white">Validated session telemetry</h3>
+          <h3 className="text-sm font-semibold text-white">Перевірені канали для випробувань</h3>
         </div>
         <p className="mt-2 text-[11px] leading-5 text-slate-400">
           Доступні лише реальні канали, які сервер дозволяє для сесій випробувань. Вибір не запускає
@@ -203,7 +203,7 @@ export function SamplingStep({ form, update }: WizardStepProps) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <NumberField
-        label="Інтервал запису, секунд"
+        label="Очікуваний інтервал між вимірюваннями, с"
         value={form.samplingSeconds}
         min={1}
         max={3600}
@@ -211,9 +211,10 @@ export function SamplingStep({ form, update }: WizardStepProps) {
       />
       <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-5">
         <Gauge className="h-5 w-5 text-cyan-300" />
-        <p className="mt-3 text-sm font-semibold text-white">Fixed interval</p>
+        <p className="mt-3 text-sm font-semibold text-white">Частоту опитування задає Device Agent</p>
         <p className="mt-1 text-[10px] leading-5 text-slate-500">
-          Пауза призупиняє сесію, але не збір даних.
+          Майстер не змінює опитування приладів. Значення записується в сесію як очікуване; фактичний інтервал
+          і пропуски видно в статистиці випробування. Пауза призупиняє сесію, але не збір даних.
         </p>
       </div>
     </div>
@@ -237,14 +238,14 @@ export function LimitsStep({ form, update }: WizardStepProps) {
             onChange={(value) => update("temperatureUpper", value)}
           />
           <NumberField
-            label="Hysteresis"
+            label="Гістерезис, °C"
             min={0}
             value={form.temperatureHysteresis}
             step={0.1}
             onChange={(value) => update("temperatureHysteresis", value)}
           />
           <NumberField
-            label="Duration, s"
+            label="Тривалість порушення, с"
             min={0}
             step={1}
             value={form.temperatureDurationSeconds}
@@ -335,34 +336,31 @@ export function ReviewStep({ form }: { form: SessionWizardForm }) {
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <ReviewCard title="Сесія" lines={[form.sessionNumber, form.title, form.customer]} />
-      <ReviewCard
-        title="Об’єкт"
-        lines={[form.testObject, `${form.model} · ${form.serialNumber}`, "edge-01"]}
-      />
+      <ReviewCard title="Об’єкт" lines={[form.testObject, `${form.model} · ${form.serialNumber}`]} />
       <ReviewCard
         title="Методика"
-        lines={[form.standard, form.method, `${form.samplingSeconds} s sampling`]}
+        lines={[form.standard, form.method, `Очікуваний інтервал даних: ${form.samplingSeconds} с`]}
       />
       <ReviewCard
-        title="Telemetry bindings"
+        title="Канали вимірювань"
         lines={[
-          `${form.selectedTelemetryKeys.length} selected validated series`,
-          "Exact selected subset will be persisted",
-          "No fallback to the full 34-series contract",
+          `Обрано каналів: ${form.selectedTelemetryKeys.length}`,
+          "Зберігаються лише обрані канали",
+          "Без автоматичного додавання всіх 34 каналів",
         ]}
       />
       <ReviewCard
-        title="Limits v1"
+        title="Допуски, версія 1"
         lines={[
           `${form.temperatureLower}…${form.temperatureUpper} °C`,
-          `Hysteresis ${form.temperatureHysteresis} °C`,
-          `Power ≤ ${form.powerUpper} W`,
+          `Гістерезис ${form.temperatureHysteresis} °C`,
+          `Потужність ≤ ${form.powerUpper} Вт`,
         ]}
       />
       <ReviewCard
-        title="Stage plan"
+        title="План етапів"
         lines={form.stages.map(
-          (stage) => `${stage.sequence_index + 1}. ${stage.name} · ${stage.planned_duration_minutes} min`,
+          (stage) => `${stage.sequence_index + 1}. ${stage.name} · ${stage.planned_duration_minutes} хв`,
         )}
       />
     </div>

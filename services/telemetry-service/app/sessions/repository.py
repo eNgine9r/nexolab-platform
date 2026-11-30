@@ -215,7 +215,14 @@ class SessionRepository:
             offset=offset,
         )
 
-    def patch(self, session_id: str, payload: SessionPatch) -> TestSession:
+    def patch(
+        self,
+        session_id: str,
+        payload: SessionPatch,
+        *,
+        actor_id: str = "system",
+        actor_source: str = "api",
+    ) -> TestSession:
         changes = payload.model_dump(exclude_unset=True)
         if not changes:
             return self.get(session_id)
@@ -248,10 +255,36 @@ class SessionRepository:
                         current_state=state,
                     )
 
+                # #1937: a metadata edit is recorded as an audited event with the before/after values
+                diff = {
+                    field: {"from": getattr(record, field), "to": value}
+                    for field, value in changes.items()
+                    if getattr(record, field) != value
+                }
+                if not diff:
+                    db_session.expunge(record)
+                    return record
                 for field, value in changes.items():
                     setattr(record, field, value)
+                now = datetime.now(UTC)
                 record.lock_version += 1
-                record.updated_at = datetime.now(UTC)
+                record.updated_at = now
+                event = SessionEvent(
+                    id=str(uuid4()),
+                    session_id=session_id,
+                    event_type="session_metadata_updated",
+                    previous_state=state.value,
+                    next_state=state.value,
+                    actor_id=actor_id,
+                    actor_source=actor_source,
+                    reason=None,
+                    payload={"changes": diff},
+                    idempotency_key=f"metadata-update:{uuid4()}",
+                    occurred_at=now,
+                    inserted_at=now,
+                )
+                db_session.add(event)
+                db_session.add(self._audit_for_event(event, entity_type="test_session"))
 
             db_session.expunge(record)
             return record
@@ -287,6 +320,7 @@ class SessionRepository:
                         )
                     )
                     if existing is not None:
+                        self._require_same_transition(existing, action)
                         db_session.expunge(existing)
                         db_session.expunge(record)
                         return TransitionResult(
@@ -364,6 +398,7 @@ class SessionRepository:
                     )
                 )
                 if existing is not None and record is not None:
+                    self._require_same_transition(existing, action)
                     db_session.expunge(existing)
                     db_session.expunge(record)
                     return TransitionResult(
@@ -431,6 +466,16 @@ class SessionRepository:
         if record is None:
             raise SessionNotFoundError(session_id)
         return record
+
+    @staticmethod
+    def _require_same_transition(existing: SessionEvent, action: SessionAction) -> None:
+        """#1938: a replayed Idempotency-Key must carry the action it was first used for."""
+        payload = existing.payload if isinstance(existing.payload, dict) else {}
+        if payload.get("action") != action.value:
+            raise SessionConflictError(
+                "idempotency_key_reused",
+                "Idempotency-Key was used for another session command",
+            )
 
     def has_committed_command(self, session_id: str | None, idempotency_key: str) -> bool:
         """#1930: whether a command with this key was already committed (``session_id`` None: a create)."""

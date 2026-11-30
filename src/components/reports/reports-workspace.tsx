@@ -245,7 +245,7 @@ export function ReportsWorkspace({ target = NO_REPORT_SESSION_TARGET }: { target
     try {
       const result = await createReportApiClient().downloadArtifact(report.id, artifact.name);
       if (result.sha256 && result.sha256 !== artifact.sha256) {
-        throw new Error("SHA-256 завантаженого артефакту не відповідає manifest metadata.");
+        throw new Error("SHA-256 завантаженого файлу не відповідає маніфесту звіту.");
       }
       const objectUrl = URL.createObjectURL(result.blob);
       const anchor = document.createElement("a");

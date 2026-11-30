@@ -131,7 +131,14 @@ def create_session_router(
         authorized: AuthorizedRequest = Depends(manage_access),
     ) -> SessionRead:
         try:
-            return SessionRead.model_validate(repository.for_organization(authorized.principal.organization_id).patch(session_id, payload))
+            return SessionRead.model_validate(
+                repository.for_organization(authorized.principal.organization_id).patch(
+                    session_id,
+                    payload,
+                    actor_id=authorized.principal.subject,
+                    actor_source=authorized.principal.provider,
+                )
+            )
         except Exception as error:
             raise _http_error(error) from error
 

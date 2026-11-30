@@ -200,3 +200,24 @@ def test_a_retry_of_a_committed_command_replays_after_the_skew_window(
             json=request,
         )
         assert fresh.status_code == 422, fresh.text
+
+
+def test_an_idempotency_key_replayed_with_another_action_is_refused(tmp_path: Path) -> None:
+    """#1938: a replay must be the same command, not just the same key."""
+    with build_client(tmp_path / "replay-action.db") as client:
+        session_id = create_session(client, "NXL-TIME-004")
+        request = command(datetime.now(UTC))
+        first = client.post(
+            f"/api/v1/sessions/{session_id}/prepare",
+            headers={"Idempotency-Key": "shared-key"},
+            json=request,
+        )
+        assert first.status_code == 200, first.text
+        other = client.post(
+            f"/api/v1/sessions/{session_id}/start",
+            headers={"Idempotency-Key": "shared-key"},
+            json=request,
+        )
+        assert other.status_code == 409, other.text
+        assert other.json()["detail"]["code"] == "idempotency_key_reused"
+        assert client.get(f"/api/v1/sessions/{session_id}").json()["state"] == "ready"

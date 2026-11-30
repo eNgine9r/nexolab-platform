@@ -4,6 +4,8 @@ import {
   getWizardInvalidStep,
   isWizardBindingValid,
   isWizardStepValid,
+  sessionNodeId,
+  wizardLimitRules,
 } from "./wizard-model";
 import type { SessionBindingOption } from "@/lib/sessions/types";
 function complete() {
@@ -73,4 +75,39 @@ it("#1933 defaults the operator to the signed-in user and requires operator and 
   expect(createInitialWizardForm().engineerId).toBe("");
   expect(getWizardInvalidStep({ ...complete(), operatorId: " " })).toBe(0);
   expect(getWizardInvalidStep({ ...complete(), engineerId: "" })).toBe(0);
+});
+
+it("uses the node of the selected channels for the session (#1938)", () => {
+  expect(sessionNodeId([])).toBeNull();
+  expect(sessionNodeId([{ node_id: "edge-02" }, { node_id: "edge-02" }, { node_id: "edge-01" }])).toBe(
+    "edge-02",
+  );
+  expect(sessionNodeId([{ node_id: "edge-03" }, { node_id: "edge-01" }])).toBe("edge-01");
+});
+
+it("creates initial limits only for selected metrics, in their unit, without applies_to (#1938)", () => {
+  const form = {
+    temperatureLower: -5,
+    temperatureUpper: 8,
+    temperatureHysteresis: 0.5,
+    temperatureDurationSeconds: 60,
+    powerUpper: 1200,
+  };
+  expect(wizardLimitRules(form, [{ metric: "temperature.probe", unit: "degC" }])).toEqual([
+    {
+      metric: "temperature.probe",
+      unit: "degC",
+      lower_limit: -5,
+      upper_limit: 8,
+      hysteresis: 0.5,
+      duration_seconds: 60,
+    },
+  ]);
+  const both = wizardLimitRules(form, [
+    { metric: "electrical.power.active", unit: "W" },
+    { metric: "temperature.probe", unit: "degC" },
+  ]);
+  expect(both.map((rule) => rule.metric)).toEqual(["temperature.probe", "electrical.power.active"]);
+  expect(both.every((rule) => rule.payload === undefined)).toBe(true);
+  expect(wizardLimitRules(form, [{ metric: "humidity.relative", unit: "%" }])).toEqual([]);
 });
