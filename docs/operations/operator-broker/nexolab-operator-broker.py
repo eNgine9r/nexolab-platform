@@ -2176,6 +2176,7 @@ INBOX_ZIP = re.compile(r"^([0-9a-f]{64})\.zip$")
 HTTPS_STATE_FILE = Path("/var/lib/nexolab-https-frontend-release/state.json")
 HTTPS_RELEASES = Path("/opt/nexolab-external/releases")
 MAX_MANIFEST_ARTIFACTS = 10
+CI_MIN_REMAINING_SECONDS = 6 * 3600   # retention policy step 3: older ZIPs only while the CI artifact is downloadable
 ZIP_MEMBER_MAX = 4096
 
 
@@ -2264,7 +2265,9 @@ def inbox_rows(broker: "Broker", only: set[str] | None = None) -> list[dict]:
         identity = (row.get("source"), row.get("build"))
         if None in identity:
             row["keep"].append("unknown_identity")
-        if lan_live and row.get("build") == lan_live:
+        if lan_live is None:
+            row["keep"].append("lan_live_unknown")       # gateway unreachable: never guess (#1911 review)
+        elif row.get("build") == lan_live:
             row["keep"].append("lan_live")
         if lan_rollback is None:
             row["keep"].append("lan_rollback_unknown")
@@ -2273,23 +2276,24 @@ def inbox_rows(broker: "Broker", only: set[str] | None = None) -> list[dict]:
         if stack is None:
             row["keep"].append("https_stack_unreadable")
         elif identity in stack:
-            position = len(stack) - stack.index(identity)
+            position = len(stack) - max(i for i, entry in enumerate(stack) if entry == identity)   # latest occurrence
             row["https_stack_position_from_top"] = position
             release_dir = HTTPS_RELEASES / f"{identity[0]}-https-{identity[1]}"
             row["https_release_dir_present"] = release_dir.is_dir()
-            if position <= 2:
+            if position <= 2 or identity in stack[-2:]:
                 row["keep"].append("https_live_or_rollback")
             elif not release_dir.is_dir():
                 row["keep"].append("https_stack_without_release_dir")
         rows.append(row)
     shas = [r["sha256"] for r in rows if not r["keep"]]
-    refs = workspace_references(shas, workspaces_root(broker)) if shas else {}
+    names = shas + [f"{sha}.zip" for sha in shas]          # bare hash and the file name in a path (#1911 review)
+    refs = workspace_references(names, workspaces_root(broker)) if shas else {}
     for row in rows:
-        r = refs.get(row["sha256"])
-        if r:
-            row["production_references"] = r["references"]
-            row["evidence"] = [e for e in r["evidence"] if e["protective"]][:5]
-            if r["protective"]:
+        found = [refs[n] for n in (row["sha256"], f"{row['sha256']}.zip") if n in refs]
+        if found:
+            row["production_references"] = sum(r["references"] for r in found)
+            row["evidence"] = [e for r in found for e in r["evidence"] if e["protective"]][:5]
+            if any(r["protective"] for r in found):
                 row["keep"].append("referenced_by_production_record")
         row["class"] = "keep" if row["keep"] else "candidate"
     return rows
@@ -2310,12 +2314,19 @@ def op_storage_remove_inbox_artifacts(broker: "Broker", args: dict) -> dict:
     if not isinstance(items, list) or not 0 < len(items) <= MAX_MANIFEST_ARTIFACTS:
         raise Rejected("precondition_failed", f"manifest needs 1..{MAX_MANIFEST_ARTIFACTS} artifacts")
     wanted: dict[str, tuple[str, str]] = {}
+    ci_ok: dict[str, bool] = {}
     for item in items:
         sha, source, build = ((item.get("sha256"), item.get("source"), item.get("build")) if isinstance(item, dict)
                               else (None, None, None))
         if not (isinstance(sha, str) and SHA256.fullmatch(sha) and isinstance(source, str)
                 and SOURCE_SHA.fullmatch(source) and isinstance(build, str) and BUILD_ID.fullmatch(build)):
             raise Rejected("precondition_failed", "manifest entry needs sha256, source and build")
+        ci = item.get("ci_artifact")
+        # The broker is offline: the owner-approved manifest carries the CI evidence the agent verified (digest equal
+        # to the ZIP hash, expiry time); anything missing, different or expiring soon keeps the ZIP.
+        ci_ok[sha] = (isinstance(ci, dict) and ci.get("digest") == f"sha256:{sha}"
+                      and isinstance(ci.get("expires_at_unix"), int)
+                      and ci["expires_at_unix"] - time.time() >= CI_MIN_REMAINING_SECONDS)
         if sha == args["manifest_sha256"] or sha in wanted:
             raise Rejected("precondition_failed", "duplicate or self-referencing manifest entry")
         wanted[sha] = (source, build)
@@ -2336,6 +2347,9 @@ def op_storage_remove_inbox_artifacts(broker: "Broker", args: dict) -> dict:
         if row["class"] != "candidate":
             results.append({"sha256": sha, "status": "skipped_kept", "keep": row["keep"],
                             "evidence": row.get("evidence", [])})
+            continue
+        if not ci_ok[sha]:
+            results.append({"sha256": sha, "status": "skipped_ci_artifact_not_proven_downloadable"})
             continue
         path = inbox / f"{sha}.zip"
         if file_sha256(path) != sha:                      # re-hash immediately before removal

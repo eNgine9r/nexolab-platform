@@ -148,7 +148,7 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 
   Otherwise it is a `candidate`.
 
-- `storage.remove-inbox-artifacts` (approved, never grantable) takes a hash-bound manifest `{"artifacts": [{"sha256", "source", "build"}]}`. It recomputes the report and removes only candidates whose identity matches the manifest. Each ZIP is re-hashed immediately before `rm -f` of that one file, run as the inbox owner.
+- `storage.remove-inbox-artifacts` (approved, never grantable) takes a hash-bound manifest `{"artifacts": [{"sha256", "source", "build", "ci_artifact": {"digest", "expires_at_unix"}}]}`. The broker is offline, so the owner-approved manifest carries the CI evidence the agent verified. A ZIP is removed only when the CI digest equals its hash and the artifact stays downloadable for at least 6 more hours (retention policy step 3). An unreachable LAN gateway, an unreadable HTTPS stack or a reference by file path keeps the ZIP. It recomputes the report and removes only candidates whose identity matches the manifest. Each ZIP is re-hashed immediately before `rm -f` of that one file, run as the inbox owner.
 
 ## Sub-paths of a workspace for DR space (v1.16, #1428)
 

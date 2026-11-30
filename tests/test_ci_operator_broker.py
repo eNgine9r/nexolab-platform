@@ -2203,9 +2203,11 @@ class BrokerInboxArtifactTests(unittest.TestCase):
             return broker_module.RunResult(0, "", False, False)
         return type("B", (), {"runner": staticmethod(runner), "allowed_uids": {os.getuid()}})()
 
-    def manifest(self, entries: list[tuple[str, tuple[str, str]]]) -> str:
-        data = json.dumps({"purpose": "test", "artifacts": [{"sha256": s, "source": i[0], "build": i[1]}
-                                                             for s, i in entries]}).encode()
+    def manifest(self, entries: list[tuple[str, tuple[str, str]]], expires_in: int = 3 * 86400) -> str:
+        data = json.dumps({"purpose": "test", "artifacts": [
+            {"sha256": s, "source": i[0], "build": i[1],
+             "ci_artifact": {"digest": f"sha256:{s}", "expires_at_unix": int(time.time()) + expires_in}}
+            for s, i in entries]}).encode()
         sha = hashlib.sha256(data).hexdigest()
         (self.inbox / f"{sha}.json").write_bytes(data)
         return sha
@@ -2255,6 +2257,34 @@ class BrokerInboxArtifactTests(unittest.TestCase):
         for call in removals:
             self.assertEqual(call[call.index("/usr/bin/rm"):-1], ["/usr/bin/rm", "-f", "--"])
             self.assertNotIn("-r", call)
+
+    def test_review_cases_unknown_live_path_references_stack_reuse_and_ci_expiry(self) -> None:
+        old_lan = self.artifact(self.OLD)
+        with self.mock.patch.object(broker_module, "lan_dashboard_build", lambda _b: None):
+            rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("lan_live_unknown", rows[old_lan]["keep"])
+        (self.records / "recovery.json").write_text(f'{{"artifact": "/home/nexolab-dev/operator-inbox/{old_lan}.zip"}}\n')
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("referenced_by_production_record", rows[old_lan]["keep"])
+        (self.records / "recovery.json").unlink()
+        self.stack = [self.OLD_HTTPS, ("84cf45e7" + "2" * 32, "hUzaQBG5v2tGcLVYrU3qL"), ("1" * 40, "Build12345678"),
+                      self.OLD_HTTPS]                                       # A -> B -> C -> A: A is live again
+        self.write_state()
+        old_https = self.artifact(self.OLD_HTTPS, https=True)
+        (self.releases / f"{self.OLD_HTTPS[0]}-https-{self.OLD_HTTPS[1]}").mkdir()
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertEqual(rows[old_https]["https_stack_position_from_top"], 1)
+        self.assertIn("https_live_or_rollback", rows[old_https]["keep"])
+        for expires_in in (3600, -60):
+            sha = self.manifest([(old_lan, self.OLD)], expires_in=expires_in)
+            result = broker_module.op_storage_remove_inbox_artifacts(self.broker(), {"manifest_sha256": sha})
+            self.assertEqual(result["removed"][0]["status"], "skipped_ci_artifact_not_proven_downloadable")
+        data = json.dumps({"artifacts": [{"sha256": old_lan, "source": self.OLD[0], "build": self.OLD[1]}]}).encode()
+        sha = hashlib.sha256(data).hexdigest()
+        (self.inbox / f"{sha}.json").write_bytes(data)
+        result = broker_module.op_storage_remove_inbox_artifacts(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "skipped_ci_artifact_not_proven_downloadable")
+        self.assertTrue((self.inbox / f"{old_lan}.zip").exists())
 
     def test_identity_mismatch_and_bad_manifests_are_refused(self) -> None:
         old_lan = self.artifact(self.OLD)
