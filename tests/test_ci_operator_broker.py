@@ -2014,6 +2014,39 @@ class BrokerWorkspacePathTests(unittest.TestCase):
         self.assertEqual(status, {"node_modules": "skipped_regenerable_name_not_ignored",
                                   "cache-out": "skipped_larger_than_approved"})
 
+    def test_descendant_evidence_worktrees_and_incomplete_scans_refuse_removal(self) -> None:
+        # #1906 review: evidence below a candidate, a linked worktree (.git file) and an exhausted scan
+        (self.repo / "scratch" / "evidence").mkdir(parents=True)
+        (self.repo / "scratch" / "evidence" / "report.json").write_text("{}")
+        (self.repo / "scratch2" / "linked").mkdir(parents=True)
+        (self.repo / "scratch2" / "linked" / ".git").write_text("gitdir: /elsewhere/.git/worktrees/linked\n")
+        (self.repo / "scratch2" / "linked" / "work.py").write_text("uncommitted\n")
+        (self.repo / "scratch3").mkdir()
+        (self.repo / "scratch3" / "rollback-receipt.json").write_text("{}")
+        (self.repo / "node_modules" / "keyv").mkdir()                    # a package name, not a key
+        (self.repo / "node_modules" / "keyv" / "index.js").write_text("x")
+        sha = self.paths_manifest([("scratch", 10 ** 7), ("scratch2", 10 ** 7), ("scratch3", 10 ** 7),
+                                   ("node_modules", 10 ** 7)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        status = {r["path"]: r["status"] for r in result["removed"]}
+        self.assertEqual(status, {"scratch": "skipped_protected_descendant",
+                                  "scratch2": "skipped_nested_repository",
+                                  "scratch3": "skipped_protected_descendant", "node_modules": "removed"})
+        self.assertTrue((self.repo / "scratch" / "evidence" / "report.json").exists())
+        self.assertTrue((self.repo / "scratch2" / "linked" / "work.py").exists())
+        tree = broker_module.op_storage_workspace_tree(self.broker(), {"workspace": "nexolab-platform", "path": ""})
+        rows = {r["path"]: r for r in tree["rows"]}
+        self.assertTrue(rows["scratch2"]["nested_repository"])
+        self.assertEqual(rows["scratch"]["protected_descendants"], ["evidence"])
+        (self.repo / "bulk").mkdir()
+        for i in range(30):
+            (self.repo / "bulk" / f"f{i}").write_text("x")
+        sha = self.paths_manifest([("bulk", 10 ** 7)])
+        with self.mock.patch.object(broker_module, "WORKSPACE_WALK_MAX", 10):
+            result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "skipped_safety_scan_incomplete")
+        self.assertTrue((self.repo / "bulk" / "f29").exists())
+
     def test_paths_are_validated_and_removal_is_never_grantable(self) -> None:
         (self.repo / "link").symlink_to(self.repo / "docs")
         for bad in ("../nexolab-other", ".git", "src/../docs", "link", "missing"):

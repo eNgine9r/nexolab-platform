@@ -1976,17 +1976,41 @@ def tree_usage(path: Path, budget: list[int]) -> dict:
             "newest_mtime": int(newest)}
 
 
+EVIDENCE_FILE = re.compile(r"evidence|receipt|rollback|recover|backup|custody|baseline|\.(key|pem)$", re.I)
+
+
+def subtree_safety(path: Path, budget: list[int]) -> dict:
+    """Complete scan of everything below a removal candidate (#1906 review): nested repositories (`.git` as a
+    directory or a file, i.e. worktrees and absorbed submodules), protected descendant directory names and
+    evidence/key file names. An exhausted budget is reported incomplete, which refuses removal."""
+    nested, protected = False, []
+    if not path.is_dir() or path.is_symlink():
+        return {"complete": True, "nested_repository": False, "protected_descendants": []}
+    for current, dirs, files in os.walk(path, followlinks=False):
+        here = Path(current)
+        if ".git" in dirs or ".git" in files:
+            nested = True
+        dirs[:] = [d for d in dirs if d != ".git" and not (here / d).is_symlink()]
+        for name in dirs:
+            if PROTECTED_WORKSPACE.search(name) and len(protected) < 10:
+                protected.append(str((here / name).relative_to(path)))
+        for name in files:
+            budget[0] -= 1
+            if budget[0] <= 0:
+                return {"complete": False, "nested_repository": nested, "protected_descendants": protected}
+            if EVIDENCE_FILE.search(name) and len(protected) < 10:
+                protected.append(str((here / name).relative_to(path)))
+    return {"complete": True, "nested_repository": nested, "protected_descendants": protected}
+
+
 def tree_hints(path: Path) -> dict:
-    """Name-level hints of a child: recovery-like, regenerable, nested repository, largest file suffixes."""
+    """Name-level hints of a child: recovery-like, regenerable, nested repository, protected descendants, largest
+    file suffixes (the suffix tally is sampled; the safety scan is complete or says it is not)."""
     suffixes: dict[str, int] = collections.Counter()
-    nested = False
     if path.is_dir() and not path.is_symlink():
-        nested = (path / ".git").exists()
         budget = 20_000
         for current, dirs, files in os.walk(path, followlinks=False):
-            dirs[:] = [d for d in dirs if not (Path(current) / d).is_symlink()]
-            if ".git" in dirs and Path(current) != path:
-                nested = True
+            dirs[:] = [d for d in dirs if d != ".git" and not (Path(current) / d).is_symlink()]
             for name in files:
                 budget -= 1
                 if budget <= 0:
@@ -1998,9 +2022,12 @@ def tree_hints(path: Path) -> dict:
                 suffixes[Path(name).suffix.lower() or "<none>"] += st.st_blocks * 512
             if budget <= 0:
                 break
+    safety = subtree_safety(path, [WORKSPACE_WALK_MAX])
     return {"recovery_like": bool(PROTECTED_WORKSPACE.search(path.name)),
             "regenerable_name": bool(REGENERABLE_DIR.fullmatch(path.name)),
-            "nested_repository": nested,
+            "nested_repository": safety["nested_repository"],
+            "protected_descendants": safety["protected_descendants"],
+            "safety_scan_complete": safety["complete"],
             "largest_suffixes": [[s, b] for s, b in suffixes.most_common(5)]}
 
 
@@ -2077,7 +2104,8 @@ def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
         codes = git_status_map(broker, user, repo, rel)
         state = git_class(rel, codes, set())
         tracked_inside = git_lines(broker, user, repo, ["ls-files", "-z", "--cached", "--", rel]) if codes is not None else []
-        hints = tree_hints(target)
+        safety = subtree_safety(target, [WORKSPACE_WALK_MAX])
+        regenerable_ignored = bool(REGENERABLE_DIR.fullmatch(target.name)) and state == "ignored"
         reason = None
         if codes is None:
             reason = "not_a_repository"
@@ -2087,8 +2115,13 @@ def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
             reason = f"git_{state}"
         elif any(PROTECTED_WORKSPACE.search(part) for part in rel.split("/")):
             reason = "recovery_like_name"
-        elif hints["nested_repository"]:
+        elif not safety["complete"]:
+            reason = "safety_scan_incomplete"
+        elif safety["nested_repository"]:
             reason = "nested_repository"
+        elif safety["protected_descendants"] and not regenerable_ignored:
+            reason = "protected_descendant"
+            row["protected_descendants"] = safety["protected_descendants"]
         elif target.name in refs and refs[target.name]["protective"]:
             reason = "referenced"
             row["references"] = [e for e in refs[target.name]["evidence"] if e["protective"]][:5]

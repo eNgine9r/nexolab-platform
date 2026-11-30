@@ -139,7 +139,8 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
   - it contains a tracked file;
   - git does not report it as ignored or untracked;
   - any of its components has a recovery, evidence, backup, rollback or key name;
-  - it holds a nested repository;
+  - anything below it is a nested repository (a `.git` directory or file, so worktrees and submodules count), a protected directory name or an evidence/receipt/rollback/backup/key file; generic regenerable directories ignored by git are exempt from the name rule only;
+  - the safety scan of the subtree did not complete;
   - a record outside the path names it (generic regenerable names such as `node_modules` must instead be ignored by git);
   - it is larger than the approved size by more than 10 %.
 
