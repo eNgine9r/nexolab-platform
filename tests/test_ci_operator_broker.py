@@ -2198,7 +2198,7 @@ class BrokerInboxArtifactTests(unittest.TestCase):
         (self.inbox / f"{sha}.zip").write_bytes(data)
         return sha
 
-    https_live: str = ""
+    https_live: str | None = None
 
     def broker(self) -> object:
         def runner(argv, _timeout, **_kw):
@@ -2206,7 +2206,9 @@ class BrokerInboxArtifactTests(unittest.TestCase):
             if "/usr/bin/rm" in argv:
                 Path(argv[-1]).unlink()
             if argv[:1] == ["curl"] and argv[-1] == broker_module.HTTPS_LIVE_IDENTITY:
-                return broker_module.RunResult(0, self.https_live, False, False)
+                live = self.https_live if self.https_live is not None else json.dumps(
+                    {"source_commit": self.stack[-1][0], "build_id": self.stack[-1][1]})
+                return broker_module.RunResult(0, live, False, False)
             return broker_module.RunResult(0, "", False, False)
         return type("B", (), {"runner": staticmethod(runner), "allowed_uids": {os.getuid()}})()
 
@@ -2310,6 +2312,22 @@ class BrokerInboxArtifactTests(unittest.TestCase):
         self.https_live = "unreachable"
         rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
         self.assertIn("https_stack_unreadable", rows[old_https]["keep"])
+
+    def test_pending_https_transition_live_mismatch_and_missing_lan_execute_keep_everything(self) -> None:
+        old_lan = self.artifact(self.OLD)
+        (self.releases / f"{self.OLD_HTTPS[0]}-https-{self.OLD_HTTPS[1]}").mkdir()
+        self.https_live = json.dumps({"source_commit": "9" * 40, "build_id": "SwitchedNotRecorded"})
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("https_stack_unreadable", rows[old_lan]["keep"])
+        self.https_live = None
+        (self.state.parent / "transition.json").write_text("{}")
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("https_stack_unreadable", rows[old_lan]["keep"])
+        (self.state.parent / "transition.json").unlink()
+        for report in (self.home / broker_module.STAGE2_WORKSPACE / "reports").iterdir():
+            report.unlink()                                                  # prepared, not executed yet
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("lan_rollback_unknown", rows[old_lan]["keep"])
 
     def test_identity_mismatch_and_bad_manifests_are_refused(self) -> None:
         old_lan = self.artifact(self.OLD)

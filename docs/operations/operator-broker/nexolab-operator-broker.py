@@ -2221,21 +2221,27 @@ HTTPS_LIVE_IDENTITY = "http://127.0.0.1:3105/api/runtime-identity"
 
 
 def https_stack(broker: "Broker") -> list[tuple[str, str]] | None:
-    """The HTTPS release stack; without a state file (base configuration) the live :3105 identity is the stack,
-    as in the release tool's load_stack(); unknown when neither can be read (#1911 review)."""
+    """The HTTPS release stack, cross-checked with the live :3105 identity (#1911 review): without a state file the
+    live identity is the stack (base configuration, as the tool's load_stack()); a pending transition, a live
+    identity that differs from the stack top, or anything unreadable makes the stack unknown (fail closed)."""
+    result = broker.runner(["curl", "-s", "-m", "5", HTTPS_LIVE_IDENTITY], 10)
+    try:
+        data = json.loads(result.output)
+        live = (data.get("source_commit"), data.get("build_id"))
+    except (ValueError, AttributeError):
+        return None
+    if not all(isinstance(v, str) for v in live):
+        return None
+    if (HTTPS_STATE_FILE.parent / "transition.json").exists():
+        return None
     try:
         state = json.loads(HTTPS_STATE_FILE.read_text(encoding="utf-8"))
-        return [(e["source"], e["build"]) for e in state["stack"]]
+        stack = [(e["source"], e["build"]) for e in state["stack"]]
     except FileNotFoundError:
-        result = broker.runner(["curl", "-s", "-m", "5", HTTPS_LIVE_IDENTITY], 10)
-        try:
-            data = json.loads(result.output)
-            source, build = data.get("source_commit"), data.get("build_id")
-        except (ValueError, AttributeError):
-            return None
-        return [(source, build)] if isinstance(source, str) and isinstance(build, str) else None
+        return [live]
     except (OSError, ValueError, KeyError, TypeError):
         return None
+    return stack if stack and stack[-1] == live else None
 
 
 def lan_rollback_identity(home: Path) -> tuple[str, str] | None:
@@ -2245,9 +2251,11 @@ def lan_rollback_identity(home: Path) -> tuple[str, str] | None:
         names = sorted(n for n in os.listdir(reports) if STAGE2_REPORT.fullmatch(n) and n.startswith("execute-"))
         report = json.loads((reports / names[-1]).read_text(encoding="utf-8")) if names else {}
         rollback = report.get("rollback") or {}
-        return rollback.get("source"), rollback.get("build_id")
+        source, build = rollback.get("source"), rollback.get("build_id")
     except (OSError, ValueError, AttributeError):
         return None
+    # no completed execute yet (e.g. right after prepare archived the live workspace): unknown, fail closed
+    return (source, build) if isinstance(source, str) and isinstance(build, str) else None
 
 
 def inbox_rows(broker: "Broker", only: set[str] | None = None) -> list[dict]:
