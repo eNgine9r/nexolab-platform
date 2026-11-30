@@ -1,7 +1,21 @@
-## 2026-11-29 (later) — Owner package not reachable by the owner account (cause found, fixed)
+## 2026-11-30 — Owner package invisible to `nexolab`: sandbox namespace (root cause, fixed)
+
+- **Independent check (owner, 08:21):** broker 1.7.0; free 21 325 148 160 B (19.86 GiB, **below the 20 GiB reserve**); `/var/tmp/nexolab-owner-package-20261129/pkg.sh`, `/home/nexolab/pkg.sh` and the run log absent.
+- **Root cause:** the development session runs in `nexolab-dev-session.service` with `PrivateTmp=yes`, `ProtectSystem=strict`, `ReadWritePaths=/home/nexolab-dev`. Same host (`nexolab-edge-01`), but its `/var/tmp` is a private bind mount (`/var/tmp/systemd-private-…-nexolab-dev-session.service-…/tmp`, root 0700). The 2026-11-29 "fix" copy existed only inside that private mount, so the owner never saw it. The only host-shared writable path is `/home/nexolab-dev` (0700).
+- **Fix (verified from the ACLs, no privilege change):** `/home/nexolab-dev` has a named ACL `user:nexolab:--x` (traverse only, no listing; group/other stay `---`) and `/home/nexolab-dev/owner-outbox` has `user:nexolab:r-x`. The package is `/home/nexolab-dev/owner-outbox/pkg.sh`, mode 0444, SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0` (payload unchanged on `main` since `e4b1e1c7`). The broker already reads the inbox in this directory from the host, so the path is shared.
+- **Owner, as `nexolab`:**
+  ```bash
+  sha256sum /home/nexolab-dev/owner-outbox/pkg.sh   # must be d95a2e4b…d7d0
+  cp /home/nexolab-dev/owner-outbox/pkg.sh ~/pkg.sh
+  bash ~/pkg.sh 2>&1 | tee ~/owner-package-run.log
+  ```
+  Phase A only verifies; Phase B needs sudo (broker upgrade, grant, approvals, deleting the 3 superseded ZIPs `f916352c…`, `9df9592e…`, `b26a73c7…`, ≈ 0.65 GB). The agent could not delete those ZIPs itself (blocked by its own permission policy), so they stay in the package.
+- **Agent check after the run:** `broker.list` version 1.13.0, `broker.grants`, `~/operator-inbox/owner-approvals-20261129-v1.13.0.jsonl`; nothing is trusted from a message alone.
+
+## 2026-11-29 (later) — Owner package not reachable by the owner account (superseded: the /var/tmp fix was wrong, see 2026-11-30)
 
 - **Cause:** the package and payload were staged under the development account's home, which is mode 0700. The owner account `nexolab` could not read or copy them without sudo, and the documented `sudo install` copy step was not run; `/home/nexolab/pkg.sh` and the run log were never created. The broker on the Pi is still 1.7.0.
-- **Fix:** an identical copy (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`) is at `/var/tmp/nexolab-owner-package-20261129/pkg.sh` (readable by `nexolab`). Owner, as `nexolab`: `cp /var/tmp/nexolab-owner-package-20261129/pkg.sh ~/pkg.sh && sha256sum ~/pkg.sh && bash ~/pkg.sh 2>&1 | tee ~/owner-package-run.log`. Phase A reads the payload through sudo.
+- **Fix (did not work — `/var/tmp` is private to the dev sandbox):** an identical copy (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`) is at `/var/tmp/nexolab-owner-package-20261129/pkg.sh` (readable by `nexolab`). Owner, as `nexolab`: `cp /var/tmp/nexolab-owner-package-20261129/pkg.sh ~/pkg.sh && sha256sum ~/pkg.sh && bash ~/pkg.sh 2>&1 | tee ~/owner-package-run.log`. Phase A reads the payload through sudo.
 - **Blocks:** broker upgrade, `frontend-release` grant, manifests G/W, release 0b07c693. Independent work continues.
 
 ## 2026-11-29 — Consolidated owner package (broker v1.13.0); SSD is the critical path
