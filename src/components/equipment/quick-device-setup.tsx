@@ -333,7 +333,7 @@ export function QuickDeviceSetup(props: Props) {
               busId: connection.busId,
               stableTransportIdentifier: connection.stableTransportIdentifier,
             }}
-            disabled={busy || fieldsLocked}
+            disabled={busy || !props.canManage || (saved !== null && !correctable)}
             profiles={
               sectionCount !== null
                 ? profiles.filter((item) => item.id === "dixell-xjp60d")
