@@ -1,4 +1,4 @@
-"""session evidence immutability: append-only evidence tables, binding intervals, RESTRICT sample context
+"""session evidence immutability: append-only evidence, guarded binding intervals and limits, RESTRICT context
 
 Revision ID: 20261130_0043
 Revises: 20261125_0042
@@ -10,13 +10,10 @@ from __future__ import annotations
 
 from alembic import op
 
-
 revision = "20261130_0043"
 down_revision = "20261125_0042"
 branch_labels = None
 depends_on = None
-
-_BINDING_IDENTITY = ["session_id", "node_id", "equipment_id", "channel_id", "metric"]
 
 # The SQL is frozen here (a migration must not change when application code changes later); it matches
 # app/sessions/evidence_immutability.py at the time of this revision.
@@ -48,13 +45,54 @@ _POSTGRES_FUNCTIONS = (
             OR NEW.metric IS DISTINCT FROM OLD.metric
             OR NEW.unit IS DISTINCT FROM OLD.unit
             OR NEW.created_at IS DISTINCT FROM OLD.created_at
-            OR (OLD.activated_at IS NOT NULL AND NEW.activated_at IS DISTINCT FROM OLD.activated_at)
+        THEN
+            RAISE EXCEPTION 'a session channel binding identity never changes' USING ERRCODE = '55000';
+        END IF;
+        IF OLD.released_at IS NOT NULL AND NEW.released_at IS NULL THEN
+            RETURN NEW;
+        END IF;
+        IF (OLD.activated_at IS NOT NULL AND NEW.activated_at IS DISTINCT FROM OLD.activated_at)
             OR (OLD.released_at IS NOT NULL AND NEW.released_at IS DISTINCT FROM OLD.released_at)
         THEN
             RAISE EXCEPTION 'a session channel binding interval is set once and never rewritten'
                 USING ERRCODE = '55000';
         END IF;
         RETURN NEW;
+    END;
+    $$
+    """,
+    """
+    CREATE OR REPLACE FUNCTION nexolab_guard_session_limit()
+    RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+    BEGIN
+        IF TG_OP = 'DELETE' THEN
+            RAISE EXCEPTION 'session_limits rows cannot be deleted' USING ERRCODE = '55000';
+        END IF;
+        IF OLD.config_snapshot_id IS NULL
+            AND NEW.config_snapshot_id IS NOT NULL
+            AND NOT (
+                NEW.id IS DISTINCT FROM OLD.id
+            OR NEW.session_id IS DISTINCT FROM OLD.session_id
+            OR NEW.binding_id IS DISTINCT FROM OLD.binding_id
+            OR NEW.supersedes_limit_id IS DISTINCT FROM OLD.supersedes_limit_id
+            OR NEW.metric IS DISTINCT FROM OLD.metric
+            OR NEW.unit IS DISTINCT FROM OLD.unit
+            OR NEW.version IS DISTINCT FROM OLD.version
+            OR NEW.lower_limit IS DISTINCT FROM OLD.lower_limit
+            OR NEW.upper_limit IS DISTINCT FROM OLD.upper_limit
+            OR NEW.hysteresis IS DISTINCT FROM OLD.hysteresis
+            OR NEW.duration_seconds IS DISTINCT FROM OLD.duration_seconds
+            OR NEW.created_by IS DISTINCT FROM OLD.created_by
+            OR NEW.effective_at IS DISTINCT FROM OLD.effective_at
+            OR NEW.created_at IS DISTINCT FROM OLD.created_at
+                OR NEW.payload::text IS DISTINCT FROM OLD.payload::text
+            )
+        THEN
+            RETURN NEW;
+        END IF;
+        RAISE EXCEPTION 'session_limits rows are append-only' USING ERRCODE = '55000';
     END;
     $$
     """,
@@ -94,10 +132,10 @@ _POSTGRES_TRIGGERS = (
     EXECUTE FUNCTION nexolab_reject_evidence_mutation()
     """,
     """
-    CREATE TRIGGER trg_session_limits_evidence_append_only
+    CREATE TRIGGER trg_session_limits_evidence_guard
     BEFORE UPDATE OR DELETE ON session_limits
     FOR EACH ROW
-    EXECUTE FUNCTION nexolab_reject_evidence_mutation()
+    EXECUTE FUNCTION nexolab_guard_session_limit()
     """,
     """
     CREATE TRIGGER trg_session_channel_bindings_interval_guard
@@ -116,8 +154,9 @@ _POSTGRES_TRIGGERS = (
 _POSTGRES_DROPS = (
     "DROP TRIGGER IF EXISTS trg_telemetry_session_contexts_evidence_append_only ON telemetry_session_contexts",
     "DROP TRIGGER IF EXISTS trg_session_config_snapshots_evidence_append_only ON session_config_snapshots",
-    "DROP TRIGGER IF EXISTS trg_session_limits_evidence_append_only ON session_limits",
+    "DROP TRIGGER IF EXISTS trg_session_limits_evidence_guard ON session_limits",
     "DROP TRIGGER IF EXISTS trg_session_channel_bindings_interval_guard ON session_channel_bindings",
+    "DROP FUNCTION IF EXISTS nexolab_guard_session_limit()",
     "DROP TRIGGER IF EXISTS trg_telemetry_samples_session_evidence_guard ON telemetry_samples",
     "DROP FUNCTION IF EXISTS nexolab_guard_session_sample()",
     "DROP FUNCTION IF EXISTS nexolab_guard_session_binding()",
@@ -170,25 +209,16 @@ _SQLITE_TRIGGERS = (
     END
     """,
     """
-    CREATE TRIGGER IF NOT EXISTS trg_session_limits_evidence_update
-    BEFORE UPDATE ON session_limits
-    BEGIN
-        SELECT RAISE(ABORT, 'session_limits is session evidence and append-only');
-    END
-    """,
-    """
-    CREATE TRIGGER IF NOT EXISTS trg_session_limits_evidence_delete
-    BEFORE DELETE ON session_limits
-    BEGIN
-        SELECT RAISE(ABORT, 'session_limits is session evidence and append-only');
-    END
-    """,
-    """
     CREATE TRIGGER IF NOT EXISTS trg_session_channel_bindings_interval_update
     BEFORE UPDATE ON session_channel_bindings
     WHEN NEW.session_id IS NOT OLD.session_id OR NEW.node_id IS NOT OLD.node_id OR NEW.equipment_id IS NOT OLD.equipment_id OR NEW.channel_id IS NOT OLD.channel_id OR NEW.metric IS NOT OLD.metric OR NEW.unit IS NOT OLD.unit OR NEW.created_at IS NOT OLD.created_at
-        OR (OLD.activated_at IS NOT NULL AND NEW.activated_at IS NOT OLD.activated_at)
-        OR (OLD.released_at IS NOT NULL AND NEW.released_at IS NOT OLD.released_at)
+        OR (
+            NOT (OLD.released_at IS NOT NULL AND NEW.released_at IS NULL)
+            AND (
+                (OLD.activated_at IS NOT NULL AND NEW.activated_at IS NOT OLD.activated_at)
+                OR (OLD.released_at IS NOT NULL AND NEW.released_at IS NOT OLD.released_at)
+            )
+        )
     BEGIN
         SELECT RAISE(ABORT, 'a session channel binding interval is set once and never rewritten');
     END
@@ -200,6 +230,21 @@ _SQLITE_TRIGGERS = (
         SELECT RAISE(ABORT, 'session_channel_bindings rows cannot be deleted');
     END
     """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_session_limits_evidence_update
+    BEFORE UPDATE ON session_limits
+    WHEN OLD.config_snapshot_id IS NOT NULL OR NEW.config_snapshot_id IS NULL OR NEW.id IS NOT OLD.id OR NEW.session_id IS NOT OLD.session_id OR NEW.binding_id IS NOT OLD.binding_id OR NEW.supersedes_limit_id IS NOT OLD.supersedes_limit_id OR NEW.metric IS NOT OLD.metric OR NEW.unit IS NOT OLD.unit OR NEW.version IS NOT OLD.version OR NEW.lower_limit IS NOT OLD.lower_limit OR NEW.upper_limit IS NOT OLD.upper_limit OR NEW.hysteresis IS NOT OLD.hysteresis OR NEW.duration_seconds IS NOT OLD.duration_seconds OR NEW.created_by IS NOT OLD.created_by OR NEW.effective_at IS NOT OLD.effective_at OR NEW.created_at IS NOT OLD.created_at OR NEW.payload IS NOT OLD.payload
+    BEGIN
+        SELECT RAISE(ABORT, 'session_limits rows are append-only');
+    END
+    """,
+    """
+    CREATE TRIGGER IF NOT EXISTS trg_session_limits_evidence_delete
+    BEFORE DELETE ON session_limits
+    BEGIN
+        SELECT RAISE(ABORT, 'session_limits rows cannot be deleted');
+    END
+    """,
 )
 
 _SQLITE_TRIGGER_NAMES = (
@@ -209,40 +254,33 @@ _SQLITE_TRIGGER_NAMES = (
     "trg_telemetry_samples_session_evidence_delete",
     "trg_session_config_snapshots_evidence_update",
     "trg_session_config_snapshots_evidence_delete",
-    "trg_session_limits_evidence_update",
-    "trg_session_limits_evidence_delete",
     "trg_session_channel_bindings_interval_update",
     "trg_session_channel_bindings_delete",
+    "trg_session_limits_evidence_update",
+    "trg_session_limits_evidence_delete",
 )
+
+
+def _replace_context_sample_foreign_key(ondelete: str) -> None:
+    op.drop_constraint(
+        "fk_telemetry_context_event_id",
+        "telemetry_session_contexts",
+        type_="foreignkey",
+    )
+    op.create_foreign_key(
+        "fk_telemetry_context_event_id",
+        "telemetry_session_contexts",
+        "telemetry_samples",
+        ["telemetry_event_id"],
+        ["event_id"],
+        ondelete=ondelete,
+    )
 
 
 def upgrade() -> None:
     dialect = op.get_bind().dialect.name
-    # one row per activation interval: only one open row per channel identity
-    with op.batch_alter_table("session_channel_bindings") as batch:
-        batch.drop_constraint("uq_session_channel_binding_identity", type_="unique")
-    op.create_index(
-        "uq_session_channel_binding_open_identity",
-        "session_channel_bindings",
-        _BINDING_IDENTITY,
-        unique=True,
-        postgresql_where="released_at IS NULL",
-        sqlite_where="released_at IS NULL",
-    )
     if dialect == "postgresql":
-        op.drop_constraint(
-            "fk_telemetry_context_event_id",
-            "telemetry_session_contexts",
-            type_="foreignkey",
-        )
-        op.create_foreign_key(
-            "fk_telemetry_context_event_id",
-            "telemetry_session_contexts",
-            "telemetry_samples",
-            ["telemetry_event_id"],
-            ["event_id"],
-            ondelete="RESTRICT",
-        )
+        _replace_context_sample_foreign_key("RESTRICT")
         for statement in (*_POSTGRES_FUNCTIONS, *_POSTGRES_TRIGGERS):
             op.execute(statement)
     elif dialect == "sqlite":
@@ -255,23 +293,7 @@ def downgrade() -> None:
     if dialect == "postgresql":
         for statement in _POSTGRES_DROPS:
             op.execute(statement)
-        op.drop_constraint(
-            "fk_telemetry_context_event_id",
-            "telemetry_session_contexts",
-            type_="foreignkey",
-        )
-        op.create_foreign_key(
-            "fk_telemetry_context_event_id",
-            "telemetry_session_contexts",
-            "telemetry_samples",
-            ["telemetry_event_id"],
-            ["event_id"],
-            ondelete="CASCADE",
-        )
+        _replace_context_sample_foreign_key("CASCADE")
     elif dialect == "sqlite":
         for name in _SQLITE_TRIGGER_NAMES:
             op.execute(f"DROP TRIGGER IF EXISTS {name}")
-    op.drop_index("uq_session_channel_binding_open_identity", table_name="session_channel_bindings")
-    # a downgrade cannot restore the old identity constraint if a channel was re-added as a new interval row
-    with op.batch_alter_table("session_channel_bindings") as batch:
-        batch.create_unique_constraint("uq_session_channel_binding_identity", _BINDING_IDENTITY)

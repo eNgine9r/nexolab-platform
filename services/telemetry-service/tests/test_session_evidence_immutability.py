@@ -132,34 +132,60 @@ def test_session_evidence_rows_cannot_be_rewritten_or_deleted(tmp_path: Path) ->
             assert deleted.rowcount == 1
 
 
-def test_a_re_added_channel_keeps_its_previous_interval(tmp_path: Path) -> None:
+def test_a_re_added_channel_keeps_its_row_and_its_previous_interval_in_the_event_log(tmp_path: Path) -> None:
     with build_client(tmp_path) as client:
-        session_id, first_binding, _ = running_session_with_sample(client, "NXL-EVID-002")
+        session_id, binding_id, _ = running_session_with_sample(client, "NXL-EVID-002")
         removed = client.post(
-            f"/api/v1/sessions/{session_id}/bindings/{first_binding}/remove",
+            f"/api/v1/sessions/{session_id}/bindings/{binding_id}/remove",
             headers={"Idempotency-Key": "remove-002"},
             json={**command(BASE + timedelta(minutes=1)), "allow_active_change": True, "reason": "Probe replaced"},
         )
         assert removed.status_code in (200, 201), removed.text
-        second_binding = post(
+        readded = post(
             client,
             f"/api/v1/sessions/{session_id}/bindings",
             "bind-again-002",
             {**binding_payload(BASE + timedelta(minutes=2)), "allow_active_change": True, "reason": "Probe back"},
             201,
-        )["binding"]["id"]
-        assert second_binding != first_binding
-        with client.app.state.database.engine.connect() as connection:
-            rows = connection.execute(
-                text(
-                    "SELECT id, activated_at, released_at FROM session_channel_bindings "
-                    "WHERE session_id = :id ORDER BY created_at"
-                ),
-                {"id": session_id},
-            ).all()
-        assert [row.id for row in rows] == [first_binding, second_binding]
-        assert rows[0].activated_at is not None and rows[0].released_at is not None
-        assert rows[1].activated_at is not None and rows[1].released_at is None
+        )
+        # the row is reopened so binding-specific limits stay attached to it
+        assert readded["binding"]["id"] == binding_id
+        events = client.get(f"/api/v1/sessions/{session_id}/events").json()["items"]
+        removal = next(item for item in events if item["event_type"] == "session_binding_removed")
+        readd = [item for item in events if item["event_type"] == "session_binding_added"][-1]
+        closed = removal["payload"]["interval"]
+        assert closed["activated_at"] is not None and closed["released_at"] is not None
+        assert readd["payload"]["previous_interval"] == closed
+
+        # an open interval cannot be rewritten in the database
+        refused(
+            client,
+            "UPDATE session_channel_bindings SET activated_at = :at WHERE id = :id",
+            id=binding_id,
+            at=(BASE - timedelta(days=1)).isoformat(),
+        )
+
+
+def test_limits_can_be_added_while_running_but_never_rewritten(tmp_path: Path) -> None:
+    with build_client(tmp_path) as client:
+        session_id, _, _ = running_session_with_sample(client, "NXL-EVID-004")
+        limit_set = post(
+            client,
+            f"/api/v1/sessions/{session_id}/limits",
+            "limits-running",
+            {
+                **command(BASE + timedelta(minutes=1)),
+                "allow_active_change": True,
+                "reason": "Tighter tolerance",
+                "limits": [{"metric": "temperature.probe", "unit": "degC", "lower_limit": 0, "upper_limit": 5}],
+            },
+            201,
+        )
+        limit_id = limit_set["limits"][0]["id"]
+        assert limit_set["limits"][0]["config_snapshot_id"]
+        refused(client, "UPDATE session_limits SET upper_limit = 50 WHERE id = :id", id=limit_id)
+        refused(client, "UPDATE session_limits SET config_snapshot_id = NULL WHERE id = :id", id=limit_id)
+        refused(client, "DELETE FROM session_limits WHERE id = :id", id=limit_id)
 
 
 def test_a_metadata_edit_is_an_audited_event_with_the_changes(tmp_path: Path) -> None:
