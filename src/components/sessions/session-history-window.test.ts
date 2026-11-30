@@ -28,6 +28,14 @@ describe("session history window (#1931)", () => {
     ).toBe(at("2026-11-27T09:00:00Z"));
   });
 
+  it("gives a session that ended in its start second a non-empty window (the API needs from < to)", () => {
+    const window = sessionHistoryWindow(
+      { started_at: "2026-11-01T08:00:00Z", completed_at: "2026-11-01T08:00:00Z", cancelled_at: null },
+      at("2026-11-30T12:00:00Z"),
+    );
+    expect(window!.toMs - window!.fromMs).toBe(1_000);
+  });
+
   it("has no window before the start, and polling stops only in terminal states", () => {
     expect(sessionHistoryWindow({ started_at: null, completed_at: null, cancelled_at: null }, 0)).toBeNull();
     expect([...TERMINAL_SESSION_STATES].sort()).toEqual(["archived", "cancelled", "completed"]);

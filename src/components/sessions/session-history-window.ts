@@ -20,5 +20,6 @@ export function sessionHistoryWindow(
   const endedAt = session.completed_at ?? session.cancelled_at;
   const endMs = endedAt ? Date.parse(endedAt) : Number.NaN;
   const toMs = Number.isFinite(endMs) ? endMs : nowMs;
-  return { fromMs, toMs: Math.max(fromMs, toMs) };
+  // the history API requires from < to, so a session that ended in the same second still gets a 1 s window
+  return { fromMs, toMs: Math.max(fromMs + 1_000, toMs) };
 }

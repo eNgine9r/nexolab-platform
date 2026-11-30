@@ -74,7 +74,8 @@ export function useSessionWorkspace(
   const [mutating, setMutating] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [clock, setClock] = useState(() => Date.now());
-  const [terminal, setTerminal] = useState(false);
+  // a ref, not state: a session that becomes terminal must not restart the load effect (an extra full reload)
+  const terminal = useRef(false);
   const mutationKeys = useRef(new Map<string, string>());
   const historyCache = useRef<{ sessionId: string; items: AttributedTelemetrySample[] } | null>(null);
 
@@ -92,7 +93,7 @@ export function useSessionWorkspace(
         const window = sessionHistoryWindow(session, Date.now());
         const historyFrom = window ? new Date(window.fromMs) : null;
         const historyTo = window ? new Date(window.toMs) : new Date();
-        setTerminal(TERMINAL_SESSION_STATES.has(session.state));
+        terminal.current = TERMINAL_SESSION_STATES.has(session.state);
 
         const cached = historyCache.current?.sessionId === sessionId ? historyCache.current.items : undefined;
         const [configuration, events, stages, notes, audit, latest, history] = await Promise.all([
@@ -146,16 +147,19 @@ export function useSessionWorkspace(
     const controller = new AbortController();
     const initialLoad = window.setTimeout(() => void load(controller.signal), 0);
     // #1931: a completed, cancelled or archived session no longer changes; polling 7 endpoints every 5 s
-    // only loads the Pi. A user action (refresh, a lifecycle change) still reloads it.
-    const poller = terminal ? null : window.setInterval(() => void load(controller.signal), POLL_INTERVAL_MS);
-    const ticker = terminal ? null : window.setInterval(() => setClock(Date.now()), 1_000);
+    // only loads the Pi. A user action (refresh, a lifecycle change) still reloads it. The 1 s clock keeps
+    // running so the freshness of the last samples still ages and nothing stale stays shown as live.
+    const poller = window.setInterval(() => {
+      if (!terminal.current) void load(controller.signal);
+    }, POLL_INTERVAL_MS);
+    const ticker = window.setInterval(() => setClock(Date.now()), 1_000);
     return () => {
       controller.abort();
       window.clearTimeout(initialLoad);
-      if (poller !== null) window.clearInterval(poller);
-      if (ticker !== null) window.clearInterval(ticker);
+      window.clearInterval(poller);
+      window.clearInterval(ticker);
     };
-  }, [generation, load, terminal]);
+  }, [generation, load]);
 
   const runMutation = useCallback(
     async (scope: string, execute: (key: string) => Promise<void>) => {
