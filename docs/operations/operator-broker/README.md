@@ -134,7 +134,7 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 
 ## Sub-paths of a workspace for DR space (v1.16, #1428)
 
-- `storage.workspace-tree workspace=<name> path=<rel>` (read) lists the children of one sub-path of a Commander workspace. Protected workspaces are included, such as the owner's `nexolab-platform` checkout. For each child it reports the lstat size, the git state (`ignored`, `untracked`, `modified`, `tracked`; from `git status` and `git ls-tree` run as the owner with hooks and fsmonitor disabled), recovery-like names, regenerable names, nested repositories and the largest file suffixes. It also lists uncommitted tracked changes. No file contents are read.
+- `storage.workspace-tree workspace=<name> path=<rel>` (read) lists the children of one sub-path of a Commander workspace. Protected workspaces are included, such as the owner's `nexolab-platform` checkout. For each child it reports the lstat size, the git state (`ignored`, `untracked`, `modified`, `tracked`; from `git status` and `git ls-tree` run as the owner with hooks and fsmonitor disabled), recovery-like names, regenerable names, nested repositories and the largest file suffixes. Sizes count each inode once; `freeable_bytes` excludes hard links shared with files outside the path, because deleting one copy of a deduplicated archive frees nothing. It also lists uncommitted tracked changes. No file contents are read.
 - `storage.remove-workspace-paths manifest_sha256=<sha>` (approved, never grantable) removes the exact sub-paths of a hash-bound manifest `{"workspace": …, "paths": [{"path", "bytes"}]}`. A path is skipped if any of these holds:
   - it contains a tracked file;
   - git does not report it as ignored or untracked;

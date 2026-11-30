@@ -1957,10 +1957,27 @@ class BrokerWorkspacePathTests(unittest.TestCase):
         for call in git_calls:
             self.assertIn("core.hooksPath=/dev/null", call)
             self.assertTrue({"status", "ls-tree"} & set(call))
+        self.assertEqual(rows["guarded-update-1313-df5485f6"]["shared_bytes"], 0)
+        self.assertEqual(rows["guarded-update-1313-df5485f6"]["freeable_bytes"],
+                         rows["guarded-update-1313-df5485f6"]["bytes"])
+        self.assertGreater(result["freeable_bytes_ignored_or_untracked"], 0)
         sub = broker_module.op_storage_workspace_tree(self.broker(), {"workspace": "nexolab-platform",
                                                                      "path": "guarded-update-1313-df5485f6"})
         self.assertEqual({r["path"] for r in sub["rows"]}, {"guarded-update-1313-df5485f6/images",
                                                             "guarded-update-1313-df5485f6/README.md"})
+
+    def test_hard_links_are_counted_once_and_shared_ones_are_not_freeable(self) -> None:
+        blob = self.repo / "guarded-update-1313-df5485f6" / "images" / "a.tar"
+        os.link(blob, self.repo / "guarded-update-1313-df5485f6" / "images" / "a-copy.tar")   # same inode twice
+        (self.repo / "release-1376-energy-export").mkdir()
+        os.link(blob, self.repo / "release-1376-energy-export" / "a.tar")                  # shared with outside
+        inside = broker_module.tree_usage(self.repo / "guarded-update-1313-df5485f6", [1000])
+        blob_bytes = blob.lstat().st_blocks * 512
+        self.assertLess(inside["bytes"], 2 * blob_bytes)
+        self.assertEqual(inside["shared_bytes"], blob_bytes)
+        self.assertEqual(inside["freeable_bytes"], inside["bytes"] - blob_bytes)
+        both = broker_module.tree_usage(self.repo, [10_000])
+        self.assertEqual(both["shared_bytes"], 0)
 
     def test_removal_keeps_tracked_modified_recovery_and_nested_paths(self) -> None:
         sha = self.paths_manifest([("node_modules", 10 ** 7), ("guarded-update-1313-df5485f6", 10 ** 7),

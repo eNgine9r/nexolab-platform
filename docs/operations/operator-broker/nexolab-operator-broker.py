@@ -1933,6 +1933,49 @@ def git_class(rel: str, codes: dict[str, str] | None, tracked: set[str]) -> str:
     return "tracked" if rel in tracked else "contains_ignored_or_untracked"
 
 
+def tree_usage(path: Path, budget: list[int]) -> dict:
+    """Allocated bytes counting each inode once, and the bytes a removal would actually free: an inode is
+    freeable only when all of its hard links are inside `path` (#1428: the 2026-11-23 dedupe hard-linked
+    archives across directories, so a plain sum overstates what deleting one copy returns)."""
+    st0 = path.lstat()
+    if not stat.S_ISDIR(st0.st_mode):
+        return {"bytes": st0.st_blocks * 512, "freeable_bytes": st0.st_blocks * 512 if st0.st_nlink <= 1 else 0,
+                "shared_bytes": 0 if st0.st_nlink <= 1 else st0.st_blocks * 512, "complete": True,
+                "newest_mtime": int(st0.st_mtime)}
+    seen: dict[tuple[int, int], list[int]] = {}
+    total, newest = 0, 0.0
+    for current, dirs, files in os.walk(path, followlinks=False):
+        keep = []
+        for d in dirs:
+            try:
+                st = (Path(current) / d).lstat()
+            except OSError:
+                continue
+            if stat.S_ISDIR(st.st_mode) and st.st_dev == st0.st_dev:
+                keep.append(d)
+                total += st.st_blocks * 512
+        dirs[:] = keep
+        for name in files:
+            budget[0] -= 1
+            if budget[0] <= 0:
+                return {"bytes": total, "freeable_bytes": None, "shared_bytes": None, "complete": False,
+                        "newest_mtime": int(newest)}
+            try:
+                st = (Path(current) / name).lstat()
+            except OSError:
+                continue
+            newest = max(newest, st.st_mtime)
+            key = (st.st_dev, st.st_ino)
+            if key in seen:
+                seen[key][1] += 1
+                continue
+            seen[key] = [st.st_blocks * 512, 1, st.st_nlink]
+            total += st.st_blocks * 512
+    shared = sum(b for b, inside, links in seen.values() if inside < links)
+    return {"bytes": total, "freeable_bytes": total - shared, "shared_bytes": shared, "complete": True,
+            "newest_mtime": int(newest)}
+
+
 def tree_hints(path: Path) -> dict:
     """Name-level hints of a child: recovery-like, regenerable, nested repository, largest file suffixes."""
     suffixes: dict[str, int] = collections.Counter()
@@ -1984,16 +2027,14 @@ def op_storage_workspace_tree(broker: "Broker", args: dict) -> dict:
         if stat.S_ISLNK(st.st_mode):
             rows.append({"path": child_rel, "kind": "symlink", "bytes": 0})
             continue
-        if stat.S_ISDIR(st.st_mode):
-            size, newest, complete = tree_bytes(child, [WORKSPACE_WALK_MAX])
-            kind = "dir"
-        else:
-            size, newest, complete, kind = st.st_blocks * 512, st.st_mtime, True, "file"
-        rows.append({"path": child_rel, "kind": kind, "bytes": size, "complete": complete,
-                     "newest_mtime": int(newest), "git": git_class(child_rel, codes, tracked), **tree_hints(child)})
+        usage = tree_usage(child, [WORKSPACE_WALK_MAX])
+        rows.append({"path": child_rel, "kind": "dir" if stat.S_ISDIR(st.st_mode) else "file", **usage,
+                     "git": git_class(child_rel, codes, tracked), **tree_hints(child)})
     rows.sort(key=lambda r: -r["bytes"])
     changed = sorted(p for p, c in (codes or {}).items() if c not in ("!!", "??"))
     return {"workspace": args["workspace"], "path": rel, "rows": rows, "free_bytes": free_bytes(),
+            "freeable_bytes_ignored_or_untracked": sum(r.get("freeable_bytes") or 0 for r in rows
+                                                       if r.get("git") in ("ignored", "untracked")),
             "uncommitted_tracked_changes": changed[:100], "uncommitted_count": len(changed),
             "note": "removal needs an owner-approved manifest (storage.remove-workspace-paths)"}
 
