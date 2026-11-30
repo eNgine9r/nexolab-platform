@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.14.0"
+VERSION = "1.15.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -2229,7 +2229,7 @@ def probe_lan_route(broker: "Broker", host: str) -> dict:
     base = f"https://{name}:{LAN_ROUTE_PORT}"
     resolve = ["--resolve", f"{name}:{LAN_ROUTE_PORT}:{address}"]
     out = {}
-    for path in ("/", "/api/runtime-identity", "/api/v1/telemetry/latest"):
+    for path in ("/", "/api/runtime-identity", "/api/v1/auth/session", "/api/v1/telemetry/latest"):
         result = broker.runner(["curl", "-s", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}", *resolve,
                                 base + path], 20)
         out[path] = result.output.strip()[-3:]
@@ -2245,6 +2245,31 @@ def probe_lan_route(broker: "Broker", host: str) -> dict:
     return out
 
 
+LAN_ROUTE_HANDLER_PREFIX = f"lan-route-handler-{LAN_ROUTE_PORT}-"
+
+
+def restore_lan_route(broker: "Broker", host: str, handler: str, backup: Path | None,
+                      others_before: dict | None) -> tuple[dict, bool, list[int | None]]:
+    """#1903: put `/` of :8444 back to `handler` and prove it. On the Pi `serve set-config --all` exited 0 without
+    changing the live handler, so the explicit per-path set is the primary restore and set-config the fallback."""
+    exits: list[int | None] = []
+    final: dict = {}
+    attempts = [["tailscale", "serve", "--bg", "--yes", f"--https={LAN_ROUTE_PORT}", "--set-path=/", handler]]
+    if backup is not None:
+        attempts.append(["tailscale", "serve", "set-config", "--all", str(backup)])
+    for argv in attempts:
+        exits.append(broker.runner(argv, 30).exit)
+        try:
+            status = serve_status_all(broker)
+            final = inspection_handlers(status, host)
+            same_others = others_before is None or other_serve_entries(status, host) == others_before
+        except Rejected:
+            final, same_others = {}, False
+        if final == {"/": handler} and same_others:
+            return final, True, exits
+    return final, False, exits
+
+
 def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
     """apply: :8444 "/" -> LAN gateway from the known direct-to-dashboard shape, verified, restored on failure.
     restore: the newest :8444 backup."""
@@ -2255,9 +2280,22 @@ def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
         backups = sorted(SERVE_BACKUP_DIR.glob(f"lan-route-before-{LAN_ROUTE_PORT}-*.json")) if SERVE_BACKUP_DIR.is_dir() else []
         if not backups:
             raise Rejected("precondition_failed", f"no saved :{LAN_ROUTE_PORT} serve configuration")
-        restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backups[-1])], 30)
-        after = inspection_handlers(serve_status_all(broker), host)
-        return {"action": "restore", "backup": backups[-1].name, "exit": restored.exit, "before": before, "after": after}
+        handler = None
+        sidecar = SERVE_BACKUP_DIR / backups[-1].name.replace(f"lan-route-before-{LAN_ROUTE_PORT}-", LAN_ROUTE_HANDLER_PREFIX)
+        try:
+            saved_handler = json.loads(sidecar.read_text(encoding="utf-8")).get("/")
+            if isinstance(saved_handler, str) and LAN_ROUTE_DIRECT.fullmatch(saved_handler):
+                handler = saved_handler
+        except (OSError, ValueError, AttributeError):
+            handler = None
+        if handler is None:  # backups made before #1903 have no sidecar: config restore only, still verified
+            restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backups[-1])], 30)
+            after = inspection_handlers(serve_status_all(broker), host)
+            return {"action": "restore", "backup": backups[-1].name, "exit": restored.exit, "before": before,
+                    "after": after, "restored": bool(after) and LAN_ROUTE_DIRECT.fullmatch(after.get("/", "")) is not None}
+        after, ok, exits = restore_lan_route(broker, host, handler, backups[-1], None)
+        return {"action": "restore", "backup": backups[-1].name, "exits": exits, "before": before, "after": after,
+                "restored": ok}
     if set(before) != {"/"} or not LAN_ROUTE_DIRECT.fullmatch(before["/"]):
         raise Rejected("precondition_failed", f"unexpected :{LAN_ROUTE_PORT} handlers {before}; nothing changed")
     build = lan_dashboard_build(broker)
@@ -2272,6 +2310,10 @@ def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
     fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
         handle.write(saved.output)
+    sidecar = SERVE_BACKUP_DIR / backup.name.replace(f"lan-route-before-{LAN_ROUTE_PORT}-", LAN_ROUTE_HANDLER_PREFIX)
+    fd = os.open(sidecar, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(before, handle)
     result = broker.runner(["tailscale", "serve", "--bg", "--yes", f"--https={LAN_ROUTE_PORT}", "--set-path=/",
                             INSPECTION_GATEWAY], 30)
     after, others_unchanged, probe = {}, False, {}
@@ -2285,21 +2327,15 @@ def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
         probe = {"error": f"verification incomplete: {str(exc)[:200]}"}
     ok = (result.exit == 0 and after == {"/": INSPECTION_GATEWAY} and others_unchanged
           and probe.get("/") == "200" and probe.get("/api/runtime-identity") == "200"
-          and probe.get("identity_build") == build and probe.get("/api/v1/telemetry/latest") == "401"
+          and probe.get("identity_build") == build and probe.get("/api/v1/auth/session") == "401"
           and probe.get("websocket") == "101")
     if ok:
         return {"action": "apply", "ok": True, "before": before, "after": after, "probe": probe,
                 "others_unchanged": True, "backup": backup.name,
                 "undo": "approved network.tailscale-lan-route action=restore"}
-    restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backup)], 30)
-    try:
-        final_status = serve_status_all(broker)
-        final = inspection_handlers(final_status, host)
-        restored_ok = final == before and other_serve_entries(final_status, host) == others_before
-    except Rejected:
-        final, restored_ok = {}, False
+    final, restored_ok, restore_exits = restore_lan_route(broker, host, before["/"], backup, others_before)
     return {"action": "apply", "ok": False, "before": before, "after": after, "probe": probe,
-            "others_unchanged": others_unchanged, "set_exit": result.exit, "restored_exit": restored.exit,
+            "others_unchanged": others_unchanged, "set_exit": result.exit, "restore_exits": restore_exits,
             "restored": restored_ok, "final": final, "backup": backup.name}
 
 

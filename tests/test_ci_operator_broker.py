@@ -1457,11 +1457,13 @@ class BrokerV19LanRouteTests(unittest.TestCase):
         }
         self.tcp = {"443": {"HTTPS": True}, "8443": {"HTTPS": True}, "8444": {"HTTPS": True}}
         self.build = "hZgwiFnOtHT1zzeKaTCMl"
-        self.codes_before = {"/": "200", "/api/runtime-identity": "200", "/api/v1/telemetry/latest": "404",
-                             "/api/v1/telemetry/live": "404"}
-        self.codes_after = {"/": "200", "/api/runtime-identity": "200", "/api/v1/telemetry/latest": "401",
-                            "/api/v1/telemetry/live": "101"}
+        self.codes_before = {"/": "200", "/api/runtime-identity": "200", "/api/v1/auth/session": "404",
+                             "/api/v1/telemetry/latest": "404", "/api/v1/telemetry/live": "404"}
+        # #1903: the real gateway answers 400 (organization header required) before auth on telemetry/latest
+        self.codes_after = {"/": "200", "/api/runtime-identity": "200", "/api/v1/auth/session": "401",
+                            "/api/v1/telemetry/latest": "400", "/api/v1/telemetry/live": "101"}
         self.side_effect = None
+        self.set_config_works = True
 
     def routed(self) -> bool:
         return self.web[f"{self.BASE}:8444"] == {"/": "http://127.0.0.1:80"}
@@ -1481,7 +1483,8 @@ class BrokerV19LanRouteTests(unittest.TestCase):
                 if self.side_effect:
                     self.side_effect()
             elif argv[:4] == ["tailscale", "serve", "set-config", "--all"]:
-                self.web = json.loads(Path(argv[4]).read_text())["saved"]
+                if self.set_config_works:
+                    self.web = json.loads(Path(argv[4]).read_text())["saved"]
             elif argv[:3] == ["tailscale", "ip", "-4"]:
                 out = "100.113.204.81\n"
             elif argv[0] == "curl" and "-w" in argv:
@@ -1499,7 +1502,8 @@ class BrokerV19LanRouteTests(unittest.TestCase):
         others = {h: dict(v) for h, v in self.web.items() if not h.endswith(":8444")}
         result = self.apply()
         self.assertTrue(result["ok"], result)
-        self.assertEqual(result["probe"]["/api/v1/telemetry/latest"], "401")
+        self.assertEqual(result["probe"]["/api/v1/auth/session"], "401")
+        self.assertEqual(result["probe"]["/api/v1/telemetry/latest"], "400")
         self.assertEqual(result["probe"]["websocket"], "101")
         self.assertTrue(self.routed())
         self.assertEqual({h: v for h, v in self.web.items() if not h.endswith(":8444")}, others)
@@ -1559,9 +1563,49 @@ class BrokerV19LanRouteTests(unittest.TestCase):
         self.assertTrue(result["restored"])
         self.assertEqual(self.web, original)
 
+    def test_failed_apply_restores_even_when_set_config_is_ineffective(self) -> None:
+        # #1903: on the Pi `serve set-config --all` exited 0 but left the new handler in place
+        original = json.loads(json.dumps(self.web))
+        self.set_config_works = False
+        self.codes_after["/api/v1/auth/session"] = "200"     # auth not enforced: must fail and restore
+        result = self.apply()
+        self.assertFalse(result["ok"])
+        self.assertTrue(result["restored"], result)
+        self.assertEqual(result["final"], {"/": "http://172.18.48.66:3000"})
+        self.assertEqual(self.web, original)
+        sets = [c for c in self.calls if c[:3] == ["tailscale", "serve", "--bg"]]
+        self.assertEqual(sets[-1], ["tailscale", "serve", "--bg", "--yes", "--https=8444", "--set-path=/",
+                                    "http://172.18.48.66:3000"])
+
+    def test_unverifiable_restore_is_reported_not_claimed(self) -> None:
+        self.set_config_works = False
+        self.codes_after["/api/v1/telemetry/live"] = "404"
+        real = self.broker()
+
+        def runner(argv, timeout, **kw):
+            if argv[:3] == ["tailscale", "serve", "--bg"] and argv[-1] != "http://127.0.0.1:80":
+                return broker_module.RunResult(1, "denied", False, False)   # the explicit restore fails too
+            return real.runner(argv, timeout, **kw)
+        result = broker_module.op_tailscale_lan_route(type("B", (), {"runner": staticmethod(runner)})(),
+                                                      {"action": "apply"})
+        self.assertFalse(result["ok"])
+        self.assertFalse(result["restored"])
+        self.assertEqual(result["restore_exits"], [1, 0])
+
+    def test_restore_action_reapplies_the_saved_handler(self) -> None:
+        self.assertTrue(self.apply()["ok"])
+        handlers = list(self.backups.glob("lan-route-handler-8444-*.json"))
+        self.assertEqual(len(handlers), 1)
+        self.assertEqual(json.loads(handlers[0].read_text()), {"/": "http://172.18.48.66:3000"})
+        self.set_config_works = False
+        result = broker_module.op_tailscale_lan_route(self.broker(), {"action": "restore"})
+        self.assertTrue(result["restored"], result)
+        self.assertEqual(result["after"], {"/": "http://172.18.48.66:3000"})
+
     def test_inspection_restore_never_picks_a_8444_backup(self) -> None:
         self.apply()
-        self.assertEqual([p.name[:22] for p in self.backups.iterdir()], ["lan-route-before-8444-"])
+        self.assertEqual(sorted(p.name[:22] for p in self.backups.iterdir()),
+                         ["lan-route-before-8444-", "lan-route-handler-8444"])
         self.assertFalse(list(self.backups.glob("serve-before-*.json")))   # the :8443 restore selector
 
     def test_restore_uses_the_newest_8444_backup_and_route_is_never_grantable(self) -> None:
