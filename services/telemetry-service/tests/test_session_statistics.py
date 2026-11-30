@@ -221,3 +221,12 @@ def test_the_statistics_endpoint_returns_the_shared_statistics(tmp_path) -> None
         assert body["items"] == []
         missing = client.get("/api/v1/sessions/00000000-0000-4000-8000-000000000999/telemetry/statistics")
         assert missing.status_code == 404
+
+
+def test_only_the_limits_applied_to_a_channel_are_reported_for_it() -> None:
+    own = StatisticsLimit("temperature", "°C", 1, T0 - timedelta(hours=1), Decimal(0), Decimal(10), binding_id="binding-1")
+    other = StatisticsLimit(
+        "temperature", "°C", 1, T0 - timedelta(hours=1), Decimal(100), Decimal(110), binding_id="binding-2"
+    )
+    [row] = whole(compute_session_statistics([sample(0, "5"), sample(10, "5")], limits=[own, other]))
+    assert row.applied_limits == (own,)

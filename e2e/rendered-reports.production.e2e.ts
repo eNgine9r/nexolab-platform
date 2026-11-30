@@ -178,24 +178,26 @@ test("rendered reports remain reproducible, approved and organization isolated",
 
     await managerPage.getByTestId("render-xlsx").click();
     await expect(managerPage.getByTestId("download-render-xlsx")).toBeVisible();
-    await managerPage.getByTestId("render-pdf").click();
-    await expect(managerPage.getByTestId("download-render-pdf")).toBeVisible();
+    // #1935: the protocol states its approval, so PDF is available only after approval
+    await expect(managerPage.getByTestId("render-pdf")).toBeDisabled();
 
     const xlsxDownloadPromise = managerPage.waitForEvent("download");
     await managerPage.getByTestId("download-render-xlsx").click();
     const xlsxDownload = await xlsxDownloadPromise;
     expect(xlsxDownload.suggestedFilename()).toBe("report.xlsx");
 
-    const pdfDownloadPromise = managerPage.waitForEvent("download");
-    await managerPage.getByTestId("download-render-pdf").click();
-    const pdfDownload = await pdfDownloadPromise;
-    expect(pdfDownload.suggestedFilename()).toBe("protocol.pdf");
-
     // #1933: the approver states a reason; nothing is pre-filled
     await expect(managerPage.getByTestId("approve-report")).toBeDisabled();
     await managerPage.getByTestId("report-approval-reason").fill("Перевірено дані випробування та протокол");
     await managerPage.getByTestId("approve-report").click();
     await expect(managerPage.getByTestId("report-approval-state")).toContainText("approved");
+
+    await managerPage.getByTestId("render-pdf").click();
+    await expect(managerPage.getByTestId("download-render-pdf")).toBeVisible();
+    const pdfDownloadPromise = managerPage.waitForEvent("download");
+    await managerPage.getByTestId("download-render-pdf").click();
+    const pdfDownload = await pdfDownloadPromise;
+    expect(pdfDownload.suggestedFilename()).toBe("protocol.pdf");
     await expect(managerPage.getByTestId("report-replacement-select")).toHaveValue(second.id);
     await managerPage.getByTestId("supersede-report").click();
     await expect(managerPage.getByTestId("report-approval-state")).toContainText("superseded");

@@ -96,6 +96,8 @@ class ChannelStatistics:
     out_of_range_count: int
     # samples compared with a limit (0: no limits apply); the time share needs at least two samples
     limited_count: int = 0
+    # the limit versions that were applied to the counted samples, in the order they became effective
+    applied_limits: tuple[StatisticsLimit, ...] = ()
 
     @property
     def time_in_range_ratio(self) -> float | None:
@@ -291,10 +293,13 @@ def _channel_statistics(
 
     limited = in_range = 0.0
     out_of_range = limited_count = 0
+    applied: list[StatisticsLimit] = []
     for index, (at, value, sample) in enumerate(counted):
         limit = resolver.resolve(sample, at)
         if limit is None or (limit.lower is None and limit.upper is None):
             continue
+        if limit not in applied:
+            applied.append(limit)
         limited_count += 1
         inside = (limit.lower is None or value >= limit.lower) and (limit.upper is None or value <= limit.upper)
         if not inside:
@@ -337,6 +342,7 @@ def _channel_statistics(
         in_range_seconds=in_range,
         out_of_range_count=out_of_range,
         limited_count=limited_count,
+        applied_limits=tuple(applied),
     )
 
 

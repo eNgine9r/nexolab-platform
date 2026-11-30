@@ -56,11 +56,12 @@ def test_pdf_protocol_is_byte_stable_and_contains_verification_data() -> None:
     reader = PdfReader(io.BytesIO(first.content))
     text = "\n".join(page.extract_text() or "" for page in reader.pages)
     assert "NEXOLAB" in text
-    assert "Immutable Test Protocol" in text
+    assert "Протокол випробування" in text
     assert "report-1" in text
     assert "verified-jwt" in text
     assert "nexolab.report-verification.v1" in text
-    assert len(reader.pages) == 2
+    assert f"Сторінка 1 з {len(reader.pages)}" in text
+    assert "протокол не затверджено" in text
 
 
 def test_pdf_protocol_preserves_unicode_metadata() -> None:
@@ -74,3 +75,75 @@ def test_pdf_protocol_preserves_unicode_metadata() -> None:
     text = "\n".join(page.extract_text() or "" for page in reader.pages)
 
     assert "Протокол холодильної вітрини" in text
+
+
+def test_pdf_protocol_states_its_approval_and_the_report_it_replaces() -> None:
+    from datetime import UTC, datetime
+
+    from app.reports.pdf_renderer import ProtocolApproval, ProtocolContext
+
+    rendered = render_pdf_protocol(
+        report_artifacts(),
+        context=ProtocolContext(
+            approval=ProtocolApproval(
+                approved_by="manager-1",
+                approved_at=datetime(2026, 11, 30, 12, 0, tzinfo=UTC),
+                reason="Незалежна перевірка",
+            ),
+            laboratory_name="Лабораторія холодильного обладнання",
+            replaces_report_id="report-0",
+            replaces_report_version=1,
+        ),
+    )
+    reader = PdfReader(io.BytesIO(rendered.content))
+    text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    assert "Лабораторія холодильного обладнання" in text
+    assert "manager-1" in text
+    assert "Незалежна перевірка" in text
+    assert "report-0, версія 1" in text
+    assert "Невизначеність вимірювань" in text
+    assert "Допуски та висновок" in text
+
+
+def test_pdf_protocol_prints_markup_in_metadata_literally() -> None:
+    from app.reports.pdf_renderer import ProtocolContext
+
+    artifacts = report_artifacts()
+    source = json.loads(artifacts["source-snapshot.json"])
+    source["metadata"]["session"]["session_number"] = 'Test <font size="12">1'
+    source_content = _canonical(source)
+    manifest = json.loads(artifacts["manifest.json"])
+    digest = hashlib.sha256(source_content).hexdigest()
+    manifest["report"]["source_sha256"] = digest
+    for descriptor in manifest["artifacts"]:
+        if descriptor["name"] == "source-snapshot.json":
+            descriptor["sha256"] = digest
+            descriptor["size_bytes"] = len(source_content)
+    updated = {**artifacts, "source-snapshot.json": source_content, "manifest.json": _canonical(manifest)}
+
+    rendered = render_pdf_protocol(updated, context=ProtocolContext(laboratory_name="Lab <b>A</b>"))
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(rendered.content)).pages)
+    assert "Lab <b>A</b>" in text
+    assert 'Test <font size="12">1' in text
+
+
+def test_a_protocol_of_a_superseded_report_says_it_is_not_current() -> None:
+    from datetime import UTC, datetime
+
+    from app.reports.pdf_renderer import ProtocolApproval, ProtocolContext
+
+    rendered = render_pdf_protocol(
+        report_artifacts(),
+        context=ProtocolContext(
+            approval=ProtocolApproval(
+                approved_by="manager-1",
+                approved_at=datetime(2026, 11, 30, 12, 0, tzinfo=UTC),
+                reason="Перевірено",
+                superseded_by_report_id="report-2",
+                superseded_at=datetime(2026, 11, 30, 13, 0, tzinfo=UTC),
+            )
+        ),
+    )
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(rendered.content)).pages)
+    assert "ЗАМІНЕНО звітом report-2" in text
+    assert "не є чинним" in text
