@@ -70,7 +70,7 @@ function statusCopy(view: ConsumptionView): { value: string; helper: string; ton
   if (result.status === "discontinuity") {
     return {
       value: "—",
-      helper: "Виявлено reset/rollover або інший розрив лічильника. Значення не вигадується.",
+      helper: result.message ?? "Виявлено розрив лічильника (скидання або заміна). Значення не вигадується.",
       tone: "text-amber-200/75",
     };
   }

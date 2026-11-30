@@ -239,7 +239,7 @@ export function deriveEnergyConsumption(
       startSample,
       endSample,
       message:
-        "Виявлено зменшення накопичувального лічильника. Споживання не обчислюється до класифікації reset/rollover.",
+        "Накопичувальний лічильник зменшився за період (скидання або заміна лічильника). Споживання не показано, щоб не вводити в оману.",
     };
   }
 
@@ -250,6 +250,66 @@ export function deriveEnergyConsumption(
     endSample,
     message: null,
   };
+}
+
+/**
+ * #1927: interior checkpoints of a consumption period. Comparing only the two edge readings misses a counter reset
+ * or a replaced meter in the middle of the period (a reset that climbs back above the start reads too low; a
+ * replacement with a higher register reads too high). Hourly up to one day, daily beyond, at most 48 points.
+ */
+export const ENERGY_MAX_CHECKPOINTS = 48;
+/** An average power above this between two readings is not a real load on these lab meters (≈ 100 kW). */
+export const ENERGY_MAX_PLAUSIBLE_KW = 100;
+
+export function energyCheckpoints(from: Date, to: Date): Date[] {
+  const fromAt = from.getTime();
+  const toAt = to.getTime();
+  if (!Number.isFinite(fromAt) || !Number.isFinite(toAt) || toAt <= fromAt) return [];
+  const span = toAt - fromAt;
+  const step = Math.max(
+    span <= 24 * 3_600_000 ? 3_600_000 : 24 * 3_600_000,
+    Math.ceil(span / (ENERGY_MAX_CHECKPOINTS + 1)),
+  );
+  const points: Date[] = [];
+  for (let at = fromAt + step; at < toAt - 60_000 && points.length < ENERGY_MAX_CHECKPOINTS; at += step) {
+    points.push(new Date(at));
+  }
+  return points;
+}
+
+/**
+ * Checks the ordered readings of a period (start, available checkpoints, end). Returns a discontinuity result when
+ * the counter decreased between two readings or rose faster than any plausible load; otherwise null. Missing
+ * checkpoints are skipped (they cannot prove anything either way).
+ */
+export function assessCounterContinuity(
+  readings: readonly (TelemetrySample | null)[],
+): Pick<EnergyConsumptionResult, "status" | "message"> | null {
+  const present = readings.filter(
+    (sample): sample is TelemetrySample =>
+      sample !== null && sample.value !== null && Number.isFinite(sample.value),
+  );
+  for (let index = 1; index < present.length; index += 1) {
+    const previous = present[index - 1]!;
+    const current = present[index]!;
+    const delta = current.value! - previous.value!;
+    if (delta < -0.000_001) {
+      return {
+        status: "discontinuity",
+        message:
+          "Накопичувальний лічильник зменшився всередині періоду (скидання або заміна лічильника). Споживання не показано, щоб не вводити в оману; оберіть період після цієї події.",
+      };
+    }
+    const hours = (Date.parse(current.captured_at) - Date.parse(previous.captured_at)) / 3_600_000;
+    if (hours > 0 && delta / hours > ENERGY_MAX_PLAUSIBLE_KW) {
+      return {
+        status: "discontinuity",
+        message:
+          "Показ лічильника зріс неправдоподібно швидко всередині періоду (ймовірно, заміна лічильника). Споживання не показано.",
+      };
+    }
+  }
+  return null;
 }
 
 export async function loadEnergyConsumption(

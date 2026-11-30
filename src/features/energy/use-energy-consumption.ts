@@ -4,7 +4,9 @@ import { useCallback, useMemo } from "react";
 
 import {
   ENERGY_CONSUMPTION_ANCHOR_TOLERANCE_MS,
+  assessCounterContinuity,
   deriveEnergyConsumption,
+  energyCheckpoints,
   type EnergyConsumptionResult,
   type EnergyConsumptionWindow,
 } from "@/features/energy/energy-consumption";
@@ -176,7 +178,30 @@ export function useEnergyConsumption({
           );
         }
 
-        return deriveEnergyConsumption(startSample, endSample, meter);
+        const result = deriveEnergyConsumption(startSample, endSample, meter);
+        if (result.status !== "ready") return result;
+        // #1927: readings inside the period must be monotonic and plausible, not only the two edges
+        const interior: (TelemetrySample | null)[] = [];
+        for (const checkpoint of energyCheckpoints(window.from, window.to)) {
+          const samples = await boundaryHistoryCache.load({
+            adapter,
+            scopeKey: cacheScopeKey,
+            nodeId,
+            boundary: checkpoint,
+          });
+          signal?.throwIfAborted();
+          interior.push(
+            selectEnergyBoundarySample(
+              samples,
+              meter,
+              checkpoint,
+              ENERGY_CONSUMPTION_ANCHOR_TOLERANCE_MS,
+              nodeId,
+            ),
+          );
+        }
+        const broken = assessCounterContinuity([startSample, ...interior, endSample]);
+        return broken ? { ...result, ...broken, valueKwh: null } : result;
       } catch (error) {
         if (signal?.aborted) throw error;
         return {
