@@ -12,6 +12,11 @@
 export const SESSION_HISTORY_PAGE_LIMIT = 1_000;
 export const SESSION_HISTORY_MAX_PAGES = 20;
 export const SESSION_HISTORY_TAIL_OVERLAP_MS = 120_000;
+/**
+ * #1931: the server rejects a history range longer than `history_max_range_days` (31 by default) with 422, so a
+ * whole-session window is read in consecutive segments of at most 30 days. The page cap is shared by all segments.
+ */
+export const SESSION_HISTORY_MAX_SEGMENT_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface SessionHistoryItem {
   event_id: string;
@@ -40,6 +45,7 @@ export async function loadSessionHistory<T extends SessionHistoryItem>({
   windowTo,
   existing,
   maxPages = SESSION_HISTORY_MAX_PAGES,
+  maxSegmentMs = SESSION_HISTORY_MAX_SEGMENT_MS,
 }: {
   fetchPage: (query: {
     from: Date;
@@ -52,6 +58,7 @@ export async function loadSessionHistory<T extends SessionHistoryItem>({
   /** Previously loaded items of the same session; enables tail-only fetching. */
   existing?: readonly T[];
   maxPages?: number;
+  maxSegmentMs?: number;
 }): Promise<SessionHistoryLoadResult<T>> {
   const byEvent = new Map<string, T>();
   const keepFrom = windowFrom.getTime();
@@ -64,20 +71,31 @@ export async function loadSessionHistory<T extends SessionHistoryItem>({
     ? new Date(Math.max(keepFrom, newestCached - SESSION_HISTORY_TAIL_OVERLAP_MS))
     : windowFrom;
 
-  let offset = 0;
   let truncated = false;
-  for (let page = 0; ; page += 1) {
-    if (page >= maxPages) {
-      truncated = true;
-      break;
+  let pages = 0;
+  const startMs = from.getTime();
+  // newest segment first: if the page cap truncates a long session, the recent measurements are kept (each
+  // segment is itself served newest-first)
+  segments: for (let segmentTo = windowTo.getTime(); segmentTo > startMs; segmentTo -= maxSegmentMs) {
+    const segment = {
+      from: new Date(Math.max(startMs, segmentTo - maxSegmentMs)),
+      to: new Date(segmentTo),
+    };
+    let offset = 0;
+    for (;;) {
+      if (pages >= maxPages) {
+        truncated = true;
+        break segments;
+      }
+      pages += 1;
+      const response = await fetchPage({ ...segment, offset, limit: SESSION_HISTORY_PAGE_LIMIT });
+      for (const item of response.items) byEvent.set(item.event_id, item);
+      if (response.next_offset === null || response.next_offset === undefined) break;
+      if (response.next_offset <= offset) {
+        throw new Error("Session telemetry history pagination did not advance.");
+      }
+      offset = response.next_offset;
     }
-    const response = await fetchPage({ from, to: windowTo, offset, limit: SESSION_HISTORY_PAGE_LIMIT });
-    for (const item of response.items) byEvent.set(item.event_id, item);
-    if (response.next_offset === null || response.next_offset === undefined) break;
-    if (response.next_offset <= offset) {
-      throw new Error("Session telemetry history pagination did not advance.");
-    }
-    offset = response.next_offset;
   }
 
   const items = [...byEvent.values()].sort(

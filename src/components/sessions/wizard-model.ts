@@ -77,7 +77,8 @@ const DEFAULT_STAGES: SessionWizardStagePlan[] = [
   },
 ];
 
-export function createInitialWizardForm(): SessionWizardForm {
+/** #1933: the operator defaults to the signed-in user (a display name, then the email); never a placeholder. */
+export function createInitialWizardForm(signedInOperator: string | null = null): SessionWizardForm {
   return {
     sessionNumber: `NXL-${new Date().getFullYear()}-${String(Date.now()).slice(-6)}`,
     title: "ISO 23953 — випробування холодильної вітрини",
@@ -87,8 +88,8 @@ export function createInitialWizardForm(): SessionWizardForm {
     serialNumber: "",
     standard: "ISO 23953",
     method: "Temperature performance and energy measurement",
-    operatorId: "dashboard-operator",
-    engineerId: "laboratory-engineer",
+    operatorId: signedInOperator?.trim() ?? "",
+    engineerId: "",
     samplingSeconds: 10,
     temperatureLower: -5,
     temperatureUpper: 8,
@@ -108,8 +109,8 @@ export function isWizardStepValid(step: number, form: SessionWizardForm): boolea
       bounded(form.sessionNumber, 64, true) &&
       bounded(form.title, 256, true) &&
       bounded(form.customer, 256, true) &&
-      bounded(form.operatorId, 128) &&
-      bounded(form.engineerId, 128)
+      bounded(form.operatorId, 128, true) &&
+      bounded(form.engineerId, 128, true)
     );
   if (step === 1)
     return (

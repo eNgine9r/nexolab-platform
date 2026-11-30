@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 
 from app.security.authorization import AuthenticatedPrincipal, Permission, Role
 from app.security.dependencies import AuthorizedRequest, SecurityDependencies
+from app.sessions.event_time import with_server_time
 from app.sessions.api import IdempotencyKey, _http_error
 from app.sessions.audit_repository import AuditedSessionRepository
 from app.sessions.audit_schemas import (
@@ -54,7 +55,9 @@ def create_session_audit_router(
         try:
             result = repository.for_organization(authorized.principal.organization_id).advance_stage(
                 session_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return StageAdvanceResponse(
@@ -98,7 +101,9 @@ def create_session_audit_router(
         try:
             result = repository.for_organization(authorized.principal.organization_id).add_note(
                 session_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return SessionNoteResponse(
@@ -166,8 +171,20 @@ def create_session_audit_router(
     return router
 
 
-def _trusted_command(payload: object, authorized: AuthorizedRequest):
-    return payload.model_copy(
+def _trusted_command(
+    payload: object,
+    authorized: AuthorizedRequest,
+    repository: object,
+    session_id: str,
+    idempotency_key: str,
+):
+    # #1930: the server clock is the recorded event time; a skewed client clock is rejected unless the command
+    # was already committed (a retry after a lost response replays it)
+    scoped = repository.for_organization(authorized.principal.organization_id)
+    return with_server_time(
+        payload,
+        is_replay=lambda: scoped.has_committed_command(session_id, idempotency_key),
+    ).model_copy(
         update={
             "actor_id": authorized.principal.subject,
             "actor_source": authorized.principal.provider,

@@ -45,14 +45,14 @@ export function GeneralStep({ form, update }: WizardStepProps) {
           onChange={(event) => update("title", event.target.value)}
         />
       </Field>
-      <Field label="Оператор">
+      <Field label="Оператор" required>
         <input
           className="form-input"
           value={form.operatorId}
           onChange={(event) => update("operatorId", event.target.value)}
         />
       </Field>
-      <Field label="Відповідальний інженер">
+      <Field label="Відповідальний інженер" required>
         <input
           className="form-input"
           value={form.engineerId}

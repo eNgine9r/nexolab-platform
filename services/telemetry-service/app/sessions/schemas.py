@@ -109,6 +109,8 @@ class SessionTransitionRequest(BaseModel):
     actor_id: str = Field(min_length=1, max_length=128)
     actor_source: str = Field(default="dashboard", min_length=1, max_length=64)
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+    # #1930: set by the API from the submitted occurred_at, which is replaced by the server time
+    client_occurred_at: datetime | None = None
     reason: str | None = Field(default=None, max_length=2000)
 
     @field_validator("actor_id", "actor_source")
