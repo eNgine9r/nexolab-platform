@@ -132,6 +132,24 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 
 `storage.image-references`, and the scan that `storage.remove-images` re-runs, classify references found in an archived Stage 2 workspace (`nexolab-wp2c-stage2-<sha8>-archived-<UTC>`) as `archived_history`, not rollback context, only after the replacement release is live and verified (the newest active report is a `STAGE2_FRONTEND_GREEN` execute newer than the archive, with a recorded rollback image). The live rollback image is never downgraded; Stage 3 (backend) records are not affected. Recovery paths stay recovery context. The per-image report adds `archived_history_references`. Policy: `docs/operations/release-retention-policy.md`.
 
+## Release ZIPs in the operator inbox (v1.17, #1428)
+
+- `storage.inbox-report` (read): for every `<sha256>.zip` in the inbox it reports:
+  - the content hash against the file name;
+  - the source and build recorded inside the ZIP, and whether it is LAN or HTTPS;
+  - whether that release is live on LAN or is the LAN Stage 2 rollback target;
+  - its position in the HTTPS release stack, and whether its `/opt` release directory exists;
+  - references to its hash from production, recovery, backup and workspace records on the Pi.
+- A ZIP stays (`keep`) when:
+  - its release is live, the LAN rollback target, or one of the top two HTTPS stack entries;
+  - its release is in the HTTPS stack but its release directory is missing, so the ZIP would be the only copy;
+  - a record names it;
+  - anything about it is unknown or unreadable.
+
+  Otherwise it is a `candidate`.
+
+- `storage.remove-inbox-artifacts` (approved, never grantable) takes a hash-bound manifest `{"artifacts": [{"sha256", "source", "build"}]}`. It recomputes the report and removes only candidates whose identity matches the manifest. Each ZIP is re-hashed immediately before `rm -f` of that one file, run as the inbox owner.
+
 ## Sub-paths of a workspace for DR space (v1.16, #1428)
 
 - `storage.workspace-tree workspace=<name> path=<rel>` (read) lists the children of one sub-path of a Commander workspace. Protected workspaces are included, such as the owner's `nexolab-platform` checkout. For each child it reports the lstat size, the git state (`ignored`, `untracked`, `modified`, `tracked`; from `git status` and `git ls-tree` run as the owner with hooks and fsmonitor disabled), recovery-like names, regenerable names, nested repositories and the largest file suffixes. Sizes count each inode once; `freeable_bytes` excludes hard links shared with files outside the path, because deleting one copy of a deduplicated archive frees nothing. It also lists uncommitted tracked changes. No file contents are read.

@@ -2136,6 +2136,144 @@ class BrokerWorkspacePathTests(unittest.TestCase):
         self.assertRegex("storage.remove-workspace-paths", broker_module.NEVER_GRANTABLE)
 
 
+class BrokerInboxArtifactTests(unittest.TestCase):
+    """#1428 space: release ZIPs in the inbox are removed only when no live, rollback or record depends on them."""
+
+    LIVE = ("ade0cdab" + "1" * 32, "Ok6BPioQ5LLKOeT4u1uH0")
+    ROLLBACK = ("84cf45e7" + "2" * 32, "hZgwiFnOtHT1zzeKaTCMl")
+    OLD = ("47e9dd94" + "3" * 32, "aZLeJ3e4oo4Xd5wTt-uRU")
+    OLD_HTTPS = ("47e9dd94" + "3" * 32, "30zMx48UZ8ATG5QCPdL_Z")
+
+    def setUp(self) -> None:
+        from unittest import mock
+        self.mock = mock
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        base = Path(self.temp.name)
+        self.home = base / "owner"
+        (self.home / "commander-workspaces").mkdir(parents=True)
+        self.inbox = base / "dev" / "operator-inbox"
+        self.inbox.mkdir(parents=True)
+        self.records = base / "records"
+        self.records.mkdir()
+        self.releases = base / "releases"
+        self.releases.mkdir()
+        self.state = base / "https-state.json"
+        self.stack = [("7db6e1a8" + "4" * 32, "CWBsCWWebOZGHa5YyWp18"), self.OLD_HTTPS, ("84cf45e7" + "2" * 32, "hUzaQBG5v2tGcLVYrU3qL"),
+                      (self.LIVE[0], "RIdAJppQzsL70Fu-K7MIm")]
+        self.write_state()
+        reports = self.home / broker_module.STAGE2_WORKSPACE / "reports"
+        reports.mkdir(parents=True)
+        (reports / "execute-20261130T080000000000Z.json").write_text(json.dumps(
+            {"outcome": "STAGE2_FRONTEND_GREEN", "rollback": {"source": self.ROLLBACK[0], "build_id": self.ROLLBACK[1]}}))
+        import pwd
+        user = pwd.getpwuid(os.getuid()).pw_name
+        for patch in (mock.patch.object(broker_module, "deploy_account", lambda _b: (user, self.home, os.getgid())),
+                      mock.patch.object(broker_module, "inbox_dir", lambda _b: self.inbox),
+                      mock.patch.object(broker_module, "REFERENCE_ROOTS", (self.records, self.home / "commander-workspaces")),
+                      mock.patch.object(broker_module, "HTTPS_STATE_FILE", self.state),
+                      mock.patch.object(broker_module, "HTTPS_RELEASES", self.releases),
+                      mock.patch.object(broker_module, "lan_dashboard_build", lambda _b: self.LIVE[1])):
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.calls: list[list[str]] = []
+
+    def write_state(self) -> None:
+        self.state.write_text(json.dumps({"schema": 2, "stack": [{"source": s, "build": b} for s, b in self.stack]}))
+
+    def artifact(self, identity: tuple[str, str], https: bool = False) -> str:
+        import io
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("frontend-source-sha.txt", identity[0] + "\n")
+            archive.writestr("frontend-build-id.txt", identity[1] + "\n")
+            archive.writestr("frontend-runtime-contract.txt", f"external_https_stage={'true' if https else 'false'}\n")
+            archive.writestr("frontend-runtime.tar.gz", os.urandom(2048))
+        data = buffer.getvalue()
+        sha = hashlib.sha256(data).hexdigest()
+        (self.inbox / f"{sha}.zip").write_bytes(data)
+        return sha
+
+    def broker(self) -> object:
+        def runner(argv, _timeout, **_kw):
+            self.calls.append(argv)
+            if "/usr/bin/rm" in argv:
+                Path(argv[-1]).unlink()
+            return broker_module.RunResult(0, "", False, False)
+        return type("B", (), {"runner": staticmethod(runner), "allowed_uids": {os.getuid()}})()
+
+    def manifest(self, entries: list[tuple[str, tuple[str, str]]]) -> str:
+        data = json.dumps({"purpose": "test", "artifacts": [{"sha256": s, "source": i[0], "build": i[1]}
+                                                             for s, i in entries]}).encode()
+        sha = hashlib.sha256(data).hexdigest()
+        (self.inbox / f"{sha}.json").write_bytes(data)
+        return sha
+
+    def test_report_keeps_live_rollback_and_top_of_stack_and_offers_older_releases(self) -> None:
+        live = self.artifact(self.LIVE)
+        rollback = self.artifact(self.ROLLBACK)
+        old_lan = self.artifact(self.OLD)
+        old_https = self.artifact(self.OLD_HTTPS, https=True)
+        (self.releases / f"{self.OLD_HTTPS[0]}-https-{self.OLD_HTTPS[1]}").mkdir()
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("lan_live", rows[live]["keep"])
+        self.assertIn("lan_rollback_target", rows[rollback]["keep"])
+        self.assertEqual(rows[old_lan]["class"], "candidate")
+        self.assertEqual(rows[old_https]["class"], "candidate")
+        self.assertEqual(rows[old_https]["https_stack_position_from_top"], 3)
+        self.assertTrue(rows[old_https]["https_release_dir_present"])
+        self.assertEqual(rows[old_https]["channel"], "https")
+        self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+
+    def test_stack_entry_without_release_dir_records_and_unknowns_keep_the_zip(self) -> None:
+        old_https = self.artifact(self.OLD_HTTPS, https=True)            # no /opt release dir: ZIP is the only copy
+        old_lan = self.artifact(self.OLD)
+        (self.records / "release.json").write_text(f'{{"rollback_artifact": "{old_lan}"}}\n')
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("https_stack_without_release_dir", rows[old_https]["keep"])
+        self.assertIn("referenced_by_production_record", rows[old_lan]["keep"])
+        self.state.write_text("not json")
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertTrue(all("https_stack_unreadable" in r["keep"] for r in rows.values()))
+        (self.inbox / ("f" * 64 + ".zip")).write_bytes(b"not the content its name claims")
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("content_differs_from_name", rows["f" * 64]["keep"])
+
+    def test_removal_deletes_only_candidates_matching_the_manifest(self) -> None:
+        live = self.artifact(self.LIVE)
+        old_lan = self.artifact(self.OLD)
+        old_https = self.artifact(self.OLD_HTTPS, https=True)
+        (self.releases / f"{self.OLD_HTTPS[0]}-https-{self.OLD_HTTPS[1]}").mkdir()
+        sha = self.manifest([(old_lan, self.OLD), (old_https, self.OLD_HTTPS), (live, self.LIVE)])
+        result = broker_module.op_storage_remove_inbox_artifacts(self.broker(), {"manifest_sha256": sha})
+        status = {r["sha256"]: r["status"] for r in result["removed"]}
+        self.assertEqual(status, {old_lan: "removed", old_https: "removed", live: "skipped_kept"})
+        self.assertTrue((self.inbox / f"{live}.zip").exists())
+        removals = [c for c in self.calls if "/usr/bin/rm" in c]
+        self.assertEqual(len(removals), 2)
+        for call in removals:
+            self.assertEqual(call[call.index("/usr/bin/rm"):-1], ["/usr/bin/rm", "-f", "--"])
+            self.assertNotIn("-r", call)
+
+    def test_identity_mismatch_and_bad_manifests_are_refused(self) -> None:
+        old_lan = self.artifact(self.OLD)
+        sha = self.manifest([(old_lan, self.OLD_HTTPS)])                   # wrong build for this ZIP
+        result = broker_module.op_storage_remove_inbox_artifacts(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "skipped_identity_differs_from_manifest")
+        for bad in ([("x" * 64, self.OLD)], [(old_lan, ("short", "b"))], []):
+            data = json.dumps({"artifacts": [{"sha256": s, "source": i[0], "build": i[1]} for s, i in bad]}).encode()
+            msha = hashlib.sha256(data).hexdigest()
+            (self.inbox / f"{msha}.json").write_bytes(data)
+            with self.assertRaises(broker_module.Rejected):
+                broker_module.op_storage_remove_inbox_artifacts(self.broker(), {"manifest_sha256": msha})
+        self.assertTrue((self.inbox / f"{old_lan}.zip").exists())
+        ops = broker_module.production_ops()
+        self.assertEqual(ops["storage.inbox-report"].kind, "read")
+        self.assertEqual(ops["storage.remove-inbox-artifacts"].kind, "approved")
+        self.assertRegex("storage.remove-inbox-artifacts", broker_module.NEVER_GRANTABLE)
+
+
 class BrokerV18GrantTests(unittest.TestCase):
     """v1.8 (#1881): standing owner grants for fixed frontend-release profiles."""
 
@@ -2319,7 +2457,8 @@ class BrokerStaticContractTests(unittest.TestCase):
                                     "network.tailscale-inspection-route", "network.tailscale-lan-route",
                                     "service.restore-legacy-https",
                                     "service.retire-legacy-https", "storage.cleanup-regenerable",
-                                    "storage.remove-images", "storage.remove-workspace-paths", "storage.remove-workspaces",
+                                    "storage.remove-images", "storage.remove-inbox-artifacts", "storage.remove-workspace-paths",
+                                    "storage.remove-workspaces",
                                     "wifi.connect-test",
                                     "wifi.profile-remove"])  # each one reviewed explicitly
         recover = [op for op in ops.values() if op.kind == "recover"]
