@@ -1109,7 +1109,7 @@ test("configures a refrigeration circuit through canonical operator authority", 
   await expect(workspace.getByText("Для цього обладнання контурів ще немає.")).toBeVisible();
 
   const createPanel = workspace.getByText("Новий контур", { exact: true }).locator("..");
-  await createPanel.getByLabel("Ключ сигналу").fill("main");
+  await createPanel.getByLabel("Business key").fill("main");
   await createPanel.getByLabel("Назва").fill("Основний контур");
   await createPanel.getByLabel("Початковий стан").selectOption("active");
   await createPanel.getByLabel("Діє з").fill("2026-09-18T10:00");
@@ -1297,7 +1297,7 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   await registry.getByLabel("Новий: відлік тиску приладу").selectOption("gauge");
   await registry.getByRole("button", { name: "Створити", exact: true }).click();
 
-  await expect(registry.getByText(/Calculation acceptance ще не надано/)).toBeVisible();
+  await expect(registry.getByText(/Придатність для розрахунків ще не визначено/)).toBeVisible();
   await expect(registry.getByRole("heading", { name: "RFX11 pressure transmitter" }).first()).toBeVisible();
 
   const signalForm = registry.getByText("Новий Signal", { exact: true }).locator("..");
@@ -1338,7 +1338,7 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   await expect(registry.getByText("RFX11 suction pressure", { exact: true }).first()).toBeVisible();
   expect(signalWrites).toBe(1);
 
-  const acceptanceSection = registry.locator("section").filter({ hasText: /^Calculation acceptance/ });
+  const acceptanceSection = registry.locator("section").filter({ hasText: /^Придатність для розрахунків/ });
   await acceptanceSection.getByLabel("Придатність для розрахунків").selectOption("accepted");
   await acceptanceSection.getByLabel("Позначка стану").fill("rfx11-browser-accepted");
   await acceptanceSection.getByLabel("Діє з").fill("2026-09-18T10:00");
@@ -1377,7 +1377,7 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   const circuitWorkspace = page.getByTestId("refrigeration-circuit-configuration");
   await expect(circuitWorkspace.getByText("Для цього обладнання контурів ще немає.")).toBeVisible();
   const createPanel = circuitWorkspace.getByText("Новий контур", { exact: true }).locator("..");
-  await createPanel.getByLabel("Ключ сигналу").fill("rfx11-main");
+  await createPanel.getByLabel("Business key").fill("rfx11-main");
   await createPanel.getByLabel("Назва").fill("RFX-11 основний контур");
   await createPanel.getByLabel("Початковий стан").selectOption("active");
   await createPanel.getByLabel("Діє з").fill("2026-09-18T10:05");

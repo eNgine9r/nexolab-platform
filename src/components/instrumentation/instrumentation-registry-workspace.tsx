@@ -310,7 +310,7 @@ export function InstrumentationRegistryWorkspace({
       const created = await repository!.createInstrument(toInstrumentInput(instrumentDraft));
       setInstrumentDraft(emptyInstrumentDraft);
       setCreateInstrumentOpen(false);
-      setNotice(`Прилад ${created.displayName} створено. Calculation acceptance ще не надано.`);
+      setNotice(`Прилад ${created.displayName} створено. Придатність для розрахунків ще не визначено.`);
       await loadBase(created.id);
     });
   }
