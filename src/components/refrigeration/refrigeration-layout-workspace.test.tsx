@@ -97,9 +97,7 @@ function marker(label: string) {
 
 async function waitForWorkspace() {
   await waitFor(() => {
-    expect(
-      screen.queryByText("Завантаження production-схеми, публікації та історії…"),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText("Завантаження схеми, публікації та історії…")).not.toBeInTheDocument();
   });
   await waitFor(() => {
     expect(screen.queryByText("Завантаження чернетки схеми…")).not.toBeInTheDocument();
@@ -191,8 +189,8 @@ describe("RefrigerationLayoutWorkspace", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
 
-    expect(await screen.findByText("End-to-end конфлікт версій")).toBeInTheDocument();
-    expect(screen.getByText(/Локальні позиції та preview фото не перезаписано/)).toBeInTheDocument();
+    expect(await screen.findByText("Схему вже змінив інший користувач")).toBeInTheDocument();
+    expect(screen.getByText(/Ваші позиції та вибране фото не перезаписано/)).toBeInTheDocument();
     expect(marker("01F")).toHaveAttribute("data-x", localX);
     expect(screen.getByText("Незбережені зміни")).toBeInTheDocument();
 

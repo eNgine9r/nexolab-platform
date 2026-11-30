@@ -407,9 +407,19 @@ export function RefrigerationLayoutEditor({
   };
 
   const handleReset = () => {
+    // #1918: an undoable step (Ctrl+Z / «Скасувати останню дію») instead of silently clearing the history
+    const before = draftPlacementsRef.current.map((placement) => ({ ...placement }));
+    if (placementsEqual(before, initialPlacements)) return;
     setPlacements(initialPlacements);
-    setHistoryState(createEmptyHistory());
+    setHistoryState(
+      pushHistory(historyRef.current, {
+        type: "replace-placements",
+        before,
+        after: initialPlacements.map((placement) => ({ ...placement })),
+      }),
+    );
     clearSaveFeedback();
+    setSaveMessage("Позиції скинуто до типових. Цю дію можна скасувати.");
   };
 
   const clearRecoveryStorage = () => {
@@ -433,6 +443,15 @@ export function RefrigerationLayoutEditor({
   };
 
   const handleCancel = () => {
+    // #1918: never discard unsaved work without asking
+    if (
+      dirty &&
+      !window.confirm(
+        "Скасувати незбережені зміни схеми? Позиції та фото повернуться до збереженої чернетки.",
+      )
+    ) {
+      return;
+    }
     setPlacements(persistedPlacements);
     setDraftImage(persistedImage);
     setHistoryState(createEmptyHistory());
@@ -547,7 +566,7 @@ export function RefrigerationLayoutEditor({
               ) : null}
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
-              Перетягування, клавіші зі стрілками та нормалізовані координати 0..1
+              Перетягуйте датчики мишею або рухайте їх клавішами зі стрілками
             </p>
           </div>
 

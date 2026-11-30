@@ -30,7 +30,7 @@ function EquipmentLayoutsModeGate({
             <Boxes className="h-6 w-6 text-cyan-300" />
           </div>
           <div>
-            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB Layout Gate</p>
+            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">Схеми обладнання</p>
             <h1 className="mt-1 text-xl font-semibold text-white">{title}</h1>
           </div>
         </div>
@@ -71,8 +71,8 @@ export function EquipmentLayoutsScreen() {
   if (security.mode === "demo") {
     return (
       <EquipmentLayoutsModeGate
-        title="Каталог схем доступний лише в live mode"
-        message="Сторінка навмисно не підміняє відсутні equipment/layout API демонстраційними схемами. Налаштуйте локальний Telemetry Service і NEXT_PUBLIC_NEXOLAB_DATA_MODE=live."
+        title="Каталог схем доступний лише в робочому режимі"
+        message="Сторінка навмисно не підміняє реальні схеми демонстраційними. Для адміністратора: налаштуйте локальний Telemetry Service і NEXT_PUBLIC_NEXOLAB_DATA_MODE=live."
       />
     );
   }
@@ -98,7 +98,7 @@ export function EquipmentLayoutsScreen() {
     return (
       <EquipmentLayoutsModeGate
         title="Організацію не вибрано"
-        message="Для каталогу схем потрібне активне membership. Equipment і layout запити не виконувалися."
+        message="Для каталогу схем потрібне членство в організації. Дані обладнання та схем не запитувалися."
         retry={security.retry}
       />
     );
