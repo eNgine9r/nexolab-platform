@@ -1,4 +1,10 @@
-## 2026-11-30 — Owner package 2026-11-30: SSD headroom (G2, W2) and `:8444` route (#1874)
+## 2026-11-30 — DR #1428 not installed; ≈ 0.9 GiB short of the 28 GiB gate
+
+- `backup.health`: the DR units and config are absent and there are no bundles. Installing them (backup target, encryption key) is an owner decision with a secret, and the agent never handles the key.
+- Space: 27.07 GiB free, while `backup.start` needs ≥ 28 GiB. The remaining large items are the owner's protected `commander-workspaces/nexolab-platform` (35.3 GB) and PostgreSQL telemetry (29.8 GB; retention #1551 only after DR).
+- Optional: broker v1.15.0 upgrade (`broker-upgrade-v1.15.0.sh`, `0ef7059a…70c1`), which makes `:8444` restores verifiable (#1903).
+
+## 2026-11-30 — (done) Owner package 2026-11-30: SSD headroom (G2, W2) and `:8444` route (#1874)
 
 - **SSD:** after the release and a grant-covered regenerable cleanup (build cache 2.56 GB, journal; receipt 211), 24.35 GB (22.68 GiB) are free, about 2.7 GiB above the reserve, which is roughly 5 days at ≈ 0.53 GB/day of telemetry growth. DR #1428 `backup.start` needs ≥ 28 GiB.
 - **Broker reference checks (read):**
