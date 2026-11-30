@@ -114,7 +114,7 @@ describe("LabMap", () => {
   it("keeps illustrative content only in explicitly labelled demo mode", () => {
     render(<LabMap mode="demo" enabled organizationId={null} />);
 
-    expect(screen.getByText("Demo mode")).toBeInTheDocument();
+    expect(screen.getByText("Демо-режим")).toBeInTheDocument();
     expect(screen.getByText("Ілюстративна схема, не лабораторні дані")).toBeInTheDocument();
     expect(screen.getByLabelText("Демонстраційна схема лабораторії")).toBeInTheDocument();
     expect(mocks.useCatalog).toHaveBeenCalledWith({ enabled: false, organizationId: null });

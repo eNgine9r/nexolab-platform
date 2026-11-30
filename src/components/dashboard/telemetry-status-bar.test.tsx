@@ -21,7 +21,7 @@ describe("TelemetryStatusBar", () => {
       />,
     );
 
-    expect(screen.getByText("Live")).toBeVisible();
+    expect(screen.getByText("Наживо")).toBeVisible();
     expect(screen.getByText("Актуальність:")).toBeVisible();
     expect(screen.getByText("12 с тому")).toBeVisible();
     expect(screen.getByTestId("telemetry-last-captured-at")).toHaveAttribute(
@@ -45,7 +45,8 @@ describe("TelemetryStatusBar", () => {
       />,
     );
 
-    expect(screen.getByText("Error")).toBeVisible();
+    expect(screen.getByText("Помилка")).toBeVisible();
+    expect(screen.getByText("Робочі дані")).toBeVisible();
     expect(screen.getByText("API недоступний")).toBeVisible();
     expect(screen.getByText("даних ще немає")).toBeVisible();
     expect(screen.getByText("Відхилено майбутніх часових міток: 2")).toBeVisible();
@@ -66,8 +67,8 @@ describe("TelemetryStatusBar", () => {
       />,
     );
 
-    expect(screen.getByText("Stale")).toBeVisible();
+    expect(screen.getByText("Дані застарілі")).toBeVisible();
     expect(screen.getByText("1 хв тому")).toBeVisible();
-    expect(screen.queryByText("Live")).not.toBeInTheDocument();
+    expect(screen.queryByText("Наживо")).not.toBeInTheDocument();
   });
 });

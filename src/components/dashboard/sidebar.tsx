@@ -242,8 +242,8 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
                 <Network className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-slate-100">LOCAL_LAN</p>
-                <p className="text-[9px] text-slate-400">Локальний профіль виконання</p>
+                <p className="text-[11px] font-semibold text-slate-100">Локальна мережа</p>
+                <p className="text-[9px] text-slate-400">Профіль виконання LOCAL_LAN</p>
               </div>
             </div>
             <p className="mt-3 border-t border-white/[0.055] pt-3 text-[10px] leading-4 text-slate-500">

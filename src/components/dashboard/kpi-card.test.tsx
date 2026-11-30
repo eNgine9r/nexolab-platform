@@ -42,8 +42,8 @@ describe("KpiCard", () => {
     expect(label).not.toHaveClass("truncate");
     expect(screen.getByText("Немає актуальних даних")).toBeVisible();
     expect(screen.getByText("З'єднання втрачено")).toBeVisible();
-    expect(screen.getByText("offline")).toBeVisible();
-    expect(screen.queryByText("LIVE")).not.toBeInTheDocument();
+    expect(screen.getByText("Немає з’єднання")).toBeVisible();
+    expect(screen.queryByText("НАЖИВО")).not.toBeInTheDocument();
   });
 
   it("keeps live freshness visible without relying on color alone", () => {
@@ -62,7 +62,7 @@ describe("KpiCard", () => {
       />,
     );
 
-    expect(screen.getByText("LIVE")).toBeVisible();
+    expect(screen.getByText("НАЖИВО")).toBeVisible();
   });
   it("keeps the Overview cards calm without duplicating the global live/demo indicator", () => {
     render(
@@ -103,7 +103,7 @@ describe("KpiCard", () => {
       />,
     );
 
-    expect(screen.getByText("stale")).toBeVisible();
+    expect(screen.getByText("Застаріло")).toBeVisible();
     expect(screen.getByText("Дані застаріли")).toBeVisible();
   });
 });

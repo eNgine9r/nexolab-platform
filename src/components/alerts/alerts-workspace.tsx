@@ -342,7 +342,7 @@ export function AlertsWorkspace({
             <div className="flex items-start gap-3">
               <AlertTriangle className="mt-0.5 h-5 w-5 text-amber-300" />
               <div>
-                <h2 className="text-sm font-semibold text-white">Alerts API недоступний</h2>
+                <h2 className="text-sm font-semibold text-white">Сервіс тривог недоступний</h2>
                 <p className="mt-1 text-[11px] leading-5 text-slate-400">{error.message}</p>
                 <button className="secondary-button mt-3" onClick={refresh}>
                   Повторити
@@ -354,7 +354,7 @@ export function AlertsWorkspace({
           <div className="grid min-h-80 place-items-center text-slate-500">
             <div className="text-center">
               <LoaderCircle className="mx-auto h-6 w-6 animate-spin text-cyan-300" />
-              <p className="mt-3 text-[11px]">Завантаження production alerts…</p>
+              <p className="mt-3 text-[11px]">Завантаження тривог…</p>
             </div>
           </div>
         ) : visibleAlerts.length === 0 ? (
