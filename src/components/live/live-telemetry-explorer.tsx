@@ -31,14 +31,11 @@ import { annotateChartGroups } from "@/features/charts/alert-events";
 import { useDashboardAlertEvents } from "@/features/live-dashboards/use-dashboard-alert-events";
 import { LiveChannelPicker } from "@/components/live/live-channel-picker";
 import { LiveChartPanel } from "@/components/live/live-chart-panel";
-import { commissionedEquipmentNames, operatorName, technicalDetail } from "@/features/charts/operator-names";
+import { operatorName, technicalDetail } from "@/features/charts/operator-names";
+import { useCommissionedNames } from "@/features/charts/use-commissioned-names";
 import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
 import { buildLiveStatisticsRows } from "@/features/live/live-interval-statistics";
-import { HttpChannelNameRepository } from "@/features/equipment/channel-name-repository";
-import { createAuthenticatedFetch } from "@/features/security/security-session";
-import { createRuntimeCredentialProvider } from "@/features/security/supabase-auth";
 import { displayUnit } from "@/features/charts/units";
-import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
 import {
   CANONICAL_CHART_TIME_RANGES,
   chartSeriesKey,
@@ -68,7 +65,6 @@ import { mergeViewportDetail } from "@/features/live/live-aggregate-history";
 const QUALITY_VALUES: TelemetryQuality[] = ["valid", "sensor_error", "communication_error", "unknown"];
 const ALARM_VALUES: LiveAlarmFilter[] = ["all", "active", "none", "low", "high"];
 const CUSTOM_MAX_MS = 7 * 24 * 60 * 60_000;
-const EMPTY_CHANNEL_NAMES: Readonly<Record<string, string>> = Object.freeze({});
 
 function queryValue(value: string | null, allowed?: readonly string[]): string {
   if (!value) return "all";
@@ -304,46 +300,7 @@ export function LiveTelemetryExplorer({
   const [liveFollow, setLiveFollow] = useState(range === "live");
   const lastUrlRef = useRef("");
   const channelSearchRef = useRef<HTMLInputElement>(null);
-  const [namedInventory, setNamedInventory] = useState<{
-    organizationId: string;
-    displayNames: Record<string, string>;
-    equipmentNames: Record<string, string>;
-  } | null>(null);
-  // Do not show a previous organization's labels after the account scope changes.
-  const commissionedNames =
-    namedInventory && namedInventory.organizationId === organizationId
-      ? namedInventory.displayNames
-      : EMPTY_CHANNEL_NAMES;
-  const equipmentNames =
-    namedInventory && namedInventory.organizationId === organizationId
-      ? namedInventory.equipmentNames
-      : EMPTY_CHANNEL_NAMES;
-  useEffect(() => {
-    if (!organizationId) return;
-    const runtime = getTelemetryRuntimeConfig();
-    if (runtime.mode !== "live" || !runtime.apiBaseUrl) return;
-    const controller = new AbortController();
-    const repository = new HttpChannelNameRepository(
-      runtime.apiBaseUrl,
-      createAuthenticatedFetch(fetch.bind(globalThis), createRuntimeCredentialProvider(organizationId)),
-    );
-    void repository
-      .list(controller.signal)
-      .then((inventory) => {
-        if (controller.signal.aborted || inventory.state !== "available") return;
-        setNamedInventory({
-          organizationId,
-          displayNames: Object.fromEntries(
-            inventory.items.map((item) => [item.nodeId + "/" + item.channelId, item.displayName]),
-          ),
-          equipmentNames: commissionedEquipmentNames(inventory.items),
-        });
-      })
-      .catch(() => {
-        // Keep technical IDs on an unavailable inventory; never invent labels.
-      });
-    return () => controller.abort();
-  }, [organizationId]);
+  const { displayNames: commissionedNames, equipmentNames } = useCommissionedNames(organizationId);
 
   const filtered = useMemo(
     () => filterLiveTelemetry(telemetry.samples, filters, commissionedNames),
