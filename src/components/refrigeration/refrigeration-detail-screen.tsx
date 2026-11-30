@@ -39,6 +39,7 @@ import { useRefrigerationController } from "@/features/refrigeration/use-refrige
 import type { RefrigerationStructuralSnapshot } from "@/features/refrigeration/structural-snapshot-repository";
 import { hasPermission } from "@/features/security/security-session";
 import type { SchemeNavigation } from "@/features/equipment-layouts/scheme-navigation";
+import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import {
   refrigerationTabStorageKey,
   useRefrigerationDetailTab,
@@ -436,6 +437,9 @@ export function RefrigerationDetailScreen({
             <header className="mb-2 flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#091a31]/85 p-3">
               <Link
                 href={navigation?.returnHref ?? "/refrigeration"}
+                onClick={(event) => {
+                  if (!confirmLeaveIfUnsaved()) event.preventDefault();
+                }}
                 aria-label={navigation?.returnHref ? "Назад до каталогу схем" : "Назад до обладнання"}
                 title="Назад"
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.035] text-slate-400 hover:text-white"
@@ -536,7 +540,10 @@ export function RefrigerationDetailScreen({
                   key={tab.id}
                   type="button"
                   aria-current={activeTab === tab.id ? "page" : undefined}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => {
+                    if (tab.id !== activeTab && !confirmLeaveIfUnsaved()) return;
+                    setActiveTab(tab.id);
+                  }}
                   className={clsx(
                     "min-h-9 shrink-0 rounded-xl px-3 text-xs font-medium transition",
                     activeTab === tab.id

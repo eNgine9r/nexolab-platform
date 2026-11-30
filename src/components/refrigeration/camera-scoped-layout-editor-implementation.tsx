@@ -34,6 +34,7 @@ import {
   MAX_SENSOR_SLOT_CAPACITY,
   type StagedSensorConfiguration,
 } from "@/features/refrigeration/sensor-configuration";
+import { useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
 export type CameraScopedLayoutEditorProps = {
   equipment: RefrigerationEquipment;
@@ -155,6 +156,9 @@ export function CameraScopedLayoutEditor({
         : visibleConfiguration.filter((sensor) => viewSensorIds.has(sensor.id)),
     [mode, viewSensorIds, visibleConfiguration],
   );
+
+  // #1918: in-app navigation (back link, tabs, sidebar) asks before discarding these edits
+  useUnsavedChanges(dirty);
 
   useEffect(() => {
     if (!dirty) return;
