@@ -93,7 +93,6 @@ export function useSessionWorkspace(
         const window = sessionHistoryWindow(session, Date.now());
         const historyFrom = window ? new Date(window.fromMs) : null;
         const historyTo = window ? new Date(window.toMs) : new Date();
-        terminal.current = TERMINAL_SESSION_STATES.has(session.state);
 
         const cached = historyCache.current?.sessionId === sessionId ? historyCache.current.items : undefined;
         const [configuration, events, stages, notes, audit, latest, history] = await Promise.all([
@@ -115,6 +114,8 @@ export function useSessionWorkspace(
         ]);
 
         if (signal.aborted) return;
+        // only a complete snapshot may stop polling; a failed load keeps polling so it recovers by itself
+        terminal.current = TERMINAL_SESSION_STATES.has(session.state);
         historyCache.current = { sessionId, items: history.items };
         setData({
           session,

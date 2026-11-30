@@ -75,7 +75,10 @@ export async function loadSessionHistory<T extends SessionHistoryItem>({
   let pages = 0;
   const endMs = windowTo.getTime();
   segments: for (let segmentFrom = from.getTime(); segmentFrom < endMs; segmentFrom += maxSegmentMs) {
-    const segment = { from: new Date(segmentFrom), to: new Date(Math.min(endMs, segmentFrom + maxSegmentMs)) };
+    const segment = {
+      from: new Date(segmentFrom),
+      to: new Date(Math.min(endMs, segmentFrom + maxSegmentMs)),
+    };
     let offset = 0;
     for (;;) {
       if (pages >= maxPages) {

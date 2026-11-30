@@ -39,7 +39,10 @@ describe("session history loader (#1649)", () => {
     }));
     const day = 24 * 60 * 60 * 1000;
     await loadSessionHistory({ fetchPage, windowFrom: new Date(T0), windowTo: new Date(T0 + 65 * day) });
-    const ranges = fetchPage.mock.calls.map(([query]) => [query.from.getTime() - T0, query.to.getTime() - T0]);
+    const ranges = fetchPage.mock.calls.map(([query]) => [
+      query.from.getTime() - T0,
+      query.to.getTime() - T0,
+    ]);
     expect(ranges).toEqual([
       [0, 30 * day],
       [30 * day, 60 * day],
