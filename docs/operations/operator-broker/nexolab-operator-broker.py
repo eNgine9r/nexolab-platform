@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.16.0"
+VERSION = "1.17.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1656,7 +1656,7 @@ def tree_bytes(path: Path, budget: list[int]) -> tuple[int, float, bool]:
 
 
 def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] = (),
-                         own: dict[str, str] | None = None) -> dict[str, dict]:
+                         own: dict[str, str] | None = None, soft: tuple[Path, ...] = ()) -> dict[str, dict]:
     """References to each workspace name from records outside that workspace (links never followed).
 
     Counts are never capped (only the displayed evidence is), and records above the per-file read size are
@@ -1704,7 +1704,10 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
                 in_workspaces = str(path).startswith(str(root) + "/")
                 inside = str(path)[len(str(root)) + 1:].split("/", 1)[0] if in_workspaces else None
                 # a record inside a recovery path or a protected workspace protects whatever its line says
-                record_protects = (not in_workspaces) or bool(RECOVERY_PATH.search(str(path))) \
+                # `soft` roots (inbox ZIP scan: release-history docs in the dev checkout) protect like workspace
+                # records: only through rollback/evidence/receipt/report words on the line
+                in_soft = any(str(path).startswith(str(s) + "/") for s in soft)
+                record_protects = (not in_workspaces and not in_soft) or bool(RECOVERY_PATH.search(str(path))) \
                     or bool(re.search(r"/recover[^/]*/", str(path))) \
                     or bool(inside and PROTECTED_WORKSPACE.search(inside))
                 try:
@@ -2163,6 +2166,227 @@ def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
         if not removed:
             break
     return {"workspace": workspace, "removed": results, "free_before": before, "free_after": free_bytes()}
+
+
+# ----------------------------------------------------------------------------- inbox release artifacts (#1428 space)
+# Release ZIPs in the operator inbox are build inputs, not rollback state: LAN rollback uses the Stage 2 image and
+# workspace, HTTPS rollback the release directory under /opt. A ZIP is still kept when its release is live on LAN or
+# :3105, is the LAN Stage 2 rollback target, is in the top two entries of the HTTPS release stack, is in the stack
+# while its /opt release directory is missing (the ZIP would be the only copy), or when a production, recovery,
+# backup or workspace record on the Pi names its hash. Removal: owner-approved, hash-bound manifest, ZIP content
+# re-hashed immediately before `rm -f` of that one file, run as the inbox owner (never a directory, never -r).
+INBOX_ZIP = re.compile(r"^([0-9a-f]{64})\.zip$")
+HTTPS_STATE_FILE = Path("/var/lib/nexolab-https-frontend-release/state.json")
+HTTPS_RELEASES = Path("/opt/nexolab-external/releases")
+MAX_MANIFEST_ARTIFACTS = 10
+CI_MIN_REMAINING_SECONDS = 6 * 3600   # retention policy step 3: older ZIPs only while the CI artifact is downloadable
+ZIP_MEMBER_MAX = 4096
+
+
+def file_sha256(path: Path) -> str:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    digest = hashlib.sha256()
+    with os.fdopen(fd, "rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def zip_identity(path: Path) -> dict:
+    """Source commit, build id and channel recorded inside a frontend release ZIP (small members only)."""
+    import zipfile
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    out = {"source": None, "build": None, "channel": None}
+    with os.fdopen(fd, "rb") as handle, zipfile.ZipFile(handle) as archive:
+        def member(name: str) -> str | None:
+            try:
+                info = archive.getinfo(name)
+            except KeyError:
+                return None
+            if info.file_size > ZIP_MEMBER_MAX:
+                return None
+            return archive.read(info).decode("utf-8", "replace")
+        source, build, contract = (member("frontend-source-sha.txt"), member("frontend-build-id.txt"),
+                                   member("frontend-runtime-contract.txt"))
+    if source and SOURCE_SHA.fullmatch(source.strip()):
+        out["source"] = source.strip()
+    if build and BUILD_ID.fullmatch(build.strip()):
+        out["build"] = build.strip()
+    if contract:
+        out["channel"] = "https" if "external_https_stage=true" in contract else "lan"
+    return out
+
+
+HTTPS_LIVE_IDENTITY = "http://127.0.0.1:3105/api/runtime-identity"
+
+
+def https_stack(broker: "Broker") -> list[tuple[str, str]] | None:
+    """The HTTPS release stack, cross-checked with the live :3105 identity (#1911 review): without a state file the
+    live identity is the stack (base configuration, as the tool's load_stack()); a pending transition, a live
+    identity that differs from the stack top, or anything unreadable makes the stack unknown (fail closed)."""
+    result = broker.runner(["curl", "-s", "-m", "5", HTTPS_LIVE_IDENTITY], 10)
+    try:
+        data = json.loads(result.output)
+        live = (data.get("source_commit"), data.get("build_id"))
+    except (ValueError, AttributeError):
+        return None
+    if not all(isinstance(v, str) for v in live):
+        return None
+    if (HTTPS_STATE_FILE.parent / "transition.json").exists():
+        return None
+    try:
+        state = json.loads(HTTPS_STATE_FILE.read_text(encoding="utf-8"))
+        stack = [(e["source"], e["build"]) for e in state["stack"]]
+    except FileNotFoundError:
+        return [live]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return stack if stack and stack[-1] == live else None
+
+
+def lan_rollback_identity(home: Path) -> tuple[str, str] | None:
+    """Rollback source/build recorded by the newest GREEN execute of the active Stage 2 workspace."""
+    reports = home / STAGE2_WORKSPACE / "reports"
+    try:
+        names = sorted(n for n in os.listdir(reports) if STAGE2_REPORT.fullmatch(n) and n.startswith("execute-"))
+        report = json.loads((reports / names[-1]).read_text(encoding="utf-8")) if names else {}
+        rollback = report.get("rollback") or {}
+        source, build = rollback.get("source"), rollback.get("build_id")
+    except (OSError, ValueError, AttributeError):
+        return None
+    # no completed execute yet (e.g. right after prepare archived the live workspace): unknown, fail closed
+    return (source, build) if isinstance(source, str) and isinstance(build, str) else None
+
+
+def inbox_rows(broker: "Broker", only: set[str] | None = None) -> list[dict]:
+    _user, home, _gid = deploy_account(broker)
+    inbox = inbox_dir(broker)
+    stack = https_stack(broker)
+    lan_live = lan_dashboard_build(broker)
+    lan_rollback = lan_rollback_identity(home)
+    rows = []
+    for entry in sorted(inbox.iterdir()):
+        match = INBOX_ZIP.fullmatch(entry.name)
+        if not match or (only is not None and match.group(1) not in only):
+            continue
+        sha = match.group(1)
+        st = entry.lstat()
+        row = {"sha256": sha, "bytes": st.st_size, "keep": []}
+        if not stat.S_ISREG(st.st_mode):
+            row["keep"].append("not_a_regular_file")
+            rows.append(row)
+            continue
+        if file_sha256(entry) != sha:
+            row["keep"].append("content_differs_from_name")
+            rows.append(row)
+            continue
+        try:
+            row.update(zip_identity(entry))
+        except Exception:  # noqa: BLE001 - an unreadable artifact is never a candidate
+            row["keep"].append("unreadable_zip")
+        identity = (row.get("source"), row.get("build"))
+        if None in identity:
+            row["keep"].append("unknown_identity")
+        if lan_live is None:
+            row["keep"].append("lan_live_unknown")       # gateway unreachable: never guess (#1911 review)
+        elif row.get("build") == lan_live:
+            row["keep"].append("lan_live")
+        if lan_rollback is None:
+            row["keep"].append("lan_rollback_unknown")
+        elif identity == tuple(lan_rollback):
+            row["keep"].append("lan_rollback_target")
+        if stack is None:
+            row["keep"].append("https_stack_unreadable")
+        elif identity in stack:
+            position = len(stack) - max(i for i, entry in enumerate(stack) if entry == identity)   # latest occurrence
+            row["https_stack_position_from_top"] = position
+            release_dir = HTTPS_RELEASES / f"{identity[0]}-https-{identity[1]}"
+            row["https_release_dir_present"] = release_dir.is_dir()
+            if position <= 2 or identity in stack[-2:]:
+                row["keep"].append("https_live_or_rollback")
+            elif not release_dir.is_dir():
+                row["keep"].append("https_stack_without_release_dir")
+        rows.append(row)
+    shas = [r["sha256"] for r in rows if not r["keep"]]
+    names = shas + [f"{sha}.zip" for sha in shas]          # bare hash and the file name in a path (#1911 review)
+    roots = project_record_roots(broker)
+    refs = workspace_references(names, workspaces_root(broker), roots, soft=roots) if shas else {}
+    for row in rows:
+        found = [refs[n] for n in (row["sha256"], f"{row['sha256']}.zip") if n in refs]
+        if found:
+            row["production_references"] = sum(r["references"] for r in found)
+            row["evidence"] = [e for r in found for e in r["evidence"] if e["protective"]][:5]
+            if any(r["protective"] for r in found):
+                row["keep"].append("referenced_by_production_record")
+        row["class"] = "keep" if row["keep"] else "candidate"
+    return rows
+
+
+def op_storage_inbox_report(broker: "Broker", _args: dict) -> dict:
+    """Read-only: every release ZIP in the inbox with its identity, rollback role and Pi record references."""
+    rows = inbox_rows(broker)
+    return {"artifacts": rows, "candidates": sum(r["class"] == "candidate" for r in rows),
+            "candidate_bytes": sum(r["bytes"] for r in rows if r["class"] == "candidate"), "free_bytes": free_bytes(),
+            "note": "removal needs an owner-approved manifest (storage.remove-inbox-artifacts)"}
+
+
+def op_storage_remove_inbox_artifacts(broker: "Broker", args: dict) -> dict:
+    """Owner-approved: remove exact candidate release ZIPs of a hash-bound manifest from the inbox."""
+    manifest = read_inbox_json(broker, args["manifest_sha256"])
+    items = manifest.get("artifacts") if isinstance(manifest, dict) else None
+    if not isinstance(items, list) or not 0 < len(items) <= MAX_MANIFEST_ARTIFACTS:
+        raise Rejected("precondition_failed", f"manifest needs 1..{MAX_MANIFEST_ARTIFACTS} artifacts")
+    wanted: dict[str, tuple[str, str]] = {}
+    ci_ok: dict[str, bool] = {}
+    for item in items:
+        sha, source, build = ((item.get("sha256"), item.get("source"), item.get("build")) if isinstance(item, dict)
+                              else (None, None, None))
+        if not (isinstance(sha, str) and SHA256.fullmatch(sha) and isinstance(source, str)
+                and SOURCE_SHA.fullmatch(source) and isinstance(build, str) and BUILD_ID.fullmatch(build)):
+            raise Rejected("precondition_failed", "manifest entry needs sha256, source and build")
+        ci = item.get("ci_artifact")
+        # The broker is offline: the owner-approved manifest carries the CI evidence the agent verified (digest equal
+        # to the ZIP hash, expiry time); anything missing, different or expiring soon keeps the ZIP.
+        ci_ok[sha] = (isinstance(ci, dict) and ci.get("digest") == f"sha256:{sha}"
+                      and isinstance(ci.get("expires_at_unix"), int)
+                      and ci["expires_at_unix"] - time.time() >= CI_MIN_REMAINING_SECONDS)
+        if sha == args["manifest_sha256"] or sha in wanted:
+            raise Rejected("precondition_failed", "duplicate or self-referencing manifest entry")
+        wanted[sha] = (source, build)
+    rows = {r["sha256"]: r for r in inbox_rows(broker, set(wanted))}
+    import pwd
+    owner = pwd.getpwuid(min(broker.allowed_uids)).pw_name
+    inbox = inbox_dir(broker)
+    before = free_bytes()
+    results = []
+    for sha, (source, build) in wanted.items():
+        row = rows.get(sha)
+        if row is None:
+            results.append({"sha256": sha, "status": "absent"})
+            continue
+        if (row.get("source"), row.get("build")) != (source, build):
+            results.append({"sha256": sha, "status": "skipped_identity_differs_from_manifest"})
+            continue
+        if row["class"] != "candidate":
+            results.append({"sha256": sha, "status": "skipped_kept", "keep": row["keep"],
+                            "evidence": row.get("evidence", [])})
+            continue
+        if not ci_ok[sha]:
+            results.append({"sha256": sha, "status": "skipped_ci_artifact_not_proven_downloadable"})
+            continue
+        path = inbox / f"{sha}.zip"
+        if file_sha256(path) != sha:                      # re-hash immediately before removal
+            results.append({"sha256": sha, "status": "skipped_content_changed"})
+            continue
+        done = broker.runner(["systemd-run", "--quiet", "--wait", "--pipe", "--collect", f"--uid={owner}",
+                              "--working-directory=/", "-p", "NoNewPrivileges=yes", "-p", "RuntimeMaxSec=60",
+                              "/usr/bin/rm", "-f", "--", str(path)], 120)
+        removed = not os.path.lexists(path)
+        results.append({"sha256": sha, "status": "removed" if removed else "error", "bytes": row["bytes"],
+                        "source": source, "build": build, "exit": done.exit})
+        if not removed:
+            break
+    return {"removed": results, "free_before": before, "free_after": free_bytes()}
 
 
 # ----------------------------------------------------------------------------- telemetry storage report (#1551)
@@ -2803,6 +3027,13 @@ def production_ops() -> dict[str, Operation]:
                   "Owner-approved removal of exact ignored/untracked sub-paths of one workspace from a hash-bound "
                   "manifest (as the owner; never tracked, modified, nested-repository, recovery-named or referenced)",
                   op_storage_remove_workspace_paths, {"manifest_sha256": Name(SHA256)}, timeout=3600, heavy=True),
+        Operation("storage.inbox-report", "read",
+                  "DR space: release ZIPs in the operator inbox with identity, LAN/HTTPS rollback role and Pi record "
+                  "references", op_storage_inbox_report, {}, timeout=1200, heavy=True),
+        Operation("storage.remove-inbox-artifacts", "approved",
+                  "Owner-approved removal of exact candidate release ZIPs from the inbox (hash-bound manifest; never a "
+                  "live, rollback, stack or referenced release)", op_storage_remove_inbox_artifacts,
+                  {"manifest_sha256": Name(SHA256)}, timeout=1200, heavy=True),
         Operation("telemetry.storage-report", "read",
                   "#1551 PostgreSQL volume size by area and largest relation files from lstat() only, growth per "
                   "day and days to the reserve (no SQL, no container command, no file contents)",

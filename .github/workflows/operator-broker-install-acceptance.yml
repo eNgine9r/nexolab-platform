@@ -229,6 +229,8 @@ jobs:
           grep -q '"error": "approval_required"' <<<"$refused"
           refused=$(call storage.remove-workspace-paths manifest_sha256=$(printf '0%.0s' $(seq 64)) || true)
           grep -q '"error": "approval_required"' <<<"$refused"
+          refused=$(call storage.remove-inbox-artifacts manifest_sha256=$(printf '0%.0s' $(seq 64)) || true)
+          grep -q '"error": "approval_required"' <<<"$refused"
           # v1.9 (#1874): the :8444 route also refuses without Tailscale (nothing changed)
           id=$(approve network.tailscale-lan-route --arg action=apply)
           route=$(call network.tailscale-lan-route action=apply --approval "$id" || true)
@@ -462,23 +464,23 @@ jobs:
 
           # 2. clean upgrade keeps v1.1 as the retained previous version
           out=$(owner bash /tmp/payload/install-operator-broker.sh upgrade /tmp/payload 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_UPGRADED from=1.1.0 to=1.16.0" <<<"$out"
-          test "$(version)" = 1.16.0
+          grep -q "OPERATOR_BROKER_UPGRADED from=1.1.0 to=1.17.0" <<<"$out"
+          test "$(version)" = 1.17.0
           test "$(sudo stat -c '%U:%G %a' /var/lib/nexolab-operator/previous)" = "root:root 700"
 
           # 3. explicit rollback to v1.1, then roll forward again
           out=$(owner bash /tmp/payload/install-operator-broker.sh rollback 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.16.0 to=1.1.0" <<<"$out"
+          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.17.0 to=1.1.0" <<<"$out"
           test "$(version)" = 1.1.0
           test "$(broker_sha)" = "$v11"
           out=$(owner bash /tmp/payload/install-operator-broker.sh rollback 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.1.0 to=1.16.0" <<<"$out"
-          test "$(version)" = 1.16.0
+          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.1.0 to=1.17.0" <<<"$out"
+          test "$(version)" = 1.17.0
 
           # 4. a tampered payload changes nothing
           out=$(owner bash /tmp/payload/install-operator-broker.sh upgrade /tmp/tampered 2>&1) && exit 1 || true
           grep -q "installed broker left unchanged" <<<"$out"
-          test "$(version)" = 1.16.0
+          test "$(version)" = 1.17.0
           sudo python3 -I -B /usr/local/lib/nexolab-operator/nexolab-operator-broker.py verify-audit | grep -q '"ok": true'
 
       - name: Owner cannot approve as non-root; uninstall removes everything and keeps evidence
