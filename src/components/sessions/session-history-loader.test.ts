@@ -33,10 +33,12 @@ describe("session history loader (#1649)", () => {
   });
 
   it("reads a session longer than the server's range limit in segments of at most 30 days (#1931)", async () => {
-    const fetchPage = vi.fn(async (_query: { from: Date; to: Date; offset: number; limit: number }) => ({
-      items: [] as SessionHistoryItem[],
-      next_offset: null,
-    }));
+    const fetchPage = vi.fn<
+      (query: { from: Date; to: Date; offset: number; limit: number }) => Promise<{
+        items: SessionHistoryItem[];
+        next_offset: number | null;
+      }>
+    >(async () => ({ items: [], next_offset: null }));
     const day = 24 * 60 * 60 * 1000;
     await loadSessionHistory({ fetchPage, windowFrom: new Date(T0), windowTo: new Date(T0 + 65 * day) });
     const ranges = fetchPage.mock.calls.map(([query]) => [
