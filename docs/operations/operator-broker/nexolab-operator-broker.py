@@ -1149,7 +1149,14 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
             restore_live_stage2(broker, user, home / STAGE2_WORKSPACE, archived["archived_to"])
         raise
     if archived and not ok:
-        archived["restore"] = restore_live_stage2(broker, user, home / STAGE2_WORKSPACE, archived["archived_to"])
+        if (home / STAGE2_WORKSPACE / "build.json").exists():
+            # The candidate image is built and tagged: keep the prepared workspace so prepare resumes at
+            # preview/check (a rebuild would refuse the existing tag). Production is unchanged; the live
+            # release's records stay in the archived workspace as rollback context.
+            archived["restore"] = {"restored": False, "kept_for_resume": True}
+        else:
+            archived["restore"] = restore_live_stage2(broker, user, home / STAGE2_WORKSPACE,
+                                                      archived["archived_to"])
     return {"phase": phase, "ok": ok, "steps": report, "deploy_user": user, "archived_workspace": archived,
             "production_changed": phase in ("execute", "rollback"),
             "next": {"prepare": "owner approves phase=execute with the same artifact and identity",

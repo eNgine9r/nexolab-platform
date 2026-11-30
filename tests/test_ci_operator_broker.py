@@ -727,6 +727,10 @@ class BrokerV12Tests(unittest.TestCase):
                 return broker_module.RunResult(2, "STOP FAILED\n", False, False)
             if "stage" in argv:
                 (self.home / broker_module.STAGE2_WORKSPACE).mkdir(parents=True, exist_ok=True)
+                (self.home / broker_module.STAGE2_WORKSPACE / "stage.json").write_text(
+                    json.dumps({"zip_sha256": argv[argv.index("--expect-zip-sha256") + 1]}))
+            if "build" in argv:
+                (self.home / broker_module.STAGE2_WORKSPACE / "build.json").write_text("{}")
             return broker_module.RunResult(0, "STAGE2_PREPARED\n", False, False)
         return type("B", (), {"runner": staticmethod(runner), "install_dir": self.install,
                               "trusted_uid": os.getuid(), "allowed_uids": {1001}})()
@@ -741,7 +745,7 @@ class BrokerV12Tests(unittest.TestCase):
         target = workspace.parent / archived
         self.assertTrue((target / "stage.json").exists())
         self.assertTrue((target / "reports" / "execute-20261127T150000000000Z.json").exists())
-        self.assertFalse((workspace / "stage.json").exists())  # the active path now holds only the new release
+        self.assertEqual(json.loads((workspace / "stage.json").read_text())["zip_sha256"], sha)  # new release only
         self.assertNotIn("restore", result["archived_workspace"])
         self.assertTrue(broker_module.ARCHIVED_STAGE_WORKSPACE.match(str(target / "reports" / "x.json")))
         mv_calls = [c for c in self.calls if "/usr/bin/mv" in c]
@@ -796,7 +800,7 @@ class BrokerV12Tests(unittest.TestCase):
         self.assertEqual(list(self.deploy.iterdir()), [])
 
     def test_a_failed_prepare_restores_the_live_workspace_and_keeps_the_partial_one(self) -> None:
-        for step in ("stage", "check"):
+        for step in ("stage", "build"):
             with self.subTest(step):
                 sha = self.artifact(step.encode())
                 workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
@@ -814,6 +818,21 @@ class BrokerV12Tests(unittest.TestCase):
                 self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
                 shutil.rmtree(workspace.parent)
                 self.calls.clear()
+
+    def test_a_failure_after_the_candidate_build_keeps_the_prepared_workspace_for_resume(self) -> None:
+        sha = self.artifact()
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        result = broker_module.op_deploy_lan_frontend(self.moving_broker(fail_step="check"), self.args("prepare", sha))
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["archived_workspace"]["restore"], {"restored": False, "kept_for_resume": True})
+        archived = workspace.parent / result["archived_workspace"]["archived_to"]
+        self.assertTrue((archived / "reports" / "execute-20261127T150000000000Z.json").exists())
+        self.calls.clear()
+        retry = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(retry["ok"])
+        self.assertIsNone(retry["archived_workspace"])
+        self.assertEqual([s["step"] for s in retry["steps"]], ["preview", "check"])
+        self.assertFalse([c for c in self.calls if "/usr/bin/mv" in c])
 
     def test_prepare_refuses_when_the_rename_is_not_confirmed(self) -> None:
         sha = self.artifact()
