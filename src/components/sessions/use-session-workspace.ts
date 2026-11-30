@@ -29,6 +29,17 @@ import {
 
 const POLL_INTERVAL_MS = 5_000;
 
+/** Recorded for actions that need no typed reason (#1933); complete, cancel and archive always ask for one. */
+const DEFAULT_ACTION_REASONS: Record<SessionAction, string> = {
+  prepare: "Сесію підготовлено до запуску з робочого місця оператора",
+  start: "Випробування запущено з робочого місця оператора",
+  pause: "Випробування призупинено з робочого місця оператора",
+  resume: "Випробування відновлено з робочого місця оператора",
+  complete: "",
+  cancel: "",
+  archive: "",
+};
+
 export interface SessionWorkspaceData {
   session: LaboratorySession;
   configuration: SessionConfiguration;
@@ -53,7 +64,7 @@ export interface SessionWorkspaceModel {
   readOnly: boolean;
   clock: number;
   refresh: () => void;
-  transition: (action: SessionAction) => Promise<void>;
+  transition: (action: SessionAction, reason?: string) => Promise<void>;
   advanceStage: (input: {
     stageType: SessionStageType;
     name: string;
@@ -186,15 +197,12 @@ export function useSessionWorkspace(
   );
 
   const transition = useCallback(
-    async (action: SessionAction) => {
+    async (action: SessionAction, reason?: string) => {
+      // #1933: the operator's own reason is recorded; one-click actions get a plain Ukrainian description
+      const recorded = reason?.trim() || DEFAULT_ACTION_REASONS[action];
       await runMutation(`lifecycle-${action}`, async (key) => {
         const client = createSessionApiClient({ organizationId });
-        await client.transition(
-          sessionId,
-          action,
-          createOperatorCommand(`Lifecycle action ${action} from NEXOLAB dashboard`),
-          key,
-        );
+        await client.transition(sessionId, action, createOperatorCommand(recorded), key);
       });
     },
     [organizationId, runMutation, sessionId],

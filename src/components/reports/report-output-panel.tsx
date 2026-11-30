@@ -64,7 +64,7 @@ export function ReportOutputPanel({
   const displayTimeZone = useDisplayTimeZone();
   const [action, setAction] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
-  const [reason, setReason] = useState("Reviewed immutable evidence and protocol output");
+  const [reason, setReason] = useState(""); // #1933: the approver states their own reason
   const replacements = useMemo(
     () =>
       reportVersions
@@ -293,12 +293,14 @@ export function ReportOutputPanel({
         <div className="space-y-3 border-t border-white/[0.06] pt-4" data-testid="report-approval-actions">
           <label className="block space-y-2">
             <span className="text-[9px] font-semibold tracking-[0.12em] text-slate-500 uppercase">
-              Approval reason
+              Причина затвердження
             </span>
             <input
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               className="form-input"
+              placeholder="Наприклад: перевірено дані випробування та вихідний протокол"
+              required
               data-testid="report-approval-reason"
             />
           </label>

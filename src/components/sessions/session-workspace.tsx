@@ -1,6 +1,7 @@
 "use client";
 
 import { AlertTriangle, Archive, CheckCircle2, Pause, Play, RefreshCw, Square } from "lucide-react";
+import { useState } from "react";
 
 import { usePlatformAccount } from "@/components/dashboard/platform-account-boundary";
 import { hasPermission } from "@/features/security/security-session";
@@ -33,6 +34,8 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     account?.beginOperation,
     canReadAudit,
   );
+  const [pendingAction, setPendingAction] = useState<SessionAction | null>(null);
+  const [reason, setReason] = useState("");
 
   if (!workspace.data && workspace.loading) return <WorkspaceLoading />;
   if (!workspace.data && workspace.error) {
@@ -59,7 +62,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
             Керування випробуванням
           </p>
           <p className="mt-1 text-[10px] text-slate-500">
-            Кожна команда має стабільний idempotency key до підтвердженого commit.
+            Кожна дія записується в журнал сесії з вашим іменем і причиною.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -76,8 +79,15 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
             <LifecycleButton
               key={action}
               action={action}
-              disabled={workspace.mutating}
-              onClick={() => void workspace.transition(action)}
+              disabled={workspace.mutating || pendingAction !== null}
+              onClick={() => {
+                if (REASON_REQUIRED.has(action)) {
+                  setPendingAction(action);
+                  setReason("");
+                } else {
+                  void workspace.transition(action);
+                }
+              }}
             />
           ))}
           {workspace.readOnly && (
@@ -88,6 +98,47 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
           )}
         </div>
       </section>
+
+      {pendingAction ? (
+        <form
+          className="panel grid gap-3 p-4 sm:p-5"
+          aria-label={`Підтвердження: ${SESSION_ACTION_LABELS[pendingAction]}`}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (reason.trim().length < REASON_MIN_LENGTH) return;
+            const action = pendingAction;
+            setPendingAction(null);
+            void workspace.transition(action, reason.trim());
+          }}
+        >
+          <p className="text-[11px] font-semibold text-white">{ACTION_CONFIRMATION[pendingAction]}</p>
+          <label className="grid gap-1.5 text-[10px] text-slate-400">
+            Причина (записується в журнал сесії з вашим іменем)
+            <textarea
+              required
+              minLength={REASON_MIN_LENGTH}
+              maxLength={500}
+              rows={2}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+              className="rounded-xl border border-white/15 bg-[#0b203b] px-3 py-2 text-sm text-white"
+              autoFocus
+            />
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="submit"
+              className="secondary-button"
+              disabled={workspace.mutating || reason.trim().length < REASON_MIN_LENGTH}
+            >
+              Підтвердити: {SESSION_ACTION_LABELS[pendingAction].toLowerCase()}
+            </button>
+            <button type="button" className="secondary-button" onClick={() => setPendingAction(null)}>
+              Не виконувати
+            </button>
+          </div>
+        </form>
+      ) : null}
 
       {workspace.error && (
         <div className="rounded-2xl border border-amber-300/15 bg-amber-400/[0.045] p-4">
@@ -125,6 +176,19 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     </div>
   );
 }
+
+/** #1933: actions that end or close a test need a typed reason (ISO/IEC 17025 7.5 technical records). */
+const REASON_REQUIRED: ReadonlySet<SessionAction> = new Set(["complete", "cancel", "archive"]);
+const REASON_MIN_LENGTH = 5;
+const ACTION_CONFIRMATION: Record<SessionAction, string> = {
+  prepare: "Підготувати сесію?",
+  start: "Запустити випробування?",
+  pause: "Призупинити випробування?",
+  resume: "Відновити випробування?",
+  complete: "Завершити випробування? Після завершення дані сесії стають незмінними.",
+  cancel: "Скасувати випробування? Скасовану сесію не можна продовжити.",
+  archive: "Перенести сесію в архів?",
+};
 
 function LifecycleButton({
   action,

@@ -78,7 +78,12 @@ export function SessionWizard() {
   const completed = useRef(false);
   const [step, setStep] = useState(restored?.step ?? 0);
   const selectionEnabled = step >= 3;
-  const [form, setForm] = useState<SessionWizardForm>(() => restored?.form ?? createInitialWizardForm());
+  const signedInIdentity = account?.security.session?.identity;
+  const [form, setForm] = useState<SessionWizardForm>(
+    () =>
+      restored?.form ??
+      createInitialWizardForm(signedInIdentity?.displayName ?? signedInIdentity?.email ?? null),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [createdSessionId, setCreatedSessionId] = useState<string | null>(
@@ -192,9 +197,12 @@ export function SessionWizard() {
 
   const submit = async () => {
     if (submission.current) return;
-    const invalidStep = getWizardInvalidStep(operation.current.formSnapshot ?? form);
+    // A frozen snapshot is replayed unchanged with its idempotency keys: it was validated when it was frozen, and
+    // re-validating it under newer rules (#1933: required personnel) would leave an interrupted creation with no
+    // way to finish, because the frozen fields cannot be edited. The server validates the payload again.
+    const invalidStep = operation.current.formSnapshot ? null : getWizardInvalidStep(form);
     if (invalidStep !== null) {
-      if (!operation.current.formSnapshot) setStep(invalidStep);
+      setStep(invalidStep);
       setError(
         new Error(`Перевірте дані кроку «${WIZARD_STEPS[invalidStep]}» перед створенням випробування.`),
       );
