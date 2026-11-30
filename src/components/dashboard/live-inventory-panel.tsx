@@ -11,6 +11,7 @@ import {
   deriveTelemetryInventory,
 } from "@/lib/telemetry/dashboard-inventory";
 import type { TelemetrySample } from "@/lib/telemetry/types";
+import { liveChannelKey } from "@/features/live/live-telemetry";
 
 function lastSeen(value: string | null, displayTimeZone: string): string {
   if (!value) return "—";
@@ -52,12 +53,21 @@ const stateLabels = {
 export function LiveInventoryPanel({
   samples,
   status,
+  freshSamples,
 }: {
   samples: TelemetrySample[];
   status: DashboardTelemetryStatus;
+  /** The latest values the Overview already judges fresh (learned per-channel cadence); omit to judge here. */
+  freshSamples?: readonly TelemetrySample[];
 }) {
   const displayTimeZone = useDisplayTimeZone();
-  const inventory = deriveTelemetryInventory(samples, status);
+  const freshKeys = freshSamples ? new Set(freshSamples.map(liveChannelKey)) : null;
+  const inventory = deriveTelemetryInventory(
+    samples,
+    status,
+    Date.now(),
+    freshKeys ? (sample) => freshKeys.has(liveChannelKey(sample)) : undefined,
+  );
 
   if (inventory.nodes.length === 0) {
     return (

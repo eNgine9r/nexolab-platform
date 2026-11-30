@@ -135,6 +135,14 @@ describe("freshness categories (#1853)", () => {
     expect(counts.stale).toBe(0);
   });
 
+  it("uses the caller's learned freshness (observed cadence) instead of the 30 s default", () => {
+    const slow = sample("event-1", "edge-01", "K106", "a"); // 5 min old, but on time for a slow channel
+    const counts = channelStatusCounts([slow], later, () => true);
+    expect(counts.active).toBe(1);
+    expect(counts.stale + counts.disconnected).toBe(0);
+    expect(channelStatusCounts([slow], later, () => false).disconnected).toBe(1);
+  });
+
   it("without a clock only quality and alarm are judged (no invented staleness)", () => {
     expect(
       channelStatusCategory({ quality: "valid", alarm: null, captured_at: "2000-01-01T00:00:00Z" }),

@@ -293,7 +293,11 @@ export function DashboardShell() {
                     className="min-w-0"
                   >
                     {telemetry.mode === "live" ? (
-                      <LiveInventoryPanel samples={liveSamples} status={telemetry.status} />
+                      <LiveInventoryPanel
+                        samples={liveSamples}
+                        status={telemetry.status}
+                        freshSamples={telemetry.view?.freshSamples}
+                      />
                     ) : (
                       <NodesPanel />
                     )}

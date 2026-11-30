@@ -25,7 +25,14 @@ export const CHANNEL_STATUS_ISSUE_ORDER: readonly ChannelStatusCategory[] = [
 
 export type ChannelStatusCounts = Record<ChannelStatusCategory, number>;
 
-function isStale(sample: TelemetrySample, now: number): boolean {
+/**
+ * Freshness judge: the caller's learned per-channel judgement when given (the Overview passes the set it already
+ * considers fresh, including observed cadence, #1853 review); otherwise the sample's own contract or 30 s.
+ */
+export type FreshnessJudge = (sample: TelemetrySample) => boolean;
+
+function isStale(sample: TelemetrySample, now: number, isFresh?: FreshnessJudge): boolean {
+  if (isFresh) return !isFresh(sample);
   const capturedAt = Date.parse(sample.captured_at);
   return !Number.isFinite(capturedAt) || now - capturedAt > resolveLiveFreshness(sample).staleAfterMs;
 }
@@ -39,11 +46,16 @@ export function channelStatusCategory(
   sample: Pick<TelemetrySample, "quality" | "alarm"> & Partial<TelemetrySample>,
   now?: number,
   equipmentSilent = false,
+  isFresh?: FreshnessJudge,
 ): ChannelStatusCategory {
   if (sample.alarm !== null) return "out_of_limits";
   switch (sample.quality) {
     case "valid":
-      if (now !== undefined && sample.captured_at !== undefined && isStale(sample as TelemetrySample, now)) {
+      if (
+        now !== undefined &&
+        sample.captured_at !== undefined &&
+        isStale(sample as TelemetrySample, now, isFresh)
+      ) {
         return equipmentSilent ? "disconnected" : "stale";
       }
       return "active";
@@ -69,22 +81,31 @@ function emptyCounts(): ChannelStatusCounts {
 }
 
 /** Counts per category; without `now` freshness is not judged (quality and alarm only). */
-export function channelStatusCounts(samples: readonly TelemetrySample[], now?: number): ChannelStatusCounts {
+export function channelStatusCounts(
+  samples: readonly TelemetrySample[],
+  now?: number,
+  isFresh?: FreshnessJudge,
+): ChannelStatusCounts {
   const counts = emptyCounts();
-  const silent = now === undefined ? new Set<string>() : silentEquipment(samples, now);
+  const silent = now === undefined ? new Set<string>() : silentEquipment(samples, now, isFresh);
   for (const sample of samples) {
-    counts[channelStatusCategory(sample, now, silent.has(`${sample.node_id}:${sample.equipment_id}`))] += 1;
+    const equipmentSilent = silent.has(`${sample.node_id}:${sample.equipment_id}`);
+    counts[channelStatusCategory(sample, now, equipmentSilent, isFresh)] += 1;
   }
   return counts;
 }
 
-function silentEquipment(samples: readonly TelemetrySample[], now: number): Set<string> {
+function silentEquipment(
+  samples: readonly TelemetrySample[],
+  now: number,
+  isFresh?: FreshnessJudge,
+): Set<string> {
   const fresh = new Set<string>();
   const seen = new Set<string>();
   for (const sample of samples) {
     const key = `${sample.node_id}:${sample.equipment_id}`;
     seen.add(key);
-    if (!isStale(sample, now)) fresh.add(key);
+    if (!isStale(sample, now, isFresh)) fresh.add(key);
   }
   return new Set([...seen].filter((key) => !fresh.has(key)));
 }
@@ -140,6 +161,7 @@ export function deriveTelemetryInventory(
   samples: readonly TelemetrySample[],
   status: DashboardTelemetryStatus,
   now: number = Date.now(),
+  isFresh?: FreshnessJudge,
 ): TelemetryInventory {
   const byNode = new Map<string, TelemetrySample[]>();
   const byEquipment = new Map<string, TelemetrySample[]>();
@@ -157,7 +179,7 @@ export function deriveTelemetryInventory(
 
   // Valid/issue counts follow the categories, so a stale value is never counted as a correct current one.
   const summarize = (group: readonly TelemetrySample[]) => {
-    const statusCounts = channelStatusCounts(group, now);
+    const statusCounts = channelStatusCounts(group, now, isFresh);
     return { statusCounts, validCount: statusCounts.active, issueCount: group.length - statusCounts.active };
   };
 
