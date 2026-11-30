@@ -1,3 +1,19 @@
+## 2026-11-30 — Broker v1.17.0 inbox ZIP retention (#1911) merged; owner package for the 47e9dd94 ZIPs
+
+- **#1911 merged (PR #1912, `339c12a1`):** `storage.inbox-report` and `storage.remove-inbox-artifacts` (approved, never grantable).
+  - A ZIP is kept when its release is live, the LAN rollback target, or in the top two HTTPS stack entries.
+  - It is also kept when it is in the stack without its `/opt` directory, when a record names it, or when anything is unknown: the gateway is unreachable, a transition is pending, the live identity differs from the stack top, or the LAN workspace has no completed execute.
+  - Removal also needs CI evidence in the owner-approved manifest: same digest, ≥ 6 h until the artifact expires.
+  - Codex had 8 findings over 3 rounds; all are fixed with tests (141 broker tests).
+- **Dependencies of the 47e9dd94 ZIPs:**
+  - LAN rollback is `84cf45e7` (image and archived workspace).
+  - HTTPS rollback uses `/opt` release directories, not ZIPs; the owner's report showed every HTTPS directory as `keep`.
+  - The 47e9dd94 Stage 2 image and archive were removed with G2/W2, so the LAN ZIP is not a rollback input.
+  - The repo mentions the digests only in release-history docs.
+  - CI artifacts with the same digests stay downloadable until 2026-12-04T10:07Z/10:09Z (run 45979028259).
+- **Manifest I1** `0d3c2bd4…0ea6` (2 ZIPs, 0.41 GiB). Owner package `~/owner-package-inbox-20261130.sh` (`f10a001a…67e7`): broker 1.17.0 plus approval I1.
+- Free 27.72 GiB. After I1 ≈ 28.1 GiB clears the `backup.start` gate; the agent then starts the first DR backup with metrics.
+
 ## 2026-11-30 — M1 executed: 27.75 GiB free, 0.25 GiB short of the DR gate
 
 - `storage.remove-workspace-paths` M1 (receipt 235): `node_modules` removed (0.80 GB). The broker kept both `c296c58f` frontend artifacts: production deployment summaries (`runtime/deployments/202610*/summary.txt`) and the #1327 continuation scripts name them, so they are rollback and evidence dependencies.
