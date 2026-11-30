@@ -1,3 +1,14 @@
+## 2026-11-30 — SSD reserve breached; owner package delivery fixed (sandbox namespace); release candidate from `main` ade0cdab
+
+- **SSD:** free 21 323 071 488 B (19.86 GiB) — **below the 20 GiB reserve**; growth is PostgreSQL telemetry (#1551, retention gated by DR #1428). Product changes are paused until the reserve is restored.
+- **Package delivery root cause:** the dev session is a systemd sandbox (`PrivateTmp=yes`, `ProtectSystem=strict`); the `/var/tmp` copy existed only in its private mount. Fixed with `/home/nexolab-dev/owner-outbox/pkg.sh` (ACL `user:nexolab`, SHA-256 `d95a2e4b…d7d0`). See BLOCKERS.
+- **#1853 / #1852 merged** (PR #1891 `010d7f70`, PR #1890 `e89ad6c7`).
+- **New single frontend release candidate:** `Frontend Release Artifact` run 46366239219 from `main` `ade0cdab1e39e524a88a98a733abd9a2ec635ea2` (includes #1878 compact legend, #1890 operator names, #1891 status categories). Run GREEN (build + contract checks). It supersedes `0b07c693`.
+  - LAN / `:8443` / `:8444`: artifact digest `40fa8fce56f7eeb2c814293a1bb3a239347f5c318544871941b810c5759711c0`, build `9lfFcIcrTcljZ-pD8OJYl`.
+  - `:443`: artifact digest `c016fb390a2c0e6361e41c742c99de8a594e677d6d2e44acb7faa5b7205cf5b5`, build `RIdAJppQzsL70Fu-K7MIm`.
+  - Kept in GitHub until 2026-12-07 (rebuild if later); not downloaded while free space is below the reserve. Replaces `84cf45e7` (`hZgwiFnOtHT1zzeKaTCMl` / `hUzaQBG5v2tGcLVYrU3qL`); rollback target stays `84cf45e7`.
+- **Production:** `84cf45e7` on LAN, `:443`, `:8443`, `:8444`; broker 1.7.0; no grant.
+
 ## 2026-11-29 — #1852 operator names on Live charts (PR)
 
 - One helper `src/features/charts/operator-names.ts`: registry name → commissioned name → technical ID; the technical ID always stays in a tooltip. Live chart titles and selected-sensor chips now lead with the commissioned equipment name (controller label, only when all channels of an equipment agree) and channel name. Identities, history binding and telemetry sources unchanged.

@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-29T17:30:00Z",
+  "timestamp": "2026-11-30T07:30:00Z",
   "actor": "claude",
-  "event": "#1852 operator names PR; owner package copy published in /var/tmp (home 0700 blocked the owner); broker still 1.7.0; 0b07c693 pending; production 84cf45e7",
+  "event": "SSD below 20 GiB reserve (19.86 GiB); owner package delivered via ~/owner-outbox (dev sandbox PrivateTmp hid /var/tmp copy); release candidate build from main ade0cdab; production 84cf45e7; broker 1.7.0",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1852
+    "issue": 1876
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Owner: approve the chart RC (archive Stage 2 workspace, deploy.lan-frontend prepare/execute, browser acceptance LAN + :8444) per docs/operations/chart-p0-release-candidate.md; backend chart work after DR #1428.",
+  "next_action": "Owner (as nexolab): sha256sum + cp /home/nexolab-dev/owner-outbox/pkg.sh ~/pkg.sh; bash ~/pkg.sh | tee ~/owner-package-run.log. Agent then verifies broker 1.13.0/grant/approvals, removes manifests G/W via broker, downloads the ade0cdab candidate and deploys LAN then :443 under the grant with rollback.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
