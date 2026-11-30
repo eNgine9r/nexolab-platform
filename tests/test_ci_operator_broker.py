@@ -685,11 +685,163 @@ class BrokerV12Tests(unittest.TestCase):
         workspace = self.home / broker_module.STAGE2_WORKSPACE
         workspace.mkdir(parents=True)
         (workspace / "stage.json").write_text(json.dumps({"zip_sha256": "f" * 64}))
-        for phase in ("prepare", "execute"):
+        # #1898: prepare archives only a verified live workspace; without a GREEN execute report it refuses.
+        for phase, code in (("prepare", "precondition_failed"), ("execute", "approval_mismatch")):
             with self.assertRaises(broker_module.Rejected) as ctx:
                 broker_module.op_deploy_lan_frontend(self.broker(), self.args(phase, sha))
-            self.assertEqual(ctx.exception.code, "approval_mismatch")
+            self.assertEqual(ctx.exception.code, code)
         self.assertEqual(self.calls, [])
+        self.assertTrue((workspace / "stage.json").exists())
+
+    # ------------------------------------------------------------------ #1898 automatic Stage 2 archive
+    LIVE_SOURCE = "7db6e1a8" + "0" * 32
+    LIVE_BUILD = "CWBsCWWebOZGHa5YyWp18"
+
+    def live_workspace(self, reports: dict[str, dict]) -> Path:
+        workspace = self.home / broker_module.STAGE2_WORKSPACE
+        (workspace / "reports").mkdir(parents=True)
+        (workspace / "stage.json").write_text(json.dumps({"zip_sha256": "f" * 64}))
+        for name, body in reports.items():
+            (workspace / "reports" / name).write_text(json.dumps(body))
+        return workspace
+
+    def green(self, source: str | None = None, build: str | None = None) -> dict:
+        return {"outcome": "STAGE2_FRONTEND_GREEN",
+                "candidate": {"source": source or self.LIVE_SOURCE, "build_id": build or self.LIVE_BUILD},
+                "rollback": {"image_id": "sha256:" + "a" * 64}}
+
+    def moving_broker(self, fail_step: str | None = None) -> object:
+        def runner(argv, _timeout, **_kw):
+            self.calls.append(argv)
+            if "/usr/bin/mv" in argv:
+                src, dst = argv[-2], argv[-1]
+                self.assertEqual(argv[argv.index("/usr/bin/mv"):-2], ["/usr/bin/mv", "-n", "-T", "--"])
+                os.rename(src, dst)
+                return broker_module.RunResult(0, "", False, False)
+            if fail_step == "stage" and "stage" in argv:
+                # the handler created a partial workspace, then its disk-reserve gate failed
+                (self.home / broker_module.STAGE2_WORKSPACE).mkdir(parents=True)
+                (self.home / broker_module.STAGE2_WORKSPACE / "partial").write_text("x")
+                return broker_module.RunResult(2, "STOP DISK_RESERVE\n", False, False)
+            if fail_step and fail_step in argv:
+                return broker_module.RunResult(2, "STOP FAILED\n", False, False)
+            if "stage" in argv:
+                (self.home / broker_module.STAGE2_WORKSPACE).mkdir(parents=True, exist_ok=True)
+                (self.home / broker_module.STAGE2_WORKSPACE / "stage.json").write_text(
+                    json.dumps({"zip_sha256": argv[argv.index("--expect-zip-sha256") + 1]}))
+            if "build" in argv:
+                (self.home / broker_module.STAGE2_WORKSPACE / "build.json").write_text("{}")
+            return broker_module.RunResult(0, "STAGE2_PREPARED\n", False, False)
+        return type("B", (), {"runner": staticmethod(runner), "install_dir": self.install,
+                              "trusted_uid": os.getuid(), "allowed_uids": {1001}})()
+
+    def test_prepare_archives_the_verified_live_workspace_and_stages_the_new_release(self) -> None:
+        sha = self.artifact()
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        result = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(result["ok"])
+        archived = result["archived_workspace"]["archived_to"]
+        self.assertRegex(archived, r"^nexolab-wp2c-stage2-7db6e1a8-archived-\d{8}T\d{6}Z$")
+        target = workspace.parent / archived
+        self.assertTrue((target / "stage.json").exists())
+        self.assertTrue((target / "reports" / "execute-20261127T150000000000Z.json").exists())
+        self.assertEqual(json.loads((workspace / "stage.json").read_text())["zip_sha256"], sha)  # new release only
+        self.assertNotIn("restore", result["archived_workspace"])
+        self.assertTrue(broker_module.ARCHIVED_STAGE_WORKSPACE.match(str(target / "reports" / "x.json")))
+        mv_calls = [c for c in self.calls if "/usr/bin/mv" in c]
+        self.assertEqual(len(mv_calls), 1)
+        self.assertEqual(mv_calls[0][:6], ["systemd-run", "--quiet", "--wait", "--pipe", "--collect", "--uid=nexolab"])
+        self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+        steps = [s["step"] for s in result["steps"]]
+        self.assertEqual(steps, ["stage", "build", "preview", "check"])
+        self.assertFalse(result["production_changed"])
+
+    def test_prepare_refuses_to_archive_an_unverified_rolled_back_or_other_identity_workspace(self) -> None:
+        sha = self.artifact()
+        cases = {
+            "unfinished prepare": {},
+            "rolled back": {"execute-20261127T150000000000Z.json": self.green(),
+                            "rollback-20261127T160000000000Z.json": {"outcome": "STAGE2_ROLLED_BACK_VERIFIED"}},
+            "failed execute": {"execute-20261127T150000000000Z.json": {**self.green(), "outcome": "STOP"}},
+            "other identity": {"execute-20261127T150000000000Z.json": self.green(source="c5bb48a1" + "0" * 32)},
+            "other build": {"execute-20261127T150000000000Z.json": self.green(build="OtherBuild12345")},
+        }
+        for label, reports in cases.items():
+            with self.subTest(label):
+                workspace = self.live_workspace(reports)
+                with self.assertRaises(broker_module.Rejected) as ctx:
+                    broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+                self.assertEqual(ctx.exception.code, "precondition_failed")
+                self.assertTrue((workspace / "stage.json").exists())
+                self.assertEqual(self.calls, [])
+                shutil.rmtree(workspace)
+
+    def test_execute_and_rollback_never_archive(self) -> None:
+        sha = self.artifact()
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("execute", sha))
+        self.assertEqual(ctx.exception.code, "approval_mismatch")
+        broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("rollback", "none"))
+        self.assertTrue(workspace.exists())
+        self.assertFalse([c for c in self.calls if "/usr/bin/mv" in c])
+
+    def test_a_missing_or_swapped_artifact_never_archives_the_live_workspace(self) -> None:
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        missing = "e" * 64
+        swapped = hashlib.sha256(b"approved").hexdigest()
+        (self.inbox / f"{swapped}.zip").write_bytes(b"swapped by the dev account")
+        for sha in (missing, swapped):
+            with self.subTest(sha[:4]):
+                with self.assertRaises(broker_module.Rejected):
+                    broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+                self.assertTrue((workspace / "stage.json").exists())
+        self.assertEqual(self.calls, [])
+        self.assertEqual(list(self.deploy.iterdir()), [])
+
+    def test_a_failed_prepare_restores_the_live_workspace_and_keeps_the_partial_one(self) -> None:
+        for step in ("stage", "build"):
+            with self.subTest(step):
+                sha = self.artifact(step.encode())
+                workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+                result = broker_module.op_deploy_lan_frontend(self.moving_broker(fail_step=step),
+                                                              self.args("prepare", sha))
+                self.assertFalse(result["ok"])
+                restore = result["archived_workspace"]["restore"]
+                self.assertTrue(restore["restored"], restore)
+                self.assertTrue((workspace / "reports" / "execute-20261127T150000000000Z.json").exists())
+                self.assertEqual(json.loads((workspace / "stage.json").read_text())["zip_sha256"], "f" * 64)
+                self.assertRegex(restore["failed_prepare_moved_to"],
+                                 r"^nexolab-wp2c-stage2-failed-prepare-\d{8}T\d{6}Z$")
+                self.assertTrue((workspace.parent / restore["failed_prepare_moved_to"]).is_dir())
+                self.assertFalse([p for p in workspace.parent.iterdir() if "-archived-" in p.name])
+                self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+                shutil.rmtree(workspace.parent)
+                self.calls.clear()
+
+    def test_a_failure_after_the_candidate_build_keeps_the_prepared_workspace_for_resume(self) -> None:
+        sha = self.artifact()
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        result = broker_module.op_deploy_lan_frontend(self.moving_broker(fail_step="check"), self.args("prepare", sha))
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["archived_workspace"]["restore"], {"restored": False, "kept_for_resume": True})
+        archived = workspace.parent / result["archived_workspace"]["archived_to"]
+        self.assertTrue((archived / "reports" / "execute-20261127T150000000000Z.json").exists())
+        self.calls.clear()
+        retry = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(retry["ok"])
+        self.assertIsNone(retry["archived_workspace"])
+        self.assertEqual([s["step"] for s in retry["steps"]], ["preview", "check"])
+        self.assertFalse([c for c in self.calls if "/usr/bin/mv" in c])
+
+    def test_prepare_refuses_when_the_rename_is_not_confirmed(self) -> None:
+        sha = self.artifact()
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.broker(), self.args("prepare", sha))  # runner does not move
+        self.assertEqual(ctx.exception.code, "precondition_failed")
+        self.assertTrue(workspace.exists())
+        self.assertEqual(len(self.calls), 1)
 
     def test_execute_needs_a_prepared_workspace_and_skips_restaging(self) -> None:
         sha = self.artifact()
