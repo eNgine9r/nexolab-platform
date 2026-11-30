@@ -125,6 +125,12 @@ def test_the_last_sample_before_a_pause_holds_only_until_the_pause() -> None:
     assert row.time_in_range_ratio == pytest.approx(20 / 21)
 
 
+def test_a_single_sample_outside_its_limit_is_counted_without_a_time_share() -> None:
+    limits = [StatisticsLimit("temperature", "°C", 1, T0 - timedelta(hours=1), None, Decimal(5))]
+    [row] = whole(compute_session_statistics([sample(0, "10")], limits=limits))
+    assert (row.limited_count, row.out_of_range_count, row.time_in_range_ratio) == (1, 1, None)
+
+
 def test_a_newer_unbounded_limit_version_supersedes_earlier_bounds() -> None:
     limits = [
         StatisticsLimit("temperature", "°C", 1, T0 - timedelta(hours=1), None, Decimal(5)),

@@ -94,6 +94,8 @@ class ChannelStatistics:
     limited_seconds: float
     in_range_seconds: float
     out_of_range_count: int
+    # samples compared with a limit (0: no limits apply); the time share needs at least two samples
+    limited_count: int = 0
 
     @property
     def time_in_range_ratio(self) -> float | None:
@@ -125,6 +127,7 @@ class ChannelStatistics:
             "in_range_seconds": self.in_range_seconds,
             "time_in_range_ratio": self.time_in_range_ratio,
             "out_of_range_count": self.out_of_range_count,
+            "limited_count": self.limited_count,
         }
 
 
@@ -287,11 +290,12 @@ def _channel_statistics(
     gaps = [seconds for seconds in usable if gap_threshold is not None and seconds > gap_threshold]
 
     limited = in_range = 0.0
-    out_of_range = 0
+    out_of_range = limited_count = 0
     for index, (at, value, sample) in enumerate(counted):
         limit = resolver.resolve(sample, at)
         if limit is None or (limit.lower is None and limit.upper is None):
             continue
+        limited_count += 1
         inside = (limit.lower is None or value >= limit.lower) and (limit.upper is None or value <= limit.upper)
         if not inside:
             out_of_range += 1
@@ -332,6 +336,7 @@ def _channel_statistics(
         limited_seconds=limited,
         in_range_seconds=in_range,
         out_of_range_count=out_of_range,
+        limited_count=limited_count,
     )
 
 

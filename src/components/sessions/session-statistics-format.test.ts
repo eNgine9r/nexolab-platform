@@ -34,6 +34,7 @@ function row(stageId: string | null, channelId = "t1"): SessionChannelStatistics
     in_range_seconds: 0,
     time_in_range_ratio: null,
     out_of_range_count: 0,
+    limited_count: 0,
   };
 }
 
@@ -62,9 +63,15 @@ describe("session statistics display (#1934)", () => {
     expect(formatDurationSeconds(5400)).toBe("1 год 30 хв");
     expect(formatGaps({ gap_count: 0, longest_gap_seconds: null })).toBe("Немає");
     expect(formatGaps({ gap_count: 2, longest_gap_seconds: 600 })).toBe("2, найдовший 10 хв");
-    expect(formatTimeInRange({ time_in_range_ratio: null, out_of_range_count: 0 })).toBe("Межі не задані");
-    expect(formatTimeInRange({ time_in_range_ratio: 0.975, out_of_range_count: 3 })).toBe(
+    expect(formatTimeInRange({ time_in_range_ratio: null, out_of_range_count: 0, limited_count: 0 })).toBe(
+      "Межі не задані",
+    );
+    expect(formatTimeInRange({ time_in_range_ratio: 0.975, out_of_range_count: 3, limited_count: 40 })).toBe(
       "97.5 % · 3 поза межами",
+    );
+    // one sample against a limit: no time share, but the violation is still shown
+    expect(formatTimeInRange({ time_in_range_ratio: null, out_of_range_count: 1, limited_count: 1 })).toBe(
+      "1 поза межами",
     );
   });
 });

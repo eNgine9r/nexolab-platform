@@ -311,6 +311,8 @@ export interface SessionChannelStatistics {
   in_range_seconds: number;
   time_in_range_ratio: number | null;
   out_of_range_count: number;
+  /** Samples compared with a limit; 0 means no limits apply. */
+  limited_count: number;
 }
 
 export interface SessionStatistics {

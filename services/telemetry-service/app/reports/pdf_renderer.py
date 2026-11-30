@@ -398,7 +398,6 @@ def _telemetry_table(
         channel = f"{row.equipment_id} / {row.channel_id}"
         if row.stage_id is not None:
             channel = f"{stage_names.get(row.stage_id, row.stage_id)}: {channel}"
-        ratio = row.time_in_range_ratio
         gaps = str(row.gap_count)
         if row.longest_gap_seconds is not None:
             gaps += f" (max {row.longest_gap_seconds:.0f} s)"
@@ -412,7 +411,7 @@ def _telemetry_table(
                 _p(_decimal(_rounded(row.mean)), styles),
                 _p(_decimal(_rounded(row.stddev)), styles),
                 _p(gaps, styles),
-                _p("" if ratio is None else f"{ratio * 100:.1f} %", styles),
+                _p(_time_in_range(row), styles),
                 _p(f"{_iso(row.first_captured_at)} - {_iso(row.last_captured_at)}", styles),
             ]
         )
@@ -450,6 +449,15 @@ def _stage_names(source: Mapping[str, Any]) -> dict[str, str]:
         if isinstance(stage, Mapping) and stage.get("id"):
             names[str(stage["id"])] = str(stage.get("name") or stage["id"])
     return names
+
+
+def _time_in_range(row: ChannelStatistics) -> str:
+    if row.limited_count == 0:
+        return "no limits"
+    share = "" if row.time_in_range_ratio is None else f"{row.time_in_range_ratio * 100:.1f} %"
+    if row.out_of_range_count:
+        return f"{share} ({row.out_of_range_count} out)".strip()
+    return share or "in range"
 
 
 def _rounded(value: Decimal | None) -> Decimal | None:

@@ -65,6 +65,7 @@ class SessionChannelStatisticsResponse(BaseModel):
     in_range_seconds: float
     time_in_range_ratio: float | None
     out_of_range_count: int
+    limited_count: int
 
 
 class SessionStatisticsResponse(BaseModel):

@@ -55,9 +55,12 @@ export function formatGaps(row: Pick<SessionChannelStatistics, "gap_count" | "lo
 }
 
 export function formatTimeInRange(
-  row: Pick<SessionChannelStatistics, "time_in_range_ratio" | "out_of_range_count">,
+  row: Pick<SessionChannelStatistics, "time_in_range_ratio" | "out_of_range_count" | "limited_count">,
 ): string {
-  if (row.time_in_range_ratio === null) return "Межі не задані";
+  if (row.limited_count === 0) return "Межі не задані";
+  const outside = row.out_of_range_count > 0 ? `${row.out_of_range_count} поза межами` : "";
+  // a single sample has no interval, so only the count is known
+  if (row.time_in_range_ratio === null) return outside || "У межах";
   const share = `${(row.time_in_range_ratio * 100).toFixed(1)} %`;
-  return row.out_of_range_count > 0 ? `${share} · ${row.out_of_range_count} поза межами` : share;
+  return outside ? `${share} · ${outside}` : share;
 }
