@@ -16,6 +16,7 @@ import { AlarmsPanel } from "./alarms-panel";
 import { KpiCard } from "./kpi-card";
 import { LabMap } from "./lab-map";
 import { LiveInventoryPanel } from "./live-inventory-panel";
+import { useCommissionedNames } from "@/features/charts/use-commissioned-names";
 import { NodesPanel } from "./nodes-panel";
 import { OverviewSecondaryWorkspace } from "./overview-secondary-workspace";
 import { OverviewWorkspaceLayout } from "./overview-workspace-layout";
@@ -78,6 +79,7 @@ export function DashboardShell() {
       visibleChannelIds: temperatureVisibility.visibleChannelIds,
     }),
   });
+  const commissionedNames = useCommissionedNames(organizationId, security.mode === "live" && securityReady);
   const sessionCounts = useActiveSessionCounts({
     enabled: security.mode === "live" && securityReady,
     organizationId,
@@ -297,6 +299,7 @@ export function DashboardShell() {
                         samples={liveSamples}
                         status={telemetry.status}
                         freshSamples={telemetry.view?.freshSamples}
+                        equipmentNames={commissionedNames.equipmentNames}
                       />
                     ) : (
                       <NodesPanel />

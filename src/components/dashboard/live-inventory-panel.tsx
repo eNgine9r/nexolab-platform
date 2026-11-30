@@ -4,6 +4,7 @@ import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 import { AlertTriangle, Boxes, CircleCheck, RadioTower, Server } from "lucide-react";
 
+import { operatorName, technicalDetail } from "@/features/charts/operator-names";
 import type { DashboardTelemetryStatus } from "@/lib/telemetry/dashboard-state";
 import {
   CHANNEL_STATUS_ISSUE_ORDER,
@@ -50,15 +51,20 @@ const stateLabels = {
   offline: "Офлайн",
 } as const;
 
+const NO_NAMES: Readonly<Record<string, string>> = Object.freeze({});
+
 export function LiveInventoryPanel({
   samples,
   status,
   freshSamples,
+  equipmentNames = NO_NAMES,
 }: {
   samples: TelemetrySample[];
   status: DashboardTelemetryStatus;
   /** The latest values the Overview already judges fresh (learned per-channel cadence); omit to judge here. */
   freshSamples?: readonly TelemetrySample[];
+  /** Commissioned equipment names (#1852); the technical ID stays visible as detail. */
+  equipmentNames?: Readonly<Record<string, string>>;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const freshKeys = freshSamples ? new Set(freshSamples.map(liveChannelKey)) : null;
@@ -141,30 +147,43 @@ export function LiveInventoryPanel({
           Прилади за останніми даними API
         </div>
         <div className="grid gap-2">
-          {inventory.equipment.slice(0, 6).map((equipment) => (
-            <div
-              key={`${equipment.nodeId}:${equipment.equipmentId}`}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.045] bg-black/10 px-3 py-2"
-            >
-              <div className="min-w-0">
-                <p className="text-xs font-medium break-all text-slate-200">{equipment.equipmentId}</p>
-                <p className="mt-0.5 text-[11px] leading-4 break-words text-slate-400">
-                  {equipment.nodeId} · {equipment.channelCount} каналів
-                </p>
-              </div>
-              <span
-                className={
-                  equipment.issueCount > 0
-                    ? "text-[11px] font-medium text-amber-300"
-                    : "text-[11px] font-medium text-emerald-300"
-                }
+          {inventory.equipment.slice(0, 6).map((equipment) => {
+            const name = operatorName({
+              commissionedName: equipmentNames[equipment.equipmentId],
+              technicalId: equipment.equipmentId,
+            });
+            return (
+              <div
+                key={`${equipment.nodeId}:${equipment.equipmentId}`}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.045] bg-black/10 px-3 py-2"
+                data-testid="inventory-equipment-row"
               >
-                {equipment.issueCount > 0
-                  ? issueBreakdown(equipment.statusCounts)
-                  : `${equipment.validCount} коректні`}
-              </span>
-            </div>
-          ))}
+                <div className="min-w-0">
+                  <p
+                    className="text-xs font-medium break-all text-slate-200"
+                    title={name.isTechnical ? undefined : technicalDetail(name, "equipment")}
+                  >
+                    {name.label}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-4 break-words text-slate-400">
+                    {name.isTechnical ? "" : `${equipment.equipmentId} · `}
+                    {equipment.nodeId} · {equipment.channelCount} каналів
+                  </p>
+                </div>
+                <span
+                  className={
+                    equipment.issueCount > 0
+                      ? "text-[11px] font-medium text-amber-300"
+                      : "text-[11px] font-medium text-emerald-300"
+                  }
+                >
+                  {equipment.issueCount > 0
+                    ? issueBreakdown(equipment.statusCounts)
+                    : `${equipment.validCount} коректні`}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>
