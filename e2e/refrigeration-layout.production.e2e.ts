@@ -1109,7 +1109,7 @@ test("configures a refrigeration circuit through canonical operator authority", 
   await expect(workspace.getByText("Для цього обладнання контурів ще немає.")).toBeVisible();
 
   const createPanel = workspace.getByText("Новий контур", { exact: true }).locator("..");
-  await createPanel.getByLabel("Business key").fill("main");
+  await createPanel.getByLabel("Ключ сигналу").fill("main");
   await createPanel.getByLabel("Назва").fill("Основний контур");
   await createPanel.getByLabel("Початковий стан").selectOption("active");
   await createPanel.getByLabel("Діє з").fill("2026-09-18T10:00");
@@ -1288,13 +1288,13 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   });
   const registry = page.getByTestId("instrumentation-registry-workspace");
   await expect(registry).toBeVisible();
-  await expect(registry.getByRole("heading", { name: "Прилади та сигнали" })).toBeVisible();
+  await expect(registry.getByRole("heading", { name: "Метрологічний реєстр сигналів" })).toBeVisible();
 
   await registry.getByRole("button", { name: "Новий прилад" }).click();
-  await registry.getByLabel("create instrument inventory key").fill("RFX11-PT-1");
-  await registry.getByLabel("create instrument display name").fill("RFX11 pressure transmitter");
-  await registry.getByLabel("create instrument kind").fill("pressure_transmitter");
-  await registry.getByLabel("create instrument pressure reference").selectOption("gauge");
+  await registry.getByLabel("Новий: інвентарний номер приладу").fill("RFX11-PT-1");
+  await registry.getByLabel("Новий: назва приладу").fill("RFX11 pressure transmitter");
+  await registry.getByLabel("Новий: тип приладу").fill("pressure_transmitter");
+  await registry.getByLabel("Новий: відлік тиску приладу").selectOption("gauge");
   await registry.getByRole("button", { name: "Створити", exact: true }).click();
 
   await expect(registry.getByText(/Calculation acceptance ще не надано/)).toBeVisible();
@@ -1312,17 +1312,17 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   });
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    await signalForm.getByLabel("create signal display name").fill("RFX11 suction pressure");
+    await signalForm.getByLabel("Новий: назва сигналу").fill("RFX11 suction pressure");
     const quantity = signalForm.getByLabel("Новий сигнал: фізична величина");
     await quantity.selectOption("");
     await quantity.focus();
     await page.keyboard.press("ArrowDown");
     await expect(quantity).toHaveValue("temperature");
     await expect(signalForm.getByLabel("Новий сигнал: одиниця вимірювання")).toHaveValue("degC");
-    await expect(signalForm.getByLabel("create signal business key")).toHaveValue("temperature");
+    await expect(signalForm.getByLabel("Новий: ключ сигналу")).toHaveValue("temperature");
     await page.keyboard.press("ArrowDown");
     await expect(quantity).toHaveValue("pressure");
-    await expect(signalForm.getByLabel("create signal business key")).toHaveValue("pressure.2");
+    await expect(signalForm.getByLabel("Новий: ключ сигналу")).toHaveValue("pressure.2");
     await expect(signalForm.getByLabel("Новий сигнал: одиниця вимірювання")).toHaveValue("");
     await expect(signalForm.getByRole("button", { name: "Створити Signal" })).toBeDisabled();
     await signalForm.getByLabel("Новий сигнал: одиниця вимірювання").selectOption("bar");
@@ -1339,8 +1339,8 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   expect(signalWrites).toBe(1);
 
   const acceptanceSection = registry.locator("section").filter({ hasText: /^Calculation acceptance/ });
-  await acceptanceSection.getByLabel("Calculation eligibility").selectOption("accepted");
-  await acceptanceSection.getByLabel("State label").fill("rfx11-browser-accepted");
+  await acceptanceSection.getByLabel("Придатність для розрахунків").selectOption("accepted");
+  await acceptanceSection.getByLabel("Позначка стану").fill("rfx11-browser-accepted");
   await acceptanceSection.getByLabel("Діє з").fill("2026-09-18T10:00");
   await acceptanceSection.getByRole("button", { name: "Додати acceptance record" }).click();
   await expect(registry.getByText(/Instrument accepted for calculation/)).toBeVisible();
@@ -1377,7 +1377,7 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   const circuitWorkspace = page.getByTestId("refrigeration-circuit-configuration");
   await expect(circuitWorkspace.getByText("Для цього обладнання контурів ще немає.")).toBeVisible();
   const createPanel = circuitWorkspace.getByText("Новий контур", { exact: true }).locator("..");
-  await createPanel.getByLabel("Business key").fill("rfx11-main");
+  await createPanel.getByLabel("Ключ сигналу").fill("rfx11-main");
   await createPanel.getByLabel("Назва").fill("RFX-11 основний контур");
   await createPanel.getByLabel("Початковий стан").selectOption("active");
   await createPanel.getByLabel("Діє з").fill("2026-09-18T10:05");

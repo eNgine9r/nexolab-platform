@@ -319,7 +319,11 @@ export function SettingsWorkspace({
                 <p className="mb-2 px-2 text-[10px] font-medium tracking-[0.16em] text-slate-600 uppercase">
                   Реєстри
                 </p>
-                <AdminLink href="/settings/instrumentation" icon={Gauge} title="Прилади та сигнали" />
+                <AdminLink
+                  href="/settings/instrumentation"
+                  icon={Gauge}
+                  title="Метрологічний реєстр сигналів"
+                />
               </div>
             ) : null}
 
