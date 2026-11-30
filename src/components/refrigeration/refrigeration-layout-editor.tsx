@@ -543,7 +543,7 @@ export function RefrigerationLayoutEditor({
               ) : null}
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
-              Перетягування, клавіші зі стрілками та нормалізовані координати 0..1
+              Перетягуйте датчики мишею або рухайте їх клавішами зі стрілками
             </p>
           </div>
 

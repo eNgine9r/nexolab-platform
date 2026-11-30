@@ -225,7 +225,7 @@ export function RefrigerationLayoutLifecyclePanel({
             <div>
               <div className="flex items-center gap-2">
                 <ImagePlus className="h-4 w-4 text-cyan-300" />
-                <h3 className="text-xs font-semibold text-white">Production-фото</h3>
+                <h3 className="text-xs font-semibold text-white">Фото схеми</h3>
               </div>
               <p className="mt-1 text-[10px] text-slate-500">JPEG, PNG або WebP · максимум 1,5 МБ</p>
             </div>
