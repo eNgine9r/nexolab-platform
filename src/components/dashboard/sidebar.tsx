@@ -25,6 +25,7 @@ import { clsx } from "clsx";
 import { BrandLogo } from "./brand-logo";
 import type { SecurityPermission } from "@/features/security/security-session";
 import type { DashboardSecurityModel } from "@/hooks/use-dashboard-security";
+import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 
 type NavItem = {
   label: string;
@@ -191,7 +192,14 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
                       key={label}
                       href={href}
                       className={classes}
-                      onClick={onClose}
+                      onClick={(event) => {
+                        // #1918: never drop unsaved editor work on in-app navigation without asking
+                        if (!confirmLeaveIfUnsaved()) {
+                          event.preventDefault();
+                          return;
+                        }
+                        onClose();
+                      }}
                       aria-current={active ? "page" : undefined}
                       aria-label={label}
                       aria-describedby={planned ? `${navigationId}-planned` : undefined}

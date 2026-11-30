@@ -56,6 +56,7 @@ import {
   type LayoutRepositoryError,
   type RefrigerationLayoutRepository,
 } from "@/features/refrigeration/layout-repository";
+import { useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
 export type LayoutEditorMode = "view" | "edit";
 
@@ -228,6 +229,9 @@ export function RefrigerationLayoutEditor({
 
     storage.save(equipment.id, serializeLayoutDraft(createLayoutDraftPayload(equipment.id, draftPlacements)));
   }, [draftPlacements, equipment.id, mode, placementDirty, recoveryDraft, repositoryState]);
+
+  // #1918: in-app navigation (back link, tabs, sidebar) asks before discarding these edits
+  useUnsavedChanges(dirty);
 
   useEffect(() => {
     if (!dirty) return;
