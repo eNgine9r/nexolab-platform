@@ -1,3 +1,23 @@
+## 2026-11-30 — Consolidated frontend release ade0cdab live on LAN, `:443`, `:8443`, `:8444` (autonomous, grant)
+
+- **Source:** `main` `ade0cdab1e39e524a88a98a733abd9a2ec635ea2` (#1878 compact legend, #1890 operator names, #1891 status categories). Backend unchanged (DR #1428).
+- **Broker 1.14.0** installed by the owner (verified with `broker.list`). The grant has used 2 of 2 switches in 24 h.
+- **LAN / `:8443` / `:8444`:** artifact `41367360af07c0ecea21640622330ed0ad3f1cb9ab90db53d7dd6b6ebc734268` (run 46376839611, same-origin, contract PASS), build `Ok6BPioQ5LLKOeT4u1uH0`.
+  - `prepare`: #1898 archived the live workspace itself (`nexolab-wp2c-stage2-84cf45e7-archived-20261130T074849Z`, then again at `…T075746Z` after the failed first attempt below); stage/build/preview/check pass, `STAGE2_CHECK_PASS NO_WRITES`.
+  - `execute`: `ROLLBACK_IDENTITY_VERIFIED 84cf45e7`, `STAGE2_PREFLIGHT_PASS`, `STAGE2_FRONTEND_GREEN`. Rollback: `deploy.lan-frontend phase=rollback` → `84cf45e7`.
+  - The first LAN artifact `40fa8fce…` (built with direct `:8082` inputs) failed `stage` with `RUNTIME_CONTRACT_NOT_SAME_ORIGIN`; #1898 restored the live workspace (`restored: true`, partial kept as `…-failed-prepare-20261130T074851Z`). Production was not changed. The procedure doc now uses same-origin inputs.
+- **`:443`:** `ade0cdab` / `RIdAJppQzsL70Fu-K7MIm` (artifact `c016fb39…`), `HTTPS_FRONTEND_GREEN`, rollback through the v2 tool → `84cf45e7`.
+- **Verified after deploy (agent, no browser login):**
+  - identity `ade0cdab` on `192.168.1.220`, `172.18.48.66:3000`, `:8443`, `:8444`; `:3105` = `RIdAJppQzsL70Fu-K7MIm`; public `:443` 302 to OAuth;
+  - 10 routes 200 and 14/14 chunks 200 on LAN, `:8443`, `:8444`;
+  - LAN gateway (`192.168.1.220`, `127.0.0.1`) and `:8443`: gateway health 200, `/api/v1/auth/session` 401 without login, WebSocket 101;
+  - telemetry ready (database/MQTT ready, queue 0, lag 0.17 s, last persisted 08:02:53Z).
+- **Not verified / open:**
+  - `:8444` API and WebSocket answer 404 (pre-existing #1874: Tailscale `:8444` reaches the dashboard directly). The fix `network.tailscale-lan-route action=apply` is a network change that is never grantable; owner approval script `~/owner-outbox/approve-8444.sh`.
+  - Signed-in browser acceptance (charts, legend, names, categories) is the owner's.
+  - `100.113.204.81:80` (Tailscale IP, port 80) serves an older dashboard identity `08f1c8a4ed92` / `MCPKmYsrQCxN9zwMwDDnV`; it is not one of the four release interfaces. Recorded, not changed.
+- **SSD:** 22.06 GB free after the LAN build (reserve 20 GiB kept). Superseded inbox ZIPs `40fa8fce…` (invalid LAN contract), `ba539baa…` and `5665ccf9…` (0b07c693) can go in the next owner cleanup.
+
 ## 2026-11-30 — SSD reserve restored; `:443` on ade0cdab; #1898 merged; LAN waits for broker 1.14.0
 
 - **Owner package verified on the Pi** (not from the message): broker 1.13.0, `frontend-release` grant active (14 days, 2 switches/24 h), approvals G and W in the inbox, 3 superseded ZIPs deleted.

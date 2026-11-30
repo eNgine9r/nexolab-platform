@@ -31,11 +31,14 @@ Both parts must be built from **one exact `main` SHA** that contains PR #1667 (b
 Run from a clean checkout with `gh` authenticated. `FINAL_SHA` is the approved 40-character `main` SHA.
 
 ```bash
-# Frontend: LAN + protected HTTPS artifacts at the same source
+# Frontend: one run builds both artifacts at the same source.
+# - LAN / :8443 / :8444 (WP2c Stage 2) must be same-origin; the Stage 2 tool refuses any other contract
+#   (RUNTIME_CONTRACT_NOT_SAME_ORIGIN, seen 2026-11-30 with the old direct :8082 inputs).
+# - The protected HTTPS :443 artifact is built from external_origin; the api/websocket inputs do not apply to it.
 gh workflow run "Frontend Release Artifact" \
   -f source_ref="$FINAL_SHA" \
-  -f api_base_url="http://172.18.48.66:8082" \
-  -f websocket_url="ws://172.18.48.66:8082/api/v1/telemetry/live" \
+  -f api_base_url="same-origin" \
+  -f websocket_url="same-origin" \
   -f auth_provider="local" \
   -f organization_id="00000000-0000-0000-0000-000000000001" \
   -f external_origin="https://nexolab-edge-01.tail7f9b04.ts.net"

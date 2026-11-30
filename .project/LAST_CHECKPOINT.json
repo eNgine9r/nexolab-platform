@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-30T10:30:00Z",
+  "timestamp": "2026-11-30T08:10:00Z",
   "actor": "claude",
-  "event": "SSD restored (25.58 GiB after G/W cleanup); :443 on ade0cdab/RIdAJppQzsL70Fu-K7MIm (grant); #1898 broker v1.14.0 merged df45be8b; LAN/:8443/:8444 still 84cf45e7 pending owner broker upgrade",
+  "event": "Frontend release ade0cdab live on LAN/:8443/:8444 (Ok6BPioQ5LLKOeT4u1uH0) and :443 (RIdAJppQzsL70Fu-K7MIm) under the grant; broker 1.14.0; #1898 auto-archive verified in production; :8444 API 404 pending owner network approval (#1874)",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1898
+    "issue": 1874
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Owner: bash ~/broker-upgrade-v1.14.0.sh (from ~/owner-outbox). Agent: verify broker 1.14.0, deploy.lan-frontend prepare/execute artifact 40fa8fce... expect-current 84cf45e7/hZgwiFnOtHT1zzeKaTCMl under the grant, verify LAN/:8443/:8444, report ОНОВЛЕНО.",
+  "next_action": "Owner: bash ~/approve-8444.sh (network approval) -> agent applies network.tailscale-lan-route; DR #1428 needs >= 28 GiB free (now ~20.5 GiB): next owner cleanup manifest; daily telemetry.storage-report (#1551).",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

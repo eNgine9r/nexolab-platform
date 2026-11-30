@@ -1,4 +1,9 @@
-## 2026-11-30 — LAN release ade0cdab waits for broker v1.14.0 (owner sudo)
+## 2026-11-30 — `:8444` API/WebSocket still 404 (#1874), needs one owner network approval
+
+- **State:** `:8444` serves `ade0cdab`, but `/api/…` and the WebSocket return 404, because Tailscale `:8444` points at the dashboard and not at the LAN gateway. The broker op `network.tailscale-lan-route action=apply` (v1.12+) is ready. Network ops are never grantable.
+- **Owner, as `nexolab`:** `sha256sum /home/nexolab-dev/owner-outbox/approve-8444.sh` (`ec02fbe0…facf8`), then `cp` it to `~` and `bash ~/approve-8444.sh`. It writes a single-use 24 h approval to the inbox. The agent then applies the route; the op backs up the serve config, changes only `:8444`, verifies the API and WebSocket 101, and restores on any failure.
+
+## 2026-11-30 — (resolved) LAN release ade0cdab waited for broker v1.14.0: upgraded by the owner, ade0cdab live
 
 - **Why:** broker 1.13.0 refuses LAN `prepare` while the Stage 2 workspace holds the live release; #1898 (v1.14.0) archives it automatically. A broker upgrade needs the installer's sudo and is not available through the broker.
 - **Owner, as `nexolab`** (Phase A only verifies; the installer restores 1.13.0 on failure; grant and approvals unchanged):
