@@ -164,3 +164,34 @@ describe("CameraScopedLayoutEditor metadata refresh", () => {
     expect(getDraft).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("CameraScopedLayoutEditor load failure (#1918)", () => {
+  it("shows the failure with a retry instead of an endless spinner, then loads on retry", async () => {
+    const draft = createLayoutDraft({
+      id: "draft-showcase-kk2",
+      equipmentId: equipment.id,
+      placements: [{ sensorId: "106-03", x: 0.2, y: 0.3 }],
+      createdAt: "2026-09-10T16:00:00.000Z",
+    });
+    const repository = new InMemoryRefrigerationLayoutRepository({ drafts: [draft] });
+    vi.spyOn(repository, "getDraft").mockRejectedValueOnce(new Error("network down"));
+
+    render(
+      <CameraScopedLayoutEditor
+        {...editorProps([initialChannel])}
+        onModeChange={vi.fn()}
+        onSelect={vi.fn()}
+        onEquipmentChange={vi.fn()}
+        onDraftChange={vi.fn()}
+        repository={repository}
+        lifecycleRepository={{} as EquipmentLifecycleRepository}
+      />,
+    );
+
+    expect(await screen.findByTestId("layout-editor-load-error")).toHaveTextContent(
+      "Не вдалося завантажити чернетку схеми.",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Повторити" }));
+    expect(await screen.findByTestId("mock-placement-manager")).toBeInTheDocument();
+  });
+});
