@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-30T08:10:00Z",
+  "timestamp": "2026-11-30T09:20:00Z",
   "actor": "claude",
-  "event": "Frontend release ade0cdab live on LAN/:8443/:8444 (Ok6BPioQ5LLKOeT4u1uH0) and :443 (RIdAJppQzsL70Fu-K7MIm) under the grant; broker 1.14.0; #1898 auto-archive verified in production; :8444 API 404 pending owner network approval (#1874)",
+  "event": "G2/W2 cleanup done (27.08 GiB free); :8444 routed through the LAN gateway and verified (#1874); broker v1.15.0 #1903 merged ff424b0b (owner upgrade pending); release ade0cdab live on all interfaces",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1874
+    "issue": 1428
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Owner: bash ~/approve-8444.sh (network approval) -> agent applies network.tailscale-lan-route; DR #1428 needs >= 28 GiB free (now ~20.5 GiB): next owner cleanup manifest; daily telemetry.storage-report (#1551).",
+  "next_action": "Owner: DR #1428 install (units, config, encryption key) and optional broker v1.15.0 upgrade; agent: daily telemetry.storage-report (#1551 growth), #1845/#1852 follow-ups when product work resumes.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

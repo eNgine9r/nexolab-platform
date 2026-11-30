@@ -1,3 +1,21 @@
+## 2026-11-30 — Owner package 2026-11-30 executed: G2/W2 cleanup, `:8444` (#1874) works; broker v1.15.0 (#1903) merged
+
+- **Verified on the Pi:** `owner-approvals-20261130.jsonl` (3 approvals) and the 3 superseded ZIPs deleted; 6 kept ZIPs present.
+- **SSD (broker):**
+  - G2 (receipt 213): `wp2c-stage2-47e9dd943484` deleted, volumes unchanged, 23.28 → 24.11 GiB;
+  - W2 (receipt 214): all 20 zero-reference workspaces removed (≈ 3.18 GB);
+  - free 29.07 GB (27.08 GiB), ≈ 7 GiB above the reserve.
+- **`:8444` (#1874):** `network.tailscale-lan-route action=apply` (receipt 215) set `/` → `http://127.0.0.1:80`; other serve entries unchanged.
+  - Independent check: `:8444` = `:8443` (gateway health 200, `ade0cdab` / `Ok6BPioQ5LLKOeT4u1uH0`, session 401, WebSocket 101, 10 routes 200).
+  - The op reported `ok: false` only because its criterion required 401 from `telemetry/latest` (the gateway answers 400 before auth). Its restore (`serve set-config --all`, exit 0) did **not** change the live handler, so the approved target state stayed. Backup `lan-route-before-8444-20261130T085102Z.json`.
+- **#1903 merged (PR #1904, `ff424b0b`), broker v1.15.0:**
+  - the probe checks `/api/v1/auth/session` = 401;
+  - restore re-applies the saved `/` handler explicitly and reports `restored: true` only when live status matches;
+  - a legacy backup restore is reported unverified.
+  - Codex found 1 P2 issue; it is fixed.
+  - Owner upgrade: `~/owner-outbox/broker-upgrade-v1.15.0.sh` (`0ef7059a…70c1`). Not urgent; it matters for the next network change.
+- **DR #1428 (`backup.health`):** the units `nexolab-dr-backup.{service,timer}` are not installed, `/etc/nexolab/dr-backup.json` is absent, and there are no bundles; free 27.07 GiB of the 28 GiB that `backup.start` needs. The DR install and its encryption key are owner-only.
+
 ## 2026-11-30 — Consolidated frontend release ade0cdab live on LAN, `:443`, `:8443`, `:8444` (autonomous, grant)
 
 - **Source:** `main` `ade0cdab1e39e524a88a98a733abd9a2ec635ea2` (#1878 compact legend, #1890 operator names, #1891 status categories). Backend unchanged (DR #1428).
