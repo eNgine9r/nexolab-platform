@@ -5,6 +5,21 @@
 
 This roadmap is derived from current code, merged Pull Requests, open Issues and retained evidence. It separates implementation, software acceptance, actual-host acceptance and real-hardware acceptance.
 
+## Current product priority (Product Owner, 2026-11-30)
+
+This section takes precedence over the historical sequence below.
+
+1. #1845: residual operator-facing technical copy (Live Data, Overview, shared shell).
+2. #1852: friendly sensor and equipment names across charts, legend, statistics and inventory.
+3. #1853: navigation by grants; distinct disconnected, archived and stale categories.
+4. #1804: the remaining Unified Chart Experience & Rendering Stability criteria.
+5. An audit of the equipment layout (scheme) editor.
+6. Simpler adding and configuring of instruments (onboarding backlog #1490–#1505, to be reconciled).
+7. Energy monitoring (#1508 and successors).
+8. Test sessions and reporting.
+
+Releases are consolidated, verified frontend updates built in GitHub CI. DR #1428 remains the gate for any production backend change and for telemetry retention (#1551). Infrastructure work is limited to what blocks this list.
+
 ## 1. Verified platform boundary
 
 ### Complete repository foundations

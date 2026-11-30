@@ -1,3 +1,21 @@
+## 2026-11-30 — Product development mode (Product Owner decision)
+
+- **Priority order:**
+  1. #1845 residual technical copy (Live Data, Overview, shell)
+  2. #1852 friendly names everywhere
+  3. #1853 navigation by grants and status categories
+  4. Unified Chart Experience & Rendering Stability remainder (#1804)
+  5. equipment layout editor audit
+  6. simpler instrument setup
+  7. energy monitoring
+  8. test sessions and reporting
+- **Infrastructure:**
+  - no new broker versions or repeated SSD inventories for small gains; the installed disk monitor (#1877) is the source of truth;
+  - DR #1428 stays the gate for the production backend and telemetry retention;
+  - when DR is blocked, product work continues.
+- **Releases:** consolidated and verified, built in GitHub CI; no per-fix deployments.
+- **Pending infrastructure (owner, no agent action needed):** the `owner-package-inbox-20261130.sh` package (broker 1.17.0 plus approval for the 47e9dd94 ZIPs) is optional. If it is run, the agent removes the ZIPs and starts the first DR backup at ≥ 28 GiB.
+
 ## 2026-11-30 — Broker v1.17.0 inbox ZIP retention (#1911) merged; owner package for the 47e9dd94 ZIPs
 
 - **#1911 merged (PR #1912, `339c12a1`):** `storage.inbox-report` and `storage.remove-inbox-artifacts` (approved, never grantable).
