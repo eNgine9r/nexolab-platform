@@ -8,7 +8,8 @@ import {
 import type { SessionBindingOption } from "@/lib/sessions/types";
 function complete() {
   return {
-    ...createInitialWizardForm(),
+    ...createInitialWizardForm("Оператор А"),
+    engineerId: "Інженер Б",
     customer: "Customer",
     model: "Model",
     serialNumber: "Serial",
@@ -64,4 +65,12 @@ it("respects the existing stage-name storage bound", () => {
   expect(getWizardInvalidStep(form)).toBeNull();
   form.stages[0]!.name = "x".repeat(129);
   expect(getWizardInvalidStep(form)).toBe(6);
+});
+
+it("#1933 defaults the operator to the signed-in user and requires operator and engineer", () => {
+  expect(createInitialWizardForm("Олена Коваль").operatorId).toBe("Олена Коваль");
+  expect(createInitialWizardForm().operatorId).toBe("");
+  expect(createInitialWizardForm().engineerId).toBe("");
+  expect(getWizardInvalidStep({ ...complete(), operatorId: " " })).toBe(0);
+  expect(getWizardInvalidStep({ ...complete(), engineerId: "" })).toBe(0);
 });

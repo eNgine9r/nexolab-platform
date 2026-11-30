@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from app.security.authorization import AuthenticatedPrincipal, Permission, Role
 from app.security.dependencies import AuthorizedRequest, SecurityDependencies
 from app.sessions.domain import SessionAction, SessionDomainError, SessionState
+from app.sessions.event_time import with_server_time
 from app.sessions.repository import (
     SessionConflictError,
     SessionNotFoundError,
@@ -62,7 +63,11 @@ def create_session_router(
         idempotency_key: IdempotencyKey,
         authorized: AuthorizedRequest = Depends(manage_access),
     ) -> SessionTransitionResponse:
-        trusted_payload = payload.model_copy(
+        scoped_repository = repository.for_organization(authorized.principal.organization_id)
+        trusted_payload = with_server_time(
+            payload,
+            is_replay=lambda: scoped_repository.has_committed_command(None, idempotency_key),
+        ).model_copy(
             update={
                 "actor_id": authorized.principal.subject,
                 "actor_source": authorized.principal.provider,
@@ -164,7 +169,11 @@ def create_session_router(
             idempotency_key: IdempotencyKey,
             authorized: AuthorizedRequest = Depends(operate_access),
         ) -> SessionTransitionResponse:
-            trusted_payload = payload.model_copy(
+            scoped_repository = repository.for_organization(authorized.principal.organization_id)
+            trusted_payload = with_server_time(
+                payload,
+                is_replay=lambda: scoped_repository.has_committed_command(session_id, idempotency_key),
+            ).model_copy(
                 update={
                     "actor_id": authorized.principal.subject,
                     "actor_source": authorized.principal.provider,

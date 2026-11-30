@@ -191,6 +191,9 @@ test("rendered reports remain reproducible, approved and organization isolated",
     const pdfDownload = await pdfDownloadPromise;
     expect(pdfDownload.suggestedFilename()).toBe("protocol.pdf");
 
+    // #1933: the approver states a reason; nothing is pre-filled
+    await expect(managerPage.getByTestId("approve-report")).toBeDisabled();
+    await managerPage.getByTestId("report-approval-reason").fill("Перевірено дані випробування та протокол");
     await managerPage.getByTestId("approve-report").click();
     await expect(managerPage.getByTestId("report-approval-state")).toContainText("approved");
     await expect(managerPage.getByTestId("report-replacement-select")).toHaveValue(second.id);

@@ -75,6 +75,12 @@ class SupersedeCommand:
     expected_manifest_sha256: str
     replacement_report_id: str
     occurred_at: datetime
+    # #1930: server time recorded as the supersede time; occurred_at stays in the command hash (replay identity)
+    recorded_at: datetime | None = None
+
+    @property
+    def effective_at(self) -> datetime:
+        return self.recorded_at if self.recorded_at is not None else self.occurred_at
 
     def __post_init__(self) -> None:
         _required_text(self.idempotency_key, "idempotency_key", 128)
@@ -296,9 +302,9 @@ class ReportOutputRepository:
                     actor_identity_id=actor_identity_id,
                     actor_subject=command.actor_subject,
                     reason=command.reason,
-                    occurred_at=command.occurred_at.astimezone(UTC),
+                    occurred_at=command.effective_at.astimezone(UTC),
                     superseded_by_report_id=None,
-                    created_at=command.occurred_at.astimezone(UTC),
+                    created_at=command.effective_at.astimezone(UTC),
                 )
                 session.add(event)
                 session.flush([event])
@@ -371,7 +377,7 @@ class ReportOutputRepository:
                 result = supersede_report(
                     snapshot,
                     replacement_report_id=replacement.id,
-                    occurred_at=command.occurred_at,
+                    occurred_at=command.effective_at,
                 )
                 event = TestReportApprovalEvent(
                     id=str(uuid4()),
@@ -384,9 +390,9 @@ class ReportOutputRepository:
                     actor_identity_id=actor_identity_id,
                     actor_subject=command.actor_subject,
                     reason=command.reason,
-                    occurred_at=command.occurred_at.astimezone(UTC),
+                    occurred_at=command.effective_at.astimezone(UTC),
                     superseded_by_report_id=replacement.id,
-                    created_at=command.occurred_at.astimezone(UTC),
+                    created_at=command.effective_at.astimezone(UTC),
                 )
                 session.add(event)
                 session.flush([event])
@@ -410,6 +416,13 @@ class ReportOutputRepository:
                 )
             session.expunge(event)
             return StoredApproval(event, result.snapshot, result.decision)
+
+    def has_committed_approval_command(self, idempotency_key: str) -> bool:
+        """#1930: whether an approve/supersede with this key was already committed in this organization."""
+        if not idempotency_key.strip():
+            return False
+        with Session(self._engine) as session:
+            return self._approval_event_by_key(session, idempotency_key) is not None
 
     def _scope(self) -> str:
         if self._organization_id is None:

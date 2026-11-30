@@ -99,6 +99,9 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
 
     await page.goto("/sessions/new", { waitUntil: "domcontentloaded" });
     await page.getByLabel("Замовник *").fill("NEXOLAB Selector Acceptance");
+    // #1933: personnel is required (the operator defaults to the signed-in user when it has a name or email)
+    await page.getByLabel("Оператор *").fill("Selector acceptance operator");
+    await page.getByLabel("Відповідальний інженер *").fill("Selector acceptance engineer");
     await page.getByRole("button", { name: "Далі" }).click();
 
     await page.getByLabel("Модель *").fill("Selector fixture model");

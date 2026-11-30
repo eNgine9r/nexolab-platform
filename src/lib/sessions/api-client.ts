@@ -122,14 +122,24 @@ function assertArray<T>(value: unknown, label: string): T[] {
   return value as T[];
 }
 
+/** #1930: event times are set by the laboratory server; these refusals need an operator action, not a retry. */
+const OPERATOR_MESSAGES: Readonly<Record<string, string>> = {
+  client_clock_skew:
+    "Годинник цього пристрою відрізняється від сервера лабораторії більш ніж на 5 хв. Виправте час пристрою та повторіть дію.",
+  event_time_regression:
+    "Час сервера лабораторії раніший за попередню подію випробування. Перевірте час сервера, перш ніж продовжувати.",
+};
+
 function errorDetail(body: unknown, fallback: string): { message: string; code?: string } {
   if (!isRecord(body)) return { message: fallback };
   const detail = body.detail;
   if (typeof detail === "string") return { message: detail };
   if (isRecord(detail)) {
+    const code = typeof detail.code === "string" ? detail.code : undefined;
     return {
-      message: typeof detail.message === "string" ? detail.message : fallback,
-      code: typeof detail.code === "string" ? detail.code : undefined,
+      message:
+        (code && OPERATOR_MESSAGES[code]) || (typeof detail.message === "string" ? detail.message : fallback),
+      code,
     };
   }
   return { message: fallback };

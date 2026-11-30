@@ -32,6 +32,28 @@ describe("session history loader (#1649)", () => {
     expect(result.items[0].event_id).toBe("e-0");
   });
 
+  it("reads a session longer than the server's range limit in segments of at most 30 days (#1931)", async () => {
+    const fetchPage = vi.fn<
+      (query: { from: Date; to: Date; offset: number; limit: number }) => Promise<{
+        items: SessionHistoryItem[];
+        next_offset: number | null;
+      }>
+    >(async () => ({ items: [], next_offset: null }));
+    const day = 24 * 60 * 60 * 1000;
+    await loadSessionHistory({ fetchPage, windowFrom: new Date(T0), windowTo: new Date(T0 + 65 * day) });
+    const ranges = fetchPage.mock.calls.map(([query]) => [
+      query.from.getTime() - T0,
+      query.to.getTime() - T0,
+    ]);
+    // newest first, so a page-capped load keeps the recent part of the session
+    expect(ranges).toEqual([
+      [35 * day, 65 * day],
+      [5 * day, 35 * day],
+      [0, 5 * day],
+    ]);
+    for (const [from, to] of ranges) expect(to - from).toBeLessThanOrEqual(30 * day);
+  });
+
   it("reports truncation instead of pretending completeness when the page cap is hit", async () => {
     const fetchPage = vi.fn(async ({ offset }: { offset: number }) => ({
       items: [item(offset)],

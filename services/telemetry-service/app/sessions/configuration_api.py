@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Header, Query, status
 
 from app.security.authorization import AuthenticatedPrincipal, Permission, Role
 from app.security.dependencies import AuthorizedRequest, SecurityDependencies
+from app.sessions.event_time import with_server_time
 from app.sessions.api import _http_error
 from app.sessions.configuration import ConfiguredSessionRepository
 from app.sessions.configuration_schemas import (
@@ -90,7 +91,9 @@ def create_session_configuration_router(
         try:
             result = repository.for_organization(authorized.principal.organization_id).add_binding(
                 session_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return BindingMutationResponse(
@@ -116,7 +119,9 @@ def create_session_configuration_router(
         try:
             result = repository.for_organization(authorized.principal.organization_id).add_production_bindings(
                 session_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return ProductionBindingsResponse(
@@ -164,7 +169,9 @@ def create_session_configuration_router(
             result = repository.for_organization(authorized.principal.organization_id).remove_binding(
                 session_id,
                 binding_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return BindingRemovalResponse(
@@ -190,7 +197,9 @@ def create_session_configuration_router(
         try:
             result = repository.for_organization(authorized.principal.organization_id).add_limit_set(
                 session_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return LimitSetMutationResponse(
@@ -243,8 +252,20 @@ def create_session_configuration_router(
     return router
 
 
-def _trusted_command(payload: object, authorized: AuthorizedRequest):
-    return payload.model_copy(
+def _trusted_command(
+    payload: object,
+    authorized: AuthorizedRequest,
+    repository: object,
+    session_id: str,
+    idempotency_key: str,
+):
+    # #1930: the server clock is the recorded event time; a skewed client clock is rejected unless the command
+    # was already committed (a retry after a lost response replays it)
+    scoped = repository.for_organization(authorized.principal.organization_id)
+    return with_server_time(
+        payload,
+        is_replay=lambda: scoped.has_committed_command(session_id, idempotency_key),
+    ).model_copy(
         update={
             "actor_id": authorized.principal.subject,
             "actor_source": authorized.principal.provider,
