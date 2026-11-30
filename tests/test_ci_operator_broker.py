@@ -2061,6 +2061,20 @@ class BrokerWorkspacePathTests(unittest.TestCase):
                                   "dedupe": "removed"})
         self.assertTrue((self.repo / "receipt.json").exists())
 
+    def test_a_record_in_one_candidate_protects_another_and_shared_base_names_are_refused(self) -> None:
+        for name in ("old-build", "current-build"):
+            (self.repo / name / "bundle").mkdir(parents=True)
+            (self.repo / name / "bundle" / "data.bin").write_bytes(b"b" * 4096)
+        (self.repo / "current-build" / "notes.json").write_text('{"rollback_bundle": "old-build"}\n')
+        sha = self.paths_manifest([("old-build/bundle", 10 ** 6), ("current-build/bundle", 10 ** 6)])
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        sha = self.paths_manifest([("old-build", 10 ** 6), ("current-build", 10 ** 6)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        status = {r["path"]: r["status"] for r in result["removed"]}
+        self.assertEqual(status["old-build"], "skipped_referenced")        # named by a record in current-build
+        self.assertTrue((self.repo / "old-build" / "bundle" / "data.bin").exists())
+
     def test_paths_are_validated_and_removal_is_never_grantable(self) -> None:
         (self.repo / "link").symlink_to(self.repo / "docs")
         for bad in ("../nexolab-other", ".git", "src/../docs", "link", "missing"):

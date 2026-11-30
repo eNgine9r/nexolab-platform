@@ -144,7 +144,7 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
   - a record outside the path names it (generic regenerable names such as `node_modules` must instead be ignored by git);
   - it is larger than the approved size by more than 10 % (inode-deduplicated, the same measure as the inventory).
 
-  Deletion runs as the owner with `rm -r --one-file-system`. Paths are plain relative paths with no `..`, `.git` or symlink component.
+  Deletion runs as the owner with `rm -r --one-file-system`. Paths are plain relative paths with no `..`, `.git` or symlink component. Two paths with the same non-regenerable base name are refused in one manifest, because references are keyed by base name.
 
 ## `:8444` route verification and restore (v1.15, #1903)
 

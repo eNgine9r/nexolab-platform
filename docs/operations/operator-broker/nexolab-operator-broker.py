@@ -2095,6 +2095,11 @@ def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
     rels = [r for r, _, _ in entries]
     if len(set(rels)) != len(rels) or any(a != b and b.startswith(a + "/") for a in rels for b in rels):
         raise Rejected("precondition_failed", "duplicate or nested paths in manifest")
+    names = [target.name for _, _, target in entries if not REGENERABLE_DIR.fullmatch(target.name)]
+    if len(set(names)) != len(names):
+        # references and self-exclusions are keyed by base name: two candidates sharing one could hide a record
+        # inside one that protects the other (#1906 review), so such a manifest is refused as a whole
+        raise Rejected("precondition_failed", "two manifest paths share a base name; list them in separate manifests")
     distinctive = {target.name: target for rel, _, target in entries if not REGENERABLE_DIR.fullmatch(target.name)}
     refs = path_references(distinctive, root, project_record_roots(broker)) if distinctive else {}
     before = free_bytes()
