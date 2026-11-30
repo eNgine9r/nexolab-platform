@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-30T17:30:00Z",
+  "timestamp": "2026-11-30T18:00:00Z",
   "actor": "claude",
-  "event": "broker v1.17.0 (#1911 inbox ZIP retention) merged 339c12a1; manifest I1 (47e9dd94 ZIPs) and owner package f10a001a ready",
+  "event": "Product development mode: #1845 active, then #1852, #1853, #1804, layout editor audit, instrument setup, energy, sessions/reports; DR #1428 remains the backend/retention gate",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1428
+    "issue": 1845
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Owner: bash ~/owner-package-inbox-20261130.sh. Agent: storage.inbox-report, storage.remove-inbox-artifacts I1, then backup.start (>= 28 GiB) with before/during/after metrics.",
+  "next_action": "#1845 residual operator copy audit of Live Data, Overview and shell with CI browser screenshots; then #1852.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
