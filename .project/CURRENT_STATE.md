@@ -1,3 +1,24 @@
+## 2026-11-30 — DR #1428 owner package; broker v1.16.0 sub-path inventory (#1906) merged
+
+- **#1906 merged (PR #1907, `09533d6c`), broker v1.16.0:**
+  - `storage.workspace-tree` (read): inode-deduplicated sizes, freeable bytes (hard links shared outside excluded), git state, recovery hints, nested and bare repositories, uncommitted tracked changes;
+  - `storage.remove-workspace-paths` (approved, never grantable): only ignored or untracked sub-paths without tracked files, nested repositories, protected or evidence names below, or outside references.
+  - Codex had 12 findings over 6 review rounds; all are fixed with tests (134 broker tests).
+- **Why an inventory first:** the repo records show that `guarded-update-1313-df5485f6` holds recovery and runtime evidence (#1321, #1323) referenced by `LAST_CHECKPOINT`/`ACTIVE_SPRINT`, and it was hard-link deduplicated on 2026-11-23. A plain size overstates what deleting it would free, and much of it must be kept. The agent cannot read the owner home (sandbox), so the inventory runs through the broker after the upgrade.
+- **One owner package:** `~/owner-outbox/owner-package-dr-20261130.sh`, SHA-256 `70a6d211c68a7df992e2e44eab692eb396141998736a88bac85d34354f712bc3`; 19 pinned files, SHA256SUMS `d0f96a04…de9d`, all from `main` `09533d6c`.
+  - Phase A verifies.
+  - Phase B:
+    - broker 1.16.0;
+    - DR-A code;
+    - site config from `docker inspect`;
+    - local key creation (only the key id is printed);
+    - DR plan (capacity refusal reported, not fatal);
+    - DR unit (no timer);
+    - SSD monitor unit and timer with a verified first run;
+    - a `backup.start` approval for 24 h.
+  - It supersedes `broker-upgrade-v1.15.0.sh`.
+- **Next (agent, after the package):** `storage.workspace-tree` inventory of the checkout, then an exact sub-path manifest (owner approval) aiming at ≥ 32 GiB free, then the first DR backup through the broker, with before, during and after metrics.
+
 ## 2026-11-30 — Owner package 2026-11-30 executed: G2/W2 cleanup, `:8444` (#1874) works; broker v1.15.0 (#1903) merged
 
 - **Verified on the Pi:** `owner-approvals-20261130.jsonl` (3 approvals) and the 3 superseded ZIPs deleted; 6 kept ZIPs present.

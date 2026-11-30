@@ -1,3 +1,9 @@
+## 2026-11-30 — DR #1428: one owner package, then an inventory-based cleanup manifest
+
+- Run as `nexolab`: `sha256sum /home/nexolab-dev/owner-outbox/owner-package-dr-20261130.sh` (`70a6d211…12bc3`), then `cp` it to `~` and `bash ~/owner-package-dr-20261130.sh 2>&1 | tee ~/owner-package-dr-20261130.log`. The key is created locally and never shared; record its key id and keep custody per `dr-offdevice-copy-1631.md`.
+- Afterwards the agent inventories the checkout and prepares the exact sub-path manifest. That manifest needs one more owner approval, because a removal approval is bound to the manifest hash, which is unknown before the inventory.
+- Space: 27.0 GiB free; DR `backup.start` needs ≥ 28 GiB, and the target is ≥ 32 GiB.
+
 ## 2026-11-30 — DR #1428 not installed; ≈ 0.9 GiB short of the 28 GiB gate
 
 - `backup.health`: the DR units and config are absent and there are no bundles. Installing them (backup target, encryption key) is an owner decision with a secret, and the agent never handles the key.
