@@ -320,6 +320,7 @@ class SessionRepository:
                         )
                     )
                     if existing is not None:
+                        self._require_same_transition(existing, action)
                         db_session.expunge(existing)
                         db_session.expunge(record)
                         return TransitionResult(
@@ -397,6 +398,7 @@ class SessionRepository:
                     )
                 )
                 if existing is not None and record is not None:
+                    self._require_same_transition(existing, action)
                     db_session.expunge(existing)
                     db_session.expunge(record)
                     return TransitionResult(
@@ -464,6 +466,16 @@ class SessionRepository:
         if record is None:
             raise SessionNotFoundError(session_id)
         return record
+
+    @staticmethod
+    def _require_same_transition(existing: SessionEvent, action: SessionAction) -> None:
+        """#1938: a replayed Idempotency-Key must carry the action it was first used for."""
+        payload = existing.payload if isinstance(existing.payload, dict) else {}
+        if payload.get("action") != action.value:
+            raise SessionConflictError(
+                "idempotency_key_reused",
+                "Idempotency-Key was used for another session command",
+            )
 
     def has_committed_command(self, session_id: str | None, idempotency_key: str) -> bool:
         """#1930: whether a command with this key was already committed (``session_id`` None: a create)."""

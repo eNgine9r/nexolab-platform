@@ -60,6 +60,7 @@ class ConfiguredSessionRepository(
                         normalized_key,
                     )
                     if existing is not None:
+                        self._require_same_transition(existing, action)
                         db_session.expunge(existing)
                         db_session.expunge(record)
                         return TransitionResult(
@@ -185,6 +186,7 @@ class ConfiguredSessionRepository(
                     )
                 )
                 if existing is not None and record is not None:
+                    self._require_same_transition(existing, action)
                     db_session.expunge(existing)
                     db_session.expunge(record)
                     return TransitionResult(

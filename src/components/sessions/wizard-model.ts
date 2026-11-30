@@ -1,4 +1,4 @@
-import type { SessionBindingOption, SessionStageType } from "@/lib/sessions/types";
+import type { LimitRuleInput, SessionBindingOption, SessionStageType } from "@/lib/sessions/types";
 import type { SessionWizardStagePlan } from "@/lib/sessions/inputs";
 
 export const WIZARD_STEPS = [
@@ -6,7 +6,7 @@ export const WIZARD_STEPS = [
   "Об’єкт",
   "Стандарт і метод",
   "Обладнання",
-  "Sampling policy",
+  "Інтервал даних",
   "Допуски",
   "Етапи",
   "Перевірка",
@@ -165,4 +165,60 @@ export function isWizardBindingValid(binding: SessionBindingOption): boolean {
     typeof binding.unit === "string" &&
     [...binding.unit].length <= 32
   );
+}
+
+/**
+ * #1938: the session node is the node of the selected channels (it was always "edge-01"). With channels from
+ * several nodes the node with most selected channels is used; ties resolve alphabetically for stability.
+ */
+export function sessionNodeId(bindings: readonly Pick<SessionBindingOption, "node_id">[]): string | null {
+  const counts = new Map<string, number>();
+  for (const binding of bindings) counts.set(binding.node_id, (counts.get(binding.node_id) ?? 0) + 1);
+  const ranked = [...counts].sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]));
+  return ranked[0]?.[0] ?? null;
+}
+
+const TEMPERATURE_METRIC = "temperature.probe";
+const POWER_METRIC = "electrical.power.active";
+
+/**
+ * #1938: initial limits apply to the selected channels only. A limit without a binding applies to every channel of
+ * its metric and unit (the server ignores a free-form "applies_to" list, so the wizard no longer sends one), and a
+ * limit is created only for a metric that was actually selected, in the unit of the selected channels.
+ */
+export function wizardLimitRules(
+  form: Pick<
+    SessionWizardForm,
+    | "temperatureLower"
+    | "temperatureUpper"
+    | "temperatureHysteresis"
+    | "temperatureDurationSeconds"
+    | "powerUpper"
+  >,
+  bindings: readonly Pick<SessionBindingOption, "metric" | "unit">[],
+): LimitRuleInput[] {
+  const unitOf = (metric: string) => bindings.find((binding) => binding.metric === metric)?.unit;
+  const rules: LimitRuleInput[] = [];
+  const temperatureUnit = unitOf(TEMPERATURE_METRIC);
+  if (temperatureUnit !== undefined) {
+    rules.push({
+      metric: TEMPERATURE_METRIC,
+      unit: temperatureUnit,
+      lower_limit: form.temperatureLower,
+      upper_limit: form.temperatureUpper,
+      hysteresis: form.temperatureHysteresis,
+      duration_seconds: form.temperatureDurationSeconds,
+    });
+  }
+  const powerUnit = unitOf(POWER_METRIC);
+  if (powerUnit !== undefined) {
+    rules.push({
+      metric: POWER_METRIC,
+      unit: powerUnit,
+      upper_limit: form.powerUpper,
+      hysteresis: 50,
+      duration_seconds: 30,
+    });
+  }
+  return rules;
 }

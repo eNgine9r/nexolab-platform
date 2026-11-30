@@ -14,9 +14,9 @@ export function ReportTechnicalDetails({ report }: { report: TestReport }) {
   const fields = [
     ["Report ID", report.id],
     ["Session ID", report.session_id],
-    ["Source SHA-256", report.source_sha256],
-    ["Manifest SHA-256", report.manifest_sha256],
-    ["Config snapshot", report.config_snapshot_id],
+    ["SHA-256 джерела", report.source_sha256],
+    ["SHA-256 маніфесту", report.manifest_sha256],
+    ["Знімок конфігурації", report.config_snapshot_id],
     ["Generator", report.generator_version],
     ["Frozen artifacts", String(report.artifacts.length)],
   ];
