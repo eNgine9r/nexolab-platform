@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  assessCounterContinuity,
+  energyCheckpoints,
   deriveEnergyConsumption,
   loadEnergyConsumption,
   resolveEnergyConsumptionWindow,
@@ -186,5 +188,50 @@ describe("loadEnergyConsumption", () => {
       currentCumulative: sample("end", "2026-08-17T19:59:45.000Z", 12.5),
     });
     expect(result).toMatchObject({ status: "unavailable", valueKwh: null });
+  });
+});
+
+describe("#1927 counter continuity inside the period", () => {
+  it("places hourly checkpoints up to a day and daily beyond, bounded", () => {
+    const from = new Date("2026-08-17T00:00:00Z");
+    expect(energyCheckpoints(from, new Date("2026-08-17T04:00:00Z")).map((d) => d.toISOString())).toEqual([
+      "2026-08-17T01:00:00.000Z",
+      "2026-08-17T02:00:00.000Z",
+      "2026-08-17T03:00:00.000Z",
+    ]);
+    expect(energyCheckpoints(from, new Date("2026-08-18T00:00:00Z"))).toHaveLength(5); // 4-hour grid
+    expect(energyCheckpoints(from, new Date("2026-08-24T00:00:00Z"))).toHaveLength(6);
+    // a rolling window keeps the same grid-aligned checkpoints between refreshes (cache reuse)
+    const rolling = (start: string) =>
+      energyCheckpoints(new Date(start), new Date(Date.parse(start) + 30 * 86_400_000)).map((d) =>
+        d.getTime(),
+      );
+    const a = rolling("2026-08-01T10:03:00Z");
+    const b = rolling("2026-08-01T10:07:00Z");
+    expect(a.slice(0, 5)).toEqual(b.slice(0, 5));
+    expect(a.every((at) => at % 86_400_000 === 0)).toBe(true);
+    expect(energyCheckpoints(from, new Date("2027-08-17T00:00:00Z")).length).toBeLessThanOrEqual(6);
+    expect(energyCheckpoints(from, from)).toEqual([]);
+  });
+
+  it("flags a reset that climbs back above the start, and an implausible jump", () => {
+    const start = sample("s", "2026-08-17T00:00:00Z", 100);
+    const reset = sample("r", "2026-08-17T06:00:00Z", 2);
+    const end = sample("e", "2026-08-17T12:00:00Z", 140);
+    expect(assessCounterContinuity([start, reset, end])?.status).toBe("discontinuity");
+    const swap = sample("w", "2026-08-17T06:00:00Z", 5_000);
+    expect(assessCounterContinuity([start, swap, end])?.status).toBe("discontinuity");
+    const jump = sample("j", "2026-08-17T00:30:00Z", 900);
+    expect(assessCounterContinuity([start, jump])?.message).toContain("неправдоподібно");
+  });
+
+  it("accepts monotonic plausible readings and skips missing checkpoints", () => {
+    const readings = [
+      sample("a", "2026-08-17T00:00:00Z", 100),
+      null,
+      sample("b", "2026-08-17T06:00:00Z", 104),
+      sample("c", "2026-08-17T12:00:00Z", 110),
+    ];
+    expect(assessCounterContinuity(readings)).toBeNull();
   });
 });

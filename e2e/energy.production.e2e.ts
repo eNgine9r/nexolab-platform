@@ -613,7 +613,11 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(plot).toBeVisible();
     await expect(chart.getByText("W · Збережена історія", { exact: true })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Показник" })).toHaveCount(0);
-    await expect.poll(() => cumulativeHistoryReads(requests)).toBe(1);
+    // #1927: one edge read plus at most 6 continuity checkpoints per node, shared by all five meter cards
+    await expect.poll(() => cumulativeHistoryReads(requests)).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(1_500);
+    const settledReads = cumulativeHistoryReads(requests);
+    expect(settledReads).toBeLessThanOrEqual(7);
 
     const noHorizontalOverflow = async () =>
       page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
@@ -693,7 +697,8 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       rawValue: 1_374_523,
     });
     await expect(page.getByText("5,12 kWh", { exact: true }).first()).toBeVisible();
-    await expect.poll(() => cumulativeHistoryReads(requests)).toBe(1);
+    // a new cumulative event refreshes the cards from the cached boundary and checkpoint readings
+    await expect.poll(() => cumulativeHistoryReads(requests)).toBe(settledReads);
 
     await page.screenshot({
       path: path.join(evidenceDirectory, "authenticated-energy-monitoring.png"),

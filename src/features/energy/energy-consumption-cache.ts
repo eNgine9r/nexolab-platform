@@ -8,7 +8,11 @@ import type { TelemetryAdapter, TelemetrySample } from "@/lib/telemetry/types";
 const DEFAULT_BUCKET_MS = 5 * 60 * 1000;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 const DEFAULT_LIMIT = 1000;
-const DEFAULT_MAX_ENTRIES = 24;
+// #1927 review: up to 48 continuity checkpoints per node plus the edges must fit without evicting each other
+const DEFAULT_MAX_ENTRIES = 256;
+/** Buckets that ended this long ago no longer change; they are kept longer (#1927 review). */
+const SETTLED_AFTER_MS = 15 * 60 * 1000;
+const SETTLED_TTL_MS = 60 * 60 * 1000;
 
 type CacheEntry = {
   expiresAt: number;
@@ -122,7 +126,8 @@ export function createEnergyBoundaryHistoryCache({
         throw error;
       });
 
-    entries.set(key, { expiresAt: now + ttlMs, promise });
+    const settled = bucketStart + bucketMs < now - SETTLED_AFTER_MS;
+    entries.set(key, { expiresAt: now + (settled ? Math.max(ttlMs, SETTLED_TTL_MS) : ttlMs), promise });
     return promise;
   };
 
