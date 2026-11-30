@@ -188,6 +188,23 @@ export function RefrigerationLayoutLifecyclePanel({
     onServerMutation();
   };
 
+  if (!loading && !draft) {
+    // #1918: a failed load used to leave an endless spinner; say what failed and offer a retry
+    return (
+      <div
+        className="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-5 text-xs text-amber-100"
+        role="alert"
+        data-testid="layout-lifecycle-load-error"
+      >
+        <AlertTriangle className="mr-2 inline h-4 w-4" />
+        {error ?? "Не вдалося завантажити фото, публікацію та історію схеми."}
+        <button type="button" className="secondary-button mt-3 block" onClick={() => void load()}>
+          Повторити
+        </button>
+      </div>
+    );
+  }
+
   if (loading || !draft) {
     return (
       <div className="rounded-2xl border border-cyan-400/15 bg-[#08182e]/90 p-5 text-xs text-cyan-200">
