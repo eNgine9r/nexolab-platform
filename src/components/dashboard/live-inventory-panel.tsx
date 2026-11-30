@@ -23,8 +23,10 @@ function lastSeen(value: string | null, displayTimeZone: string): string {
 
 const issueLabels = {
   out_of_limits: "поза межами (тривога)",
+  disconnected: "прилад не передає даних",
   communication_error: "немає зв'язку",
   sensor_error: "помилка датчика",
+  stale: "застарілі дані",
   unknown: "невідомий стан",
 } as const;
 

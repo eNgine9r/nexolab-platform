@@ -1,3 +1,5 @@
+import { resolveLiveFreshness } from "@/features/live/freshness";
+
 import type { DashboardTelemetryStatus } from "./dashboard-state";
 import type { TelemetrySample } from "./types";
 
@@ -9,23 +11,41 @@ export type TelemetryInventoryState = "online" | "warning" | "offline";
  * alarm (out of limits) wins over a quality problem so a real alarm is never shown as a lesser issue.
  */
 export type ChannelStatusCategory =
-  "active" | "out_of_limits" | "sensor_error" | "communication_error" | "unknown";
+  "active" | "out_of_limits" | "disconnected" | "communication_error" | "sensor_error" | "stale" | "unknown";
 
+/** Issue categories, most urgent first. A real alarm always comes first and is never hidden. */
 export const CHANNEL_STATUS_ISSUE_ORDER: readonly ChannelStatusCategory[] = [
   "out_of_limits",
+  "disconnected",
   "communication_error",
   "sensor_error",
+  "stale",
   "unknown",
 ];
 
 export type ChannelStatusCounts = Record<ChannelStatusCategory, number>;
 
+function isStale(sample: TelemetrySample, now: number): boolean {
+  const capturedAt = Date.parse(sample.captured_at);
+  return !Number.isFinite(capturedAt) || now - capturedAt > resolveLiveFreshness(sample).staleAfterMs;
+}
+
+/**
+ * Category of one latest value. `equipmentSilent` means no channel of the same equipment has a fresh value: the
+ * device (or its link) is silent, which is shown as "disconnected" rather than as many independent stale channels.
+ * Archived channels need the registry lifecycle state and are not derived from telemetry.
+ */
 export function channelStatusCategory(
-  sample: Pick<TelemetrySample, "quality" | "alarm">,
+  sample: Pick<TelemetrySample, "quality" | "alarm"> & Partial<TelemetrySample>,
+  now?: number,
+  equipmentSilent = false,
 ): ChannelStatusCategory {
   if (sample.alarm !== null) return "out_of_limits";
   switch (sample.quality) {
     case "valid":
+      if (now !== undefined && sample.captured_at !== undefined && isStale(sample as TelemetrySample, now)) {
+        return equipmentSilent ? "disconnected" : "stale";
+      }
       return "active";
     case "sensor_error":
       return "sensor_error";
@@ -36,16 +56,37 @@ export function channelStatusCategory(
   }
 }
 
-export function channelStatusCounts(samples: readonly TelemetrySample[]): ChannelStatusCounts {
-  const counts: ChannelStatusCounts = {
+function emptyCounts(): ChannelStatusCounts {
+  return {
     active: 0,
     out_of_limits: 0,
-    sensor_error: 0,
+    disconnected: 0,
     communication_error: 0,
+    sensor_error: 0,
+    stale: 0,
     unknown: 0,
   };
-  for (const sample of samples) counts[channelStatusCategory(sample)] += 1;
+}
+
+/** Counts per category; without `now` freshness is not judged (quality and alarm only). */
+export function channelStatusCounts(samples: readonly TelemetrySample[], now?: number): ChannelStatusCounts {
+  const counts = emptyCounts();
+  const silent = now === undefined ? new Set<string>() : silentEquipment(samples, now);
+  for (const sample of samples) {
+    counts[channelStatusCategory(sample, now, silent.has(`${sample.node_id}:${sample.equipment_id}`))] += 1;
+  }
   return counts;
+}
+
+function silentEquipment(samples: readonly TelemetrySample[], now: number): Set<string> {
+  const fresh = new Set<string>();
+  const seen = new Set<string>();
+  for (const sample of samples) {
+    const key = `${sample.node_id}:${sample.equipment_id}`;
+    seen.add(key);
+    if (!isStale(sample, now)) fresh.add(key);
+  }
+  return new Set([...seen].filter((key) => !fresh.has(key)));
 }
 
 export type TelemetryNodeInventory = {
@@ -85,14 +126,9 @@ function newest(samples: readonly TelemetrySample[]): string | null {
   );
 }
 
-function inventoryState(
-  status: DashboardTelemetryStatus,
-  samples: readonly TelemetrySample[],
-): TelemetryInventoryState {
+function inventoryState(status: DashboardTelemetryStatus, issueCount: number): TelemetryInventoryState {
   if (status === "offline" || status === "error") return "offline";
-  if (status !== "live" || samples.some((sample) => sample.quality !== "valid" || sample.alarm !== null)) {
-    return "warning";
-  }
+  if (status !== "live" || issueCount > 0) return "warning";
   return "online";
 }
 
@@ -103,6 +139,7 @@ function uniqueChannels(samples: readonly TelemetrySample[]): number {
 export function deriveTelemetryInventory(
   samples: readonly TelemetrySample[],
   status: DashboardTelemetryStatus,
+  now: number = Date.now(),
 ): TelemetryInventory {
   const byNode = new Map<string, TelemetrySample[]>();
   const byEquipment = new Map<string, TelemetrySample[]>();
@@ -118,31 +155,34 @@ export function deriveTelemetryInventory(
     byEquipment.set(equipmentKey, equipmentSamples);
   }
 
+  // Valid/issue counts follow the categories, so a stale value is never counted as a correct current one.
+  const summarize = (group: readonly TelemetrySample[]) => {
+    const statusCounts = channelStatusCounts(group, now);
+    return { statusCounts, validCount: statusCounts.active, issueCount: group.length - statusCounts.active };
+  };
+
   const equipment = [...byEquipment.values()]
     .map<TelemetryEquipmentInventory>((equipmentSamples) => ({
       equipmentId: equipmentSamples[0]?.equipment_id ?? "unknown-equipment",
       nodeId: equipmentSamples[0]?.node_id ?? "unknown-node",
       channelCount: new Set(equipmentSamples.map((sample) => sample.channel_id)).size,
-      validCount: equipmentSamples.filter((sample) => sample.quality === "valid" && sample.alarm === null)
-        .length,
-      issueCount: equipmentSamples.filter((sample) => sample.quality !== "valid" || sample.alarm !== null)
-        .length,
-      statusCounts: channelStatusCounts(equipmentSamples),
+      ...summarize(equipmentSamples),
       lastCapturedAt: newest(equipmentSamples),
     }))
     .sort((left, right) => left.equipmentId.localeCompare(right.equipmentId));
 
   const nodes = [...byNode.entries()]
-    .map<TelemetryNodeInventory>(([nodeId, nodeSamples]) => ({
-      nodeId,
-      state: inventoryState(status, nodeSamples),
-      equipmentCount: new Set(nodeSamples.map((sample) => sample.equipment_id)).size,
-      channelCount: uniqueChannels(nodeSamples),
-      validCount: nodeSamples.filter((sample) => sample.quality === "valid" && sample.alarm === null).length,
-      issueCount: nodeSamples.filter((sample) => sample.quality !== "valid" || sample.alarm !== null).length,
-      statusCounts: channelStatusCounts(nodeSamples),
-      lastCapturedAt: newest(nodeSamples),
-    }))
+    .map<TelemetryNodeInventory>(([nodeId, nodeSamples]) => {
+      const summary = summarize(nodeSamples);
+      return {
+        nodeId,
+        state: inventoryState(status, summary.issueCount),
+        equipmentCount: new Set(nodeSamples.map((sample) => sample.equipment_id)).size,
+        channelCount: uniqueChannels(nodeSamples),
+        ...summary,
+        lastCapturedAt: newest(nodeSamples),
+      };
+    })
     .sort((left, right) => left.nodeId.localeCompare(right.nodeId));
 
   return { nodes, equipment };
