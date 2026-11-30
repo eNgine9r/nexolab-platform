@@ -132,6 +132,20 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 
 `storage.image-references`, and the scan that `storage.remove-images` re-runs, classify references found in an archived Stage 2 workspace (`nexolab-wp2c-stage2-<sha8>-archived-<UTC>`) as `archived_history`, not rollback context, only after the replacement release is live and verified (the newest active report is a `STAGE2_FRONTEND_GREEN` execute newer than the archive, with a recorded rollback image). The live rollback image is never downgraded; Stage 3 (backend) records are not affected. Recovery paths stay recovery context. The per-image report adds `archived_history_references`. Policy: `docs/operations/release-retention-policy.md`.
 
+## Sub-paths of a workspace for DR space (v1.16, #1428)
+
+- `storage.workspace-tree workspace=<name> path=<rel>` (read) lists the children of one sub-path of a Commander workspace. Protected workspaces are included, such as the owner's `nexolab-platform` checkout. For each child it reports the lstat size, the git state (`ignored`, `untracked`, `modified`, `tracked`; from `git status` and `git ls-tree` run as the owner with hooks and fsmonitor disabled), recovery-like names, regenerable names, nested repositories and the largest file suffixes. Sizes count each inode once; `freeable_bytes` excludes hard links shared with files outside the path, because deleting one copy of a deduplicated archive frees nothing. It also lists uncommitted tracked changes. No file contents are read.
+- `storage.remove-workspace-paths manifest_sha256=<sha>` (approved, never grantable) removes the exact sub-paths of a hash-bound manifest `{"workspace": …, "paths": [{"path", "bytes"}]}`. A path is skipped if any of these holds:
+  - it contains a tracked file;
+  - git does not report it as ignored or untracked;
+  - any of its components has a recovery, evidence, backup, rollback or key name, or is an evidence, receipt or key file (also when the file itself is selected);
+  - anything below it is a nested repository (a `.git` directory or file, so worktrees and submodules count, or a bare repository root), a protected directory name or an evidence/receipt/rollback/backup/key file; generic regenerable directories ignored by git are exempt from the name rule only;
+  - the safety scan of the subtree did not complete, or an ancestor between the workspace and the path is its own checkout (`.git`);
+  - a record outside the path names it (generic regenerable names such as `node_modules` must instead be ignored by git);
+  - it is larger than the approved size by more than 10 % (inode-deduplicated, the same measure as the inventory).
+
+  Deletion runs as the owner with `rm -r --one-file-system`. Paths are plain relative paths with no `..`, `.git` or symlink component. Two paths with the same non-regenerable base name are refused in one manifest, because references are keyed by base name.
+
 ## `:8444` route verification and restore (v1.15, #1903)
 
 `network.tailscale-lan-route` verifies authentication with `/api/v1/auth/session` = 401. Through the gateway, `/api/v1/telemetry/latest` answers 400 before authentication (organization header required). That is recorded but not required. On the Pi, `tailscale serve set-config --all` exited 0 without changing the live handler. A failed `apply`, and `action=restore`, therefore re-apply the previous `/` handler explicitly from a `lan-route-handler-8444-*` record saved next to the backup, use `set-config` only as a fallback, and report `restored: true` only after the live status matches. A backup from before v1.15 has no handler record; its restore is reported as unverified (`restored: null`).
