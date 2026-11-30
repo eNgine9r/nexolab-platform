@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-30T07:30:00Z",
+  "timestamp": "2026-11-30T10:30:00Z",
   "actor": "claude",
-  "event": "SSD below 20 GiB reserve (19.86 GiB); owner package delivered via ~/owner-outbox (dev sandbox PrivateTmp hid /var/tmp copy); release candidate build from main ade0cdab; production 84cf45e7; broker 1.7.0",
+  "event": "SSD restored (25.58 GiB after G/W cleanup); :443 on ade0cdab/RIdAJppQzsL70Fu-K7MIm (grant); #1898 broker v1.14.0 merged df45be8b; LAN/:8443/:8444 still 84cf45e7 pending owner broker upgrade",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1876
+    "issue": 1898
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Owner (as nexolab): sha256sum + cp /home/nexolab-dev/owner-outbox/pkg.sh ~/pkg.sh; bash ~/pkg.sh | tee ~/owner-package-run.log. Agent then verifies broker 1.13.0/grant/approvals, removes manifests G/W via broker, downloads the ade0cdab candidate and deploys LAN then :443 under the grant with rollback.",
+  "next_action": "Owner: bash ~/broker-upgrade-v1.14.0.sh (from ~/owner-outbox). Agent: verify broker 1.14.0, deploy.lan-frontend prepare/execute artifact 40fa8fce... expect-current 84cf45e7/hZgwiFnOtHT1zzeKaTCMl under the grant, verify LAN/:8443/:8444, report ОНОВЛЕНО.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

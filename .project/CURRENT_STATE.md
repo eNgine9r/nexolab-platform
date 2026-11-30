@@ -1,3 +1,16 @@
+## 2026-11-30 — SSD reserve restored; `:443` on ade0cdab; #1898 merged; LAN waits for broker 1.14.0
+
+- **Owner package verified on the Pi** (not from the message): broker 1.13.0, `frontend-release` grant active (14 days, 2 switches/24 h), approvals G and W in the inbox, 3 superseded ZIPs deleted.
+- **SSD (broker, receipts 188–189):**
+  - manifest G: 3 dashboard images deleted (`wp2c-stage2-210b478bed76`, `wp2c-stage2-c5bb48a1dad3`, `issue-1643-7db6e1a8`), volumes unchanged; 20.44 → 22.91 GiB;
+  - manifest W: 5 workspaces removed (≈ 2.86 GB); `nexolab-1560-ui-release-staging` skipped as referenced by #1607/#1611 evidence scripts;
+  - free 27.46 GB (25.58 GiB) after cleanup; 26.13 GB after downloading and preparing the ade0cdab artifacts. Reserve restored; target ≥ 25 GiB met before the release copies.
+  - `telemetry.storage-report` first snapshot: PostgreSQL cluster 29.79 GB (largest relfile 12.07 GB); growth per day needs the next snapshot.
+- **`:443` deployed under the grant:** `deploy.https-frontend` prepare `HTTPS_FRONTEND_PREPARE_PASS`, execute `HTTPS_FRONTEND_GREEN` (receipts 191–192). Verified: `:3105` = `ade0cdab1e39…` / `RIdAJppQzsL70Fu-K7MIm`; 10 routes 200; 14/14 chunks 200; public `:443` 302 to OAuth; telemetry ready 200; the bundle contains #1852 (technical-ID tooltips), #1853 (status categories) and the #1878 legend. Signed-in browser check is the owner's.
+- **LAN / `:8443` / `:8444`:** still `84cf45e7` / `hZgwiFnOtHT1zzeKaTCMl`. `prepare` was refused (`approval_mismatch`) because the Stage 2 workspace holds the live release.
+- **#1898 merged (PR #1899, `df45be8b`), broker v1.14.0:** LAN `prepare` archives the verified live Stage 2 workspace itself, after proving the artifact. If the prepare fails before the build, the live workspace is restored; a built candidate is kept so prepare can resume. Codex found three P2 issues; all are fixed with tests.
+- **Owner, once:** `broker-upgrade-v1.14.0.sh` in `~/owner-outbox` (see BLOCKERS). After that, the agent runs LAN prepare and execute under the grant.
+
 ## 2026-11-30 — SSD reserve breached; owner package delivery fixed (sandbox namespace); release candidate from `main` ade0cdab
 
 - **SSD:** free 21 323 071 488 B (19.86 GiB) — **below the 20 GiB reserve**; growth is PostgreSQL telemetry (#1551, retention gated by DR #1428). Product changes are paused until the reserve is restored.

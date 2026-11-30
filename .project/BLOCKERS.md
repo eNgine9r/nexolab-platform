@@ -1,3 +1,14 @@
+## 2026-11-30 — LAN release ade0cdab waits for broker v1.14.0 (owner sudo)
+
+- **Why:** broker 1.13.0 refuses LAN `prepare` while the Stage 2 workspace holds the live release; #1898 (v1.14.0) archives it automatically. A broker upgrade needs the installer's sudo and is not available through the broker.
+- **Owner, as `nexolab`** (Phase A only verifies; the installer restores 1.13.0 on failure; grant and approvals unchanged):
+  ```bash
+  sha256sum /home/nexolab-dev/owner-outbox/broker-upgrade-v1.14.0.sh   # efc01133…07c3
+  cp /home/nexolab-dev/owner-outbox/broker-upgrade-v1.14.0.sh ~/ && bash ~/broker-upgrade-v1.14.0.sh 2>&1 | tee ~/broker-upgrade-v1.14.0.log
+  ```
+  Payload: `/home/nexolab-dev/owner-outbox/broker-v1.14.0-df45be8b/` (8 files, pinned, from main `df45be8b`). Alternative without an upgrade: `archive-stage2.sh` (rename only).
+- **Agent after the upgrade:** `broker.list` = 1.14.0, then LAN prepare/execute for `40fa8fce…` under the grant, verification of LAN/`:8443`/`:8444`.
+
 ## 2026-11-30 — Owner package invisible to `nexolab`: sandbox namespace (root cause, fixed)
 
 - **Independent check (owner, 08:21):** broker 1.7.0; free 21 325 148 160 B (19.86 GiB, **below the 20 GiB reserve**); `/var/tmp/nexolab-owner-package-20261129/pkg.sh`, `/home/nexolab/pkg.sh` and the run log absent.
