@@ -43,10 +43,11 @@ describe("session history loader (#1649)", () => {
       query.from.getTime() - T0,
       query.to.getTime() - T0,
     ]);
+    // newest first, so a page-capped load keeps the recent part of the session
     expect(ranges).toEqual([
-      [0, 30 * day],
-      [30 * day, 60 * day],
-      [60 * day, 65 * day],
+      [35 * day, 65 * day],
+      [5 * day, 35 * day],
+      [0, 5 * day],
     ]);
     for (const [from, to] of ranges) expect(to - from).toBeLessThanOrEqual(30 * day);
   });

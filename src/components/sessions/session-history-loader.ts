@@ -73,11 +73,13 @@ export async function loadSessionHistory<T extends SessionHistoryItem>({
 
   let truncated = false;
   let pages = 0;
-  const endMs = windowTo.getTime();
-  segments: for (let segmentFrom = from.getTime(); segmentFrom < endMs; segmentFrom += maxSegmentMs) {
+  const startMs = from.getTime();
+  // newest segment first: if the page cap truncates a long session, the recent measurements are kept (each
+  // segment is itself served newest-first)
+  segments: for (let segmentTo = windowTo.getTime(); segmentTo > startMs; segmentTo -= maxSegmentMs) {
     const segment = {
-      from: new Date(segmentFrom),
-      to: new Date(Math.min(endMs, segmentFrom + maxSegmentMs)),
+      from: new Date(Math.max(startMs, segmentTo - maxSegmentMs)),
+      to: new Date(segmentTo),
     };
     let offset = 0;
     for (;;) {
