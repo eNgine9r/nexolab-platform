@@ -3,10 +3,9 @@ from __future__ import annotations
 import io
 import json
 import os
-from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation
+from datetime import datetime
+from decimal import Decimal
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -30,6 +29,13 @@ from reportlab.platypus import (
 )
 
 from app.reports.domain import ArtifactDescriptor, canonical_json_bytes, sha256_hex
+from app.sessions.statistics import (
+    ChannelStatistics,
+    compute_session_statistics,
+    limits_from_payloads,
+    pause_intervals,
+    sample_from_mapping,
+)
 from app.reports.renderer import (
     ParsedCsv,
     RenderedReportArtifact,
@@ -40,7 +46,7 @@ from app.reports.renderer import (
 )
 
 PDF_MEDIA_TYPE = "application/pdf"
-PDF_RENDERER_VERSION = "nexolab-pdf-protocol-v1"
+PDF_RENDERER_VERSION = "nexolab-pdf-protocol-v2"  # v2: shared session statistics (#1934)
 _DEFAULT_FONT_PATHS = (
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/usr/share/fonts/dejavu/DejaVuSans.ttf",
@@ -51,21 +57,6 @@ _DEFAULT_BOLD_FONT_PATHS = (
 )
 _FONT_NAME = "NEXOLABDejaVuSans"
 _FONT_BOLD_NAME = "NEXOLABDejaVuSansBold"
-
-
-@dataclass(frozen=True, slots=True)
-class TelemetryAggregate:
-    equipment_id: str
-    channel_id: str
-    metric: str
-    unit: str
-    count: int
-    numeric_count: int
-    minimum: Decimal | None
-    maximum: Decimal | None
-    average: Decimal | None
-    first_captured_at: str
-    last_captured_at: str
 
 
 def render_pdf_protocol(
@@ -185,7 +176,7 @@ def _build_pdf(
         ),
         Spacer(1, 5 * mm),
         Paragraph("Telemetry summary", styles["heading"]),
-        _telemetry_table(_aggregate_telemetry(telemetry.rows), styles),
+        _telemetry_table(_session_statistics(telemetry.rows, source), source, styles),
         Spacer(1, 5 * mm),
         Paragraph("Alert transition log", styles["heading"]),
         _alerts_table(alerts.rows, styles),
@@ -382,40 +373,99 @@ def _key_value_table(
 
 
 def _telemetry_table(
-    rows: list[TelemetryAggregate],
+    rows: list[ChannelStatistics],
+    source: Mapping[str, Any],
     styles: Mapping[str, ParagraphStyle],
 ) -> Any:
+    """#1934: the same statistics as the session screen (valid samples only, pauses excluded)."""
     headers = (
-        "Equipment",
         "Channel",
         "Metric",
-        "Count",
+        "Valid / invalid / paused",
         "Min",
         "Max",
-        "Average",
+        "Mean",
+        "SD",
+        "Gaps",
+        "Time in range",
         "Interval (UTC)",
     )
     if not rows:
         return Paragraph("No telemetry evidence rows.", styles["body"])
+    stage_names = _stage_names(source)
     data: list[list[Any]] = [[Paragraph(value, styles["table_header"]) for value in headers]]
     for row in rows:
+        channel = f"{row.equipment_id} / {row.channel_id}"
+        if row.stage_id is not None:
+            channel = f"{stage_names.get(row.stage_id, row.stage_id)}: {channel}"
+        gaps = str(row.gap_count)
+        if row.longest_gap_seconds is not None:
+            gaps += f" (max {row.longest_gap_seconds:.0f} s)"
         data.append(
             [
-                _p(row.equipment_id, styles),
-                _p(row.channel_id, styles),
+                _p(channel, styles),
                 _p(f"{row.metric} [{row.unit}]", styles),
-                _p(str(row.count), styles),
-                _p(_decimal(row.minimum), styles),
-                _p(_decimal(row.maximum), styles),
-                _p(_decimal(row.average), styles),
-                _p(f"{row.first_captured_at} - {row.last_captured_at}", styles),
+                _p(f"{row.valid_count} / {row.invalid_count} / {row.paused_count}", styles),
+                _p(_decimal(_rounded(row.minimum)), styles),
+                _p(_decimal(_rounded(row.maximum)), styles),
+                _p(_decimal(_rounded(row.mean)), styles),
+                _p(_decimal(_rounded(row.stddev)), styles),
+                _p(gaps, styles),
+                _p(_time_in_range(row), styles),
+                _p(f"{_iso(row.first_captured_at)} - {_iso(row.last_captured_at)}", styles),
             ]
         )
     return _styled_table(
         data,
-        (20, 20, 35, 13, 15, 15, 17, 43),
+        (26, 22, 18, 13, 13, 13, 12, 12, 15, 34),
         repeat_rows=1,
     )
+
+
+def _session_statistics(
+    rows: list[dict[str, str]],
+    source: Mapping[str, Any],
+) -> list[ChannelStatistics]:
+    metadata = source.get("metadata")
+    metadata = metadata if isinstance(metadata, Mapping) else {}
+    events = metadata.get("events")
+    limits = metadata.get("limits")
+    return compute_session_statistics(
+        (sample_from_mapping(row) for row in rows),
+        pauses=pause_intervals(
+            event for event in (events if isinstance(events, list) else []) if isinstance(event, Mapping)
+        ),
+        limits=limits_from_payloads(
+            limit for limit in (limits if isinstance(limits, list) else []) if isinstance(limit, Mapping)
+        ),
+    )
+
+
+def _stage_names(source: Mapping[str, Any]) -> dict[str, str]:
+    metadata = source.get("metadata")
+    stages = metadata.get("stages") if isinstance(metadata, Mapping) else None
+    names: dict[str, str] = {}
+    for stage in stages if isinstance(stages, list) else []:
+        if isinstance(stage, Mapping) and stage.get("id"):
+            names[str(stage["id"])] = str(stage.get("name") or stage["id"])
+    return names
+
+
+def _time_in_range(row: ChannelStatistics) -> str:
+    if row.limited_count == 0:
+        return "no limits"
+    share = "" if row.time_in_range_ratio is None else f"{row.time_in_range_ratio * 100:.1f} %"
+    if row.out_of_range_count:
+        return f"{share} ({row.out_of_range_count} out)".strip()
+    return share or "in range"
+
+
+def _rounded(value: Decimal | None) -> Decimal | None:
+    return None if value is None else value.quantize(Decimal("0.001"))
+
+
+def _iso(value: datetime | None) -> str:
+    return "" if value is None else value.isoformat().replace("+00:00", "Z")
 
 
 def _alerts_table(
@@ -532,48 +582,6 @@ def _styled_table(
         )
     )
     return table
-
-
-def _aggregate_telemetry(rows: list[dict[str, str]]) -> list[TelemetryAggregate]:
-    grouped: dict[tuple[str, str, str, str], list[dict[str, str]]] = defaultdict(list)
-    for row in rows:
-        key = (
-            row.get("equipment_id", ""),
-            row.get("channel_id", ""),
-            row.get("metric", ""),
-            row.get("unit", ""),
-        )
-        grouped[key].append(row)
-    result: list[TelemetryAggregate] = []
-    for key in sorted(grouped):
-        group = grouped[key]
-        values: list[Decimal] = []
-        for row in group:
-            raw = row.get("value", "")
-            if not raw:
-                continue
-            try:
-                values.append(Decimal(raw))
-            except InvalidOperation as error:
-                raise ValueError(f"invalid numeric telemetry value: {raw}") from error
-        timestamps = [row.get("captured_at", "") for row in group]
-        average = sum(values, Decimal(0)) / len(values) if values else None
-        result.append(
-            TelemetryAggregate(
-                equipment_id=key[0],
-                channel_id=key[1],
-                metric=key[2],
-                unit=key[3],
-                count=len(group),
-                numeric_count=len(values),
-                minimum=min(values) if values else None,
-                maximum=max(values) if values else None,
-                average=average,
-                first_captured_at=min(timestamps) if timestamps else "",
-                last_captured_at=max(timestamps) if timestamps else "",
-            )
-        )
-    return result
 
 
 def _register_fonts(

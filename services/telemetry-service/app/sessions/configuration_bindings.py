@@ -102,6 +102,7 @@ class BindingRepositoryMixin:
                             "the channel is already bound to this session",
                         )
 
+                    previous_interval: dict[str, str | None] | None = None
                     if binding is None:
                         binding = SessionChannelBinding(
                             id=str(uuid4()),
@@ -125,6 +126,9 @@ class BindingRepositoryMixin:
                         )
                         db_session.add(binding)
                     else:
+                        # #1937: a re-added channel reopens its row (its limits stay keyed to it); the closed
+                        # interval is recorded in this event before it is reopened
+                        previous_interval = _interval_payload(binding)
                         binding.unit = specification.unit
                         binding.binding_metadata = {
                             **payload.binding_metadata,
@@ -157,6 +161,7 @@ class BindingRepositoryMixin:
                             "binding_id": binding.id,
                             "identity": list(identity),
                             "config_snapshot_id": snapshot.id if snapshot else None,
+                            "previous_interval": previous_interval,
                         },
                     )
                     audit = self._audit_for_configuration_event(
@@ -235,6 +240,7 @@ class BindingRepositoryMixin:
                         )
                     }
                     added_ids: list[str] = []
+                    reopened_intervals: dict[str, dict[str, str | None]] = {}
                     for specification in PRODUCTION_CHANNELS:
                         binding = existing_by_identity.get(specification.identity)
                         if binding is not None and binding.released_at is None:
@@ -262,6 +268,7 @@ class BindingRepositoryMixin:
                             )
                             db_session.add(binding)
                         else:
+                            reopened_intervals[binding.id] = _interval_payload(binding)
                             binding.unit = specification.unit
                             binding.binding_metadata = {
                                 **payload.binding_metadata,
@@ -300,6 +307,7 @@ class BindingRepositoryMixin:
                         entity_id=session_id,
                         payload={
                             "added_binding_ids": added_ids,
+                            "reopened_binding_intervals": reopened_intervals,
                             "binding_count": len(bindings),
                             "expected_series_count": (
                                 EXPECTED_PRODUCTION_SERIES_COUNT
@@ -417,6 +425,8 @@ class BindingRepositoryMixin:
                     payload={
                         "binding_id": binding_id,
                         "config_snapshot_id": snapshot.id if snapshot else None,
+                        # #1937: the closed interval, kept in the append-only event log
+                        "interval": _interval_payload(binding),
                     },
                 )
                 audit = self._audit_for_configuration_event(
@@ -454,3 +464,11 @@ class BindingRepositoryMixin:
             for item in items:
                 db_session.expunge(item)
             return items
+
+
+def _interval_payload(binding: SessionChannelBinding) -> dict[str, str | None]:
+    """#1937: a binding interval as recorded in the append-only session event log."""
+    return {
+        "activated_at": as_utc(binding.activated_at).isoformat() if binding.activated_at else None,
+        "released_at": as_utc(binding.released_at).isoformat() if binding.released_at else None,
+    }
