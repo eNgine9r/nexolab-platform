@@ -1656,7 +1656,7 @@ def tree_bytes(path: Path, budget: list[int]) -> tuple[int, float, bool]:
 
 
 def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] = (),
-                         own: dict[str, str] | None = None) -> dict[str, dict]:
+                         own: dict[str, str] | None = None, soft: tuple[Path, ...] = ()) -> dict[str, dict]:
     """References to each workspace name from records outside that workspace (links never followed).
 
     Counts are never capped (only the displayed evidence is), and records above the per-file read size are
@@ -1704,7 +1704,10 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
                 in_workspaces = str(path).startswith(str(root) + "/")
                 inside = str(path)[len(str(root)) + 1:].split("/", 1)[0] if in_workspaces else None
                 # a record inside a recovery path or a protected workspace protects whatever its line says
-                record_protects = (not in_workspaces) or bool(RECOVERY_PATH.search(str(path))) \
+                # `soft` roots (inbox ZIP scan: release-history docs in the dev checkout) protect like workspace
+                # records: only through rollback/evidence/receipt/report words on the line
+                in_soft = any(str(path).startswith(str(s) + "/") for s in soft)
+                record_protects = (not in_workspaces and not in_soft) or bool(RECOVERY_PATH.search(str(path))) \
                     or bool(re.search(r"/recover[^/]*/", str(path))) \
                     or bool(inside and PROTECTED_WORKSPACE.search(inside))
                 try:
@@ -2214,12 +2217,23 @@ def zip_identity(path: Path) -> dict:
     return out
 
 
-def https_stack() -> list[tuple[str, str]] | None:
+HTTPS_LIVE_IDENTITY = "http://127.0.0.1:3105/api/runtime-identity"
+
+
+def https_stack(broker: "Broker") -> list[tuple[str, str]] | None:
+    """The HTTPS release stack; without a state file (base configuration) the live :3105 identity is the stack,
+    as in the release tool's load_stack(); unknown when neither can be read (#1911 review)."""
     try:
         state = json.loads(HTTPS_STATE_FILE.read_text(encoding="utf-8"))
         return [(e["source"], e["build"]) for e in state["stack"]]
     except FileNotFoundError:
-        return []
+        result = broker.runner(["curl", "-s", "-m", "5", HTTPS_LIVE_IDENTITY], 10)
+        try:
+            data = json.loads(result.output)
+            source, build = data.get("source_commit"), data.get("build_id")
+        except (ValueError, AttributeError):
+            return None
+        return [(source, build)] if isinstance(source, str) and isinstance(build, str) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -2239,7 +2253,7 @@ def lan_rollback_identity(home: Path) -> tuple[str, str] | None:
 def inbox_rows(broker: "Broker", only: set[str] | None = None) -> list[dict]:
     _user, home, _gid = deploy_account(broker)
     inbox = inbox_dir(broker)
-    stack = https_stack()
+    stack = https_stack(broker)
     lan_live = lan_dashboard_build(broker)
     lan_rollback = lan_rollback_identity(home)
     rows = []
@@ -2287,7 +2301,8 @@ def inbox_rows(broker: "Broker", only: set[str] | None = None) -> list[dict]:
         rows.append(row)
     shas = [r["sha256"] for r in rows if not r["keep"]]
     names = shas + [f"{sha}.zip" for sha in shas]          # bare hash and the file name in a path (#1911 review)
-    refs = workspace_references(names, workspaces_root(broker)) if shas else {}
+    roots = project_record_roots(broker)
+    refs = workspace_references(names, workspaces_root(broker), roots, soft=roots) if shas else {}
     for row in rows:
         found = [refs[n] for n in (row["sha256"], f"{row['sha256']}.zip") if n in refs]
         if found:

@@ -2168,6 +2168,9 @@ class BrokerInboxArtifactTests(unittest.TestCase):
             {"outcome": "STAGE2_FRONTEND_GREEN", "rollback": {"source": self.ROLLBACK[0], "build_id": self.ROLLBACK[1]}}))
         import pwd
         user = pwd.getpwuid(os.getuid()).pw_name
+        self.checkout = base / "dev" / "nexolab-platform"
+        (self.checkout / "docs").mkdir(parents=True)
+        (self.checkout / ".project").mkdir()
         for patch in (mock.patch.object(broker_module, "deploy_account", lambda _b: (user, self.home, os.getgid())),
                       mock.patch.object(broker_module, "inbox_dir", lambda _b: self.inbox),
                       mock.patch.object(broker_module, "REFERENCE_ROOTS", (self.records, self.home / "commander-workspaces")),
@@ -2195,11 +2198,15 @@ class BrokerInboxArtifactTests(unittest.TestCase):
         (self.inbox / f"{sha}.zip").write_bytes(data)
         return sha
 
+    https_live: str = ""
+
     def broker(self) -> object:
         def runner(argv, _timeout, **_kw):
             self.calls.append(argv)
             if "/usr/bin/rm" in argv:
                 Path(argv[-1]).unlink()
+            if argv[:1] == ["curl"] and argv[-1] == broker_module.HTTPS_LIVE_IDENTITY:
+                return broker_module.RunResult(0, self.https_live, False, False)
             return broker_module.RunResult(0, "", False, False)
         return type("B", (), {"runner": staticmethod(runner), "allowed_uids": {os.getuid()}})()
 
@@ -2285,6 +2292,24 @@ class BrokerInboxArtifactTests(unittest.TestCase):
         result = broker_module.op_storage_remove_inbox_artifacts(self.broker(), {"manifest_sha256": sha})
         self.assertEqual(result["removed"][0]["status"], "skipped_ci_artifact_not_proven_downloadable")
         self.assertTrue((self.inbox / f"{old_lan}.zip").exists())
+
+    def test_checkout_evidence_protects_history_does_not_and_https_base_config_is_live(self) -> None:
+        old_lan = self.artifact(self.OLD)
+        old_https = self.artifact(self.OLD_HTTPS, https=True)
+        (self.releases / f"{self.OLD_HTTPS[0]}-https-{self.OLD_HTTPS[1]}").mkdir()
+        (self.checkout / "docs" / "release.md").write_text(f"| LAN | ZIP SHA-256 `{old_lan}`, build `x` |\n")
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertEqual(rows[old_lan]["class"], "candidate")              # a release-history line only
+        (self.checkout / ".project" / "evidence.md").write_text(f"rollback evidence: {old_lan}.zip\n")
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("referenced_by_production_record", rows[old_lan]["keep"])
+        self.state.unlink()                                                 # HTTPS base configuration
+        self.https_live = json.dumps({"source_commit": self.OLD_HTTPS[0], "build_id": self.OLD_HTTPS[1]})
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("https_live_or_rollback", rows[old_https]["keep"])
+        self.https_live = "unreachable"
+        rows = {r["sha256"]: r for r in broker_module.op_storage_inbox_report(self.broker(), {})["artifacts"]}
+        self.assertIn("https_stack_unreadable", rows[old_https]["keep"])
 
     def test_identity_mismatch_and_bad_manifests_are_refused(self) -> None:
         old_lan = self.artifact(self.OLD)

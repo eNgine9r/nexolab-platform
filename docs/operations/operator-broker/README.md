@@ -139,7 +139,8 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
   - the source and build recorded inside the ZIP, and whether it is LAN or HTTPS;
   - whether that release is live on LAN or is the LAN Stage 2 rollback target;
   - its position in the HTTPS release stack, and whether its `/opt` release directory exists;
-  - references to its hash from production, recovery, backup and workspace records on the Pi.
+  - references to its hash or file name from production, recovery, backup and workspace records on the Pi, and from the development checkout's `.project`/`docs`. Those protect like workspace records: a release-history line alone does not, a rollback, evidence, receipt or report line does;
+  - the live `:3105` identity when the HTTPS tool has no state file yet (base configuration).
 - A ZIP stays (`keep`) when:
   - its release is live, the LAN rollback target, or one of the top two HTTPS stack entries;
   - its release is in the HTTPS stack but its release directory is missing, so the ZIP would be the only copy;
