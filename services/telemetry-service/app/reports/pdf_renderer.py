@@ -165,10 +165,10 @@ def _build_pdf(
     configuration = configuration if isinstance(configuration, Mapping) else {}
     approval = context.approval
     story: list[Any] = [
-        Paragraph(_text(context.laboratory_name) or "NEXOLAB", styles["brand"]),
+        Paragraph(escape(_text(context.laboratory_name) or "NEXOLAB"), styles["brand"]),
         Paragraph("Протокол випробування", styles["title"]),
         Paragraph(
-            f"№ {_text(session.get('session_number'))} · версія звіту {_text(report.get('version'))}",
+            escape(f"№ {_text(session.get('session_number'))} · версія звіту {_text(report.get('version'))}"),
             styles["body"],
         ),
         Spacer(1, 4 * mm),
@@ -563,21 +563,16 @@ def _verdict_table(
     metadata: Mapping[str, Any],
     styles: Mapping[str, ParagraphStyle],
 ) -> Any:
-    limits = metadata.get("limits")
-    limit_rows = [limit for limit in (limits if isinstance(limits, list) else []) if isinstance(limit, Mapping)]
+    del metadata
     data: list[list[Any]] = [
         [Paragraph(value, styles["table_header"]) for value in ("Канал", "Допуск", "Поза межами", "Висновок")]
     ]
     for row in (item for item in rows if item.stage_id is None):
-        applicable = [
-            limit
-            for limit in limit_rows
-            if limit.get("metric") == row.metric and limit.get("unit") == row.unit
-        ]
+        # the tolerances that were actually applied to this channel's samples (same rules as the statistics)
+        applied = row.applied_limits
         bounds = "; ".join(
-            f"v{_text(limit.get('version'))}: {_text(limit.get('lower_limit')) or '−∞'} … "
-            f"{_text(limit.get('upper_limit')) or '+∞'}"
-            for limit in applicable
+            f"v{limit.version}: {_decimal(limit.lower) or '−∞'} … {_decimal(limit.upper) or '+∞'}"
+            for limit in applied
         )
         if row.limited_count == 0:
             verdict = "не оцінювалось (допуски не задані)"
