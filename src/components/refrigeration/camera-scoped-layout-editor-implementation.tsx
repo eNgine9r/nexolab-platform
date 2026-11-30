@@ -210,6 +210,13 @@ export function CameraScopedLayoutEditor({
   };
 
   const cancel = () => {
+    // #1918: never discard unsaved work without asking
+    if (
+      dirty &&
+      !window.confirm("Скасувати незбережені зміни схеми? Датчики повернуться до збереженої чернетки.")
+    ) {
+      return;
+    }
     setConfiguration(persisted.map((sensor) => ({ ...sensor, trend: [...sensor.trend] })));
     setEditingSensorId(null);
     setPendingChannelId(null);
