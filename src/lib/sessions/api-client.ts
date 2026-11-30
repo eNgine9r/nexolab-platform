@@ -25,6 +25,7 @@ import type {
   SessionNotesPage,
   SessionPage,
   SessionStage,
+  SessionStatistics,
   StageAdvanceResponse,
 } from "./types";
 import type {
@@ -334,6 +335,19 @@ export class SessionApiClient {
       }),
       { signal },
       (body) => assertObject<AttributedTelemetryCollection>(body, "Session latest telemetry"),
+    );
+  }
+
+  /** #1934: the same statistics as the report protocol (valid samples only, pauses excluded, gaps, time in range). */
+  statistics(sessionId: string, signal?: AbortSignal): Promise<SessionStatistics> {
+    return this.request(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/telemetry/statistics`,
+      { signal },
+      (body) => {
+        const statistics = assertObject<SessionStatistics>(body, "Session statistics");
+        assertArray(statistics.items, "Session statistics items");
+        return statistics;
+      },
     );
   }
 

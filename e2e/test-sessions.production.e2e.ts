@@ -332,6 +332,22 @@ test("enforces organization-scoped authenticated production session workflow", a
   );
   expect(resumed.status()).toBe(200);
 
+  // #1934: the shared statistics count the running sample and exclude the one captured while paused
+  const statistics = await request.get(
+    `${apiBaseUrl}/api/v1/sessions/${createdA.session.id}/telemetry/statistics`,
+    { headers: headers(engineerAToken, organizationA) },
+  );
+  expect(statistics.status()).toBe(200);
+  const statisticsBody = await statistics.json();
+  expect(statisticsBody.statistics_version).toBe("nexolab.session-statistics.v1");
+  const probe = statisticsBody.items.find(
+    (item: { metric: string; stage_id: string | null }) =>
+      item.metric === "temperature.probe" && item.stage_id === null,
+  );
+  expect(probe).toBeTruthy();
+  expect(probe.valid_count).toBeGreaterThanOrEqual(1);
+  expect(probe.paused_count).toBeGreaterThanOrEqual(1);
+
   const completeKey = "sessions-gate-complete";
   const completed = await postCommand(
     request,
