@@ -82,6 +82,7 @@ export function CameraScopedLayoutEditor({
   const [snapMode, setSnapMode] = useState<SnapMode>("none");
   const [state, setState] = useState<"loading" | "ready" | "saving">("loading");
   const [error, setError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -100,28 +101,35 @@ export function CameraScopedLayoutEditor({
   useEffect(() => {
     if (dirty || hydratedBindingKeyRef.current === bindingHydrationKey) return;
     let cancelled = false;
-    void repository.getDraft(equipment.id).then((result) => {
+    const failed = () => {
       if (cancelled) return;
-      if (!result.ok) {
-        setError("Не вдалося завантажити чернетку схеми.");
-        setState("ready");
-        return;
-      }
-      const next = buildStagedSensorConfiguration(
-        bindingsRef.current,
-        channelsRef.current,
-        result.value.placements,
-      );
-      hydratedBindingKeyRef.current = bindingHydrationKey;
-      setDraft(result.value);
-      setPersisted(next);
-      setConfiguration(next);
+      setError("Не вдалося завантажити чернетку схеми.");
       setState("ready");
-    });
+    };
+    void repository
+      .getDraft(equipment.id)
+      .then((result) => {
+        if (cancelled) return;
+        if (!result.ok) {
+          failed();
+          return;
+        }
+        const next = buildStagedSensorConfiguration(
+          bindingsRef.current,
+          channelsRef.current,
+          result.value.placements,
+        );
+        hydratedBindingKeyRef.current = bindingHydrationKey;
+        setDraft(result.value);
+        setPersisted(next);
+        setConfiguration(next);
+        setState("ready");
+      })
+      .catch(failed);
     return () => {
       cancelled = true;
     };
-  }, [bindingHydrationKey, dirty, equipment.id, repository]);
+  }, [bindingHydrationKey, dirty, equipment.id, loadAttempt, repository]);
 
   const visibleConfiguration = useMemo(
     () => refreshStagedSensorChannelMetadata(configuration, channels),
@@ -310,6 +318,32 @@ export function CameraScopedLayoutEditor({
     }
     dragRef.current = null;
   };
+
+  if (state !== "loading" && !draft) {
+    // #1918: a failed load used to leave an endless spinner; say so and offer a retry
+    return (
+      <div
+        className="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-6 text-sm text-amber-100"
+        role="alert"
+        data-testid="layout-editor-load-error"
+      >
+        <AlertTriangle className="mr-2 inline h-4 w-4" />
+        {error ?? "Не вдалося завантажити чернетку схеми."}
+        <button
+          type="button"
+          className="secondary-button mt-3 block"
+          onClick={() => {
+            setError(null);
+            setState("loading");
+            hydratedBindingKeyRef.current = null;
+            setLoadAttempt((attempt) => attempt + 1);
+          }}
+        >
+          Повторити
+        </button>
+      </div>
+    );
+  }
 
   if (state === "loading" || !draft) {
     return (
