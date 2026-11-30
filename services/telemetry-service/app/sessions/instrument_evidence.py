@@ -21,6 +21,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.instrumentation.models import (
+    AnalogScalingProfileRecord,
     Instrument,
     InstrumentCalibrationRecord,
     Signal,
@@ -123,7 +124,29 @@ def _binding_evidence(
         "serial_number": instrument.serial_number,
         "signal_id": signal.id if signal is not None else None,
     }
-    scope = source.calibration_scope or DEFAULT_CALIBRATION_SCOPE
+    # the scope comes from the acquisition source, else from the scaling profile effective at that time (as the
+    # refrigeration derived read does), else the instrument-wide calibration
+    scope = source.calibration_scope
+    if scope is None:
+        scalings = list(
+            db_session.scalars(
+                select(AnalogScalingProfileRecord).where(
+                    AnalogScalingProfileRecord.organization_id == organization_id,
+                    AnalogScalingProfileRecord.signal_id == source.signal_id,
+                    AnalogScalingProfileRecord.acquisition_source_id == source.id,
+                    AnalogScalingProfileRecord.effective_from <= at,
+                    or_(
+                        AnalogScalingProfileRecord.effective_to.is_(None),
+                        AnalogScalingProfileRecord.effective_to > at,
+                    ),
+                )
+            )
+        )
+        if len(scalings) > 1:
+            return _verdict(evidence, "resolved", "warning", "Профіль масштабування каналу неоднозначний.")
+        if scalings:
+            scope = scalings[0].calibration_scope
+    scope = scope or DEFAULT_CALIBRATION_SCOPE
     calibrations = list(
         db_session.scalars(
             select(InstrumentCalibrationRecord).where(

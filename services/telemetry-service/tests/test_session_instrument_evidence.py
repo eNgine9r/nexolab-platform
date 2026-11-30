@@ -11,6 +11,7 @@ from app.config import Settings
 from app.instrumentation.repository import InstrumentationRepository
 from app.instrumentation.schemas import (
     AcquisitionSourceAppendRequest,
+    AnalogScalingProfileAppendRequest,
     CalibrationAppendRequest,
     InstrumentCreate,
     SignalCreate,
@@ -34,7 +35,13 @@ def build_client(tmp_path: Path) -> TestClient:
     )
 
 
-def register_probe(client: TestClient, *, calibration_state: str | None) -> str:
+def register_probe(
+    client: TestClient,
+    *,
+    calibration_state: str | None,
+    scaling_scope: str | None = None,
+    scope_calibration_state: str | None = None,
+) -> str:
     repository = InstrumentationRepository(client.app.state.database)
     instrument = repository.create_instrument(
         InstrumentCreate(
@@ -57,7 +64,7 @@ def register_probe(client: TestClient, *, calibration_state: str | None) -> str:
         actor_id="test-suite",
         organization_id=ORGANIZATION_ID,
     )
-    repository.append_acquisition_source(
+    source = repository.append_acquisition_source(
         instrument.id,
         signal.id,
         AcquisitionSourceAppendRequest(
@@ -71,6 +78,35 @@ def register_probe(client: TestClient, *, calibration_state: str | None) -> str:
         actor_id="test-suite",
         organization_id=ORGANIZATION_ID,
     )
+    if scaling_scope is not None:
+        repository.append_analog_scaling_profile(
+            instrument.id,
+            signal.id,
+            AnalogScalingProfileAppendRequest(
+                raw_unit="mA",
+                raw_min="4",
+                raw_max="20",
+                engineering_min="-50",
+                engineering_max="50",
+                engineering_unit="degC",
+                acquisition_source_id=source.id,
+                calibration_scope=scaling_scope,
+                effective_from=BASE - timedelta(days=20),
+            ),
+            actor_id="test-suite",
+            organization_id=ORGANIZATION_ID,
+        )
+        repository.append_calibration(
+            instrument.id,
+            CalibrationAppendRequest(
+                calibration_scope=scaling_scope,
+                state=scope_calibration_state,
+                valid_from=BASE - timedelta(days=10),
+                certificate_reference="CERT-SCOPE-7",
+            ),
+            actor_id="test-suite",
+            organization_id=ORGANIZATION_ID,
+        )
     if calibration_state is not None:
         repository.append_calibration(
             instrument.id,
@@ -175,3 +211,17 @@ def test_an_unregistered_channel_starts_with_a_recorded_warning(tmp_path: Path) 
         [item] = evidence["items"]
         assert (item["status"], item["verdict"]) == ("unregistered", "warning")
         assert evidence["warning_count"] == 1
+
+
+def test_the_scaling_profile_scope_is_checked_before_the_instrument_scope(tmp_path: Path) -> None:
+    with build_client(tmp_path) as client:
+        register_probe(
+            client,
+            calibration_state="valid",
+            scaling_scope="temperature",
+            scope_calibration_state="revoked",
+        )
+        session_id = prepare_session(client, "NXL-INSTR-004")
+        refused = start(client, session_id)
+        assert refused.status_code == 409, refused.text
+        assert refused.json()["detail"]["code"] == "instrument_calibration_invalid"
