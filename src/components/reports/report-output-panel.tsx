@@ -240,6 +240,11 @@ export function ReportOutputPanel({
                 label="PDF"
                 icon={FileText}
                 busy={action === "render-pdf"}
+                // #1935: the protocol states its approval, so it is issued after the report is approved
+                disabled={approval.state === "generated"}
+                title={
+                  approval.state === "generated" ? "Протокол формується після затвердження звіту" : undefined
+                }
                 onClick={() => void runRender("pdf")}
               />
             </div>
@@ -370,6 +375,7 @@ function ActionButton({
   icon: Icon,
   busy,
   disabled = false,
+  title,
   onClick,
 }: {
   testId: string;
@@ -377,12 +383,14 @@ function ActionButton({
   icon: LucideIcon;
   busy: boolean;
   disabled?: boolean;
+  title?: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      title={title}
       disabled={busy || disabled}
       className="inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-cyan-400/[0.07] px-3 py-2 text-[10px] font-semibold text-cyan-100 transition hover:bg-cyan-400/[0.12] disabled:cursor-not-allowed disabled:opacity-45"
       data-testid={testId}

@@ -14,6 +14,7 @@ from app.reports.approval import (
 )
 from app.reports.models import TestReportApprovalEvent, TestReportRender
 from app.reports.output_repository import (
+    ReportNotApprovedError,
     ReportOutputIdempotencyConflictError,
     ReportOutputNotFoundError,
     ReportOutputRepository,
@@ -57,6 +58,28 @@ def test_render_repository_persists_byte_stable_xlsx_and_pdf_with_exact_replay()
         actor_identity_id=None,
         actor_roles=ENGINEER_ROLES,
         expected_manifest_sha256=generated.report.manifest_sha256,
+    )
+    with pytest.raises(ReportNotApprovedError):
+        repository.render(
+            generated.report.id,
+            format_name="pdf",
+            idempotency_key="render-pdf-early",
+            rendered_by="engineer-1",
+            actor_identity_id=None,
+            actor_roles=ENGINEER_ROLES,
+            expected_manifest_sha256=generated.report.manifest_sha256,
+        )
+    repository.approve(
+        generated.report.id,
+        ApprovalCommand(
+            idempotency_key="approve-before-pdf",
+            actor_subject="manager-1",
+            reason="Independent review before the protocol",
+            expected_manifest_sha256=generated.report.manifest_sha256,
+            occurred_at=datetime(2026, 7, 26, 21, 0, tzinfo=UTC),
+        ),
+        actor_identity_id=None,
+        actor_roles=MANAGER_ROLES,
     )
     pdf = repository.render(
         generated.report.id,

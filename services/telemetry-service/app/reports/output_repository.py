@@ -25,15 +25,24 @@ from app.reports.models import (
     TestReportRender,
     TestReportVersion,
 )
-from app.reports.pdf_renderer import render_pdf_protocol
+from app.reports.pdf_renderer import (
+    ProtocolApproval,
+    ProtocolContext,
+    render_pdf_protocol,
+)
 from app.reports.renderer import render_xlsx_report
 from app.security.authorization import Role
+from app.security.models import SecurityOrganization
 from app.security.repository import AuditEventInput, SecurityRepository
 from app.sessions.time_utils import as_utc
 
 
 class ReportOutputRepositoryError(RuntimeError):
     code = "report_output_repository_error"
+
+
+class ReportNotApprovedError(ReportOutputRepositoryError):
+    code = "report_not_approved"
 
 
 class ReportOutputNotFoundError(ReportOutputRepositoryError):
@@ -186,7 +195,10 @@ class ReportOutputRepository:
                 rendered = (
                     render_xlsx_report(artifacts)
                     if normalized_format == "xlsx"
-                    else render_pdf_protocol(artifacts)
+                    else render_pdf_protocol(
+                        artifacts,
+                        context=self._protocol_context(session, report),
+                    )
                 )
                 rendered_at = datetime.now(UTC)
                 row = TestReportRender(
@@ -423,6 +435,46 @@ class ReportOutputRepository:
             return False
         with Session(self._engine) as session:
             return self._approval_event_by_key(session, idempotency_key) is not None
+
+    def _protocol_context(
+        self,
+        session: Session,
+        report: TestReportVersion,
+    ) -> ProtocolContext:
+        """#1935: the protocol is issued under an approval (ISO/IEC 17025 7.8), so it is rendered after it."""
+        snapshot = self._snapshot(session, report)
+        if snapshot.state is ReportApprovalState.GENERATED or snapshot.approved_at is None:
+            raise ReportNotApprovedError(
+                "the protocol is rendered after the report is approved; approve the report first"
+            )
+        replaced = session.scalar(
+            select(TestReportApprovalEvent)
+            .where(
+                TestReportApprovalEvent.organization_id == report.organization_id,
+                TestReportApprovalEvent.event_type == "superseded",
+                TestReportApprovalEvent.superseded_by_report_id == report.id,
+            )
+            .order_by(TestReportApprovalEvent.occurred_at, TestReportApprovalEvent.id)
+            .limit(1)
+        )
+        replaced_version = (
+            session.scalar(select(TestReportVersion.version).where(TestReportVersion.id == replaced.report_id))
+            if replaced is not None
+            else None
+        )
+        laboratory = session.scalar(
+            select(SecurityOrganization.name).where(SecurityOrganization.id == report.organization_id)
+        )
+        return ProtocolContext(
+            approval=ProtocolApproval(
+                approved_by=snapshot.approved_by or "",
+                approved_at=snapshot.approved_at,
+                reason=snapshot.approval_reason,
+            ),
+            laboratory_name=laboratory,
+            replaces_report_id=replaced.report_id if replaced is not None else None,
+            replaces_report_version=replaced_version,
+        )
 
     def _scope(self) -> str:
         if self._organization_id is None:

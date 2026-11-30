@@ -56,11 +56,12 @@ def test_pdf_protocol_is_byte_stable_and_contains_verification_data() -> None:
     reader = PdfReader(io.BytesIO(first.content))
     text = "\n".join(page.extract_text() or "" for page in reader.pages)
     assert "NEXOLAB" in text
-    assert "Immutable Test Protocol" in text
+    assert "Протокол випробування" in text
     assert "report-1" in text
     assert "verified-jwt" in text
     assert "nexolab.report-verification.v1" in text
-    assert len(reader.pages) == 2
+    assert f"Сторінка 1 з {len(reader.pages)}" in text
+    assert "протокол не затверджено" in text
 
 
 def test_pdf_protocol_preserves_unicode_metadata() -> None:
@@ -74,3 +75,31 @@ def test_pdf_protocol_preserves_unicode_metadata() -> None:
     text = "\n".join(page.extract_text() or "" for page in reader.pages)
 
     assert "Протокол холодильної вітрини" in text
+
+
+def test_pdf_protocol_states_its_approval_and_the_report_it_replaces() -> None:
+    from datetime import UTC, datetime
+
+    from app.reports.pdf_renderer import ProtocolApproval, ProtocolContext
+
+    rendered = render_pdf_protocol(
+        report_artifacts(),
+        context=ProtocolContext(
+            approval=ProtocolApproval(
+                approved_by="manager-1",
+                approved_at=datetime(2026, 11, 30, 12, 0, tzinfo=UTC),
+                reason="Незалежна перевірка",
+            ),
+            laboratory_name="Лабораторія холодильного обладнання",
+            replaces_report_id="report-0",
+            replaces_report_version=1,
+        ),
+    )
+    reader = PdfReader(io.BytesIO(rendered.content))
+    text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    assert "Лабораторія холодильного обладнання" in text
+    assert "manager-1" in text
+    assert "Незалежна перевірка" in text
+    assert "report-0, версія 1" in text
+    assert "Невизначеність вимірювань" in text
+    assert "Допуски та висновок" in text
