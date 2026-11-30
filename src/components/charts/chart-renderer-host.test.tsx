@@ -84,7 +84,7 @@ describe("ChartRendererHost", () => {
       interactionDomain: firstScene.xDomain,
       displayTimeZone: "UTC",
     });
-    const host = view.getByRole("application", { name: "Interactive telemetry plot" });
+    const host = view.getByRole("application", { name: "Інтерактивний графік вимірювань" });
     expect(host).toHaveAttribute("data-chart-x-domain-from-ms", String(secondScene.xDomain.fromMs));
     expect(host).toHaveAttribute("data-chart-x-domain-to-ms", String(secondScene.xDomain.toMs));
     expect(observerState.callbacks).toHaveLength(1);
@@ -140,7 +140,7 @@ describe("ChartRendererHost", () => {
     const view = render(
       <ChartRendererHost adapter={adapter} scene={scene} onCursor={onCursor} onXDomainChange={vi.fn()} />,
     );
-    const host = view.getByRole("application", { name: "Interactive telemetry plot" });
+    const host = view.getByRole("application", { name: "Інтерактивний графік вимірювань" });
     const firstTimestamp = scene.series[0].segments[0].points[0].timestampMs;
     const lastTimestamp = scene.series.at(-1)!.segments.at(-1)!.points.at(-1)!.timestampMs;
     fireEvent.keyDown(host, { key: "Home" });

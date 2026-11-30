@@ -179,7 +179,7 @@ function statusMessage(status: LiveTelemetryStatus): {
   }
   if (status === "reconnecting") {
     return {
-      title: "Відновлення live-з’єднання",
+      title: "Відновлення з’єднання",
       detail: "Останні значення збережено; нові події тимчасово не надходять.",
       tone: "border-amber-300/15 bg-amber-400/[0.06] text-amber-100",
       icon: RefreshCw,
@@ -909,7 +909,7 @@ export function LiveTelemetryExplorer({
               </summary>
               <dl className="mt-2 grid gap-1 sm:grid-cols-2">
                 <div>
-                  <dt className="inline">Знімок історії (snapshot watermark): </dt>
+                  <dt className="inline">Час знімка історії: </dt>
                   <dd className="inline">{telemetry.historySnapshotAt ?? "—"}</dd>
                 </div>
                 <div>

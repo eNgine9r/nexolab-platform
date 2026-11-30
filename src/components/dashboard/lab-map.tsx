@@ -229,7 +229,7 @@ function DemoLabMap() {
     <div className="p-3 sm:p-4">
       <div className="mb-2 flex items-center justify-between gap-3 text-[8px] text-blue-200">
         <span className="rounded-full border border-blue-300/15 bg-blue-400/[0.06] px-2 py-1 font-semibold tracking-[0.12em] uppercase">
-          Demo mode
+          Демо-режим
         </span>
         <span>Ілюстративна схема, не лабораторні дані</span>
       </div>

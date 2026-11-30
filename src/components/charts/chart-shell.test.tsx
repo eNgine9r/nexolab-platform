@@ -291,7 +291,7 @@ describe("ChartShell accessibility contract", () => {
     const scene = createBenchmarkScene(1);
     render(
       <ChartShell
-        title="Історія температур XJP60D · °C"
+        title="Історія температур · °C"
         context="Температура · Огляд"
         selectedRange="1г"
         series={scene.series}

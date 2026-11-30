@@ -125,7 +125,7 @@ export function ChartRendererHost({
       style={scene.rangeSelectionEnabled ? { touchAction: "pan-y" } : undefined}
       data-range-selection-enabled={scene.rangeSelectionEnabled ? "true" : "false"}
       role="application"
-      aria-label="Interactive telemetry plot"
+      aria-label="Інтерактивний графік вимірювань"
       aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape"
       onKeyDown={inspectWithKeyboard}
       tabIndex={0}

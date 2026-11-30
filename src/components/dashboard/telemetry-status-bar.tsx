@@ -37,62 +37,63 @@ const statusCopy: Record<
   }
 > = {
   demo: {
-    title: "Demo mode",
-    detail: "Показано ізольовані демонстраційні дані",
+    title: "Демо-режим",
+    detail: "Показано ізольовані демонстраційні дані, не реальні вимірювання",
     icon: CircleDot,
     classes: "border-blue-300/15 bg-blue-400/[0.055] text-blue-200",
   },
   connecting: {
-    title: "Connecting",
-    detail: "Завантаження latest snapshot і встановлення WebSocket-з’єднання",
+    title: "Підключення",
+    detail: "Завантаження останніх значень і підключення до потоку вимірювань",
     icon: RefreshCw,
     classes: "border-cyan-300/15 bg-cyan-400/[0.055] text-cyan-200",
   },
   live: {
-    title: "Live",
-    detail: "REST snapshot синхронізовано, WebSocket активний",
+    title: "Наживо",
+    detail: "Останні значення завантажено, потік вимірювань активний",
     icon: CheckCircle2,
     classes: "border-emerald-300/15 bg-emerald-400/[0.055] text-emerald-200",
   },
   reconnecting: {
-    title: "Reconnecting",
-    detail: "Показано останні значення; Live-канал автоматично відновлюється",
+    title: "Відновлення з’єднання",
+    detail: "Показано останні значення; потік вимірювань відновлюється автоматично",
     icon: RefreshCw,
     classes: "border-amber-300/15 bg-amber-400/[0.055] text-amber-200",
   },
   stale: {
-    title: "Stale",
-    detail: "Останні значення прострочені й не вважаються Live-телеметрією",
+    title: "Дані застарілі",
+    detail: "Останні значення прострочені й не вважаються актуальними",
     icon: Clock3,
     classes: "border-amber-300/15 bg-amber-400/[0.055] text-amber-200",
   },
   offline: {
-    title: "Offline",
-    detail: "Backend тривалий час недоступний; останні значення збережено",
+    title: "Немає з’єднання",
+    detail: "Сервер вимірювань тривалий час недоступний; останні значення збережено",
     icon: WifiOff,
     classes: "border-slate-300/15 bg-slate-400/[0.055] text-slate-300",
   },
   unauthorized: {
-    title: "Unauthorized",
-    detail: "Сесію завершено або access token недійсний. Потрібен повторний вхід",
+    title: "Потрібен вхід",
+    detail: "Сесію завершено. Увійдіть повторно",
     icon: KeyRound,
     classes: "border-rose-300/15 bg-rose-400/[0.055] text-rose-200",
   },
   forbidden: {
-    title: "Forbidden",
-    detail: "Користувач не має доступу до вибраної організації або Live-телеметрії",
+    title: "Немає доступу",
+    detail: "Користувач не має доступу до вибраної організації або до вимірювань наживо",
     icon: Ban,
     classes: "border-rose-300/15 bg-rose-400/[0.055] text-rose-200",
   },
   configuration_error: {
-    title: "Configuration error",
-    detail: "Не визначено WebSocket endpoint, auth provider або активну організацію",
+    title: "Помилка налаштування",
+    detail:
+      "Не налаштовано адресу потоку вимірювань, спосіб входу або активну організацію. Зверніться до адміністратора",
     icon: Settings2,
     classes: "border-violet-300/15 bg-violet-400/[0.055] text-violet-200",
   },
   error: {
-    title: "Error",
-    detail: "Backend або runtime contract недоступний",
+    title: "Помилка",
+    detail: "Сервер вимірювань недоступний або відповідає в неочікуваному форматі",
     icon: AlertCircle,
     classes: "border-red-300/15 bg-red-400/[0.055] text-red-200",
   },
@@ -139,7 +140,7 @@ export function TelemetryStatusBar({
         compactHealthy ? "gap-2 rounded-xl px-3.5 py-2.5" : "gap-3 rounded-xl px-3.5 py-3"
       } ${copy.classes}`}
       aria-live="polite"
-      aria-label="Стан live telemetry"
+      aria-label="Стан вимірювань наживо"
     >
       <div className={`flex min-w-0 items-center ${compactHealthy ? "gap-2" : "gap-3"}`}>
         <span
@@ -158,7 +159,7 @@ export function TelemetryStatusBar({
             <p className="text-xs leading-4 font-semibold text-current">{copy.title}</p>
             {!compactHealthy ? (
               <span className="rounded-full border border-current/15 bg-black/10 px-2 py-0.5 text-[10px] leading-4 font-semibold uppercase">
-                {mode}
+                {mode === "live" ? "Робочі дані" : "Демо"}
               </span>
             ) : null}
           </div>

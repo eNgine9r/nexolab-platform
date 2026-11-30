@@ -90,7 +90,7 @@ export function AlarmsPanel({
         <div className="grid min-h-48 place-items-center p-5 text-center">
           <div>
             <LoaderCircle className="mx-auto h-5 w-5 animate-spin text-cyan-300" />
-            <p className="mt-3 text-[10px] text-slate-500">Завантаження production alerts…</p>
+            <p className="mt-3 text-[10px] text-slate-500">Завантаження тривог…</p>
           </div>
         </div>
       );
@@ -102,7 +102,7 @@ export function AlarmsPanel({
           <span className="grid h-10 w-10 place-items-center rounded-xl border border-amber-300/15 bg-amber-400/[0.05] text-amber-300">
             <AlertTriangle className="h-4 w-4" />
           </span>
-          <p className="mt-3 text-[11px] font-medium text-slate-200">Alerts API недоступний</p>
+          <p className="mt-3 text-[11px] font-medium text-slate-200">Сервіс тривог недоступний</p>
           <p className="mt-1 max-w-60 text-[9px] leading-5 text-slate-500">{alertsModel.error.message}</p>
           <button className="secondary-button mt-3" onClick={alertsModel.retry}>
             <RefreshCw className="h-3.5 w-3.5" />
