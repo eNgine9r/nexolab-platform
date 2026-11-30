@@ -609,7 +609,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(page.getByText(/restart\/power-cycle доказу/i)).toBeVisible();
 
     const chart = page.getByTestId("energy-history-chart");
-    const plot = chart.getByRole("application", { name: "Interactive telemetry plot" });
+    const plot = chart.getByRole("application", { name: "Інтерактивний графік вимірювань" });
     await expect(plot).toBeVisible();
     await expect(chart.getByText("W · Збережена історія", { exact: true })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Показник" })).toHaveCount(0);

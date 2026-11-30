@@ -84,7 +84,7 @@ describe("Sidebar", () => {
   it("does not fabricate service, network or cloud health", () => {
     render(<Sidebar security={demo} open onClose={() => undefined} />);
 
-    expect(screen.getByRole("region", { name: "Профіль виконання" })).toHaveTextContent("LOCAL_LAN");
+    expect(screen.getByRole("region", { name: "Профіль виконання" })).toHaveTextContent("Локальна мережа");
     expect(screen.queryByText("Усі сервіси в нормі")).not.toBeInTheDocument();
     expect(screen.queryByText("Online")).not.toBeInTheDocument();
     expect(screen.queryByText("Synced")).not.toBeInTheDocument();

@@ -226,7 +226,9 @@ function TemperatureVisibilityDialogContent({
         </div>
 
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.06] px-4 py-3 sm:px-5">
-          <p className="text-[11px] text-slate-400">Лише відображення · жодних Device Agent mutations</p>
+          <p className="text-[11px] text-slate-400">
+            Лише відображення · налаштування приладів не змінюються
+          </p>
           <button
             type="button"
             onClick={() => {
