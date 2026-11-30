@@ -1,3 +1,8 @@
+## 2026-11-30 — DR space package 2/2 (M1 approval, optional HTTPS release prune)
+
+- As `nexolab`: `sha256sum /home/nexolab-dev/owner-outbox/owner-package-dr-space-20261130.sh` (`d9cfd8aa…ed00`), then `cp` it to `~` and run `bash ~/owner-package-dr-space-20261130.sh`. It reports HTTPS release dirs (keep: live, stack, unit-file references) and approves M1. Re-run with `--prune-https` to remove only the reported unreferenced release copies.
+- The agent then runs M1 through the broker and, once ≥ 28 GiB are free, the first DR backup.
+
 ## 2026-11-30 — DR #1428: one owner package, then an inventory-based cleanup manifest
 
 - Run as `nexolab`: `sha256sum /home/nexolab-dev/owner-outbox/owner-package-dr-20261130.sh` (`70a6d211…12bc3`), then `cp` it to `~` and `bash ~/owner-package-dr-20261130.sh 2>&1 | tee ~/owner-package-dr-20261130.log`. The key is created locally and never shared; record its key id and keep custody per `dr-offdevice-copy-1631.md`.

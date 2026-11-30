@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-30T13:30:00Z",
+  "timestamp": "2026-11-30T14:10:00Z",
   "actor": "claude",
-  "event": "broker v1.16.0 (#1906 sub-path inventory/removal) merged 09533d6c; DR owner package 70a6d211 ready (DR install, local key, SSD monitor, backup.start approval)",
+  "event": "DR package installed (broker 1.16.0, DR unit, key, monitor); checkout inventory done; M1 manifest f892c2cf (1.13 GiB) and space package d9cfd8aa ready",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Owner: bash ~/owner-package-dr-20261130.sh. Agent: storage.workspace-tree inventory of commander-workspaces/nexolab-platform, exact sub-path manifest for owner approval, then backup.start when >= 28 GiB free.",
+  "next_action": "Owner: bash ~/owner-package-dr-space-20261130.sh [--prune-https]. Agent: storage.remove-workspace-paths M1, then backup.start (>= 28 GiB) with before/during/after metrics.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

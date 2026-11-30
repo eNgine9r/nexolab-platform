@@ -1,3 +1,18 @@
+## 2026-11-30 — DR package installed; checkout inventory: ≈ 1.1 GiB safe in the checkout, 32 GiB needs `/opt` and owner decisions
+
+- **Owner package verified on the Pi:** broker 1.16.0; `backup.health` shows the config and backup directory present and `nexolab-dr-backup.service` loaded, with the timer deliberately absent; approval `owner-approvals-dr-20261130.jsonl`; free 27.0 GiB.
+- **Inventory (`storage.workspace-tree`, `commander-workspaces/nexolab-platform`):**
+  - `guarded-update-1313-df5485f6` (17.95 GiB) holds:
+    - offline recovery packages `nexolab-offline-recovery-{df5485f6ece4,c296c58f3cb2}-tooling-*-protected-arm64` with evidence;
+    - seven `reissue-1343` packages (1.79 GiB each, only 0.20 GiB unique each, the rest hard-linked), each with evidence;
+    - `prepare-*` extracts of the same recovery bundles;
+    - nested checkouts. **All kept.**
+  - `release-1376-energy-export` (2.56 GiB) and `release-1381-runtime-identity` (1.90 GiB) are accepted release storage with evidence and an offline recovery bundle. **Kept.**
+  - Safe: `node_modules` (0.74 GiB, git-ignored) and two superseded `c296c58f` frontend artifacts (0.39 GiB). Manifest M1 `f892c2cf…8370`, 1.13 GiB.
+  - One uncommitted tracked change (`src/features/security/local-auth.ts`), preserved.
+- **Gap to the target:** ≈ 28.1 GiB after M1 is enough for the 28 GiB `backup.start` gate, but not the 32 GiB target. The next lever is old HTTPS release copies in `/opt/nexolab-external/releases` (9.3 GiB under `/opt`). The agent cannot measure them, so the owner package reports them and removes only unreferenced ones on `--prune-https`.
+- **Broker defect noticed:** `git status` permission warnings (dirs not readable by `nexolab`) are mixed into the status output. Removal safety is not affected, because tracked content is refused through `ls-files`. To fix in the next broker change.
+
 ## 2026-11-30 — DR #1428 owner package; broker v1.16.0 sub-path inventory (#1906) merged
 
 - **#1906 merged (PR #1907, `09533d6c`), broker v1.16.0:**
