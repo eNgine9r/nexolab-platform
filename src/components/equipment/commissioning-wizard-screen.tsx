@@ -39,7 +39,12 @@ import {
   type SupportedDeviceProfile,
 } from "@/features/equipment/commissioning-repository";
 import { createEquipmentRegistryRuntime } from "@/features/equipment/runtime";
-import { reconcileLiveConnection, useLiveConnections } from "@/features/equipment/use-live-connections";
+import {
+  CONNECTION_FAILURE_POLLS,
+  reconcileLiveConnection,
+  reconcileLiveConnectionTolerant,
+  useLiveConnections,
+} from "@/features/equipment/use-live-connections";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 
 const steps = [
@@ -110,20 +115,58 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     activeRepository.current = repository;
   }, [repository]);
 
+  // #1923: a single slow or failed poll must not abort a running address scan or clear the selection.
+  // Counters live outside state updaters (StrictMode may run an updater twice) and belong to one repository.
+  const connectionFailures = useRef(0);
+  const adapterMissingPolls = useRef(0);
+  const pollRepository = useRef(repository);
+  const draftRef = useRef(draft);
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+  const pollFor = (current: typeof repository) => {
+    if (pollRepository.current !== current) {
+      pollRepository.current = current;
+      connectionFailures.current = 0;
+      adapterMissingPolls.current = 0;
+    }
+  };
   const receiveConnections = (inventory: CommissioningConnectionInventory) => {
+    pollFor(repository);
+    connectionFailures.current = 0;
     setConnections((previous) =>
       JSON.stringify(previous) === JSON.stringify(inventory) ? previous : inventory,
     );
     setConnectionError(null);
     setConnectionRepository(repository);
-    setDraft((current) => reconcileLiveConnection(current, inventory));
+    const seen = draftRef.current;
+    const next = reconcileLiveConnectionTolerant(seen, inventory, adapterMissingPolls.current);
+    adapterMissingPolls.current = next.missingPolls;
+    if (next.draft !== seen) {
+      // clear only the connection the decision was made about (the operator may have picked another since)
+      setDraft((current) =>
+        current.busId === seen.busId && current.stableTransportIdentifier === seen.stableTransportIdentifier
+          ? reconcileLiveConnection(current, inventory)
+          : current,
+      );
+    }
   };
+  // #1923: an unfinished quick add survives a reload or Back instead of being created a second time; it is
+  // restored inside the initial load below, so initialization can never overwrite it
+  const quickKey = organizationId ? `nexolab.quick-commissioning.${organizationId}` : null;
+  const [resumedQuickId, setResumedQuickId] = useState<string | null>(null);
   useLiveConnections(
     repository,
     security.state === "ready" && Boolean(organizationId && runtime.equipmentRepository),
     receiveConnections,
     (cause) => {
-      setConnections(null);
+      pollFor(repository);
+      connectionFailures.current += 1;
+      // keep the last good adapter list (and any running scan) through short outages, but never show a list
+      // that another organization's repository supplied
+      if (connectionFailures.current >= CONNECTION_FAILURE_POLLS || connectionRepository !== repository) {
+        setConnections(null);
+      }
       setConnectionError(message(cause));
       setConnectionRepository(repository);
     },
@@ -133,13 +176,20 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     if (security.state !== "ready" || !organizationId || !repository || !runtime.equipmentRepository) return;
     const controller = new AbortController();
     const target = normalize(searchParams.get("target"));
+    const quickMode = !commissioningId && !target && searchParams.get("advanced") !== "1";
+    const storageKey = `nexolab.quick-commissioning.${organizationId}`;
     void Promise.all([
       repository.listProfiles(controller.signal),
       runtime.equipmentRepository.list().catch(() => []),
-      commissioningId ? repository.getSession(commissioningId, controller.signal) : Promise.resolve(null),
+      commissioningId
+        ? repository.getSession(commissioningId, controller.signal)
+        : quickMode
+          ? restoreQuickSession(repository, storageKey, controller.signal)
+          : Promise.resolve(null),
     ])
       .then(([loadedProfiles, loadedEquipment, loadedSession]) => {
         if (controller.signal.aborted) return;
+        setResumedQuickId(!commissioningId && loadedSession ? loadedSession.id : null);
         setProfiles(loadedProfiles);
         setEquipment(loadedEquipment.filter((item) => item.lifecycleStatus !== "retired"));
         setSession(loadedSession);
@@ -543,23 +593,52 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
             ) : null}
             {visibleLoadState === "error" ? <Unavailable message={error ?? "Чернетка недоступна."} /> : null}
             {visibleLoadState === "ready" && !advanced ? (
-              <QuickDeviceSetup
-                key={organizationId}
-                repository={repository}
-                profiles={profiles}
-                inventory={visibleConnections}
-                inventoryError={visibleConnectionError}
-                draft={draft}
-                onDraft={setDraft}
-                onInventory={receiveConnections}
-                onSaved={(saved) => {
-                  setSession(saved);
-                  setDraft(sessionToWrite(saved));
-                }}
-                onAdvanced={() => setAdvanced(true)}
-                onNew={() => setSession(null)}
-                canManage={canManage}
-              />
+              <>
+                {resumedQuickId && visibleSession?.id === resumedQuickId ? (
+                  <p
+                    role="status"
+                    className="mx-auto mb-3 max-w-4xl rounded-xl border border-cyan-300/20 bg-cyan-400/[0.06] p-3 text-sm text-cyan-100"
+                  >
+                    Продовжуємо незавершене додавання приладу «
+                    {visibleSession.displayName ?? visibleSession.model}». Виправте дані, якщо потрібно, або
+                    почніть новий прилад.
+                  </p>
+                ) : null}
+                <QuickDeviceSetup
+                  key={`${organizationId}:${resumedQuickId ?? "new"}`}
+                  initialSession={
+                    resumedQuickId && visibleSession?.id === resumedQuickId ? visibleSession : null
+                  }
+                  repository={repository}
+                  profiles={profiles}
+                  inventory={visibleConnections}
+                  inventoryError={visibleConnectionError}
+                  draft={draft}
+                  onDraft={setDraft}
+                  onInventory={receiveConnections}
+                  onSaved={(saved) => {
+                    setSession(saved);
+                    setDraft(sessionToWrite(saved));
+                    if (quickKey) {
+                      // finished only when monitoring runs, or when the model cannot be activated and is verified
+                      const savedProfile = profiles.find((item) => item.id === saved.profileId);
+                      const finished =
+                        saved.lifecycle === "active" ||
+                        (saved.lifecycle === "verified" && savedProfile?.activationSupported === false);
+                      if (!finished && QUICK_RESUMABLE.has(saved.lifecycle))
+                        rememberQuickSession(quickKey, saved.id);
+                      else forgetQuickSession(quickKey);
+                    }
+                  }}
+                  onAdvanced={() => setAdvanced(true)}
+                  onNew={() => {
+                    if (quickKey) forgetQuickSession(quickKey);
+                    setResumedQuickId(null);
+                    setSession(null);
+                  }}
+                  canManage={canManage}
+                />
+              </>
             ) : null}
             {visibleLoadState === "ready" && advanced ? (
               <div className="grid gap-4 xl:grid-cols-[250px_minmax(0,1fr)_330px]">
@@ -1599,6 +1678,54 @@ function Unavailable({ message: value }: { message: string }) {
       </section>
     </main>
   );
+}
+
+/** Quick-add records that are saved but not finished; they are resumed instead of duplicated (#1923). */
+const QUICK_RESUMABLE = new Set<CommissioningSession["lifecycle"]>([
+  "draft",
+  "ready_for_preflight",
+  "verified",
+  "pending_activation",
+  "activation_failed",
+  "rolled_back",
+]);
+
+async function restoreQuickSession(
+  repository: { getSession(id: string, signal?: AbortSignal): Promise<CommissioningSession> },
+  key: string,
+  signal: AbortSignal,
+): Promise<CommissioningSession | null> {
+  let stored: string | null = null;
+  try {
+    stored = window.sessionStorage.getItem(key);
+  } catch {
+    stored = null;
+  }
+  if (!stored) return null;
+  try {
+    const session = await repository.getSession(stored, signal);
+    if (QUICK_RESUMABLE.has(session.lifecycle)) return session;
+  } catch {
+    // gone or not readable: start fresh
+  }
+  forgetQuickSession(key);
+  return null;
+}
+
+function rememberQuickSession(key: string, id: string): void {
+  try {
+    window.sessionStorage.setItem(key, id);
+  } catch {
+    // storage unavailable: the record still exists in the device list
+  }
+}
+
+function forgetQuickSession(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // nothing to forget
+  }
 }
 
 function sessionToWrite(session: CommissioningSession): CommissioningSessionWrite {
