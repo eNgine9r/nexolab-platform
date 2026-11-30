@@ -38,8 +38,8 @@ export function OverviewChartPanel({
   return (
     <div data-testid="overview-chart-panel">
       <ChartShell
-        title={`Історія температур XJP60D · ${group.nativeUnit}`}
-        onExportImage={() => void downloadChartPng(adapter, `Історія температур XJP60D ${group.nativeUnit}`)}
+        title={`Історія температур · ${group.nativeUnit}`}
+        onExportImage={() => void downloadChartPng(adapter, `Історія температур ${group.nativeUnit}`)}
         context="Температура · Огляд"
         selectedRange={rangeLabel}
         locale="uk"

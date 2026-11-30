@@ -46,7 +46,7 @@ describe("TemperatureVisibilityDialog", () => {
     );
 
     expect(screen.getByText(/Вибір змінює лише відображення в цьому браузері/)).toBeVisible();
-    expect(screen.getByText(/жодних Device Agent mutations/)).toBeVisible();
+    expect(screen.getByText(/налаштування приладів не змінюються/)).toBeVisible();
 
     fireEvent.click(screen.getByLabelText("Показувати 106-01 на Огляді"));
     fireEvent.click(screen.getByRole("button", { name: "Застосувати відображення" }));

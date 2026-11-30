@@ -41,6 +41,20 @@ interface KpiCardProps {
   variant?: "default" | "overview";
 }
 
+/** Operator-facing badge text (#1845): the read models keep their machine values. */
+const BADGE_LABELS: Record<string, string> = {
+  live: "Наживо",
+  stale: "Застаріло",
+  reconnect: "Відновлення",
+  offline: "Немає з’єднання",
+  error: "Помилка",
+  demo: "Демо",
+};
+
+function badgeLabel(value: string): string {
+  return BADGE_LABELS[value] ?? value;
+}
+
 export function KpiCard({ item, variant = "default" }: KpiCardProps) {
   const Icon = icons[item.icon];
   const tone = toneStyles[item.tone];
@@ -69,7 +83,7 @@ export function KpiCard({ item, variant = "default" }: KpiCardProps) {
             <span
               className={`inline-flex shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${badgeStyles[badgeTone]}`}
             >
-              {item.badge ?? badgeTone}
+              {badgeLabel(item.badge ?? badgeTone)}
             </span>
           ) : null}
         </div>
@@ -98,17 +112,17 @@ export function KpiCard({ item, variant = "default" }: KpiCardProps) {
             {isLiveBadge ? (
               <span
                 className="inline-flex shrink-0 items-center gap-1 text-[10px] leading-4 font-medium text-emerald-300"
-                aria-label="Live"
-                title="Live"
+                aria-label="Наживо"
+                title="Наживо"
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" aria-hidden="true" />
-                <span>LIVE</span>
+                <span>НАЖИВО</span>
               </span>
             ) : (
               <span
                 className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] leading-4 font-medium uppercase ${badgeStyles[badgeTone]}`}
               >
-                {item.badge ?? "demo"}
+                {badgeLabel(item.badge ?? "demo")}
               </span>
             )}
           </div>

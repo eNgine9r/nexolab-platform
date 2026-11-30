@@ -124,8 +124,8 @@ export function LiveScreen() {
   if (security.mode === "demo") {
     return (
       <LiveModeGate
-        title="Live workspace доступний лише в live mode"
-        message="Сторінка навмисно не підміняє локальні dashboard definitions або телеметрію демонстраційними даними. Налаштуйте Telemetry Service і NEXT_PUBLIC_NEXOLAB_DATA_MODE=live."
+        title="Дані наживо доступні лише в робочому режимі"
+        message="Сторінка навмисно не підміняє реальні вимірювання демонстраційними даними. Для адміністратора: налаштуйте Telemetry Service і NEXT_PUBLIC_NEXOLAB_DATA_MODE=live."
       />
     );
   }
