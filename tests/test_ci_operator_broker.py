@@ -2047,6 +2047,20 @@ class BrokerWorkspacePathTests(unittest.TestCase):
         self.assertEqual(result["removed"][0]["status"], "skipped_safety_scan_incomplete")
         self.assertTrue((self.repo / "bulk" / "f29").exists())
 
+    def test_an_evidence_file_selected_directly_is_kept_and_hard_links_fit_the_inventory_size(self) -> None:
+        (self.repo / "receipt.json").write_text("{}")
+        (self.repo / "tls.pem").write_text("x")
+        (self.repo / "dedupe").mkdir()
+        (self.repo / "dedupe" / "a.bin").write_bytes(b"d" * 65536)
+        os.link(self.repo / "dedupe" / "a.bin", self.repo / "dedupe" / "b.bin")
+        inventory = broker_module.tree_usage(self.repo / "dedupe", [100])["bytes"]
+        sha = self.paths_manifest([("receipt.json", 10 ** 6), ("tls.pem", 10 ** 6), ("dedupe", inventory)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        status = {r["path"]: r["status"] for r in result["removed"]}
+        self.assertEqual(status, {"receipt.json": "skipped_recovery_like_name", "tls.pem": "skipped_recovery_like_name",
+                                  "dedupe": "removed"})
+        self.assertTrue((self.repo / "receipt.json").exists())
+
     def test_paths_are_validated_and_removal_is_never_grantable(self) -> None:
         (self.repo / "link").symlink_to(self.repo / "docs")
         for bad in ("../nexolab-other", ".git", "src/../docs", "link", "missing"):

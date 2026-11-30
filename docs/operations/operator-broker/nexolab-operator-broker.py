@@ -2023,7 +2023,7 @@ def tree_hints(path: Path) -> dict:
             if budget <= 0:
                 break
     safety = subtree_safety(path, [WORKSPACE_WALK_MAX])
-    return {"recovery_like": bool(PROTECTED_WORKSPACE.search(path.name)),
+    return {"recovery_like": bool(PROTECTED_WORKSPACE.search(path.name) or EVIDENCE_FILE.search(path.name)),
             "regenerable_name": bool(REGENERABLE_DIR.fullmatch(path.name)),
             "nested_repository": safety["nested_repository"],
             "protected_descendants": safety["protected_descendants"],
@@ -2113,7 +2113,7 @@ def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
             reason = "contains_tracked_files"
         elif state not in ("ignored", "untracked"):
             reason = f"git_{state}"
-        elif any(PROTECTED_WORKSPACE.search(part) for part in rel.split("/")):
+        elif any(PROTECTED_WORKSPACE.search(part) or EVIDENCE_FILE.search(part) for part in rel.split("/")):
             reason = "recovery_like_name"
         elif not safety["complete"]:
             reason = "safety_scan_incomplete"
@@ -2130,10 +2130,8 @@ def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
         if reason:
             results.append({**row, "status": f"skipped_{reason}"})
             continue
-        if target.is_dir():
-            size, _newest, complete = tree_bytes(target, [WORKSPACE_WALK_MAX])
-        else:
-            size, complete = target.lstat().st_blocks * 512, True
+        usage = tree_usage(target, [WORKSPACE_WALK_MAX])   # same inode-deduplicated measure as the inventory
+        size, complete = usage["bytes"], usage["complete"]
         if not complete or size > approved * (1 + WORKSPACE_SIZE_TOLERANCE):
             results.append({**row, "status": "skipped_larger_than_approved", "bytes": size, "approved": approved,
                             "complete": complete})

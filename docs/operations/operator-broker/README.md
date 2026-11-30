@@ -138,11 +138,11 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 - `storage.remove-workspace-paths manifest_sha256=<sha>` (approved, never grantable) removes the exact sub-paths of a hash-bound manifest `{"workspace": …, "paths": [{"path", "bytes"}]}`. A path is skipped if any of these holds:
   - it contains a tracked file;
   - git does not report it as ignored or untracked;
-  - any of its components has a recovery, evidence, backup, rollback or key name;
+  - any of its components has a recovery, evidence, backup, rollback or key name, or is an evidence, receipt or key file (also when the file itself is selected);
   - anything below it is a nested repository (a `.git` directory or file, so worktrees and submodules count), a protected directory name or an evidence/receipt/rollback/backup/key file; generic regenerable directories ignored by git are exempt from the name rule only;
   - the safety scan of the subtree did not complete;
   - a record outside the path names it (generic regenerable names such as `node_modules` must instead be ignored by git);
-  - it is larger than the approved size by more than 10 %.
+  - it is larger than the approved size by more than 10 % (inode-deduplicated, the same measure as the inventory).
 
   Deletion runs as the owner with `rm -r --one-file-system`. Paths are plain relative paths with no `..`, `.git` or symlink component.
 
