@@ -190,7 +190,7 @@ describe("RefrigerationLayoutWorkspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
 
     expect(await screen.findByText("Схему вже змінив інший користувач")).toBeInTheDocument();
-    expect(screen.getByText(/Локальні позиції та preview фото не перезаписано/)).toBeInTheDocument();
+    expect(screen.getByText(/Ваші позиції та вибране фото не перезаписано/)).toBeInTheDocument();
     expect(marker("01F")).toHaveAttribute("data-x", localX);
     expect(screen.getByText("Незбережені зміни")).toBeInTheDocument();
 
