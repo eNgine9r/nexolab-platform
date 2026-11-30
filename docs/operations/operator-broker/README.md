@@ -132,6 +132,10 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 
 `storage.image-references`, and the scan that `storage.remove-images` re-runs, classify references found in an archived Stage 2 workspace (`nexolab-wp2c-stage2-<sha8>-archived-<UTC>`) as `archived_history`, not rollback context, only after the replacement release is live and verified (the newest active report is a `STAGE2_FRONTEND_GREEN` execute newer than the archive, with a recorded rollback image). The live rollback image is never downgraded; Stage 3 (backend) records are not affected. Recovery paths stay recovery context. The per-image report adds `archived_history_references`. Policy: `docs/operations/release-retention-policy.md`.
 
+## Automatic Stage 2 archive before a LAN release (v1.14, #1898)
+
+`deploy.lan-frontend phase=prepare` with a new artifact no longer needs the owner's manual `mv`. If the active `commander-workspaces/nexolab-wp2c-stage2` is still staged with another artifact, the broker renames it to `nexolab-wp2c-stage2-<sha8>-archived-<UTC>Z`, running as the owner (`mv -n -T`, nothing deleted). It does this only when the newest report in the workspace is a `STAGE2_FRONTEND_GREEN` execute of exactly `expect_current_source` / `expect_current_build`. An unfinished prepare, a rollback, a failed execute or any other identity is refused (`precondition_failed`), and nothing changes. `execute` and `rollback` never archive. The archived records stay rollback context under the v1.8.1 history rule until the new release is live and verified.
+
 ## Workspace retention (v1.13, #1876)
 
 - **`storage.workspace-report` (read, heavy):** for every Commander workspace: allocated bytes (one filesystem, links never followed, ≤ 500 000 files), newest mtime, class (`candidate`, `protected`, `referenced`, `other`) and up to five references. A workspace is `referenced` when its name appears in release, recovery, backup, systemd or project-state records, in the development checkout's `.project`/`docs`, or in another workspace on a rollback/evidence/receipt/report line. Non-NEXOLAB names are masked.

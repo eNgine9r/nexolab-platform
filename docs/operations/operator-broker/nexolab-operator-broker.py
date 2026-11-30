@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.13.0"
+VERSION = "1.14.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1011,6 +1011,57 @@ def staged_artifact_sha(workspace: Path) -> str | None:
     return value
 
 
+def verified_live_stage2(workspace: Path, source: str, build: str) -> dict | None:
+    """The newest Stage 2 report when it is a GREEN `execute` of exactly `source`/`build`, else None (#1898)."""
+    reports = workspace / "reports"
+    try:
+        if workspace.is_symlink() or not workspace.is_dir() or reports.is_symlink() or not reports.is_dir():
+            return None
+        names = [m for m in (STAGE2_REPORT.fullmatch(n) for n in os.listdir(reports)) if m]
+    except OSError:
+        return None
+    if not names:
+        return None
+    newest = max(names, key=lambda m: (m.group(0)[len(m.group("kind")) + 1:], m.group("kind")))
+    if newest.group("kind") != "execute":
+        return None
+    try:
+        fd = os.open(reports / newest.group(0), os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+        with os.fdopen(fd, "rb") as handle:
+            report = json.loads(handle.read(REFERENCE_MAX_FILE))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(report, dict) or report.get("outcome") != "STAGE2_FRONTEND_GREEN":
+        return None
+    candidate = report.get("candidate")
+    if not isinstance(candidate, dict) or candidate.get("source") != source or candidate.get("build_id") != build:
+        return None
+    return {"report": newest.group(0), "source": source, "build_id": build}
+
+
+def archive_live_stage2(broker: "Broker", user: str, workspace: Path, source: str, build: str) -> dict:
+    """#1898: rename the Stage 2 workspace of the verified live release so a newer one can be staged.
+
+    Only a workspace whose newest report is a GREEN execute of the expected live identity is archived; an
+    unfinished prepare, a rollback or any other identity is refused. Nothing is deleted: the rename (`mv -n -T`,
+    as the owner) produces the name the #1876 history guard treats as rollback context until the newer release
+    is live and verified.
+    """
+    live = verified_live_stage2(workspace, source, build)
+    if live is None:
+        raise Rejected("precondition_failed",
+                       "the staged Stage 2 workspace is not the verified live release "
+                       f"{source[:12]} {build}; nothing archived")
+    stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
+    target = workspace.with_name(f"{workspace.name}-{source[:8]}-archived-{stamp}Z")
+    if os.path.lexists(target):
+        raise Rejected("precondition_failed", f"archive target already exists: {target.name}")
+    result = run_as_owner(broker, user, ["/usr/bin/mv", "-n", "-T", "--", str(workspace), str(target)], 120)
+    if result.exit != 0 or os.path.lexists(workspace) or not target.is_dir() or target.is_symlink():
+        raise Rejected("precondition_failed", f"archiving the Stage 2 workspace was not confirmed (exit {result.exit})")
+    return {"archived_to": target.name, "verified_by": live["report"]}
+
+
 def run_as_owner(broker: "Broker", user: str, argv: list[str], limit: int) -> RunResult:
     """Run a pinned handler as the owner account (docker group) in a bounded transient unit."""
     unit = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect", f"--uid={user}",
@@ -1029,6 +1080,12 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
     identity = ["--rollback-source", args["expect_current_source"], "--rollback-build", args["expect_current_build"]]
     runs: list[tuple[str, list[str]]] = []
     staged = staged_artifact_sha(home / STAGE2_WORKSPACE)
+    archived = None
+    if phase == "prepare" and staged not in (None, args["artifact_sha256"]):
+        # #1898: the workspace still holds the live release; archive it (rename only) when it is verified.
+        archived = archive_live_stage2(broker, user, home / STAGE2_WORKSPACE,
+                                       args["expect_current_source"], args["expect_current_build"])
+        staged = staged_artifact_sha(home / STAGE2_WORKSPACE)
     if phase in ("prepare", "execute") and staged not in (None, args["artifact_sha256"]):
         raise Rejected("approval_mismatch", "the workspace is staged with a different artifact than approved")
     if phase == "execute" and staged is None:
@@ -1060,7 +1117,7 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
         if result.exit != 0:
             ok = False
             break
-    return {"phase": phase, "ok": ok, "steps": report, "deploy_user": user,
+    return {"phase": phase, "ok": ok, "steps": report, "deploy_user": user, "archived_workspace": archived,
             "production_changed": phase in ("execute", "rollback"),
             "next": {"prepare": "owner approves phase=execute with the same artifact and identity",
                      "execute": "verify through the gateway; undo with phase=rollback",
