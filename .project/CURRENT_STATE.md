@@ -1,3 +1,9 @@
+## 2026-11-30 — M1 executed: 27.75 GiB free, 0.25 GiB short of the DR gate
+
+- `storage.remove-workspace-paths` M1 (receipt 235): `node_modules` removed (0.80 GB). The broker kept both `c296c58f` frontend artifacts: production deployment summaries (`runtime/deployments/202610*/summary.txt`) and the #1327 continuation scripts name them, so they are rollback and evidence dependencies.
+- Free 29,797,175,296 B (27.75 GiB). `backup.start` needs 28 GiB; the target is ≥ 32 GiB. No regenerable data is left under the grant (build cache 0; journal already vacuumed).
+- Next (owner): run the space package again with `--prune-https` (only HTTPS release copies that are not live, not in the release stack and not named by a unit file). Optionally delete the 47e9dd94 inbox ZIPs (`a7e8fbac…`, `c48df0cb…`, 0.41 GiB; 47e9dd94 is no longer the rollback target).
+
 ## 2026-11-30 — DR package installed; checkout inventory: ≈ 1.1 GiB safe in the checkout, 32 GiB needs `/opt` and owner decisions
 
 - **Owner package verified on the Pi:** broker 1.16.0; `backup.health` shows the config and backup directory present and `nexolab-dr-backup.service` loaded, with the timer deliberately absent; approval `owner-approvals-dr-20261130.jsonl`; free 27.0 GiB.
