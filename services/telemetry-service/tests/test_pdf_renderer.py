@@ -125,3 +125,25 @@ def test_pdf_protocol_prints_markup_in_metadata_literally() -> None:
     text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(rendered.content)).pages)
     assert "Lab <b>A</b>" in text
     assert 'Test <font size="12">1' in text
+
+
+def test_a_protocol_of_a_superseded_report_says_it_is_not_current() -> None:
+    from datetime import UTC, datetime
+
+    from app.reports.pdf_renderer import ProtocolApproval, ProtocolContext
+
+    rendered = render_pdf_protocol(
+        report_artifacts(),
+        context=ProtocolContext(
+            approval=ProtocolApproval(
+                approved_by="manager-1",
+                approved_at=datetime(2026, 11, 30, 12, 0, tzinfo=UTC),
+                reason="Перевірено",
+                superseded_by_report_id="report-2",
+                superseded_at=datetime(2026, 11, 30, 13, 0, tzinfo=UTC),
+            )
+        ),
+    )
+    text = "\n".join(page.extract_text() or "" for page in PdfReader(io.BytesIO(rendered.content)).pages)
+    assert "ЗАМІНЕНО звітом report-2" in text
+    assert "не є чинним" in text

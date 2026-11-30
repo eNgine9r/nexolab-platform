@@ -67,6 +67,8 @@ class ProtocolApproval:
     approved_by: str
     approved_at: datetime
     reason: str | None
+    superseded_by_report_id: str | None = None
+    superseded_at: datetime | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -497,6 +499,14 @@ def _approval_block(
             ("Затверджено (UTC)", _iso(approval.approved_at)),
             ("Підстава затвердження", approval.reason),
         ]
+        if approval.superseded_by_report_id:
+            rows.append(
+                (
+                    "СТАТУС",
+                    f"ЗАМІНЕНО звітом {approval.superseded_by_report_id} "
+                    f"({_iso(approval.superseded_at)}); цей протокол не є чинним",
+                )
+            )
     if context.replaces_report_id:
         version = f", версія {context.replaces_report_version}" if context.replaces_report_version else ""
         rows.append(("Замінює звіт", f"{context.replaces_report_id}{version}"))

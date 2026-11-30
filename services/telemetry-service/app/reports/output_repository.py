@@ -470,6 +470,8 @@ class ReportOutputRepository:
                 approved_by=snapshot.approved_by or "",
                 approved_at=snapshot.approved_at,
                 reason=snapshot.approval_reason,
+                superseded_by_report_id=snapshot.superseded_by_report_id,
+                superseded_at=snapshot.superseded_at,
             ),
             laboratory_name=laboratory,
             replaces_report_id=replaced.report_id if replaced is not None else None,
