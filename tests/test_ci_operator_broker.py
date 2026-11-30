@@ -2094,6 +2094,19 @@ class BrokerWorkspacePathTests(unittest.TestCase):
         self.assertEqual(result["removed"][0]["status"], "skipped_inside_nested_repository")
         self.assertTrue((self.repo / "node_modules" / "nested" / "src" / "work.py").exists())
 
+    def test_bare_repositories_are_protected_below_and_above_a_candidate(self) -> None:
+        bare = self.repo / "scratch" / "mirror.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(bare)], check=True)
+        (bare / "hooks-copy").mkdir()
+        (bare / "hooks-copy" / "post-receive").write_text("#!/bin/sh\n")
+        sha = self.paths_manifest([("scratch", 10 ** 7)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "skipped_nested_repository")
+        sha = self.paths_manifest([("scratch/mirror.git/hooks-copy", 10 ** 7)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "skipped_inside_nested_repository")
+        self.assertTrue((bare / "HEAD").exists())
+
     def test_paths_are_validated_and_removal_is_never_grantable(self) -> None:
         (self.repo / "link").symlink_to(self.repo / "docs")
         for bad in ("../nexolab-other", ".git", "src/../docs", "link", "missing"):

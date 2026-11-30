@@ -1981,6 +1981,12 @@ def tree_usage(path: Path, budget: list[int]) -> dict:
 EVIDENCE_FILE = re.compile(r"evidence|receipt|rollback|recover|backup|custody|baseline|\.(key|pem)$", re.I)
 
 
+def is_repository_root(path: Path) -> bool:
+    """A checkout (`.git` directory or file) or a bare repository (HEAD file with objects/ and refs/)."""
+    return os.path.lexists(path / ".git") or ((path / "HEAD").is_file() and (path / "objects").is_dir()
+                                               and (path / "refs").is_dir())
+
+
 def subtree_safety(path: Path, budget: list[int]) -> dict:
     """Complete scan of everything below a removal candidate (#1906 review): nested repositories (`.git` as a
     directory or a file, i.e. worktrees and absorbed submodules), protected descendant directory names and
@@ -1990,8 +1996,8 @@ def subtree_safety(path: Path, budget: list[int]) -> dict:
         return {"complete": True, "nested_repository": False, "protected_descendants": []}
     for current, dirs, files in os.walk(path, followlinks=False):
         here = Path(current)
-        if ".git" in dirs or ".git" in files:
-            nested = True
+        if ".git" in dirs or ".git" in files or ("HEAD" in files and {"objects", "refs"} <= set(dirs)):
+            nested = True                    # checkout, worktree/submodule (.git file) or bare repository root
         dirs[:] = [d for d in dirs if d != ".git" and not (here / d).is_symlink()]
         for name in dirs:
             if PROTECTED_WORKSPACE.search(name) and len(protected) < 10:
@@ -2122,8 +2128,7 @@ def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
             reason = f"git_{state}"
         elif any(PROTECTED_WORKSPACE.search(part) or EVIDENCE_FILE.search(part) for part in rel.split("/")):
             reason = "recovery_like_name"
-        elif any(os.path.lexists(repo.joinpath(*rel.split("/")[:depth], ".git"))
-                 for depth in range(1, len(rel.split("/")))):
+        elif any(is_repository_root(repo.joinpath(*rel.split("/")[:depth])) for depth in range(1, len(rel.split("/")))):
             reason = "inside_nested_repository"     # an ancestor is its own checkout (#1906 review)
         elif not safety["complete"]:
             reason = "safety_scan_incomplete"
