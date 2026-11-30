@@ -32,6 +32,9 @@ class ApprovalCommand:
     reason: str
     expected_manifest_sha256: str
     occurred_at: datetime
+    # #1930: the server time recorded as the approval time; ``occurred_at`` is the client's command time, which
+    # stays part of the command identity (hash) so a retried request is still recognised as a replay
+    recorded_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.idempotency_key.strip():
@@ -42,6 +45,12 @@ class ApprovalCommand:
             raise ReportApprovalError("approval_reason_required", "approval reason is required")
         _validate_sha256(self.expected_manifest_sha256)
         _require_aware(self.occurred_at)
+        if self.recorded_at is not None:
+            _require_aware(self.recorded_at)
+
+    @property
+    def effective_at(self) -> datetime:
+        return self.recorded_at if self.recorded_at is not None else self.occurred_at
 
     @property
     def command_sha256(self) -> str:
@@ -132,7 +141,7 @@ def approve_report(snapshot: ApprovalSnapshot, command: ApprovalCommand) -> Appr
         snapshot,
         state=ReportApprovalState.APPROVED,
         approved_by=command.actor_subject,
-        approved_at=command.occurred_at.astimezone(UTC),
+        approved_at=command.effective_at.astimezone(UTC),
         approval_reason=command.reason,
         approval_idempotency_key=command.idempotency_key,
         approval_command_sha256=command.command_sha256,

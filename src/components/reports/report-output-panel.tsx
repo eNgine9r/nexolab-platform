@@ -18,6 +18,7 @@ import {
 
 import { createReportActionIdempotencyKey, createReportApiClient } from "@/lib/reports/api-client";
 import type { ReportOutputState, ReportRender, ReportRenderFormat, TestReport } from "@/lib/reports/types";
+import { ReportClientError } from "@/lib/reports/runtime-config";
 
 function formatDate(value: string | null, displayTimeZone: string): string {
   if (!value) return "—";
@@ -63,7 +64,7 @@ export function ReportOutputPanel({
   const displayTimeZone = useDisplayTimeZone();
   const [action, setAction] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
-  const [reason, setReason] = useState("Reviewed immutable evidence and protocol output");
+  const [reason, setReason] = useState(""); // #1933: the approver states their own reason
   const replacements = useMemo(
     () =>
       reportVersions
@@ -109,7 +110,15 @@ export function ReportOutputPanel({
       );
       await onReload();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError : new Error("Звіт не вдалося затвердити."));
+      setError(
+        nextError instanceof ReportClientError && nextError.code === "self_approval_forbidden"
+          ? new Error(
+              "Звіт сформували ви. Затвердити його має інша уповноважена особа (незалежна перевірка).",
+            )
+          : nextError instanceof Error
+            ? nextError
+            : new Error("Звіт не вдалося затвердити."),
+      );
     } finally {
       setAction(null);
     }
@@ -284,12 +293,14 @@ export function ReportOutputPanel({
         <div className="space-y-3 border-t border-white/[0.06] pt-4" data-testid="report-approval-actions">
           <label className="block space-y-2">
             <span className="text-[9px] font-semibold tracking-[0.12em] text-slate-500 uppercase">
-              Approval reason
+              Причина затвердження
             </span>
             <input
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               className="form-input"
+              placeholder="Наприклад: перевірено дані випробування та вихідний протокол"
+              required
               data-testid="report-approval-reason"
             />
           </label>
