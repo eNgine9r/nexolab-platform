@@ -1,7 +1,18 @@
-## 2026-11-30 — `:8444` API/WebSocket still 404 (#1874), needs one owner network approval
+## 2026-11-30 — Owner package 2026-11-30: SSD headroom (G2, W2) and `:8444` route (#1874)
 
-- **State:** `:8444` serves `ade0cdab`, but `/api/…` and the WebSocket return 404, because Tailscale `:8444` points at the dashboard and not at the LAN gateway. The broker op `network.tailscale-lan-route action=apply` (v1.12+) is ready. Network ops are never grantable.
-- **Owner, as `nexolab`:** `sha256sum /home/nexolab-dev/owner-outbox/approve-8444.sh` (`ec02fbe0…facf8`), then `cp` it to `~` and `bash ~/approve-8444.sh`. It writes a single-use 24 h approval to the inbox. The agent then applies the route; the op backs up the serve config, changes only `:8444`, verifies the API and WebSocket 101, and restores on any failure.
+- **SSD:** after the release and a grant-covered regenerable cleanup (build cache 2.56 GB, journal; receipt 211), 24.35 GB (22.68 GiB) are free, about 2.7 GiB above the reserve, which is roughly 5 days at ≈ 0.53 GB/day of telemetry growth. DR #1428 `backup.start` needs ≥ 28 GiB.
+- **Broker reference checks (read):**
+  - `storage.image-references`: of four old dashboard images only `wp2c-stage2-47e9dd943484` is unreferenced except archived history. `issue-1603/1609/1625` are rollback references in older release workspaces and stay.
+  - `storage.workspace-report`: 89 candidates, 5.56 GB.
+- **One script:** `/home/nexolab-dev/owner-outbox/owner-package-20261130.sh`, SHA-256 `d1dfbb269a930721b69a7d9c42a08814614b3e301fa0ba5a3373fc7944d02369` (replaces `approve-8444.sh`).
+  - Phase A verifies and changes nothing.
+  - Phase B writes approvals to `owner-approvals-20261130.jsonl`:
+    - G2 `1f296935…` (1 image);
+    - W2 `6052a2ef…` (20 zero-reference workspaces, ≈ 3.18 GB; the 84cf45e7 Stage 2 archive is kept as the rollback target);
+    - `network.tailscale-lan-route action=apply`.
+  - It also deletes 3 superseded ZIPs: `40fa8fce…` (wrong LAN inputs, never deployed) and `ba539baa…` / `5665ccf9…` (0b07c693).
+- **Owner, as `nexolab`:** `sha256sum`, `cp` to `~`, `bash ~/owner-package-20261130.sh 2>&1 | tee ~/owner-package-20261130.log`.
+- **Still short for DR after this package:** ≈ 26 GB free expected, while DR needs 30.1 GB (28 GiB). The remaining large items are the owner's protected `commander-workspaces/nexolab-platform` checkout (35.3 GB) and the PostgreSQL telemetry (29.8 GB, retention #1551 after DR). Both need an owner decision.
 
 ## 2026-11-30 — (resolved) LAN release ade0cdab waited for broker v1.14.0: upgraded by the owner, ade0cdab live
 
