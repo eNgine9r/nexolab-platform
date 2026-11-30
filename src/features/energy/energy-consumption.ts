@@ -255,9 +255,11 @@ export function deriveEnergyConsumption(
 /**
  * #1927: interior checkpoints of a consumption period. Comparing only the two edge readings misses a counter reset
  * or a replaced meter in the middle of the period (a reset that climbs back above the start reads too low; a
- * replacement with a higher register reads too high). Hourly up to one day, daily beyond, at most 48 points.
+ * replacement with a higher register reads too high). At most 6 points on an hour (≤ 1 day) or day grid: a reset to
+ * zero is still caught unless the counter re-accumulates its whole previous reading within one interval, and a
+ * replacement shows as an implausible jump at any spacing. The request budget stays at 1 + 6 reads per node.
  */
-export const ENERGY_MAX_CHECKPOINTS = 48;
+export const ENERGY_MAX_CHECKPOINTS = 6;
 /** An average power above this between two readings is not a real load on these lab meters (≈ 100 kW). */
 export const ENERGY_MAX_PLAUSIBLE_KW = 100;
 

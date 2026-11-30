@@ -199,6 +199,7 @@ describe("#1927 counter continuity inside the period", () => {
       "2026-08-17T02:00:00.000Z",
       "2026-08-17T03:00:00.000Z",
     ]);
+    expect(energyCheckpoints(from, new Date("2026-08-18T00:00:00Z"))).toHaveLength(5); // 4-hour grid
     expect(energyCheckpoints(from, new Date("2026-08-24T00:00:00Z"))).toHaveLength(6);
     // a rolling window keeps the same grid-aligned checkpoints between refreshes (cache reuse)
     const rolling = (start: string) =>
@@ -209,7 +210,7 @@ describe("#1927 counter continuity inside the period", () => {
     const b = rolling("2026-08-01T10:07:00Z");
     expect(a.slice(0, 5)).toEqual(b.slice(0, 5));
     expect(a.every((at) => at % 86_400_000 === 0)).toBe(true);
-    expect(energyCheckpoints(from, new Date("2027-08-17T00:00:00Z")).length).toBeLessThanOrEqual(48);
+    expect(energyCheckpoints(from, new Date("2027-08-17T00:00:00Z")).length).toBeLessThanOrEqual(6);
     expect(energyCheckpoints(from, from)).toEqual([]);
   });
 

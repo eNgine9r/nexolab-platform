@@ -181,25 +181,25 @@ export function useEnergyConsumption({
         const result = deriveEnergyConsumption(startSample, endSample, meter);
         if (result.status !== "ready") return result;
         // #1927: readings inside the period must be monotonic and plausible, not only the two edges
-        const interior: (TelemetrySample | null)[] = [];
-        for (const checkpoint of energyCheckpoints(window.from, window.to)) {
-          const samples = await boundaryHistoryCache.load({
-            adapter,
-            scopeKey: cacheScopeKey,
-            nodeId,
-            boundary: checkpoint,
-          });
-          signal?.throwIfAborted();
-          interior.push(
-            selectEnergyBoundarySample(
+        // checkpoints load in parallel; all meters of a node share the cached readings
+        const interior = await Promise.all(
+          energyCheckpoints(window.from, window.to).map(async (checkpoint) => {
+            const samples = await boundaryHistoryCache.load({
+              adapter,
+              scopeKey: cacheScopeKey,
+              nodeId,
+              boundary: checkpoint,
+            });
+            return selectEnergyBoundarySample(
               samples,
               meter,
               checkpoint,
               ENERGY_CONSUMPTION_ANCHOR_TOLERANCE_MS,
               nodeId,
-            ),
-          );
-        }
+            );
+          }),
+        );
+        signal?.throwIfAborted();
         const broken = assessCounterContinuity([startSample, ...interior, endSample]);
         return broken ? { ...result, ...broken, valueKwh: null } : result;
       } catch (error) {
