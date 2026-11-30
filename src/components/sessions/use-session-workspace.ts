@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { loadSessionHistory } from "@/components/sessions/session-history-loader";
+import { sessionHistoryWindow, TERMINAL_SESSION_STATES } from "@/components/sessions/session-history-window";
 import { invalidateSessionListReadModels } from "@/features/test-sessions/use-session-list-read-model";
 import {
   createIdempotencyKey,
@@ -73,6 +74,8 @@ export function useSessionWorkspace(
   const [mutating, setMutating] = useState(false);
   const [generation, setGeneration] = useState(0);
   const [clock, setClock] = useState(() => Date.now());
+  // a ref, not state: a session that becomes terminal must not restart the load effect (an extra full reload)
+  const terminal = useRef(false);
   const mutationKeys = useRef(new Map<string, string>());
   const historyCache = useRef<{ sessionId: string; items: AttributedTelemetrySample[] } | null>(null);
 
@@ -86,10 +89,10 @@ export function useSessionWorkspace(
       try {
         const client = createSessionApiClient({ organizationId });
         const session = await client.getSession(sessionId, signal);
-        const historyFrom = session.started_at
-          ? new Date(Math.max(new Date(session.started_at).getTime(), Date.now() - 24 * 60 * 60 * 1000))
-          : null;
-        const historyTo = new Date();
+        // #1931: the whole session period, not the last 24 h (a finished session showed an empty chart)
+        const window = sessionHistoryWindow(session, Date.now());
+        const historyFrom = window ? new Date(window.fromMs) : null;
+        const historyTo = window ? new Date(window.toMs) : new Date();
 
         const cached = historyCache.current?.sessionId === sessionId ? historyCache.current.items : undefined;
         const [configuration, events, stages, notes, audit, latest, history] = await Promise.all([
@@ -111,6 +114,8 @@ export function useSessionWorkspace(
         ]);
 
         if (signal.aborted) return;
+        // only a complete snapshot may stop polling; a failed load keeps polling so it recovers by itself
+        terminal.current = TERMINAL_SESSION_STATES.has(session.state);
         historyCache.current = { sessionId, items: history.items };
         setData({
           session,
@@ -142,7 +147,12 @@ export function useSessionWorkspace(
   useEffect(() => {
     const controller = new AbortController();
     const initialLoad = window.setTimeout(() => void load(controller.signal), 0);
-    const poller = window.setInterval(() => void load(controller.signal), POLL_INTERVAL_MS);
+    // #1931: a completed, cancelled or archived session no longer changes; polling 7 endpoints every 5 s
+    // only loads the Pi. A user action (refresh, a lifecycle change) still reloads it. The 1 s clock keeps
+    // running so the freshness of the last samples still ages and nothing stale stays shown as live.
+    const poller = window.setInterval(() => {
+      if (!terminal.current) void load(controller.signal);
+    }, POLL_INTERVAL_MS);
     const ticker = window.setInterval(() => setClock(Date.now()), 1_000);
     return () => {
       controller.abort();
