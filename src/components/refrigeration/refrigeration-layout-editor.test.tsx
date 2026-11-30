@@ -125,9 +125,34 @@ describe("RefrigerationLayoutEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Повторити останню дію" }));
     expect(marker("01F")).not.toHaveAttribute("data-x", originalX);
 
+    // #1918: discarding unsaved work asks first; declining keeps the edit
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(marker("01F")).not.toHaveAttribute("data-x", originalX);
+    expect(screen.getByText("Незбережені зміни")).toBeInTheDocument();
+
+    confirm.mockReturnValueOnce(true);
     fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
     expect(marker("01F")).toHaveAttribute("data-x", originalX);
     expect(screen.getByText("Режим перегляду")).toBeInTheDocument();
+  });
+
+  it("#1918 makes «Скинути позиції» an undoable step", () => {
+    render(<EditorHarness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Редагувати схему" }));
+    const sensorMarker = marker("01F");
+    const originalX = sensorMarker.getAttribute("data-x");
+    fireEvent.keyDown(sensorMarker, { key: "ArrowRight" });
+    const movedX = marker("01F").getAttribute("data-x");
+    expect(movedX).not.toBe(originalX);
+
+    fireEvent.click(screen.getByRole("button", { name: "Скинути позиції" }));
+    expect(screen.getByText("Позиції скинуто до типових. Цю дію можна скасувати.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати останню дію" }));
+    expect(marker("01F")).toHaveAttribute("data-x", movedX);
   });
 
   it("moves a marker with pointer drag using normalized image-canvas coordinates", () => {

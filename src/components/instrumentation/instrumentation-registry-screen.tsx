@@ -139,7 +139,7 @@ export function InstrumentationRegistryScreen() {
       />
       <div className="min-h-screen lg:pl-[264px]">
         <Topbar
-          title="Прилади та сигнали"
+          title="Метрологічний реєстр сигналів"
           onMenuOpen={() => setSidebarOpen(true)}
           showCreateSession={false}
           securitySession={security.session}

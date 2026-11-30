@@ -284,7 +284,10 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     });
     await act(async () => window.dispatchEvent(new Event("focus")));
     await waitFor(() => expect(adapter).toHaveValue(""));
-    expect(screen.getByLabelText("Адреса приладу")).toHaveValue(null);
+    // #1923: one inventory without the adapter (USB re-enumeration, a slow node) keeps the operator's address
+    expect(screen.getByLabelText("Адреса приладу")).toHaveValue(7);
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(screen.getByLabelText("Адреса приладу")).toHaveValue(null));
     expect(
       screen.getAllByRole("option").filter((option) => (option as HTMLOptionElement).value === "rs485-main"),
     ).toHaveLength(0);

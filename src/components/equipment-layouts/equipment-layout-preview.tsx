@@ -104,7 +104,7 @@ export function EquipmentLayoutPreview({
                     {sourceUrl ? "Підписане посилання на фото недоступне" : "Фото ревізії відсутнє"}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Закрийте preview, оновіть каталог і повторіть відкриття.
+                    Закрийте перегляд, оновіть каталог і відкрийте схему знову.
                   </p>
                 </div>
               </div>
@@ -128,7 +128,7 @@ export function EquipmentLayoutPreview({
           {imageFailed ? (
             <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-300/20 bg-amber-400/10 p-3 text-xs text-amber-100">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-              Preview залишається read-only. Жодна чернетка, ревізія або image metadata не змінена.
+              Лише перегляд: чернетки, опубліковані версії та фото не змінюються.
             </div>
           ) : null}
         </div>

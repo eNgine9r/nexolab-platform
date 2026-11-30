@@ -91,7 +91,7 @@ jobs:
         run: |
           grep -q 'NEXT_PUBLIC_NEXOLAB_DATA_MODE="live"' \
             scripts/run-disaster-recovery-browser.sh
-          grep -q 'Чернетка v1 · PostgreSQL' \
+          grep -q 'Чернетка, зміни № 1 · робочі дані' \
             e2e/disaster-recovery.production.e2e.ts
           ! grep -ER \
             'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|ghp_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|(^|[^A-Z0-9_])(POSTGRES_PASSWORD|MINIO_ROOT_PASSWORD|MQTT_PASSWORD)=' \

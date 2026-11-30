@@ -1288,16 +1288,16 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   });
   const registry = page.getByTestId("instrumentation-registry-workspace");
   await expect(registry).toBeVisible();
-  await expect(registry.getByRole("heading", { name: "Прилади та сигнали" })).toBeVisible();
+  await expect(registry.getByRole("heading", { name: "Метрологічний реєстр сигналів" })).toBeVisible();
 
   await registry.getByRole("button", { name: "Новий прилад" }).click();
-  await registry.getByLabel("create instrument inventory key").fill("RFX11-PT-1");
-  await registry.getByLabel("create instrument display name").fill("RFX11 pressure transmitter");
-  await registry.getByLabel("create instrument kind").fill("pressure_transmitter");
-  await registry.getByLabel("create instrument pressure reference").selectOption("gauge");
+  await registry.getByLabel("Новий: інвентарний номер приладу").fill("RFX11-PT-1");
+  await registry.getByLabel("Новий: назва приладу").fill("RFX11 pressure transmitter");
+  await registry.getByLabel("Новий: тип приладу").fill("pressure_transmitter");
+  await registry.getByLabel("Новий: відлік тиску приладу").selectOption("gauge");
   await registry.getByRole("button", { name: "Створити", exact: true }).click();
 
-  await expect(registry.getByText(/Calculation acceptance ще не надано/)).toBeVisible();
+  await expect(registry.getByText(/Придатність для розрахунків ще не визначено/)).toBeVisible();
   await expect(registry.getByRole("heading", { name: "RFX11 pressure transmitter" }).first()).toBeVisible();
 
   const signalForm = registry.getByText("Новий Signal", { exact: true }).locator("..");
@@ -1312,17 +1312,17 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   });
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
-    await signalForm.getByLabel("create signal display name").fill("RFX11 suction pressure");
+    await signalForm.getByLabel("Новий: назва сигналу").fill("RFX11 suction pressure");
     const quantity = signalForm.getByLabel("Новий сигнал: фізична величина");
     await quantity.selectOption("");
     await quantity.focus();
     await page.keyboard.press("ArrowDown");
     await expect(quantity).toHaveValue("temperature");
     await expect(signalForm.getByLabel("Новий сигнал: одиниця вимірювання")).toHaveValue("degC");
-    await expect(signalForm.getByLabel("create signal business key")).toHaveValue("temperature");
+    await expect(signalForm.getByLabel("Новий: ключ сигналу")).toHaveValue("temperature");
     await page.keyboard.press("ArrowDown");
     await expect(quantity).toHaveValue("pressure");
-    await expect(signalForm.getByLabel("create signal business key")).toHaveValue("pressure.2");
+    await expect(signalForm.getByLabel("Новий: ключ сигналу")).toHaveValue("pressure.2");
     await expect(signalForm.getByLabel("Новий сигнал: одиниця вимірювання")).toHaveValue("");
     await expect(signalForm.getByRole("button", { name: "Створити Signal" })).toBeDisabled();
     await signalForm.getByLabel("Новий сигнал: одиниця вимірювання").selectOption("bar");
@@ -1338,12 +1338,12 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   await expect(registry.getByText("RFX11 suction pressure", { exact: true }).first()).toBeVisible();
   expect(signalWrites).toBe(1);
 
-  const acceptanceSection = registry.locator("section").filter({ hasText: /^Calculation acceptance/ });
-  await acceptanceSection.getByLabel("Calculation eligibility").selectOption("accepted");
-  await acceptanceSection.getByLabel("State label").fill("rfx11-browser-accepted");
+  const acceptanceSection = registry.locator("section").filter({ hasText: /^Придатність для розрахунків/ });
+  await acceptanceSection.getByLabel("Придатність для розрахунків").selectOption("accepted");
+  await acceptanceSection.getByLabel("Позначка стану").fill("rfx11-browser-accepted");
   await acceptanceSection.getByLabel("Діє з").fill("2026-09-18T10:00");
   await acceptanceSection.getByRole("button", { name: "Додати acceptance record" }).click();
-  await expect(registry.getByText(/Instrument accepted for calculation/)).toBeVisible();
+  await expect(registry.getByText(/Прилад визнано придатним для розрахунків/)).toBeVisible();
   await expect(acceptanceSection.getByText(/r1 · accepted/)).toBeVisible();
 
   const instrumentsResponse = await page.request.get(`${apiBaseUrl}/api/v1/instrumentation/instruments`);

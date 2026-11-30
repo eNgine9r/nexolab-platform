@@ -76,7 +76,7 @@ describe("SettingsWorkspace", () => {
     expect(screen.queryByRole("link", { name: /Тривоги/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Звіти/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Перевірити стан камер" })).not.toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Прилади та сигнали" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "Метрологічний реєстр сигналів" })).toHaveAttribute(
       "href",
       "/settings/instrumentation",
     );

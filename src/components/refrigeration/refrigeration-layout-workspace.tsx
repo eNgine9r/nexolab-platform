@@ -364,7 +364,7 @@ export function RefrigerationLayoutWorkspace({
     return (
       <div className="rounded-2xl border border-cyan-400/15 bg-[#08182e]/90 p-6 text-sm text-cyan-200">
         <LoaderCircle className="mr-2 inline h-4 w-4 animate-spin" />
-        Завантаження production-схеми, публікації та історії…
+        Завантаження схеми, публікації та історії…
       </div>
     );
   }
@@ -484,9 +484,9 @@ function PhotoUploadCard({
     <div className="rounded-2xl border border-white/[0.08] bg-[#08182e]/90 p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold text-white">Production-фото</p>
+          <p className="text-xs font-semibold text-white">Фото схеми</p>
           <p className="mt-1 text-[10px] text-slate-500">
-            S3-compatible storage · JPEG/PNG/WebP · максимум 1,5 МБ
+            Локальне сховище · JPEG/PNG/WebP · максимум 1,5 МБ
           </p>
         </div>
         <ImagePlus className="h-4 w-4 text-cyan-300" />
@@ -506,7 +506,7 @@ function PhotoUploadCard({
         <div className="mt-3 flex items-center gap-3 rounded-xl border border-cyan-400/15 bg-cyan-500/[0.06] p-2">
           <Image
             src={preview.url}
-            alt="Локальний preview завантаження"
+            alt="Попередній перегляд фото перед завантаженням"
             width={84}
             height={56}
             unoptimized
@@ -586,7 +586,7 @@ function PublicationCard({
         <div>
           <p className="text-xs font-semibold text-white">Публікація</p>
           <p className="mt-1 text-[10px] text-slate-500">
-            Чернетка v{draft.version} · {runtimeMode === "live" ? "PostgreSQL" : "Demo"}
+            Чернетка, зміни № {draft.version} · {runtimeMode === "live" ? "робочі дані" : "демо"}
           </p>
         </div>
         <Cloud className="h-4 w-4 text-blue-300" />
@@ -703,10 +703,10 @@ function ConflictRecovery({
       <div className="flex items-start gap-3">
         <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
         <div className="min-w-0 flex-1">
-          <p className="font-semibold">End-to-end конфлікт версій</p>
+          <p className="font-semibold">Схему вже змінив інший користувач</p>
           <p className="mt-1 leading-5 text-amber-100/80">
-            Операція «{operationLabel(conflict.operation)}» очікувала v{conflict.expectedVersion}, але сервер
-            уже зберігає v{conflict.actualVersion}. Локальні позиції та preview фото не перезаписано.
+            Операція «{operationLabel(conflict.operation)}» очікувала зміни № {conflict.expectedVersion}, а на
+            сервері вже зміни № {conflict.actualVersion}. Ваші позиції та вибране фото не перезаписано.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <button

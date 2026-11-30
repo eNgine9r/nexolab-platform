@@ -81,4 +81,28 @@ describe("layout editor primitives", () => {
     expect(undo(placements, history)).toEqual({ placements, history });
     expect(redo(placements, history)).toEqual({ placements, history });
   });
+
+  it("#1918 undoes and redoes a whole-layout reset as one step", () => {
+    const moved: LayoutPlacement[] = [
+      { sensorId: "a", x: 0.9, y: 0.9 },
+      { sensorId: "b", x: 0.1, y: 0.8 },
+    ];
+    const defaults: LayoutPlacement[] = [
+      { sensorId: "a", x: 0.2, y: 0.2 },
+      { sensorId: "b", x: 0.3, y: 0.3 },
+    ];
+    const history = pushHistory(
+      { past: [], future: [] },
+      {
+        type: "replace-placements",
+        before: moved,
+        after: defaults,
+      },
+    );
+    const undone = undo(defaults, history);
+    expect(undone.placements).toEqual(moved);
+    const redone = redo(undone.placements, undone.history);
+    expect(redone.placements).toEqual(defaults);
+    expect(redone.history.past).toHaveLength(1);
+  });
 });
