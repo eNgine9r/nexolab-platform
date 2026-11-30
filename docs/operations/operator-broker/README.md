@@ -134,7 +134,7 @@ sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant
 
 ## `:8444` route verification and restore (v1.15, #1903)
 
-`network.tailscale-lan-route` verifies authentication with `/api/v1/auth/session` = 401. Through the gateway, `/api/v1/telemetry/latest` answers 400 before authentication (organization header required). That is recorded but not required. On the Pi, `tailscale serve set-config --all` exited 0 without changing the live handler. A failed `apply`, and `action=restore`, therefore re-apply the previous `/` handler explicitly from a `lan-route-handler-8444-*` record saved next to the backup, use `set-config` only as a fallback, and report `restored: true` only after the live status matches.
+`network.tailscale-lan-route` verifies authentication with `/api/v1/auth/session` = 401. Through the gateway, `/api/v1/telemetry/latest` answers 400 before authentication (organization header required). That is recorded but not required. On the Pi, `tailscale serve set-config --all` exited 0 without changing the live handler. A failed `apply`, and `action=restore`, therefore re-apply the previous `/` handler explicitly from a `lan-route-handler-8444-*` record saved next to the backup, use `set-config` only as a fallback, and report `restored: true` only after the live status matches. A backup from before v1.15 has no handler record; its restore is reported as unverified (`restored: null`).
 
 ## Automatic Stage 2 archive before a LAN release (v1.14, #1898)
 

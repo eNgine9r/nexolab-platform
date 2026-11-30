@@ -1602,6 +1602,15 @@ class BrokerV19LanRouteTests(unittest.TestCase):
         self.assertTrue(result["restored"], result)
         self.assertEqual(result["after"], {"/": "http://172.18.48.66:3000"})
 
+    def test_restore_of_a_legacy_backup_is_reported_unverified(self) -> None:
+        self.assertTrue(self.apply()["ok"])
+        for sidecar in self.backups.glob("lan-route-handler-8444-*.json"):
+            sidecar.unlink()                                   # a backup made before v1.15
+        self.set_config_works = False
+        result = broker_module.op_tailscale_lan_route(self.broker(), {"action": "restore"})
+        self.assertIsNone(result["restored"])
+        self.assertIn("unverified", result["verification"])
+
     def test_inspection_restore_never_picks_a_8444_backup(self) -> None:
         self.apply()
         self.assertEqual(sorted(p.name[:22] for p in self.backups.iterdir()),

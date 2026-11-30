@@ -2291,8 +2291,11 @@ def op_tailscale_lan_route(broker: "Broker", args: dict) -> dict:
         if handler is None:  # backups made before #1903 have no sidecar: config restore only, still verified
             restored = broker.runner(["tailscale", "serve", "set-config", "--all", str(backups[-1])], 30)
             after = inspection_handlers(serve_status_all(broker), host)
+            # The expected handler is unknown, so the result cannot be proven: never claim it (#1903 review).
             return {"action": "restore", "backup": backups[-1].name, "exit": restored.exit, "before": before,
-                    "after": after, "restored": bool(after) and LAN_ROUTE_DIRECT.fullmatch(after.get("/", "")) is not None}
+                    "after": after, "restored": None,
+                    "verification": "unverified: backup made before v1.15 has no saved handler; compare `after` "
+                                    "with the expected direct dashboard handler"}
         after, ok, exits = restore_lan_route(broker, host, handler, backups[-1], None)
         return {"action": "restore", "backup": backups[-1].name, "exits": exits, "before": before, "after": after,
                 "restored": ok}
