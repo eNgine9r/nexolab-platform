@@ -266,13 +266,16 @@ export function energyCheckpoints(from: Date, to: Date): Date[] {
   const toAt = to.getTime();
   if (!Number.isFinite(fromAt) || !Number.isFinite(toAt) || toAt <= fromAt) return [];
   const span = toAt - fromAt;
-  const step = Math.max(
-    span <= 24 * 3_600_000 ? 3_600_000 : 24 * 3_600_000,
-    Math.ceil(span / (ENERGY_MAX_CHECKPOINTS + 1)),
-  );
+  const base = span <= 24 * 3_600_000 ? 3_600_000 : 24 * 3_600_000;
+  const step = Math.ceil(Math.max(base, span / (ENERGY_MAX_CHECKPOINTS + 1)) / base) * base;
+  // aligned to an absolute grid, so a rolling window keeps the same (cached) checkpoints between refreshes
   const points: Date[] = [];
-  for (let at = fromAt + step; at < toAt - 60_000 && points.length < ENERGY_MAX_CHECKPOINTS; at += step) {
-    points.push(new Date(at));
+  for (
+    let at = Math.floor(fromAt / step) * step + step;
+    at < toAt - 60_000 && points.length < ENERGY_MAX_CHECKPOINTS;
+    at += step
+  ) {
+    if (at - fromAt > 60_000) points.push(new Date(at));
   }
   return points;
 }
