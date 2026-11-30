@@ -445,7 +445,7 @@ test("renders and navigates the authenticated Equipment Layouts catalog", async 
       await expect(cardFor(page, "LAY-DRAFT-03")).toContainText("Лише чернетка");
       await expect(cardFor(page, "LAY-NOIMAGE-04")).toContainText("Немає фото");
       await expect(cardFor(page, "LAY-NOIMAGE-04")).toContainText("Виведене");
-      await expect(cardFor(page, "LAY-FAILED-05")).toContainText("Помилка summary");
+      await expect(cardFor(page, "LAY-FAILED-05")).toContainText("Не вдалося завантажити стан схеми");
       await expect(cardFor(page, "LAY-FAILED-05").getByText("Повторити завантаження")).toBeVisible();
       expect(injectedFailureCount).toBeGreaterThan(0);
 
