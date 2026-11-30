@@ -34,6 +34,8 @@ import {
   createInitialWizardForm,
   isWizardStepValid,
   getWizardInvalidStep,
+  sessionNodeId,
+  wizardLimitRules,
   isWizardBindingValid,
   WIZARD_STEPS,
   type SessionWizardForm,
@@ -271,7 +273,8 @@ export function SessionWizard() {
             session_number: submittedForm.sessionNumber.trim(),
             title: submittedForm.title.trim(),
             test_object: submittedForm.testObject.trim(),
-            node_id: "edge-01",
+            // #1938: the node of the selected channels, not a fixed "edge-01"
+            node_id: sessionNodeId(frozenBindings) ?? "edge-01",
             customer: submittedForm.customer.trim(),
             model: submittedForm.model.trim(),
             serial_number: submittedForm.serialNumber.trim(),
@@ -280,9 +283,10 @@ export function SessionWizard() {
             operator_id: submittedForm.operatorId.trim() || null,
             responsible_engineer_id: submittedForm.engineerId.trim() || null,
             metadata_payload: {
-              sampling_policy: {
-                interval_seconds: submittedForm.samplingSeconds,
-                mode: "fixed_interval",
+              // #1938: the device agent sets the polling cycle; this is the operator's expected interval only
+              expected_data_interval: {
+                seconds: submittedForm.samplingSeconds,
+                acquisition: "device-agent",
               },
               stage_plan: submittedForm.stages,
               telemetry_selection_count: frozenBindings.length,
@@ -339,35 +343,18 @@ export function SessionWizard() {
         throw new Error(
           "Не вдалося зберегти стан створення. Перевірте доступ до сховища браузера й повторіть спробу.",
         );
-      await sessionClient.addLimitSet(
-        sessionId,
-        {
-          ...createOperatorCommand("Created initial laboratory limit version from wizard"),
-          limits: [
-            {
-              metric: "temperature.probe",
-              unit: "degC",
-              lower_limit: submittedForm.temperatureLower,
-              upper_limit: submittedForm.temperatureUpper,
-              hysteresis: submittedForm.temperatureHysteresis,
-              duration_seconds: submittedForm.temperatureDurationSeconds,
-              payload: { applies_to: ["106-03", "106-04"] },
-            },
-            {
-              metric: "electrical.power.active",
-              unit: "W",
-              upper_limit: submittedForm.powerUpper,
-              hysteresis: 50,
-              duration_seconds: 30,
-              payload: {
-                applies_to: ["LE01MP-200", "LE01MP-201", "LE01MP-202", "LE01MP-203"],
-              },
-            },
-          ],
-        },
-        operation.current.limitsKey,
-        controller.signal,
-      );
+      const limitRules = wizardLimitRules(submittedForm, frozenBindings);
+      if (limitRules.length > 0) {
+        await sessionClient.addLimitSet(
+          sessionId,
+          {
+            ...createOperatorCommand("Created initial laboratory limit version from wizard"),
+            limits: limitRules,
+          },
+          operation.current.limitsKey,
+          controller.signal,
+        );
+      }
       if (controller.signal.aborted) return;
 
       completed.current = true;

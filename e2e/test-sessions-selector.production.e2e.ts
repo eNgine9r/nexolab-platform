@@ -109,7 +109,7 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
     await page.getByRole("button", { name: "Далі" }).click();
 
     await page.getByRole("button", { name: "Далі" }).click();
-    await expect(page.getByText("Validated session telemetry", { exact: true })).toBeVisible();
+    await expect(page.getByText("Перевірені канали для випробувань", { exact: true })).toBeVisible();
 
     const selectionCount = page.getByTestId("telemetry-selection-count");
     await expect(selectionCount).toContainText("Обрано 0");
@@ -145,8 +145,10 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
       await page.getByRole("button", { name: "Далі" }).click();
     }
 
-    await expect(page.getByText("1 selected validated series", { exact: true })).toBeVisible();
-    await expect(page.getByText("No fallback to the full 34-series contract", { exact: true })).toBeVisible();
+    await expect(page.getByText("Обрано каналів: 1", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Без автоматичного додавання всіх 34 каналів", { exact: true }),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: "Створити чернетку" }).click();
     await page.waitForURL(/\/sessions\/[0-9a-f-]{36}$/);
