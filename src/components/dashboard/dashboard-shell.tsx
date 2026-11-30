@@ -298,6 +298,7 @@ export function DashboardShell() {
                       <LiveInventoryPanel
                         samples={liveSamples}
                         status={telemetry.status}
+                        freshSamples={telemetry.view?.freshSamples}
                         equipmentNames={commissionedNames.equipmentNames}
                       />
                     ) : (

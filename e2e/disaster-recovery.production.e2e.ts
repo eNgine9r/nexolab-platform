@@ -152,14 +152,14 @@ test("restored nodes, reports and refrigeration state remain operator-visible", 
     await page.goto("/refrigeration/showcase-106-01");
     await expect(page.getByRole("heading", { name: restoredEquipment.name })).toBeVisible();
     await page.getByRole("button", { name: "Схема", exact: true }).click();
-    await expect(page.getByText("Чернетка v1 · PostgreSQL")).toBeVisible();
+    await expect(page.getByText("Чернетка, зміни № 1 · робочі дані")).toBeVisible();
     await expect(page.getByText("Ревізія r1")).toBeVisible();
 
     await page.getByRole("button", { name: "Відкрити паспорт обладнання" }).click();
     const passportDialog = page.getByRole("dialog", { name: "Паспорт обладнання" });
     await expect(passportDialog).toBeVisible();
     await expect(passportDialog.getByText("dr-restored-showcase.png").first()).toBeVisible();
-    await expect(page.getByText("Завантаження production-схеми, публікації та історії…")).toBeHidden();
+    await expect(page.getByText("Завантаження схеми, публікації та історії…")).toBeHidden();
     await page.screenshot({
       path: `${evidenceDirectory}/03-restored-refrigeration.png`,
       fullPage: true,

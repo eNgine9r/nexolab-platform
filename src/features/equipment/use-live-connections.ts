@@ -25,6 +25,28 @@ export function reconcileLiveConnection(
   return { ...draft, nodeId: null, busId: null, stableTransportIdentifier: null, unitId: null };
 }
 
+/** Consecutive missing inventories after which a selected adapter is treated as gone (#1923). */
+export const ADAPTER_MISSING_POLLS = 2;
+/** Consecutive failed polls after which the last good adapter list is dropped (#1923). */
+export const CONNECTION_FAILURE_POLLS = 3;
+
+/**
+ * #1923: one inventory that misses the selected adapter (a USB re-enumeration, a slow node) must not clear the
+ * operator's adapter and address. The selection is reconciled only after `ADAPTER_MISSING_POLLS` consecutive misses.
+ */
+export function reconcileLiveConnectionTolerant(
+  draft: CommissioningSessionWrite,
+  inventory: CommissioningConnectionInventory,
+  missingPolls: number,
+): { draft: CommissioningSessionWrite; missingPolls: number } {
+  const reconciled = reconcileLiveConnection(draft, inventory);
+  if (reconciled === draft) return { draft, missingPolls: 0 };
+  const misses = missingPolls + 1;
+  return misses >= ADAPTER_MISSING_POLLS
+    ? { draft: reconciled, missingPolls: 0 }
+    : { draft, missingPolls: misses };
+}
+
 export function useLiveConnections(
   repository: CommissioningRepository | null,
   enabled: boolean,
