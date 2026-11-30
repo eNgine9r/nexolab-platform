@@ -53,4 +53,15 @@ describe("LiveInventoryPanel", () => {
     expect(screen.getByText(/6 каналів/)).toBeVisible();
     expect(screen.getByText("Прилади за останніми даними API")).toBeVisible();
   });
+
+  it("#1852 names commissioned equipment and keeps the technical ID as detail", () => {
+    render(
+      <LiveInventoryPanel samples={[]} status="live" equipmentNames={{ "dixell-01": "XR75 камера 106" }} />,
+    );
+
+    const name = screen.getByText("XR75 камера 106");
+    expect(name).toBeVisible();
+    expect(name).toHaveAttribute("title", "Технічний ID обладнання: dixell-01");
+    expect(screen.getByText(/dixell-01 · edge-01 · 6 каналів/)).toBeVisible();
+  });
 });
