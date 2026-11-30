@@ -1728,7 +1728,8 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
                                 continue
                             for line in data.decode("utf-8", "replace").splitlines():
                                 for match in pattern.finditer(line):
-                                    if match.group(0) != inside and not inside_own(match.group(0), path):
+                                    if (own is not None or match.group(0) != inside) \
+                                            and not inside_own(match.group(0), path):
                                         hit(match.group(0), path, line,
                                             record_protects or bool(ROLLBACK_WORDS.search(line))
                                             or bool(re.search(r"evidence|receipt|report", line, re.I)))
@@ -1743,7 +1744,8 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
                                 break
                             text = tail + chunk.decode("utf-8", "replace")
                             for match in pattern.finditer(text):
-                                if match.group(0) != inside and not inside_own(match.group(0), path):
+                                if (own is not None or match.group(0) != inside) \
+                                        and not inside_own(match.group(0), path):
                                     seen.add(match.group(0))
                             tail = text[-overlap:]
                         for target in seen:
@@ -2120,6 +2122,9 @@ def op_storage_remove_workspace_paths(broker: "Broker", args: dict) -> dict:
             reason = f"git_{state}"
         elif any(PROTECTED_WORKSPACE.search(part) or EVIDENCE_FILE.search(part) for part in rel.split("/")):
             reason = "recovery_like_name"
+        elif any(os.path.lexists(repo.joinpath(*rel.split("/")[:depth], ".git"))
+                 for depth in range(1, len(rel.split("/")))):
+            reason = "inside_nested_repository"     # an ancestor is its own checkout (#1906 review)
         elif not safety["complete"]:
             reason = "safety_scan_incomplete"
         elif safety["nested_repository"]:

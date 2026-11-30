@@ -2075,6 +2075,25 @@ class BrokerWorkspacePathTests(unittest.TestCase):
         self.assertEqual(status["old-build"], "skipped_referenced")        # named by a record in current-build
         self.assertTrue((self.repo / "old-build" / "bundle" / "data.bin").exists())
 
+    def test_sub_path_scans_never_exclude_the_whole_workspace_and_nested_ancestors_protect(self) -> None:
+        other = self.root / "nexolab-export"                                 # base name = workspace name
+        (other / "dist" / "nexolab-export").mkdir(parents=True)
+        (other / "dist" / "nexolab-export" / "image.tar").write_bytes(b"i" * 4096)
+        (other / "docs").mkdir()
+        (other / "docs" / "release.json").write_text('{"rollback_bundle": "dist/nexolab-export/image.tar"}\n')
+        subprocess.run(["git", "-C", str(other), "init", "-q"], check=True)
+        sha = self.paths_manifest([("dist/nexolab-export", 10 ** 6)], workspace="nexolab-export")
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "skipped_referenced")
+        self.assertTrue((other / "dist" / "nexolab-export" / "image.tar").exists())
+        (self.repo / "node_modules" / "nested" / ".git").mkdir(parents=True)
+        (self.repo / "node_modules" / "nested" / "src").mkdir()
+        (self.repo / "node_modules" / "nested" / "src" / "work.py").write_text("uncommitted\n")
+        sha = self.paths_manifest([("node_modules/nested/src", 10 ** 6)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        self.assertEqual(result["removed"][0]["status"], "skipped_inside_nested_repository")
+        self.assertTrue((self.repo / "node_modules" / "nested" / "src" / "work.py").exists())
+
     def test_paths_are_validated_and_removal_is_never_grantable(self) -> None:
         (self.repo / "link").symlink_to(self.repo / "docs")
         for bad in ("../nexolab-other", ".git", "src/../docs", "link", "missing"):
