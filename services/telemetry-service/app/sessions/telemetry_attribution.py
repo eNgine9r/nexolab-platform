@@ -68,7 +68,8 @@ class TelemetrySessionContext(Base):
         ForeignKey(
             "telemetry_samples.event_id",
             name="fk_telemetry_context_event_id",
-            ondelete="CASCADE",
+            # #1937: a session-linked sample cannot be deleted (it was CASCADE, silently dropping evidence)
+            ondelete="RESTRICT",
         ),
         primary_key=True,
     )

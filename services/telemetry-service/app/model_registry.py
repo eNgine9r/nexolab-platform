@@ -28,8 +28,10 @@ def register_models() -> None:
     from app.sessions import models as _session_models
     from app.sessions import telemetry_attribution as _telemetry_attribution
     from app.sessions.audit_immutability import register_audit_immutability
+    from app.sessions.evidence_immutability import register_session_evidence_immutability
 
     register_audit_immutability()
+    register_session_evidence_immutability()
     register_alert_immutability()
     register_report_immutability()
     register_daily_report_immutability()
