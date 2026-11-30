@@ -1,3 +1,20 @@
+## 2026-11-30 — Sessions and reporting audit (#1300 → #1939): WP1–WP9 merged
+
+- **Audit** of session setup, equipment/sensor selection, lifecycle, charts and statistics, traceability, reports and ISO/IEC 17025 (7.5, 7.8, 7.11 partial; 6.4/6.5 missing) split into nine Work Packages:
+  - #1930 WP — Server-set event times, client clock-skew limit, ordered session events: PR #1943 `ca114296` (backend).
+  - #1931 WP — Session chart and history cover the whole session period: PR #1940 `d30575c2` (frontend).
+  - #1932 WP — The person who generated a report cannot approve it: PR #1942 `899767fc` (backend).
+  - #1933 WP — Typed reasons for complete/cancel/archive; signed-in operator; no pre-filled approval reason: PR #1941 `4c15fe6c` (frontend).
+  - #1934 WP — One statistics module for the session screen and the protocol: PR #1944 `e6841957` (backend).
+  - #1935 WP — Protocol v3 for ISO/IEC 17025 7.8, issued after approval: PR #1948 `e76667a3` (backend).
+  - #1936 WP — Instrument identity and calibration frozen at session start; expired calibration blocks it: PR #1945 `963a7da8` (backend).
+  - #1937 WP — Database-level immutability of session evidence; binding intervals; audited edits: PR #1946 `63b50c42` (backend+migration).
+  - #1938 WP — Wizard and API agree; replay checks the action; Ukrainian copy: PR #1947 `15e18270` (backend).
+- **Review:** Codex returned to service and found real defects on most PRs; every finding was fixed with a test before merge. All merges at exact-head GREEN with resolved threads.
+- **WP8 design note:** a re-added channel reopens its binding row (binding-specific limits stay attached); the closed interval is recorded in the append-only removal/re-add events; triggers forbid rewriting it.
+- **Not deployed:** frontend parts ship with the next consolidated release (6cf07cf3 predates them). Backend parts and migration `20261130_0043` stay merge-only until DR #1428 passes. No production backend change.
+- **Local checks:** affected session/report/retention suites (191 passed); the full backend suite exceeds the local 40-min bound on the Pi, CI is authoritative. No hardware, Modbus or production data touched.
+
 ## 2026-11-30 — Product work merged; consolidated release 6cf07cf3 built and prepared, switch waits for the grant window
 
 - **Merged since ade0cdab:**

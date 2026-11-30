@@ -13269,6 +13269,236 @@
         "release_candidate": "0b07c693 LAN ba539baa build EbyMPXd60YY5pAvkTzEvC; HTTPS 5665ccf9 build Xvkh7UYHlK25RwKbhiH4g; staged, not deployed (LAN SSD short 1.71 GiB)",
         "browser_evidence": "issue-1878 screenshots: Overview, Live, multi-axis Live desktop+360, Saved Dashboards 360/1440/1920, Energy; Refrigeration/Sessions component tests only"
       }
+    },
+    {
+      "issue": 1939,
+      "title": "Sessions and reporting audit (#1300): ISO/IEC 17025 gaps split into WP1-WP9",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Audit of session setup, equipment/sensor selection, lifecycle, charts/statistics, traceability, reports and 17025; nine Work Packages #1930-#1938, all merged.",
+      "depends_on": [],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/components/sessions/",
+        "src/components/reports/",
+        "src/lib/sessions/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "WP1-WP9 PRs #1940-#1948 merged at exact-head GREEN with resolved review threads",
+        "deployment": "Frontend parts go into the next consolidated release; backend parts and migration 20261130_0043 are merge-only until DR #1428"
+      }
+    },
+    {
+      "issue": 1930,
+      "title": "Server-set event times, client clock-skew limit, ordered session events",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "Sessions/reports audit WP (backend); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1943 merge ca114296 (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; production backend deployment blocked by DR #1428"
+      }
+    },
+    {
+      "issue": 1931,
+      "title": "Session chart and history cover the whole session period",
+      "lifecycle": "needs_validation",
+      "priority": "medium",
+      "scope": "Sessions/reports audit WP (frontend); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1940 merge d30575c2 (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; ships with the next consolidated frontend release"
+      }
+    },
+    {
+      "issue": 1932,
+      "title": "The person who generated a report cannot approve it",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "Sessions/reports audit WP (backend); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1942 merge 899767fc (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; production backend deployment blocked by DR #1428"
+      }
+    },
+    {
+      "issue": 1933,
+      "title": "Typed reasons for complete/cancel/archive; signed-in operator; no pre-filled approval reason",
+      "lifecycle": "needs_validation",
+      "priority": "medium",
+      "scope": "Sessions/reports audit WP (frontend); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1941 merge 4c15fe6c (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; ships with the next consolidated frontend release"
+      }
+    },
+    {
+      "issue": 1934,
+      "title": "One statistics module for the session screen and the protocol",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "Sessions/reports audit WP (backend); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1944 merge e6841957 (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; production backend deployment blocked by DR #1428"
+      }
+    },
+    {
+      "issue": 1935,
+      "title": "Protocol v3 for ISO/IEC 17025 7.8, issued after approval",
+      "lifecycle": "blocked",
+      "priority": "medium",
+      "scope": "Sessions/reports audit WP (backend); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1948 merge e76667a3 (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; production backend deployment blocked by DR #1428"
+      }
+    },
+    {
+      "issue": 1936,
+      "title": "Instrument identity and calibration frozen at session start; expired calibration blocks it",
+      "lifecycle": "blocked",
+      "priority": "medium",
+      "scope": "Sessions/reports audit WP (backend); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1945 merge 963a7da8 (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; production backend deployment blocked by DR #1428"
+      }
+    },
+    {
+      "issue": 1937,
+      "title": "Database-level immutability of session evidence; binding intervals; audited edits",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "Sessions/reports audit WP (backend+migration); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1946 merge 63b50c42 (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; production backend deployment blocked by DR #1428"
+      }
+    },
+    {
+      "issue": 1938,
+      "title": "Wizard and API agree; replay checks the action; Ukrainian copy",
+      "lifecycle": "blocked",
+      "priority": "medium",
+      "scope": "Sessions/reports audit WP (backend); tracker #1939.",
+      "depends_on": [
+        1939
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "services/telemetry-service/",
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1947 merge 15e18270 (exact-head GREEN, review threads resolved)",
+        "deployment": "merged; production backend deployment blocked by DR #1428"
+      }
     }
   ],
   "maintenance_actions": [
