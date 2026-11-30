@@ -63,7 +63,11 @@ def create_session_router(
         idempotency_key: IdempotencyKey,
         authorized: AuthorizedRequest = Depends(manage_access),
     ) -> SessionTransitionResponse:
-        trusted_payload = with_server_time(payload).model_copy(
+        scoped_repository = repository.for_organization(authorized.principal.organization_id)
+        trusted_payload = with_server_time(
+            payload,
+            is_replay=lambda: scoped_repository.has_committed_command(None, idempotency_key),
+        ).model_copy(
             update={
                 "actor_id": authorized.principal.subject,
                 "actor_source": authorized.principal.provider,
@@ -165,7 +169,11 @@ def create_session_router(
             idempotency_key: IdempotencyKey,
             authorized: AuthorizedRequest = Depends(operate_access),
         ) -> SessionTransitionResponse:
-            trusted_payload = with_server_time(payload).model_copy(
+            scoped_repository = repository.for_organization(authorized.principal.organization_id)
+            trusted_payload = with_server_time(
+                payload,
+                is_replay=lambda: scoped_repository.has_committed_command(session_id, idempotency_key),
+            ).model_copy(
                 update={
                     "actor_id": authorized.principal.subject,
                     "actor_source": authorized.principal.provider,

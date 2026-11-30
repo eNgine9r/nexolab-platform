@@ -407,6 +407,13 @@ class ReportOutputRepository:
             session.expunge(event)
             return StoredApproval(event, result.snapshot, result.decision)
 
+    def has_committed_approval_command(self, idempotency_key: str) -> bool:
+        """#1930: whether an approve/supersede with this key was already committed in this organization."""
+        if not idempotency_key.strip():
+            return False
+        with Session(self._engine) as session:
+            return self._approval_event_by_key(session, idempotency_key) is not None
+
     def _scope(self) -> str:
         if self._organization_id is None:
             raise ReportOutputRepositoryError("organization scope is required")

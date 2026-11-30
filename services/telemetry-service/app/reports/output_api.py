@@ -168,8 +168,14 @@ def create_report_output_router(
         idempotency_key: IdempotencyKey,
         authorized: AuthorizedRequest = Depends(approve_access),
     ) -> ReportApprovalActionResponse | JSONResponse:
-        # #1930: server time is recorded; a skewed client clock is rejected (422) before any write
-        recorded_at = server_event_time(payload.occurred_at)
+        # #1930: server time is recorded; a skewed client clock is rejected (422) before any new write, but a
+        # retry of a committed command (lost response) still reaches the repository and replays
+        recorded_at = server_event_time(
+            payload.occurred_at,
+            is_replay=lambda: repository.for_organization(
+                authorized.principal.organization_id
+            ).has_committed_approval_command(idempotency_key),
+        )
         try:
             stored = repository.for_organization(
                 authorized.principal.organization_id
@@ -201,8 +207,14 @@ def create_report_output_router(
         idempotency_key: IdempotencyKey,
         authorized: AuthorizedRequest = Depends(approve_access),
     ) -> ReportApprovalActionResponse | JSONResponse:
-        # #1930: server time is recorded; a skewed client clock is rejected (422) before any write
-        recorded_at = server_event_time(payload.occurred_at)
+        # #1930: server time is recorded; a skewed client clock is rejected (422) before any new write, but a
+        # retry of a committed command (lost response) still reaches the repository and replays
+        recorded_at = server_event_time(
+            payload.occurred_at,
+            is_replay=lambda: repository.for_organization(
+                authorized.principal.organization_id
+            ).has_committed_approval_command(idempotency_key),
+        )
         try:
             stored = repository.for_organization(
                 authorized.principal.organization_id

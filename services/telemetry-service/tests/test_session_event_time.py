@@ -158,3 +158,45 @@ def test_report_commands_record_server_time_without_changing_their_replay_identi
         recorded_at=NOW,
     )
     assert supersede.effective_at == NOW
+
+
+def test_a_skewed_clock_is_refused_only_for_new_writes() -> None:
+    old = NOW - timedelta(minutes=30)
+    assert server_event_time(old, now=NOW, is_replay=lambda: True) == NOW
+    with pytest.raises(HTTPException):
+        server_event_time(old, now=NOW, is_replay=lambda: False)
+
+
+def test_a_retry_of_a_committed_command_replays_after_the_skew_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from app.sessions import event_time
+
+    with build_client(tmp_path / "event-replay.db") as client:
+        session_id = create_session(client, "NXL-TIME-003")
+        request = command(datetime.now(UTC))
+        first = client.post(
+            f"/api/v1/sessions/{session_id}/prepare",
+            headers={"Idempotency-Key": "prepare-lost-response"},
+            json=request,
+        )
+        assert first.status_code == 200, first.text
+
+        # the response was lost; the identical request is retried 10 minutes later
+        later = datetime.now(UTC) + timedelta(minutes=10)
+        monkeypatch.setattr(event_time, "_server_now", lambda client_time: later)
+        retried = client.post(
+            f"/api/v1/sessions/{session_id}/prepare",
+            headers={"Idempotency-Key": "prepare-lost-response"},
+            json=request,
+        )
+        assert retried.status_code == 200, retried.text
+        assert retried.json()["replayed"] is True
+        assert retried.json()["event"]["id"] == first.json()["event"]["id"]
+
+        fresh = client.post(
+            f"/api/v1/sessions/{session_id}/start",
+            headers={"Idempotency-Key": "start-new-write"},
+            json=request,
+        )
+        assert fresh.status_code == 422, fresh.text

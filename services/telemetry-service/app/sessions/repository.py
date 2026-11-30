@@ -432,6 +432,31 @@ class SessionRepository:
             raise SessionNotFoundError(session_id)
         return record
 
+    def has_committed_command(self, session_id: str | None, idempotency_key: str) -> bool:
+        """#1930: whether a command with this key was already committed (``session_id`` None: a create)."""
+        try:
+            key = self._normalize_idempotency_key(idempotency_key)
+        except SessionRepositoryError:
+            return False
+        statement = (
+            select(SessionEvent.id)
+            .join(TestSession, TestSession.id == SessionEvent.session_id)
+            .where(TestSession.organization_id == self._organization_id)
+        )
+        if session_id is None:
+            scope = getattr(self, "_scoped_create_idempotency_key", None)
+            statement = statement.where(
+                SessionEvent.event_type == "session_created",
+                SessionEvent.idempotency_key == (scope(key) if scope else key),
+            )
+        else:
+            statement = statement.where(
+                SessionEvent.session_id == session_id,
+                SessionEvent.idempotency_key == key,
+            )
+        with Session(self._engine) as db_session:
+            return db_session.scalar(statement.limit(1)) is not None
+
     @staticmethod
     def _require_ordered_event_time(
         db_session: Session,
