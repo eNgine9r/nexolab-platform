@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-30T18:00:00Z",
+  "timestamp": "2026-11-30T14:40:00Z",
   "actor": "claude",
-  "event": "Product development mode: #1845 active, then #1852, #1853, #1804, layout editor audit, instrument setup, energy, sessions/reports; DR #1428 remains the backend/retention gate",
+  "event": "Product PRs merged (main 6cf07cf3); consolidated release 6cf07cf3 built (LAN 837bf0d3 / 4BBGmh3BK0Gg630M5qqTX, :443 534c27e5 / Jlk3eF8PBDxNz4eo1uTuA), both prepares PASS; execute waits for the grant switch window",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1845
+    "issue": 1923
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "#1845 residual operator copy audit of Live Data, Overview and shell with CI browser screenshots; then #1852.",
+  "next_action": "When switches_last_24h is 0: deploy.lan-frontend execute and deploy.https-frontend execute for 6cf07cf3 (expect-current ade0cdab), verify all interfaces, report ОНОВЛЕНО; then #1923/#1927 next increments and sessions/reports audit.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

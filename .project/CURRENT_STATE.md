@@ -1,3 +1,20 @@
+## 2026-11-30 — Product work merged; consolidated release 6cf07cf3 built and prepared, switch waits for the grant window
+
+- **Merged since ade0cdab:**
+  - #1915 (#1845) residual operator copy on Overview, Live and the shared chart.
+  - #1916 (#1852) shared commissioned-name hook and Overview inventory names. Correction: the auth "bug" in its description did not exist.
+  - #1917 (#1853) stale and disconnected categories from the Overview's freshness; counts follow categories.
+  - #1919–#1922 (#1918) layout editor: copy, load error with retry, undoable reset, cancel confirm, unsaved-changes guard on in-app navigation.
+  - #1924–#1926 (#1923) onboarding: a scan survives adapter-poll failures; a failed quick add is correctable and resumed instead of duplicated; «Метрологічний реєстр сигналів».
+  - #1928 (#1927) energy cards check counter continuity at ≤ 6 checkpoints per node.
+- **Codex review quota was exhausted** during the last PRs. The final diffs were self-reviewed; every merge was at exact-head GREEN CI with no unresolved threads.
+- **Release candidate** `6cf07cf3acd1f40476a4f07c7d8fac9ed563fc2f`, run 46438221179:
+  - LAN `837bf0d3…` (build `4BBGmh3BK0Gg630M5qqTX`, same-origin, contract PASS) — `prepare` passed (`STAGE2_CHECK_PASS NO_WRITES`; #1898 archived the ade0cdab workspace);
+  - `:443` `534c27e5…` (build `Jlk3eF8PBDxNz4eo1uTuA`) — `prepare` passed (`HTTPS_FRONTEND_PREPARE_PASS`).
+- **Switch:** the `frontend-release` grant allows 2 production switches per 24 h; both were used for ade0cdab at about 07:40–08:01 UTC. The executes run when the window frees, with automatic verification and rollback to `ade0cdab`.
+- **Production:** `ade0cdab` on all four interfaces. Free 24.7 GB after the LAN prepare.
+- **Audits filed:** #1918 (layout editor), #1923 (onboarding), #1927 (energy).
+
 ## 2026-11-30 — Product development mode (Product Owner decision)
 
 - **Priority order:**

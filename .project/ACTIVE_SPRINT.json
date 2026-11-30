@@ -67,11 +67,9 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "selection": {
-    "active_work_package": {
-      "issue": 1845
-    },
+    "active_work_package": null,
     "next_work_package": {
-      "issue": 1852
+      "issue": 1853
     },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
@@ -13006,7 +13004,7 @@
     {
       "issue": 1845,
       "title": "Operator-facing monitoring audit and simplification — Live Data and Overview (residual technical copy)",
-      "lifecycle": "in_progress",
+      "lifecycle": "needs_validation",
       "priority": "high",
       "scope": "Chart System 2.0 WP3: Live Data operator copy, one selection limit, real active-session KPI, counter denominators; follow-ups #1848-#1853.",
       "depends_on": [
@@ -13121,7 +13119,7 @@
     {
       "issue": 1852,
       "title": "Friendly sensor and equipment names across charts, legend, statistics and inventory",
-      "lifecycle": "queued",
+      "lifecycle": "needs_validation",
       "priority": "medium",
       "scope": "#1845 follow-up; text/presentation only.",
       "depends_on": [
@@ -13142,7 +13140,7 @@
     {
       "issue": 1853,
       "title": "Navigation by grants and distinct channel status categories",
-      "lifecycle": "queued",
+      "lifecycle": "needs_validation",
       "priority": "medium",
       "scope": "Analysis on the issue: /lockers is admin-only and labelled planned (no operator false expectation); status categories need the registry lifecycle state on Overview (request-budget change).",
       "depends_on": [
