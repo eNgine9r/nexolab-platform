@@ -159,7 +159,7 @@ test("restored nodes, reports and refrigeration state remain operator-visible", 
     const passportDialog = page.getByRole("dialog", { name: "Паспорт обладнання" });
     await expect(passportDialog).toBeVisible();
     await expect(passportDialog.getByText("dr-restored-showcase.png").first()).toBeVisible();
-    await expect(page.getByText("Завантаження production-схеми, публікації та історії…")).toBeHidden();
+    await expect(page.getByText("Завантаження схеми, публікації та історії…")).toBeHidden();
     await page.screenshot({
       path: `${evidenceDirectory}/03-restored-refrigeration.png`,
       fullPage: true,

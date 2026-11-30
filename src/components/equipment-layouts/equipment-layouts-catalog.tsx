@@ -97,12 +97,11 @@ export function EquipmentLayoutsCatalog({
           <div>
             <div className="flex items-center gap-2 text-[10px] font-semibold tracking-[0.2em] text-cyan-300 uppercase">
               <Layers3 className="h-4 w-4" />
-              Digital layouts catalog
+              Каталог схем
             </div>
             <h1 className="mt-2 text-2xl font-semibold text-white">Схеми обладнання</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-              Організаційний каталог опублікованих схем і чернеток. Редагування залишається в канонічній
-              картці холодильного обладнання.
+              Опубліковані схеми й чернетки організації. Схему редагують у картці холодильного обладнання.
             </p>
           </div>
           <div className="flex items-center gap-2 text-xs text-slate-400">
@@ -158,7 +157,7 @@ export function EquipmentLayoutsCatalog({
               onChange={(event) => updateFilter("lifecycle", event.target.value)}
               className={selectClass}
             >
-              <option value="all">Усі lifecycle</option>
+              <option value="all">Усі стани обладнання</option>
               <option value="active">Активні</option>
               <option value="maintenance">Обслуговування</option>
               <option value="retired">Виведені</option>
@@ -282,7 +281,7 @@ function LayoutCatalogCard({
         <Metadata label="Лабораторія" value={equipment.laboratory ?? "Не задано"} />
         <Metadata label="Зона" value={equipment.zone ?? "Не задано"} />
         <Metadata label="Камера" value={equipment.climateChamberId ?? "Не задано"} />
-        <Metadata label="Lifecycle" value={lifecycleLabel(equipment.lifecycleStatus)} />
+        <Metadata label="Стан обладнання" value={lifecycleLabel(equipment.lifecycleStatus)} />
       </dl>
 
       {item.kind === "failed" ? (
@@ -304,8 +303,8 @@ function LayoutCatalogCard({
         </div>
       ) : (
         <div className="mt-4 grid grid-cols-3 gap-2 rounded-xl border border-white/[0.06] bg-white/[0.025] p-3 text-center">
-          <Metric label="Draft" value={`v${item.draft.version}`} />
-          <Metric label="Published" value={item.published ? `r${item.published.revision}` : "—"} />
+          <Metric label="Чернетка" value={`зміни № ${item.draft.version}`} />
+          <Metric label="Опублікована" value={item.published ? `версія ${item.published.revision}` : "—"} />
           <Metric
             label="Позиції"
             value={String(item.published?.placements.length ?? item.draft.placements.length)}
@@ -323,7 +322,7 @@ function LayoutCatalogCard({
         <button
           type="button"
           aria-label={`Переглянути опубліковану схему ${equipment.code}`}
-          title="Read-only preview"
+          title="Перегляд без змін"
           disabled={item.kind !== "ready" || !item.published}
           onClick={onPreview}
           className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-slate-300 focus:ring-2 focus:ring-cyan-300 focus:outline-none enabled:hover:bg-cyan-400/10 enabled:hover:text-cyan-200 disabled:cursor-not-allowed disabled:opacity-35"
@@ -432,7 +431,7 @@ function CatalogEmpty() {
     <section className="rounded-3xl border border-white/[0.07] bg-[#08182e]/80 p-8 text-center">
       <Boxes className="mx-auto h-9 w-9 text-slate-500" />
       <h2 className="mt-3 font-semibold text-white">Каталог обладнання порожній</h2>
-      <p className="mt-1 text-sm text-slate-500">Активне обладнання з authenticated API не повернуто.</p>
+      <p className="mt-1 text-sm text-slate-500">Сервер не повернув жодного активного обладнання.</p>
     </section>
   );
 }
@@ -491,7 +490,7 @@ const layoutStateLabels: Record<Exclude<LayoutCatalogState, "failed"> | "failed"
   "draft-only": "Лише чернетка",
   "no-image": "Немає фото",
   empty: "Порожня схема",
-  failed: "Помилка summary",
+  failed: "Не вдалося завантажити стан схеми",
 };
 
 const layoutStateMeta: Record<LayoutCatalogState, { label: string; className: string }> = {
