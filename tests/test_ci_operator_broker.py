@@ -1927,7 +1927,8 @@ class BrokerWorkspacePathTests(unittest.TestCase):
                 done = subprocess.run(cmd, capture_output=True, timeout=timeout)
                 return broker_module.RunResult(done.returncode, done.stdout.decode(), False, False)
             if "/usr/bin/rm" in argv:
-                shutil.rmtree(argv[-1])
+                target = Path(argv[-1])
+                shutil.rmtree(target) if target.is_dir() and not target.is_symlink() else target.unlink()
             return broker_module.RunResult(0, "", False, False)
         return type("B", (), {"runner": staticmethod(runner)})()
 
@@ -2106,6 +2107,16 @@ class BrokerWorkspacePathTests(unittest.TestCase):
         result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
         self.assertEqual(result["removed"][0]["status"], "skipped_inside_nested_repository")
         self.assertTrue((bare / "HEAD").exists())
+
+    def test_receipt_directories_below_protect_and_a_file_never_protects_itself(self) -> None:
+        (self.repo / "scratch" / "receipts").mkdir(parents=True)
+        (self.repo / "scratch" / "receipts" / "run.json").write_text("{}")
+        (self.repo / "notes-1234.txt").write_text("notes-1234.txt\n")
+        sha = self.paths_manifest([("scratch", 10 ** 7), ("notes-1234.txt", 10 ** 6)])
+        result = broker_module.op_storage_remove_workspace_paths(self.broker(), {"manifest_sha256": sha})
+        status = {r["path"]: r["status"] for r in result["removed"]}
+        self.assertEqual(status, {"scratch": "skipped_protected_descendant", "notes-1234.txt": "removed"})
+        self.assertTrue((self.repo / "scratch" / "receipts" / "run.json").exists())
 
     def test_paths_are_validated_and_removal_is_never_grantable(self) -> None:
         (self.repo / "link").symlink_to(self.repo / "docs")

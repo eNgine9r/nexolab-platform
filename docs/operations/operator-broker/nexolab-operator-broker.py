@@ -1671,7 +1671,10 @@ def workspace_references(names: list[str], root: Path, extra: tuple[Path, ...] =
     def inside_own(target: str, path: Path) -> bool:
         """A record inside the candidate path itself does not protect that path (#1428 sub-path removal)."""
         prefix = (own or {}).get(target)
-        return bool(prefix) and str(path).startswith(prefix.rstrip("/") + "/")
+        if not prefix:
+            return False
+        prefix = prefix.rstrip("/")
+        return str(path) == prefix or str(path).startswith(prefix + "/")
 
     def hit(target: str, path: Path, line: str, protective: bool) -> None:
         entry = found[target]
@@ -2000,7 +2003,7 @@ def subtree_safety(path: Path, budget: list[int]) -> dict:
             nested = True                    # checkout, worktree/submodule (.git file) or bare repository root
         dirs[:] = [d for d in dirs if d != ".git" and not (here / d).is_symlink()]
         for name in dirs:
-            if PROTECTED_WORKSPACE.search(name) and len(protected) < 10:
+            if (PROTECTED_WORKSPACE.search(name) or EVIDENCE_FILE.search(name)) and len(protected) < 10:
                 protected.append(str((here / name).relative_to(path)))
         for name in files:
             budget[0] -= 1
