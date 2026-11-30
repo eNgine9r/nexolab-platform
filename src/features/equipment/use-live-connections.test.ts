@@ -5,7 +5,11 @@ import type {
   CommissioningRepository,
   CommissioningSessionWrite,
 } from "./commissioning-repository";
-import { reconcileLiveConnection, useLiveConnections } from "./use-live-connections";
+import {
+  reconcileLiveConnection,
+  reconcileLiveConnectionTolerant,
+  useLiveConnections,
+} from "./use-live-connections";
 
 const inventory: CommissioningConnectionInventory = {
   schemaVersion: 1,
@@ -120,5 +124,23 @@ describe("live USB inventory", () => {
     expect(receive).toHaveBeenCalledTimes(1);
     expect(receive).toHaveBeenCalledWith(expect.objectContaining({ nodeId: "new-edge" }));
     unmount();
+  });
+
+  it("#1923 keeps the selected adapter and address through one missing inventory", () => {
+    const missing = { ...inventory, connections: [] };
+    const first = reconcileLiveConnectionTolerant(draft, missing, 0);
+    expect(first.draft).toBe(draft);
+    expect(first.missingPolls).toBe(1);
+    const second = reconcileLiveConnectionTolerant(first.draft, missing, first.missingPolls);
+    expect(second.draft).toEqual({
+      ...draft,
+      nodeId: null,
+      busId: null,
+      stableTransportIdentifier: null,
+      unitId: null,
+    });
+    expect(second.missingPolls).toBe(0);
+    const back = reconcileLiveConnectionTolerant(draft, inventory, 1);
+    expect(back).toEqual({ draft, missingPolls: 0 });
   });
 });
