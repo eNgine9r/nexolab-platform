@@ -9,11 +9,7 @@ import type {
   RefrigerationEquipmentCreateInput,
   RefrigerationEquipmentUpdateInput,
 } from "@/features/refrigeration/equipment-repository";
-import {
-  completeEquipmentInput,
-  defaultSensorSource,
-  editableDetailValue,
-} from "@/features/refrigeration/simple-equipment-input";
+import { completeEquipmentInput, editableDetailValue } from "@/features/refrigeration/simple-equipment-input";
 
 export type EquipmentNodeOption = {
   nodeId: string;
@@ -128,12 +124,8 @@ function EquipmentPassportDialog({
   onClose: () => void;
   onSubmit: (input: RefrigerationEquipmentCreateInput) => Promise<void>;
 }) {
-  // #1953: the only sensor source of a typical installation is preselected for a new cabinet
-  const [form, setForm] = useState(() =>
-    mode === "create" && !initialValue.nodeId
-      ? { ...initialValue, nodeId: defaultSensorSource(nodeOptions) }
-      : initialValue,
-  );
+  // #1962: a cabinet does not belong to a climate chamber; KK1/KK2 is only an optional location
+  const [form, setForm] = useState(initialValue);
   const [retirementConfirmed, setRetirementConfirmed] = useState(false);
   const titleId = useId();
   const nameField = useRef<HTMLInputElement>(null);
@@ -221,13 +213,13 @@ function EquipmentPassportDialog({
                   placeholder="Вітрина №108-01"
                 />
               </Field>
-              <Field label="Кліматична камера" hint="Звідки беруться показники датчиків">
+              <Field label="Місце розташування" hint="Необов’язково: КК1, КК2 тощо">
                 <select
                   value={form.nodeId}
                   onChange={(event) => update("nodeId", event.target.value)}
                   className={inputClass}
                 >
-                  <option value="">Без кліматичної камери</option>
+                  <option value="">Не вказано</option>
                   {nodeOptions.map((node) => (
                     <option key={node.nodeId} value={node.nodeId} disabled={node.state !== "active"}>
                       {node.displayName}
