@@ -203,3 +203,29 @@ def test_a_cabinet_with_a_linked_meter_cannot_move_to_another_node(tmp_path: Pat
         repository.update(
             "equipment-1", update, expected_version=1, actor_id="tester", organization_id=ORGANIZATION_ID
         )
+
+
+def test_retiring_a_cabinet_releases_its_meters(tmp_path: Path) -> None:
+    from app.refrigeration.schemas import RefrigerationEquipmentUpdate
+
+    api, database = _client(tmp_path)
+    _observe(database)
+    assert api.post("/api/v1/equipment/equipment-1/energy-meters", json=_payload()).status_code == 200
+    retire = RefrigerationEquipmentUpdate(
+        code="Cool jet",
+        name="Cool jet",
+        location="Lab",
+        node_id="edge-01",
+        manufacturer="Test",
+        model="Test",
+        serial_number="Cool jet",
+        temperature_class="test",
+        lifecycle_status="retired",
+    )
+    PostgresRefrigerationEquipmentRepository(database).update(
+        "equipment-1", retire, expected_version=1, actor_id="tester", organization_id=ORGANIZATION_ID
+    )
+    with Session(database.engine) as session:
+        rows = list(session.scalars(select(RefrigerationEnergyMeterBinding)))
+    assert len(rows) == 1 and rows[0].unbound_at is not None
+    assert api.post("/api/v1/equipment/equipment-2/energy-meters", json=_payload()).status_code == 200

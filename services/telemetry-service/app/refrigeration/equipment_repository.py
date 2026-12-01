@@ -366,6 +366,10 @@ class PostgresRefrigerationEquipmentRepository:
                             actor_id=actor_id,
                             now=now,
                         )
+                        # #1995 review: a retired cabinet releases its energy meters as well
+                        self._release_energy_meters(
+                            session, organization_id, equipment_id, actor_id=actor_id, now=now
+                        )
                         self._remove_binding_placements(
                             session,
                             organization_id=organization_id,
@@ -465,17 +469,7 @@ class PostgresRefrigerationEquipmentRepository:
                 )
                 record.deleted_at = now
                 # #1995 review: a deleted cabinet releases its energy meters; the links stay as history
-                for meter in session.scalars(
-                    select(RefrigerationEnergyMeterBinding)
-                    .where(
-                        RefrigerationEnergyMeterBinding.organization_id == organization_id,
-                        RefrigerationEnergyMeterBinding.equipment_id == equipment_id,
-                        RefrigerationEnergyMeterBinding.unbound_at.is_(None),
-                    )
-                    .with_for_update()
-                ):
-                    meter.unbound_by = actor_id.strip()
-                    meter.unbound_at = now
+                self._release_energy_meters(session, organization_id, equipment_id, actor_id=actor_id, now=now)
                 record.deleted_by = actor_id.strip()
                 record.lifecycle_status = "retired"
                 record.status = "offline"
@@ -573,6 +567,27 @@ class PostgresRefrigerationEquipmentRepository:
                 f"active node {normalized!r} was not found in this organization"
             )
         return normalized
+
+    @staticmethod
+    def _release_energy_meters(
+        session: Session,
+        organization_id: str,
+        equipment_id: str,
+        *,
+        actor_id: str,
+        now: datetime,
+    ) -> None:
+        for meter in session.scalars(
+            select(RefrigerationEnergyMeterBinding)
+            .where(
+                RefrigerationEnergyMeterBinding.organization_id == organization_id,
+                RefrigerationEnergyMeterBinding.equipment_id == equipment_id,
+                RefrigerationEnergyMeterBinding.unbound_at.is_(None),
+            )
+            .with_for_update()
+        ):
+            meter.unbound_by = actor_id.strip()
+            meter.unbound_at = now
 
     @staticmethod
     def _locked_record(
