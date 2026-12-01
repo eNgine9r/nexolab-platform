@@ -1,4 +1,8 @@
-## 2026-12-01 — Backend and agent fixes wait for the exception decision (#1447)
+## 2026-12-01 — Exception #1447 expires 2026-12-08
+
+- After 2026-12-08 the supply-chain gate fails again unless the findings get fixes or the Product Owner decides anew. The agent re-scans and reports; it does not renew.
+
+## 2026-12-01 — (resolved) Exception decision #1447: approved 7 days; PRs merged, not activated
 
 - #1969 (sensors from any location), #1972 (bytecode), #1979 (image hardening), #1992 (agent freshness), #1993 (refrigeration freshness), #1995 (energy meter link) fail only the container supply-chain policy because the exception expired 2026-11-30. Renewal or acceptance is a Product Owner decision; deployment additionally needs DR #1428.
 
