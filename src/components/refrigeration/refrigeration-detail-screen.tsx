@@ -568,6 +568,7 @@ export function RefrigerationDetailScreen({
                   canManage={canManageEquipment && !retired}
                   repository={runtime.sensorConfigurationRepository}
                   onEquipmentChange={setEquipmentRecord}
+                  onBindingsChange={setBindings}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
                 />
                 <RefrigerationThermodynamicsOverview

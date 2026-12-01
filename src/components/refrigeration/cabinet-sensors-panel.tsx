@@ -52,6 +52,7 @@ export function CabinetSensorsPanel({
   canManage,
   repository,
   onEquipmentChange,
+  onBindingsChange,
   onSaved,
 }: {
   equipment: RefrigerationEquipment;
@@ -62,6 +63,8 @@ export function CabinetSensorsPanel({
   canManage: boolean;
   repository: EquipmentLifecycleRepository | null;
   onEquipmentChange: (equipment: RefrigerationEquipment) => void;
+  /** The bindings the server returned for the saved configuration (applied before the next edit). */
+  onBindingsChange: (bindings: SensorBinding[]) => void;
   onSaved: () => void;
 }) {
   const displayTimeZone = useDisplayTimeZone();
@@ -108,6 +111,8 @@ export function CabinetSensorsPanel({
         draft.value.version,
         configurationPayload(next),
       );
+      // apply the saved bindings together with the new equipment version, so a following edit starts from them
+      onBindingsChange(result.bindings);
       onEquipmentChange(result.equipment);
       onSaved();
       setNotice(success);

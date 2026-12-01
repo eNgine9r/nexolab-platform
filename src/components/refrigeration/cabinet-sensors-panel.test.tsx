@@ -76,6 +76,7 @@ describe("CabinetSensorsPanel (#1954)", () => {
         canManage={false}
         repository={null}
         onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
         onSaved={() => {}}
       />,
     );
@@ -97,6 +98,7 @@ describe("CabinetSensorsPanel (#1954)", () => {
         canManage
         repository={repo}
         onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
         onSaved={onSaved}
       />,
     );
@@ -121,6 +123,7 @@ describe("CabinetSensorsPanel (#1954)", () => {
         canManage
         repository={repository()}
         onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
         onSaved={() => {}}
       />,
     );
@@ -138,6 +141,7 @@ describe("CabinetSensorsPanel (#1954)", () => {
         canManage
         repository={repository()}
         onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
         onSaved={() => {}}
       />,
     );
