@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { liveChannelKey } from "@/features/live/live-telemetry";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-import { cabinetSeriesKeys } from "./cabinet-series";
+import { boundTelemetryToCabinet, cabinetSeriesBounds, cabinetSeriesKeys } from "./cabinet-series";
+import type { LiveTelemetryModel } from "@/hooks/use-live-telemetry";
 
 function sample(node_id: string, channel_id: string, metric = "temperature.probe"): TelemetrySample {
   return {
@@ -39,5 +40,28 @@ describe("cabinet chart series (#1955)", () => {
         catalog,
       ),
     ).toEqual([]);
+  });
+});
+
+describe("cabinet history bounds (#1955 review)", () => {
+  it("drops readings taken before the sensor was added to the cabinet", () => {
+    const catalog = [sample("edge-01", "106-03")];
+    const bounds = cabinetSeriesBounds(
+      [{ nodeId: "edge-01", channelId: "106-03", unboundAt: null, boundAt: "2026-12-01T08:00:00Z" }],
+      catalog,
+    );
+    const before = { ...catalog[0], event_id: "old", captured_at: "2026-12-01T07:59:00Z" };
+    const after = { ...catalog[0], event_id: "new", captured_at: "2026-12-01T08:01:00Z" };
+    const statistics = (_key: string, fromMs: number) => ({ fromMs }) as never;
+    const bounded = boundTelemetryToCabinet(
+      { historySamples: [before, after], intervalStatistics: statistics } as unknown as LiveTelemetryModel,
+      bounds,
+    );
+    expect(bounded.historySamples.map((item) => item.event_id)).toEqual(["new"]);
+    const key = liveChannelKey(catalog[0]);
+    expect(bounded.intervalStatistics!(key, 0, Date.parse("2026-12-01T09:00:00Z"))).toEqual({
+      fromMs: Date.parse("2026-12-01T08:00:00Z"),
+    });
+    expect(bounded.intervalStatistics!(key, 0, Date.parse("2026-12-01T07:00:00Z"))).toBeNull();
   });
 });

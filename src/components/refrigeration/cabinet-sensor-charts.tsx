@@ -10,7 +10,11 @@ import {
   canonicalRangeFromParams,
 } from "@/components/live/live-telemetry-explorer";
 import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from "@/features/charts/density";
-import { cabinetSeriesKeys } from "@/features/refrigeration/cabinet-series";
+import {
+  boundTelemetryToCabinet,
+  cabinetSeriesBounds,
+  cabinetSeriesKeys,
+} from "@/features/refrigeration/cabinet-series";
 import type { SensorBinding } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { useLiveTelemetry } from "@/hooks/use-live-telemetry";
 
@@ -48,6 +52,11 @@ export function CabinetSensorCharts({
     () => cabinetSeriesKeys(openBindings, telemetry.samples),
     [openBindings, telemetry.samples],
   );
+  const bounds = useMemo(
+    () => cabinetSeriesBounds(openBindings, telemetry.samples),
+    [openBindings, telemetry.samples],
+  );
+  const boundedTelemetry = useMemo(() => boundTelemetryToCabinet(telemetry, bounds), [bounds, telemetry]);
   const keysStamp = keys.join("\n");
   const appliedStamp = useRef<string | null>(urlSelection.length > 0 ? "url" : null);
   const { setSelectedKeys } = telemetry;
@@ -75,7 +84,7 @@ export function CabinetSensorCharts({
 
   return (
     <LiveTelemetryExplorer
-      telemetry={telemetry}
+      telemetry={boundedTelemetry}
       organizationId={organizationId}
       // keep the cabinet page's own navigation (catalog return link, opened tab) in the URL
       preserveSearchParams={CABINET_SEARCH_PARAMS}

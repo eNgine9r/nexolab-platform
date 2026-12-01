@@ -29,11 +29,11 @@ vi.mock("@/hooks/use-live-telemetry", () => ({
   useLiveTelemetry: (options: { initialRange?: string; initialSelectedKeys?: string[] }) => {
     mock.initialRange = options.initialRange;
     mock.initialSelectedKeys = options.initialSelectedKeys;
-    return { samples: [sample], selectedKeys: [], setSelectedKeys: mock.setSelectedKeys };
+    return { samples: [sample], historySamples: [], selectedKeys: [], setSelectedKeys: mock.setSelectedKeys };
   },
 }));
 vi.mock("next/navigation", () => ({
-  useSearchParams: () => new URLSearchParams("range=7d&returnTo=%2Fequipment-layouts"),
+  useSearchParams: () => new URLSearchParams(mock.query),
 }));
 vi.mock("@/components/live/live-telemetry-explorer", () => ({
   LiveTelemetryExplorer: ({ preserveSearchParams }: { preserveSearchParams?: readonly string[] }) => (
