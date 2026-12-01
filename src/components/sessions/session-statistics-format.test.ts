@@ -8,6 +8,7 @@ import {
   formatStatisticValue,
   formatTimeInRange,
   groupSessionStatistics,
+  isStatisticsUnavailable,
 } from "./session-statistics-format";
 
 function row(stageId: string | null, channelId = "t1"): SessionChannelStatistics {
@@ -73,5 +74,14 @@ describe("session statistics display (#1934)", () => {
     expect(formatTimeInRange({ time_in_range_ratio: null, out_of_range_count: 1, limited_count: 1 })).toBe(
       "1 поза межами",
     );
+  });
+});
+
+describe("statistics availability (#1951)", () => {
+  it("hides the panel only when the server has no statistics endpoint", () => {
+    expect(isStatisticsUnavailable({ status: 404, code: "http" })).toBe(true);
+    expect(isStatisticsUnavailable({ status: 404, code: "session_not_found" })).toBe(false);
+    expect(isStatisticsUnavailable({ status: 503, code: "http" })).toBe(false);
+    expect(isStatisticsUnavailable(new Error("network"))).toBe(false);
   });
 });
