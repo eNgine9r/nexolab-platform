@@ -342,6 +342,21 @@ class PostgresRefrigerationEquipmentRepository:
                             raise EquipmentBindingConflictError(
                                 "unbind active sensors before changing their measurement scope"
                             )
+                    # #1995 review: linked energy meters must stay on the cabinet node
+                    if node_id is not None and payload.lifecycle_status != "retired":
+                        meter_nodes = set(
+                            session.scalars(
+                                select(RefrigerationEnergyMeterBinding.node_id).where(
+                                    RefrigerationEnergyMeterBinding.organization_id == organization_id,
+                                    RefrigerationEnergyMeterBinding.equipment_id == equipment_id,
+                                    RefrigerationEnergyMeterBinding.unbound_at.is_(None),
+                                )
+                            )
+                        )
+                        if meter_nodes - {node_id}:
+                            raise EquipmentBindingConflictError(
+                                "unlink energy meters before changing the cabinet node"
+                            )
                     before = _equipment_snapshot(record)
                     retired_binding_ids: list[str] = []
                     if payload.lifecycle_status == "retired":

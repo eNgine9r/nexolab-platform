@@ -32,7 +32,9 @@ def _client(tmp_path: Path) -> tuple[TestClient, Database]:
     with Session(database.engine) as session:
         with session.begin():
             session.add_all([_equipment("equipment-1", "Cool jet"), _equipment("equipment-2", "Other")])
-            session.add_all([_node("edge-01", "active", now), _node("edge-03", "revoked", now)])
+            session.add_all(
+                [_node("edge-01", "active", now), _node("edge-02", "active", now), _node("edge-03", "revoked", now)]
+            )
     app = FastAPI()
     app.include_router(
         create_refrigeration_energy_meter_binding_router(
@@ -175,3 +177,29 @@ def _observe_on(database: Database, node_id: str, sample_id: int) -> None:
                     received_at=now,
                 )
             )
+
+
+def test_a_cabinet_with_a_linked_meter_cannot_move_to_another_node(tmp_path: Path) -> None:
+    import pytest
+
+    from app.refrigeration.equipment_repository import EquipmentBindingConflictError
+    from app.refrigeration.schemas import RefrigerationEquipmentUpdate
+
+    api, database = _client(tmp_path)
+    _observe(database)
+    assert api.post("/api/v1/equipment/equipment-1/energy-meters", json=_payload()).status_code == 200
+    update = RefrigerationEquipmentUpdate(
+        code="Cool jet",
+        name="Cool jet",
+        location="Lab",
+        node_id="edge-02",
+        manufacturer="Test",
+        model="Test",
+        serial_number="Cool jet",
+        temperature_class="test",
+    )
+    repository = PostgresRefrigerationEquipmentRepository(database)
+    with pytest.raises(EquipmentBindingConflictError, match="unlink energy meters"):
+        repository.update(
+            "equipment-1", update, expected_version=1, actor_id="tester", organization_id=ORGANIZATION_ID
+        )
