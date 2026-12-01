@@ -1463,3 +1463,83 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
     )}\\n`,
   );
 });
+
+test("pilot: create a cabinet by name, add and rename sensors, see readings, charts and export (#1967)", async ({
+  page,
+  request,
+}) => {
+  mkdirSync(evidenceDirectory, { recursive: true });
+  const chamber = await resolveClimateChamber(request);
+  const name = `Пілотна вітрина ${Date.now()}`;
+
+  // 1. Create: only the name is required; KK2 is an optional location, not a coupling
+  await page.goto(absoluteRoute("/refrigeration"), { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Додати холодильне обладнання" }).click();
+  await page.getByLabel(/^Назва/).fill(name);
+  const location = page.getByLabel(/^Місце розташування/);
+  await expect(location).toHaveValue("");
+  const locationValue = await location
+    .locator("option", { hasText: chamber.code })
+    .first()
+    .getAttribute("value");
+  expect(locationValue).toBeTruthy();
+  await location.selectOption(locationValue!);
+  await page.getByRole("button", { name: "Створити", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText(`${name} додано до каталогу.`);
+  const href = await page.getByRole("link", { name: `Відкрити ${name}` }).getAttribute("href");
+  const equipmentId = href!.split("/").at(-1)!;
+
+  // 2. Add two connected sensors from Огляд, without the layout editor
+  await page.goto(absoluteRoute(`/refrigeration/${equipmentId}`), { waitUntil: "domcontentloaded" });
+  const panel = page.getByRole("region", { name: "Датчики вітрини" });
+  await expect(panel.getByText("До вітрини ще не додано датчиків.", { exact: false })).toBeVisible();
+  await panel.getByRole("button", { name: "Додати датчики" }).click();
+  for (const channelId of [channelIds.temperatureOne, channelIds.temperatureTwo]) {
+    await panel.getByRole("checkbox", { name: new RegExp(channelId) }).check();
+  }
+  await panel.getByRole("button", { name: "Додати вибрані (2)" }).click();
+  await expect(panel.getByRole("status")).toContainText("Додано датчиків: 2.");
+  let bindings = await readBindings(request, equipmentId);
+  expect(bindings.items.map((item) => item.channel_id).sort()).toEqual([
+    channelIds.temperatureOne,
+    channelIds.temperatureTwo,
+  ]);
+
+  // 3. Rename: the label changes, the channel (and its measurement history) stays
+  const original = bindings.items.find((item) => item.channel_id === channelIds.temperatureOne)!;
+  await panel.getByRole("button", { name: `Перейменувати ${original.label}` }).click();
+  await panel.getByRole("textbox", { name: `Нова назва датчика ${original.label}` }).fill("Верхня полиця");
+  await panel.getByRole("button", { name: "Зберегти", exact: true }).click();
+  await expect(panel.getByRole("status")).toContainText("Історія вимірювань збережена.");
+  await expect(panel.getByText("Верхня полиця", { exact: true })).toBeVisible();
+  bindings = await readBindings(request, equipmentId);
+  const renamed = bindings.items.find((item) => item.label === "Верхня полиця");
+  expect(renamed?.channel_id).toBe(channelIds.temperatureOne);
+  const history = await request.get(`${apiBaseUrl}/api/v1/telemetry/history`, {
+    params: {
+      node_id: "edge-01",
+      channel_id: channelIds.temperatureOne,
+      from: new Date(Date.now() - 2 * 3600_000).toISOString(),
+      to: new Date(Date.now() + 60_000).toISOString(),
+    },
+  });
+  expect(history.status()).toBe(200);
+  expect(((await history.json()) as { items: unknown[] }).items.length).toBeGreaterThanOrEqual(4);
+
+  // 4. Readings with an honest state (the fixture readings may already be older than the live window)
+  await expect(panel.getByText(/Актуально|Дані застаріли/).first()).toBeVisible();
+
+  // 5. Charts of the cabinet sensors in the shared chart system, and the CSV export
+  await page.getByRole("button", { name: "Графіки", exact: true }).click();
+  const exportButton = page.getByRole("button", { name: "Експорт CSV" });
+  await expect(exportButton).toBeEnabled({ timeout: 20_000 });
+  const downloadPromise = page.waitForEvent("download");
+  await exportButton.click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.csv$/);
+  const csvPath = path.join(evidenceDirectory, "issue-1967-cabinet-export.csv");
+  await download.saveAs(csvPath);
+  expect(readFileSync(csvPath, "utf8")).toContain("Час (UTC);Датчик;Канал;Показник;Значення;Одиниця;Якість");
+
+  for (const width of [360, 1440]) await expectNoDocumentOverflow(page, width);
+});
