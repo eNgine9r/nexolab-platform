@@ -1602,5 +1602,13 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   expect(csv).toMatch(new RegExp(`;Верхня полиця;${pilotChannels.upper};temperature\\.probe;5,1;degC;valid`));
   expect(csv).toMatch(new RegExp(`;${pilotChannels.lower};temperature\\.probe;6,2;degC;valid`));
 
-  for (const width of [360, 1440]) await expectNoDocumentOverflow(page, width);
+  // charts redraw after a resize (ResizeObserver), so the layout is checked once it has settled, as on Live
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: width === 360 ? 800 : 1000 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), {
+        timeout: 10_000,
+      })
+      .toBeLessThanOrEqual(1);
+  }
 });
