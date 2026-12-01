@@ -80,6 +80,12 @@ describe("CabinetSensorCharts (#1955)", () => {
     mock.query = "range=7d&returnTo=%2Fequipment-layouts";
   });
 
+  it("offers a CSV export of the selected cabinet series (#1965)", () => {
+    render(<CabinetSensorCharts bindings={[binding]} cabinetName="Вітрина 1" />);
+    // nothing selected yet in the mocked model, so the export waits for a selection
+    expect(screen.getByRole("button", { name: "Експорт CSV" })).toBeDisabled();
+  });
+
   it("explains where to add sensors when the cabinet has none", () => {
     render(<CabinetSensorCharts bindings={[]} />);
     expect(screen.getByText(/Додайте датчики на вкладці «Огляд»/)).toBeInTheDocument();

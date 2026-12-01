@@ -617,7 +617,11 @@ export function RefrigerationDetailScreen({
             {activeTab === "graphs" ? (
               <div className="grid gap-3 xl:gap-4">
                 {/* #1955: the cabinet's sensors in the shared chart system; controller charts only when bound */}
-                <CabinetSensorCharts organizationId={organizationId} bindings={bindings} />
+                <CabinetSensorCharts
+                  organizationId={organizationId}
+                  bindings={bindings}
+                  cabinetName={equipmentRecord.name}
+                />
                 {controller.binding ? <RefrigerationControllerHistory controller={controller} /> : null}
               </div>
             ) : null}
