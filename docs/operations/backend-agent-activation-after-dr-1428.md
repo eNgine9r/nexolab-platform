@@ -57,14 +57,27 @@ head` on the restored database; record the duration; the refrigeration browser a
 
 ## Rollback
 
-| Situation                                 | Action                                                                                                                                                                                                          |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Agent problem only                        | Previous agent image `quick-agent:1490`; the new payload field is ignored by both backends (`extra="allow"`)                                                                                                    |
-| Backend problem, minutes after activation | Stop the new backend → `alembic downgrade 20261116_0039` with the **new** image → start `recovery-75ceb4654afb`. Data written to the 0040/0042/0044 tables since activation is lost; telemetry samples are kept |
-| Schema or data damage                     | DR restore of the pre-window backup (receipt from step 1)                                                                                                                                                       |
+Forward fixes come first. A rollback to the previous backend needs the schema back at `0039`, and the downgrades
+**never discard operator data**: `0040` (channel names), `0041` (saved dashboard views), `0042` (committed-receipt
+outbox) and `0044` (meter links) refuse while their data exists. Preflight, read-only:
 
-The downgrade path `0044 → 0039 → 0044` with existing cabinet data is covered by
-`tests/test_energy_meter_binding_migration_postgres.py` on PostgreSQL in CI.
+```sql
+SELECT 'channel_names', count(*) FROM commissioned_channel_names
+UNION ALL SELECT 'dashboard_views', count(*) FROM live_dashboards WHERE view_settings IS NOT NULL
+UNION ALL SELECT 'receipt_outbox', count(*) FROM telemetry_committed_receipts
+UNION ALL SELECT 'meter_links', count(*) FROM refrigeration_energy_meter_bindings;
+```
+
+| Situation                           | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent problem only                  | Previous agent image `quick-agent:1490`; the new payload field is ignored by both backends (`extra="allow"`)                                                                                                                                                                                                                                                                                                                                                                        |
+| Backend problem, preflight all zero | Stop the new backend → `alembic downgrade 20261116_0039` with the **new** image → start `recovery-75ceb4654afb`                                                                                                                                                                                                                                                                                                                                                                     |
+| Backend problem, preflight not zero | 1) let the receipt outbox drain (agents connected) until `receipt_outbox = 0`; 2) export the remaining rows with `pg_dump --data-only -t commissioned_channel_names -t live_dashboards -t refrigeration_energy_meter_bindings` into the window's evidence folder next to the backup receipt; 3) owner-approved clear of exactly those rows; 4) downgrade and old image as above. The export is re-applied after the next successful activation. Telemetry samples are never touched |
+| Schema or data damage               | DR restore of the pre-window backup (step 1), then re-apply the export of step 2 if one exists                                                                                                                                                                                                                                                                                                                                                                                      |
+
+The rehearsal (gate 2) runs this path on the restored copy **with** a channel name, a saved view and a meter link
+present: the refusal, the export, the clear, the downgrade and the old image starting. CI covers the `0044` refusal and
+the round trip `0044 → 0039 → 0044` with existing cabinets (`tests/test_energy_meter_binding_migration_postgres.py`).
 
 ## Not part of this activation
 

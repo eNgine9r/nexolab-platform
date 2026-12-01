@@ -71,6 +71,24 @@ def test_energy_meter_link_migration_upgrades_downgrades_and_keeps_existing_data
             )
         database.engine.dispose()
 
+        # a downgrade never discards operator data: refused while links exist ...
+        refused = subprocess.run(
+            [sys.executable, "-m", "alembic", "downgrade", "20261130_0043"],
+            cwd=SERVICE_ROOT,
+            env={**os.environ, "DATABASE_URL": database_url},
+            capture_output=True,
+            text=True,
+        )
+        assert refused.returncode != 0
+        assert "Export and clear energy meter links" in refused.stderr + refused.stdout
+        # ... and possible after the approved export-and-clear step of the rollback plan
+        engine = create_engine(database_url)
+        with engine.begin() as connection:
+            exported = connection.execute(text(f"SELECT meter_equipment_id FROM {TABLE}")).scalars().all()
+            assert exported == ["SDM120M:commissioning-0ae914347f704234:1"]
+            connection.execute(text(f"DELETE FROM {TABLE}"))
+        engine.dispose()
+
         _alembic(database_url, "downgrade", "20261130_0043")
         engine = create_engine(database_url)
         assert TABLE not in inspect(engine).get_table_names()
