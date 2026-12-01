@@ -259,7 +259,7 @@ export function EquipmentLifecyclePanel({
           )}
         </LifecycleCard>
 
-        <LifecycleCard icon={Link2} title={`Sensor bindings · ${bindings.length}`}>
+        <LifecycleCard icon={Link2} title={`Датчики вітрини · ${bindings.length}`}>
           {bindings.length ? (
             <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
               {bindings.map((binding) => (
