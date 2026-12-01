@@ -39,7 +39,7 @@ export RETENTION_ENABLED="false"
 export TELEMETRY_SERVICE_IMAGE="${TELEMETRY_SERVICE_IMAGE:-nexolab-telemetry-service:browser-acceptance}"
 export NEXT_PUBLIC_NEXOLAB_DATA_MODE="live"
 export NEXT_PUBLIC_NEXOLAB_API_BASE_URL="http://127.0.0.1:$CENTRAL_API_PORT"
-export NEXT_PUBLIC_NEXOLAB_WEBSOCKET_URL="ws://127.0.0.1:$CENTRAL_API_PORT/ws/telemetry"
+export NEXT_PUBLIC_NEXOLAB_WEBSOCKET_URL="ws://127.0.0.1:$CENTRAL_API_PORT/api/v1/telemetry/live"
 export NEXT_PUBLIC_NEXOLAB_OPERATOR_ID="${NEXT_PUBLIC_NEXOLAB_OPERATOR_ID:-browser-acceptance-operator}"
 export NEXOLAB_ACCEPTANCE_WEB_URL="http://127.0.0.1:$ACCEPTANCE_WEB_PORT"
 export NEXT_TELEMETRY_DISABLED="1"
@@ -332,6 +332,54 @@ ON CONFLICT (node_id, equipment_id, channel_id, metric) DO UPDATE SET
     raw_value = EXCLUDED.raw_value,
     raw_status = EXCLUDED.raw_status,
     stale_after_seconds = EXCLUDED.stale_after_seconds,
+    received_at = EXCLUDED.received_at;
+
+-- #1967 pilot browser acceptance: recent measurements of two KK2 catalog probes used by no other test.
+INSERT INTO telemetry_samples (
+    event_id, node_id, captured_at, metric, value, unit, quality, source, equipment_id, channel_id,
+    alarm, raw_value, raw_status, raw_payload, raw_payload_retained, received_at
+) VALUES
+    ('19670001-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '30 minutes',
+     'temperature.probe', 3.2, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
+     NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
+    ('19670002-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '20 minutes',
+     'temperature.probe', 3.3, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
+     NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
+    ('19670003-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '10 minutes',
+     'temperature.probe', 3.4, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
+     NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
+    ('19670004-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '0 minutes',
+     'temperature.probe', 3.5, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
+     NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
+    ('19670005-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '30 minutes',
+     'temperature.probe', 4.6, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
+     NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
+    ('19670006-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '20 minutes',
+     'temperature.probe', 4.7, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
+     NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
+    ('19670007-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '10 minutes',
+     'temperature.probe', 4.8, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
+     NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
+    ('19670008-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '0 minutes',
+     'temperature.probe', 4.9, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
+     NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP)
+ON CONFLICT (event_id) DO NOTHING;
+
+INSERT INTO telemetry_latest (
+    sample_id, event_id, node_id, captured_at, metric, value, unit, quality,
+    source, equipment_id, channel_id, alarm, raw_value, raw_status,
+    stale_after_seconds, received_at
+) VALUES
+    (1967004, '19670004-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP,
+     'temperature.probe', 3.5, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
+     NULL, NULL, NULL, 90.0, CURRENT_TIMESTAMP),
+    (1967008, '19670008-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP,
+     'temperature.probe', 4.9, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
+     NULL, NULL, NULL, 90.0, CURRENT_TIMESTAMP)
+ON CONFLICT (node_id, equipment_id, channel_id, metric) DO UPDATE SET
+    captured_at = EXCLUDED.captured_at,
+    value = EXCLUDED.value,
+    quality = EXCLUDED.quality,
     received_at = EXCLUDED.received_at;
 SQL
 }

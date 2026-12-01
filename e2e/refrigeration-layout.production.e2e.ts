@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -1462,4 +1464,170 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
       2,
     )}\\n`,
   );
+});
+
+// #1967: the pilot flow uses its own KK2 probes, never touched by the tests above
+const pilotChannels = { upper: "101-04", lower: "101-05" } as const;
+
+/** Publishes one measurement through the fixture's MQTT broker, as a real device would. */
+function publishPilotMeasurement(channelId: string, value: number): void {
+  const composeDirectory = path.join(process.cwd(), "infrastructure", "compose");
+  execFileSync(
+    "docker",
+    [
+      "compose",
+      "--project-name",
+      process.env.COMPOSE_PROJECT_NAME ?? "",
+      "--file",
+      path.join(composeDirectory, "compose.central.yaml"),
+      "--file",
+      path.join(composeDirectory, "compose.browser-acceptance.yaml"),
+      "exec",
+      "-T",
+      "mqtt",
+      "mosquitto_pub",
+      "-h",
+      "127.0.0.1",
+      "-t",
+      process.env.MQTT_TOPIC ?? "nexolab/telemetry",
+      "-m",
+      JSON.stringify({
+        event_id: randomUUID(),
+        node_id: "edge-01",
+        captured_at: new Date().toISOString(),
+        metric: "temperature.probe",
+        value,
+        unit: "degC",
+        quality: "valid",
+        source: "pilot-browser-acceptance",
+        equipment_id: "KK2-PROBES",
+        channel_id: channelId,
+        alarm: null,
+        raw_value: Math.round(value * 10),
+        raw_status: 0,
+      }),
+    ],
+    { stdio: "pipe" },
+  );
+}
+
+test("pilot: create a cabinet by name, add and rename sensors, see readings, charts and export (#1967)", async ({
+  page,
+  request,
+}) => {
+  mkdirSync(evidenceDirectory, { recursive: true });
+  const chamber = await resolveClimateChamber(request);
+  const name = `Пілотна вітрина ${Date.now()}`;
+
+  // 1. Create: only the name is required; KK2 is an optional location, not a coupling
+  await page.goto(absoluteRoute("/refrigeration"), { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Додати холодильне обладнання" }).click();
+  await page.getByLabel(/^Назва/).fill(name);
+  const location = page.getByLabel(/^Місце розташування/);
+  await expect(location).toHaveValue("");
+  const locationValue = await location
+    .locator("option", { hasText: chamber.code })
+    .first()
+    .getAttribute("value");
+  expect(locationValue).toBeTruthy();
+  await location.selectOption(locationValue!);
+  await page.getByRole("button", { name: "Створити", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText(`${name} додано до каталогу.`);
+  const href = await page.getByRole("link", { name: `Відкрити ${name}` }).getAttribute("href");
+  const equipmentId = href!.split("/").at(-1)!;
+
+  // 2. Add two connected sensors from Огляд, without the layout editor
+  await page.goto(absoluteRoute(`/refrigeration/${equipmentId}`), { waitUntil: "domcontentloaded" });
+  const panel = page.getByRole("region", { name: "Датчики вітрини" });
+  await expect(panel.getByText("До вітрини ще не додано датчиків.", { exact: false })).toBeVisible();
+  await panel.getByRole("button", { name: "Додати датчики" }).click();
+  for (const channelId of [pilotChannels.upper, pilotChannels.lower]) {
+    await panel.getByRole("checkbox", { name: new RegExp(channelId) }).check();
+  }
+  await panel.getByRole("button", { name: "Додати вибрані (2)" }).click();
+  await expect(panel.getByRole("status")).toContainText("Додано датчиків: 2.");
+  let bindings = await readBindings(request, equipmentId);
+  expect(bindings.items.map((item) => item.channel_id).sort()).toEqual([
+    pilotChannels.upper,
+    pilotChannels.lower,
+  ]);
+
+  // 3. Rename: the label changes, the channel (and its measurement history) stays
+  const original = bindings.items.find((item) => item.channel_id === pilotChannels.upper)!;
+  await panel.getByRole("button", { name: `Перейменувати ${original.label}` }).click();
+  await panel.getByRole("textbox", { name: `Нова назва датчика ${original.label}` }).fill("Верхня полиця");
+  await panel.getByRole("button", { name: "Зберегти", exact: true }).click();
+  await expect(panel.getByRole("status")).toContainText("Історія вимірювань збережена.");
+  await expect(panel.getByText("Верхня полиця", { exact: true })).toBeVisible();
+  bindings = await readBindings(request, equipmentId);
+  const renamed = bindings.items.find((item) => item.label === "Верхня полиця");
+  expect(renamed?.channel_id).toBe(pilotChannels.upper);
+  const history = await request.get(`${apiBaseUrl}/api/v1/telemetry/history`, {
+    params: {
+      node_id: "edge-01",
+      channel_id: pilotChannels.upper,
+      from: new Date(Date.now() - 2 * 3600_000).toISOString(),
+      to: new Date(Date.now() + 60_000).toISOString(),
+    },
+  });
+  expect(history.status()).toBe(200);
+  expect(((await history.json()) as { items: unknown[] }).items.length).toBeGreaterThanOrEqual(4);
+
+  // 4. New measurements after the sensors joined the cabinet: current readings with their state
+  for (const [channelId, value] of [
+    [pilotChannels.upper, 5.1],
+    [pilotChannels.lower, 6.2],
+  ] as const) {
+    publishPilotMeasurement(channelId, Math.round((value - 0.2) * 10) / 10);
+    publishPilotMeasurement(channelId, value);
+  }
+  await expect(panel.getByText("Актуально").first()).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByText("5.1")).toBeVisible({ timeout: 30_000 });
+
+  // 5. Charts of the cabinet sensors in the shared chart system, and the CSV export
+  await page.getByRole("button", { name: "Графіки", exact: true }).click();
+  const exportButton = page.getByRole("button", { name: "Експорт CSV" });
+  // the live catalog and the cabinet's preselection take a while on a cold CI stack
+  await expect(page.getByText("Живий потік підключено")).toBeVisible({ timeout: 60_000 });
+  await expect(exportButton).toBeEnabled({ timeout: 60_000 });
+  const downloadPromise = page.waitForEvent("download");
+  await exportButton.click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/\.csv$/);
+  const csvPath = path.join(evidenceDirectory, "issue-1967-cabinet-export.csv");
+  await download.saveAs(csvPath);
+  const csv = readFileSync(csvPath, "utf8");
+  expect(csv).toContain("Час (UTC);Датчик;Канал;Показник;Значення;Одиниця;Якість");
+  // rows measured after the binding, for both sensors, under the operator's name for the renamed one
+  expect(csv).toMatch(new RegExp(`;Верхня полиця;${pilotChannels.upper};temperature\\.probe;5,1;degC;valid`));
+  expect(csv).toMatch(new RegExp(`;${pilotChannels.lower};temperature\\.probe;6,2;degC;valid`));
+
+  // charts redraw after a resize (ResizeObserver), so the layout is checked once it has settled, as on Live
+  for (const width of [360, 1440]) {
+    await page.setViewportSize({ width, height: width === 360 ? 800 : 1000 });
+    // diagnostics: the outermost elements that reach past the right edge (printed only when there are any)
+    const offenders = await page.evaluate(() => {
+      const limit = window.innerWidth + 1;
+      return [...document.querySelectorAll<HTMLElement>("body *")]
+        .filter((element) => element.getBoundingClientRect().right > limit)
+        .filter(
+          (element) =>
+            !(element.parentElement && element.parentElement.getBoundingClientRect().right > limit),
+        )
+        .slice(0, 8)
+        .map((element) => ({
+          tag: element.tagName,
+          testId: element.dataset.testid ?? null,
+          className: String(element.className).slice(0, 120),
+          right: Math.round(element.getBoundingClientRect().right),
+          text: (element.textContent ?? "").trim().slice(0, 60),
+        }));
+    });
+    if (offenders.length) console.log(`overflow at ${width}px:`, JSON.stringify(offenders));
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), {
+        timeout: 10_000,
+      })
+      .toBeLessThanOrEqual(1);
+  }
 });
