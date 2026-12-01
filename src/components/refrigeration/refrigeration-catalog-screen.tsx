@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   CopyPlus,
   Eye,
+  LineChart,
   Plus,
   Search,
   Snowflake,
@@ -441,6 +442,12 @@ export function RefrigerationCatalogScreen({
                   <option value="maintenance">Обслуговування</option>
                   <option value="retired">Виведене</option>
                 </select>
+
+                {/* #1982: temperatures of several cabinets on one chart */}
+                <Link href="/refrigeration/compare" className="secondary-button gap-2">
+                  <LineChart className="h-4 w-4" />
+                  Порівняти вітрини
+                </Link>
 
                 {canManage ? (
                   <RefrigerationIconButton

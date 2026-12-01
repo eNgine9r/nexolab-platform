@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, Gauge, RadioTower, Snowflake, Thermometer } from "lucide-react";
 
@@ -16,6 +17,7 @@ export function RefrigerationControllerOverview({
   commissionedAssociation = null,
   commissionedAssociationLoading = false,
   commissionedAssociationError = null,
+  bindingPicker = null,
 }: {
   controller: RefrigerationControllerModel;
   equipmentId: string;
@@ -23,6 +25,8 @@ export function RefrigerationControllerOverview({
   commissionedAssociation?: CommissionedControllerAssociation | null;
   commissionedAssociationLoading?: boolean;
   commissionedAssociationError?: string | null;
+  /** #1950: binds an already connected controller to the cabinet without the onboarding wizard. */
+  bindingPicker?: ReactNode;
 }) {
   if (controller.bindingLoading)
     return <PanelMessage title="Контролер" text="Завантаження прив’язки контролера…" />;
@@ -42,8 +46,11 @@ export function RefrigerationControllerOverview({
         <RadioTower className="mx-auto h-6 w-6 text-slate-600" />
         <h2 className="mt-3 text-sm font-semibold text-white">○ Контролер не підключено</h2>
         <p className="mt-2 text-xs text-slate-500">
-          Створіть безпечну persistent-чернетку підключення для цієї вітрини.
+          {canCommission && bindingPicker
+            ? "Прив’яжіть контролер, який уже надсилає дані, або підключіть новий."
+            : "Створіть безпечну persistent-чернетку підключення для цієї вітрини."}
         </p>
+        {canCommission ? bindingPicker : null}
         {canCommission ? (
           <Link
             href={`/equipment/onboarding/new?target=${encodeURIComponent(equipmentId)}`}

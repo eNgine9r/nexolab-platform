@@ -150,7 +150,9 @@ export function channelTitle(channel: AvailableSensor): string {
 export type CabinetSensorChange =
   | { kind: "add"; channels: readonly AvailableSensor[] }
   | { kind: "rename"; channelId: string; label: string }
-  | { kind: "remove"; channelId: string };
+  | { kind: "remove"; channelId: string }
+  /** #1989: take several sensors off the cabinet at once (their measurement history stays). */
+  | { kind: "remove-many"; channelIds: readonly string[] };
 
 export function applyCabinetSensorChange(
   current: readonly StagedSensorConfiguration[],
@@ -176,5 +178,22 @@ export function applyCabinetSensorChange(
     if ([...label].length > 128) throw new Error("Назва датчика — не більше 128 символів.");
     return updateConfiguredSensor(current, change.channelId, { label, automaticLabelSource: undefined });
   }
+  if (change.kind === "remove-many") {
+    return change.channelIds.reduce<StagedSensorConfiguration[]>(
+      (next, channelId) => removeConfiguredSensor(next, channelId),
+      [...current],
+    );
+  }
   return removeConfiguredSensor(current, change.channelId);
+}
+
+/** #1989: a bound sensor without a record for a day belongs to replaced or disconnected equipment. */
+export const CABINET_SENSOR_SILENT_AFTER_MS = 24 * 60 * 60 * 1000;
+
+export function silentCabinetSensors(rows: readonly CabinetSensorRow[], now: number): CabinetSensorRow[] {
+  return rows.filter((row) => {
+    if (row.state === "live") return false;
+    const capturedAt = row.capturedAt ? Date.parse(row.capturedAt) : Number.NaN;
+    return !Number.isFinite(capturedAt) || now - capturedAt > CABINET_SENSOR_SILENT_AFTER_MS;
+  });
 }

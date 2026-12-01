@@ -1,3 +1,35 @@
+## 2026-12-01 (4) — Registry report: actual equipment, obsolete records, freshness
+
+- **Report (owner-run, read-only, 12:53 UTC):** 7 commissioning records, 40 reporting identities, 263 series, 16 cabinet sensor bindings, 1 controller binding, 0 registered instruments.
+- **Actually connected:** Dixell XJP60D sections unit 1 (6 probes) and unit 7 (2 probes) on adapter A10Q34QC; Embraco Sync unit 2 (compressor/state valid, its temperature registers report `unknown`); two SDM120M meters (commissioned identities); Waveshare 8AI.
+- **Obsolete (silent > 24 h, history kept):** legacy XJP60D identities K1, K2, K101–K138 (replaced by the section profiles); LE01MP-200..203 (W1–W4); legacy `SDM120M-1` (replaced by the commissioned identity). The commissioning record `dixell-xjp60d` unit 2 is active but produces no data (superseded).
+- **Obsolete bindings:** CoolJet `106-02`; CoolesSlim VCC L1250 — all six probes (126-04 … 131-06). The cabinet page now offers «Прибрати з вітрини» for them (unbind, history kept) once released.
+- **Freshness:** `stale_after_seconds` is NULL for every series — the agent never declared it. Fixed in #1992 (agent) and #1993 (refrigeration validity); both wait for #1447 and DR #1428.
+- **Merged:** #1990 `089dcab4`, #1996 `7353d995`. Energy-meter link to a cabinet: backend #1995 (blocked), frontend card hidden until the endpoint exists.
+
+## 2026-12-01 (3) — Pilot continuation: comparison, controller binding, registry report
+
+- **Merged:**
+  - #1980 — Read-only instrument registry report (owner-run) for #1963: PR #1981 `8db198db`.
+  - #1982 — Compare temperatures of several cabinets on one chart: PR #1983 `e96f8bfb`.
+  - #1984 — Bind an already connected controller to a cabinet in two clicks: PR #1985 `8611dc6f`.
+  - #1986 — Remove remaining hard-coded KK1/KK2 topology from dashboard and energy copy: PR #1987 `1f1ec9ac`.
+- **Comparison (#1982):** `/refrigeration/compare` puts the temperature sensors of up to 8 cabinets on one shared chart (one scene across equipment, «Вітрина · датчик», 24-line budget shared across cabinets).
+- **Controller binding (#1984):** the cabinet Overview/Controller tabs offer Embraco controllers that send data on the cabinet node; one click binds through the deployed endpoint. Energy meters have no backend cabinet link; that change is backend and waits for DR #1428 and the exception decision.
+- **Registry (#1963):** owner-run read-only report `docs/operations/inventory/nexolab-instrument-report.sh` (owner-outbox copy sha256 `2d7b30c193c6723d964fcc22b0d1e113aa5b59858616feef91ff0de5e635e138`). Nothing retired until the report confirms obsolete instruments.
+- **Vulnerabilities:** #1979 removes apt and libudev1 (libsystemd0 stays: coreutils and PAM need it); 19 HIGH without a fix remain. The exception (#1447) expired 2026-11-30; renewal is a Product Owner decision.
+- **Release:** frontend `a3ca5f9e` prepared for `:443`; LAN and `:443` switch in the next grant window with a consolidated release from main. No Modbus writes, hardware changes or data deletion.
+
+## 2026-12-01 — Pilot #1950: KK1/KK2 decoupling, raw CSV export, phone layout, browser acceptance PASS
+
+- **#1962 frontend (#1964):** a cabinet no longer preselects a climate chamber; «Місце розташування» is optional. One picker rule for the cabinet panel and the scheme editor: connected instruments first; legacy catalog channels silent for 24 h collapsed as «неактивні» (never deleted); conflicts name the other cabinet.
+- **#1968 backend (PR #1969, open):** catalog probes of every location on the node, KK1/KK2 only metadata; a cabinet without location uses the commissioned or single catalog node; revoked nodes refused. Blocked by CI (see below); production only after DR #1428.
+- **#1965 (#1966):** «Експорт CSV» on cabinet charts exports RAW measurements of the selected series for the visible interval, from each sensor's binding time, formula-safe. Correction: #1955 had claimed export the embedded explorer did not have.
+- **Phone layout:** cabinet tab grids (#1974) and Live channel picker groups (#1976) fit 360 px; found by an element diagnostic in the acceptance run.
+- **#1967 (#1970): browser acceptance PASS** in the isolated fixture: create a cabinet by name → add two connected sensors → rename (channel and history unchanged, verified via API) → fresh measurements published after binding shown as current → charts with the cabinet series → CSV with rows for both sensors under the operator's names → no overflow at 360/1440 px. The fixture's frontend WebSocket URL was dead (`/ws/telemetry`); fixed to `/api/v1/telemetry/live`.
+- **Blocked:** the Container supply-chain gate fails for backend PRs because the Product Owner's telemetry-service vulnerability exception expired on 2026-11-30 (#1447); #1969 and #1972 wait for a PO decision. #1963 production inventory reconciliation needs an authorized read of the production registry. LAN prepare of the next release needs ≈0.94 GiB more.
+- **Live:** pilot release `cd6b5925` on LAN/:8443/:8444; `:443` still `ade0cdab`. No Modbus writes, hardware changes or data deletion.
+
 ## 2026-12-01 — Pilot monitoring first (#1950): simple cabinet setup and daily monitoring
 
 - **Product Owner decision:** NEXOLAB is a pilot monitoring system. Simplicity first; further ISO/IEC 17025 work, formal approvals, metrology procedures and formal reporting are **deferred, not completed**. Formal controls already merged (#1930–#1938) stay in force for formally issued records.

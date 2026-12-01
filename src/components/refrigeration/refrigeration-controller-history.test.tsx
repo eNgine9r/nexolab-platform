@@ -139,6 +139,7 @@ function controllerModel(
     customRange: range,
     setPreset: vi.fn(),
     setCustomRange: vi.fn(),
+    applyBinding: vi.fn(),
     ...overrides,
   };
 }

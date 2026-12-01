@@ -214,6 +214,33 @@ describe("Live Data canonical chart mapping", () => {
   });
 });
 
+describe("cabinet comparison on one chart (#1982)", () => {
+  it("puts series of different equipment into one scene only when asked, keeping their identities", () => {
+    const first = sample("a", "2026-08-11T12:59:00Z", 4, "°C", {
+      equipment_id: "K101",
+      channel_id: "101-04",
+    });
+    const second = sample("b", "2026-08-11T12:59:00Z", 6, "°C", {
+      equipment_id: "EMBRACO-2",
+      channel_id: "2-t",
+    });
+    const options = {
+      selectedIdentities: [first, second],
+      historySamples: [first, second],
+      status: "live" as const,
+      xDomain: domain,
+    };
+    expect(buildLiveChartGroups(options)).toHaveLength(2);
+    const combined = buildLiveChartGroups({ ...options, combineEquipmentAs: "combined" });
+    expect(combined).toHaveLength(1);
+    expect(combined[0].equipmentId).toBe("combined");
+    expect(combined[0].scene.series.map((series) => series.identity.equipmentId)).toEqual([
+      "K101",
+      "EMBRACO-2",
+    ]);
+  });
+});
+
 describe("per-series freshness (chart audit 2026-11-21)", () => {
   const now = Date.parse("2026-08-11T13:00:00Z");
   const fresh = sample("fresh", "2026-08-11T12:59:50Z", 4.2, "°C", { channel_id: "t1" });

@@ -91,4 +91,12 @@ describe("CabinetSensorCharts (#1955)", () => {
     expect(screen.getByText(/Додайте датчики на вкладці «Огляд»/)).toBeInTheDocument();
     expect(screen.queryByTestId("live-explorer")).not.toBeInTheDocument();
   });
+
+  it("links to the comparison of several cabinets with this cabinet preselected (#1982)", () => {
+    render(<CabinetSensorCharts bindings={[binding]} equipmentId="cab 1" />);
+    expect(screen.getByRole("link", { name: "Порівняти з іншими вітринами" })).toHaveAttribute(
+      "href",
+      "/refrigeration/compare?cabinet=cab%201",
+    );
+  });
 });

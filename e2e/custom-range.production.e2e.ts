@@ -471,6 +471,13 @@ test("Energy comparison history applies a fixed custom period against real Postg
   try {
     await page.goto("/energy", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Енергомоніторинг", exact: true })).toBeVisible();
+    // #1989: built-in meters without data for a day leave the working list; their history is one switch away
+    const showInactiveMeters = page.getByLabel(/Показати неактивні лічильники W1–W4 і SDM120M-1/);
+    // absent when a built-in meter still reports; then its cards are listed already
+    await showInactiveMeters.waitFor({ state: "visible", timeout: 10_000 }).then(
+      () => showInactiveMeters.check(),
+      () => undefined,
+    );
     const chart = page.getByTestId("energy-history-chart");
     // Energy history may be empty for every preset (no other fixture yet): the chart host exists but
     // only renders a plot once the fixed period returns the seeded samples.

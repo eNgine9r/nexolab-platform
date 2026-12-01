@@ -1,6 +1,7 @@
 "use client";
 
 import { Download, LineChart } from "lucide-react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -41,10 +42,13 @@ export function CabinetSensorCharts({
   organizationId,
   bindings,
   cabinetName = "vitryna",
+  equipmentId,
 }: {
   organizationId?: string;
   bindings: readonly SensorBinding[];
   cabinetName?: string;
+  /** #1982: links to the comparison page with this cabinet preselected. */
+  equipmentId?: string;
 }) {
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
@@ -146,8 +150,17 @@ export function CabinetSensorCharts({
   };
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2 [&>*]:min-w-0">
       <div className="flex flex-wrap items-center justify-end gap-2">
+        {equipmentId ? (
+          <Link
+            href={`/refrigeration/compare?cabinet=${encodeURIComponent(equipmentId)}`}
+            className="secondary-button mr-auto gap-2"
+          >
+            <LineChart className="h-4 w-4" />
+            Порівняти з іншими вітринами
+          </Link>
+        ) : null}
         {exportMessage ? (
           <p role="status" className="text-[11px] text-slate-400">
             {exportMessage}
