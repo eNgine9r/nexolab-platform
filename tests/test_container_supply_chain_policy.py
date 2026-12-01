@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-CURRENT_REVIEW_DATE = date(2026, 11, 22)
-CURRENT_EXPIRY = "2026-11-30"
+CURRENT_REVIEW_DATE = date(2026, 12, 1)
+CURRENT_EXPIRY = "2026-12-08"
 OPENSSL_QUIC_CVE = "CVE-2026-124709"
 # Product Owner approved 2026-11-25 (#1743), exact entries pinned by a dedicated test below.
 OPENSSL_QUIC_RETIRE_CVE = "CVE-2026-107494"
@@ -681,15 +681,19 @@ def test_current_approval_is_bound_to_eighteen_reviewed_telemetry_versions() -> 
     assert {item["vulnerability"] for item in entries if item["package"] == "libsqlite3-0"} == {
         "CVE-2026-119373", "CVE-2026-119374", "CVE-2026-119379",
     }
-    assert date.fromisoformat(CURRENT_EXPIRY) - CURRENT_REVIEW_DATE == timedelta(days=8)
+    # Product Owner decision 2026-12-01 (#1447, PR #1998): 7 days, CI and merge only, same 18 exact tuples
+    assert date.fromisoformat(CURRENT_EXPIRY) - CURRENT_REVIEW_DATE == timedelta(days=7)
     assert hashlib.sha256(json.dumps(keys, separators=(",", ":")).encode()).hexdigest() == "36a289af25d9dbcc333a2a4421898b0c57ee5a493ccdb49e6ceaa2b7065b4253"
     assert all("run 43859841072" in item["reason"] for item in entries)
     assert all("163584bb22e1b51cf92f8cbd0a3acba806e6a905cb543578c051eaa349f9d297" in item["reason"] for item in entries)
+    assert all("run 46652884510" in item["reason"] for item in entries)
+    assert all("41a523daecaad1ec603407d2ad12d71757a6043a260f00b666e2bc7b4f235293" in item["reason"] for item in entries)
+    assert all("for source CI and merge only" in item["reason"] for item in entries)
     assert all(item["expires_on"] == CURRENT_EXPIRY for item in entries)
     MODULE.validate_exceptions(path, CURRENT_REVIEW_DATE)
-    MODULE.validate_exceptions(path, date(2026, 11, 30))
+    MODULE.validate_exceptions(path, date(2026, 12, 8))
     with pytest.raises(ValidationFailure, match="expired"):
-        MODULE.validate_exceptions(path, date(2026, 12, 1))
+        MODULE.validate_exceptions(path, date(2026, 12, 9))
 
 
 def test_openssl_quic_exceptions_are_the_three_exact_approved_entries(tmp_path: Path) -> None:

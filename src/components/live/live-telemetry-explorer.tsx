@@ -1086,6 +1086,7 @@ export function LiveTelemetryExplorer({
 
       <LiveChannelPicker
         samples={filtered}
+        now={telemetry.clock}
         selectedKeys={telemetry.selectedKeys}
         names={commissionedNames}
         onChange={(keys) => {

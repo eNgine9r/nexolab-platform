@@ -19,6 +19,10 @@ import {
   type RefrigerationControllerBindingRepository,
 } from "./controller-binding-repository";
 import {
+  HttpEnergyMeterBindingRepository,
+  type EnergyMeterBindingRepository,
+} from "./energy-meter-binding-repository";
+import {
   HttpEquipmentLifecycleRepository,
   type EquipmentLifecycleRepository,
 } from "./equipment-lifecycle-repository";
@@ -54,6 +58,8 @@ export type RefrigerationEquipmentRuntime = {
   sensorConfigurationRepository: EquipmentLifecycleRepository | null;
   climateCatalogRepository?: ClimateCatalogRepository | null;
   controllerBindingRepository: RefrigerationControllerBindingRepository | null;
+  /** #1994: energy meters linked to a cabinet; absent in demo mode. */
+  energyMeterBindingRepository?: EnergyMeterBindingRepository | null;
   circuitConfigurationRepository: RefrigerationCircuitConfigurationRepository | null;
   thermodynamicsRepository: RefrigerationThermodynamicsRepository | null;
   telemetryAdapter: TelemetryAdapter | null;
@@ -141,6 +147,10 @@ export function createRefrigerationEquipmentRuntime(
         fetchImpl: authenticatedFetch,
       }),
       controllerBindingRepository: new HttpRefrigerationControllerBindingRepository(
+        config.apiBaseUrl,
+        authenticatedFetch,
+      ),
+      energyMeterBindingRepository: new HttpEnergyMeterBindingRepository(
         config.apiBaseUrl,
         authenticatedFetch,
       ),

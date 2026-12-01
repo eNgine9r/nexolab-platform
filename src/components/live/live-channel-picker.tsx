@@ -12,7 +12,8 @@ import {
   type ChannelNames,
 } from "@/features/live/channel-picker";
 import { displayUnit } from "@/features/charts/units";
-import { LIVE_SELECTION_LIMIT } from "@/features/live/live-telemetry";
+import { LIVE_SELECTION_LIMIT, liveChannelKey } from "@/features/live/live-telemetry";
+import { isSeriesReporting } from "@/features/telemetry/series-activity";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 /**
@@ -26,21 +27,38 @@ export function LiveChannelPicker({
   names,
   limit = LIVE_SELECTION_LIMIT,
   onChange,
+  now,
 }: {
   samples: readonly TelemetrySample[];
   selectedKeys: readonly string[];
   names: ChannelNames;
   limit?: number;
   onChange: (keys: string[]) => void;
+  /** #1989: render clock; channels without any record for a day are hidden by default. */
+  now?: number;
 }) {
   const searchId = useId();
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
-  const allGroups = useMemo(() => groupLiveChannelsByDevice(samples, names), [names, samples]);
+  const [showInactive, setShowInactive] = useState(false);
+  const searching = query.trim().length > 0;
+  // #1989: equipment that no longer reports (replaced or removed) leaves the working list; its history stays and
+  // a selected channel is never hidden. Searching includes every channel.
+  const { listed, inactiveCount } = useMemo(() => {
+    if (!now) return { listed: samples, inactiveCount: 0 };
+    const selected = new Set(selectedKeys);
+    const current: TelemetrySample[] = [];
+    let hidden = 0;
+    for (const sample of samples) {
+      if (isSeriesReporting(sample, now) || selected.has(liveChannelKey(sample))) current.push(sample);
+      else hidden += 1;
+    }
+    return { listed: showInactive || searching ? samples : current, inactiveCount: hidden };
+  }, [now, samples, searching, selectedKeys, showInactive]);
+  const allGroups = useMemo(() => groupLiveChannelsByDevice(listed, names), [names, listed]);
   const groups = useMemo(() => filterPickerGroups(allGroups, query), [allGroups, query]);
   const visibleKeys = useMemo(() => groups.flatMap((group) => group.channels.map((c) => c.key)), [groups]);
-  const searching = query.trim().length > 0;
 
   const apply = (next: { selected: string[]; truncated: boolean }) => {
     setMessage(
@@ -109,6 +127,16 @@ export function LiveChannelPicker({
           className="min-h-10 w-full rounded-xl border border-white/10 bg-[#081a32] px-3 text-sm text-slate-100 outline-none focus:border-cyan-300/35"
         />
       </label>
+      {inactiveCount > 0 && !searching ? (
+        <label className="mt-2 flex items-center gap-2 text-xs text-slate-400">
+          <input
+            type="checkbox"
+            checked={showInactive}
+            onChange={(event) => setShowInactive(event.target.checked)}
+          />
+          Показати неактивні канали без даних понад добу ({inactiveCount})
+        </label>
+      ) : null}
       {message ? (
         <p
           className="mt-2 text-xs font-medium text-amber-200"
