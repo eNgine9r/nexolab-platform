@@ -14,6 +14,7 @@ import { RefrigerationControllerDetail } from "@/components/refrigeration/refrig
 import { RefrigerationControllerHistory } from "@/components/refrigeration/refrigeration-controller-history";
 import { RefrigerationControllerOverview } from "@/components/refrigeration/refrigeration-controller-overview";
 import { CabinetSensorCharts } from "@/components/refrigeration/cabinet-sensor-charts";
+import { CabinetSensorsPanel } from "@/components/refrigeration/cabinet-sensors-panel";
 import { RefrigerationThermodynamicsOverview } from "@/components/refrigeration/refrigeration-thermodynamics-overview";
 import type { LayoutEditorMode } from "@/components/refrigeration/refrigeration-layout-editor";
 import { SecurityAwareRefrigerationLayoutWorkspace } from "@/components/refrigeration/security-aware-layout-workspace";
@@ -324,8 +325,8 @@ export function RefrigerationDetailScreen({
   }, [nextSampleExpiry]);
 
   useEffect(() => {
-    if (!hasSectionChannels || !bindings.length || (activeTab !== "scheme" && activeTab !== "overview"))
-      return;
+    // #1954: the sensors on Огляд show current readings, so they refresh there for any channel kind
+    if (!bindings.length || (activeTab === "scheme" ? !hasSectionChannels : activeTab !== "overview")) return;
     const refresh = window.setInterval(() => void refreshChannelSamples(), 10_000);
     return () => window.clearInterval(refresh);
   }, [activeTab, bindings.length, hasSectionChannels, refreshChannelSamples]);
@@ -559,6 +560,18 @@ export function RefrigerationDetailScreen({
 
             {activeTab === "overview" ? (
               <div className="grid gap-3 xl:gap-4">
+                <CabinetSensorsPanel
+                  equipment={equipmentRecord}
+                  organizationId={organizationId}
+                  bindings={bindings}
+                  channels={currentChannels}
+                  bindingsReady={bindingsReady}
+                  canManage={canManageEquipment && !retired}
+                  repository={runtime.sensorConfigurationRepository}
+                  onEquipmentChange={setEquipmentRecord}
+                  onBindingsChange={setBindings}
+                  onSaved={() => setBindingEpoch((current) => current + 1)}
+                />
                 <RefrigerationThermodynamicsOverview
                   equipmentId={equipment.id}
                   repository={runtime.thermodynamicsRepository}

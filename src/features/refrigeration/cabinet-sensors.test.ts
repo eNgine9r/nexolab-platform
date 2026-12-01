@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  addableChannels,
+  applyCabinetSensorChange,
+  cabinetSensorRows,
+  metricLabel,
+  unitLabel,
+} from "./cabinet-sensors";
+import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repository";
+import { buildStagedSensorConfiguration } from "./sensor-configuration";
+
+const NOW = Date.parse("2026-12-01T08:00:00Z");
+
+function channel(channelId: string, overrides: Partial<AvailableSensor> = {}): AvailableSensor {
+  return {
+    channelId,
+    metric: "temperature.probe",
+    unit: "degC",
+    latestValue: 3.5,
+    quality: "valid",
+    capturedAt: new Date(NOW - 5_000).toISOString(),
+    isBound: false,
+    boundEquipmentId: null,
+    boundSlotKey: null,
+    ...overrides,
+  };
+}
+
+function binding(channelId: string, label: string, slotKey = "front-01"): SensorBinding {
+  return {
+    id: `b-${channelId}`,
+    equipmentId: "cab-1",
+    nodeId: "edge-01",
+    channelId,
+    slotKey,
+    label,
+    side: "front",
+    shelf: 1,
+    position: 1,
+    version: 1,
+    boundBy: "operator",
+    boundAt: "2026-11-30T08:00:00Z",
+    unboundBy: null,
+    unboundAt: null,
+  };
+}
+
+describe("cabinet sensors (#1954)", () => {
+  it("shows friendly names, units and an honest state; a stale value is not shown as current", () => {
+    const rows = cabinetSensorRows(
+      [binding("106-03", "Верхня полиця"), binding("106-04", "Нижня полиця", "front-02")],
+      [channel("106-03"), channel("106-04", { capturedAt: new Date(NOW - 10 * 60_000).toISOString() })],
+      NOW,
+    );
+    expect(rows.map((row) => [row.label, row.metricLabel, row.value, row.unit, row.state])).toEqual([
+      ["Верхня полиця", "Температура", 3.5, "°C", "live"],
+      ["Нижня полиця", "Температура", null, "°C", "stale"],
+    ]);
+    expect(cabinetSensorRows([binding("x", "Без даних")], [], NOW)[0].state).toBe("no_data");
+  });
+
+  it("offers only sensors not yet on this cabinet and explains those used elsewhere", () => {
+    const options = addableChannels(
+      [
+        channel("106-03"),
+        channel("106-05", { displayName: "Камера 2" }),
+        channel("106-06", { isBound: true, boundEquipmentId: "cab-2", boundSlotKey: "front-01" }),
+      ],
+      [binding("106-03", "Верхня полиця")],
+      "cab-1",
+    );
+    expect(options.map((option) => [option.title, option.conflict === null])).toEqual([
+      ["106-06", false],
+      ["Камера 2 (106-05)", true],
+    ]);
+  });
+
+  it("adds, renames and removes sensors on default positions without changing the channel", () => {
+    const current = buildStagedSensorConfiguration(
+      [binding("106-03", "Верхня полиця")],
+      [channel("106-03")],
+      [],
+    );
+    const added = applyCabinetSensorChange(
+      current,
+      { kind: "add", channels: [channel("106-05", { displayName: "Камера 2" })] },
+      { totalSlots: 48, equipmentId: "cab-1" },
+    );
+    expect(added.map((sensor) => [sensor.id, sensor.label])).toEqual([
+      ["106-03", "Верхня полиця"],
+      ["106-05", "Камера 2"],
+    ]);
+    expect(new Set(added.map((sensor) => sensor.slotKey)).size).toBe(2);
+
+    const renamed = applyCabinetSensorChange(
+      added,
+      { kind: "rename", channelId: "106-05", label: "  Двері  " },
+      { totalSlots: 48, equipmentId: "cab-1" },
+    );
+    expect(renamed.find((sensor) => sensor.id === "106-05")?.label).toBe("Двері");
+    expect(() =>
+      applyCabinetSensorChange(
+        renamed,
+        { kind: "rename", channelId: "106-05", label: " " },
+        { totalSlots: 48, equipmentId: "cab-1" },
+      ),
+    ).toThrow("порожньою");
+
+    const removed = applyCabinetSensorChange(
+      renamed,
+      { kind: "remove", channelId: "106-03" },
+      { totalSlots: 48, equipmentId: "cab-1" },
+    );
+    expect(removed.map((sensor) => sensor.id)).toEqual(["106-05"]);
+  });
+
+  it("translates common metrics and units", () => {
+    expect(metricLabel("electrical.power.active")).toBe("Потужність");
+    expect(unitLabel("kWh")).toBe("кВт·год");
+    expect(unitLabel("rpm")).toBe("rpm");
+  });
+});

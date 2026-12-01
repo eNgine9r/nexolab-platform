@@ -1,0 +1,166 @@
+import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repository";
+import {
+  addChannelToConfiguration,
+  channelPlacementConflict,
+  channelTelemetryLabel,
+  removeConfiguredSensor,
+  updateConfiguredSensor,
+  type StagedSensorConfiguration,
+} from "./sensor-configuration";
+
+/**
+ * #1954 (pilot monitoring, #1950): the cabinet's sensors as an operator sees them — name, current value, last
+ * measurement and an honest state — and the changes an operator makes without the layout editor. Changes go through
+ * the same sensor configuration as the Схема editor (default positions), so both views stay consistent; telemetry
+ * and its history are keyed by channel and never change when a sensor is renamed.
+ */
+
+export type CabinetSensorState = "live" | "stale" | "offline" | "no_data" | "fault";
+
+export interface CabinetSensorRow {
+  channelId: string;
+  slotKey: string;
+  label: string;
+  metricLabel: string;
+  value: number | null;
+  unit: string;
+  capturedAt: string | null;
+  state: CabinetSensorState;
+}
+
+export const CABINET_SENSOR_STATE_LABELS: Readonly<Record<CabinetSensorState, string>> = {
+  live: "Актуально",
+  stale: "Дані застаріли",
+  offline: "Немає зв’язку",
+  no_data: "Немає даних",
+  fault: "Помилка датчика",
+};
+
+const METRIC_LABELS: readonly [RegExp, string][] = [
+  [/temperature|temp/i, "Температура"],
+  [/humidity/i, "Вологість"],
+  [/power/i, "Потужність"],
+  [/energy/i, "Енергія"],
+  [/voltage/i, "Напруга"],
+  [/current/i, "Струм"],
+  [/pressure/i, "Тиск"],
+];
+
+const UNIT_LABELS: Readonly<Record<string, string>> = {
+  degC: "°C",
+  "°C": "°C",
+  C: "°C",
+  W: "Вт",
+  kW: "кВт",
+  kWh: "кВт·год",
+  V: "В",
+  A: "А",
+  "%RH": "%",
+  "%": "%",
+  bar: "бар",
+};
+
+export function metricLabel(metric: string): string {
+  return METRIC_LABELS.find(([pattern]) => pattern.test(metric))?.[1] ?? metric;
+}
+
+export function unitLabel(unit: string): string {
+  return UNIT_LABELS[unit] ?? unit;
+}
+
+export function cabinetSensorState(channel: AvailableSensor | undefined, now: number): CabinetSensorState {
+  if (!channel) return "no_data";
+  const label = channelTelemetryLabel(channel, now);
+  if (label === "Live") return "live";
+  if (label === "Stale") return "stale";
+  if (label === "Offline") return "offline";
+  if (label === "Помилка датчика") return "fault";
+  return "no_data";
+}
+
+export function cabinetSensorRows(
+  bindings: readonly SensorBinding[],
+  channels: readonly AvailableSensor[],
+  now: number,
+): CabinetSensorRow[] {
+  const channelById = new Map(channels.map((channel) => [channel.channelId, channel]));
+  return bindings
+    .filter((binding) => binding.unboundAt === null)
+    .map((binding) => {
+      const channel = channelById.get(binding.channelId);
+      const state = cabinetSensorState(channel, now);
+      return {
+        channelId: binding.channelId,
+        slotKey: binding.slotKey,
+        label: binding.label,
+        metricLabel: metricLabel(channel?.metric ?? ""),
+        // a stale or missing reading is never shown as a current value
+        value: state === "live" ? (channel?.latestValue ?? null) : null,
+        unit: unitLabel(channel?.unit ?? ""),
+        capturedAt: channel?.capturedAt ?? null,
+        state,
+      };
+    })
+    .sort((left, right) => left.label.localeCompare(right.label, "uk-UA", { numeric: true }));
+}
+
+export interface AddableChannel {
+  channel: AvailableSensor;
+  /** Why it cannot be added (used on another cabinet), or null. */
+  conflict: string | null;
+  title: string;
+}
+
+export function addableChannels(
+  channels: readonly AvailableSensor[],
+  bindings: readonly SensorBinding[],
+  equipmentId: string,
+): AddableChannel[] {
+  const bound = new Set(bindings.filter((binding) => binding.unboundAt === null).map((b) => b.channelId));
+  return channels
+    .filter((channel) => !bound.has(channel.channelId) && channel.selectable !== false)
+    .map((channel) => ({
+      channel,
+      conflict: channelPlacementConflict(channel, equipmentId),
+      title: channelTitle(channel),
+    }))
+    .sort((left, right) => left.title.localeCompare(right.title, "uk-UA", { numeric: true }));
+}
+
+export function channelTitle(channel: AvailableSensor): string {
+  const name =
+    channel.displayName?.trim() || channel.controllerLabel?.trim() || channel.inventoryNumber?.trim();
+  return name ? `${name} (${channel.channelId})` : channel.channelId;
+}
+
+export type CabinetSensorChange =
+  | { kind: "add"; channels: readonly AvailableSensor[] }
+  | { kind: "rename"; channelId: string; label: string }
+  | { kind: "remove"; channelId: string };
+
+export function applyCabinetSensorChange(
+  current: readonly StagedSensorConfiguration[],
+  change: CabinetSensorChange,
+  options: { totalSlots: number; equipmentId: string },
+): StagedSensorConfiguration[] {
+  if (change.kind === "add") {
+    return change.channels.reduce<StagedSensorConfiguration[]>(
+      (next, channel) => {
+        const added = addChannelToConfiguration(next, channel, options.totalSlots, options.equipmentId);
+        // a friendly controller/display name is a better first label than the channel id
+        const friendly = channel.displayName?.trim() || channel.controllerLabel?.trim();
+        return friendly && !channel.inventoryNumber?.trim()
+          ? updateConfiguredSensor(added, channel.channelId, { label: friendly.slice(0, 64) })
+          : added;
+      },
+      [...current],
+    );
+  }
+  if (change.kind === "rename") {
+    const label = change.label.trim();
+    if (!label) throw new Error("Назва датчика не може бути порожньою.");
+    if ([...label].length > 128) throw new Error("Назва датчика — не більше 128 символів.");
+    return updateConfiguredSensor(current, change.channelId, { label, automaticLabelSource: undefined });
+  }
+  return removeConfiguredSensor(current, change.channelId);
+}
