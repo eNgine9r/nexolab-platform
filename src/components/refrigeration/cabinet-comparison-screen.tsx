@@ -13,6 +13,7 @@ import {
 } from "@/components/live/live-telemetry-explorer";
 import type { RefrigerationEquipment } from "@/data/refrigeration";
 import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from "@/features/charts/density";
+import { LIVE_SELECTION_LIMIT } from "@/features/live/live-telemetry";
 import {
   COMPARED_CABINET_PARAM,
   MAX_COMPARED_CABINETS,
@@ -265,10 +266,17 @@ export function CabinetComparisonScreen() {
                       </p>
                     ))
                   : null}
+                {series.totalSeries > series.keys.length ? (
+                  <p className="text-amber-300">
+                    ⚠ Показано {series.keys.length} з {series.totalSeries} датчиків температури: графік вміщує
+                    до {LIVE_SELECTION_LIMIT} ліній. Оберіть менше вітрин, щоб бачити всі датчики.
+                  </p>
+                ) : null}
               </div>
             </section>
 
-            {series.keys.length > 0 ? (
+            {/* #1982 review: mounted for every loaded selection, so telemetry errors and retry stay visible */}
+            {compared.length > 0 ? (
               <LiveTelemetryExplorer
                 telemetry={boundedTelemetry}
                 organizationId={organizationId}

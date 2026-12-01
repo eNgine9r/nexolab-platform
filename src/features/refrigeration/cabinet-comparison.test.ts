@@ -86,6 +86,26 @@ describe("multi-cabinet temperature comparison (#1950)", () => {
     expect(series.bounds.get(liveChannelKey(catalog[0]))).toBe(Date.parse("2026-11-20T10:00:00Z"));
   });
 
+  it("shares the chart's series limit across cabinets instead of dropping a cabinet", () => {
+    const many = Array.from({ length: 5 }, (_, index) => sample("edge-01", `201-0${index + 1}`));
+    const series = cabinetComparisonSeries(
+      [
+        {
+          id: "a",
+          name: "Вітрина 1",
+          bindings: many.map((item) => binding(item.channel_id, item.channel_id)),
+        },
+        { id: "b", name: "Вітрина 2", bindings: [binding("102-01", "Середина")] },
+      ],
+      [...catalog, ...many],
+      3,
+    );
+    expect(series.totalSeries).toBe(6);
+    expect(series.keys).toHaveLength(3);
+    expect(series.keys).toContain(liveChannelKey(catalog[2]));
+    expect([...series.cabinetsWithSeries].sort()).toEqual(["a", "b"]);
+  });
+
   it("is empty for cabinets without temperature sensors", () => {
     expect(cabinetComparisonSeries([{ id: "c", name: "Порожня", bindings: [] }], catalog).keys).toEqual([]);
   });

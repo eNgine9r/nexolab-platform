@@ -1,4 +1,4 @@
-import { liveChannelKey } from "@/features/live/live-telemetry";
+import { LIVE_SELECTION_LIMIT, liveChannelKey } from "@/features/live/live-telemetry";
 import { normalizeTelemetryMetric } from "@/lib/telemetry/temperature-channel";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
@@ -16,13 +16,15 @@ export type ComparedCabinet = {
 };
 
 export type CabinetComparisonSeries = {
-  /** Live series keys of the cabinets' temperature sensors, sorted. */
+  /** Live series keys of the cabinets' temperature sensors, sorted; at most the chart's series limit. */
   keys: string[];
+  /** All temperature series of the selected cabinets, including those over the chart's limit. */
+  totalSeries: number;
   /** Legend names «Вітрина · датчик», keyed by `node/channel` as the shared chart expects. */
   displayNames: Record<string, string>;
   /** Each series starts when its sensor was added to its cabinet (no readings from an earlier cabinet). */
   bounds: Map<string, number>;
-  /** Ids of the cabinets that contribute at least one temperature series. */
+  /** Ids of the cabinets that contribute at least one temperature series to the chart. */
   cabinetsWithSeries: Set<string>;
 };
 
@@ -54,19 +56,23 @@ export function isTemperatureSample(sample: Pick<TelemetrySample, "metric">): bo
 export function cabinetComparisonSeries(
   cabinets: readonly ComparedCabinet[],
   catalog: readonly TelemetrySample[],
+  limit = LIVE_SELECTION_LIMIT,
 ): CabinetComparisonSeries {
   const temperatureCatalog = catalog.filter(isTemperatureSample);
-  const keys = new Set<string>();
   const displayNames: Record<string, string> = {};
   const bounds = new Map<string, number>();
-  const cabinetsWithSeries = new Set<string>();
+  const perCabinet: { id: string; keys: string[] }[] = [];
+  const seen = new Set<string>();
   for (const cabinet of cabinets) {
+    const cabinetKeys: string[] = [];
     for (const binding of cabinet.bindings) {
       if (binding.unboundAt !== null) continue;
       const bindingKeys = cabinetSeriesKeys([binding], temperatureCatalog);
-      if (!bindingKeys.length) continue;
-      cabinetsWithSeries.add(cabinet.id);
-      for (const key of bindingKeys) keys.add(key);
+      for (const key of bindingKeys) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+        cabinetKeys.push(key);
+      }
       for (const sample of temperatureCatalog) {
         if (bindingKeys.includes(liveChannelKey(sample))) {
           const label = binding.label.trim() || sample.channel_id;
@@ -77,6 +83,21 @@ export function cabinetComparisonSeries(
         bounds.set(key, Math.max(bounds.get(key) ?? Number.NEGATIVE_INFINITY, boundAt));
       }
     }
+    if (cabinetKeys.length) perCabinet.push({ id: cabinet.id, keys: cabinetKeys });
   }
-  return { keys: [...keys].sort(), displayNames, bounds, cabinetsWithSeries };
+  // #1982 review: the chart shows a limited number of lines; share them across cabinets so none disappears
+  const keys: string[] = [];
+  const cabinetsWithSeries = new Set<string>();
+  for (let index = 0; keys.length < limit; index += 1) {
+    let added = false;
+    for (const cabinet of perCabinet) {
+      const key = cabinet.keys[index];
+      if (key === undefined || keys.length >= limit) continue;
+      keys.push(key);
+      cabinetsWithSeries.add(cabinet.id);
+      added = true;
+    }
+    if (!added) break;
+  }
+  return { keys: keys.sort(), totalSeries: seen.size, displayNames, bounds, cabinetsWithSeries };
 }
