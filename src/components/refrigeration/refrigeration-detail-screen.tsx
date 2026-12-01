@@ -13,6 +13,7 @@ import { RefrigerationCircuitConfigurationWorkspace } from "@/components/refrige
 import { RefrigerationControllerDetail } from "@/components/refrigeration/refrigeration-controller-detail";
 import { RefrigerationControllerHistory } from "@/components/refrigeration/refrigeration-controller-history";
 import { RefrigerationControllerOverview } from "@/components/refrigeration/refrigeration-controller-overview";
+import { CabinetSensorCharts } from "@/components/refrigeration/cabinet-sensor-charts";
 import { RefrigerationThermodynamicsOverview } from "@/components/refrigeration/refrigeration-thermodynamics-overview";
 import type { LayoutEditorMode } from "@/components/refrigeration/refrigeration-layout-editor";
 import { SecurityAwareRefrigerationLayoutWorkspace } from "@/components/refrigeration/security-aware-layout-workspace";
@@ -593,7 +594,13 @@ export function RefrigerationDetailScreen({
               />
             ) : null}
 
-            {activeTab === "graphs" ? <RefrigerationControllerHistory controller={controller} /> : null}
+            {activeTab === "graphs" ? (
+              <div className="grid gap-3 xl:gap-4">
+                {/* #1955: the cabinet's sensors in the shared chart system; controller charts only when bound */}
+                <CabinetSensorCharts organizationId={organizationId} bindings={bindings} />
+                {controller.binding ? <RefrigerationControllerHistory controller={controller} /> : null}
+              </div>
+            ) : null}
             {activeTab === "controller" ? (
               <RefrigerationControllerDetail
                 controller={controller}
