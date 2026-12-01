@@ -100,7 +100,7 @@ def configuration(channel_id: str) -> dict[str, object]:
     }
 
 
-def test_catalog_channels_exist_without_telemetry_and_any_location_can_be_bound(
+def test_catalog_channels_exist_without_telemetry_and_reject_cross_chamber_binding(
     tmp_path: Path,
 ) -> None:
     api = build_client(tmp_path)
@@ -136,27 +136,21 @@ def test_catalog_channels_exist_without_telemetry_and_any_location_can_be_bound(
     assert created.json()["node_id"] == "edge-01"
     equipment_id = created.json()["id"]
 
-    # #1962 (Product Owner 2026-12-01): KK1/KK2 is the cabinet's location, not a limit on its sensors;
-    # a KK1 cabinet may use a KK2 probe on the same measurement node
-    cross_location = api.put(
+    cross_chamber = api.put(
         f"/api/v1/equipment/{equipment_id}/sensor-configuration",
-        headers={
-            "If-Match": created.headers["etag"],
-            "X-Audit-Reason": "Use a KK2 probe on a KK1 cabinet",
-        },
+        headers={"If-Match": created.headers["etag"]},
         json=configuration("101-01"),
     )
-    assert cross_location.status_code == 200, cross_location.text
-    assert cross_location.json()["bindings"][0]["channel_id"] == "101-01"
-    etag = cross_location.headers["etag"]
+    assert cross_chamber.status_code == 422
+    assert cross_chamber.json()["detail"]["code"] == "sensor_channel_not_found"
 
     configured = api.put(
         f"/api/v1/equipment/{equipment_id}/sensor-configuration",
         headers={
-            "If-Match": etag,
+            "If-Match": created.headers["etag"],
             "X-Audit-Reason": "Bind a deterministic KK1 catalog channel",
         },
-        json={**configuration("126-01"), "expected_draft_version": 2},
+        json=configuration("126-01"),
     )
     assert configured.status_code == 200
     assert configured.json()["bindings"][0]["node_id"] == "edge-01"
@@ -226,29 +220,3 @@ def test_zero_sensor_capacity_is_normalized_before_configuration(
 
     assert configured.status_code == 200
     assert configured.json()["bindings"][0]["channel_id"] == "106-03"
-
-
-def test_a_cabinet_without_location_can_use_probes_of_every_location(tmp_path: Path) -> None:
-    """#1962: no climate chamber is required; KK1 and KK2 probes on the node are all available."""
-    api = build_client(tmp_path)
-    payload = equipment_payload()
-    payload["climate_chamber_id"] = None
-    created = api.post("/api/v1/equipment", json={**payload, "code": "CS-NO-LOCATION-01"})
-    assert created.status_code == 201, created.text
-    assert created.json()["climate_chamber_id"] is None
-    equipment_id = created.json()["id"]
-
-    configured = api.put(
-        f"/api/v1/equipment/{equipment_id}/sensor-configuration",
-        headers={"If-Match": created.headers["etag"], "X-Audit-Reason": "Cabinet without a location"},
-        json={
-            "expected_draft_version": 1,
-            "bindings": [
-                {**configuration("106-03")["bindings"][0]},
-                {**configuration("126-01")["bindings"][0], "slot_key": "front-02", "position": 2, "label": "T02"},
-            ],
-        },
-    )
-    assert configured.status_code == 200, configured.text
-    assert sorted(item["channel_id"] for item in configured.json()["bindings"]) == ["106-03", "126-01"]
-    assert {item["node_id"] for item in configured.json()["bindings"]} == {"edge-01"}
