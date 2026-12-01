@@ -315,8 +315,20 @@ class PostgresSensorConfigurationRepository:
         }
 
     def _single_catalog_node(self, *, organization_id: str) -> str | None:
+        """The only catalog node of the organization, if it is a non-revoked node of that organization."""
         nodes = {node for node, _chamber, _channels in self._installation_catalog(organization_id=organization_id)}
-        return next(iter(nodes)) if len(nodes) == 1 else None
+        if len(nodes) != 1:
+            return None
+        node_id = normalize_node_id(next(iter(nodes)))
+        with Session(self._engine) as session:
+            node = session.scalar(
+                select(CentralNode).where(
+                    CentralNode.organization_id == organization_id,
+                    CentralNode.node_id == node_id,
+                    CentralNode.state != NodeState.REVOKED.value,
+                )
+            )
+        return node_id if node is not None else None
 
     def _installation_catalog_rows(self, node_id: str, *, organization_id: str) -> list[ClimateChamberChannel]:
         rows: dict[str, ClimateChamberChannel] = {}

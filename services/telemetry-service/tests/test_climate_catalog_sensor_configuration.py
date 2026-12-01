@@ -59,6 +59,7 @@ def build_client(tmp_path: Path) -> TestClient:
             security_repository=security,
         )
     )
+    app.state.test_engine = database.engine
     return TestClient(app)
 
 
@@ -252,3 +253,27 @@ def test_a_cabinet_without_location_can_use_probes_of_every_location(tmp_path: P
     assert configured.status_code == 200, configured.text
     assert sorted(item["channel_id"] for item in configured.json()["bindings"]) == ["106-03", "126-01"]
     assert {item["node_id"] for item in configured.json()["bindings"]} == {"edge-01"}
+
+
+def test_a_cabinet_without_location_is_refused_when_the_catalog_node_is_revoked(tmp_path: Path) -> None:
+    """#1969 review: the inferred node is validated like an explicit one."""
+    from sqlalchemy import update
+    from sqlalchemy.orm import Session
+
+    from app.nodes.models import CentralNode
+
+    api = build_client(tmp_path)
+    payload = equipment_payload()
+    payload["climate_chamber_id"] = None
+    created = api.post("/api/v1/equipment", json={**payload, "code": "CS-NO-LOCATION-REVOKED"})
+    assert created.status_code == 201, created.text
+    engine = api.app.state.test_engine
+    with Session(engine) as session:
+        session.execute(update(CentralNode).values(state="revoked"))
+        session.commit()
+    refused = api.put(
+        f"/api/v1/equipment/{created.json()['id']}/sensor-configuration",
+        headers={"If-Match": created.headers["etag"], "X-Audit-Reason": "Revoked node"},
+        json=configuration("106-03"),
+    )
+    assert refused.status_code in (404, 409, 422), refused.text
