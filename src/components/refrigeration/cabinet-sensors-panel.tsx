@@ -21,6 +21,7 @@ import {
   addableChannels,
   applyCabinetSensorChange,
   cabinetSensorRows,
+  silentCabinetSensors,
   type CabinetSensorChange,
   type CabinetSensorState,
 } from "@/features/refrigeration/cabinet-sensors";
@@ -78,6 +79,7 @@ export function CabinetSensorsPanel({
   const [renaming, setRenaming] = useState<{ channelId: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [showInactive, setShowInactive] = useState(false);
+  const [confirmSilent, setConfirmSilent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const layoutRuntime = useMemo(
@@ -91,6 +93,7 @@ export function CabinetSensorsPanel({
   }, []);
 
   const rows = cabinetSensorRows(bindings, channels, now);
+  const silent = silentCabinetSensors(rows, now);
   const options = addableChannels(channels, bindings, equipment.id, equipmentNames);
   const groups = addableChannelGroups(options, now);
   const visibleOptions = showInactive ? [...groups.current, ...groups.inactive] : groups.current;
@@ -182,11 +185,55 @@ export function CabinetSensorsPanel({
         </p>
       ) : null}
 
+      {silent.length > 0 ? (
+        <div
+          className="mt-3 rounded-xl border border-amber-300/15 bg-amber-400/[0.06] p-3 text-xs text-amber-100"
+          data-testid="cabinet-silent-sensors"
+        >
+          <p>
+            ⚠ Без даних понад добу: {silent.map((row) => row.label).join(", ")}. Ймовірно, ці датчики замінено
+            або відключено.
+          </p>
+          {editable && !confirmSilent ? (
+            <button
+              type="button"
+              className="secondary-button mt-2"
+              disabled={busy}
+              onClick={() => setConfirmSilent(true)}
+            >
+              Прибрати з вітрини ({silent.length})
+            </button>
+          ) : null}
+          {editable && confirmSilent ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span>Прибрати {silent.length} датч. з вітрини? Історія вимірювань зберігається.</span>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmSilent(false);
+                  void save(
+                    { kind: "remove-many", channelIds: silent.map((row) => row.channelId) },
+                    `Прибрано датчиків без даних: ${silent.length}. Історію збережено.`,
+                  );
+                }}
+              >
+                Прибрати
+              </button>
+              <button type="button" className="secondary-button" onClick={() => setConfirmSilent(false)}>
+                Скасувати
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {!hasSource ? (
         <p className="mt-4 rounded-xl border border-amber-300/15 bg-amber-400/[0.06] p-3 text-xs text-amber-100">
           Датчики для цієї вітрини ще недоступні. Поточна версія сервера показує датчики лише для вітрини з
-          вибраним місцем розташування (КК1 або КК2) — оберіть його в паспорті. Після оновлення сервера
-          датчики можна буде обирати без місця розташування.
+          вибраним місцем розташування — оберіть його в паспорті. Після оновлення сервера датчики можна буде
+          обирати без місця розташування.
         </p>
       ) : null}
 
