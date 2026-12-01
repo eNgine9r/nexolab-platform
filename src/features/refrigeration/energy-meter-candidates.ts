@@ -52,10 +52,21 @@ export function energyMeterCandidates(
 
 export async function loadEnergyMeterCandidateSamples(
   adapter: Pick<TelemetryAdapter, "latest">,
-  signal?: AbortSignal,
+  options: { cabinetNodeId?: string | null; signal?: AbortSignal } = {},
 ): Promise<TelemetrySample[]> {
-  const response = await adapter.latest({ metric: ENERGY_POWER_METRIC, limit: 200 }, signal);
-  return response.items;
+  // #1996 review: filter by the cabinet node on the server and follow every page
+  const nodeId = options.cabinetNodeId?.trim() || undefined;
+  const samples: TelemetrySample[] = [];
+  let offset: number | null = 0;
+  for (let page = 0; page < 10 && offset !== null; page += 1) {
+    const response = await adapter.latest(
+      { metric: ENERGY_POWER_METRIC, limit: 200, offset, ...(nodeId ? { node_id: nodeId } : {}) },
+      options.signal,
+    );
+    for (const item of response.items) samples.push(item);
+    offset = response.next_offset;
+  }
+  return samples;
 }
 
 /** Latest power and accumulated energy of one linked meter. */

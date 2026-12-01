@@ -105,7 +105,7 @@ export function CabinetEnergyMeters({
     if (!telemetry) return;
     setError(null);
     try {
-      setCandidates(await loadEnergyMeterCandidateSamples(telemetry));
+      setCandidates(await loadEnergyMeterCandidateSamples(telemetry, { cabinetNodeId }));
       setNow(Date.now());
     } catch {
       setError("Не вдалося отримати список підключених лічильників.");

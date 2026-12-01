@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 import { energyMeterBindingErrorMessage } from "./energy-meter-binding-repository";
-import { energyMeterCandidates, energyMeterLabel, loadEnergyMeterReadings } from "./energy-meter-candidates";
+import {
+  energyMeterCandidates,
+  energyMeterLabel,
+  loadEnergyMeterCandidateSamples,
+  loadEnergyMeterReadings,
+} from "./energy-meter-candidates";
 
 const NOW = Date.parse("2026-12-01T12:53:25Z");
 
@@ -64,5 +69,30 @@ describe("energy meters for a cabinet (#1994)", () => {
     expect(readings.power?.captured_at).toBe("2026-12-01T12:53:20Z");
     expect(readings.energy?.metric).toBe("electrical.energy.active");
     expect(energyMeterBindingErrorMessage(422)).toMatch(/не надсилає даних/);
+  });
+
+  it("filters by the cabinet node on the server and follows every page", async () => {
+    const queries: unknown[] = [];
+    const samples = await loadEnergyMeterCandidateSamples(
+      {
+        latest: async (query) => {
+          queries.push(query);
+          const offset = query?.offset ?? 0;
+          return {
+            items: [sample(`M-${offset}`, "2026-12-01T12:53:20Z")],
+            count: 2,
+            limit: 200,
+            offset,
+            next_offset: offset === 0 ? 200 : null,
+          };
+        },
+      },
+      { cabinetNodeId: "edge-01" },
+    );
+    expect(samples).toHaveLength(2);
+    expect(queries).toEqual([
+      { metric: "electrical.power.active", limit: 200, offset: 0, node_id: "edge-01" },
+      { metric: "electrical.power.active", limit: 200, offset: 200, node_id: "edge-01" },
+    ]);
   });
 });
