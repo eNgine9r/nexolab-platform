@@ -270,7 +270,7 @@ test("creates and copies refrigeration equipment without a climate chamber", asy
   await expect(copyButton).toHaveAttribute("title", `Копіювати ${name}`);
   await copyButton.click();
   await expect(page.getByRole("heading", { name: "Копія холодильного обладнання" })).toBeVisible();
-  await expect(page.getByLabel(/^Кліматична камера/)).toHaveValue("");
+  await expect(page.getByLabel(/^Місце розташування/)).toHaveValue("");
   await expect(page.getByLabel(/^Назва/)).toBeEnabled();
   await expect(page.getByText(/датчики, фото, схеми, історія й аудит не копіюються/i)).toBeVisible();
 

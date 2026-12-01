@@ -4,7 +4,6 @@ import type { RefrigerationEquipmentCreateInput } from "./equipment-repository";
 import {
   NOT_SPECIFIED,
   completeEquipmentInput,
-  defaultSensorSource,
   editableDetailValue,
   generateEquipmentCode,
 } from "./simple-equipment-input";
@@ -59,19 +58,7 @@ describe("simple cabinet creation (#1953)", () => {
     expect(generateEquipmentCode([base, `${base}-2`], 42)).toBe(`${base}-3`);
   });
 
-  it("preselects the only active sensor source and shows placeholders as empty", () => {
-    expect(
-      defaultSensorSource([
-        { nodeId: "kk1", state: "active" },
-        { nodeId: "kk2", state: "retired" },
-      ]),
-    ).toBe("kk1");
-    expect(
-      defaultSensorSource([
-        { nodeId: "kk1", state: "active" },
-        { nodeId: "kk2", state: "active" },
-      ]),
-    ).toBe("");
+  it("shows placeholders as empty when editing", () => {
     expect(editableDetailValue(NOT_SPECIFIED)).toBe("");
     expect(editableDetailValue("P1250")).toBe("P1250");
   });

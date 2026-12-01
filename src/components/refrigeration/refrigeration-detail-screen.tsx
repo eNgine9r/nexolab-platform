@@ -178,6 +178,22 @@ export function RefrigerationDetailScreen({
         )
       : legacyCanManageEquipment);
   const [bindingEpoch, setBindingEpoch] = useState(0);
+  // #1962: a sensor used on another cabinet is explained by that cabinet's name
+  const [equipmentNames, setEquipmentNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  useEffect(() => {
+    const repository = runtime.equipmentRepository;
+    if (!repository || !canManageEquipment) return;
+    let active = true;
+    void repository
+      .list()
+      .then((items) => {
+        if (active) setEquipmentNames(new Map(items.map((item) => [item.id, item.name])));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canManageEquipment, runtime.equipmentRepository]);
   const [commissionedAssociation, setCommissionedAssociation] =
     useState<CommissionedControllerAssociation | null>(null);
   const [commissionedAssociationLoading, setCommissionedAssociationLoading] = useState(false);
@@ -210,7 +226,7 @@ export function RefrigerationDetailScreen({
     const catalog = runtime.climateCatalogRepository;
     const chamberId = equipmentRecord.climateChamberId;
     if (!catalog || !chamberId) {
-      setChamberLabel(chamberId ? null : "Камеру не вибрано");
+      setChamberLabel(chamberId ? null : "Місце не вказано");
       return;
     }
     let active = true;
@@ -411,7 +427,7 @@ export function RefrigerationDetailScreen({
     : (visibleSensors[0]?.id ?? null);
   const retired = equipment.lifecycleStatus === "retired";
   const visibleChamberLabel =
-    chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Камеру не вибрано");
+    chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Місце не вказано");
 
   const filterMenu = (
     <LayoutFilterMenu
@@ -577,6 +593,7 @@ export function RefrigerationDetailScreen({
                   repository={runtime.sensorConfigurationRepository}
                   onEquipmentChange={setEquipmentRecord}
                   onBindingsChange={setBindings}
+                  equipmentNames={equipmentNames}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
                 />
                 <RefrigerationThermodynamicsOverview

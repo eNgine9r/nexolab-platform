@@ -1,7 +1,7 @@
 import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repository";
+import { boundElsewhereReason, isInactiveLegacyChannel } from "./sensor-picker";
 import {
   addChannelToConfiguration,
-  channelPlacementConflict,
   channelTelemetryLabel,
   removeConfiguredSensor,
   updateConfiguredSensor,
@@ -115,16 +115,30 @@ export function addableChannels(
   channels: readonly AvailableSensor[],
   bindings: readonly SensorBinding[],
   equipmentId: string,
+  equipmentNames?: ReadonlyMap<string, string>,
 ): AddableChannel[] {
   const bound = new Set(bindings.filter((binding) => binding.unboundAt === null).map((b) => b.channelId));
   return channels
     .filter((channel) => !bound.has(channel.channelId) && channel.selectable !== false)
     .map((channel) => ({
       channel,
-      conflict: channelPlacementConflict(channel, equipmentId),
+      // #1962: explained by the other cabinet's name; never moved silently
+      conflict: boundElsewhereReason(channel, equipmentId, equipmentNames),
       title: channelTitle(channel),
     }))
     .sort((left, right) => left.title.localeCompare(right.title, "uk-UA", { numeric: true }));
+}
+
+/** #1963: connected instruments first; silent legacy catalog channels only on request. */
+export function addableChannelGroups(
+  options: readonly AddableChannel[],
+  now: number,
+): { current: AddableChannel[]; inactive: AddableChannel[] } {
+  const current: AddableChannel[] = [];
+  const inactive: AddableChannel[] = [];
+  for (const option of options)
+    (isInactiveLegacyChannel(option.channel, now) ? inactive : current).push(option);
+  return { current, inactive };
 }
 
 export function channelTitle(channel: AvailableSensor): string {
