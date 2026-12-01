@@ -111,6 +111,23 @@ describe("CabinetSensorsPanel (#1954)", () => {
     ]);
   });
 
+  it("offers commissioned sensors even without a climate chamber (#1954 review)", () => {
+    render(
+      <CabinetSensorsPanel
+        equipment={{ ...equipment, climateChamberId: null, totalSensors: 1 }}
+        bindings={[binding]}
+        channels={[channel("106-03"), channel("S01", { inputNumber: 1 })]}
+        bindingsReady
+        canManage
+        repository={repository()}
+        onEquipmentChange={() => {}}
+        onSaved={() => {}}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Додати датчики" })).toBeInTheDocument();
+    expect(screen.queryByText(/оберіть у паспорті вітрини кліматичну камеру/)).not.toBeInTheDocument();
+  });
+
   it("explains how to add sensors when the cabinet has no source and none are added", () => {
     render(
       <CabinetSensorsPanel

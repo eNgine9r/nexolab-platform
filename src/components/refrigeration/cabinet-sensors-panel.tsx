@@ -30,6 +30,7 @@ import type {
 } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { createRefrigerationLayoutRuntime } from "@/features/refrigeration/layout-repository-runtime";
 import {
+  MAX_SENSOR_SLOT_CAPACITY,
   buildStagedSensorConfiguration,
   configurationPayload,
 } from "@/features/refrigeration/sensor-configuration";
@@ -83,7 +84,8 @@ export function CabinetSensorsPanel({
 
   const rows = cabinetSensorRows(bindings, channels, now);
   const options = addableChannels(channels, bindings, equipment.id);
-  const hasSource = Boolean(equipment.climateChamberId);
+  // commissioned section channels can be placed without a chamber; any listed channel is a usable source
+  const hasSource = Boolean(equipment.climateChamberId) || channels.length > 0;
   const editable = canManage && Boolean(repository) && Boolean(layoutRuntime.repository);
 
   const save = async (change: CabinetSensorChange, success: string) => {
@@ -96,7 +98,8 @@ export function CabinetSensorsPanel({
       if (!draft.ok) throw new Error("Не вдалося завантажити розміщення датчиків. Оновіть сторінку.");
       const current = buildStagedSensorConfiguration(bindings, channels, draft.value.placements);
       const next = applyCabinetSensorChange(current, change, {
-        totalSlots: equipment.totalSensors,
+        // same capacity as the Схема editor; the server expands an older, smaller passport when needed
+        totalSlots: MAX_SENSOR_SLOT_CAPACITY,
         equipmentId: equipment.id,
       });
       const result = await repository.replaceSensorConfiguration(
