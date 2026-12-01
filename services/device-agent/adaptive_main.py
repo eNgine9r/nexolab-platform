@@ -26,6 +26,7 @@ from main import (
     Settings,
     TelemetryRecord,
     run_agent_with_health_server,
+    with_declared_freshness,
 )
 from managed_main import LOG
 from modbus_rtu import ModbusError
@@ -486,8 +487,8 @@ class AdaptiveRegistryDeviceAgent(RegistryManagedDeviceAgent):
         target: SchedulerTarget,
         result: ScheduledResult,
     ) -> None:
-        del target
-        record = result.record
+        # #1991: declare the freshness deadline from this target's real poll interval
+        record = with_declared_freshness(result.record, target.interval_seconds)
         with self._publish_lock:
             publish_ok = self._publish_scheduled_record(record)
             errors = [
