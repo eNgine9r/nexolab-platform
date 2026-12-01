@@ -1605,6 +1605,25 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   // charts redraw after a resize (ResizeObserver), so the layout is checked once it has settled, as on Live
   for (const width of [360, 1440]) {
     await page.setViewportSize({ width, height: width === 360 ? 800 : 1000 });
+    // diagnostics: the outermost elements that reach past the right edge (printed only when there are any)
+    const offenders = await page.evaluate(() => {
+      const limit = window.innerWidth + 1;
+      return [...document.querySelectorAll<HTMLElement>("body *")]
+        .filter((element) => element.getBoundingClientRect().right > limit)
+        .filter(
+          (element) =>
+            !(element.parentElement && element.parentElement.getBoundingClientRect().right > limit),
+        )
+        .slice(0, 8)
+        .map((element) => ({
+          tag: element.tagName,
+          testId: element.dataset.testid ?? null,
+          className: String(element.className).slice(0, 120),
+          right: Math.round(element.getBoundingClientRect().right),
+          text: (element.textContent ?? "").trim().slice(0, 60),
+        }));
+    });
+    if (offenders.length) console.log(`overflow at ${width}px:`, JSON.stringify(offenders));
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), {
         timeout: 10_000,
