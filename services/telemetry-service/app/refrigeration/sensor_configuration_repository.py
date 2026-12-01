@@ -28,6 +28,7 @@ from app.refrigeration.equipment_repository import (
     EquipmentNotFoundError,
     EquipmentVersionConflictError,
 )
+from app.refrigeration.freshness import declared_freshness_seconds
 from app.refrigeration.lifecycle_repository import (
     EquipmentLifecycleRepositoryError,
     EquipmentRetiredError,
@@ -253,7 +254,7 @@ class PostgresSensorConfigurationRepository:
             if captured_at.tzinfo is None:
                 captured_at = captured_at.replace(tzinfo=UTC)
             valid_until = (
-                captured_at + timedelta(seconds=min(30, sample.stale_after_seconds or 30))
+                captured_at + timedelta(seconds=declared_freshness_seconds(sample.stale_after_seconds))
                 if sample else None
             )
             quality = sample.quality if sample else "no-data"
