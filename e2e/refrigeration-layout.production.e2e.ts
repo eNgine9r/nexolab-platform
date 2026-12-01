@@ -1578,7 +1578,7 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
     [pilotChannels.upper, 5.1],
     [pilotChannels.lower, 6.2],
   ] as const) {
-    publishPilotMeasurement(channelId, value - 0.2);
+    publishPilotMeasurement(channelId, Math.round((value - 0.2) * 10) / 10);
     publishPilotMeasurement(channelId, value);
   }
   await expect(panel.getByText("Актуально").first()).toBeVisible({ timeout: 30_000 });
