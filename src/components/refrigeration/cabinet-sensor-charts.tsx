@@ -146,7 +146,7 @@ export function CabinetSensorCharts({
   };
 
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 gap-2 [&>*]:min-w-0">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {exportMessage ? (
           <p role="status" className="text-[11px] text-slate-400">
