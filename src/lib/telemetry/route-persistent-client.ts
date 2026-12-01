@@ -157,6 +157,9 @@ export class RoutePersistentTelemetryClient {
   }
 
   readCachedLatest(query: TelemetryPageQuery = {}): TelemetryCollectionResponse | null {
+    // #2006: the cache is current only while the live stream keeps refreshing it; after the transport stopped,
+    // devices that started reporting since the snapshot would be missing, so the caller asks the server instead
+    if (this.sourceSubscription === null) return null;
     const exact = this.latestQueries.get(queryKey(query));
     if (exact) return cloneCollection(exact.response);
 
