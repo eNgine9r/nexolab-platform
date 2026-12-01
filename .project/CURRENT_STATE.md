@@ -1,3 +1,13 @@
+## 2026-12-01 — Pilot #1950: KK1/KK2 decoupling, raw CSV export, phone layout, browser acceptance PASS
+
+- **#1962 frontend (#1964):** a cabinet no longer preselects a climate chamber; «Місце розташування» is optional. One picker rule for the cabinet panel and the scheme editor: connected instruments first; legacy catalog channels silent for 24 h collapsed as «неактивні» (never deleted); conflicts name the other cabinet.
+- **#1968 backend (PR #1969, open):** catalog probes of every location on the node, KK1/KK2 only metadata; a cabinet without location uses the commissioned or single catalog node; revoked nodes refused. Blocked by CI (see below); production only after DR #1428.
+- **#1965 (#1966):** «Експорт CSV» on cabinet charts exports RAW measurements of the selected series for the visible interval, from each sensor's binding time, formula-safe. Correction: #1955 had claimed export the embedded explorer did not have.
+- **Phone layout:** cabinet tab grids (#1974) and Live channel picker groups (#1976) fit 360 px; found by an element diagnostic in the acceptance run.
+- **#1967 (#1970): browser acceptance PASS** in the isolated fixture: create a cabinet by name → add two connected sensors → rename (channel and history unchanged, verified via API) → fresh measurements published after binding shown as current → charts with the cabinet series → CSV with rows for both sensors under the operator's names → no overflow at 360/1440 px. The fixture's frontend WebSocket URL was dead (`/ws/telemetry`); fixed to `/api/v1/telemetry/live`.
+- **Blocked:** the Container supply-chain gate fails for backend PRs because the Product Owner's telemetry-service vulnerability exception expired on 2026-11-30 (#1447); #1969 and #1972 wait for a PO decision. #1963 production inventory reconciliation needs an authorized read of the production registry. LAN prepare of the next release needs ≈0.94 GiB more.
+- **Live:** pilot release `cd6b5925` on LAN/:8443/:8444; `:443` still `ade0cdab`. No Modbus writes, hardware changes or data deletion.
+
 ## 2026-12-01 — Pilot monitoring first (#1950): simple cabinet setup and daily monitoring
 
 - **Product Owner decision:** NEXOLAB is a pilot monitoring system. Simplicity first; further ISO/IEC 17025 work, formal approvals, metrology procedures and formal reporting are **deferred, not completed**. Formal controls already merged (#1930–#1938) stay in force for formally issued records.
