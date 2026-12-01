@@ -582,7 +582,7 @@ export function RefrigerationDetailScreen({
             </nav>
 
             {activeTab === "overview" ? (
-              <div className="grid gap-3 xl:gap-4">
+              <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
                 <CabinetSensorsPanel
                   equipment={equipmentRecord}
                   organizationId={organizationId}
@@ -632,7 +632,7 @@ export function RefrigerationDetailScreen({
             ) : null}
 
             {activeTab === "graphs" ? (
-              <div className="grid gap-3 xl:gap-4">
+              <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
                 {/* #1955: the cabinet's sensors in the shared chart system; controller charts only when bound */}
                 <CabinetSensorCharts
                   organizationId={organizationId}
