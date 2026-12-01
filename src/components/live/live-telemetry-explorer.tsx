@@ -84,12 +84,21 @@ function filtersFromParams(searchParams: URLSearchParams): LiveTelemetryFilters 
   };
 }
 
-function canonicalRangeFromParams(searchParams: URLSearchParams): CanonicalChartTimeRangeId {
+function hostSearchParams(
+  current: { getAll(name: string): string[] },
+  preserved: readonly string[] | undefined,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const name of preserved ?? []) for (const value of current.getAll(name)) params.append(name, value);
+  return params;
+}
+
+export function canonicalRangeFromParams(searchParams: URLSearchParams): CanonicalChartTimeRangeId {
   const value = searchParams.get("range") as CanonicalChartTimeRangeId | null;
   return CANONICAL_CHART_TIME_RANGES.some((range) => range.id === value) ? value! : "live";
 }
 
-function baseHistoryRange(range: CanonicalChartTimeRangeId): LiveHistoryRange {
+export function baseHistoryRange(range: CanonicalChartTimeRangeId): LiveHistoryRange {
   if (range === "6h") return "6h";
   if (range === "24h") return "24h";
   if (range === "7d" || range === "custom") return "7d";
@@ -257,12 +266,15 @@ export function LiveTelemetryExplorer({
   organizationId,
   density,
   onDensityChange,
+  preserveSearchParams,
 }: {
   telemetry: LiveTelemetryModel;
   organizationId?: string;
   /** Chart detail control (#1620); rendered only when both props are supplied. */
   density?: ChartDensityMode;
   onDensityChange?: (mode: ChartDensityMode) => void;
+  /** #1955: query parameters of a host page that embeds the explorer and must survive its URL updates. */
+  preserveSearchParams?: readonly string[];
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -460,7 +472,7 @@ export function LiveTelemetryExplorer({
     nextCustomFrom = customFrom,
     nextCustomTo = customTo,
   ) => {
-    const params = new URLSearchParams();
+    const params = hostSearchParams(searchParams, preserveSearchParams);
     params.set("workspace", "explorer");
     if (nextFilters.search.trim()) params.set("search", nextFilters.search.trim());
     if (nextFilters.nodeId !== "all") params.set("node", nextFilters.nodeId);
@@ -537,7 +549,7 @@ export function LiveTelemetryExplorer({
   }, [selected, soloSeriesKey]);
 
   useEffect(() => {
-    const params = new URLSearchParams();
+    const params = hostSearchParams(searchParams, preserveSearchParams);
     params.set("workspace", "explorer");
     if (filters.search.trim()) params.set("search", filters.search.trim());
     if (filters.nodeId !== "all") params.set("node", filters.nodeId);
@@ -556,7 +568,17 @@ export function LiveTelemetryExplorer({
     if (expected === lastUrlRef.current) return;
     lastUrlRef.current = expected;
     router.replace(expected, { scroll: false });
-  }, [customFrom, customTo, filters, pathname, range, router, telemetry.selectedKeys]);
+  }, [
+    customFrom,
+    customTo,
+    filters,
+    pathname,
+    preserveSearchParams,
+    range,
+    router,
+    searchParams,
+    telemetry.selectedKeys,
+  ]);
 
   return (
     <div className="min-w-0 space-y-4 sm:space-y-5">

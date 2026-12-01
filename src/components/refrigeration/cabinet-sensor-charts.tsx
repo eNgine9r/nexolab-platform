@@ -1,13 +1,20 @@
 "use client";
 
 import { LineChart } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { LiveTelemetryExplorer } from "@/components/live/live-telemetry-explorer";
+import {
+  LiveTelemetryExplorer,
+  baseHistoryRange,
+  canonicalRangeFromParams,
+} from "@/components/live/live-telemetry-explorer";
 import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from "@/features/charts/density";
 import { cabinetSeriesKeys } from "@/features/refrigeration/cabinet-series";
 import type { SensorBinding } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { useLiveTelemetry } from "@/hooks/use-live-telemetry";
+
+const CABINET_SEARCH_PARAMS = ["returnTo", "tab", "mode"] as const;
 
 /**
  * #1955 (pilot monitoring): history of the cabinet's sensors in the shared chart system — ChartShell with
@@ -22,11 +29,16 @@ export function CabinetSensorCharts({
   bindings: readonly SensorBinding[];
 }) {
   const [density, setDensity] = useState<ChartDensityMode>(() => readStoredChartDensity("live"));
+  const searchParams = useSearchParams();
+  const [initialRange] = useState(() =>
+    baseHistoryRange(canonicalRangeFromParams(new URLSearchParams(searchParams.toString()))),
+  );
   const telemetry = useLiveTelemetry({
     enabled: true,
     organizationId: organizationId ?? null,
     initialSelectedKeys: [],
-    initialRange: "24h",
+    // the same range the explorer restores from the URL, so a 7-day or custom view loads its whole period
+    initialRange,
     densityMode: density,
   });
   const openBindings = useMemo(() => bindings.filter((binding) => binding.unboundAt === null), [bindings]);
@@ -63,6 +75,8 @@ export function CabinetSensorCharts({
     <LiveTelemetryExplorer
       telemetry={telemetry}
       organizationId={organizationId}
+      // keep the cabinet page's own navigation (catalog return link, opened tab) in the URL
+      preserveSearchParams={CABINET_SEARCH_PARAMS}
       density={density}
       onDensityChange={(next) => {
         setDensity(next);

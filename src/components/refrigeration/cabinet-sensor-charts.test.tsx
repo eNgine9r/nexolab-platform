@@ -19,12 +19,22 @@ const sample = {
   captured_at: "2026-12-01T08:00:00Z",
 } as TelemetrySample;
 
-const mock = vi.hoisted(() => ({ setSelectedKeys: vi.fn() }));
+const mock = vi.hoisted(() => ({ setSelectedKeys: vi.fn(), initialRange: undefined as string | undefined }));
 vi.mock("@/hooks/use-live-telemetry", () => ({
-  useLiveTelemetry: () => ({ samples: [sample], selectedKeys: [], setSelectedKeys: mock.setSelectedKeys }),
+  useLiveTelemetry: (options: { initialRange?: string }) => {
+    mock.initialRange = options.initialRange;
+    return { samples: [sample], selectedKeys: [], setSelectedKeys: mock.setSelectedKeys };
+  },
+}));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams("range=7d&returnTo=%2Fequipment-layouts"),
 }));
 vi.mock("@/components/live/live-telemetry-explorer", () => ({
-  LiveTelemetryExplorer: () => <div data-testid="live-explorer" />,
+  LiveTelemetryExplorer: ({ preserveSearchParams }: { preserveSearchParams?: readonly string[] }) => (
+    <div data-testid="live-explorer" data-preserve={preserveSearchParams?.join(",")} />
+  ),
+  baseHistoryRange: (range: string) => (range === "7d" ? "7d" : "1h"),
+  canonicalRangeFromParams: (params: URLSearchParams) => params.get("range") ?? "live",
 }));
 
 const binding: SensorBinding = {
@@ -49,6 +59,9 @@ describe("CabinetSensorCharts (#1955)", () => {
     render(<CabinetSensorCharts bindings={[binding]} />);
     expect(screen.getByTestId("live-explorer")).toBeInTheDocument();
     await waitFor(() => expect(mock.setSelectedKeys).toHaveBeenCalledWith([liveChannelKey(sample)]));
+    // the restored explorer range drives the loaded history; the cabinet navigation stays in the URL
+    expect(mock.initialRange).toBe("7d");
+    expect(screen.getByTestId("live-explorer")).toHaveAttribute("data-preserve", "returnTo,tab,mode");
   });
 
   it("explains where to add sensors when the cabinet has none", () => {
