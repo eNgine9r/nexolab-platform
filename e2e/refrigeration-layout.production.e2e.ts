@@ -1703,7 +1703,21 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect
     .poll(
       async () => {
+        const candidatesResponse = page
+          .waitForResponse((response) => response.url().includes("metric=electrical.power.active"), {
+            timeout: 15_000,
+          })
+          .then(async (response) =>
+            console.log(
+              "meter candidates:",
+              response.status(),
+              response.url(),
+              (await response.text()).slice(0, 600),
+            ),
+          )
+          .catch(() => console.log("meter candidates: no request observed"));
         await meters.getByRole("button", { name: "Прив’язати лічильник" }).click();
+        await candidatesResponse;
         // the list is shown once the candidates are loaded; only then is the absence of an option meaningful
         const close = meters.getByRole("button", { name: "Закрити" });
         await expect(close).toBeVisible({ timeout: 20_000 });
