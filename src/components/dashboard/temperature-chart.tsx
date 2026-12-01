@@ -432,9 +432,7 @@ function LiveTemperatureGrid({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[10px] font-semibold text-slate-200">Поточні значення</p>
-          <p className="mt-0.5 text-[8px] text-slate-500">
-            Обрані канали КК1 і КК2 · {sensorTiles.length} на Огляді
-          </p>
+          <p className="mt-0.5 text-[8px] text-slate-500">Обрані канали · {sensorTiles.length} на Огляді</p>
         </div>
         <span className="rounded-full border border-white/[0.07] px-2 py-1 text-[8px] text-slate-400">
           {status} · {visible.filter((sample) => sample.quality === "valid").length} валідних

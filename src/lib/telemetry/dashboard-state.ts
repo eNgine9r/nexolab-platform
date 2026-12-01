@@ -239,7 +239,7 @@ export function buildLiveDashboardKpis(view: DashboardTelemetryView): DashboardK
       detail: temperatures.length
         ? `${temperatures.length} валідних каналів XJP60D`
         : "Немає валідних каналів XJP60D",
-      trend: "усі виявлені входи КК1 і КК2",
+      trend: "усі виявлені входи",
       tone: average === null ? "red" : "blue",
       icon: "temperature",
       ...mark,
