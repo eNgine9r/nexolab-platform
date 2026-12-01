@@ -509,6 +509,7 @@ export function RefrigerationCatalogScreen({
           nodeOptions={nodeOptions}
           initialValue={createInitialValue}
           intent={createIntent}
+          existingCodes={items.map((item) => item.code)}
           onClose={() => {
             if (!createBusy) {
               setCreateOpen(false);
