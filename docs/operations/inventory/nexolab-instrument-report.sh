@@ -30,23 +30,33 @@ SELECT DISTINCT ON (plan->>'node_id', plan->>'bus_id', plan->>'unit_id')
   FROM equipment_commissioning_activation_attempts
  ORDER BY plan->>'node_id', plan->>'bus_id', plan->>'unit_id', started_at DESC;"
 
-# 2. Reporting devices: every telemetry source grouped by device, with its newest measurement and a status.
+# Freshness of a series follows its own deadline (stale_after_seconds), as the platform does; without a deadline
+# the freshness is unknown and never reported as live (AGENTS.md: stale telemetry must never be shown as live).
+SERIES_STATUS="
+  CASE WHEN stale_after_seconds IS NOT NULL
+             AND captured_at + make_interval(secs => stale_after_seconds) > now() THEN 'live'
+       WHEN captured_at <= now() - interval '24 hours' THEN 'silent'
+       WHEN stale_after_seconds IS NULL THEN 'freshness_unknown'
+       ELSE 'stale' END"
+
+# 2. Reporting devices: every telemetry source grouped by device, with its newest measurement and the count of
+#    series per freshness status (live / stale / freshness_unknown = reported within 24 h; silent = older).
 query reporting-devices "
+WITH series AS (SELECT node_id, equipment_id, metric, captured_at, $SERIES_STATUS AS status FROM telemetry_latest)
 SELECT node_id, equipment_id, count(*) AS series, string_agg(DISTINCT metric, ' ') AS metrics,
        max(captured_at) AS last_measurement,
-       CASE WHEN max(captured_at) > now() - interval '5 minutes' THEN 'live'
-            WHEN max(captured_at) > now() - interval '24 hours' THEN 'stale'
-            ELSE 'silent' END AS status
-  FROM telemetry_latest
+       count(*) FILTER (WHERE status = 'live') AS live,
+       count(*) FILTER (WHERE status = 'stale') AS stale,
+       count(*) FILTER (WHERE status = 'freshness_unknown') AS freshness_unknown,
+       count(*) FILTER (WHERE status = 'silent') AS silent
+  FROM series
  GROUP BY node_id, equipment_id
- ORDER BY status, node_id, equipment_id;"
+ ORDER BY max(captured_at), node_id, equipment_id;"
 
-# 3. Every series with its last value (for exact retirement candidates).
+# 3. Every series with its last value and freshness (for exact retirement candidates).
 query reporting-series "
-SELECT node_id, equipment_id, channel_id, metric, unit, value, quality, captured_at,
-       CASE WHEN captured_at > now() - interval '5 minutes' THEN 'live'
-            WHEN captured_at > now() - interval '24 hours' THEN 'stale'
-            ELSE 'silent' END AS status
+SELECT node_id, equipment_id, channel_id, metric, unit, value, quality, captured_at, stale_after_seconds,
+       $SERIES_STATUS AS status
   FROM telemetry_latest
  ORDER BY node_id, equipment_id, channel_id, metric;"
 
