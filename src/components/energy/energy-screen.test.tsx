@@ -45,8 +45,17 @@ vi.mock("@/components/energy/energy-workspace", () => ({
 
 import { EnergyScreen } from "./energy-screen";
 
-function legacySample(captured_at: string) {
-  return { node_id: "edge-01", equipment_id: "LE01MP-200", captured_at };
+function legacySample(captured_at: string, equipment_id = "LE01MP-200", channel_id = "200-power") {
+  return {
+    node_id: "edge-01",
+    equipment_id,
+    channel_id,
+    metric: "electrical.power.active",
+    unit: "W",
+    quality: "valid",
+    value: 1,
+    captured_at,
+  };
 }
 
 describe("Energy node selection", () => {
@@ -83,6 +92,14 @@ describe("Energy node selection", () => {
     expect(screen.getByTestId("node-workspace")).toHaveTextContent("edge-01|false|Meter 1");
     // their history stays reachable on request
     fireEvent.click(screen.getByLabelText(/Показати неактивні лічильники W1–W4 і SDM120M-1/));
+    expect(screen.getByTestId("node-workspace")).toHaveTextContent("edge-01|true|Meter 1");
+  });
+
+  it("recognises older LE-01MP readings by their channel prefix", () => {
+    state.telemetry.mockReturnValue({
+      samples: [legacySample(new Date().toISOString(), "unknown", "203-power-factor")],
+    });
+    render(<EnergyScreen />);
     expect(screen.getByTestId("node-workspace")).toHaveTextContent("edge-01|true|Meter 1");
   });
 });

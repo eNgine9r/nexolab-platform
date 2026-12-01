@@ -11,11 +11,11 @@ import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from "@/features/charts/density";
 import { clearRetainedEnergyHistory } from "@/features/energy/energy-history-retention";
-import { ENERGY_METERS } from "@/features/energy/energy-telemetry";
+import { resolveEnergyMeter } from "@/features/energy/energy-telemetry";
 import { useEnergyConsumption } from "@/features/energy/use-energy-consumption";
 import { useEnergyExport } from "@/features/energy/use-energy-export";
 import { useCommissionedEnergyMeters } from "@/features/energy/use-commissioned-energy-meters";
-import { SERIES_INACTIVE_AFTER_MS, latestByEquipment } from "@/features/telemetry/series-activity";
+import { isSeriesReporting } from "@/features/telemetry/series-activity";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 import { ENERGY_NODE_ID, useEnergyTelemetry } from "@/hooks/use-energy-telemetry";
 
@@ -101,14 +101,17 @@ export function EnergyScreen() {
     return () => window.clearInterval(tick);
   }, []);
   const [showInactiveMeters, setShowInactiveMeters] = useState(false);
-  const legacyReporting = useMemo(() => {
-    const latest = latestByEquipment(telemetry.samples);
-    return ENERGY_METERS.some(
-      (meter) =>
-        (latest.get(`${activeNodeId}\n${meter.equipmentId}`) ?? Number.NEGATIVE_INFINITY) >=
-        mountedAt - SERIES_INACTIVE_AFTER_MS,
-    );
-  }, [activeNodeId, mountedAt, telemetry.samples]);
+  // #1989 review: samples resolve to built-in meters the same way the energy views do (incl. older LE-01MP ids)
+  const legacyReporting = useMemo(
+    () =>
+      telemetry.samples.some(
+        (sample) =>
+          sample.node_id === activeNodeId &&
+          resolveEnergyMeter(sample) !== null &&
+          isSeriesReporting(sample, mountedAt),
+      ),
+    [activeNodeId, mountedAt, telemetry.samples],
+  );
   const legacyListed = activeNodeId === ENERGY_NODE_ID && (legacyReporting || showInactiveMeters);
   const consumption = useEnergyConsumption({
     enabled: canReadTelemetry,
