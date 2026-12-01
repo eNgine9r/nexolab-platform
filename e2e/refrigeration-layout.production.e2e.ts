@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -1464,6 +1466,51 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   );
 });
 
+// #1967: the pilot flow uses its own KK2 probes, never touched by the tests above
+const pilotChannels = { upper: "101-04", lower: "101-05" } as const;
+
+/** Publishes one measurement through the fixture's MQTT broker, as a real device would. */
+function publishPilotMeasurement(channelId: string, value: number): void {
+  const composeDirectory = path.join(process.cwd(), "infrastructure", "compose");
+  execFileSync(
+    "docker",
+    [
+      "compose",
+      "--project-name",
+      process.env.COMPOSE_PROJECT_NAME ?? "",
+      "--file",
+      path.join(composeDirectory, "compose.central.yaml"),
+      "--file",
+      path.join(composeDirectory, "compose.browser-acceptance.yaml"),
+      "exec",
+      "-T",
+      "mqtt",
+      "mosquitto_pub",
+      "-h",
+      "127.0.0.1",
+      "-t",
+      process.env.MQTT_TOPIC ?? "nexolab/telemetry",
+      "-m",
+      JSON.stringify({
+        event_id: randomUUID(),
+        node_id: "edge-01",
+        captured_at: new Date().toISOString(),
+        metric: "temperature.probe",
+        value,
+        unit: "degC",
+        quality: "valid",
+        source: "pilot-browser-acceptance",
+        equipment_id: "KK2-PROBES",
+        channel_id: channelId,
+        alarm: null,
+        raw_value: Math.round(value * 10),
+        raw_status: 0,
+      }),
+    ],
+    { stdio: "pipe" },
+  );
+}
+
 test("pilot: create a cabinet by name, add and rename sensors, see readings, charts and export (#1967)", async ({
   page,
   request,
@@ -1494,19 +1541,19 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   const panel = page.getByRole("region", { name: "Датчики вітрини" });
   await expect(panel.getByText("До вітрини ще не додано датчиків.", { exact: false })).toBeVisible();
   await panel.getByRole("button", { name: "Додати датчики" }).click();
-  for (const channelId of [channelIds.temperatureOne, channelIds.temperatureTwo]) {
+  for (const channelId of [pilotChannels.upper, pilotChannels.lower]) {
     await panel.getByRole("checkbox", { name: new RegExp(channelId) }).check();
   }
   await panel.getByRole("button", { name: "Додати вибрані (2)" }).click();
   await expect(panel.getByRole("status")).toContainText("Додано датчиків: 2.");
   let bindings = await readBindings(request, equipmentId);
   expect(bindings.items.map((item) => item.channel_id).sort()).toEqual([
-    channelIds.temperatureOne,
-    channelIds.temperatureTwo,
+    pilotChannels.upper,
+    pilotChannels.lower,
   ]);
 
   // 3. Rename: the label changes, the channel (and its measurement history) stays
-  const original = bindings.items.find((item) => item.channel_id === channelIds.temperatureOne)!;
+  const original = bindings.items.find((item) => item.channel_id === pilotChannels.upper)!;
   await panel.getByRole("button", { name: `Перейменувати ${original.label}` }).click();
   await panel.getByRole("textbox", { name: `Нова назва датчика ${original.label}` }).fill("Верхня полиця");
   await panel.getByRole("button", { name: "Зберегти", exact: true }).click();
@@ -1514,11 +1561,11 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(panel.getByText("Верхня полиця", { exact: true })).toBeVisible();
   bindings = await readBindings(request, equipmentId);
   const renamed = bindings.items.find((item) => item.label === "Верхня полиця");
-  expect(renamed?.channel_id).toBe(channelIds.temperatureOne);
+  expect(renamed?.channel_id).toBe(pilotChannels.upper);
   const history = await request.get(`${apiBaseUrl}/api/v1/telemetry/history`, {
     params: {
       node_id: "edge-01",
-      channel_id: channelIds.temperatureOne,
+      channel_id: pilotChannels.upper,
       from: new Date(Date.now() - 2 * 3600_000).toISOString(),
       to: new Date(Date.now() + 60_000).toISOString(),
     },
@@ -1526,8 +1573,16 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   expect(history.status()).toBe(200);
   expect(((await history.json()) as { items: unknown[] }).items.length).toBeGreaterThanOrEqual(4);
 
-  // 4. Readings with an honest state (the fixture readings may already be older than the live window)
-  await expect(panel.getByText(/Актуально|Дані застаріли/).first()).toBeVisible();
+  // 4. New measurements after the sensors joined the cabinet: current readings with their state
+  for (const [channelId, value] of [
+    [pilotChannels.upper, 5.1],
+    [pilotChannels.lower, 6.2],
+  ] as const) {
+    publishPilotMeasurement(channelId, value - 0.2);
+    publishPilotMeasurement(channelId, value);
+  }
+  await expect(panel.getByText("Актуально").first()).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByText("5.1")).toBeVisible({ timeout: 30_000 });
 
   // 5. Charts of the cabinet sensors in the shared chart system, and the CSV export
   await page.getByRole("button", { name: "Графіки", exact: true }).click();
@@ -1539,7 +1594,11 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   expect(download.suggestedFilename()).toMatch(/\.csv$/);
   const csvPath = path.join(evidenceDirectory, "issue-1967-cabinet-export.csv");
   await download.saveAs(csvPath);
-  expect(readFileSync(csvPath, "utf8")).toContain("Час (UTC);Датчик;Канал;Показник;Значення;Одиниця;Якість");
+  const csv = readFileSync(csvPath, "utf8");
+  expect(csv).toContain("Час (UTC);Датчик;Канал;Показник;Значення;Одиниця;Якість");
+  // rows measured after the binding, for both sensors, under the operator's name for the renamed one
+  expect(csv).toMatch(new RegExp(`;Верхня полиця;${pilotChannels.upper};temperature\\.probe;5,1;degC;valid`));
+  expect(csv).toMatch(new RegExp(`;${pilotChannels.lower};temperature\\.probe;6,2;degC;valid`));
 
   for (const width of [360, 1440]) await expectNoDocumentOverflow(page, width);
 });

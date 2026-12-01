@@ -334,34 +334,34 @@ ON CONFLICT (node_id, equipment_id, channel_id, metric) DO UPDATE SET
     stale_after_seconds = EXCLUDED.stale_after_seconds,
     received_at = EXCLUDED.received_at;
 
--- #1967 pilot browser acceptance: recent measurements of two KK2 catalog probes (charts, export, readings).
+-- #1967 pilot browser acceptance: recent measurements of two KK2 catalog probes used by no other test.
 INSERT INTO telemetry_samples (
     event_id, node_id, captured_at, metric, value, unit, quality, source, equipment_id, channel_id,
     alarm, raw_value, raw_status, raw_payload, raw_payload_retained, received_at
 ) VALUES
     ('19670001-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '30 minutes',
-     'temperature.probe', 3.2, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-01',
+     'temperature.probe', 3.2, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
      NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
     ('19670002-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '20 minutes',
-     'temperature.probe', 3.3, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-01',
+     'temperature.probe', 3.3, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
      NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
     ('19670003-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '10 minutes',
-     'temperature.probe', 3.4, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-01',
+     'temperature.probe', 3.4, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
      NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
     ('19670004-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '0 minutes',
-     'temperature.probe', 3.5, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-01',
+     'temperature.probe', 3.5, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
      NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
     ('19670005-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '30 minutes',
-     'temperature.probe', 4.6, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-02',
+     'temperature.probe', 4.6, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
      NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
     ('19670006-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '20 minutes',
-     'temperature.probe', 4.7, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-02',
+     'temperature.probe', 4.7, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
      NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
     ('19670007-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '10 minutes',
-     'temperature.probe', 4.8, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-02',
+     'temperature.probe', 4.8, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
      NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP),
     ('19670008-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP - INTERVAL '0 minutes',
-     'temperature.probe', 4.9, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-02',
+     'temperature.probe', 4.9, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
      NULL, NULL, NULL, '{"fixture":"issue-1967-pilot"}'::jsonb, TRUE, CURRENT_TIMESTAMP)
 ON CONFLICT (event_id) DO NOTHING;
 
@@ -371,10 +371,10 @@ INSERT INTO telemetry_latest (
     stale_after_seconds, received_at
 ) VALUES
     (1967004, '19670004-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP,
-     'temperature.probe', 3.5, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-01',
+     'temperature.probe', 3.5, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-04',
      NULL, NULL, NULL, 90.0, CURRENT_TIMESTAMP),
     (1967008, '19670008-0000-4000-8000-000000000001', 'edge-01', CURRENT_TIMESTAMP,
-     'temperature.probe', 4.9, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-02',
+     'temperature.probe', 4.9, 'degC', 'valid', 'acceptance-fixture', 'KK2-PROBES', '101-05',
      NULL, NULL, NULL, 90.0, CURRENT_TIMESTAMP)
 ON CONFLICT (node_id, equipment_id, channel_id, metric) DO UPDATE SET
     captured_at = EXCLUDED.captured_at,
