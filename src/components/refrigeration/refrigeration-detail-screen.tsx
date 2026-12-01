@@ -8,11 +8,13 @@ import { AlertTriangle, ArrowLeft, FileText, RadioTower, SlidersHorizontal, X } 
 
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigeration-security-boundary";
+import { ControllerBindingPicker } from "@/components/refrigeration/controller-binding-picker";
 import { EquipmentLifecyclePanel } from "@/components/refrigeration/equipment-lifecycle-panel";
 import { RefrigerationCircuitConfigurationWorkspace } from "@/components/refrigeration/refrigeration-circuit-configuration-workspace";
 import { RefrigerationControllerDetail } from "@/components/refrigeration/refrigeration-controller-detail";
 import { RefrigerationControllerHistory } from "@/components/refrigeration/refrigeration-controller-history";
 import { RefrigerationControllerOverview } from "@/components/refrigeration/refrigeration-controller-overview";
+import { CabinetEnergyMeters } from "@/components/refrigeration/cabinet-energy-meters";
 import { CabinetSensorCharts } from "@/components/refrigeration/cabinet-sensor-charts";
 import { CabinetSensorsPanel } from "@/components/refrigeration/cabinet-sensors-panel";
 import { RefrigerationThermodynamicsOverview } from "@/components/refrigeration/refrigeration-thermodynamics-overview";
@@ -178,6 +180,22 @@ export function RefrigerationDetailScreen({
         )
       : legacyCanManageEquipment);
   const [bindingEpoch, setBindingEpoch] = useState(0);
+  // #1962: a sensor used on another cabinet is explained by that cabinet's name
+  const [equipmentNames, setEquipmentNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  useEffect(() => {
+    const repository = runtime.equipmentRepository;
+    if (!repository || !canManageEquipment) return;
+    let active = true;
+    void repository
+      .list()
+      .then((items) => {
+        if (active) setEquipmentNames(new Map(items.map((item) => [item.id, item.name])));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canManageEquipment, runtime.equipmentRepository]);
   const [commissionedAssociation, setCommissionedAssociation] =
     useState<CommissionedControllerAssociation | null>(null);
   const [commissionedAssociationLoading, setCommissionedAssociationLoading] = useState(false);
@@ -210,7 +228,7 @@ export function RefrigerationDetailScreen({
     const catalog = runtime.climateCatalogRepository;
     const chamberId = equipmentRecord.climateChamberId;
     if (!catalog || !chamberId) {
-      setChamberLabel(chamberId ? null : "Камеру не вибрано");
+      setChamberLabel(chamberId ? null : "Місце не вказано");
       return;
     }
     let active = true;
@@ -411,7 +429,19 @@ export function RefrigerationDetailScreen({
     : (visibleSensors[0]?.id ?? null);
   const retired = equipment.lifecycleStatus === "retired";
   const visibleChamberLabel =
-    chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Камеру не вибрано");
+    chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Місце не вказано");
+
+  // #1950: bind a controller that already sends data, without the technical onboarding wizard
+  const controllerBindingPicker = (
+    <ControllerBindingPicker
+      equipmentId={equipment.id}
+      cabinetNodeId={equipment.nodeId}
+      repository={runtime.controllerBindingRepository}
+      telemetry={runtime.telemetryAdapter}
+      equipmentNames={equipmentNames}
+      onBound={controller.applyBinding}
+    />
+  );
 
   const filterMenu = (
     <LayoutFilterMenu
@@ -566,7 +596,7 @@ export function RefrigerationDetailScreen({
             </nav>
 
             {activeTab === "overview" ? (
-              <div className="grid gap-3 xl:gap-4">
+              <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
                 <CabinetSensorsPanel
                   equipment={equipmentRecord}
                   organizationId={organizationId}
@@ -577,7 +607,15 @@ export function RefrigerationDetailScreen({
                   repository={runtime.sensorConfigurationRepository}
                   onEquipmentChange={setEquipmentRecord}
                   onBindingsChange={setBindings}
+                  equipmentNames={equipmentNames}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
+                />
+                <CabinetEnergyMeters
+                  equipmentId={equipment.id}
+                  cabinetNodeId={equipment.nodeId}
+                  repository={runtime.energyMeterBindingRepository ?? null}
+                  telemetry={runtime.telemetryAdapter}
+                  canManage={canManageEquipment && !retired}
                 />
                 <RefrigerationThermodynamicsOverview
                   equipmentId={equipment.id}
@@ -587,6 +625,7 @@ export function RefrigerationDetailScreen({
                   controller={controller}
                   equipmentId={equipment.id}
                   canCommission={canManageEquipment && !retired}
+                  bindingPicker={controllerBindingPicker}
                   commissionedAssociation={commissionedAssociation}
                   commissionedAssociationLoading={commissionedAssociationLoading}
                   commissionedAssociationError={commissionedAssociationError}
@@ -615,9 +654,14 @@ export function RefrigerationDetailScreen({
             ) : null}
 
             {activeTab === "graphs" ? (
-              <div className="grid gap-3 xl:gap-4">
+              <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
                 {/* #1955: the cabinet's sensors in the shared chart system; controller charts only when bound */}
-                <CabinetSensorCharts organizationId={organizationId} bindings={bindings} />
+                <CabinetSensorCharts
+                  organizationId={organizationId}
+                  bindings={bindings}
+                  cabinetName={equipmentRecord.name}
+                  equipmentId={equipmentRecord.id}
+                />
                 {controller.binding ? <RefrigerationControllerHistory controller={controller} /> : null}
               </div>
             ) : null}
@@ -626,6 +670,7 @@ export function RefrigerationDetailScreen({
                 controller={controller}
                 equipmentId={equipment.id}
                 canCommission={canManageEquipment && !retired}
+                bindingPicker={controllerBindingPicker}
                 commissionedAssociation={commissionedAssociation}
                 commissionedAssociationLoading={commissionedAssociationLoading}
                 commissionedAssociationError={commissionedAssociationError}

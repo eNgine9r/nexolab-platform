@@ -12,7 +12,8 @@ import {
   type ChannelNames,
 } from "@/features/live/channel-picker";
 import { displayUnit } from "@/features/charts/units";
-import { LIVE_SELECTION_LIMIT } from "@/features/live/live-telemetry";
+import { LIVE_SELECTION_LIMIT, liveChannelKey } from "@/features/live/live-telemetry";
+import { isSeriesReporting } from "@/features/telemetry/series-activity";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 /**
@@ -26,21 +27,38 @@ export function LiveChannelPicker({
   names,
   limit = LIVE_SELECTION_LIMIT,
   onChange,
+  now,
 }: {
   samples: readonly TelemetrySample[];
   selectedKeys: readonly string[];
   names: ChannelNames;
   limit?: number;
   onChange: (keys: string[]) => void;
+  /** #1989: render clock; channels without any record for a day are hidden by default. */
+  now?: number;
 }) {
   const searchId = useId();
   const [query, setQuery] = useState("");
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [message, setMessage] = useState<string | null>(null);
-  const allGroups = useMemo(() => groupLiveChannelsByDevice(samples, names), [names, samples]);
+  const [showInactive, setShowInactive] = useState(false);
+  const searching = query.trim().length > 0;
+  // #1989: equipment that no longer reports (replaced or removed) leaves the working list; its history stays and
+  // a selected channel is never hidden. Searching includes every channel.
+  const { listed, inactiveCount } = useMemo(() => {
+    if (!now) return { listed: samples, inactiveCount: 0 };
+    const selected = new Set(selectedKeys);
+    const current: TelemetrySample[] = [];
+    let hidden = 0;
+    for (const sample of samples) {
+      if (isSeriesReporting(sample, now) || selected.has(liveChannelKey(sample))) current.push(sample);
+      else hidden += 1;
+    }
+    return { listed: showInactive || searching ? samples : current, inactiveCount: hidden };
+  }, [now, samples, searching, selectedKeys, showInactive]);
+  const allGroups = useMemo(() => groupLiveChannelsByDevice(listed, names), [names, listed]);
   const groups = useMemo(() => filterPickerGroups(allGroups, query), [allGroups, query]);
   const visibleKeys = useMemo(() => groups.flatMap((group) => group.channels.map((c) => c.key)), [groups]);
-  const searching = query.trim().length > 0;
 
   const apply = (next: { selected: string[]; truncated: boolean }) => {
     setMessage(
@@ -109,6 +127,16 @@ export function LiveChannelPicker({
           className="min-h-10 w-full rounded-xl border border-white/10 bg-[#081a32] px-3 text-sm text-slate-100 outline-none focus:border-cyan-300/35"
         />
       </label>
+      {inactiveCount > 0 && !searching ? (
+        <label className="mt-2 flex items-center gap-2 text-xs text-slate-400">
+          <input
+            type="checkbox"
+            checked={showInactive}
+            onChange={(event) => setShowInactive(event.target.checked)}
+          />
+          Показати неактивні канали без даних понад добу ({inactiveCount})
+        </label>
+      ) : null}
       {message ? (
         <p
           className="mt-2 text-xs font-medium text-amber-200"
@@ -135,16 +163,16 @@ export function LiveChannelPicker({
               <li
                 key={group.key}
                 data-testid="live-channel-picker-group"
-                className="rounded-2xl border border-white/[0.07] bg-[#06142a]/70"
+                className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#06142a]/70"
               >
-                <div className="flex items-center gap-2 px-3 py-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
                   <button
                     type="button"
                     aria-expanded={open}
                     aria-controls={panelId}
                     onClick={() => toggleCollapsed(group.key)}
                     disabled={searching}
-                    className="inline-flex min-h-9 flex-1 items-center gap-2 text-left text-sm font-medium text-slate-100 disabled:cursor-default"
+                    className="inline-flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-slate-100 disabled:cursor-default"
                   >
                     {open ? (
                       <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -152,7 +180,7 @@ export function LiveChannelPicker({
                       <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     )}
                     <span className="truncate">{group.label}</span>
-                    <span className="text-xs font-normal text-slate-500">
+                    <span className="min-w-0 truncate text-xs font-normal text-slate-500">
                       {group.nodeId} · вибрано {chosen} із {group.channels.length}
                     </span>
                   </button>
@@ -182,8 +210,8 @@ export function LiveChannelPicker({
                     {group.channels.map((channel) => {
                       const checked = selectedKeys.includes(channel.key);
                       return (
-                        <li key={channel.key}>
-                          <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-slate-200 hover:bg-white/[0.04]">
+                        <li key={channel.key} className="min-w-0">
+                          <label className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-slate-200 hover:bg-white/[0.04]">
                             <input
                               type="checkbox"
                               checked={checked}

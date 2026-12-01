@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Gauge, LogIn, RotateCcw } from "lucide-react";
 
 import { LoginReturnLink } from "@/components/security/login-return-link";
@@ -11,9 +11,11 @@ import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from "@/features/charts/density";
 import { clearRetainedEnergyHistory } from "@/features/energy/energy-history-retention";
+import { resolveEnergyMeter } from "@/features/energy/energy-telemetry";
 import { useEnergyConsumption } from "@/features/energy/use-energy-consumption";
 import { useEnergyExport } from "@/features/energy/use-energy-export";
 import { useCommissionedEnergyMeters } from "@/features/energy/use-commissioned-energy-meters";
+import { isSeriesReporting } from "@/features/telemetry/series-activity";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 import { ENERGY_NODE_ID, useEnergyTelemetry } from "@/hooks/use-energy-telemetry";
 
@@ -90,6 +92,27 @@ export function EnergyScreen() {
     commissionedMeters: meters,
     nodeId: activeNodeId,
   });
+  // #1989: the built-in meters (W1–W4, SDM120M-1) are listed only while one of them still reports; the registry
+  // report shows them silent since November, replaced by commissioned meters. Their history stays available.
+  // #1989 review: an advancing clock, so meters leave the list when they cross the cutoff without a reload
+  const [mountedAt, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = window.setInterval(() => setClock(Date.now()), 60_000);
+    return () => window.clearInterval(tick);
+  }, []);
+  const [showInactiveMeters, setShowInactiveMeters] = useState(false);
+  // #1989 review: samples resolve to built-in meters the same way the energy views do (incl. older LE-01MP ids)
+  const legacyReporting = useMemo(
+    () =>
+      telemetry.samples.some(
+        (sample) =>
+          sample.node_id === activeNodeId &&
+          resolveEnergyMeter(sample) !== null &&
+          isSeriesReporting(sample, mountedAt),
+      ),
+    [activeNodeId, mountedAt, telemetry.samples],
+  );
+  const legacyListed = activeNodeId === ENERGY_NODE_ID && (legacyReporting || showInactiveMeters);
   const consumption = useEnergyConsumption({
     enabled: canReadTelemetry,
     organizationId,
@@ -224,14 +247,31 @@ export function EnergyScreen() {
                 ) : null}
               </div>
             ) : null}
+            {activeNodeId === ENERGY_NODE_ID && !legacyReporting ? (
+              <label className="mb-3 flex items-center gap-2 text-xs text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={showInactiveMeters}
+                  onChange={(event) => setShowInactiveMeters(event.target.checked)}
+                />
+                Показати неактивні лічильники W1–W4 і SDM120M-1 (без даних понад добу; їхня історія доступна)
+              </label>
+            ) : null}
             <EnergyWorkspace
-              key={JSON.stringify([organizationId, securityScopeId, activeNodeId])}
+              // #1989 review: selections initialise once the meter inventory is known
+              key={JSON.stringify([
+                organizationId,
+                securityScopeId,
+                activeNodeId,
+                legacyListed,
+                inventory.status,
+              ])}
               telemetry={telemetry}
               consumption={consumption}
               exporter={exporter}
               meters={meters}
               nodeId={activeNodeId}
-              includeLegacy={activeNodeId === ENERGY_NODE_ID}
+              includeLegacy={legacyListed}
               density={density}
               onDensityChange={(next) => {
                 setDensity(next);

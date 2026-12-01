@@ -17,9 +17,11 @@ import type { RefrigerationEquipment } from "@/data/refrigeration";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import {
   CABINET_SENSOR_STATE_LABELS,
+  addableChannelGroups,
   addableChannels,
   applyCabinetSensorChange,
   cabinetSensorRows,
+  silentCabinetSensors,
   type CabinetSensorChange,
   type CabinetSensorState,
 } from "@/features/refrigeration/cabinet-sensors";
@@ -54,6 +56,7 @@ export function CabinetSensorsPanel({
   onEquipmentChange,
   onBindingsChange,
   onSaved,
+  equipmentNames,
 }: {
   equipment: RefrigerationEquipment;
   organizationId?: string;
@@ -66,6 +69,8 @@ export function CabinetSensorsPanel({
   /** The bindings the server returned for the saved configuration (applied before the next edit). */
   onBindingsChange: (bindings: SensorBinding[]) => void;
   onSaved: () => void;
+  /** Cabinet names by id, to explain a sensor that is used on another cabinet (#1962). */
+  equipmentNames?: ReadonlyMap<string, string>;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const [now, setNow] = useState(() => Date.now());
@@ -73,6 +78,8 @@ export function CabinetSensorsPanel({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<{ channelId: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showInactive, setShowInactive] = useState(false);
+  const [confirmSilent, setConfirmSilent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const layoutRuntime = useMemo(
@@ -86,7 +93,10 @@ export function CabinetSensorsPanel({
   }, []);
 
   const rows = cabinetSensorRows(bindings, channels, now);
-  const options = addableChannels(channels, bindings, equipment.id);
+  const silent = silentCabinetSensors(rows, now);
+  const options = addableChannels(channels, bindings, equipment.id, equipmentNames);
+  const groups = addableChannelGroups(options, now);
+  const visibleOptions = showInactive ? [...groups.current, ...groups.inactive] : groups.current;
   // commissioned section channels can be placed without a chamber; any listed channel is a usable source
   const hasSource = Boolean(equipment.climateChamberId) || channels.length > 0;
   const editable = canManage && Boolean(repository) && Boolean(layoutRuntime.repository);
@@ -175,9 +185,55 @@ export function CabinetSensorsPanel({
         </p>
       ) : null}
 
+      {silent.length > 0 ? (
+        <div
+          className="mt-3 rounded-xl border border-amber-300/15 bg-amber-400/[0.06] p-3 text-xs text-amber-100"
+          data-testid="cabinet-silent-sensors"
+        >
+          <p>
+            ⚠ Без даних понад добу: {silent.map((row) => row.label).join(", ")}. Ймовірно, ці датчики замінено
+            або відключено.
+          </p>
+          {editable && !confirmSilent ? (
+            <button
+              type="button"
+              className="secondary-button mt-2"
+              disabled={busy}
+              onClick={() => setConfirmSilent(true)}
+            >
+              Прибрати з вітрини ({silent.length})
+            </button>
+          ) : null}
+          {editable && confirmSilent ? (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <span>Прибрати {silent.length} датч. з вітрини? Історія вимірювань зберігається.</span>
+              <button
+                type="button"
+                className="primary-button"
+                disabled={busy}
+                onClick={() => {
+                  setConfirmSilent(false);
+                  void save(
+                    { kind: "remove-many", channelIds: silent.map((row) => row.channelId) },
+                    `Прибрано датчиків без даних: ${silent.length}. Історію збережено.`,
+                  );
+                }}
+              >
+                Прибрати
+              </button>
+              <button type="button" className="secondary-button" onClick={() => setConfirmSilent(false)}>
+                Скасувати
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
       {!hasSource ? (
         <p className="mt-4 rounded-xl border border-amber-300/15 bg-amber-400/[0.06] p-3 text-xs text-amber-100">
-          Щоб додати датчики, оберіть у паспорті вітрини кліматичну камеру, з якої надходять показники.
+          Датчики для цієї вітрини ще недоступні. Поточна версія сервера показує датчики лише для вітрини з
+          вибраним місцем розташування — оберіть його в паспорті. Після оновлення сервера датчики можна буде
+          обирати без місця розташування.
         </p>
       ) : null}
 
@@ -194,13 +250,13 @@ export function CabinetSensorsPanel({
               <X className="h-4 w-4" />
             </button>
           </div>
-          {options.length === 0 ? (
+          {visibleOptions.length === 0 ? (
             <p className="mt-2 text-[11px] text-slate-500">
-              Нових датчиків немає: усі підключені датчики цієї камери вже додано.
+              Нових підключених датчиків немає: усі вже додано до вітрин.
             </p>
           ) : (
             <ul className="mt-2 grid max-h-72 gap-1 overflow-y-auto">
-              {options.map(({ channel, conflict, title }) => (
+              {visibleOptions.map(({ channel, conflict, title }) => (
                 <li key={channel.channelId}>
                   <label
                     className={`flex items-start gap-3 rounded-lg px-2 py-1.5 text-xs ${conflict ? "text-slate-600" : "cursor-pointer text-slate-200 hover:bg-white/[0.04]"}`}
@@ -228,6 +284,17 @@ export function CabinetSensorsPanel({
               ))}
             </ul>
           )}
+          {groups.inactive.length > 0 ? (
+            <button
+              type="button"
+              className="mt-2 text-[11px] text-slate-400 underline-offset-2 hover:text-slate-200 hover:underline"
+              onClick={() => setShowInactive((value) => !value)}
+            >
+              {showInactive
+                ? "Сховати неактивні канали"
+                : `Показати неактивні канали без свіжих даних (${groups.inactive.length})`}
+            </button>
+          ) : null}
           <div className="mt-3 flex justify-end">
             <button
               type="button"

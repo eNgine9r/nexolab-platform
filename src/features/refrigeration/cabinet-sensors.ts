@@ -1,7 +1,7 @@
 import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repository";
+import { boundElsewhereReason, isInactiveLegacyChannel } from "./sensor-picker";
 import {
   addChannelToConfiguration,
-  channelPlacementConflict,
   channelTelemetryLabel,
   removeConfiguredSensor,
   updateConfiguredSensor,
@@ -115,16 +115,30 @@ export function addableChannels(
   channels: readonly AvailableSensor[],
   bindings: readonly SensorBinding[],
   equipmentId: string,
+  equipmentNames?: ReadonlyMap<string, string>,
 ): AddableChannel[] {
   const bound = new Set(bindings.filter((binding) => binding.unboundAt === null).map((b) => b.channelId));
   return channels
     .filter((channel) => !bound.has(channel.channelId) && channel.selectable !== false)
     .map((channel) => ({
       channel,
-      conflict: channelPlacementConflict(channel, equipmentId),
+      // #1962: explained by the other cabinet's name; never moved silently
+      conflict: boundElsewhereReason(channel, equipmentId, equipmentNames),
       title: channelTitle(channel),
     }))
     .sort((left, right) => left.title.localeCompare(right.title, "uk-UA", { numeric: true }));
+}
+
+/** #1963: connected instruments first; silent legacy catalog channels only on request. */
+export function addableChannelGroups(
+  options: readonly AddableChannel[],
+  now: number,
+): { current: AddableChannel[]; inactive: AddableChannel[] } {
+  const current: AddableChannel[] = [];
+  const inactive: AddableChannel[] = [];
+  for (const option of options)
+    (isInactiveLegacyChannel(option.channel, now) ? inactive : current).push(option);
+  return { current, inactive };
 }
 
 export function channelTitle(channel: AvailableSensor): string {
@@ -136,7 +150,9 @@ export function channelTitle(channel: AvailableSensor): string {
 export type CabinetSensorChange =
   | { kind: "add"; channels: readonly AvailableSensor[] }
   | { kind: "rename"; channelId: string; label: string }
-  | { kind: "remove"; channelId: string };
+  | { kind: "remove"; channelId: string }
+  /** #1989: take several sensors off the cabinet at once (their measurement history stays). */
+  | { kind: "remove-many"; channelIds: readonly string[] };
 
 export function applyCabinetSensorChange(
   current: readonly StagedSensorConfiguration[],
@@ -162,5 +178,22 @@ export function applyCabinetSensorChange(
     if ([...label].length > 128) throw new Error("Назва датчика — не більше 128 символів.");
     return updateConfiguredSensor(current, change.channelId, { label, automaticLabelSource: undefined });
   }
+  if (change.kind === "remove-many") {
+    return change.channelIds.reduce<StagedSensorConfiguration[]>(
+      (next, channelId) => removeConfiguredSensor(next, channelId),
+      [...current],
+    );
+  }
   return removeConfiguredSensor(current, change.channelId);
+}
+
+/** #1989: a bound sensor without a record for a day belongs to replaced or disconnected equipment. */
+export const CABINET_SENSOR_SILENT_AFTER_MS = 24 * 60 * 60 * 1000;
+
+export function silentCabinetSensors(rows: readonly CabinetSensorRow[], now: number): CabinetSensorRow[] {
+  return rows.filter((row) => {
+    if (row.state === "live") return false;
+    const capturedAt = row.capturedAt ? Date.parse(row.capturedAt) : Number.NaN;
+    return !Number.isFinite(capturedAt) || now - capturedAt > CABINET_SENSOR_SILENT_AFTER_MS;
+  });
 }

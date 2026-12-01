@@ -261,12 +261,17 @@ function deriveResetDomain(
   return { fromMs: historyToMs - durationMs, toMs: historyToMs };
 }
 
+const COMBINED_CHART_GROUP = "combined";
+
 export function LiveTelemetryExplorer({
   telemetry,
   organizationId,
   density,
   onDensityChange,
   preserveSearchParams,
+  onVisibleDomainChange,
+  seriesDisplayNames,
+  combinedChartTitle,
 }: {
   telemetry: LiveTelemetryModel;
   organizationId?: string;
@@ -275,6 +280,12 @@ export function LiveTelemetryExplorer({
   onDensityChange?: (mode: ChartDensityMode) => void;
   /** #1955: query parameters of a host page that embeds the explorer and must survive its URL updates. */
   preserveSearchParams?: readonly string[];
+  /** #1965: the interval the operator is looking at (selected period or zoom), for exports of a host page. */
+  onVisibleDomainChange?: (domain: ChartXDomain) => void;
+  /** #1950: series names of a host page (e.g. «Вітрина · датчик»), keyed `node/channel`; they win over defaults. */
+  seriesDisplayNames?: Readonly<Record<string, string>>;
+  /** #1982: draw series of different equipment on one chart with this title (e.g. a cabinet comparison). */
+  combinedChartTitle?: string;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -312,7 +323,11 @@ export function LiveTelemetryExplorer({
   const [liveFollow, setLiveFollow] = useState(range === "live");
   const lastUrlRef = useRef("");
   const channelSearchRef = useRef<HTMLInputElement>(null);
-  const { displayNames: commissionedNames, equipmentNames } = useCommissionedNames(organizationId);
+  const { displayNames: defaultDisplayNames, equipmentNames } = useCommissionedNames(organizationId);
+  const commissionedNames = useMemo(
+    () => (seriesDisplayNames ? { ...defaultDisplayNames, ...seriesDisplayNames } : defaultDisplayNames),
+    [defaultDisplayNames, seriesDisplayNames],
+  );
 
   const filtered = useMemo(
     () => filterLiveTelemetry(telemetry.samples, filters, commissionedNames),
@@ -343,6 +358,9 @@ export function LiveTelemetryExplorer({
     [customFromMs, customToMs, historyToMs, range],
   );
   const effectiveDomain = liveFollow && range === "live" ? resetDomain : (viewportDomain ?? resetDomain);
+  useEffect(() => {
+    onVisibleDomainChange?.({ fromMs: effectiveDomain.fromMs, toMs: effectiveDomain.toMs });
+  }, [effectiveDomain.fromMs, effectiveDomain.toMs, onVisibleDomainChange]);
   // #1813: once a zoom/pan is committed, load detailed measurements for the visible window (raw
   // columns: instant; aggregated backend: one cancellable request). Full range: coarse points.
   // #1824: detail and statistics wait for the complete window (raw columns are filled at the end).
@@ -377,9 +395,11 @@ export function LiveTelemetryExplorer({
           latestSamples: latestByKey,
           cadenceObservations: telemetry.cadenceObservations,
           now: telemetry.clock,
+          combineEquipmentAs: combinedChartTitle ? COMBINED_CHART_GROUP : undefined,
         }),
       ),
     [
+      combinedChartTitle,
       commissionedNames,
       hiddenSeriesKeys,
       latestByKey,
@@ -865,7 +885,7 @@ export function LiveTelemetryExplorer({
               <LiveChartPanel
                 key={group.id}
                 group={group}
-                equipmentName={equipmentNames[group.equipmentId]}
+                equipmentName={combinedChartTitle ?? equipmentNames[group.equipmentId]}
                 rangeLabel={rangeLabel}
                 sharedCursorMs={sharedCursorMs}
                 resetDomain={resetDomain}
@@ -1066,6 +1086,7 @@ export function LiveTelemetryExplorer({
 
       <LiveChannelPicker
         samples={filtered}
+        now={telemetry.clock}
         selectedKeys={telemetry.selectedKeys}
         names={commissionedNames}
         onChange={(keys) => {

@@ -80,9 +80,23 @@ describe("CabinetSensorCharts (#1955)", () => {
     mock.query = "range=7d&returnTo=%2Fequipment-layouts";
   });
 
+  it("offers a CSV export of the selected cabinet series (#1965)", () => {
+    render(<CabinetSensorCharts bindings={[binding]} cabinetName="Вітрина 1" />);
+    // nothing selected yet in the mocked model, so the export waits for a selection
+    expect(screen.getByRole("button", { name: "Експорт CSV" })).toBeDisabled();
+  });
+
   it("explains where to add sensors when the cabinet has none", () => {
     render(<CabinetSensorCharts bindings={[]} />);
     expect(screen.getByText(/Додайте датчики на вкладці «Огляд»/)).toBeInTheDocument();
     expect(screen.queryByTestId("live-explorer")).not.toBeInTheDocument();
+  });
+
+  it("links to the comparison of several cabinets with this cabinet preselected (#1982)", () => {
+    render(<CabinetSensorCharts bindings={[binding]} equipmentId="cab 1" />);
+    expect(screen.getByRole("link", { name: "Порівняти з іншими вітринами" })).toHaveAttribute(
+      "href",
+      "/refrigeration/compare?cabinet=cab%201",
+    );
   });
 });

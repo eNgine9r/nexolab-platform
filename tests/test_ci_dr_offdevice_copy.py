@@ -57,6 +57,11 @@ def make_bundle(path: Path, payload: bytes = b"synthetic-postgres-dump" * 300, k
     return path
 
 
+
+def _corrupted(data: bytes) -> bytes:
+    """Always changes the content (writing 0x00 is a no-op when the last byte already is 0x00)."""
+    return data[:-1] + bytes([data[-1] ^ 0xFF])
+
 class Site:
     """Temporary 'Pi' (source tree, key, receipts) and 'USB SSD' (destination)."""
 
@@ -437,7 +442,7 @@ class OffDeviceCopyTests(unittest.TestCase):
         bundles = self._three_copies()
         for bundle in bundles[1:]:  # the two newest copies get corrupted on the medium
             target = self.site.dest / bundle.name
-            target.write_bytes(target.read_bytes()[:-1] + b"\x00")
+            target.write_bytes(_corrupted(target.read_bytes()))
         report = oc.retention(self.site.dest, apply=True, probe=self.site.probe)
         self.assertEqual(report["deleted"], [])
         self.assertEqual(report["verified_kept"], [bundles[0].name])
@@ -517,7 +522,7 @@ class OffDeviceCopyTests(unittest.TestCase):
         self.assertEqual(ok["site_activation"], "NOT_AUTHORIZED")
         # A receipt whose bundle no longer re-hashes (claim only) keeps the gate closed.
         target = self.site.dest / bundle.name
-        target.write_bytes(target.read_bytes()[:-1] + b"\x00")
+        target.write_bytes(_corrupted(target.read_bytes()))
         bad = assess(lambda: oc.reverify_destination(self.site.dest, probe=self.site.probe))
         self.assertEqual(bad["gates"]["encrypted_off_device_copy"]["status"], "BLOCKED")
         # A destination that cannot be read is not evidence either.

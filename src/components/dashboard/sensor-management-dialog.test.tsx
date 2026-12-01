@@ -130,9 +130,9 @@ describe("SensorManagementDialog monitoring enrollment", () => {
     );
 
     expect(screen.getByText("96-01")).toBeInTheDocument();
-    expect(screen.getByText(/КК2 · вхід 1 · valid/)).toBeInTheDocument();
+    expect(screen.getByText(/Контролер 96 · вхід 1 · valid/)).toBeInTheDocument();
     expect(screen.getByText("115-04")).toBeInTheDocument();
-    expect(screen.getByText(/Інше · вхід 4 · valid/)).toBeInTheDocument();
+    expect(screen.getByText(/Контролер 115 · вхід 4 · valid/)).toBeInTheDocument();
     expect(screen.getByText("4,7 °C")).toBeInTheDocument();
     expect(screen.getByText("4,8 °C")).toBeInTheDocument();
   });
