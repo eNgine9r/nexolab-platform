@@ -42,6 +42,11 @@ export interface LiveChartBuildOptions {
   latestSamples?: Readonly<Record<string, TelemetrySample>>;
   cadenceObservations?: CadenceObservations;
   now?: number;
+  /**
+   * #1982: one chart scene for series of different equipment (e.g. cabinets compared on one chart), under this
+   * group id. Series keep their telemetry identity; axis budgets still split incompatible units.
+   */
+  combineEquipmentAs?: string;
 }
 
 /** Per-series freshness: page connectivity first, then this channel's own newest sample. */
@@ -176,13 +181,16 @@ function buildSeries(
   };
 }
 
-function equipmentSceneGroups(series: readonly ChartSeries[]): Array<{
+function equipmentSceneGroups(
+  series: readonly ChartSeries[],
+  combineEquipmentAs?: string,
+): Array<{
   equipmentId: string;
   series: ChartSeries[];
 }> {
   const byEquipment = new Map<string, ChartSeries[]>();
   for (const item of series) {
-    const equipmentId = item.identity.equipmentId;
+    const equipmentId = combineEquipmentAs ?? item.identity.equipmentId;
     byEquipment.set(equipmentId, [...(byEquipment.get(equipmentId) ?? []), item]);
   }
   return [...byEquipment.entries()].flatMap(([equipmentId, equipmentSeries]) =>
@@ -223,17 +231,19 @@ export function buildLiveChartGroups(options: LiveChartBuildOptions): LiveChartG
     ),
   );
 
-  return equipmentSceneGroups(allSeries).map(({ equipmentId, series }, partitionIndex) => {
-    const axisModel = buildChartYAxisModel(series);
-    return {
-      id: `equipment:${equipmentId.length}:${equipmentId}:axes:${partitionIndex}`,
-      equipmentId,
-      nativeUnits: axisModel.allAxes.map((axis) => axis.nativeUnit),
-      physicalQuantities: axisModel.allAxes.map((axis) => axis.physicalQuantity),
-      scene: {
-        series,
-        xDomain: options.xDomain,
-      },
-    };
-  });
+  return equipmentSceneGroups(allSeries, options.combineEquipmentAs).map(
+    ({ equipmentId, series }, partitionIndex) => {
+      const axisModel = buildChartYAxisModel(series);
+      return {
+        id: `equipment:${equipmentId.length}:${equipmentId}:axes:${partitionIndex}`,
+        equipmentId,
+        nativeUnits: axisModel.allAxes.map((axis) => axis.nativeUnit),
+        physicalQuantities: axisModel.allAxes.map((axis) => axis.physicalQuantity),
+        scene: {
+          series,
+          xDomain: options.xDomain,
+        },
+      };
+    },
+  );
 }

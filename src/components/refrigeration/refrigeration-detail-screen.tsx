@@ -8,11 +8,13 @@ import { AlertTriangle, ArrowLeft, FileText, RadioTower, SlidersHorizontal, X } 
 
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigeration-security-boundary";
+import { ControllerBindingPicker } from "@/components/refrigeration/controller-binding-picker";
 import { EquipmentLifecyclePanel } from "@/components/refrigeration/equipment-lifecycle-panel";
 import { RefrigerationCircuitConfigurationWorkspace } from "@/components/refrigeration/refrigeration-circuit-configuration-workspace";
 import { RefrigerationControllerDetail } from "@/components/refrigeration/refrigeration-controller-detail";
 import { RefrigerationControllerHistory } from "@/components/refrigeration/refrigeration-controller-history";
 import { RefrigerationControllerOverview } from "@/components/refrigeration/refrigeration-controller-overview";
+import { CabinetEnergyMeters } from "@/components/refrigeration/cabinet-energy-meters";
 import { CabinetSensorCharts } from "@/components/refrigeration/cabinet-sensor-charts";
 import { CabinetSensorsPanel } from "@/components/refrigeration/cabinet-sensors-panel";
 import { RefrigerationThermodynamicsOverview } from "@/components/refrigeration/refrigeration-thermodynamics-overview";
@@ -429,6 +431,18 @@ export function RefrigerationDetailScreen({
   const visibleChamberLabel =
     chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Місце не вказано");
 
+  // #1950: bind a controller that already sends data, without the technical onboarding wizard
+  const controllerBindingPicker = (
+    <ControllerBindingPicker
+      equipmentId={equipment.id}
+      cabinetNodeId={equipment.nodeId}
+      repository={runtime.controllerBindingRepository}
+      telemetry={runtime.telemetryAdapter}
+      equipmentNames={equipmentNames}
+      onBound={controller.applyBinding}
+    />
+  );
+
   const filterMenu = (
     <LayoutFilterMenu
       side={side}
@@ -596,6 +610,13 @@ export function RefrigerationDetailScreen({
                   equipmentNames={equipmentNames}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
                 />
+                <CabinetEnergyMeters
+                  equipmentId={equipment.id}
+                  cabinetNodeId={equipment.nodeId}
+                  repository={runtime.energyMeterBindingRepository ?? null}
+                  telemetry={runtime.telemetryAdapter}
+                  canManage={canManageEquipment && !retired}
+                />
                 <RefrigerationThermodynamicsOverview
                   equipmentId={equipment.id}
                   repository={runtime.thermodynamicsRepository}
@@ -604,6 +625,7 @@ export function RefrigerationDetailScreen({
                   controller={controller}
                   equipmentId={equipment.id}
                   canCommission={canManageEquipment && !retired}
+                  bindingPicker={controllerBindingPicker}
                   commissionedAssociation={commissionedAssociation}
                   commissionedAssociationLoading={commissionedAssociationLoading}
                   commissionedAssociationError={commissionedAssociationError}
@@ -638,6 +660,7 @@ export function RefrigerationDetailScreen({
                   organizationId={organizationId}
                   bindings={bindings}
                   cabinetName={equipmentRecord.name}
+                  equipmentId={equipmentRecord.id}
                 />
                 {controller.binding ? <RefrigerationControllerHistory controller={controller} /> : null}
               </div>
@@ -647,6 +670,7 @@ export function RefrigerationDetailScreen({
                 controller={controller}
                 equipmentId={equipment.id}
                 canCommission={canManageEquipment && !retired}
+                bindingPicker={controllerBindingPicker}
                 commissionedAssociation={commissionedAssociation}
                 commissionedAssociationLoading={commissionedAssociationLoading}
                 commissionedAssociationError={commissionedAssociationError}
