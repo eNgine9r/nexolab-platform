@@ -1,3 +1,12 @@
+## 2026-12-01 — Registry report waits for the owner run (#1963)
+
+- As `nexolab`: `sha256sum /home/nexolab-dev/owner-outbox/nexolab-instrument-report-20261201.sh` (`2d7b30c193c6723d964fcc22b0d1e113aa5b59858616feef91ff0de5e635e138`), then `bash` it and copy the output directory with the printed `sudo cp` command into `/home/nexolab-dev/operator-inbox/`. SELECT only in a READ ONLY transaction; no secrets.
+- Afterwards the agent proposes the retirement list; retirement uses reversible controls and keeps history.
+
+## 2026-12-01 — Energy meter link to a cabinet needs a backend change
+
+- The backend has no cabinet association for energy meters, and the sensor-binding scope excludes meter channels. Adding it is a backend change: merge-only until DR #1428, and backend PRs currently fail the container gate until the exception decision (#1447).
+
 ## 2026-12-01 — Product Owner decision: telemetry-service vulnerability exception expired 2026-11-30
 
 - `security/vulnerability-exceptions.json`: the exact-finding exceptions for the telemetry-service image (48 HIGH, no fixed version, #1447) were valid through 2026-11-30. The Container supply-chain gate now fails every PR that touches the backend image: #1969 (#1968) and #1972 (#1971).
