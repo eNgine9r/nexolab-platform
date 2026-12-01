@@ -11,9 +11,11 @@ import {
   formatStatisticValue,
   formatTimeInRange,
   groupSessionStatistics,
+  isStatisticsUnavailable,
 } from "./session-statistics-format";
 
 type LoadState =
+  | { status: "unavailable" }
   | { status: "loading"; data: SessionStatistics | null }
   | { status: "ready"; data: SessionStatistics }
   | { status: "error"; data: SessionStatistics | null; message: string };
@@ -39,15 +41,22 @@ export function SessionStatisticsPanel({
 
   const load = useCallback(
     async (signal: AbortSignal) => {
-      setState((current) => ({ status: "loading", data: current.data }));
+      setState((current) => ({
+        status: "loading",
+        data: current.status === "unavailable" ? null : current.data,
+      }));
       try {
         const data = await createSessionApiClient({ organizationId }).statistics(sessionId, signal);
         if (!signal.aborted) setState({ status: "ready", data });
       } catch (error) {
         if (signal.aborted) return;
+        if (isStatisticsUnavailable(error)) {
+          setState({ status: "unavailable" });
+          return;
+        }
         setState((current) => ({
           status: "error",
-          data: current.data,
+          data: current.status === "unavailable" ? null : current.data,
           message: error instanceof Error ? error.message : "Не вдалося обчислити статистику.",
         }));
       }
@@ -64,6 +73,7 @@ export function SessionStatisticsPanel({
     };
   }, [generation, load, sessionState]);
 
+  if (state.status === "unavailable") return null;
   const groups = state.data ? groupSessionStatistics(state.data.items, stages) : [];
 
   return (
