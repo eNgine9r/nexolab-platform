@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-01T17:30:00Z",
+  "timestamp": "2026-12-01T19:45:00Z",
   "actor": "claude",
-  "event": "PO approved 7-day exception (#1998); blocked PRs merged: #1998 `016a6474`, #1979 `8dd49dea`, #1969 `cb3cad86`, #1972 `bf03c90a`, #1992 `962414e7`, #1993 `61a14519`, #1995 `2c09e4df`, #2000 `ee8aa86e`, #2002 `daf8b284`. Backend/agent not activated (DR #1428).",
+  "event": "Integration evidence and fixes merged (#2005 `c9800e04`, #2007 `8170b3f4`, #2009 `2d423452`); consolidated frontend release 2d423452 built (LAN e6ee8608…, HTTPS 9d00022e…).",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Grant window ~2026-12-02 07:17 UTC: deploy frontend 7353d995 (LAN + :443) per broker, verify all interfaces; exception expires 2026-12-08 (no automatic renewal); Embraco scale needs HMI evidence (#1603).",
+  "next_action": "Grant window ~2026-12-02 07:17 UTC: deploy 2d423452 (:443 then LAN) via broker, verify all four interfaces; backend/agent activation per docs/operations/backend-agent-activation-after-dr-1428.md after DR #1428.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

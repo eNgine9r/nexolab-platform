@@ -27,6 +27,20 @@ Date: 2026-12-01. Basis: merged code on `main` `271ec242`, CI browser acceptance
 3. **Energy meters cannot be linked yet** on the deployed server; the two SDM120M meters are visible on the energy
    page.
 
+## Integration test findings (2026-12-01, #2004)
+
+The full pilot flow ran in the isolated browser acceptance against the merged backend (CI run 46725602786: 7 passed),
+including linking an SDM120M to a cabinet. It found and fixed two defects that a user would have met:
+
+1. **#2006** — after the live stream stopped (a page without live charts, such as the cabinet Overview), the browser
+   kept serving a cached snapshot for up to 15 minutes; newly reporting meters and controllers were invisible to the
+   pickers until a reload.
+2. **#2008** — the controller and meter pickers filtered by the location id instead of the cabinet's node, so they
+   offered nothing for a cabinet with a location.
+
+The Device Agent Fleet acceptance proved the declared freshness end to end (CI run 46709990120). The consolidated
+frontend release is now `2d423452` (supersedes `7353d995`).
+
 ## Not changed (scope discipline)
 
 No new product areas were added. ISO/IEC 17025 work stays deferred; DR, access rights and historical measurements are
