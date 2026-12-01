@@ -99,6 +99,18 @@ class EquipmentChannelScope:
     allowed_channel_ids: frozenset[str]
 
 
+
+def _newer_reading(candidate: ClimateChamberChannel, current: ClimateChamberChannel) -> bool:
+    if candidate.latest_value is None:
+        return False
+    if current.latest_value is None:
+        return True
+    return _utc(candidate.captured_at) > _utc(current.captured_at)
+
+
+def _utc(value: datetime) -> datetime:
+    return value if value.tzinfo is not None else value.replace(tzinfo=UTC)
+
 class PostgresSensorConfigurationRepository:
     def __init__(
         self,
@@ -143,16 +155,15 @@ class PostgresSensorConfigurationRepository:
                 or self._single_catalog_node(organization_id=organization_id)
             )
             if node_id:
-                # #1962: catalog channels of every location on this node, not only the cabinet's own location
-                known = {item.channel_id for item in legacy}
-                legacy = [
-                    *legacy,
-                    *(
-                        row
-                        for row in self._installation_catalog_rows(node_id, organization_id=organization_id)
-                        if row.channel_id not in known
-                    ),
-                ]
+                # #1962: catalog channels of every location on this node, not only the cabinet's own location.
+                # #1969 review: a catalog row backed by the latest projection wins over a legacy history row or a
+                # binding placeholder that has no value or an older reading.
+                merged = {item.channel_id: item for item in legacy}
+                for row in self._installation_catalog_rows(node_id, organization_id=organization_id):
+                    current = merged.get(row.channel_id)
+                    if current is None or _newer_reading(row, current):
+                        merged[row.channel_id] = row
+                legacy = list(merged.values())
             active = {item.channel_id: item for item in commissioned.channels} if commissioned else {}
             section_rows = dict(active)
             for binding in current_bindings:

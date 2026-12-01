@@ -277,3 +277,70 @@ def test_a_cabinet_without_location_is_refused_when_the_catalog_node_is_revoked(
         json=configuration("106-03"),
     )
     assert refused.status_code in (404, 409, 422), refused.text
+
+
+def test_a_bound_catalog_channel_keeps_its_latest_reading_without_history(tmp_path: Path) -> None:
+    """#1969 review: after the first binding persists the node, the projected reading must not become a placeholder."""
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from app.db import TelemetryLatest
+    from app.refrigeration.models import EquipmentSensorBinding, RefrigerationEquipmentRecord
+
+    api = build_client(tmp_path)
+    engine = api.app.state.test_engine
+    now = datetime.now(UTC)
+    with Session(engine) as session, session.begin():
+        session.add(
+            TelemetryLatest(
+                sample_id=1,
+                event_id=str(uuid4()),
+                node_id="edge-01",
+                captured_at=now,
+                metric="temperature.probe",
+                value=2.5,
+                unit="degC",
+                quality="good",
+                source="modbus",
+                equipment_id="K106",
+                channel_id="106-03",
+                alarm=None,
+                raw_value=25,
+                raw_status=0,
+                stale_after_seconds=None,
+                received_at=now,
+            )
+        )
+    payload = equipment_payload()
+    payload["climate_chamber_id"] = None
+    created = api.post("/api/v1/equipment", json={**payload, "code": "CS-LATEST-01"})
+    equipment_id = created.json()["id"]
+    configured = api.put(
+        f"/api/v1/equipment/{equipment_id}/sensor-configuration",
+        headers={"If-Match": created.headers["etag"], "X-Audit-Reason": "Latest reading stays"},
+        json=configuration("106-03"),
+    )
+    assert configured.status_code == 200, configured.text
+
+    database = Database(f"sqlite:///{tmp_path / 'climate-sensor-configuration.db'}")
+    catalog = PostgresClimateCatalogRepository(database, security_repository=SecurityRepository(database))
+    repository = PostgresSensorConfigurationRepository(database, climate_catalog_repository=catalog)
+    with Session(engine) as session:
+        equipment = session.scalar(
+            select(RefrigerationEquipmentRecord).where(RefrigerationEquipmentRecord.id == equipment_id)
+        )
+        bindings = list(
+            session.scalars(
+                select(EquipmentSensorBinding).where(EquipmentSensorBinding.equipment_id == equipment_id)
+            )
+        )
+        session.expunge_all()
+    assert equipment is not None and equipment.node_id == "edge-01"
+    channels = {
+        item.channel_id: item
+        for item in repository.list_scheme_channels(equipment, bindings, organization_id=ORGANIZATION_ID)
+    }
+    assert channels["106-03"].latest_value == 2.5
