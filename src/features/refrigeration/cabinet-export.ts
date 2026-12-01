@@ -52,8 +52,15 @@ export async function loadCabinetExportRows(
 
 const HEADER = ["Час (UTC)", "Датчик", "Канал", "Показник", "Значення", "Одиниця", "Якість"];
 
+/** A text cell starting like a formula (=, +, -, @) is prefixed so spreadsheets show it as text; numbers stay. */
+function formulaNeutralized(text: string): string {
+  if (!/^[=+\-@\t\r]/.test(text)) return text;
+  if (/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:[eE][+-]?\d+)?$/.test(text)) return text;
+  return `'${text}`;
+}
+
 function cell(value: string | number | null | undefined): string {
-  const text = value === null || value === undefined ? "" : String(value);
+  const text = formulaNeutralized(value === null || value === undefined ? "" : String(value));
   return /[";\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

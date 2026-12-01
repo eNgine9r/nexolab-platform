@@ -48,6 +48,8 @@ export function CabinetSensorCharts({
 }) {
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
+  // #1965 review: export the interval the operator sees (selected period or zoom), not the backing history window
+  const [visibleDomain, setVisibleDomain] = useState<{ fromMs: number; toMs: number } | null>(null);
   const [density, setDensity] = useState<ChartDensityMode>(() => readStoredChartDensity("live"));
   const searchParams = useSearchParams();
   // an explicit selection in the URL (after a tab switch, reload or shared link) wins over the cabinet default
@@ -100,7 +102,9 @@ export function CabinetSensorCharts({
 
   // #1965: raw measurements of the selected cabinet series for the chosen period (the chart shows reduced points)
   const exportCsv = async () => {
-    const window = telemetry.historyWindow;
+    const window = visibleDomain
+      ? { from: new Date(visibleDomain.fromMs), to: new Date(visibleDomain.toMs) }
+      : telemetry.historyWindow;
     const selected = new Set(telemetry.selectedKeys);
     const labels = new Map(
       openBindings.map((binding) => [`${binding.nodeId}|${binding.channelId}`, binding.label]),
@@ -164,6 +168,7 @@ export function CabinetSensorCharts({
         organizationId={organizationId}
         // keep the cabinet page's own navigation (catalog return link, opened tab) in the URL
         preserveSearchParams={CABINET_SEARCH_PARAMS}
+        onVisibleDomainChange={setVisibleDomain}
         density={density}
         onDensityChange={(next) => {
           setDensity(next);

@@ -50,6 +50,12 @@ describe("cabinet CSV export (#1965)", () => {
     expect(csv).toContain("2026-12-01T09:00:00.000Z;Верхня полиця;106-03;temperature.probe;4,25;degC;valid");
   });
 
+  it("shows formula-like labels as text but keeps negative measurements numeric", () => {
+    const csv = buildCabinetCsv([{ label: "=1+1", sample: sample("x", "2026-12-01T00:00:00Z", -1.5) }]);
+    expect(csv).toContain(";'=1+1;");
+    expect(csv).toContain(";-1,5;");
+  });
+
   it("quotes separators and builds a safe file name", () => {
     expect(
       buildCabinetCsv([{ label: 'Полиця "1"; ліва', sample: sample("x", "2026-12-01T00:00:00Z", null) }]),
