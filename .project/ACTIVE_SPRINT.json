@@ -67,7 +67,9 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "selection": {
-    "active_work_package": null,
+    "active_work_package": {
+      "issue": 1962
+    },
     "next_work_package": {
       "issue": 1950
     },
@@ -13674,6 +13676,196 @@
         "hardware_verified": false,
         "merged": "PR #1960 merge cd6b5925 (exact-head GREEN, review threads resolved)",
         "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC."
+      }
+    },
+    {
+      "issue": 1962,
+      "title": "Remove mandatory KK1/KK2 coupling from cabinet and sensor selection",
+      "lifecycle": "in_progress",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "scripts/",
+        "services/telemetry-service/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "frontend PR #1964 cc9404f5 merged; backend #1968 (PR #1969) blocked by the expired vulnerability exception",
+        "deployment": "frontend in the next consolidated release; backend after DR #1428"
+      }
+    },
+    {
+      "issue": 1963,
+      "title": "Active instrument inventory by default; safe retirement of obsolete sensors/meters",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "scripts/",
+        "services/telemetry-service/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "picker default-hide of silent legacy channels merged (#1964); production inventory reconciliation needs an authorized read of the production registry/latest telemetry",
+        "deployment": "n/a"
+      }
+    },
+    {
+      "issue": 1965,
+      "title": "Cabinet charts: CSV export of raw measurements (correction of #1955)",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "scripts/",
+        "services/telemetry-service/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1966 5653570f merged",
+        "deployment": "next consolidated release"
+      }
+    },
+    {
+      "issue": 1967,
+      "title": "Browser acceptance of the pilot cabinet flow",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "scripts/",
+        "services/telemetry-service/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1970 bd7cbe03 merged; CI browser acceptance PASS (create, add, rename, fresh readings, charts, CSV rows, 360/1440 px)",
+        "deployment": "test only"
+      }
+    },
+    {
+      "issue": 1968,
+      "title": "Backend: sensors from any location on the node; KK1/KK2 optional",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "depends_on": [
+        1962
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "scripts/",
+        "services/telemetry-service/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1969 open: Container supply-chain gate fails because the telemetry-service vulnerability exception expired 2026-11-30 (PO renewal needed)",
+        "deployment": "after DR #1428"
+      }
+    },
+    {
+      "issue": 1971,
+      "title": "Stop tracking Python bytecode",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "depends_on": [],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "scripts/",
+        "services/telemetry-service/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1972 open; same expired vulnerability exception gate",
+        "deployment": "n/a"
+      }
+    },
+    {
+      "issue": 1973,
+      "title": "Cabinet Графіки tab fits a 360 px phone screen",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "scripts/",
+        "services/telemetry-service/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1974 2e0d35ea merged",
+        "deployment": "next consolidated release"
+      }
+    },
+    {
+      "issue": 1975,
+      "title": "Live channel picker groups fit a 360 px phone screen",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "scripts/",
+        "services/telemetry-service/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1976 53eee6de merged; verified by the #1967 browser acceptance",
+        "deployment": "next consolidated release"
       }
     }
   ],

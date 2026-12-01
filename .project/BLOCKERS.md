@@ -1,3 +1,12 @@
+## 2026-12-01 — Product Owner decision: telemetry-service vulnerability exception expired 2026-11-30
+
+- `security/vulnerability-exceptions.json`: the exact-finding exceptions for the telemetry-service image (48 HIGH, no fixed version, #1447) were valid through 2026-11-30. The Container supply-chain gate now fails every PR that touches the backend image: #1969 (#1968) and #1972 (#1971).
+- The agent does not renew a security exception. Renewal (with a fresh scan revalidation) or a fix is a Product Owner decision.
+
+## 2026-12-01 — #1963 inventory reconciliation needs an authorized production read
+
+- Classifying actual vs obsolete instruments requires the production registry and latest telemetry, which the agent may not read. Options: an owner-run read-only export, or a read-only broker operation. Until then, pickers hide silent legacy channels by default (#1964) and nothing is retired.
+
 ## 2026-12-01 — `:443` waits for the next switch window and ≈ 0.6 GiB of SSD headroom
 
 - LAN, `:8443`, `:8444`: pilot release `cd6b5925` live (build `Jw_9Sqy3WVvPwjYMcF0WU`); 6cf07cf3 was live 07:17–08:03 UTC. `:443` still `ade0cdab` (`RIdAJppQzsL70Fu-K7MIm`).
