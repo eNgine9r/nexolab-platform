@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Gauge, LogIn, RotateCcw } from "lucide-react";
 
 import { LoginReturnLink } from "@/components/security/login-return-link";
@@ -94,7 +94,12 @@ export function EnergyScreen() {
   });
   // #1989: the built-in meters (W1–W4, SDM120M-1) are listed only while one of them still reports; the registry
   // report shows them silent since November, replaced by commissioned meters. Their history stays available.
-  const [mountedAt] = useState(() => Date.now());
+  // #1989 review: an advancing clock, so meters leave the list when they cross the cutoff without a reload
+  const [mountedAt, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = window.setInterval(() => setClock(Date.now()), 60_000);
+    return () => window.clearInterval(tick);
+  }, []);
   const [showInactiveMeters, setShowInactiveMeters] = useState(false);
   const legacyReporting = useMemo(() => {
     const latest = latestByEquipment(telemetry.samples);
