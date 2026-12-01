@@ -69,7 +69,7 @@
   "selection": {
     "active_work_package": null,
     "next_work_package": {
-      "issue": 1853
+      "issue": 1950
     },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
@@ -116,6 +116,38 @@
         }
       ],
       "release_policy": "consolidated, verified frontend releases built in GitHub CI; no per-fix deployments"
+    },
+    "product_priority_2026_12_01": {
+      "decision": "Product Owner 2026-12-01 (#1950): NEXOLAB is a pilot monitoring system; simplicity of cabinet setup and daily monitoring first. Further ISO/IEC 17025 work, formal protocol approvals, metrology procedures and formal laboratory reporting are deferred (not completed). Existing formal controls stay in force.",
+      "order": [
+        {
+          "rank": 1,
+          "issue": 1953,
+          "scope": "create a cabinet with only a name"
+        },
+        {
+          "rank": 2,
+          "issue": 1954,
+          "scope": "cabinet sensors: current readings, add/rename/remove without the layout editor"
+        },
+        {
+          "rank": 3,
+          "issue": 1955,
+          "scope": "cabinet sensor charts, statistics and export in the shared chart system"
+        },
+        {
+          "rank": 4,
+          "issue": 1956,
+          "scope": "simpler navigation; technical areas under «Розширене»"
+        },
+        {
+          "rank": 5,
+          "issue": 1950,
+          "scope": "task-based browser acceptance of the pilot flow; controller/energy-meter association follow-ups"
+        }
+      ],
+      "deferred": "Formal ISO/IEC 17025 scope (#1939 children #1930-#1938 merged; further formal work deferred)",
+      "release_policy": "consolidated, verified frontend releases built in GitHub CI; DR #1428 gates backend"
     }
   },
   "work_packages": [
@@ -13290,7 +13322,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "WP1-WP9 PRs #1940-#1948 merged at exact-head GREEN with resolved review threads",
-        "deployment": "Frontend parts go into the next consolidated release; backend parts and migration 20261130_0043 are merge-only until DR #1428"
+        "deployment": "Frontend parts go into the next consolidated release; backend parts and migration 20261130_0043 are merge-only until DR #1428",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13313,7 +13346,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1943 merge ca114296 (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; production backend deployment blocked by DR #1428"
+        "deployment": "merged; production backend deployment blocked by DR #1428",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13336,7 +13370,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1940 merge d30575c2 (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; ships with the next consolidated frontend release"
+        "deployment": "merged; ships with the next consolidated frontend release",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13359,7 +13394,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1942 merge 899767fc (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; production backend deployment blocked by DR #1428"
+        "deployment": "merged; production backend deployment blocked by DR #1428",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13382,7 +13418,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1941 merge 4c15fe6c (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; ships with the next consolidated frontend release"
+        "deployment": "merged; ships with the next consolidated frontend release",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13405,7 +13442,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1944 merge e6841957 (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; production backend deployment blocked by DR #1428"
+        "deployment": "merged; production backend deployment blocked by DR #1428",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13428,7 +13466,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1948 merge e76667a3 (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; production backend deployment blocked by DR #1428"
+        "deployment": "merged; production backend deployment blocked by DR #1428",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13451,7 +13490,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1945 merge 963a7da8 (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; production backend deployment blocked by DR #1428"
+        "deployment": "merged; production backend deployment blocked by DR #1428",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13474,7 +13514,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1946 merge 63b50c42 (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; production backend deployment blocked by DR #1428"
+        "deployment": "merged; production backend deployment blocked by DR #1428",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
       }
     },
     {
@@ -13497,7 +13538,142 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "PR #1947 merge 15e18270 (exact-head GREEN, review threads resolved)",
-        "deployment": "merged; production backend deployment blocked by DR #1428"
+        "deployment": "merged; production backend deployment blocked by DR #1428",
+        "product_priority": "Formal ISO/IEC 17025 follow-up deferred by the Product Owner on 2026-12-01 (#1950); merged controls stay in force"
+      }
+    },
+    {
+      "issue": 1950,
+      "title": "Pilot monitoring first — simple refrigeration cabinet onboarding and daily monitoring",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Coordination tracker (PO 2026-12-01). Leaves #1953-#1956 merged; remaining: task-based browser acceptance, controller/energy-meter association to a cabinet.",
+      "depends_on": [],
+      "branch": null,
+      "permitted_paths": [
+        "src/components/refrigeration/",
+        "src/features/refrigeration/",
+        "src/components/dashboard/",
+        "src/components/live/",
+        "e2e/",
+        "docs/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "leaves #1953-#1956 merged",
+        "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC."
+      }
+    },
+    {
+      "issue": 1951,
+      "title": "Statistics panel hidden on a server without the statistics endpoint (release compatibility)",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950); frontend only, deployed backend endpoints.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1952 merge 45249a4f (exact-head GREEN, review threads resolved)",
+        "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC."
+      }
+    },
+    {
+      "issue": 1953,
+      "title": "WP-A: create a refrigeration cabinet with only a name",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950); frontend only, deployed backend endpoints.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1957 merge c151d627 (exact-head GREEN, review threads resolved)",
+        "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC."
+      }
+    },
+    {
+      "issue": 1954,
+      "title": "WP-B: cabinet sensors first; add, rename, remove without the layout editor",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950); frontend only, deployed backend endpoints.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1958 merge 479de317 (exact-head GREEN, review threads resolved)",
+        "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC."
+      }
+    },
+    {
+      "issue": 1955,
+      "title": "WP-C: cabinet sensor charts, statistics and export without a controller",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950); frontend only, deployed backend endpoints.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1959 merge bb955527 (exact-head GREEN, review threads resolved)",
+        "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC."
+      }
+    },
+    {
+      "issue": 1956,
+      "title": "WP-D: simpler cabinet navigation; technical areas under «Розширене»",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950); frontend only, deployed backend endpoints.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1960 merge cd6b5925 (exact-head GREEN, review threads resolved)",
+        "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC."
       }
     }
   ],

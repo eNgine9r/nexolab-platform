@@ -5,7 +5,19 @@
 
 This roadmap is derived from current code, merged Pull Requests, open Issues and retained evidence. It separates implementation, software acceptance, actual-host acceptance and real-hardware acceptance.
 
-## Current product priority (Product Owner, 2026-11-30)
+## Current product priority (Product Owner, 2026-12-01) — pilot monitoring first
+
+This section takes precedence over every sequence below (#1950).
+
+1. #1953: create a refrigeration cabinet with only a name.
+2. #1954: cabinet sensors with current readings; add, rename and remove without the layout editor.
+3. #1955: cabinet sensor charts, statistics and export in the shared chart system.
+4. #1956: simpler navigation; technical areas under «Розширене».
+5. #1950: task-based browser acceptance; controller and energy-meter association to a cabinet.
+
+**Deferred (not completed):** further ISO/IEC 17025 work, formal protocol approvals, metrology procedures and formal laboratory reporting. Merged formal controls (#1930–#1938) stay in force. DR #1428 remains the gate for any production backend change.
+
+## Previous product priority (Product Owner, 2026-11-30)
 
 This section takes precedence over the historical sequence below.
 
