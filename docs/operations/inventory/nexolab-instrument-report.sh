@@ -62,15 +62,15 @@ SELECT node_id, equipment_id, channel_id, metric, unit, value, quality, captured
 
 # 4. Cabinet sensor bindings (active) with the cabinet name.
 query cabinet-sensor-bindings "
-SELECT e.name AS cabinet, e.code, e.lifecycle_status, b.node_id, b.channel_id, b.label, b.slot_key, b.bound_at
-  FROM refrigeration_sensor_bindings b JOIN refrigeration_equipment e ON e.id = b.equipment_id
+SELECT b.organization_id, e.name AS cabinet, e.code, e.lifecycle_status, b.node_id, b.channel_id, b.label, b.slot_key, b.bound_at
+  FROM refrigeration_sensor_bindings b JOIN refrigeration_equipment e ON e.organization_id = b.organization_id AND e.id = b.equipment_id
  WHERE b.unbound_at IS NULL
  ORDER BY e.name, b.label;"
 
 # 5. Cabinet controller bindings (active).
 query cabinet-controller-bindings "
-SELECT e.name AS cabinet, e.code, c.node_id, c.controller_family, c.controller_equipment_id, c.unit_id, c.bound_at
-  FROM refrigeration_controller_bindings c JOIN refrigeration_equipment e ON e.id = c.equipment_id
+SELECT c.organization_id, e.name AS cabinet, e.code, c.node_id, c.controller_family, c.controller_equipment_id, c.unit_id, c.bound_at
+  FROM refrigeration_controller_bindings c JOIN refrigeration_equipment e ON e.organization_id = c.organization_id AND e.id = c.equipment_id
  WHERE c.unbound_at IS NULL
  ORDER BY e.name;"
 
