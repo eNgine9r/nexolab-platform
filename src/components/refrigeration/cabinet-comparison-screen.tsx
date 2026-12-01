@@ -29,6 +29,7 @@ import { useLiveTelemetry } from "@/hooks/use-live-telemetry";
 import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigeration-security-boundary";
 
 const COMPARISON_SEARCH_PARAMS = [COMPARED_CABINET_PARAM] as const;
+const NO_CABINETS: RefrigerationEquipment[] = [];
 
 /**
  * #1982 (#1950 item 6): temperatures of several cabinets on one chart. The operator ticks cabinets; the temperature
@@ -47,9 +48,12 @@ export function CabinetComparisonScreen() {
     [searchParams],
   );
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [cabinets, setCabinets] = useState<RefrigerationEquipment[]>([]);
-  const [cabinetsLoading, setCabinetsLoading] = useState(true);
-  const [cabinetsError, setCabinetsError] = useState<string | null>(null);
+  // the list loaded for the current runtime; a different runtime means it is still loading
+  const [cabinetList, setCabinetList] = useState<{
+    runtime: unknown;
+    items: RefrigerationEquipment[];
+    error: string | null;
+  }>({ runtime: null, items: [], error: null });
   const [bindingsById, setBindingsById] = useState<Record<string, SensorBinding[]>>({});
   const [failedIds, setFailedIds] = useState<string[]>([]);
   const requested = useRef<{ runtime: unknown; ids: Set<string> }>({ runtime: null, ids: new Set() });
@@ -66,26 +70,34 @@ export function CabinetComparisonScreen() {
 
   useEffect(() => {
     const repository = runtime.equipmentRepository;
-    if (!repository) {
-      setCabinetsLoading(false);
-      setCabinetsError(runtime.error ?? "Список вітрин недоступний.");
-      return;
-    }
+    if (!repository) return;
     let active = true;
-    setCabinetsLoading(true);
-    void repository
-      .list()
-      .then((items) => {
-        if (!active) return;
-        setCabinets(items.filter((item) => item.lifecycleStatus !== "retired"));
-        setCabinetsError(null);
-      })
-      .catch(() => active && setCabinetsError("Не вдалося завантажити список вітрин."))
-      .finally(() => active && setCabinetsLoading(false));
+    void repository.list().then(
+      (items) => {
+        if (active)
+          setCabinetList({
+            runtime,
+            items: items.filter((item) => item.lifecycleStatus !== "retired"),
+            error: null,
+          });
+      },
+      () => {
+        if (active) setCabinetList({ runtime, items: [], error: "Не вдалося завантажити список вітрин." });
+      },
+    );
     return () => {
       active = false;
     };
   }, [runtime]);
+
+  const cabinetsUnavailable = runtime.equipmentRepository === null;
+  const cabinetsLoading = !cabinetsUnavailable && cabinetList.runtime !== runtime;
+  const cabinets = cabinetsLoading ? NO_CABINETS : cabinetList.items;
+  const cabinetsError = cabinetsUnavailable
+    ? (runtime.error ?? "Список вітрин недоступний.")
+    : cabinetsLoading
+      ? null
+      : cabinetList.error;
 
   useEffect(() => {
     const structural = runtime.structuralSnapshotRepository;
