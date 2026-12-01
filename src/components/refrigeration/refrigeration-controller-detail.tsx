@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -18,6 +19,7 @@ export function RefrigerationControllerDetail({
   commissionedAssociation = null,
   commissionedAssociationLoading = false,
   commissionedAssociationError = null,
+  bindingPicker = null,
 }: {
   controller: RefrigerationControllerModel;
   equipmentId: string;
@@ -25,6 +27,8 @@ export function RefrigerationControllerDetail({
   commissionedAssociation?: CommissionedControllerAssociation | null;
   commissionedAssociationLoading?: boolean;
   commissionedAssociationError?: string | null;
+  /** #1950: binds an already connected controller to the cabinet without the onboarding wizard. */
+  bindingPicker?: ReactNode;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const binding = controller.binding;
@@ -48,6 +52,7 @@ export function RefrigerationControllerDetail({
         <p className="mt-2 text-xs text-slate-500">
           Чернетка збере профіль і connection intent без live hardware preflight чи активації.
         </p>
+        {canCommission ? bindingPicker : null}
         {canCommission ? (
           <Link
             href={`/equipment/onboarding/new?target=${encodeURIComponent(equipmentId)}`}

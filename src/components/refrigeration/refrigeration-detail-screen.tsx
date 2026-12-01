@@ -8,6 +8,7 @@ import { AlertTriangle, ArrowLeft, FileText, RadioTower, SlidersHorizontal, X } 
 
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigeration-security-boundary";
+import { ControllerBindingPicker } from "@/components/refrigeration/controller-binding-picker";
 import { EquipmentLifecyclePanel } from "@/components/refrigeration/equipment-lifecycle-panel";
 import { RefrigerationCircuitConfigurationWorkspace } from "@/components/refrigeration/refrigeration-circuit-configuration-workspace";
 import { RefrigerationControllerDetail } from "@/components/refrigeration/refrigeration-controller-detail";
@@ -429,6 +430,18 @@ export function RefrigerationDetailScreen({
   const visibleChamberLabel =
     chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Місце не вказано");
 
+  // #1950: bind a controller that already sends data, without the technical onboarding wizard
+  const controllerBindingPicker = (
+    <ControllerBindingPicker
+      equipmentId={equipment.id}
+      cabinetNodeId={equipment.nodeId}
+      repository={runtime.controllerBindingRepository}
+      telemetry={runtime.telemetryAdapter}
+      equipmentNames={equipmentNames}
+      onBound={controller.applyBinding}
+    />
+  );
+
   const filterMenu = (
     <LayoutFilterMenu
       side={side}
@@ -604,6 +617,7 @@ export function RefrigerationDetailScreen({
                   controller={controller}
                   equipmentId={equipment.id}
                   canCommission={canManageEquipment && !retired}
+                  bindingPicker={controllerBindingPicker}
                   commissionedAssociation={commissionedAssociation}
                   commissionedAssociationLoading={commissionedAssociationLoading}
                   commissionedAssociationError={commissionedAssociationError}
@@ -648,6 +662,7 @@ export function RefrigerationDetailScreen({
                 controller={controller}
                 equipmentId={equipment.id}
                 canCommission={canManageEquipment && !retired}
+                bindingPicker={controllerBindingPicker}
                 commissionedAssociation={commissionedAssociation}
                 commissionedAssociationLoading={commissionedAssociationLoading}
                 commissionedAssociationError={commissionedAssociationError}
