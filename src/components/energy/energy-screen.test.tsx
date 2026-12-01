@@ -81,5 +81,8 @@ describe("Energy node selection", () => {
     state.telemetry.mockReturnValue({ samples: [legacySample("2026-11-05T14:17:06Z")] });
     render(<EnergyScreen />);
     expect(screen.getByTestId("node-workspace")).toHaveTextContent("edge-01|false|Meter 1");
+    // their history stays reachable on request
+    fireEvent.click(screen.getByLabelText(/Показати неактивні лічильники W1–W4 і SDM120M-1/));
+    expect(screen.getByTestId("node-workspace")).toHaveTextContent("edge-01|true|Meter 1");
   });
 });

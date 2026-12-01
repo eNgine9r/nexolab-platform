@@ -95,6 +95,7 @@ export function EnergyScreen() {
   // #1989: the built-in meters (W1–W4, SDM120M-1) are listed only while one of them still reports; the registry
   // report shows them silent since November, replaced by commissioned meters. Their history stays available.
   const [mountedAt] = useState(() => Date.now());
+  const [showInactiveMeters, setShowInactiveMeters] = useState(false);
   const legacyReporting = useMemo(() => {
     const latest = latestByEquipment(telemetry.samples);
     return ENERGY_METERS.some(
@@ -103,6 +104,7 @@ export function EnergyScreen() {
         mountedAt - SERIES_INACTIVE_AFTER_MS,
     );
   }, [activeNodeId, mountedAt, telemetry.samples]);
+  const legacyListed = activeNodeId === ENERGY_NODE_ID && (legacyReporting || showInactiveMeters);
   const consumption = useEnergyConsumption({
     enabled: canReadTelemetry,
     organizationId,
@@ -237,14 +239,31 @@ export function EnergyScreen() {
                 ) : null}
               </div>
             ) : null}
+            {activeNodeId === ENERGY_NODE_ID && !legacyReporting ? (
+              <label className="mb-3 flex items-center gap-2 text-xs text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={showInactiveMeters}
+                  onChange={(event) => setShowInactiveMeters(event.target.checked)}
+                />
+                Показати неактивні лічильники W1–W4 і SDM120M-1 (без даних понад добу; їхня історія доступна)
+              </label>
+            ) : null}
             <EnergyWorkspace
-              key={JSON.stringify([organizationId, securityScopeId, activeNodeId, legacyReporting])}
+              // #1989 review: selections initialise once the meter inventory is known
+              key={JSON.stringify([
+                organizationId,
+                securityScopeId,
+                activeNodeId,
+                legacyListed,
+                inventory.status,
+              ])}
               telemetry={telemetry}
               consumption={consumption}
               exporter={exporter}
               meters={meters}
               nodeId={activeNodeId}
-              includeLegacy={activeNodeId === ENERGY_NODE_ID && legacyReporting}
+              includeLegacy={legacyListed}
               density={density}
               onDensityChange={(next) => {
                 setDensity(next);
