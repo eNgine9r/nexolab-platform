@@ -1,6 +1,6 @@
 # Proposal: 7-day temporary vulnerability exception (#1447), 2026-12-01
 
-**Status: PROPOSED — waiting for a Product Owner decision. Not effective until approved and merged.**
+**Status: APPROVED by the Product Owner on 2026-12-01 (#1447): only these 18 telemetry-service tuples, through 2026-12-08 inclusive, only for CI and merge. No extension, no automatic renewal; production backend and Device Agent activation stay gated by DR #1428.**
 
 ## Why
 
