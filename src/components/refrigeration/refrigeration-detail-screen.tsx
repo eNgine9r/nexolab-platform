@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { clsx } from "clsx";
 import { AlertTriangle, ArrowLeft, FileText, RadioTower, SlidersHorizontal, X } from "lucide-react";
 
@@ -79,12 +79,13 @@ const sideOptions: ReadonlyArray<{ value: "all" | SensorSide; label: string }> =
 ];
 const shelves = [1, 2, 3, 4] as const;
 
-const DETAIL_TABS: readonly { id: RefrigerationDetailTab; label: string }[] = [
+// #1956 (pilot monitoring): everyday tabs first; controller and refrigerant-circuit details are grouped as advanced
+const DETAIL_TABS: readonly { id: RefrigerationDetailTab; label: string; advanced?: boolean }[] = [
   { id: "overview", label: "Огляд" },
-  { id: "scheme", label: "Схема" },
   { id: "graphs", label: "Графіки" },
-  { id: "controller", label: "Контролер" },
-  { id: "circuit", label: "Контур" },
+  { id: "scheme", label: "Схема" },
+  { id: "controller", label: "Контролер", advanced: true },
+  { id: "circuit", label: "Контур", advanced: true },
 ];
 
 function buildBindingSensors(
@@ -474,7 +475,7 @@ export function RefrigerationDetailScreen({
                       )}
                     >
                       <RadioTower className="h-3 w-3" />
-                      Embraco {controller.latest?.online ? "Online" : "Offline"}
+                      {controller.latest?.online ? "Контролер на зв’язку" : "Контролер не на зв’язку"}
                     </span>
                   ) : null}
                 </div>
@@ -535,24 +536,30 @@ export function RefrigerationDetailScreen({
               aria-label="Розділи холодильного обладнання"
               className="mb-2 flex min-w-0 gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#091a31]/85 p-1.5"
             >
-              {DETAIL_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-current={activeTab === tab.id ? "page" : undefined}
-                  onClick={() => {
-                    if (tab.id !== activeTab && !confirmLeaveIfUnsaved()) return;
-                    setActiveTab(tab.id);
-                  }}
-                  className={clsx(
-                    "min-h-9 shrink-0 rounded-xl px-3 text-xs font-medium transition",
-                    activeTab === tab.id
-                      ? "border border-cyan-300/20 bg-cyan-400/10 text-cyan-100"
-                      : "border border-transparent text-slate-500 hover:bg-white/[0.035] hover:text-slate-200",
-                  )}
-                >
-                  {tab.label}
-                </button>
+              {DETAIL_TABS.map((tab, index) => (
+                <Fragment key={tab.id}>
+                  {tab.advanced && !DETAIL_TABS[index - 1]?.advanced ? (
+                    <span className="flex shrink-0 items-center border-l border-white/[0.08] pr-1 pl-3 text-[10px] text-slate-600">
+                      Розширене
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-current={activeTab === tab.id ? "page" : undefined}
+                    onClick={() => {
+                      if (tab.id !== activeTab && !confirmLeaveIfUnsaved()) return;
+                      setActiveTab(tab.id);
+                    }}
+                    className={clsx(
+                      "min-h-9 shrink-0 rounded-xl px-3 text-xs font-medium transition",
+                      activeTab === tab.id
+                        ? "border border-cyan-300/20 bg-cyan-400/10 text-cyan-100"
+                        : "border border-transparent text-slate-500 hover:bg-white/[0.035] hover:text-slate-200",
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                </Fragment>
               ))}
             </nav>
 

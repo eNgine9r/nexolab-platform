@@ -40,6 +40,14 @@ type NavItem = {
 
 export const platformNavItems: readonly NavItem[] = [
   { label: "Огляд", icon: Home, href: "/", group: "monitoring", permission: "dashboard.read" },
+  // #1956: cabinets are the main pilot workflow
+  {
+    label: "Холодильне обладнання",
+    icon: Snowflake,
+    href: "/refrigeration",
+    group: "monitoring",
+    permission: "dashboard.read",
+  },
   { label: "Вузли", icon: Network, href: "/nodes", group: "administration", permission: "nodes.read" },
   {
     label: "Сесії випробувань",
@@ -55,13 +63,7 @@ export const platformNavItems: readonly NavItem[] = [
     group: "monitoring",
     permission: "telemetry.read",
   },
-  {
-    label: "Схеми обладнання",
-    icon: Boxes,
-    href: "/equipment-layouts",
-    group: "monitoring",
-    permission: "dashboard.read",
-  },
+
   {
     label: "Поштомати",
     icon: LockKeyhole,
@@ -70,13 +72,7 @@ export const platformNavItems: readonly NavItem[] = [
     planned: true,
     administratorOnly: true,
   },
-  {
-    label: "Холодильне обладнання",
-    icon: Snowflake,
-    href: "/refrigeration",
-    group: "monitoring",
-    permission: "dashboard.read",
-  },
+
   { label: "Тривоги", icon: AlertTriangle, href: "/alerts", group: "monitoring", permission: "alerts.read" },
   { label: "Камери", icon: Camera, href: "/cameras", group: "monitoring", administratorOnly: true },
   {
@@ -91,6 +87,14 @@ export const platformNavItems: readonly NavItem[] = [
     label: "Обладнання",
     icon: Cpu,
     href: "/equipment",
+    group: "administration",
+    permission: "dashboard.read",
+  },
+  // #1956: the cabinet page has its own Схема tab; the catalog of schemes is an administration tool
+  {
+    label: "Схеми обладнання",
+    icon: Boxes,
+    href: "/equipment-layouts",
     group: "administration",
     permission: "dashboard.read",
   },
