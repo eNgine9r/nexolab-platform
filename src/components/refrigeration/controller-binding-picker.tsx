@@ -49,14 +49,30 @@ export function ControllerBindingPicker({
   const [state, setState] = useState<PickerState>({ phase: "closed" });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bindError, setBindError] = useState<string | null>(null);
-  // #1984 review: «відповідає» expires while the list is open, so the status is re-evaluated on a clock
+  // #1984 review: while the list is open the readings refresh, so «відповідає» follows the controllers
   const [now, setNow] = useState(() => Date.now());
   const ready = state.phase === "ready";
   useEffect(() => {
-    if (!ready) return;
-    const tick = window.setInterval(() => setNow(Date.now()), 15_000);
-    return () => window.clearInterval(tick);
-  }, [ready]);
+    if (!ready || !telemetry) return;
+    let active = true;
+    const tick = window.setInterval(() => {
+      void loadControllerCandidateSamples(telemetry).then(
+        (samples) => {
+          if (!active) return;
+          setState((current) => (current.phase === "ready" ? { ...current, samples } : current));
+          setNow(Date.now());
+        },
+        () => {
+          // keep the last list; its readings age and stop counting as responding
+          if (active) setNow(Date.now());
+        },
+      );
+    }, 15_000);
+    return () => {
+      active = false;
+      window.clearInterval(tick);
+    };
+  }, [ready, telemetry]);
   const candidates = useMemo(
     () =>
       state.phase === "ready"
