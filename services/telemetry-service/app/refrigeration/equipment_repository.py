@@ -13,6 +13,7 @@ from app.db import Database, TelemetryLatest
 from app.nodes.domain import NodeState, normalize_node_id
 from app.nodes.models import CentralNode
 from app.refrigeration.commissioned_channels import section_temperature
+from app.refrigeration.freshness import declared_freshness_seconds
 from app.refrigeration.models import (
     EquipmentSensorBinding,
     RefrigerationEquipmentRecord,
@@ -153,7 +154,7 @@ class PostgresRefrigerationEquipmentRepository:
                 captured_at = sample.captured_at
                 if captured_at.tzinfo is None:
                     captured_at = captured_at.replace(tzinfo=UTC)
-                freshness = min(30, sample.stale_after_seconds or 30)
+                freshness = declared_freshness_seconds(sample.stale_after_seconds)
                 if (
                     sample.value is not None
                     and sample.quality.strip().lower() in {"good", "ok", "valid"}
