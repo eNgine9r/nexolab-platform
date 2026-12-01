@@ -43,6 +43,14 @@ RUN python -m pip install --no-cache-dir -r requirements.txt \
     && python -m pip uninstall --yes pip \
     && python -c 'import importlib.util; assert importlib.util.find_spec("pip") is None'
 
+# #1978: the runtime needs no package manager. apt and libapt-pkg are also the only users of libsystemd0 and
+# libudev1 (two HIGH findings without a Debian fix), so they leave the image with it. dpkg refuses to purge a
+# library that something still depends on, which keeps this safe.
+RUN dpkg --purge apt libapt-pkg7.0 debian-archive-keyring \
+    && dpkg --purge libsystemd0 libudev1 \
+    && ! command -v apt-get >/dev/null \
+    && ! dpkg -l libsystemd0 libudev1 2>/dev/null | grep -q "^ii"
+
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY app ./app
