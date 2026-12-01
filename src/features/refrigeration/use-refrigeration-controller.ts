@@ -83,13 +83,15 @@ export function useRefrigerationController({
     const to = new Date();
     return { from: new Date(to.getTime() - 24 * 60 * 60 * 1000), to };
   });
-  const range = useMemo(
-    () => resolveRefrigerationHistoryRange(preset, new Date(), customRange),
-    [customRange, preset],
-  );
-
   const bindingKey = repository ? equipmentId : null;
   const binding = bindingState.key === bindingKey ? bindingState.value : null;
+  // #1984 review: a relative period ends "now" when the history view opens or a new binding arrives; a period
+  // frozen at page load would end before a binding made later and never request its measurements
+  const rangeAnchor = `${historyEnabled}:${binding?.id ?? ""}`;
+  const range = useMemo(() => {
+    void rangeAnchor;
+    return resolveRefrigerationHistoryRange(preset, new Date(), customRange);
+  }, [customRange, preset, rangeAnchor]);
   const latestKey =
     binding && telemetry ? `${binding.id}:${binding.nodeId}:${binding.controllerEquipmentId}` : null;
   const latestSamples = latestState.key === latestKey ? latestState.samples : EMPTY_SAMPLES;
