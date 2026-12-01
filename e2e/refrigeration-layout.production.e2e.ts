@@ -1587,7 +1587,9 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   // 5. Charts of the cabinet sensors in the shared chart system, and the CSV export
   await page.getByRole("button", { name: "Графіки", exact: true }).click();
   const exportButton = page.getByRole("button", { name: "Експорт CSV" });
-  await expect(exportButton).toBeEnabled({ timeout: 20_000 });
+  // the live catalog and the cabinet's preselection take a while on a cold CI stack
+  await expect(page.getByText("Живий потік підключено")).toBeVisible({ timeout: 60_000 });
+  await expect(exportButton).toBeEnabled({ timeout: 60_000 });
   const downloadPromise = page.waitForEvent("download");
   await exportButton.click();
   const download = await downloadPromise;
