@@ -652,6 +652,7 @@ export function RefrigerationDetailScreen({
                   organizationId={organizationId}
                   bindings={bindings}
                   cabinetName={equipmentRecord.name}
+                  equipmentId={equipmentRecord.id}
                 />
                 {controller.binding ? <RefrigerationControllerHistory controller={controller} /> : null}
               </div>
