@@ -6,6 +6,7 @@ import { AlertTriangle, Pencil, Plus, Replace, Trash2, Undo2, X } from "lucide-r
 import { RefrigerationIconButton } from "@/components/refrigeration/refrigeration-icon-button";
 import type { RefrigerationEquipment, SensorSide } from "@/data/refrigeration";
 import type { AvailableSensor } from "@/features/refrigeration/equipment-lifecycle-repository";
+import { isInactiveLegacyChannel } from "@/features/refrigeration/sensor-picker";
 import {
   channelPlacementConflict,
   channelTelemetryLabel,
@@ -553,6 +554,9 @@ function QuickSensorPicker({
     groups.set(channel.controllerLabel, group);
   }
 
+  const legacyCurrent = legacy.filter((channel) => !isInactiveLegacyChannel(channel, now));
+  const legacyInactive = legacy.filter((channel) => isInactiveLegacyChannel(channel, now));
+
   const renderChannels = (items: AvailableSensor[]) => (
     <div className="grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
       {items.map((channel) => {
@@ -615,14 +619,26 @@ function QuickSensorPicker({
               {renderChannels(items.sort((a, b) => (a.inputNumber ?? 0) - (b.inputNumber ?? 0)))}
             </div>
           ))}
-        {legacy.length > 0 &&
+        {/* #1962/#1963: catalog channels with a current reading stay visible; silent old probes are collapsed */}
+        {legacyCurrent.length > 0 &&
           (groups.size > 0 && !query ? (
             <details className="space-y-2 text-xs text-slate-400">
-              <summary className="cursor-pointer">Канали каталогу ({legacy.length})</summary>
-              {renderChannels(legacy)}
+              <summary className="cursor-pointer">Канали каталогу ({legacyCurrent.length})</summary>
+              {renderChannels(legacyCurrent)}
             </details>
           ) : (
-            renderChannels(legacy)
+            renderChannels(legacyCurrent)
+          ))}
+        {legacyInactive.length > 0 &&
+          (query ? (
+            renderChannels(legacyInactive)
+          ) : (
+            <details className="space-y-2 text-xs text-slate-500">
+              <summary className="cursor-pointer">
+                Неактивні канали без свіжих даних ({legacyInactive.length})
+              </summary>
+              {renderChannels(legacyInactive)}
+            </details>
           ))}
         {groups.size === 0 && legacy.length === 0 ? (
           <p className="px-2 py-5 text-center text-xs text-slate-400">Доступних датчиків не знайдено.</p>

@@ -336,7 +336,7 @@ describe("RefrigerationCatalogScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: `Копіювати ${source.name}` }));
 
     expect(screen.getByRole("heading", { name: "Копія холодильного обладнання" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/^Кліматична камера/)).toHaveValue("");
+    expect(screen.getByLabelText(/^Місце розташування/)).toHaveValue("");
     expect(screen.getByLabelText(/^Назва/)).toBeEnabled();
     expect(screen.getByText(/датчики, фото, схеми, історія й аудит не копіюються/i)).toBeInTheDocument();
 

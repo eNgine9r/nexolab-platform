@@ -267,6 +267,7 @@ export function LiveTelemetryExplorer({
   density,
   onDensityChange,
   preserveSearchParams,
+  onVisibleDomainChange,
 }: {
   telemetry: LiveTelemetryModel;
   organizationId?: string;
@@ -275,6 +276,8 @@ export function LiveTelemetryExplorer({
   onDensityChange?: (mode: ChartDensityMode) => void;
   /** #1955: query parameters of a host page that embeds the explorer and must survive its URL updates. */
   preserveSearchParams?: readonly string[];
+  /** #1965: the interval the operator is looking at (selected period or zoom), for exports of a host page. */
+  onVisibleDomainChange?: (domain: ChartXDomain) => void;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -343,6 +346,9 @@ export function LiveTelemetryExplorer({
     [customFromMs, customToMs, historyToMs, range],
   );
   const effectiveDomain = liveFollow && range === "live" ? resetDomain : (viewportDomain ?? resetDomain);
+  useEffect(() => {
+    onVisibleDomainChange?.({ fromMs: effectiveDomain.fromMs, toMs: effectiveDomain.toMs });
+  }, [effectiveDomain.fromMs, effectiveDomain.toMs, onVisibleDomainChange]);
   // #1813: once a zoom/pan is committed, load detailed measurements for the visible window (raw
   // columns: instant; aggregated backend: one cancellable request). Full range: coarse points.
   // #1824: detail and statistics wait for the complete window (raw columns are filled at the end).

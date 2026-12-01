@@ -37,12 +37,6 @@ export function completeEquipmentInput(
   return completed;
 }
 
-/** The sensor source is preselected when exactly one active one exists (the usual pilot installation). */
-export function defaultSensorSource(options: readonly { nodeId: string; state: string }[]): string {
-  const active = options.filter((option) => option.state === "active");
-  return active.length === 1 ? active[0].nodeId : "";
-}
-
 /** Shows «Не вказано» values as empty inputs so the user is not asked to delete placeholder text. */
 export function editableDetailValue(value: string): string {
   return value === NOT_SPECIFIED ? "" : value;
