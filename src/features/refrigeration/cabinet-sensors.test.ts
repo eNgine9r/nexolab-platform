@@ -5,6 +5,7 @@ import {
   applyCabinetSensorChange,
   cabinetSensorRows,
   metricLabel,
+  silentCabinetSensors,
   unitLabel,
 } from "./cabinet-sensors";
 import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repository";
@@ -119,5 +120,35 @@ describe("cabinet sensors (#1954)", () => {
     expect(metricLabel("electrical.power.active")).toBe("Потужність");
     expect(unitLabel("kWh")).toBe("кВт·год");
     expect(unitLabel("rpm")).toBe("rpm");
+  });
+});
+
+describe("bound sensors without data (#1989)", () => {
+  it("lists sensors silent for a day and removes them in one change", () => {
+    const bindings = [
+      binding("rs485-sdm120:1-S01", "102/1", "front-01"),
+      binding("126-04", "200", "front-02"),
+      binding("131-06", "232", "front-03"),
+    ];
+    const channels = [
+      channel("rs485-sdm120:1-S01"),
+      channel("126-04", {
+        latestValue: null,
+        quality: "communication_error",
+        capturedAt: "2026-11-05T14:15:38Z",
+      }),
+      channel("131-06", { capturedAt: new Date(NOW - 2 * 60 * 60 * 1000).toISOString() }),
+    ];
+    const rows = cabinetSensorRows(bindings, channels, NOW);
+    // two hours without data is an outage to watch, not obsolete equipment
+    expect(silentCabinetSensors(rows, NOW).map((row) => row.channelId)).toEqual(["126-04"]);
+
+    const current = buildStagedSensorConfiguration(bindings, channels, []);
+    const next = applyCabinetSensorChange(
+      current,
+      { kind: "remove-many", channelIds: ["126-04", "131-06"] },
+      { totalSlots: 48, equipmentId: "cab-1" },
+    );
+    expect(next.map((sensor) => sensor.id)).toEqual(["rs485-sdm120:1-S01"]);
   });
 });

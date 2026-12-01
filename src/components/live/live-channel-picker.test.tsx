@@ -140,3 +140,29 @@ describe("LiveChannelPicker", () => {
     expect(screen.getByTestId("live-channel-picker-message")).toHaveTextContent("ліміт 2");
   });
 });
+
+describe("working list shows equipment that still reports (#1989)", () => {
+  it("hides channels without records for a day, keeps selected ones and lists all on request", () => {
+    const now = Date.parse("2026-12-01T12:00:00Z");
+    const fresh = {
+      ...sample("XJP60D-S:rs485-sdm120:1", "rs485-sdm120:1-S01"),
+      captured_at: "2026-12-01T11:59:00Z",
+    };
+    const silent = sample("K106", "106-02");
+    const silentSelected = sample("K106", "106-01");
+    render(
+      <LiveChannelPicker
+        samples={[fresh, silent, silentSelected]}
+        selectedKeys={[liveChannelKey(silentSelected)]}
+        names={{}}
+        now={now}
+        onChange={() => undefined}
+      />,
+    );
+    expect(screen.getByText("rs485-sdm120:1-S01")).toBeInTheDocument();
+    expect(screen.getByText("106-01")).toBeInTheDocument();
+    expect(screen.queryByText("106-02")).toBeNull();
+    fireEvent.click(screen.getByLabelText(/Показати неактивні канали без даних понад добу \(1\)/));
+    expect(screen.getByText("106-02")).toBeInTheDocument();
+  });
+});

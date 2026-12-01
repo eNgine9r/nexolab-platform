@@ -11,9 +11,11 @@ import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from "@/features/charts/density";
 import { clearRetainedEnergyHistory } from "@/features/energy/energy-history-retention";
+import { ENERGY_METERS } from "@/features/energy/energy-telemetry";
 import { useEnergyConsumption } from "@/features/energy/use-energy-consumption";
 import { useEnergyExport } from "@/features/energy/use-energy-export";
 import { useCommissionedEnergyMeters } from "@/features/energy/use-commissioned-energy-meters";
+import { SERIES_INACTIVE_AFTER_MS, latestByEquipment } from "@/features/telemetry/series-activity";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 import { ENERGY_NODE_ID, useEnergyTelemetry } from "@/hooks/use-energy-telemetry";
 
@@ -90,6 +92,17 @@ export function EnergyScreen() {
     commissionedMeters: meters,
     nodeId: activeNodeId,
   });
+  // #1989: the built-in meters (W1–W4, SDM120M-1) are listed only while one of them still reports; the registry
+  // report shows them silent since November, replaced by commissioned meters. Their history stays available.
+  const [mountedAt] = useState(() => Date.now());
+  const legacyReporting = useMemo(() => {
+    const latest = latestByEquipment(telemetry.samples);
+    return ENERGY_METERS.some(
+      (meter) =>
+        (latest.get(`${activeNodeId}\n${meter.equipmentId}`) ?? Number.NEGATIVE_INFINITY) >=
+        mountedAt - SERIES_INACTIVE_AFTER_MS,
+    );
+  }, [activeNodeId, mountedAt, telemetry.samples]);
   const consumption = useEnergyConsumption({
     enabled: canReadTelemetry,
     organizationId,
@@ -225,13 +238,13 @@ export function EnergyScreen() {
               </div>
             ) : null}
             <EnergyWorkspace
-              key={JSON.stringify([organizationId, securityScopeId, activeNodeId])}
+              key={JSON.stringify([organizationId, securityScopeId, activeNodeId, legacyReporting])}
               telemetry={telemetry}
               consumption={consumption}
               exporter={exporter}
               meters={meters}
               nodeId={activeNodeId}
-              includeLegacy={activeNodeId === ENERGY_NODE_ID}
+              includeLegacy={activeNodeId === ENERGY_NODE_ID && legacyReporting}
               density={density}
               onDensityChange={(next) => {
                 setDensity(next);

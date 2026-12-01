@@ -45,10 +45,14 @@ vi.mock("@/components/energy/energy-workspace", () => ({
 
 import { EnergyScreen } from "./energy-screen";
 
+function legacySample(captured_at: string) {
+  return { node_id: "edge-01", equipment_id: "LE01MP-200", captured_at };
+}
+
 describe("Energy node selection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    state.telemetry.mockReturnValue({});
+    state.telemetry.mockReturnValue({ samples: [legacySample(new Date().toISOString())] });
     state.meters = ["edge-01", "edge-02"].map((node, index) => ({
       nodeId: node,
       busId: "commissioning-0123456789abcdef",
@@ -71,5 +75,11 @@ describe("Energy node selection", () => {
     );
     expect(screen.getByText(/Одночасне порівняння приладів з різних вузлів поки недоступне/)).toBeVisible();
     expect(screen.getByText(/покази старше 30 секунд позначаються застарілими/)).toBeVisible();
+  });
+
+  it("does not list the built-in meters once they have been silent for a day (#1989)", () => {
+    state.telemetry.mockReturnValue({ samples: [legacySample("2026-11-05T14:17:06Z")] });
+    render(<EnergyScreen />);
+    expect(screen.getByTestId("node-workspace")).toHaveTextContent("edge-01|false|Meter 1");
   });
 });
