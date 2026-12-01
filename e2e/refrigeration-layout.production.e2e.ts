@@ -242,10 +242,12 @@ test("creates and copies refrigeration equipment without a climate chamber", asy
   await expect(page.getByLabel(/^Назва/)).toBeEnabled();
 
   await page.getByLabel(/^Назва/).fill(name);
+  // #1953: only the name is required; the passport details are optional and collapsed
+  await page.getByText("Додаткові відомості (необов’язково)").click();
   await page.getByLabel(/^Код обладнання/).fill(code);
   await page.getByLabel(/^Лабораторія/).fill("Лабораторія acceptance");
   await page.getByLabel(/^Зона/).fill("КК2");
-  await page.getByLabel(/^Відображуване розташування/).fill("Лабораторія acceptance · КК2");
+  await page.getByLabel(/^Розташування/).fill("Лабораторія acceptance · КК2");
   await page.getByLabel(/^Виробник/).fill("NEXOLAB");
   await page.getByLabel(/^Модель/).fill("NX-1250-A");
   await page.getByLabel(/^Серійний номер/).fill("NX-ACCEPTANCE-10801");

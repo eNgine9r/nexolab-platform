@@ -9,6 +9,11 @@ import type {
   RefrigerationEquipmentCreateInput,
   RefrigerationEquipmentUpdateInput,
 } from "@/features/refrigeration/equipment-repository";
+import {
+  completeEquipmentInput,
+  defaultSensorSource,
+  editableDetailValue,
+} from "@/features/refrigeration/simple-equipment-input";
 
 export type EquipmentNodeOption = {
   nodeId: string;
@@ -43,6 +48,7 @@ export function CreateEquipmentDialog({
   nodeOptions = [],
   initialValue,
   intent = "create",
+  existingCodes = [],
   onClose,
   onSubmit,
 }: {
@@ -52,6 +58,7 @@ export function CreateEquipmentDialog({
   nodeOptions?: EquipmentNodeOption[];
   initialValue?: RefrigerationEquipmentCreateInput | null;
   intent?: "create" | "duplicate";
+  existingCodes?: readonly string[];
   onClose: () => void;
   onSubmit: (input: RefrigerationEquipmentCreateInput) => Promise<void>;
 }) {
@@ -64,6 +71,7 @@ export function CreateEquipmentDialog({
       error={error}
       initialValue={initialValue ?? initialForm}
       nodeOptions={nodeOptions}
+      existingCodes={existingCodes}
       onClose={onClose}
       onSubmit={onSubmit}
     />
@@ -94,6 +102,7 @@ export function EditEquipmentDialog({
       error={error}
       initialValue={equipmentToInput(equipment)}
       nodeOptions={nodeOptions}
+      existingCodes={[]}
       onClose={onClose}
       onSubmit={onSubmit}
     />
@@ -106,6 +115,7 @@ function EquipmentPassportDialog({
   error,
   initialValue,
   nodeOptions,
+  existingCodes,
   onClose,
   onSubmit,
 }: {
@@ -114,10 +124,16 @@ function EquipmentPassportDialog({
   error: string | null;
   initialValue: RefrigerationEquipmentCreateInput;
   nodeOptions: EquipmentNodeOption[];
+  existingCodes: readonly string[];
   onClose: () => void;
   onSubmit: (input: RefrigerationEquipmentCreateInput) => Promise<void>;
 }) {
-  const [form, setForm] = useState(initialValue);
+  // #1953: the only sensor source of a typical installation is preselected for a new cabinet
+  const [form, setForm] = useState(() =>
+    mode === "create" && !initialValue.nodeId
+      ? { ...initialValue, nodeId: defaultSensorSource(nodeOptions) }
+      : initialValue,
+  );
   const [retirementConfirmed, setRetirementConfirmed] = useState(false);
   const titleId = useId();
   const nameField = useRef<HTMLInputElement>(null);
@@ -148,13 +164,14 @@ function EquipmentPassportDialog({
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (form.lifecycleStatus === "retired" && !retirementConfirmed) return;
-    await onSubmit(form);
+    // #1953: only the name is required; blank details the server still requires become «Не вказано»
+    await onSubmit(completeEquipmentInput(form, { existingCodes, nowMs: Date.now() }));
   };
 
   const retirementBlocked = form.lifecycleStatus === "retired" && !retirementConfirmed;
   const title =
     mode === "create"
-      ? "Нове холодильне обладнання"
+      ? "Нова вітрина"
       : mode === "duplicate"
         ? "Копія холодильного обладнання"
         : "Редагування паспорта";
@@ -170,7 +187,7 @@ function EquipmentPassportDialog({
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-white/[0.07] bg-[#091a31]/95 px-5 py-4 backdrop-blur">
           <div>
             <p className="text-[10px] font-semibold tracking-[0.18em] text-cyan-300 uppercase">
-              Equipment passport
+              Паспорт вітрини
             </p>
             <h2 id={titleId} className="mt-1 text-lg font-semibold text-white">
               {title}
@@ -193,7 +210,7 @@ function EquipmentPassportDialog({
           ) : null}
 
           <fieldset disabled={busy} className="disabled:opacity-45">
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Назва" required>
                 <input
                   ref={nameField}
@@ -204,119 +221,7 @@ function EquipmentPassportDialog({
                   placeholder="Вітрина №108-01"
                 />
               </Field>
-              <Field label="Код обладнання" required>
-                <input
-                  required
-                  value={form.code}
-                  onChange={(event) => update("code", event.target.value)}
-                  className={inputClass}
-                  placeholder="CS-P1250-2026-108-01"
-                />
-              </Field>
-              <Field label="Тип" required>
-                <select
-                  required
-                  value={form.type}
-                  onChange={(event) => update("type", event.target.value)}
-                  className={inputClass}
-                >
-                  <option>Холодильна вітрина</option>
-                  <option>Холодильна камера</option>
-                  <option>Морозильна вітрина</option>
-                  <option>Інше холодильне обладнання</option>
-                </select>
-              </Field>
-              <Field label="Лабораторія">
-                <input
-                  value={form.laboratory}
-                  onChange={(event) => update("laboratory", event.target.value)}
-                  className={inputClass}
-                  placeholder="Лабораторія 1"
-                />
-              </Field>
-              <Field label="Зона">
-                <input
-                  value={form.zone}
-                  onChange={(event) => update("zone", event.target.value)}
-                  className={inputClass}
-                  placeholder="Зона C"
-                />
-              </Field>
-              <Field label="Відображуване розташування" required hint="Каталог і звіти">
-                <input
-                  required
-                  value={form.location}
-                  onChange={(event) => update("location", event.target.value)}
-                  className={inputClass}
-                  placeholder="Лабораторія 1 · Зона C"
-                />
-              </Field>
-              <Field label="Виробник" required>
-                <input
-                  required
-                  value={form.manufacturer}
-                  onChange={(event) => update("manufacturer", event.target.value)}
-                  className={inputClass}
-                  placeholder="Виробник"
-                />
-              </Field>
-              <Field label="Модель" required>
-                <input
-                  required
-                  value={form.model}
-                  onChange={(event) => update("model", event.target.value)}
-                  className={inputClass}
-                  placeholder="Модель"
-                />
-              </Field>
-              <Field label="Серійний номер" required hint={mode === "duplicate" ? "Новий" : undefined}>
-                <input
-                  required
-                  value={form.serialNumber}
-                  onChange={(event) => update("serialNumber", event.target.value)}
-                  className={inputClass}
-                  placeholder="SN-00001"
-                />
-              </Field>
-              <Field label="Температурний клас" required>
-                <input
-                  required
-                  value={form.temperatureClass}
-                  onChange={(event) => update("temperatureClass", event.target.value)}
-                  className={inputClass}
-                  placeholder="3M1 (0…+5 °C)"
-                />
-              </Field>
-              <Field label="Lifecycle">
-                <select
-                  value={form.lifecycleStatus}
-                  onChange={(event) =>
-                    update("lifecycleStatus", event.target.value as EquipmentLifecycleStatus)
-                  }
-                  className={inputClass}
-                >
-                  <option value="active">Активне</option>
-                  <option value="maintenance">Обслуговування</option>
-                  {mode === "edit" ? <option value="retired">Виведене з експлуатації</option> : null}
-                </select>
-              </Field>
-              <Field label="Дата встановлення">
-                <input
-                  type="date"
-                  value={form.installedAt}
-                  onChange={(event) => update("installedAt", event.target.value)}
-                  className={inputClass}
-                />
-              </Field>
-              <Field label="Останнє обслуговування">
-                <input
-                  type="date"
-                  value={form.servicedAt}
-                  onChange={(event) => update("servicedAt", event.target.value)}
-                  className={inputClass}
-                />
-              </Field>
-              <Field label="Кліматична камера" hint="Місце випробування">
+              <Field label="Кліматична камера" hint="Звідки беруться показники датчиків">
                 <select
                   value={form.nodeId}
                   onChange={(event) => update("nodeId", event.target.value)}
@@ -331,6 +236,125 @@ function EquipmentPassportDialog({
                 </select>
               </Field>
             </div>
+            <details
+              className="mt-5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-4"
+              open={mode !== "create"}
+            >
+              <summary className="cursor-pointer text-xs font-semibold text-slate-200">
+                Додаткові відомості (необов’язково)
+              </summary>
+              <p className="mt-2 text-[11px] leading-5 text-slate-500">
+                Код створюється автоматично; незаповнені поля зберігаються як «Не вказано» і їх можна змінити
+                пізніше.
+              </p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <Field label="Код обладнання">
+                  <input
+                    value={form.code}
+                    onChange={(event) => update("code", event.target.value)}
+                    className={inputClass}
+                    placeholder="CS-P1250-2026-108-01"
+                  />
+                </Field>
+                <Field label="Тип">
+                  <select
+                    value={form.type}
+                    onChange={(event) => update("type", event.target.value)}
+                    className={inputClass}
+                  >
+                    <option>Холодильна вітрина</option>
+                    <option>Холодильна камера</option>
+                    <option>Морозильна вітрина</option>
+                    <option>Інше холодильне обладнання</option>
+                  </select>
+                </Field>
+                <Field label="Розташування" hint="Каталог і звіти">
+                  <input
+                    value={form.location}
+                    onChange={(event) => update("location", event.target.value)}
+                    className={inputClass}
+                    placeholder="Лабораторія 1 · Зона C"
+                  />
+                </Field>
+                <Field label="Виробник">
+                  <input
+                    value={form.manufacturer}
+                    onChange={(event) => update("manufacturer", event.target.value)}
+                    className={inputClass}
+                    placeholder="Виробник"
+                  />
+                </Field>
+                <Field label="Модель">
+                  <input
+                    value={form.model}
+                    onChange={(event) => update("model", event.target.value)}
+                    className={inputClass}
+                    placeholder="Модель"
+                  />
+                </Field>
+                <Field label="Серійний номер" hint={mode === "duplicate" ? "Новий" : undefined}>
+                  <input
+                    value={form.serialNumber}
+                    onChange={(event) => update("serialNumber", event.target.value)}
+                    className={inputClass}
+                    placeholder="SN-00001"
+                  />
+                </Field>
+                <Field label="Температурний клас">
+                  <input
+                    value={form.temperatureClass}
+                    onChange={(event) => update("temperatureClass", event.target.value)}
+                    className={inputClass}
+                    placeholder="3M1 (0…+5 °C)"
+                  />
+                </Field>
+                <Field label="Лабораторія">
+                  <input
+                    value={form.laboratory}
+                    onChange={(event) => update("laboratory", event.target.value)}
+                    className={inputClass}
+                    placeholder="Лабораторія 1"
+                  />
+                </Field>
+                <Field label="Зона">
+                  <input
+                    value={form.zone}
+                    onChange={(event) => update("zone", event.target.value)}
+                    className={inputClass}
+                    placeholder="Зона C"
+                  />
+                </Field>
+                <Field label="Стан">
+                  <select
+                    value={form.lifecycleStatus}
+                    onChange={(event) =>
+                      update("lifecycleStatus", event.target.value as EquipmentLifecycleStatus)
+                    }
+                    className={inputClass}
+                  >
+                    <option value="active">Активне</option>
+                    <option value="maintenance">Обслуговування</option>
+                    {mode === "edit" ? <option value="retired">Виведене з експлуатації</option> : null}
+                  </select>
+                </Field>
+                <Field label="Дата встановлення">
+                  <input
+                    type="date"
+                    value={form.installedAt}
+                    onChange={(event) => update("installedAt", event.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+                <Field label="Останнє обслуговування">
+                  <input
+                    type="date"
+                    value={form.servicedAt}
+                    onChange={(event) => update("servicedAt", event.target.value)}
+                    className={inputClass}
+                  />
+                </Field>
+              </div>
+            </details>
           </fieldset>
 
           {form.lifecycleStatus === "retired" ? (
@@ -487,15 +511,15 @@ function equipmentToInput(equipment: RefrigerationEquipment): RefrigerationEquip
   return {
     code: equipment.code,
     name: equipment.name,
-    location: equipment.location,
+    location: editableDetailValue(equipment.location),
     laboratory: equipment.laboratory ?? "",
     zone: equipment.zone ?? "",
     nodeId: equipment.nodeId ?? "",
     type: equipment.type,
-    manufacturer: equipment.manufacturer,
-    model: equipment.model,
-    serialNumber: equipment.serialNumber,
-    temperatureClass: equipment.temperatureClass,
+    manufacturer: editableDetailValue(equipment.manufacturer),
+    model: editableDetailValue(equipment.model),
+    serialNumber: editableDetailValue(equipment.serialNumber),
+    temperatureClass: editableDetailValue(equipment.temperatureClass),
     installedAt: equipment.installedAt,
     servicedAt: equipment.servicedAt,
     lifecycleStatus: equipment.lifecycleStatus,
