@@ -80,6 +80,17 @@ def test_energy_meter_link_migration_upgrades_downgrades_and_keeps_existing_data
             ) == "Cool jet"
         engine.dispose()
 
+        # the rollback path to the deployed backend (#2004): down to its head 0039, existing cabinets intact
+        _alembic(database_url, "downgrade", "20261116_0039")
+        engine = create_engine(database_url)
+        tables = set(inspect(engine).get_table_names())
+        assert not {"telemetry_committed_receipts", "commissioned_channel_names", TABLE} & tables
+        with Session(engine) as session:
+            assert session.scalar(
+                select(RefrigerationEquipmentRecord.name).where(RefrigerationEquipmentRecord.id == "equipment-1")
+            ) == "Cool jet"
+        engine.dispose()
+
         _alembic(database_url, "upgrade", "head")
         engine = create_engine(database_url)
         assert TABLE in inspect(engine).get_table_names()
