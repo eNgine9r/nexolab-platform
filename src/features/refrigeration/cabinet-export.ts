@@ -51,7 +51,8 @@ export async function loadCabinetExportRows(
           .map((sample) => ({ label, sample }));
       },
     );
-    rows.push(...loaded.flat());
+    // appended one by one: spreading a 150k-row group into push() exceeds the engine's argument limit
+    for (const group of loaded) for (const row of group) rows.push(row);
   }
   return rows.sort(
     (left, right) =>
