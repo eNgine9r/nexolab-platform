@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import json
+import math
 import logging
 import os
 import random
@@ -392,6 +393,31 @@ class TelemetryRecord:
     alarm: str | None = None
     raw_value: int | None = None
     raw_status: int | None = None
+    # #1991: the freshness deadline the server and UI use; omitted from the payload when unknown.
+    stale_after_seconds: float | None = None
+
+
+def stale_after_for_interval(interval_seconds: float) -> float:
+    """Freshness deadline for a poll interval: 1.5 intervals plus propagation grace, at least 30 s.
+
+    Mirrors the dashboard cadence rule (`staleAfterForCadenceMs`): one fully missed poll becomes stale.
+    """
+    interval = min(max(float(interval_seconds), 0.0), 3600.0)
+    return float(max(30, math.ceil(interval * 1.5 + 15)))
+
+
+def with_declared_freshness(record: "TelemetryRecord", interval_seconds: object) -> "TelemetryRecord":
+    """Adds the deadline for a known poll interval; an unknown interval declares nothing."""
+    if record.stale_after_seconds is not None:
+        return record
+    if (
+        isinstance(interval_seconds, bool)
+        or not isinstance(interval_seconds, (int, float))
+        or not math.isfinite(interval_seconds)
+        or interval_seconds <= 0
+    ):
+        return record
+    return replace(record, stale_after_seconds=stale_after_for_interval(interval_seconds))
 
 
 class OfflineQueue:
@@ -1272,6 +1298,8 @@ class DeviceAgent:
 
     def publish_or_queue(self, record: TelemetryRecord) -> bool:
         payload_data = asdict(record)
+        if payload_data.get("stale_after_seconds") is None:
+            payload_data.pop("stale_after_seconds", None)
         topic = self.settings.resolved_telemetry_topic
 
         # Persist before touching the network. For organization-scoped telemetry,
@@ -1344,7 +1372,12 @@ class DeviceAgent:
                 try:
                     records, sample_error = self.sample_batch()
                     publish_results = [
-                        self.publish_or_queue(record) for record in records
+                        self.publish_or_queue(
+                            with_declared_freshness(
+                                record, self.settings.sample_interval_seconds
+                            )
+                        )
+                        for record in records
                     ]
                     publish_ok = all(publish_results)
                     flush_ok = self.flush_queue()
