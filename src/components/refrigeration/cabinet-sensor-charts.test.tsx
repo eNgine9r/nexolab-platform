@@ -19,10 +19,16 @@ const sample = {
   captured_at: "2026-12-01T08:00:00Z",
 } as TelemetrySample;
 
-const mock = vi.hoisted(() => ({ setSelectedKeys: vi.fn(), initialRange: undefined as string | undefined }));
+const mock = vi.hoisted(() => ({
+  setSelectedKeys: vi.fn(),
+  initialRange: undefined as string | undefined,
+  initialSelectedKeys: undefined as string[] | undefined,
+  query: "range=7d&returnTo=%2Fequipment-layouts",
+}));
 vi.mock("@/hooks/use-live-telemetry", () => ({
-  useLiveTelemetry: (options: { initialRange?: string }) => {
+  useLiveTelemetry: (options: { initialRange?: string; initialSelectedKeys?: string[] }) => {
     mock.initialRange = options.initialRange;
+    mock.initialSelectedKeys = options.initialSelectedKeys;
     return { samples: [sample], selectedKeys: [], setSelectedKeys: mock.setSelectedKeys };
   },
 }));
@@ -62,6 +68,16 @@ describe("CabinetSensorCharts (#1955)", () => {
     // the restored explorer range drives the loaded history; the cabinet navigation stays in the URL
     expect(mock.initialRange).toBe("7d");
     expect(screen.getByTestId("live-explorer")).toHaveAttribute("data-preserve", "returnTo,tab,mode");
+  });
+
+  it("keeps an explicit selection from the URL instead of the cabinet default", async () => {
+    mock.setSelectedKeys.mockClear();
+    mock.query = "compare=edge-01%7CK106%7C106-09%7Ctemperature.probe%7CdegC";
+    render(<CabinetSensorCharts bindings={[binding]} />);
+    expect(mock.initialSelectedKeys).toEqual(["edge-01|K106|106-09|temperature.probe|degC"]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mock.setSelectedKeys).not.toHaveBeenCalled();
+    mock.query = "range=7d&returnTo=%2Fequipment-layouts";
   });
 
   it("explains where to add sensors when the cabinet has none", () => {

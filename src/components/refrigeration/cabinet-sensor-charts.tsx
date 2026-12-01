@@ -30,13 +30,15 @@ export function CabinetSensorCharts({
 }) {
   const [density, setDensity] = useState<ChartDensityMode>(() => readStoredChartDensity("live"));
   const searchParams = useSearchParams();
+  // an explicit selection in the URL (after a tab switch, reload or shared link) wins over the cabinet default
+  const [urlSelection] = useState(() => [...new Set(searchParams.getAll("compare"))]);
   const [initialRange] = useState(() =>
     baseHistoryRange(canonicalRangeFromParams(new URLSearchParams(searchParams.toString()))),
   );
   const telemetry = useLiveTelemetry({
     enabled: true,
     organizationId: organizationId ?? null,
-    initialSelectedKeys: [],
+    initialSelectedKeys: urlSelection,
     // the same range the explorer restores from the URL, so a 7-day or custom view loads its whole period
     initialRange,
     densityMode: density,
@@ -47,12 +49,12 @@ export function CabinetSensorCharts({
     [openBindings, telemetry.samples],
   );
   const keysStamp = keys.join("\n");
-  const appliedStamp = useRef<string | null>(null);
+  const appliedStamp = useRef<string | null>(urlSelection.length > 0 ? "url" : null);
   const { setSelectedKeys } = telemetry;
 
   useEffect(() => {
     // select the cabinet's series once they are known; later the operator may change the selection freely
-    if (!keysStamp || appliedStamp.current === keysStamp) return;
+    if (!keysStamp || appliedStamp.current === keysStamp || appliedStamp.current === "url") return;
     appliedStamp.current = keysStamp;
     setSelectedKeys(keysStamp.split("\n"));
   }, [keysStamp, setSelectedKeys]);
