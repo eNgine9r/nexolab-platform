@@ -16,6 +16,7 @@ from app.refrigeration.commissioned_channels import section_temperature
 from app.refrigeration.freshness import declared_freshness_seconds
 from app.refrigeration.models import (
     EquipmentSensorBinding,
+    RefrigerationEnergyMeterBinding,
     RefrigerationEquipmentRecord,
     RefrigerationLayoutDraft,
 )
@@ -448,6 +449,18 @@ class PostgresRefrigerationEquipmentRepository:
                     now=now,
                 )
                 record.deleted_at = now
+                # #1995 review: a deleted cabinet releases its energy meters; the links stay as history
+                for meter in session.scalars(
+                    select(RefrigerationEnergyMeterBinding)
+                    .where(
+                        RefrigerationEnergyMeterBinding.organization_id == organization_id,
+                        RefrigerationEnergyMeterBinding.equipment_id == equipment_id,
+                        RefrigerationEnergyMeterBinding.unbound_at.is_(None),
+                    )
+                    .with_for_update()
+                ):
+                    meter.unbound_by = actor_id.strip()
+                    meter.unbound_at = now
                 record.deleted_by = actor_id.strip()
                 record.lifecycle_status = "retired"
                 record.status = "offline"

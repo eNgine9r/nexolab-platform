@@ -19,6 +19,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import Database, TelemetryLatest
+from app.nodes.domain import NodeState, normalize_node_id
+from app.nodes.models import CentralNode
 from app.refrigeration.equipment_repository import DEFAULT_ORGANIZATION_ID
 from app.refrigeration.models import RefrigerationEnergyMeterBinding, RefrigerationEquipmentRecord
 from app.security.authorization import AuthenticatedPrincipal, Permission, Role
@@ -132,6 +134,17 @@ class EnergyMeterBindingRepository:
                         raise EnergyMeterBindingConflictError("a retired cabinet cannot receive an energy meter")
                     if equipment.node_id and equipment.node_id != payload.node_id:
                         raise EnergyMeterBindingConflictError("the meter is on another node than the cabinet")
+                    # #1995 review: the meter node must be an active node of this organization
+                    node = session.scalar(
+                        select(CentralNode).where(
+                            CentralNode.organization_id == organization_id,
+                            CentralNode.node_id == normalize_node_id(payload.node_id),
+                        )
+                    )
+                    if node is None or node.state == NodeState.REVOKED.value:
+                        raise EnergyMeterBindingConflictError(
+                            "the meter node is not an active node of this organization"
+                        )
                     observed = session.scalar(
                         select(TelemetryLatest.id)
                         .where(
