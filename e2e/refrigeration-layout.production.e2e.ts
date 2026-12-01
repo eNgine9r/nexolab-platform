@@ -1470,6 +1470,51 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
 const pilotChannels = { upper: "101-04", lower: "101-05" } as const;
 
 /** Publishes one measurement through the fixture's MQTT broker, as a real device would. */
+const PILOT_METER = "SDM120M:commissioning-e2e0000000000001:1";
+
+/** #2004: an energy meter reading on edge-01, as a commissioned SDM120M publishes it. */
+function publishMeterMeasurement(metric: string, value: number, unit: string): void {
+  const composeDirectory = path.join(process.cwd(), "infrastructure", "compose");
+  execFileSync(
+    "docker",
+    [
+      "compose",
+      "--project-name",
+      process.env.COMPOSE_PROJECT_NAME ?? "",
+      "--file",
+      path.join(composeDirectory, "compose.central.yaml"),
+      "--file",
+      path.join(composeDirectory, "compose.browser-acceptance.yaml"),
+      "exec",
+      "-T",
+      "mqtt",
+      "mosquitto_pub",
+      "-h",
+      "127.0.0.1",
+      "-t",
+      process.env.MQTT_TOPIC ?? "nexolab/telemetry",
+      "-m",
+      JSON.stringify({
+        event_id: randomUUID(),
+        node_id: "edge-01",
+        captured_at: new Date().toISOString(),
+        metric,
+        value,
+        unit,
+        quality: "valid",
+        source: "pilot-browser-acceptance",
+        equipment_id: PILOT_METER,
+        channel_id: `commissioning-e2e0000000000001:1-${metric.replaceAll(".", "-")}`,
+        alarm: null,
+        raw_value: null,
+        raw_status: null,
+        stale_after_seconds: 60,
+      }),
+    ],
+    { stdio: "pipe" },
+  );
+}
+
 function publishPilotMeasurement(channelId: string, value: number): void {
   const composeDirectory = path.join(process.cwd(), "infrastructure", "compose");
   execFileSync(
@@ -1630,4 +1675,69 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
       })
       .toBeLessThanOrEqual(1);
   }
+
+  // 6. #2004: link an energy meter that reports, see its current power, unlink it (history kept)
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "Огляд", exact: true }).click();
+  const meters = page.getByRole("region", { name: "Електролічильники вітрини" });
+  await expect(meters).toBeVisible({ timeout: 30_000 });
+  publishMeterMeasurement("electrical.power.active", 118.4, "W");
+  publishMeterMeasurement("electrical.energy.active", 56.307, "kWh");
+  // the reading must reach the latest projection before the picker can offer the meter
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get(
+          `${apiBaseUrl}/api/v1/telemetry/latest?node_id=edge-01&equipment_id=${encodeURIComponent(PILOT_METER)}&limit=20`,
+        );
+        if (!response.ok()) return `HTTP ${response.status()}`;
+        const body = (await response.json()) as { items: { metric: string }[] };
+        return body.items
+          .map((item) => item.metric)
+          .sort()
+          .join(",");
+      },
+      { message: "SDM120M reading ingested into the latest projection", timeout: 60_000 },
+    )
+    .toContain("electrical.power.active");
+  await expect
+    .poll(
+      async () => {
+        const candidatesResponse = page
+          .waitForResponse((response) => response.url().includes("metric=electrical.power.active"), {
+            timeout: 15_000,
+          })
+          .then(async (response) =>
+            console.log(
+              "meter candidates:",
+              response.status(),
+              response.url(),
+              (await response.text()).slice(0, 600),
+            ),
+          )
+          .catch(() => console.log("meter candidates: no request observed"));
+        await meters.getByRole("button", { name: "Прив’язати лічильник" }).click();
+        await candidatesResponse;
+        // the list is shown once the candidates are loaded; only then is the absence of an option meaningful
+        const close = meters.getByRole("button", { name: "Закрити" });
+        await expect(close).toBeVisible({ timeout: 20_000 });
+        const option = meters.getByRole("button", { name: "Прив’язати", exact: true });
+        const ready = await option.isVisible();
+        if (!ready) {
+          console.log("meter picker without option:", (await meters.innerText()).replace(/\s+/g, " "));
+          await close.click();
+        }
+        return ready;
+      },
+      { timeout: 60_000, intervals: [2_000] },
+    )
+    .toBe(true);
+  await meters.getByRole("button", { name: "Прив’язати", exact: true }).click();
+  await expect(meters.getByText("SDM120M · адреса 1 (e2e0)").first()).toBeVisible({ timeout: 30_000 });
+  publishMeterMeasurement("electrical.power.active", 118.4, "W");
+  await expect(meters.getByText("✓ 118 Вт")).toBeVisible({ timeout: 30_000 });
+  await meters.getByRole("button", { name: /^Відв’язати / }).click();
+  await expect(meters.getByText("До вітрини не прив’язано жодного лічильника.")).toBeVisible({
+    timeout: 30_000,
+  });
 });

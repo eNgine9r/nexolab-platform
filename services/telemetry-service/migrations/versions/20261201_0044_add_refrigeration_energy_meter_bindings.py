@@ -57,6 +57,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    # #2004: like 0040-0042, never discard operator data silently; export and clear it with an approved step first
+    count = op.get_bind().execute(sa.text("SELECT COUNT(*) FROM refrigeration_energy_meter_bindings")).scalar()
+    if count:
+        raise RuntimeError("Export and clear energy meter links with an approved step before downgrading")
     op.drop_index(
         "ix_refrigeration_energy_meter_binding_equipment",
         table_name="refrigeration_energy_meter_bindings",
