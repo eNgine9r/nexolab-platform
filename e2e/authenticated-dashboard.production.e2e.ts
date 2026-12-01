@@ -783,17 +783,18 @@ test("grouped navigation shows destinations allowed for the viewer", async ({ br
   const context = await authenticatedContext(browser);
   const page = await context.newPage();
   const mutations = observeAcquisitionMutations(page);
+  // #1956: cabinets right after Overview; the scheme catalog is an administration tool
   const destinations = [
     "/",
-    "/live",
-    "/equipment-layouts",
     "/refrigeration",
+    "/live",
     "/alerts",
     "/energy",
     "/sessions",
     "/reports",
     "/nodes",
     "/equipment",
+    "/equipment-layouts",
     "/settings",
   ];
   try {
