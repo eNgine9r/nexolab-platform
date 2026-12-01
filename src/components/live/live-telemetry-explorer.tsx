@@ -261,6 +261,8 @@ function deriveResetDomain(
   return { fromMs: historyToMs - durationMs, toMs: historyToMs };
 }
 
+const COMBINED_CHART_GROUP = "combined";
+
 export function LiveTelemetryExplorer({
   telemetry,
   organizationId,
@@ -269,6 +271,7 @@ export function LiveTelemetryExplorer({
   preserveSearchParams,
   onVisibleDomainChange,
   seriesDisplayNames,
+  combinedChartTitle,
 }: {
   telemetry: LiveTelemetryModel;
   organizationId?: string;
@@ -281,6 +284,8 @@ export function LiveTelemetryExplorer({
   onVisibleDomainChange?: (domain: ChartXDomain) => void;
   /** #1950: series names of a host page (e.g. «Вітрина · датчик»), keyed `node/channel`; they win over defaults. */
   seriesDisplayNames?: Readonly<Record<string, string>>;
+  /** #1982: draw series of different equipment on one chart with this title (e.g. a cabinet comparison). */
+  combinedChartTitle?: string;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -390,9 +395,11 @@ export function LiveTelemetryExplorer({
           latestSamples: latestByKey,
           cadenceObservations: telemetry.cadenceObservations,
           now: telemetry.clock,
+          combineEquipmentAs: combinedChartTitle ? COMBINED_CHART_GROUP : undefined,
         }),
       ),
     [
+      combinedChartTitle,
       commissionedNames,
       hiddenSeriesKeys,
       latestByKey,
@@ -878,7 +885,7 @@ export function LiveTelemetryExplorer({
               <LiveChartPanel
                 key={group.id}
                 group={group}
-                equipmentName={equipmentNames[group.equipmentId]}
+                equipmentName={combinedChartTitle ?? equipmentNames[group.equipmentId]}
                 rangeLabel={rangeLabel}
                 sharedCursorMs={sharedCursorMs}
                 resetDomain={resetDomain}

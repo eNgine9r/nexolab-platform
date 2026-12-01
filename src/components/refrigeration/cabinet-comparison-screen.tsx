@@ -282,6 +282,7 @@ export function CabinetComparisonScreen() {
                 organizationId={organizationId}
                 preserveSearchParams={COMPARISON_SEARCH_PARAMS}
                 seriesDisplayNames={series.displayNames}
+                combinedChartTitle="Температури обраних вітрин"
                 density={density}
                 onDensityChange={(next) => {
                   setDensity(next);
