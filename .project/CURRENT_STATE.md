@@ -1,3 +1,11 @@
+## 2026-12-01 (5) — Exception approved; blocked backend/agent PRs merged (not activated)
+
+- **Product Owner decision (#1447):** 18 exact telemetry-service tuples through 2026-12-08, CI and merge only. Verified before merge against #1998's own fresh scan (run 46676620382): same CVEs and installed versions, no fixed version, 0 CRITICAL in all images. #1979 then removed `libudev1` and its tuple (17 remain). No automatic renewal.
+- **Merged:** #1998 `016a6474`, #1979 `8dd49dea`, #1969 `cb3cad86`, #1972 `bf03c90a`, #1992 `962414e7`, #1993 `61a14519`, #1995 `2c09e4df`, #2000 `ee8aa86e`, #2002 `daf8b284`.
+- **Not activated:** production backend and Device Agent changes (sensors from any location, declared freshness, energy-meter links, image hardening) stay undeployed until DR #1428. The frontend energy-meter card stays hidden until the backend endpoint is deployed.
+- **Release:** frontend `7353d995` is the consolidated release (no frontend change since); deployment in the next grant window.
+- **Embraco:** temperatures `unknown` because the engineering scale is unverified (#1603); needs HMI evidence.
+
 ## 2026-12-01 (4) — Registry report: actual equipment, obsolete records, freshness
 
 - **Report (owner-run, read-only, 12:53 UTC):** 7 commissioning records, 40 reporting identities, 263 series, 16 cabinet sensor bindings, 1 controller binding, 0 registered instruments.
