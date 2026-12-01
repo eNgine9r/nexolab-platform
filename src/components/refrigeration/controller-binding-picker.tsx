@@ -1,0 +1,164 @@
+"use client";
+
+import { Link2 } from "lucide-react";
+import { useState } from "react";
+
+import { formatOperationalTimestamp } from "@/features/display-time/format";
+import type {
+  RefrigerationControllerBinding,
+  RefrigerationControllerBindingRepository,
+} from "@/features/refrigeration/controller-binding-repository";
+import {
+  EMBRACO_PROFILE_VERSION,
+  controllerCandidates,
+  loadControllerCandidateSamples,
+  type ControllerCandidate,
+} from "@/features/refrigeration/controller-candidates";
+import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
+import type { TelemetryAdapter } from "@/lib/telemetry/types";
+
+type PickerState =
+  | { phase: "closed" }
+  | { phase: "loading" }
+  | { phase: "ready"; candidates: ControllerCandidate[] }
+  | { phase: "error"; message: string };
+
+/**
+ * #1950 item 5: bind a controller that is already connected and sending data to this cabinet in two clicks, without
+ * the technical onboarding wizard. The server accepts only controllers with verified telemetry and keeps the history
+ * of the previous binding; earlier readings of the controller are never attributed to this cabinet.
+ */
+export function ControllerBindingPicker({
+  equipmentId,
+  cabinetNodeId,
+  repository,
+  telemetry,
+  equipmentNames,
+  onBound,
+}: {
+  equipmentId: string;
+  cabinetNodeId?: string | null;
+  repository: RefrigerationControllerBindingRepository | null;
+  telemetry: TelemetryAdapter | null;
+  equipmentNames?: ReadonlyMap<string, string>;
+  onBound: (binding: RefrigerationControllerBinding) => void;
+}) {
+  const displayTimeZone = useDisplayTimeZone();
+  const [state, setState] = useState<PickerState>({ phase: "closed" });
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [bindError, setBindError] = useState<string | null>(null);
+  if (!repository?.bind || !telemetry) return null;
+  const bind = repository.bind.bind(repository);
+
+  const open = async () => {
+    setState({ phase: "loading" });
+    setBindError(null);
+    try {
+      const [samples, summaries] = await Promise.all([
+        loadControllerCandidateSamples(telemetry),
+        repository.listSummaries(),
+      ]);
+      setState({
+        phase: "ready",
+        candidates: controllerCandidates(samples, summaries, {
+          equipmentId,
+          cabinetNodeId,
+          cabinetNames: equipmentNames,
+        }),
+      });
+    } catch {
+      setState({ phase: "error", message: "Не вдалося отримати список підключених контролерів." });
+    }
+  };
+
+  const choose = async (candidate: ControllerCandidate) => {
+    const id = `${candidate.nodeId}/${candidate.controllerEquipmentId}`;
+    setBusyId(id);
+    setBindError(null);
+    try {
+      onBound(
+        await bind(equipmentId, {
+          nodeId: candidate.nodeId,
+          controllerEquipmentId: candidate.controllerEquipmentId,
+          unitId: candidate.unitId,
+          profileVersion: EMBRACO_PROFILE_VERSION,
+        }),
+      );
+    } catch (error) {
+      setBindError(error instanceof Error ? error.message : "Не вдалося прив’язати контролер.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  if (state.phase === "closed") {
+    return (
+      <button
+        type="button"
+        onClick={() => void open()}
+        className="mt-4 inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-400 focus:ring-2 focus:ring-cyan-300 focus:outline-none"
+      >
+        <Link2 className="h-4 w-4" />
+        Прив’язати підключений контролер
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-4 grid gap-2 text-left" aria-label="Підключені контролери">
+      {state.phase === "loading" ? (
+        <p className="text-xs text-slate-400">Пошук підключених контролерів…</p>
+      ) : null}
+      {state.phase === "error" ? (
+        <p role="alert" className="text-xs text-rose-300">
+          {state.message}
+        </p>
+      ) : null}
+      {state.phase === "ready" && state.candidates.length === 0 ? (
+        <p className="text-xs text-slate-400">
+          {cabinetNodeId
+            ? "На вузлі цієї вітрини немає контролерів, що надсилають дані."
+            : "Немає контролерів, що надсилають дані."}{" "}
+          Підключіть новий контролер нижче.
+        </p>
+      ) : null}
+      {state.phase === "ready" ? (
+        <ul className="grid gap-2">
+          {state.candidates.map((candidate) => {
+            const id = `${candidate.nodeId}/${candidate.controllerEquipmentId}`;
+            return (
+              <li
+                key={id}
+                className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3"
+              >
+                <div className="min-w-0 text-xs">
+                  <p className="font-semibold text-white">Контролер Embraco · адреса {candidate.unitId}</p>
+                  <p className="truncate text-slate-400">
+                    Вузол {candidate.nodeId} · {candidate.responding ? "✓ відповідає" : "⚠ немає зв’язку"} ·
+                    останні дані {formatOperationalTimestamp(candidate.lastSeenAt, displayTimeZone)}
+                  </p>
+                  {candidate.boundToCabinet ? (
+                    <p className="text-amber-300">Уже прив’язаний до «{candidate.boundToCabinet}»</p>
+                  ) : null}
+                </div>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busyId !== null || candidate.boundToCabinet !== null}
+                  onClick={() => void choose(candidate)}
+                >
+                  {busyId === id ? "Прив’язування…" : "Прив’язати"}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      {bindError ? (
+        <p role="alert" className="text-xs text-rose-300">
+          {bindError}
+        </p>
+      ) : null}
+    </div>
+  );
+}

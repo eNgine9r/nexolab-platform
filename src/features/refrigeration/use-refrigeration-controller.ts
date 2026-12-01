@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { TelemetryAdapter, TelemetrySample } from "@/lib/telemetry/types";
 
@@ -52,6 +52,8 @@ export type RefrigerationControllerModel = {
   customRange: RefrigerationHistoryRange;
   setPreset: (preset: RefrigerationHistoryPreset) => void;
   setCustomRange: (range: RefrigerationHistoryRange) => void;
+  /** #1950: show a binding the operator has just created without reloading the page. */
+  applyBinding: (binding: RefrigerationControllerBinding) => void;
 };
 
 export function useRefrigerationController({
@@ -100,6 +102,11 @@ export function useRefrigerationController({
       ? `${binding.id}:${range.from.toISOString()}:${range.to.toISOString()}`
       : null;
   const history = historyState.key === historyKey ? historyState.value : EMPTY_HISTORY;
+
+  const applyBinding = useCallback(
+    (next: RefrigerationControllerBinding) => setBindingState({ key: bindingKey, value: next, error: null }),
+    [bindingKey],
+  );
 
   useEffect(() => {
     if (!repository || bindingKey === null) return;
@@ -202,5 +209,6 @@ export function useRefrigerationController({
     customRange,
     setPreset,
     setCustomRange,
+    applyBinding,
   };
 }
