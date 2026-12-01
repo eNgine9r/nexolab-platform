@@ -50,6 +50,10 @@ from app.refrigeration.derived_read import HistoricalDerivedReadService
 from app.refrigeration.controller_binding_api import create_refrigeration_controller_binding_router
 from app.refrigeration.commissioned_channels import LocalCommissionedTemperatureReader
 from app.refrigeration.controller_binding_repository import PostgresRefrigerationControllerBindingRepository
+from app.refrigeration.energy_meter_binding import (
+    EnergyMeterBindingRepository,
+    create_refrigeration_energy_meter_binding_router,
+)
 from app.refrigeration.equipment_api import create_refrigeration_equipment_router
 from app.refrigeration.equipment_repository import PostgresRefrigerationEquipmentRepository
 from app.refrigeration.lifecycle_api import create_equipment_lifecycle_router
@@ -128,6 +132,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     refrigeration_controller_binding_repository = (
         PostgresRefrigerationControllerBindingRepository(database)
     )
+    refrigeration_energy_meter_binding_repository = EnergyMeterBindingRepository(database)
     refrigeration_circuit_repository = RefrigerationCircuitRepository(database)
     calculation_policy_repository = CalculationPolicyRepository(database)
     equipment_lifecycle_repository = PostgresEquipmentLifecycleRepository(database)
@@ -431,6 +436,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(
         create_refrigeration_controller_binding_router(
             refrigeration_controller_binding_repository,
+            security_dependencies=security_dependencies,
+            security_repository=security_repository,
+            default_organization_id=resolved.auth_default_organization_id,
+        )
+    )
+    app.include_router(
+        create_refrigeration_energy_meter_binding_router(
+            refrigeration_energy_meter_binding_repository,
             security_dependencies=security_dependencies,
             security_repository=security_repository,
             default_organization_id=resolved.auth_default_organization_id,

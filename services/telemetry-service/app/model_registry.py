@@ -122,6 +122,9 @@ def register_models() -> None:
     assert _refrigeration_models.RefrigerationControllerBinding.__tablename__ == (
         "refrigeration_controller_bindings"
     )
+    assert _refrigeration_models.RefrigerationEnergyMeterBinding.__tablename__ == (
+        "refrigeration_energy_meter_bindings"
+    )
     assert _refrigeration_models.RefrigerationLayoutDraft.__tablename__ == (
         "refrigeration_layout_drafts"
     )

@@ -16,6 +16,7 @@ from app.refrigeration.commissioned_channels import section_temperature
 from app.refrigeration.freshness import declared_freshness_seconds
 from app.refrigeration.models import (
     EquipmentSensorBinding,
+    RefrigerationEnergyMeterBinding,
     RefrigerationEquipmentRecord,
     RefrigerationLayoutDraft,
 )
@@ -341,6 +342,21 @@ class PostgresRefrigerationEquipmentRepository:
                             raise EquipmentBindingConflictError(
                                 "unbind active sensors before changing their measurement scope"
                             )
+                    # #1995 review: linked energy meters must stay on the cabinet node
+                    if node_id is not None and payload.lifecycle_status != "retired":
+                        meter_nodes = set(
+                            session.scalars(
+                                select(RefrigerationEnergyMeterBinding.node_id).where(
+                                    RefrigerationEnergyMeterBinding.organization_id == organization_id,
+                                    RefrigerationEnergyMeterBinding.equipment_id == equipment_id,
+                                    RefrigerationEnergyMeterBinding.unbound_at.is_(None),
+                                )
+                            )
+                        )
+                        if meter_nodes - {node_id}:
+                            raise EquipmentBindingConflictError(
+                                "unlink energy meters before changing the cabinet node"
+                            )
                     before = _equipment_snapshot(record)
                     retired_binding_ids: list[str] = []
                     if payload.lifecycle_status == "retired":
@@ -349,6 +365,10 @@ class PostgresRefrigerationEquipmentRepository:
                             active_bindings,
                             actor_id=actor_id,
                             now=now,
+                        )
+                        # #1995 review: a retired cabinet releases its energy meters as well
+                        self._release_energy_meters(
+                            session, organization_id, equipment_id, actor_id=actor_id, now=now
                         )
                         self._remove_binding_placements(
                             session,
@@ -448,6 +468,8 @@ class PostgresRefrigerationEquipmentRepository:
                     now=now,
                 )
                 record.deleted_at = now
+                # #1995 review: a deleted cabinet releases its energy meters; the links stay as history
+                self._release_energy_meters(session, organization_id, equipment_id, actor_id=actor_id, now=now)
                 record.deleted_by = actor_id.strip()
                 record.lifecycle_status = "retired"
                 record.status = "offline"
@@ -545,6 +567,27 @@ class PostgresRefrigerationEquipmentRepository:
                 f"active node {normalized!r} was not found in this organization"
             )
         return normalized
+
+    @staticmethod
+    def _release_energy_meters(
+        session: Session,
+        organization_id: str,
+        equipment_id: str,
+        *,
+        actor_id: str,
+        now: datetime,
+    ) -> None:
+        for meter in session.scalars(
+            select(RefrigerationEnergyMeterBinding)
+            .where(
+                RefrigerationEnergyMeterBinding.organization_id == organization_id,
+                RefrigerationEnergyMeterBinding.equipment_id == equipment_id,
+                RefrigerationEnergyMeterBinding.unbound_at.is_(None),
+            )
+            .with_for_update()
+        ):
+            meter.unbound_by = actor_id.strip()
+            meter.unbound_at = now
 
     @staticmethod
     def _locked_record(
