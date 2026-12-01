@@ -9,5 +9,5 @@ can be retired from working lists with their history kept.
 - Output (CSV): `commissioned-devices` (adapter, bus, Modbus address, profile, activation state), `reporting-devices`
   and `reporting-series` (last measurement, status live < 5 min / stale < 24 h / silent), `cabinet-sensor-bindings`,
   `cabinet-controller-bindings`, `registered-instruments`.
-- Copy the output directory to `/home/nexolab-dev/operator-inbox/` for analysis. Retirement then uses the existing
+- Copy the output directory to `/home/nexolab-dev/operator-inbox/` with the command the script prints (sudo copy, then owned by `nexolab-dev`). Retirement then uses the existing
   reversible controls (unbind / archive in the UI); measurement history is never deleted.

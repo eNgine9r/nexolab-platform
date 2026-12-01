@@ -73,4 +73,4 @@ SELECT i.inventory_key, i.display_name, i.instrument_kind, i.manufacturer, i.mod
   LEFT JOIN instrument_signal_acquisition_history a ON a.signal_id = s.id AND a.organization_id = s.organization_id
  ORDER BY i.inventory_key, s.business_key, a.valid_from;"
 
-printf 'Report written to %s\nCopy it for the agent: cp -r %q /home/nexolab-dev/operator-inbox/\n' "$OUT" "$OUT"
+printf 'Report written to %s\nHand it to the agent:\n  sudo cp -r %q /home/nexolab-dev/operator-inbox/ && sudo chown -R nexolab-dev:nexolab-dev /home/nexolab-dev/operator-inbox/%s\n' "$OUT" "$OUT" "$(basename -- "$OUT")"
