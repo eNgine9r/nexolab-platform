@@ -28,6 +28,7 @@ function failedController(): RefrigerationControllerModel {
     customRange: { from, to },
     setPreset: vi.fn(),
     setCustomRange: vi.fn(),
+    applyBinding: vi.fn(),
   };
 }
 

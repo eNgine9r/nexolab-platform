@@ -261,6 +261,8 @@ function deriveResetDomain(
   return { fromMs: historyToMs - durationMs, toMs: historyToMs };
 }
 
+const COMBINED_CHART_GROUP = "combined";
+
 export function LiveTelemetryExplorer({
   telemetry,
   organizationId,
@@ -268,6 +270,8 @@ export function LiveTelemetryExplorer({
   onDensityChange,
   preserveSearchParams,
   onVisibleDomainChange,
+  seriesDisplayNames,
+  combinedChartTitle,
 }: {
   telemetry: LiveTelemetryModel;
   organizationId?: string;
@@ -278,6 +282,10 @@ export function LiveTelemetryExplorer({
   preserveSearchParams?: readonly string[];
   /** #1965: the interval the operator is looking at (selected period or zoom), for exports of a host page. */
   onVisibleDomainChange?: (domain: ChartXDomain) => void;
+  /** #1950: series names of a host page (e.g. «Вітрина · датчик»), keyed `node/channel`; they win over defaults. */
+  seriesDisplayNames?: Readonly<Record<string, string>>;
+  /** #1982: draw series of different equipment on one chart with this title (e.g. a cabinet comparison). */
+  combinedChartTitle?: string;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -315,7 +323,11 @@ export function LiveTelemetryExplorer({
   const [liveFollow, setLiveFollow] = useState(range === "live");
   const lastUrlRef = useRef("");
   const channelSearchRef = useRef<HTMLInputElement>(null);
-  const { displayNames: commissionedNames, equipmentNames } = useCommissionedNames(organizationId);
+  const { displayNames: defaultDisplayNames, equipmentNames } = useCommissionedNames(organizationId);
+  const commissionedNames = useMemo(
+    () => (seriesDisplayNames ? { ...defaultDisplayNames, ...seriesDisplayNames } : defaultDisplayNames),
+    [defaultDisplayNames, seriesDisplayNames],
+  );
 
   const filtered = useMemo(
     () => filterLiveTelemetry(telemetry.samples, filters, commissionedNames),
@@ -383,9 +395,11 @@ export function LiveTelemetryExplorer({
           latestSamples: latestByKey,
           cadenceObservations: telemetry.cadenceObservations,
           now: telemetry.clock,
+          combineEquipmentAs: combinedChartTitle ? COMBINED_CHART_GROUP : undefined,
         }),
       ),
     [
+      combinedChartTitle,
       commissionedNames,
       hiddenSeriesKeys,
       latestByKey,
@@ -871,7 +885,7 @@ export function LiveTelemetryExplorer({
               <LiveChartPanel
                 key={group.id}
                 group={group}
-                equipmentName={equipmentNames[group.equipmentId]}
+                equipmentName={combinedChartTitle ?? equipmentNames[group.equipmentId]}
                 rangeLabel={rangeLabel}
                 sharedCursorMs={sharedCursorMs}
                 resetDomain={resetDomain}
