@@ -135,16 +135,16 @@ export function LiveChannelPicker({
               <li
                 key={group.key}
                 data-testid="live-channel-picker-group"
-                className="rounded-2xl border border-white/[0.07] bg-[#06142a]/70"
+                className="min-w-0 rounded-2xl border border-white/[0.07] bg-[#06142a]/70"
               >
-                <div className="flex items-center gap-2 px-3 py-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
                   <button
                     type="button"
                     aria-expanded={open}
                     aria-controls={panelId}
                     onClick={() => toggleCollapsed(group.key)}
                     disabled={searching}
-                    className="inline-flex min-h-9 flex-1 items-center gap-2 text-left text-sm font-medium text-slate-100 disabled:cursor-default"
+                    className="inline-flex min-h-9 min-w-0 flex-1 items-center gap-2 text-left text-sm font-medium text-slate-100 disabled:cursor-default"
                   >
                     {open ? (
                       <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -152,7 +152,7 @@ export function LiveChannelPicker({
                       <ChevronRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                     )}
                     <span className="truncate">{group.label}</span>
-                    <span className="text-xs font-normal text-slate-500">
+                    <span className="min-w-0 truncate text-xs font-normal text-slate-500">
                       {group.nodeId} · вибрано {chosen} із {group.channels.length}
                     </span>
                   </button>
@@ -182,8 +182,8 @@ export function LiveChannelPicker({
                     {group.channels.map((channel) => {
                       const checked = selectedKeys.includes(channel.key);
                       return (
-                        <li key={channel.key}>
-                          <label className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-slate-200 hover:bg-white/[0.04]">
+                        <li key={channel.key} className="min-w-0">
+                          <label className="flex min-h-9 min-w-0 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-slate-200 hover:bg-white/[0.04]">
                             <input
                               type="checkbox"
                               checked={checked}
