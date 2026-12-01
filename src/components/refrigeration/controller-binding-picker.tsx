@@ -1,7 +1,7 @@
 "use client";
 
 import { Link2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import type {
@@ -12,15 +12,17 @@ import {
   EMBRACO_PROFILE_VERSION,
   controllerCandidates,
   loadControllerCandidateSamples,
+  loadControllerOwners,
   type ControllerCandidate,
+  type ControllerOwner,
 } from "@/features/refrigeration/controller-candidates";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
-import type { TelemetryAdapter } from "@/lib/telemetry/types";
+import type { TelemetryAdapter, TelemetrySample } from "@/lib/telemetry/types";
 
 type PickerState =
   | { phase: "closed" }
   | { phase: "loading" }
-  | { phase: "ready"; candidates: ControllerCandidate[] }
+  | { phase: "ready"; samples: TelemetrySample[]; owners: ControllerOwner[] }
   | { phase: "error"; message: string };
 
 /**
@@ -47,6 +49,26 @@ export function ControllerBindingPicker({
   const [state, setState] = useState<PickerState>({ phase: "closed" });
   const [busyId, setBusyId] = useState<string | null>(null);
   const [bindError, setBindError] = useState<string | null>(null);
+  // #1984 review: «відповідає» expires while the list is open, so the status is re-evaluated on a clock
+  const [now, setNow] = useState(() => Date.now());
+  const ready = state.phase === "ready";
+  useEffect(() => {
+    if (!ready) return;
+    const tick = window.setInterval(() => setNow(Date.now()), 15_000);
+    return () => window.clearInterval(tick);
+  }, [ready]);
+  const candidates = useMemo(
+    () =>
+      state.phase === "ready"
+        ? controllerCandidates(state.samples, state.owners, {
+            equipmentId,
+            cabinetNodeId,
+            cabinetNames: equipmentNames,
+            now,
+          })
+        : [],
+    [cabinetNodeId, equipmentId, equipmentNames, now, state],
+  );
   if (!repository?.bind || !telemetry) return null;
   const bind = repository.bind.bind(repository);
 
@@ -54,18 +76,13 @@ export function ControllerBindingPicker({
     setState({ phase: "loading" });
     setBindError(null);
     try {
-      const [samples, summaries] = await Promise.all([
-        loadControllerCandidateSamples(telemetry),
-        repository.listSummaries(),
-      ]);
-      setState({
-        phase: "ready",
-        candidates: controllerCandidates(samples, summaries, {
-          equipmentId,
-          cabinetNodeId,
-          cabinetNames: equipmentNames,
-        }),
-      });
+      const samples = await loadControllerCandidateSamples(telemetry);
+      const owners = await loadControllerOwners(
+        repository,
+        new Set(samples.map((sample) => sample.equipment_id)),
+      );
+      setNow(Date.now());
+      setState({ phase: "ready", samples, owners });
     } catch {
       setState({ phase: "error", message: "Не вдалося отримати список підключених контролерів." });
     }
@@ -114,7 +131,7 @@ export function ControllerBindingPicker({
           {state.message}
         </p>
       ) : null}
-      {state.phase === "ready" && state.candidates.length === 0 ? (
+      {state.phase === "ready" && candidates.length === 0 ? (
         <p className="text-xs text-slate-400">
           {cabinetNodeId
             ? "На вузлі цієї вітрини немає контролерів, що надсилають дані."
@@ -124,7 +141,7 @@ export function ControllerBindingPicker({
       ) : null}
       {state.phase === "ready" ? (
         <ul className="grid gap-2">
-          {state.candidates.map((candidate) => {
+          {candidates.map((candidate) => {
             const id = `${candidate.nodeId}/${candidate.controllerEquipmentId}`;
             return (
               <li

@@ -38,7 +38,10 @@ const bound: RefrigerationControllerBinding = {
 
 function setup(bind: RefrigerationControllerBindingRepository["bind"]) {
   const repository: RefrigerationControllerBindingRepository = {
-    get: async () => null,
+    get: async (id) =>
+      id === "other"
+        ? { ...bound, id: "binding-2", equipmentId: "other", controllerEquipmentId: "EMBRACO-2", unitId: 2 }
+        : null,
     listSummaries: async () => [
       {
         equipmentId: "other",
