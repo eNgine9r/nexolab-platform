@@ -15,7 +15,8 @@ OPENSSL_QUIC_CVE = "CVE-2026-124709"
 OPENSSL_QUIC_RETIRE_CVE = "CVE-2026-107494"
 OPENSSL_QUIC_CVES = {OPENSSL_QUIC_CVE, OPENSSL_QUIC_RETIRE_CVE}
 OPENSSL_QUIC_EXPIRY = "2026-12-15"
-RETAINED_TELEMETRY_EXCEPTIONS = 15
+# #1978: libudev1 left the telemetry image with apt; its reviewed tuple was removed
+RETAINED_TELEMETRY_EXCEPTIONS = 14
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "scripts" / "validate-container-supply-chain.py"
@@ -378,9 +379,9 @@ def test_telemetry_systemd_homed_cve_exceptions_are_exact_and_short_lived() -> N
         and entry["vulnerability"] == "CVE-2026-16742"
     ]
 
+    # #1978: libudev1 was purged with apt; libsystemd0 stays (coreutils and PAM depend on it)
     assert {(entry["package"], entry["vulnerability"]) for entry in matches} == {
         ("libsystemd0", "CVE-2026-16742"),
-        ("libudev1", "CVE-2026-16742"),
     }
     assert all(entry["owner"] == "platform-security" for entry in matches)
     assert all(entry["expires_on"] == CURRENT_EXPIRY for entry in matches)
@@ -671,19 +672,20 @@ def test_current_approval_is_bound_to_eighteen_reviewed_telemetry_versions() -> 
         (item["image_id"], item["package"], item["vulnerability"], item["installed_version"])
         for item in entries
     )
-    assert len(keys) == len(set(keys)) == 18
+    # #1978: libudev1 left the image with apt, so its tuple was removed (17 of the 18 approved remain)
+    assert len(keys) == len(set(keys)) == 17
     assert {item["image_id"] for item in entries} == {"telemetry-service"}
     assert {item["owner"] for item in entries} == {"platform-security"}
     assert {item["package"] for item in entries} == {
         "libacl1", "libcjson1", "libncursesw6", "libsqlite3-0", "libsystemd0",
-        "libtinfo6", "libudev1", "libuuid1", "ncurses-base",
+        "libtinfo6", "libuuid1", "ncurses-base",
     }
     assert {item["vulnerability"] for item in entries if item["package"] == "libsqlite3-0"} == {
         "CVE-2026-119373", "CVE-2026-119374", "CVE-2026-119379",
     }
     # Product Owner decision 2026-12-01 (#1447, PR #1998): 7 days, CI and merge only, same 18 exact tuples
     assert date.fromisoformat(CURRENT_EXPIRY) - CURRENT_REVIEW_DATE == timedelta(days=7)
-    assert hashlib.sha256(json.dumps(keys, separators=(",", ":")).encode()).hexdigest() == "36a289af25d9dbcc333a2a4421898b0c57ee5a493ccdb49e6ceaa2b7065b4253"
+    assert hashlib.sha256(json.dumps(keys, separators=(",", ":")).encode()).hexdigest() == "2c8689931b1405f2ffd681a9a32f0d945b97a70fe82a5184d27103ca4a4b70fc"
     assert all("run 43859841072" in item["reason"] for item in entries)
     assert all("163584bb22e1b51cf92f8cbd0a3acba806e6a905cb543578c051eaa349f9d297" in item["reason"] for item in entries)
     assert all("run 46652884510" in item["reason"] for item in entries)
