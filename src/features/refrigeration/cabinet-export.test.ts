@@ -26,8 +26,10 @@ describe("cabinet CSV export (#1965)", () => {
     const a1 = sample("106-03", "2026-12-01T07:00:00Z", 3.5);
     const a2 = sample("106-03", "2026-12-01T09:00:00Z", 4.25);
     const b1 = sample("106-04", "2026-12-01T08:30:00Z", -1);
-    mock.load.mockImplementation(async (_adapter, filters, _window, options, onSeries) => {
-      expect(options.maxRows).toBe(200_000);
+    const windows: string[] = [];
+    mock.load.mockImplementation(async (_adapter, filters, window, options, onSeries) => {
+      windows.push(window.from.toISOString());
+      expect(options.maxRows).toBeLessThanOrEqual(200_000);
       return filters.map((filter: { channel_id: string }, index: number) =>
         onSeries({ samples: filter.channel_id === "106-03" ? [a1, a2] : [b1], snapshotAt: "x" }, index),
       );
@@ -40,6 +42,8 @@ describe("cabinet CSV export (#1965)", () => {
       ],
       { from: new Date("2026-12-01T00:00:00Z"), to: new Date("2026-12-01T10:00:00Z") },
     );
+    // the moved sensor is requested only from its binding time; the other from the window start
+    expect(windows).toEqual(["2026-12-01T00:00:00.000Z", "2026-12-01T08:00:00.000Z"]);
     expect(rows.map((row) => [row.label, row.sample.captured_at])).toEqual([
       ["Двері", "2026-12-01T08:30:00Z"],
       ["Верхня полиця", "2026-12-01T09:00:00Z"],

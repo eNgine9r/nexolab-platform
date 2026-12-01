@@ -22,32 +22,42 @@ export async function loadCabinetExportRows(
   window: TelemetryHistoryWindow,
   signal?: AbortSignal,
 ): Promise<{ label: string; sample: TelemetrySample }[]> {
-  const results = await loadCompleteTelemetryHistoryForSeries(
-    adapter,
-    series.map(({ identity }) => ({
-      node_id: identity.node_id,
-      equipment_id: identity.equipment_id,
-      channel_id: identity.channel_id,
-      metric: identity.metric,
-    })),
-    window,
-    { signal, maxRows: CABINET_EXPORT_MAX_ROWS },
-    (result, index) => {
-      const { label, fromMs, identity } = series[index];
-      const key = liveChannelKey(identity);
-      return result.samples
-        .filter((sample) => liveChannelKey(sample) === key)
-        .filter((sample) => fromMs === undefined || Date.parse(sample.captured_at) >= fromMs)
-        .map((sample) => ({ label, sample }));
-    },
-  );
-  return results
-    .flat()
-    .sort(
-      (left, right) =>
-        Date.parse(left.sample.captured_at) - Date.parse(right.sample.captured_at) ||
-        left.label.localeCompare(right.label, "uk-UA"),
+  // each series is requested only from the time its sensor joined the cabinet, so earlier placements never count
+  // against the row budget; series grouped by that start share one bounded load
+  const groups = new Map<number, CabinetExportSeries[]>();
+  for (const item of series) {
+    const fromMs = Math.max(window.from.getTime(), item.fromMs ?? Number.NEGATIVE_INFINITY);
+    if (fromMs >= window.to.getTime()) continue;
+    groups.set(fromMs, [...(groups.get(fromMs) ?? []), item]);
+  }
+  const rows: { label: string; sample: TelemetrySample }[] = [];
+  for (const [fromMs, members] of [...groups].sort(([left], [right]) => left - right)) {
+    const remaining = CABINET_EXPORT_MAX_ROWS - rows.length;
+    const loaded = await loadCompleteTelemetryHistoryForSeries(
+      adapter,
+      members.map(({ identity }) => ({
+        node_id: identity.node_id,
+        equipment_id: identity.equipment_id,
+        channel_id: identity.channel_id,
+        metric: identity.metric,
+      })),
+      { from: new Date(fromMs), to: window.to },
+      { signal, maxRows: remaining },
+      (result, index) => {
+        const { label, identity } = members[index];
+        const key = liveChannelKey(identity);
+        return result.samples
+          .filter((sample) => liveChannelKey(sample) === key && Date.parse(sample.captured_at) >= fromMs)
+          .map((sample) => ({ label, sample }));
+      },
     );
+    rows.push(...loaded.flat());
+  }
+  return rows.sort(
+    (left, right) =>
+      Date.parse(left.sample.captured_at) - Date.parse(right.sample.captured_at) ||
+      left.label.localeCompare(right.label, "uk-UA"),
+  );
 }
 
 const HEADER = ["Час (UTC)", "Датчик", "Канал", "Показник", "Значення", "Одиниця", "Якість"];
