@@ -12,9 +12,10 @@ package update to apply.
 | libssl3t64 | 2 | Python `ssl` (TLS to PostgreSQL/MQTT/HTTP) | keep; `openssl` CLI already removed (#1685) |
 | ncurses-base, libncursesw6, libtinfo6 | 3 | shell (`bash`) | keep |
 | libacl1 | 1 | coreutils | keep |
-| libsystemd0, libudev1 | 2 | only `apt`/`libapt-pkg` | **removed with apt (#1978)** |
+| libudev1 | 1 | only `apt`/`libapt-pkg` | **removed with apt (#1978)** |
+| libsystemd0 | 1 | `coreutils`, PAM (essential) | stays; dpkg refuses removal, no forced removal |
 
-After #1978 the image is expected to carry **18 HIGH, 0 CRITICAL**, all without an upstream fix.
+After #1978 the image is expected to carry **19 HIGH, 0 CRITICAL**, all without an upstream fix.
 
 **Decision needed (Product Owner):** the exact-finding exceptions in `security/vulnerability-exceptions.json`
 expired on 2026-11-30 (#1447). The agent does not renew them. Until a decision, the Container supply-chain gate
