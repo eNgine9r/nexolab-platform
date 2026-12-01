@@ -222,7 +222,7 @@ export function EquipmentLifecyclePanel({
           <InfoRow label="Зона" value={equipment.zone ?? "Не задано"} />
           <InfoRow label="Камера" value={chamberLabel} />
           <InfoRow label="Джерело даних" value={equipment.transportNodeId ?? "Не визначено"} />
-          <InfoRow label="Lifecycle" value={lifecycleLabel[equipment.lifecycleStatus]} />
+          <InfoRow label="Стан" value={lifecycleLabel[equipment.lifecycleStatus]} />
         </LifecycleCard>
 
         <LifecycleCard icon={Camera} title="Історія фотографій">

@@ -64,3 +64,13 @@ export function formatTimeInRange(
   const share = `${(row.time_in_range_ratio * 100).toFixed(1)} %`;
   return outside ? `${share} · ${outside}` : share;
 }
+
+/**
+ * #1951: a server without the statistics endpoint (deployed before #1934) answers 404 without a domain code; the
+ * panel is then hidden instead of showing an error on every session. A missing session keeps its own error.
+ */
+export function isStatisticsUnavailable(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { status, code } = error as { status?: unknown; code?: unknown };
+  return status === 404 && code !== "session_not_found";
+}

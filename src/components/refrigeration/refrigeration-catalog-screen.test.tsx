@@ -307,35 +307,19 @@ describe("RefrigerationCatalogScreen", () => {
     expect(screen.queryByRole("link", { name: "Підключити контролер →" })).not.toBeInTheDocument();
   });
 
-  it("creates equipment with no climate chamber", async () => {
+  it("creates a cabinet with only its name (#1953)", async () => {
     render(<RefrigerationCatalogScreen runtime={runtime()} />);
     await screen.findByText("Вітрина №106-01");
 
     fireEvent.click(screen.getByRole("button", { name: "Додати холодильне обладнання" }));
-    expect(screen.getByLabelText(/^Кліматична камера/)).toHaveValue("");
+    expect(screen.getByRole("dialog", { name: "Нова вітрина" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Кількість слотів датчиків/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Назва/)).toBeEnabled();
+    expect(screen.getByLabelText(/^Код обладнання/)).not.toBeRequired();
+    expect(screen.getByLabelText(/^Модель/)).not.toBeRequired();
 
     fireEvent.change(screen.getByLabelText(/^Назва/), {
       target: { value: "Вітрина №108-01" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Код обладнання/), {
-      target: { value: "CS-P1250-2026-108-01" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Відображуване розташування/), {
-      target: { value: "Лабораторія 1 · Зона C" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Виробник/), {
-      target: { value: "NEXOLAB" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Модель/), {
-      target: { value: "NX-1250" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Серійний номер/), {
-      target: { value: "NX-10801" },
-    });
-    fireEvent.change(screen.getByLabelText(/^Температурний клас/), {
-      target: { value: "3M1 (0…+5 °C)" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Створити" }));
 
