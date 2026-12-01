@@ -1687,9 +1687,12 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
     .poll(
       async () => {
         await meters.getByRole("button", { name: "Прив’язати лічильник" }).click();
+        // the list is shown once the candidates are loaded; only then is the absence of an option meaningful
+        const close = meters.getByRole("button", { name: "Закрити" });
+        await expect(close).toBeVisible({ timeout: 20_000 });
         const option = meters.getByRole("button", { name: "Прив’язати", exact: true });
-        const ready = await option.isVisible().catch(() => false);
-        if (!ready) await meters.getByRole("button", { name: "Закрити" }).click();
+        const ready = await option.isVisible();
+        if (!ready) await close.click();
         return ready;
       },
       { timeout: 60_000, intervals: [2_000] },

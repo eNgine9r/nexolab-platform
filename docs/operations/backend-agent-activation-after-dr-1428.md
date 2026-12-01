@@ -41,8 +41,12 @@ head` on the restored database; record the duration; the refrigeration browser a
 ## Activation (one window, about 30 minutes)
 
 1. **Backup**: `backup.start`; keep the receipt id.
-2. **Backend**: stop the Telemetry Service only. MQTT stays up; the Device Agent keeps buffering in its SQLite outbox
-   (no data loss for the outage). Switch the image; migrations run before readiness (`0039 → 0044`).
+2. **Backend**: stop the Telemetry Service only and switch the image; migrations run before readiness
+   (`0039 → 0044`). Whether readings taken during this stop are kept depends on the ingestion mode and must be
+   confirmed in the rehearsal (gate 2): with committed receipts (manual acknowledgement) the backend keeps a persistent
+   MQTT session and the agent holds unacknowledged readings in its SQLite outbox (Committed Receipt Acceptance covers
+   an ingestion outage); without that mode the backend uses a clean session and readings published during the stop can
+   be lost. Keep the stop as short as the measured migration time.
 3. **Verify backend**: readiness OK; ingestion resumes and the agent outbox drains to zero; `/refrigeration` shows the
    cabinets with current readings; Live Data shows fresh telemetry; the energy page lists the two SDM120M meters.
 4. **Device Agent**: switch the image, same configuration and volumes (`EMBRACO_TEMPERATURE_SCALE` stays unset until
