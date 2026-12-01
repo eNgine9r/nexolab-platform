@@ -14,6 +14,7 @@ import { RefrigerationCircuitConfigurationWorkspace } from "@/components/refrige
 import { RefrigerationControllerDetail } from "@/components/refrigeration/refrigeration-controller-detail";
 import { RefrigerationControllerHistory } from "@/components/refrigeration/refrigeration-controller-history";
 import { RefrigerationControllerOverview } from "@/components/refrigeration/refrigeration-controller-overview";
+import { CabinetEnergyMeters } from "@/components/refrigeration/cabinet-energy-meters";
 import { CabinetSensorCharts } from "@/components/refrigeration/cabinet-sensor-charts";
 import { CabinetSensorsPanel } from "@/components/refrigeration/cabinet-sensors-panel";
 import { RefrigerationThermodynamicsOverview } from "@/components/refrigeration/refrigeration-thermodynamics-overview";
@@ -608,6 +609,13 @@ export function RefrigerationDetailScreen({
                   onBindingsChange={setBindings}
                   equipmentNames={equipmentNames}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
+                />
+                <CabinetEnergyMeters
+                  equipmentId={equipment.id}
+                  cabinetNodeId={equipment.nodeId}
+                  repository={runtime.energyMeterBindingRepository ?? null}
+                  telemetry={runtime.telemetryAdapter}
+                  canManage={canManageEquipment && !retired}
                 />
                 <RefrigerationThermodynamicsOverview
                   equipmentId={equipment.id}
