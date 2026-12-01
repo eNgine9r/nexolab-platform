@@ -435,7 +435,7 @@ export function RefrigerationDetailScreen({
   const controllerBindingPicker = (
     <ControllerBindingPicker
       equipmentId={equipment.id}
-      cabinetNodeId={equipment.nodeId}
+      cabinetNodeId={equipment.transportNodeId}
       repository={runtime.controllerBindingRepository}
       telemetry={runtime.telemetryAdapter}
       equipmentNames={equipmentNames}
@@ -612,7 +612,7 @@ export function RefrigerationDetailScreen({
                 />
                 <CabinetEnergyMeters
                   equipmentId={equipment.id}
-                  cabinetNodeId={equipment.nodeId}
+                  cabinetNodeId={equipment.transportNodeId}
                   repository={runtime.energyMeterBindingRepository ?? null}
                   telemetry={runtime.telemetryAdapter}
                   canManage={canManageEquipment && !retired}
