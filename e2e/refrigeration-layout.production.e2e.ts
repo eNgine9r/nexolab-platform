@@ -1683,6 +1683,23 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(meters).toBeVisible({ timeout: 30_000 });
   publishMeterMeasurement("electrical.power.active", 118.4, "W");
   publishMeterMeasurement("electrical.energy.active", 56.307, "kWh");
+  // the reading must reach the latest projection before the picker can offer the meter
+  await expect
+    .poll(
+      async () => {
+        const response = await request.get(
+          `${apiBaseUrl}/api/v1/telemetry/latest?node_id=edge-01&equipment_id=${encodeURIComponent(PILOT_METER)}&limit=20`,
+        );
+        if (!response.ok()) return `HTTP ${response.status()}`;
+        const body = (await response.json()) as { items: { metric: string }[] };
+        return body.items
+          .map((item) => item.metric)
+          .sort()
+          .join(",");
+      },
+      { message: "SDM120M reading ingested into the latest projection", timeout: 60_000 },
+    )
+    .toContain("electrical.power.active");
   await expect
     .poll(
       async () => {
@@ -1692,7 +1709,10 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
         await expect(close).toBeVisible({ timeout: 20_000 });
         const option = meters.getByRole("button", { name: "Прив’язати", exact: true });
         const ready = await option.isVisible();
-        if (!ready) await close.click();
+        if (!ready) {
+          console.log("meter picker without option:", (await meters.innerText()).replace(/\s+/g, " "));
+          await close.click();
+        }
         return ready;
       },
       { timeout: 60_000, intervals: [2_000] },
