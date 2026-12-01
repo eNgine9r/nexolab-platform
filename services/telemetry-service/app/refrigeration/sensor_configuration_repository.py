@@ -137,7 +137,22 @@ class PostgresSensorConfigurationRepository:
             else:
                 legacy = []
             commissioned = self._authorized_inventory(session, equipment, organization_id, inventory)
-            node_id = equipment.node_id or (commissioned.node_id if commissioned else None)
+            node_id = (
+                equipment.node_id
+                or (commissioned.node_id if commissioned else None)
+                or self._single_catalog_node(organization_id=organization_id)
+            )
+            if node_id:
+                # #1962: catalog channels of every location on this node, not only the cabinet's own location
+                known = {item.channel_id for item in legacy}
+                legacy = [
+                    *legacy,
+                    *(
+                        row
+                        for row in self._installation_catalog_rows(node_id, organization_id=organization_id)
+                        if row.channel_id not in known
+                    ),
+                ]
             active = {item.channel_id: item for item in commissioned.channels} if commissioned else {}
             section_rows = dict(active)
             for binding in current_bindings:
@@ -276,6 +291,42 @@ class PostgresSensorConfigurationRepository:
             )
             session.expunge_all()
             return bus.node_id, rows
+
+    def _installation_catalog(
+        self, *, organization_id: str
+    ) -> list[tuple[str, str, tuple[CatalogChannel, ...]]]:
+        """#1962: (node_id, chamber_id, channels) of every active chamber. KK1/KK2 are locations, not a coupling."""
+        rows = []
+        for chamber in self._climate_catalog_repository.list_chambers(organization_id=organization_id):
+            found, bus, channels = self._climate_catalog_repository.list_channels_for_chamber(
+                chamber.id, organization_id=organization_id
+            )
+            if found is not None and bus is not None:
+                rows.append((bus.node_id, chamber.id, channels))
+        return rows
+
+    def _installation_catalog_channel_ids(self, node_id: str, *, organization_id: str) -> set[str]:
+        return {
+            item.channel.channel_id
+            for catalog_node, _chamber_id, channels in self._installation_catalog(organization_id=organization_id)
+            if catalog_node == node_id
+            for item in channels
+            if section_temperature(item.channel.channel_id) is None
+        }
+
+    def _single_catalog_node(self, *, organization_id: str) -> str | None:
+        nodes = {node for node, _chamber, _channels in self._installation_catalog(organization_id=organization_id)}
+        return next(iter(nodes)) if len(nodes) == 1 else None
+
+    def _installation_catalog_rows(self, node_id: str, *, organization_id: str) -> list[ClimateChamberChannel]:
+        rows: dict[str, ClimateChamberChannel] = {}
+        for catalog_node, chamber_id, _channels in self._installation_catalog(organization_id=organization_id):
+            if catalog_node != node_id:
+                continue
+            _node, chamber_rows = self.list_climate_chamber_channels(chamber_id, organization_id=organization_id)
+            for row in chamber_rows:
+                rows.setdefault(row.channel_id, row)
+        return list(rows.values())
 
     def replace_configuration(
         self,
@@ -543,20 +594,29 @@ class PostgresSensorConfigurationRepository:
                     {
                         item.channel.channel_id for item in channels
                         if section_temperature(item.channel.channel_id) is None
-                    } | section_ids | bound_ids
+                    }
+                    # #1962: KK1/KK2 is the cabinet's location, not a limit on its sensors
+                    | self._installation_catalog_channel_ids(bus.node_id, organization_id=organization_id)
+                    | section_ids | bound_ids
                 ),
             )
 
         if equipment.node_id is None:
-            if inventory is None:
+            # #1962: a cabinet without location uses the commissioned node, or the single catalog node
+            scope_node = inventory.node_id if inventory else self._single_catalog_node(organization_id=organization_id)
+            if scope_node is None:
                 raise ClimateChamberNotFoundError("No authorized measurement node is available")
             return EquipmentChannelScope(
                 climate_chamber_id=None,
                 climate_chamber_code=None,
-                node_id=inventory.node_id,
+                node_id=scope_node,
                 bus_id=None,
                 bus_key=None,
-                allowed_channel_ids=frozenset(section_ids),
+                allowed_channel_ids=frozenset(
+                    section_ids
+                    | self._installation_catalog_channel_ids(scope_node, organization_id=organization_id)
+                    | {binding.channel_id for binding in current_bindings if binding.node_id == scope_node}
+                ),
             )
         normalized_node_id = normalize_node_id(equipment.node_id)
         node = session.scalar(
@@ -581,6 +641,9 @@ class PostgresSensorConfigurationRepository:
             channel_id for channel_id in telemetry_channels if section_temperature(channel_id) is None
         }
         telemetry_channels.update(bound_ids | section_ids)
+        telemetry_channels.update(
+            self._installation_catalog_channel_ids(normalized_node_id, organization_id=organization_id)
+        )
         return EquipmentChannelScope(
             climate_chamber_id=None,
             climate_chamber_code=None,
