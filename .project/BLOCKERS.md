@@ -1,3 +1,10 @@
+## 2026-12-01 — `:443` waits for the next switch window and ≈ 0.6 GiB of SSD headroom
+
+- LAN, `:8443`, `:8444`: pilot release `cd6b5925` live (build `Jw_9Sqy3WVvPwjYMcF0WU`); 6cf07cf3 was live 07:17–08:03 UTC. `:443` still `ade0cdab` (`RIdAJppQzsL70Fu-K7MIm`).
+- The `frontend-release` grant allows 2 switches per 24 h; both were used (6cf07cf3 LAN, then the pilot LAN). Next switch ≈ 2026-12-02 07:17 UTC.
+- The HTTPS artifact `8dd0c60e…` (build `hZVgi3RTiex5oU9vTXvmD`) is staged in `operator-inbox`. Its prepare needs ≥ 20 GiB free after the ≈ 0.58 GiB release; free is 20.26 GiB. The grant's `storage.cleanup-regenerable` already ran today (2.1 GiB). The 1.7 GiB of older release ZIPs in `operator-inbox` are left for the broker v1.17 inbox retention (#1911, owner package not yet run); they are not removed by hand.
+- Not a hard blocker: the agent retries the HTTPS prepare/execute in the next window after a regenerable cleanup; if still short, the owner can run the existing #1911 package.
+
 ## 2026-11-30 — DR space package 2/2 (M1 approval, optional HTTPS release prune)
 
 - As `nexolab`: `sha256sum /home/nexolab-dev/owner-outbox/owner-package-dr-space-20261130.sh` (`d9cfd8aa…ed00`), then `cp` it to `~` and run `bash ~/owner-package-dr-space-20261130.sh`. It reports HTTPS release dirs (keep: live, stack, unit-file references) and approves M1. Re-run with `--prune-https` to remove only the reported unreferenced release copies.

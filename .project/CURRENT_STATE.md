@@ -1,3 +1,17 @@
+## 2026-12-01 — Pilot monitoring first (#1950): simple cabinet setup and daily monitoring
+
+- **Product Owner decision:** NEXOLAB is a pilot monitoring system. Simplicity first; further ISO/IEC 17025 work, formal approvals, metrology procedures and formal reporting are **deferred, not completed**. Formal controls already merged (#1930–#1938) stay in force for formally issued records.
+- **Audit:** creation needed 8 fields; sensors could be attached only via the layout editor; the cabinet page showed no sensor readings and charts needed a controller; technical tabs and English copy in the main flow.
+- **Merged (frontend only, deployed backend endpoints):**
+  - #1951 — Statistics panel hidden on a server without the statistics endpoint (release compatibility): PR #1952 `45249a4f`.
+  - #1953 — WP-A: create a refrigeration cabinet with only a name: PR #1957 `c151d627`.
+  - #1954 — WP-B: cabinet sensors first; add, rename, remove without the layout editor: PR #1958 `479de317`.
+  - #1955 — WP-C: cabinet sensor charts, statistics and export without a controller: PR #1959 `bb955527`.
+  - #1956 — WP-D: simpler cabinet navigation; technical areas under «Розширене»: PR #1960 `cd6b5925`.
+- **Acceptance target:** an operator creates a cabinet by name, adds already connected sensors, renames them (history kept), and sees readings, states, charts, statistics and export on the cabinet page.
+- **Release:** Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC.
+- **Open:** browser task-based acceptance in CI; controller/energy-meter association to a cabinet; production backend changes stay gated by DR #1428. No Modbus writes, hardware changes or data deletion.
+
 ## 2026-11-30 — Sessions and reporting audit (#1300 → #1939): WP1–WP9 merged
 
 - **Audit** of session setup, equipment/sensor selection, lifecycle, charts and statistics, traceability, reports and ISO/IEC 17025 (7.5, 7.8, 7.11 partial; 6.4/6.5 missing) split into nine Work Packages:

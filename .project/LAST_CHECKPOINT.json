@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-30T18:39:29Z",
+  "timestamp": "2026-12-01T08:03:33Z",
   "actor": "claude",
-  "event": "Sessions/reports audit (#1300 -> #1939): WP1-WP9 merged (#1940-#1948); frontend parts await the next consolidated release; backend parts and migration 20261130_0043 merge-only until DR #1428; release 6cf07cf3 still waits for the grant switch window",
+  "event": "Pilot monitoring first (#1950): #1951, #1953-#1956 merged. Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1939
+    "issue": 1950
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "When switches_last_24h is 0: deploy 6cf07cf3 (LAN + :443, expect-current ade0cdab), verify, report ОНОВЛЕНО; then build the next consolidated frontend release with the sessions/reports frontend changes. Backend sessions/reports changes stay undeployed until DR #1428 passes.",
+  "next_action": "Task-based browser acceptance of the pilot flow (create cabinet, add sensors, rename, charts/export) in CI; controller and energy-meter association to a cabinet as follow-ups; formal ISO/IEC 17025 work deferred; backend changes stay undeployed until DR #1428.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
