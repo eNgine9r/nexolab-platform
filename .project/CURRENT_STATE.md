@@ -1,3 +1,16 @@
+## 2026-12-01 (3) — Pilot continuation: comparison, controller binding, registry report
+
+- **Merged:**
+  - #1980 — Read-only instrument registry report (owner-run) for #1963: PR #1981 `8db198db`.
+  - #1982 — Compare temperatures of several cabinets on one chart: PR #1983 `e96f8bfb`.
+  - #1984 — Bind an already connected controller to a cabinet in two clicks: PR #1985 `8611dc6f`.
+  - #1986 — Remove remaining hard-coded KK1/KK2 topology from dashboard and energy copy: PR #1987 `1f1ec9ac`.
+- **Comparison (#1982):** `/refrigeration/compare` puts the temperature sensors of up to 8 cabinets on one shared chart (one scene across equipment, «Вітрина · датчик», 24-line budget shared across cabinets).
+- **Controller binding (#1984):** the cabinet Overview/Controller tabs offer Embraco controllers that send data on the cabinet node; one click binds through the deployed endpoint. Energy meters have no backend cabinet link; that change is backend and waits for DR #1428 and the exception decision.
+- **Registry (#1963):** owner-run read-only report `docs/operations/inventory/nexolab-instrument-report.sh` (owner-outbox copy sha256 `2d7b30c193c6723d964fcc22b0d1e113aa5b59858616feef91ff0de5e635e138`). Nothing retired until the report confirms obsolete instruments.
+- **Vulnerabilities:** #1979 removes apt and libudev1 (libsystemd0 stays: coreutils and PAM need it); 19 HIGH without a fix remain. The exception (#1447) expired 2026-11-30; renewal is a Product Owner decision.
+- **Release:** frontend `a3ca5f9e` prepared for `:443`; LAN and `:443` switch in the next grant window with a consolidated release from main. No Modbus writes, hardware changes or data deletion.
+
 ## 2026-12-01 — Pilot #1950: KK1/KK2 decoupling, raw CSV export, phone layout, browser acceptance PASS
 
 - **#1962 frontend (#1964):** a cabinet no longer preselects a climate chamber; «Місце розташування» is optional. One picker rule for the cabinet panel and the scheme editor: connected instruments first; legacy catalog channels silent for 24 h collapsed as «неактивні» (never deleted); conflicts name the other cabinet.

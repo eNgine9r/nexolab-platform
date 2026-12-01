@@ -13565,7 +13565,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "leaves #1953-#1956 merged",
-        "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC."
+        "deployment": "Pilot release cd6b5925 (build Jw_9Sqy3WVvPwjYMcF0WU, LAN artifact b47575ce) LIVE on LAN, :8443 and :8444 since 2026-12-01 08:03 UTC via grant (6cf07cf3 was live 07:17-08:03); :443 still ade0cdab — HTTPS artifact 8dd0c60e (build hZVgi3RTiex5oU9vTXvmD) staged, prepare needs ~0.6 GiB more than the 20 GiB gate; next switch window ≈ 2026-12-02 07:17 UTC.",
+        "progress_2026_12_01": "Multi-cabinet temperature comparison (#1982) and simple controller binding (#1984) merged. Energy-meter link to a cabinet needs a backend change (blocked by DR #1428 and the exception decision)."
       }
     },
     {
@@ -13699,7 +13700,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "frontend PR #1964 cc9404f5 merged; backend #1968 (PR #1969) blocked by the expired vulnerability exception",
-        "deployment": "frontend in the next consolidated release; backend after DR #1428"
+        "deployment": "frontend in the next consolidated release; backend after DR #1428",
+        "progress_2026_12_01": "Frontend coupling removed: creation without chamber (#1964), dashboard/energy copy (#1986). Backend scope for sensors from any location (#1968) waits for the vulnerability exception decision."
       }
     },
     {
@@ -13723,7 +13725,8 @@
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "picker default-hide of silent legacy channels merged (#1964); production inventory reconciliation needs an authorized read of the production registry/latest telemetry",
-        "deployment": "n/a"
+        "deployment": "n/a",
+        "progress_2026_12_01": "Owner-run read-only report merged (#1980); script in owner-outbox, sha256 2d7b30c193c6723d964fcc22b0d1e113aa5b59858616feef91ff0de5e635e138. Retirement waits for the report; nothing retired."
       }
     },
     {
@@ -13866,6 +13869,89 @@
         "hardware_verified": false,
         "merged": "PR #1976 53eee6de merged; verified by the #1967 browser acceptance",
         "deployment": "next consolidated release"
+      }
+    },
+    {
+      "issue": 1980,
+      "title": "Read-only instrument registry report (owner-run) for #1963",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Owner-run SELECT-only report in a READ ONLY transaction; no secrets, no writes.",
+      "depends_on": [
+        1963
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "docs/operations/inventory/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1981 merge 8db198db (exact-head GREEN, review threads resolved)",
+        "deployment": "owner run pending"
+      }
+    },
+    {
+      "issue": 1982,
+      "title": "Compare temperatures of several cabinets on one chart",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950); frontend only, deployed endpoints.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1983 merge e96f8bfb (exact-head GREEN, review threads resolved)",
+        "deployment": "not deployed; next consolidated frontend release"
+      }
+    },
+    {
+      "issue": 1984,
+      "title": "Bind an already connected controller to a cabinet in two clicks",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950); frontend only, deployed endpoints.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1985 merge 8611dc6f (exact-head GREEN, review threads resolved)",
+        "deployment": "not deployed; next consolidated frontend release"
+      }
+    },
+    {
+      "issue": 1986,
+      "title": "Remove remaining hard-coded KK1/KK2 topology from dashboard and energy copy",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Pilot monitoring (#1950); frontend only, deployed endpoints.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "merged": "PR #1987 merge 1f1ec9ac (exact-head GREEN, review threads resolved)",
+        "deployment": "not deployed; next consolidated frontend release"
       }
     }
   ],
