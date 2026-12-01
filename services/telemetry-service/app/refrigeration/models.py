@@ -179,6 +179,53 @@ class RefrigerationControllerBinding(Base):
     unbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+class RefrigerationEnergyMeterBinding(Base):
+    """#1994: an energy meter that measures a cabinet. One cabinet per meter; unbinding keeps history."""
+
+    __tablename__ = "refrigeration_energy_meter_bindings"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "equipment_id"],
+            ["refrigeration_equipment.organization_id", "refrigeration_equipment.id"],
+            name="fk_refrigeration_energy_meter_binding_equipment",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            "uq_refrigeration_energy_meter_binding_active_meter",
+            "organization_id",
+            "node_id",
+            "meter_equipment_id",
+            unique=True,
+            postgresql_where=text("unbound_at IS NULL"),
+            sqlite_where=text("unbound_at IS NULL"),
+        ),
+        Index(
+            "ix_refrigeration_energy_meter_binding_equipment",
+            "organization_id",
+            "equipment_id",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey(
+            "security_organizations.id",
+            name="fk_refrigeration_energy_meter_binding_organization",
+            ondelete="RESTRICT",
+        ),
+        nullable=False,
+    )
+    equipment_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    node_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    meter_equipment_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    label: Mapped[str] = mapped_column(String(128), nullable=False)
+    bound_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    bound_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    unbound_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    unbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class EquipmentImage(Base):
     __tablename__ = "equipment_images"
     __table_args__ = (
