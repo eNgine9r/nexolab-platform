@@ -1,3 +1,11 @@
+## 2026-12-01 (6) — Integration evidence; two defects fixed; release 2d423452
+
+- **Merged:** #2005 `c9800e04`, #2007 `8170b3f4`, #2009 `2d423452`.
+- **Isolated integration:** pilot browser flow incl. energy-meter link against the merged backend passed (run 46725602786); Device Agent Fleet acceptance proves `stale_after_seconds` agent → MQTT → PostgreSQL (run 46709990120); PostgreSQL migration test covers 0044 refusal with data, export-and-clear, and round trip 0044 → 0039 → 0044.
+- **Defects fixed:** stale cached `latest` after the live stream stopped (#2006); pickers used the location id instead of the transport node (#2008).
+- **Activation plan:** `docs/operations/backend-agent-activation-after-dr-1428.md` (gates, window, guarded rollback). Backend and Device Agent stay inactive until DR #1428.
+- **Release:** frontend `2d423452` (LAN `e6ee8608…`, HTTPS `9d00022e…`) supersedes `7353d995`; deployment in the next grant window.
+
 ## 2026-12-01 (5) — Exception approved; blocked backend/agent PRs merged (not activated)
 
 - **Product Owner decision (#1447):** 18 exact telemetry-service tuples through 2026-12-08, CI and merge only. Verified before merge against #1998's own fresh scan (run 46676620382): same CVEs and installed versions, no fixed version, 0 CRITICAL in all images. #1979 then removed `libudev1` and its tuple (17 remain). No automatic renewal.
