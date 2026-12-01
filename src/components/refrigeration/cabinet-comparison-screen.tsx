@@ -1,0 +1,277 @@
+"use client";
+
+import { ArrowLeft, Check, LineChart } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { Sidebar } from "@/components/dashboard/sidebar";
+import {
+  LiveTelemetryExplorer,
+  baseHistoryRange,
+  canonicalRangeFromParams,
+} from "@/components/live/live-telemetry-explorer";
+import type { RefrigerationEquipment } from "@/data/refrigeration";
+import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from "@/features/charts/density";
+import {
+  COMPARED_CABINET_PARAM,
+  MAX_COMPARED_CABINETS,
+  cabinetComparisonSeries,
+  parseComparedCabinetIds,
+  toggleComparedCabinet,
+  type ComparedCabinet,
+} from "@/features/refrigeration/cabinet-comparison";
+import { boundTelemetryToCabinet } from "@/features/refrigeration/cabinet-series";
+import type { SensorBinding } from "@/features/refrigeration/equipment-lifecycle-repository";
+import { createRefrigerationEquipmentRuntime } from "@/features/refrigeration/equipment-repository-runtime";
+import { useLiveTelemetry } from "@/hooks/use-live-telemetry";
+
+import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigeration-security-boundary";
+
+const COMPARISON_SEARCH_PARAMS = [COMPARED_CABINET_PARAM] as const;
+
+/**
+ * #1982 (#1950 item 6): temperatures of several cabinets on one chart. The operator ticks cabinets; the temperature
+ * sensors bound to them appear in the shared chart system (legend, periods, zoom, hide/solo, statistics), each named
+ * «Вітрина · датчик» and starting when its sensor was added to that cabinet. The selection lives in the URL.
+ */
+export function CabinetComparisonScreen() {
+  const account = useRefrigerationAccount();
+  const organizationId = account?.security.membership?.organizationId;
+  const runtime = useMemo(() => createRefrigerationEquipmentRuntime({ organizationId }), [organizationId]);
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const selectedIds = useMemo(
+    () => parseComparedCabinetIds(new URLSearchParams(searchParams.toString())),
+    [searchParams],
+  );
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [cabinets, setCabinets] = useState<RefrigerationEquipment[]>([]);
+  const [cabinetsLoading, setCabinetsLoading] = useState(true);
+  const [cabinetsError, setCabinetsError] = useState<string | null>(null);
+  const [bindingsById, setBindingsById] = useState<Record<string, SensorBinding[]>>({});
+  const [failedIds, setFailedIds] = useState<string[]>([]);
+  const requested = useRef<{ runtime: unknown; ids: Set<string> }>({ runtime: null, ids: new Set() });
+  const [density, setDensity] = useState<ChartDensityMode>(() => readStoredChartDensity("live"));
+  const [initialRange] = useState(() =>
+    baseHistoryRange(canonicalRangeFromParams(new URLSearchParams(searchParams.toString()))),
+  );
+  const telemetry = useLiveTelemetry({
+    enabled: true,
+    organizationId: organizationId ?? null,
+    initialRange,
+    densityMode: density,
+  });
+
+  useEffect(() => {
+    const repository = runtime.equipmentRepository;
+    if (!repository) {
+      setCabinetsLoading(false);
+      setCabinetsError(runtime.error ?? "Список вітрин недоступний.");
+      return;
+    }
+    let active = true;
+    setCabinetsLoading(true);
+    void repository
+      .list()
+      .then((items) => {
+        if (!active) return;
+        setCabinets(items.filter((item) => item.lifecycleStatus !== "retired"));
+        setCabinetsError(null);
+      })
+      .catch(() => active && setCabinetsError("Не вдалося завантажити список вітрин."))
+      .finally(() => active && setCabinetsLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [runtime]);
+
+  useEffect(() => {
+    const structural = runtime.structuralSnapshotRepository;
+    const lifecycle = runtime.lifecycleRepository;
+    if (!structural && !lifecycle) return;
+    if (requested.current.runtime !== runtime) requested.current = { runtime, ids: new Set() };
+    const pending = requested.current;
+    for (const id of selectedIds) {
+      if (pending.ids.has(id)) continue;
+      pending.ids.add(id);
+      const request = structural
+        ? structural.get(id).then((snapshot) => snapshot.bindings)
+        : lifecycle!.listBindings(id);
+      void request.then(
+        (bindings) => {
+          if (requested.current !== pending) return;
+          setBindingsById((current) => ({ ...current, [id]: bindings }));
+          setFailedIds((current) => current.filter((item) => item !== id));
+        },
+        () => {
+          if (requested.current !== pending) return;
+          pending.ids.delete(id);
+          setFailedIds((current) => (current.includes(id) ? current : [...current, id]));
+        },
+      );
+    }
+  }, [runtime, selectedIds]);
+
+  const names = useMemo(() => new Map(cabinets.map((cabinet) => [cabinet.id, cabinet.name])), [cabinets]);
+  const compared = useMemo<ComparedCabinet[]>(
+    () =>
+      selectedIds.flatMap((id) => {
+        const name = names.get(id);
+        const bindings = bindingsById[id];
+        return name !== undefined && bindings ? [{ id, name, bindings }] : [];
+      }),
+    [bindingsById, names, selectedIds],
+  );
+  const series = useMemo(
+    () => cabinetComparisonSeries(compared, telemetry.samples),
+    [compared, telemetry.samples],
+  );
+  const boundedTelemetry = useMemo(
+    () => boundTelemetryToCabinet(telemetry, series.bounds),
+    [series.bounds, telemetry],
+  );
+  const keysStamp = series.keys.join("\n");
+  const appliedStamp = useRef<string | null>(null);
+  const { setSelectedKeys } = telemetry;
+
+  useEffect(() => {
+    // the chart follows the chosen cabinets; within them the operator hides or solos series in the legend
+    if (appliedStamp.current === keysStamp) return;
+    appliedStamp.current = keysStamp;
+    setSelectedKeys(keysStamp ? keysStamp.split("\n") : []);
+  }, [keysStamp, setSelectedKeys]);
+
+  const toggle = (id: string) => {
+    const next = toggleComparedCabinet(selectedIds, id);
+    const params = new URLSearchParams(window.location.search);
+    params.delete(COMPARED_CABINET_PARAM);
+    for (const item of next) params.append(COMPARED_CABINET_PARAM, item);
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+  };
+
+  const loadingSelected = selectedIds.some(
+    (id) => names.has(id) && bindingsById[id] === undefined && !failedIds.includes(id),
+  );
+  const withoutTemperature = compared.filter((cabinet) => !series.cabinetsWithSeries.has(cabinet.id));
+  const bindingsUnavailable = !runtime.structuralSnapshotRepository && !runtime.lifecycleRepository;
+
+  return (
+    <div className="min-h-screen bg-[#06142a] text-slate-100">
+      <Sidebar
+        security={account?.security}
+        open={sidebarOpen}
+        activeItem="Холодильне обладнання"
+        onClose={() => setSidebarOpen(false)}
+        onSelect={() => undefined}
+      />
+      <div className="min-h-screen lg:pl-[264px]">
+        <RefrigerationAccountTopbar title="Порівняння вітрин" onMenuOpen={() => setSidebarOpen(true)} />
+        <main className="p-4 xl:p-6">
+          <div className="mx-auto grid max-w-[1800px] min-w-0 gap-4 [&>*]:min-w-0">
+            <div>
+              <Link
+                href="/refrigeration"
+                className="inline-flex items-center gap-2 text-xs text-cyan-300 hover:text-cyan-200"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                До списку вітрин
+              </Link>
+              <h1 className="mt-2 flex items-center gap-2 text-2xl font-semibold text-white">
+                <LineChart className="h-5 w-5 text-cyan-300" />
+                Порівняння температур
+              </h1>
+              <p className="mt-1 max-w-2xl text-sm text-slate-400">
+                Оберіть до {MAX_COMPARED_CABINETS} вітрин: температури їхніх датчиків з’являться на одному
+                графіку.
+              </p>
+            </div>
+
+            <section className="panel p-4" aria-label="Вітрини для порівняння">
+              {cabinetsLoading ? <p className="text-xs text-slate-400">Завантаження вітрин…</p> : null}
+              {cabinetsError ? (
+                <p role="alert" className="text-xs text-rose-300">
+                  {cabinetsError}
+                </p>
+              ) : null}
+              {!cabinetsLoading && !cabinetsError && cabinets.length === 0 ? (
+                <p className="text-xs text-slate-400">
+                  Ще немає вітрин. Створіть вітрину в списку обладнання.
+                </p>
+              ) : null}
+              <ul className="flex flex-wrap gap-2">
+                {cabinets.map((cabinet) => {
+                  const checked = selectedIds.includes(cabinet.id);
+                  const full = !checked && selectedIds.length >= MAX_COMPARED_CABINETS;
+                  return (
+                    <li key={cabinet.id} className="min-w-0">
+                      <button
+                        type="button"
+                        aria-pressed={checked}
+                        disabled={full}
+                        onClick={() => toggle(cabinet.id)}
+                        title={full ? `Можна порівняти не більше ${MAX_COMPARED_CABINETS} вітрин` : undefined}
+                        className={`inline-flex max-w-full items-center gap-2 rounded-xl border px-3 py-2 text-sm transition disabled:opacity-40 ${
+                          checked
+                            ? "border-cyan-300/60 bg-cyan-400/15 text-white"
+                            : "border-white/10 bg-white/[0.035] text-slate-300 hover:border-white/25"
+                        }`}
+                      >
+                        <span
+                          aria-hidden
+                          className={`grid h-4 w-4 shrink-0 place-items-center rounded border ${
+                            checked ? "border-cyan-300 bg-cyan-400 text-slate-950" : "border-slate-500"
+                          }`}
+                        >
+                          {checked ? <Check className="h-3 w-3" /> : null}
+                        </span>
+                        <span className="truncate">{cabinet.name}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <div className="mt-3 grid gap-1 text-xs text-slate-400" role="status">
+                {selectedIds.length === 0 && cabinets.length > 0 ? <p>Оберіть хоча б одну вітрину.</p> : null}
+                {loadingSelected ? <p>Завантаження датчиків обраних вітрин…</p> : null}
+                {bindingsUnavailable && selectedIds.length > 0 ? (
+                  <p>Датчики вітрин недоступні в цьому режимі.</p>
+                ) : null}
+                {failedIds
+                  .filter((id) => selectedIds.includes(id))
+                  .map((id) => (
+                    <p key={id} className="text-rose-300">
+                      Не вдалося завантажити датчики вітрини «{names.get(id) ?? id}».
+                    </p>
+                  ))}
+                {telemetry.samples.length > 0
+                  ? withoutTemperature.map((cabinet) => (
+                      <p key={cabinet.id}>
+                        Вітрина «{cabinet.name}»: немає доданих датчиків температури з даними.
+                      </p>
+                    ))
+                  : null}
+              </div>
+            </section>
+
+            {series.keys.length > 0 ? (
+              <LiveTelemetryExplorer
+                telemetry={boundedTelemetry}
+                organizationId={organizationId}
+                preserveSearchParams={COMPARISON_SEARCH_PARAMS}
+                seriesDisplayNames={series.displayNames}
+                density={density}
+                onDensityChange={(next) => {
+                  setDensity(next);
+                  storeChartDensity("live", next);
+                }}
+              />
+            ) : null}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
