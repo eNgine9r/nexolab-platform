@@ -1,3 +1,12 @@
+## 2026-12-01 (4) — Registry report: actual equipment, obsolete records, freshness
+
+- **Report (owner-run, read-only, 12:53 UTC):** 7 commissioning records, 40 reporting identities, 263 series, 16 cabinet sensor bindings, 1 controller binding, 0 registered instruments.
+- **Actually connected:** Dixell XJP60D sections unit 1 (6 probes) and unit 7 (2 probes) on adapter A10Q34QC; Embraco Sync unit 2 (compressor/state valid, its temperature registers report `unknown`); two SDM120M meters (commissioned identities); Waveshare 8AI.
+- **Obsolete (silent > 24 h, history kept):** legacy XJP60D identities K1, K2, K101–K138 (replaced by the section profiles); LE01MP-200..203 (W1–W4); legacy `SDM120M-1` (replaced by the commissioned identity). The commissioning record `dixell-xjp60d` unit 2 is active but produces no data (superseded).
+- **Obsolete bindings:** CoolJet `106-02`; CoolesSlim VCC L1250 — all six probes (126-04 … 131-06). The cabinet page now offers «Прибрати з вітрини» for them (unbind, history kept) once released.
+- **Freshness:** `stale_after_seconds` is NULL for every series — the agent never declared it. Fixed in #1992 (agent) and #1993 (refrigeration validity); both wait for #1447 and DR #1428.
+- **Merged:** #1990 `089dcab4`, #1996 `7353d995`. Energy-meter link to a cabinet: backend #1995 (blocked), frontend card hidden until the endpoint exists.
+
 ## 2026-12-01 (3) — Pilot continuation: comparison, controller binding, registry report
 
 - **Merged:**

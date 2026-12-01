@@ -13707,7 +13707,7 @@
     {
       "issue": 1963,
       "title": "Active instrument inventory by default; safe retirement of obsolete sensors/meters",
-      "lifecycle": "blocked",
+      "lifecycle": "needs_validation",
       "priority": "high",
       "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
       "depends_on": [
@@ -13726,7 +13726,8 @@
         "hardware_verified": false,
         "merged": "picker default-hide of silent legacy channels merged (#1964); production inventory reconciliation needs an authorized read of the production registry/latest telemetry",
         "deployment": "n/a",
-        "progress_2026_12_01": "Owner-run read-only report merged (#1980); script in owner-outbox, sha256 2d7b30c193c6723d964fcc22b0d1e113aa5b59858616feef91ff0de5e635e138. Retirement waits for the report; nothing retired."
+        "progress_2026_12_01": "Owner-run read-only report merged (#1980); script in owner-outbox, sha256 2d7b30c193c6723d964fcc22b0d1e113aa5b59858616feef91ff0de5e635e138. Retirement waits for the report; nothing retired.",
+        "registry_findings_2026_12_01": "Reporting: XJP60D sections unit 1 (S01-S06) and unit 7 (S01-S02), Embraco Sync unit 2, two commissioned SDM120M meters, Waveshare 8AI. Silent: legacy XJP60D K1, K2, K101-K138; LE01MP-200..203; legacy SDM120M-1. Obsolete cabinet bindings: CoolJet 106-02; CoolesSlim VCC L1250 126-04, 127-03, 128-01, 128-03, 129-02, 131-06 (removable on the cabinet page after the release). No instrument registry entries. stale_after_seconds NULL everywhere (#1991)."
       }
     },
     {
@@ -13952,6 +13953,75 @@
         "hardware_verified": false,
         "merged": "PR #1987 merge 1f1ec9ac (exact-head GREEN, review threads resolved)",
         "deployment": "not deployed; next consolidated frontend release"
+      }
+    },
+    {
+      "issue": 1989,
+      "title": "Working lists show actual equipment; obsolete instruments hidden with history kept",
+      "lifecycle": "needs_validation",
+      "priority": "high",
+      "scope": "Frontend: energy built-in meters only while reporting (switch for history), Live picker hides channels silent for a day, cabinet page removes silent sensors (unbind, history kept).",
+      "depends_on": [
+        1963
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "services/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "registry_report": "owner-run read-only report 2026-12-01T12:53:25Z",
+        "merged": "#1990 `089dcab4`, #1996 `7353d995`"
+      }
+    },
+    {
+      "issue": 1991,
+      "title": "Device Agent declares stale_after_seconds from the real poll interval",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "PR #1992 (agent) and #1993 (refrigeration validity uses the declared deadline) wait for the vulnerability exception decision (#1447); deployment gated by DR #1428.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "services/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "registry_report": "owner-run read-only report 2026-12-01T12:53:25Z",
+        "merged": "#1990 `089dcab4`, #1996 `7353d995`"
+      }
+    },
+    {
+      "issue": 1994,
+      "title": "Link an energy meter to a cabinet",
+      "lifecycle": "blocked",
+      "priority": "high",
+      "scope": "Backend PR #1995 (table, API, audit) waits for #1447/DR #1428; the frontend card detects the endpoint and stays hidden on the deployed server.",
+      "depends_on": [
+        1950
+      ],
+      "branch": null,
+      "permitted_paths": [
+        "src/",
+        "e2e/",
+        "services/",
+        ".project/"
+      ],
+      "evidence": {
+        "site_cutover": false,
+        "hardware_verified": false,
+        "registry_report": "owner-run read-only report 2026-12-01T12:53:25Z",
+        "merged": "#1990 `089dcab4`, #1996 `7353d995`"
       }
     }
   ],

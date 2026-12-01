@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-01T13:30:00Z",
+  "timestamp": "2026-12-01T16:30:00Z",
   "actor": "claude",
-  "event": "Pilot continuation: #1981 registry report tool, #1983 multi-cabinet comparison, #1985 controller binding, #1987 KK1/KK2 copy merged; #1979 reduced to libudev1 (19 HIGH expected); exception decision pending.",
+  "event": "Registry report analysed; actual-equipment lists merged (#1990 `089dcab4`, #1996 `7353d995`); #1992/#1993/#1995 blocked by #1447.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Next grant window (~2026-12-02 07:17 UTC): build and deploy a consolidated frontend release from main and verify all interfaces; owner runs the registry report, then retire confirmed obsolete instruments with history kept; Product Owner decides the telemetry-service exception (#1447) for #1969/#1972/#1979.",
+  "next_action": "Grant window ~2026-12-02 07:17 UTC: consolidated frontend release from main, verify all interfaces; operator removes the silent cabinet sensors on the cabinet page; Product Owner decides #1447 for the backend/agent PRs.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
