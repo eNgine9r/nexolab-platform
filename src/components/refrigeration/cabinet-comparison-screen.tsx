@@ -279,6 +279,7 @@ export function CabinetComparisonScreen() {
             {compared.length > 0 ? (
               <LiveTelemetryExplorer
                 telemetry={boundedTelemetry}
+                embedded
                 organizationId={organizationId}
                 preserveSearchParams={COMPARISON_SEARCH_PARAMS}
                 seriesDisplayNames={series.displayNames}

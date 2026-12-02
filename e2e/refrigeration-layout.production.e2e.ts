@@ -236,9 +236,9 @@ test("creates and copies refrigeration equipment without a climate chamber", asy
   const copyCode = `${code}-COPY`;
 
   await page.goto(absoluteRoute("/refrigeration"), { waitUntil: "networkidle" });
-  const addButton = page.getByRole("button", { name: "Додати холодильне обладнання" });
+  const addButton = page.getByRole("button", { name: "Додати вітрину" });
   await expect(addButton).toBeVisible();
-  await expect(addButton).toHaveAttribute("title", "Додати холодильне обладнання");
+  await expect(addButton).toHaveText("Додати вітрину");
   await addButton.click();
 
   await expect(page.getByLabel(/^Назва/)).toBeEnabled();
@@ -396,7 +396,7 @@ test("renders the read-only Embraco digital twin without fabricating temperature
   await expect(overview).toContainText("4500 rpm");
   await expect(overview).toContainText("Pulldown");
   await expect(overview).toContainText("Активних тривог контролера немає");
-  await expect(overview.getByText("Scale unverified", { exact: true })).toHaveCount(3);
+  await expect(overview.getByText("Масштаб не підтверджено", { exact: true })).toHaveCount(3);
 
   await page.getByRole("button", { name: "Графіки", exact: true }).click();
   const history = page.getByTestId("refrigeration-controller-history");
@@ -1566,7 +1566,7 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
 
   // 1. Create: only the name is required; KK2 is an optional location, not a coupling
   await page.goto(absoluteRoute("/refrigeration"), { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Додати холодильне обладнання" }).click();
+  await page.getByRole("button", { name: "Додати вітрину" }).click();
   await page.getByLabel(/^Назва/).fill(name);
   const location = page.getByLabel(/^Місце розташування/);
   await expect(location).toHaveValue("");

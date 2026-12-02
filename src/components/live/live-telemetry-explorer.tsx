@@ -272,6 +272,7 @@ export function LiveTelemetryExplorer({
   onVisibleDomainChange,
   seriesDisplayNames,
   combinedChartTitle,
+  embedded = false,
 }: {
   telemetry: LiveTelemetryModel;
   organizationId?: string;
@@ -286,6 +287,11 @@ export function LiveTelemetryExplorer({
   seriesDisplayNames?: Readonly<Record<string, string>>;
   /** #1982: draw series of different equipment on one chart with this title (e.g. a cabinet comparison). */
   combinedChartTitle?: string;
+  /**
+   * #2023: inside a cabinet or the cabinet comparison only the chart, periods, statistics and connection status are
+   * shown — no global counters, filters, all-device picker or table of every channel of every cabinet.
+   */
+  embedded?: boolean;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -602,32 +608,34 @@ export function LiveTelemetryExplorer({
 
   return (
     <div className="min-w-0 space-y-4 sm:space-y-5">
-      <section className="overflow-hidden rounded-3xl border border-cyan-300/10 bg-[#091a31]/95 p-4 shadow-2xl shadow-black/20 sm:p-5 xl:p-6">
-        <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-          <div className="max-w-3xl">
-            <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-              <Activity className="h-6 w-6 text-cyan-300" aria-hidden="true" />
-              Live дані
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-              Поточні значення та історія датчиків. Перегляд графіків не впливає на опитування приладів.
-            </p>
+      {embedded ? null : (
+        <section className="overflow-hidden rounded-3xl border border-cyan-300/10 bg-[#091a31]/95 p-4 shadow-2xl shadow-black/20 sm:p-5 xl:p-6">
+          <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+            <div className="max-w-3xl">
+              <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                <Activity className="h-6 w-6 text-cyan-300" aria-hidden="true" />
+                Live дані
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+                Поточні значення та історія датчиків. Перегляд графіків не впливає на опитування приладів.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:min-w-[520px]">
+              {[
+                ["Доступно каналів", telemetry.samples.length],
+                ["Знайдено", filtered.length],
+                ["Обрано", `${telemetry.selectedKeys.length} / ${LIVE_SELECTION_LIMIT}`],
+                ["Графіків", groups.length],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3">
+                  <p className="text-xs text-slate-500">{label}</p>
+                  <p className="mt-1 text-xl font-semibold text-white">{value}</p>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:min-w-[520px]">
-            {[
-              ["Доступно каналів", telemetry.samples.length],
-              ["Знайдено", filtered.length],
-              ["Обрано", `${telemetry.selectedKeys.length} / ${LIVE_SELECTION_LIMIT}`],
-              ["Графіків", groups.length],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3">
-                <p className="text-xs text-slate-500">{label}</p>
-                <p className="mt-1 text-xl font-semibold text-white">{value}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <section
         className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${status.tone}`}
@@ -679,51 +687,53 @@ export function LiveTelemetryExplorer({
           </div>
         </div>
 
-        <div
-          data-testid="live-selected-context"
-          aria-live="polite"
-          className="mt-4 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.035] p-3"
-        >
-          <span className="mr-1 text-xs font-semibold tracking-wide text-cyan-200 uppercase">
-            Обрані датчики
-          </span>
-          {selected.length === 0 ? (
-            <span className="text-xs text-slate-400">Жодного каналу не обрано</span>
-          ) : (
-            <>
-              {selected.slice(0, 6).map((sample) => {
-                const equipment = operatorName({
-                  commissionedName: equipmentNames[sample.equipment_id],
-                  technicalId: sample.equipment_id,
-                });
-                const channel = operatorName({
-                  commissionedName: commissionedNames[sample.node_id + "/" + sample.channel_id],
-                  technicalId: sample.channel_id,
-                });
-                return (
-                  <span
-                    key={liveChannelKey(sample)}
-                    className="max-w-full rounded-lg border border-white/[0.08] bg-[#06142a]/70 px-2.5 py-1 text-xs text-slate-300"
-                    title={`${technicalDetail(equipment, "equipment")} · ${technicalDetail(channel, "channel")}`}
-                  >
-                    {equipment.label} · {channel.label} · {sample.metric} · {displayUnit(sample.unit)}
-                  </span>
-                );
-              })}
-              {selected.length > 6 ? (
-                <span className="text-xs text-slate-500">+{selected.length - 6} каналів</span>
-              ) : null}
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => channelSearchRef.current?.focus()}
-            className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3 text-xs font-medium text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-300"
+        {embedded ? null : (
+          <div
+            data-testid="live-selected-context"
+            aria-live="polite"
+            className="mt-4 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.035] p-3"
           >
-            <Search className="h-4 w-4" aria-hidden="true" />
-            {selected.length === 0 ? "Обрати датчики" : "Змінити датчики"}
-          </button>
-        </div>
+            <span className="mr-1 text-xs font-semibold tracking-wide text-cyan-200 uppercase">
+              Обрані датчики
+            </span>
+            {selected.length === 0 ? (
+              <span className="text-xs text-slate-400">Жодного каналу не обрано</span>
+            ) : (
+              <>
+                {selected.slice(0, 6).map((sample) => {
+                  const equipment = operatorName({
+                    commissionedName: equipmentNames[sample.equipment_id],
+                    technicalId: sample.equipment_id,
+                  });
+                  const channel = operatorName({
+                    commissionedName: commissionedNames[sample.node_id + "/" + sample.channel_id],
+                    technicalId: sample.channel_id,
+                  });
+                  return (
+                    <span
+                      key={liveChannelKey(sample)}
+                      className="max-w-full rounded-lg border border-white/[0.08] bg-[#06142a]/70 px-2.5 py-1 text-xs text-slate-300"
+                      title={`${technicalDetail(equipment, "equipment")} · ${technicalDetail(channel, "channel")}`}
+                    >
+                      {equipment.label} · {channel.label} · {sample.metric} · {displayUnit(sample.unit)}
+                    </span>
+                  );
+                })}
+                {selected.length > 6 ? (
+                  <span className="text-xs text-slate-500">+{selected.length - 6} каналів</span>
+                ) : null}
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => channelSearchRef.current?.focus()}
+              className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3 text-xs font-medium text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-300"
+            >
+              <Search className="h-4 w-4" aria-hidden="true" />
+              {selected.length === 0 ? "Обрати датчики" : "Змінити датчики"}
+            </button>
+          </div>
+        )}
 
         {range === "custom" ? (
           <div className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-white/[0.07] bg-[#081a32]/60 p-3">
@@ -968,352 +978,362 @@ export function LiveTelemetryExplorer({
         )}
       </section>
 
-      <section
-        data-testid="live-filter-panel"
-        aria-labelledby="live-filter-panel-title"
-        className="min-w-0 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 p-3 sm:p-4"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 id="live-filter-panel-title" className="text-base font-semibold text-white">
-              Пошук і фільтри
-            </h2>
-            <p className="mt-1 text-xs leading-5 text-slate-400">
-              Знайдіть канал за назвою або ID. Усі умови зберігаються в URL.
-            </p>
-            <p role="status" aria-live="polite" className="mt-1 text-xs text-cyan-200">
-              Активних умов: {activeConditionCount} · Обрано для графіка: {telemetry.selectedKeys.length} /{" "}
-              {LIVE_SELECTION_LIMIT}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const next = defaultLiveTelemetryFilters();
-              setFilters(next);
-              syncUrl(next, telemetry.selectedKeys, range);
-            }}
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 px-3 text-xs font-medium text-slate-200 hover:border-cyan-300/30 hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300"
-          >
-            <FilterX className="h-4 w-4" aria-hidden="true" />
-            Очистити
-          </button>
-        </div>
-        <div className="mt-3 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
-          <label className="min-w-0 flex-1 text-xs font-medium text-slate-300">
-            Пошук
-            <span className="relative mt-1.5 block">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500"
-                aria-hidden="true"
-              />
-              <input
-                ref={channelSearchRef}
-                value={filters.search}
-                onChange={(event) => updateFilters({ search: event.target.value })}
-                placeholder="Назва датчика, прилад або технічний ID"
-                className="h-10 w-full rounded-xl border border-white/10 bg-[#081a32] pr-3 pl-10 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-400/10"
-              />
-            </span>
-          </label>
-          <button
-            type="button"
-            aria-expanded={advancedFiltersOpen}
-            aria-controls="live-advanced-filter-fields"
-            onClick={() => setAdvancedFiltersOpen((open) => !open)}
-            className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.025] px-3 text-xs font-medium text-slate-200 hover:border-cyan-300/30 hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300"
-          >
-            <SlidersHorizontal className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-            Додаткові фільтри
-            {activeAdvancedFilterCount > 0 ? (
-              <span className="rounded-full bg-cyan-400/15 px-1.5 py-0.5 text-[11px] text-cyan-100">
-                {activeAdvancedFilterCount}
-              </span>
-            ) : null}
-            <ChevronDown
-              className={advancedFiltersOpen ? "h-4 w-4 rotate-180" : "h-4 w-4"}
-              aria-hidden="true"
-            />
-          </button>
-        </div>
-        <div
-          id="live-advanced-filter-fields"
-          hidden={!advancedFiltersOpen}
-          className={
-            advancedFiltersOpen
-              ? "mt-3 grid gap-3 border-t border-white/[0.06] pt-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6"
-              : "hidden"
-          }
+      {embedded ? null : (
+        <section
+          data-testid="live-filter-panel"
+          aria-labelledby="live-filter-panel-title"
+          className="min-w-0 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 p-3 sm:p-4"
         >
-          <FilterSelect
-            label="Вузол"
-            value={filters.nodeId}
-            values={options.nodeIds}
-            onChange={(nodeId) => updateFilters({ nodeId })}
-          />
-          <FilterSelect
-            label="Прилад"
-            value={filters.equipmentId}
-            values={options.equipmentIds}
-            onChange={(equipmentId) => updateFilters({ equipmentId })}
-          />
-          <FilterSelect
-            label="Канал"
-            value={filters.channelId}
-            values={options.channelIds}
-            onChange={(channelId) => updateFilters({ channelId })}
-          />
-          <FilterSelect
-            label="Показник"
-            value={filters.metric}
-            values={options.metrics}
-            onChange={(metric) => updateFilters({ metric })}
-          />
-          <FilterSelect
-            label="Якість"
-            value={filters.quality}
-            values={QUALITY_VALUES}
-            onChange={(quality) => updateFilters({ quality: quality as "all" | TelemetryQuality })}
-          />
-          <FilterSelect
-            label="Тривога"
-            value={filters.alarm}
-            values={["active", "none", "low", "high"]}
-            onChange={(alarm) => updateFilters({ alarm: alarm as LiveAlarmFilter })}
-          />
-        </div>
-      </section>
-
-      <LiveChannelPicker
-        samples={filtered}
-        now={telemetry.clock}
-        selectedKeys={telemetry.selectedKeys}
-        names={commissionedNames}
-        onChange={(keys) => {
-          setSelectionMessage(null);
-          telemetry.setSelectedKeys(keys);
-          syncUrl(filters, keys, range);
-        }}
-      />
-
-      <section
-        data-testid="live-inventory-panel"
-        aria-labelledby="live-inventory-panel-title"
-        className="min-w-0 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#091a31]/90"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-4 sm:px-5">
-          <div>
-            <h2 id="live-inventory-panel-title" className="text-base font-semibold text-white">
-              Останні показники
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              {filtered.length} каналів відповідають поточному запиту
-            </p>
-          </div>
-          {selectionMessage ? (
-            <p className="text-xs font-medium text-amber-200" role="status">
-              {selectionMessage}
-            </p>
-          ) : null}
-        </div>
-        {telemetry.status === "connecting" && telemetry.samples.length === 0 ? (
-          <div
-            data-testid="live-inventory-loading"
-            className="grid min-h-48 place-items-center p-8 text-center text-sm text-slate-400"
-          >
-            Завантаження каналів…
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="grid min-h-48 place-items-center p-8 text-center">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <Signal className="mx-auto h-8 w-8 text-slate-600" aria-hidden="true" />
-              <p className="mt-3 text-sm font-medium text-slate-200">Каналів не знайдено</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Змініть фільтри або перевірте надходження телеметрії.
+              <h2 id="live-filter-panel-title" className="text-base font-semibold text-white">
+                Пошук і фільтри
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-slate-400">
+                Знайдіть канал за назвою або ID. Усі умови зберігаються в URL.
+              </p>
+              <p role="status" aria-live="polite" className="mt-1 text-xs text-cyan-200">
+                Активних умов: {activeConditionCount} · Обрано для графіка: {telemetry.selectedKeys.length} /{" "}
+                {LIVE_SELECTION_LIMIT}
               </p>
             </div>
-          </div>
-        ) : (
-          <div className="max-w-full lg:overflow-x-auto">
-            <table
-              role="table"
-              aria-label="Останні показники каналів"
-              className="block w-full text-left text-sm lg:table lg:min-w-[1080px]"
+            <button
+              type="button"
+              onClick={() => {
+                const next = defaultLiveTelemetryFilters();
+                setFilters(next);
+                syncUrl(next, telemetry.selectedKeys, range);
+              }}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 px-3 text-xs font-medium text-slate-200 hover:border-cyan-300/30 hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300"
             >
-              <thead
-                role="rowgroup"
-                className="sr-only bg-white/[0.025] text-xs tracking-wide text-slate-500 uppercase lg:not-sr-only lg:table-header-group"
-              >
-                <tr>
-                  <th scope="col" className="w-16 px-4 py-3">
-                    Порівняти
-                  </th>
-                  <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                    Вузол
-                  </th>
-                  <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                    Обладнання
-                  </th>
-                  <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                    Канал
-                  </th>
-                  <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                    Показник
-                  </th>
-                  <th scope="col" className="px-3 py-3">
-                    Значення
-                  </th>
-                  <th scope="col" className="px-3 py-3">
-                    Стан
-                  </th>
-                  <th scope="col" className="px-3 py-3">
-                    Тривога
-                  </th>
-                  <th scope="col" className="px-3 py-3">
-                    Час вимірювання
-                  </th>
-                  <th scope="col" className="lg:hidden">
-                    Деталі каналу
-                  </th>
-                </tr>
-              </thead>
-              <tbody role="rowgroup" className="block divide-y divide-white/[0.055] lg:table-row-group">
-                {filtered.map((sample) => {
-                  const key = liveChannelKey(sample);
-                  const friendlyName = commissionedNames[sample.node_id + "/" + sample.channel_id];
-                  const selectedNow = telemetry.selectedKeys.includes(key);
-                  const freshness = liveFreshnessFor(sample, key, telemetry.cadenceObservations);
-                  const state = liveTelemetryState(sample, undefined, freshness.staleAfterMs);
-                  return (
-                    <tr
-                      role="row"
-                      key={key}
-                      data-testid="live-channel-row"
-                      className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-y-2 px-3 py-4 text-slate-300 hover:bg-white/[0.02] lg:table-row lg:p-0"
-                    >
-                      <td
-                        role="cell"
-                        className="row-span-5 flex items-start justify-center pt-1 lg:table-cell lg:px-4 lg:py-3"
-                      >
-                        <label className="flex min-h-11 w-11 cursor-pointer justify-center lg:min-h-0 lg:w-auto">
-                          <input
-                            type="checkbox"
-                            checked={selectedNow}
-                            aria-label={`Порівнювати ${sample.equipment_id} ${sample.channel_id} ${sample.metric}`}
-                            onChange={() => {
-                              const result = toggleLiveSelection(telemetry.selectedKeys, key, availableKeys);
-                              if (!result.changed) {
-                                setSelectionMessage(
-                                  result.reason === "limit"
-                                    ? `Можна порівнювати не більше ${LIVE_SELECTION_LIMIT} каналів.`
-                                    : "Канал більше недоступний.",
-                                );
-                                return;
-                              }
-                              setSelectionMessage(null);
-                              telemetry.setSelectedKeys(result.selected);
-                              syncUrl(filters, result.selected, range);
-                            }}
-                            className="h-5 w-5 accent-cyan-400 lg:h-4 lg:w-4"
-                          />
-                        </label>
-                      </td>
-                      <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                        {sample.node_id}
-                      </td>
-                      <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                        {sample.equipment_id}
-                      </td>
-                      <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                        {friendlyName ?? sample.channel_id}
-                        {friendlyName ? (
-                          <span className="mt-1 block font-mono text-[10px] text-slate-500">
-                            {sample.channel_id}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                        {sample.metric}
-                      </td>
-                      <td
-                        role="cell"
-                        className="col-start-2 row-start-1 min-w-0 font-medium text-white lg:px-3 lg:py-3"
-                      >
-                        <span className="mb-1 block text-xs [overflow-wrap:anywhere] text-slate-300 lg:hidden">
-                          {sample.equipment_id} · {friendlyName ?? sample.channel_id} · {sample.metric}
-                        </span>
-                        <span className="[overflow-wrap:anywhere]">{formatValue(sample)}</span>
-                        {analogInputMode(sample) ? (
-                          <span className="mt-1 block text-xs text-slate-400">
-                            Останній режим: {analogInputMode(sample)}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td role="cell" className="col-start-2 row-start-2 min-w-0 lg:px-3 lg:py-3">
-                        <span
-                          data-testid="live-channel-state"
-                          data-freshness-basis={freshness.basis}
-                          title={formatFreshnessBasis(freshness)}
-                          className={`inline-flex rounded-lg border px-2 py-1 text-xs ${stateClasses(state)}`}
-                        >
-                          {stateCopy(state)}
-                          <span className="sr-only"> · {formatFreshnessBasis(freshness)}</span>
-                        </span>
-                      </td>
-                      <td role="cell" className="col-start-2 row-start-3 min-w-0 lg:px-3 lg:py-3">
-                        {sample.alarm ? (
-                          <span className="inline-flex items-center gap-1 rounded-lg border border-red-300/20 bg-red-400/10 px-2 py-1 text-xs text-red-200">
-                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />{" "}
-                            {sample.alarm === "high" ? "Вище межі" : "Нижче межі"}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Без тривог
-                          </span>
-                        )}
-                      </td>
-                      <td
-                        role="cell"
-                        className="col-start-2 row-start-4 min-w-0 text-xs text-slate-400 lg:px-3 lg:py-3"
-                      >
-                        <span className="lg:hidden">Виміряно: </span>
-                        <time dateTime={sample.captured_at}>
-                          {formatTimestamp(sample.captured_at, displayTimeZone)}
-                        </time>
-                      </td>
-                      <td role="cell" className="col-start-2 row-start-5 min-w-0 text-xs lg:hidden">
-                        <details className="[overflow-wrap:anywhere]">
-                          <summary className="min-h-11 w-fit cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-300">
-                            Деталі каналу
-                          </summary>
-                          <dl className="grid gap-1 py-2 text-slate-400">
-                            <div>
-                              <dt className="inline">Вузол: </dt>
-                              <dd className="inline">{sample.node_id}</dd>
-                            </div>
-                            <div>
-                              <dt className="inline">Обладнання: </dt>
-                              <dd className="inline">{sample.equipment_id}</dd>
-                            </div>
-                            <div>
-                              <dt className="inline">Канал: </dt>
-                              <dd className="inline">{sample.channel_id}</dd>
-                            </div>
-                            <div>
-                              <dt className="inline">Показник: </dt>
-                              <dd className="inline">{sample.metric}</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+              <FilterX className="h-4 w-4" aria-hidden="true" />
+              Очистити
+            </button>
           </div>
-        )}
-      </section>
+          <div className="mt-3 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
+            <label className="min-w-0 flex-1 text-xs font-medium text-slate-300">
+              Пошук
+              <span className="relative mt-1.5 block">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={channelSearchRef}
+                  value={filters.search}
+                  onChange={(event) => updateFilters({ search: event.target.value })}
+                  placeholder="Назва датчика, прилад або технічний ID"
+                  className="h-10 w-full rounded-xl border border-white/10 bg-[#081a32] pr-3 pl-10 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-400/10"
+                />
+              </span>
+            </label>
+            <button
+              type="button"
+              aria-expanded={advancedFiltersOpen}
+              aria-controls="live-advanced-filter-fields"
+              onClick={() => setAdvancedFiltersOpen((open) => !open)}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.025] px-3 text-xs font-medium text-slate-200 hover:border-cyan-300/30 hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300"
+            >
+              <SlidersHorizontal className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+              Додаткові фільтри
+              {activeAdvancedFilterCount > 0 ? (
+                <span className="rounded-full bg-cyan-400/15 px-1.5 py-0.5 text-[11px] text-cyan-100">
+                  {activeAdvancedFilterCount}
+                </span>
+              ) : null}
+              <ChevronDown
+                className={advancedFiltersOpen ? "h-4 w-4 rotate-180" : "h-4 w-4"}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+          <div
+            id="live-advanced-filter-fields"
+            hidden={!advancedFiltersOpen}
+            className={
+              advancedFiltersOpen
+                ? "mt-3 grid gap-3 border-t border-white/[0.06] pt-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6"
+                : "hidden"
+            }
+          >
+            <FilterSelect
+              label="Вузол"
+              value={filters.nodeId}
+              values={options.nodeIds}
+              onChange={(nodeId) => updateFilters({ nodeId })}
+            />
+            <FilterSelect
+              label="Прилад"
+              value={filters.equipmentId}
+              values={options.equipmentIds}
+              onChange={(equipmentId) => updateFilters({ equipmentId })}
+            />
+            <FilterSelect
+              label="Канал"
+              value={filters.channelId}
+              values={options.channelIds}
+              onChange={(channelId) => updateFilters({ channelId })}
+            />
+            <FilterSelect
+              label="Показник"
+              value={filters.metric}
+              values={options.metrics}
+              onChange={(metric) => updateFilters({ metric })}
+            />
+            <FilterSelect
+              label="Якість"
+              value={filters.quality}
+              values={QUALITY_VALUES}
+              onChange={(quality) => updateFilters({ quality: quality as "all" | TelemetryQuality })}
+            />
+            <FilterSelect
+              label="Тривога"
+              value={filters.alarm}
+              values={["active", "none", "low", "high"]}
+              onChange={(alarm) => updateFilters({ alarm: alarm as LiveAlarmFilter })}
+            />
+          </div>
+        </section>
+      )}
+
+      {embedded ? null : (
+        <LiveChannelPicker
+          samples={filtered}
+          now={telemetry.clock}
+          selectedKeys={telemetry.selectedKeys}
+          names={commissionedNames}
+          onChange={(keys) => {
+            setSelectionMessage(null);
+            telemetry.setSelectedKeys(keys);
+            syncUrl(filters, keys, range);
+          }}
+        />
+      )}
+
+      {embedded ? null : (
+        <section
+          data-testid="live-inventory-panel"
+          aria-labelledby="live-inventory-panel-title"
+          className="min-w-0 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#091a31]/90"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-4 sm:px-5">
+            <div>
+              <h2 id="live-inventory-panel-title" className="text-base font-semibold text-white">
+                Останні показники
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {filtered.length} каналів відповідають поточному запиту
+              </p>
+            </div>
+            {selectionMessage ? (
+              <p className="text-xs font-medium text-amber-200" role="status">
+                {selectionMessage}
+              </p>
+            ) : null}
+          </div>
+          {telemetry.status === "connecting" && telemetry.samples.length === 0 ? (
+            <div
+              data-testid="live-inventory-loading"
+              className="grid min-h-48 place-items-center p-8 text-center text-sm text-slate-400"
+            >
+              Завантаження каналів…
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="grid min-h-48 place-items-center p-8 text-center">
+              <div>
+                <Signal className="mx-auto h-8 w-8 text-slate-600" aria-hidden="true" />
+                <p className="mt-3 text-sm font-medium text-slate-200">Каналів не знайдено</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Змініть фільтри або перевірте надходження телеметрії.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="max-w-full lg:overflow-x-auto">
+              <table
+                role="table"
+                aria-label="Останні показники каналів"
+                className="block w-full text-left text-sm lg:table lg:min-w-[1080px]"
+              >
+                <thead
+                  role="rowgroup"
+                  className="sr-only bg-white/[0.025] text-xs tracking-wide text-slate-500 uppercase lg:not-sr-only lg:table-header-group"
+                >
+                  <tr>
+                    <th scope="col" className="w-16 px-4 py-3">
+                      Порівняти
+                    </th>
+                    <th scope="col" className="hidden px-3 py-3 lg:table-cell">
+                      Вузол
+                    </th>
+                    <th scope="col" className="hidden px-3 py-3 lg:table-cell">
+                      Обладнання
+                    </th>
+                    <th scope="col" className="hidden px-3 py-3 lg:table-cell">
+                      Канал
+                    </th>
+                    <th scope="col" className="hidden px-3 py-3 lg:table-cell">
+                      Показник
+                    </th>
+                    <th scope="col" className="px-3 py-3">
+                      Значення
+                    </th>
+                    <th scope="col" className="px-3 py-3">
+                      Стан
+                    </th>
+                    <th scope="col" className="px-3 py-3">
+                      Тривога
+                    </th>
+                    <th scope="col" className="px-3 py-3">
+                      Час вимірювання
+                    </th>
+                    <th scope="col" className="lg:hidden">
+                      Деталі каналу
+                    </th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup" className="block divide-y divide-white/[0.055] lg:table-row-group">
+                  {filtered.map((sample) => {
+                    const key = liveChannelKey(sample);
+                    const friendlyName = commissionedNames[sample.node_id + "/" + sample.channel_id];
+                    const selectedNow = telemetry.selectedKeys.includes(key);
+                    const freshness = liveFreshnessFor(sample, key, telemetry.cadenceObservations);
+                    const state = liveTelemetryState(sample, undefined, freshness.staleAfterMs);
+                    return (
+                      <tr
+                        role="row"
+                        key={key}
+                        data-testid="live-channel-row"
+                        className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-y-2 px-3 py-4 text-slate-300 hover:bg-white/[0.02] lg:table-row lg:p-0"
+                      >
+                        <td
+                          role="cell"
+                          className="row-span-5 flex items-start justify-center pt-1 lg:table-cell lg:px-4 lg:py-3"
+                        >
+                          <label className="flex min-h-11 w-11 cursor-pointer justify-center lg:min-h-0 lg:w-auto">
+                            <input
+                              type="checkbox"
+                              checked={selectedNow}
+                              aria-label={`Порівнювати ${sample.equipment_id} ${sample.channel_id} ${sample.metric}`}
+                              onChange={() => {
+                                const result = toggleLiveSelection(
+                                  telemetry.selectedKeys,
+                                  key,
+                                  availableKeys,
+                                );
+                                if (!result.changed) {
+                                  setSelectionMessage(
+                                    result.reason === "limit"
+                                      ? `Можна порівнювати не більше ${LIVE_SELECTION_LIMIT} каналів.`
+                                      : "Канал більше недоступний.",
+                                  );
+                                  return;
+                                }
+                                setSelectionMessage(null);
+                                telemetry.setSelectedKeys(result.selected);
+                                syncUrl(filters, result.selected, range);
+                              }}
+                              className="h-5 w-5 accent-cyan-400 lg:h-4 lg:w-4"
+                            />
+                          </label>
+                        </td>
+                        <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
+                          {sample.node_id}
+                        </td>
+                        <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
+                          {sample.equipment_id}
+                        </td>
+                        <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
+                          {friendlyName ?? sample.channel_id}
+                          {friendlyName ? (
+                            <span className="mt-1 block font-mono text-[10px] text-slate-500">
+                              {sample.channel_id}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
+                          {sample.metric}
+                        </td>
+                        <td
+                          role="cell"
+                          className="col-start-2 row-start-1 min-w-0 font-medium text-white lg:px-3 lg:py-3"
+                        >
+                          <span className="mb-1 block text-xs [overflow-wrap:anywhere] text-slate-300 lg:hidden">
+                            {sample.equipment_id} · {friendlyName ?? sample.channel_id} · {sample.metric}
+                          </span>
+                          <span className="[overflow-wrap:anywhere]">{formatValue(sample)}</span>
+                          {analogInputMode(sample) ? (
+                            <span className="mt-1 block text-xs text-slate-400">
+                              Останній режим: {analogInputMode(sample)}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td role="cell" className="col-start-2 row-start-2 min-w-0 lg:px-3 lg:py-3">
+                          <span
+                            data-testid="live-channel-state"
+                            data-freshness-basis={freshness.basis}
+                            title={formatFreshnessBasis(freshness)}
+                            className={`inline-flex rounded-lg border px-2 py-1 text-xs ${stateClasses(state)}`}
+                          >
+                            {stateCopy(state)}
+                            <span className="sr-only"> · {formatFreshnessBasis(freshness)}</span>
+                          </span>
+                        </td>
+                        <td role="cell" className="col-start-2 row-start-3 min-w-0 lg:px-3 lg:py-3">
+                          {sample.alarm ? (
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-red-300/20 bg-red-400/10 px-2 py-1 text-xs text-red-200">
+                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />{" "}
+                              {sample.alarm === "high" ? "Вище межі" : "Нижче межі"}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Без тривог
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          role="cell"
+                          className="col-start-2 row-start-4 min-w-0 text-xs text-slate-400 lg:px-3 lg:py-3"
+                        >
+                          <span className="lg:hidden">Виміряно: </span>
+                          <time dateTime={sample.captured_at}>
+                            {formatTimestamp(sample.captured_at, displayTimeZone)}
+                          </time>
+                        </td>
+                        <td role="cell" className="col-start-2 row-start-5 min-w-0 text-xs lg:hidden">
+                          <details className="[overflow-wrap:anywhere]">
+                            <summary className="min-h-11 w-fit cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-300">
+                              Деталі каналу
+                            </summary>
+                            <dl className="grid gap-1 py-2 text-slate-400">
+                              <div>
+                                <dt className="inline">Вузол: </dt>
+                                <dd className="inline">{sample.node_id}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline">Обладнання: </dt>
+                                <dd className="inline">{sample.equipment_id}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline">Канал: </dt>
+                                <dd className="inline">{sample.channel_id}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline">Показник: </dt>
+                                <dd className="inline">{sample.metric}</dd>
+                              </div>
+                            </dl>
+                          </details>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

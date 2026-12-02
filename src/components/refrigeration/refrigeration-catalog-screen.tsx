@@ -382,11 +382,11 @@ export function RefrigerationCatalogScreen({
             <div className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
               <div>
                 <p className="text-[10px] font-semibold tracking-[0.2em] text-cyan-300 uppercase">
-                  Digital equipment twin
+                  Пілотний моніторинг
                 </p>
                 <h1 className="mt-2 text-2xl font-semibold text-white">Холодильне обладнання</h1>
                 <p className="mt-2 max-w-2xl text-sm text-slate-400">
-                  Паспорти, кліматичні камери та інтерактивні схеми вимірювальних каналів.
+                  Ваші холодильні вітрини, їхні датчики та температури.
                 </p>
               </div>
 
@@ -432,12 +432,12 @@ export function RefrigerationCatalogScreen({
                 </select>
 
                 <select
-                  aria-label="Фільтр за lifecycle"
+                  aria-label="Фільтр за станом експлуатації"
                   value={lifecycle}
                   onChange={(event) => setLifecycle(event.target.value as LifecycleFilter)}
                   className={selectClass}
                 >
-                  <option value="all">Увесь lifecycle</option>
+                  <option value="all">Будь-який стан експлуатації</option>
                   <option value="active">Активне</option>
                   <option value="maintenance">Обслуговування</option>
                   <option value="retired">Виведене</option>
@@ -450,14 +450,10 @@ export function RefrigerationCatalogScreen({
                 </Link>
 
                 {canManage ? (
-                  <RefrigerationIconButton
-                    label="Додати холодильне обладнання"
-                    onClick={openCreate}
-                    tone="primary"
-                    size="lg"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </RefrigerationIconButton>
+                  <button type="button" onClick={openCreate} className="primary-button gap-2">
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Додати вітрину
+                  </button>
                 ) : null}
               </div>
             </div>
@@ -592,7 +588,16 @@ function EquipmentCard({
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-base leading-6 font-semibold break-words text-white">{item.name}</h2>
+            <h2 className="text-base leading-6 font-semibold break-words text-white">
+              {/* #2023: the cabinet name itself opens the cabinet */}
+              <Link
+                href={`/refrigeration/${item.id}`}
+                tabIndex={-1}
+                className="underline-offset-4 hover:text-cyan-100 hover:underline"
+              >
+                {item.name}
+              </Link>
+            </h2>
             <p className="mt-1 text-xs leading-5 break-words text-slate-300">{item.location}</p>
             {chamberName ? (
               <p className="mt-1 text-xs leading-5 break-words text-cyan-200/85">{chamberName}</p>
@@ -676,10 +681,10 @@ function EquipmentCard({
             <Link
               href={`/refrigeration/${item.id}`}
               aria-label={`Відкрити ${item.name}`}
-              title="Відкрити"
-              className="grid h-11 w-11 place-items-center rounded-xl border border-blue-400/20 bg-blue-500/10 text-blue-200 transition hover:bg-blue-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-blue-400/20 bg-blue-500/10 px-3 text-sm font-medium text-blue-100 transition hover:bg-blue-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
             >
-              <Eye className="h-4 w-4" />
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              Відкрити
             </Link>
           </div>
         </div>
@@ -779,15 +784,10 @@ function EmptyState({
         {catalogEmpty ? "Додайте першу вітрину або холодильну камеру." : "Змініть пошук або активні фільтри."}
       </p>
       {catalogEmpty && canManage ? (
-        <RefrigerationIconButton
-          label="Додати перше холодильне обладнання"
-          onClick={onCreate}
-          tone="primary"
-          size="lg"
-          className="mx-auto mt-5"
-        >
-          <Plus className="h-4 w-4" />
-        </RefrigerationIconButton>
+        <button type="button" onClick={onCreate} className="primary-button mx-auto mt-5 gap-2">
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Додати першу вітрину
+        </button>
       ) : null}
     </section>
   );

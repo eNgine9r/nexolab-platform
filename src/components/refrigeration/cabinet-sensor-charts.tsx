@@ -178,6 +178,7 @@ export function CabinetSensorCharts({
       </div>
       <LiveTelemetryExplorer
         telemetry={boundedTelemetry}
+        embedded
         organizationId={organizationId}
         // keep the cabinet page's own navigation (catalog return link, opened tab) in the URL
         preserveSearchParams={CABINET_SEARCH_PARAMS}
