@@ -1,3 +1,12 @@
+## 2026-12-02 (4) — Consolidated pilot release ae4e57c4 built and staged; deploy at the next grant window
+
+- **Merged:** #2022 (move a sensor between cabinets in one confirmed step; a partially completed move keeps the sensor addable), #2025 (#2023 operator-first pages: cabinet and comparison charts without the global Live parts, with a cabinet-scoped sensor picker; text buttons «Додати вітрину» and «Відкрити»; Ukrainian controller copy; quality-only labels; Overview tiles without raw quality codes), #2024 (state formatting).
+- **Release `ae4e57c4`:** CI run 46869435738. LAN ZIP `0ea5c413…` build `y3RWFo6-DOofggatQTKNT` (same-origin, contract PASS); HTTPS ZIP `c34f63d1…` build `eSQrPr-G2mLmP_kDTaOk0` (Funnel origin, PASS). Both SHA-256 verified and staged.
+- **Not deployed yet:** the `frontend-release` grant shows 4 of 4 switches in the last 24 h (2d423452 and 5165cb71 on both stacks); the first frees about 2026-12-03 07:30 UTC. Production stays `5165cb71` everywhere.
+- **Space:** five superseded inbox release ZIP copies removed by the agent (CI artifact copies; digests stay recorded): free 22.83 GiB with both new ZIPs staged. The LAN build needs ≥ 23 GiB after staging, so an owner approval was requested for broker `storage.remove-images` with manifest `032625df…` (one superseded stage2 dashboard image; `storage.image-references`: rollback references 0, not protected, no container).
+- **Audit:** operator usability audit recorded in `docs/operations/inventory/pilot-simplicity-audit-2026-12-01.md`. The 7 obsolete sensor bindings are removed by an operator with «Прибрати з вітрини»; measurements stay.
+- **Not changed:** Telemetry Service and Device Agent (activation after DR #1428); exception #1447 expires 2026-12-08 without renewal.
+
 ## 2026-12-02 (3) — ОНОВЛЕНО: release 5165cb71 on all interfaces
 
 - **LAN, `:8443`, `:8444`:** `5165cb71` build `Ka6XodKbcpTTnJsKUR0dJ` (prepare receipt 542 incl. PREVIEW_GREEN; execute receipt 543 `STAGE2_FRONTEND_GREEN`). Rollback target `2d423452`/`ORrLXiuD91XUOaNbZOcYa` (verified).
