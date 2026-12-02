@@ -39,6 +39,7 @@ import {
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
 const CLOCK_TICK_MS = 10_000;
+const NO_RELEASED: ReadonlySet<string> = new Set();
 
 /**
  * #1954 (pilot monitoring): the cabinet's sensors first on its page — current readings with an honest state — and
@@ -83,8 +84,12 @@ export function CabinetSensorsPanel({
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState<string | null>(null);
   // #2022 review: channels already released from another cabinet by a move whose second step failed; they stay
-  // addable here until the parent reloads the channel list
-  const [released, setReleased] = useState<ReadonlySet<string>>(new Set());
+  // addable here until the parent reloads the channel list (a new list replaces them)
+  const [releasedState, setReleasedState] = useState<{
+    source: readonly AvailableSensor[];
+    ids: ReadonlySet<string>;
+  }>(() => ({ source: channels, ids: new Set() }));
+  const released = releasedState.source === channels ? releasedState.ids : NO_RELEASED;
   const [showInactive, setShowInactive] = useState(false);
   const [confirmSilent, setConfirmSilent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,8 +98,6 @@ export function CabinetSensorsPanel({
     () => createRefrigerationLayoutRuntime({ equipment, organizationId }),
     [equipment, organizationId],
   );
-
-  useEffect(() => setReleased(new Set()), [channels]);
 
   useEffect(() => {
     const ticker = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
@@ -192,7 +195,10 @@ export function CabinetSensorsPanel({
       `Датчик перенесено з вітрини «${from}». Його попередні дані залишаються в історії тієї вітрини.`,
     );
     if (!added) {
-      setReleased((current) => new Set(current).add(channel.channelId));
+      setReleasedState((current) => ({
+        source: channels,
+        ids: new Set(current.source === channels ? current.ids : []).add(channel.channelId),
+      }));
       onSaved();
       setError(
         (current) =>
