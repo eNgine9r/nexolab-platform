@@ -1,3 +1,10 @@
+## 2026-12-02 — Release 2d423452: `:443` live; LAN/:8443/:8444 blocked by disk
+
+- **Grant:** `frontend-release` now 4 switches/24 h, 30 days (verified with `broker.grants`; 2 used before this window).
+- **`:443`:** `deploy.https-frontend` prepare (receipt 503) and execute (receipt 504) GREEN: source `2d423452`, build `upxOL-vXNj1yvJpzRobWC`. Verified: `:3105` runtime identity, `:443` → 302 OAuth gate, `/login`, `/refrigeration`, `/refrigeration/compare`, `/energy`, `/live` 200, chunks 200. Rollback target: `ade0cdab`.
+- **LAN, `:8443`, `:8444`:** still `cd6b5925` (`Jw_9Sqy3WVvPwjYMcF0WU`). LAN prepare (receipt 507) stopped `DISK_RESERVE_20GIB_PLUS_2GIB_FAILED` at 20.93 GiB free; production unchanged, workspace restored. Artifact `e6ee8608…` (build `ORrLXiuD91XUOaNbZOcYa`) is staged.
+- **Space:** regenerable cleanup freed 16 MB; seven superseded release ZIPs and the agent's own temp/evidence copies removed (keep rules: LAN live, LAN rollback target, HTTPS stack). Owner script `owner-outbox/owner-package-https-prune-20261202.sh` (sha256 `6a69f668…d171`) removes only unreferenced HTTPS release copies.
+
 ## 2026-12-01 (6) — Integration evidence; two defects fixed; release 2d423452
 
 - **Merged:** #2005 `c9800e04`, #2007 `8170b3f4`, #2009 `2d423452`.

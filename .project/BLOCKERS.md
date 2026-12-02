@@ -1,3 +1,7 @@
+## 2026-12-02 — LAN release 2d423452 needs ≥ 22 GiB free
+
+- LAN prepare refuses below 20 GiB reserve + 2 GiB; 20.93 GiB free. As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-https-prune-20261202.sh` (`6a69f66853062a4f66f2acba0f92db056a0e9139bc5e4a51b3ee44c5e881d171`), copy it to `~`, run it once for the report and again with `--prune`. It removes only HTTPS release directories that are not live, not in the rollback stack and not named by a unit file. Then the agent prepares and executes LAN in the grant.
+
 ## 2026-12-01 — Exception #1447 expires 2026-12-08
 
 - After 2026-12-08 the supply-chain gate fails again unless the findings get fixes or the Product Owner decides anew. The agent re-scans and reports; it does not renew.
