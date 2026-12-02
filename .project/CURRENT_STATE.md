@@ -1,3 +1,9 @@
+## 2026-12-02 (2) — Overview shows equipment that still reports (#2017); release 5165cb71 on :443
+
+- **Merged:** #2018 (Overview grid without legacy channels silent for 24 h; current failures stay first). Release `5165cb71` built in CI (gates green).
+- **`:443`/`:3105`:** `5165cb71` build `_i9cOvc3RCDXa2NsHl3yY` (receipt 540), verified identity, routes 200, OAuth gate. HTTPS rollback target `2d423452`.
+- **LAN, `:8443`, `:8444`:** still `2d423452` (`ORrLXiuD91XUOaNbZOcYa`). The LAN build needs ≥ 23 GiB; free 21.24 GiB after the grant cleanup (+2.14 GiB). Owner approval requested for broker `storage.remove-images` (manifest `b9f1dcd6…`): three superseded stage2 dashboard images, verified read-only with `storage.image-references` (no rollback/protection reference; live and rollback images and all issue-*/recovery-* images excluded).
+
 ## 2026-12-02 — ОНОВЛЕНО: release 2d423452 on all interfaces
 
 - **Live everywhere:** LAN `http://192.168.1.220`, Tailscale `:8443`, `:8444` → `2d423452` build `ORrLXiuD91XUOaNbZOcYa` (`deploy.lan-frontend` prepare GREEN incl. preview against the real backend, execute receipt 527, `STAGE2_FRONTEND_GREEN`); `:443`/`:3105` → `2d423452` build `upxOL-vXNj1yvJpzRobWC` (receipts 503/504). Rollback targets: LAN `cd6b5925`/`Jw_9Sqy3WVvPwjYMcF0WU` (verified), HTTPS `ade0cdab`.
