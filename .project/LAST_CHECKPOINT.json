@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-01T19:45:00Z",
+  "timestamp": "2026-12-02T06:45:00Z",
   "actor": "claude",
-  "event": "Integration evidence and fixes merged (#2005 `c9800e04`, #2007 `8170b3f4`, #2009 `2d423452`); consolidated frontend release 2d423452 built (LAN e6ee8608…, HTTPS 9d00022e…).",
+  "event": "Release 2d423452 live on :443 (receipts 503/504); LAN prepare blocked by disk (receipt 507).",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Grant window ~2026-12-02 07:17 UTC: deploy 2d423452 (:443 then LAN) via broker, verify all four interfaces; backend/agent activation per docs/operations/backend-agent-activation-after-dr-1428.md after DR #1428.",
+  "next_action": "After the owner HTTPS prune: deploy.lan-frontend prepare/execute for e6ee8608… (expect_current cd6b5925/Jw_9Sqy3WVvPwjYMcF0WU), verify LAN, :8443, :8444, then «ОНОВЛЕНО».",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
