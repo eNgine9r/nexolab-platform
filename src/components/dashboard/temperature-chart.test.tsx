@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type { TelemetrySample } from "@/lib/telemetry/types";
@@ -89,7 +89,9 @@ describe("TemperatureChart live discovery", () => {
     render(<TemperatureChart mode="live" status="live" samples={[sample("126-01", null, "sensor_error")]} />);
 
     expect(screen.getByText("126-01")).toBeInTheDocument();
-    expect(screen.getByText("sensor_error")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("overview-live-value-grid")).getByText("Помилка датчика"),
+    ).toBeInTheDocument();
   });
 
   it("renders current and persisted temperatures from replacement units 1 and 7", async () => {
@@ -142,7 +144,9 @@ describe("TemperatureChart live discovery", () => {
     expect(screen.getByText("4,5 °C")).toBeInTheDocument();
     expect(screen.getByText("6,5 °C")).toBeInTheDocument();
     expect(screen.getByText("101-01")).toBeInTheDocument();
-    expect(screen.getByText("sensor_error")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("overview-live-value-grid")).getByText("Помилка датчика"),
+    ).toBeInTheDocument();
     expect(screen.getByTestId("overview-chart-panel")).toBeVisible();
   });
 
@@ -180,7 +184,9 @@ describe("TemperatureChart live discovery", () => {
     expect(screen.getByText("Поточні значення")).toBeInTheDocument();
     expect(screen.getByText("101-01")).toBeInTheDocument();
     expect(screen.getByText("102-04")).toBeInTheDocument();
-    expect(screen.getByText("sensor_error")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("overview-live-value-grid")).getByText("Помилка датчика"),
+    ).toBeInTheDocument();
     expect(screen.queryByText("102-02")).not.toBeInTheDocument();
     expect(screen.queryByText("102-03")).not.toBeInTheDocument();
 

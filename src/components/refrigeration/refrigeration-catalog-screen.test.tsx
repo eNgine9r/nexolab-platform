@@ -311,7 +311,7 @@ describe("RefrigerationCatalogScreen", () => {
     render(<RefrigerationCatalogScreen runtime={runtime()} />);
     await screen.findByText("Вітрина №106-01");
 
-    fireEvent.click(screen.getByRole("button", { name: "Додати холодильне обладнання" }));
+    fireEvent.click(screen.getByRole("button", { name: "Додати вітрину" }));
     expect(screen.getByRole("dialog", { name: "Нова вітрина" })).toBeInTheDocument();
     expect(screen.queryByLabelText(/^Кількість слотів датчиків/)).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Назва/)).toBeEnabled();

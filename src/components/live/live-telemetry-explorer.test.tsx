@@ -155,6 +155,29 @@ it("finds authorized channel names and shows them in the selected chart context"
   expect(telemetry.setSelectedKeys).not.toHaveBeenCalled();
 });
 
+describe("LiveTelemetryExplorer embedded in a cabinet (#2023)", () => {
+  it("shows no global Live parts and offers only the cabinet's own sensors", () => {
+    const telemetry = model();
+    const key = [telemetry.samples[0].node_id, "K106", "106-03", "temperature.probe", "degC"]
+      .map((part) => encodeURIComponent(part))
+      .join("|");
+    render(<LiveTelemetryExplorer telemetry={telemetry} embedded selectableKeys={[key]} />);
+
+    expect(screen.queryByRole("heading", { name: "Live дані" })).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Назва датчика, прилад або технічний ID")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("live-inventory-panel")).not.toBeInTheDocument();
+    const selection = screen.getByTestId("embedded-sensor-selection");
+    expect(selection).toHaveTextContent("Датчики на графіку: 0 із 1");
+    expect(within(selection).getByTestId("live-channel-picker")).toBeInTheDocument();
+  });
+
+  it("has no sensor selection when the host gives no scope", () => {
+    render(<LiveTelemetryExplorer telemetry={model()} embedded />);
+    expect(screen.queryByTestId("embedded-sensor-selection")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("live-channel-picker")).not.toBeInTheDocument();
+  });
+});
+
 describe("LiveTelemetryExplorer progressive filtering", () => {
   it("keeps search visible, remembers hidden advanced selections and clears all filter conditions", () => {
     const telemetry = model();

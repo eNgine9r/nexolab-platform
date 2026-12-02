@@ -620,7 +620,7 @@ test("refrigeration uses verified account context and blocks anonymous equipment
     await expect(
       page.getByTestId("platform-topbar").getByText("Viewer Acceptance", { exact: true }),
     ).toBeVisible();
-    const createEquipment = page.getByRole("button", { name: "Додати холодильне обладнання" });
+    const createEquipment = page.getByRole("button", { name: "Додати вітрину" });
     if (await createEquipment.count()) await expect(createEquipment).toBeDisabled();
     await page.getByTestId("platform-topbar").getByRole("button", { name: "Вийти з NEXOLAB" }).click();
     await expect(page).toHaveURL(/\/login$/);
