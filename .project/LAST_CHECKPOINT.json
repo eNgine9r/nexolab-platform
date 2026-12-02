@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-02T06:45:00Z",
+  "timestamp": "2026-12-02T07:55:00Z",
   "actor": "claude",
-  "event": "Release 2d423452 live on :443 (receipts 503/504); LAN prepare blocked by disk (receipt 507).",
+  "event": "Release 2d423452 live on LAN, :8443, :8444 (receipt 527) and :443 (504); all interfaces verified.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "After the owner HTTPS prune: deploy.lan-frontend prepare/execute for e6ee8608… (expect_current cd6b5925/Jw_9Sqy3WVvPwjYMcF0WU), verify LAN, :8443, :8444, then «ОНОВЛЕНО».",
+  "next_action": "Operator: remove the 7 obsolete cabinet bindings on the cabinet page; on-site check of Embraco unit 2; backend/agent activation after DR #1428; exception #1447 ends 2026-12-08.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

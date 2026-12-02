@@ -1,3 +1,11 @@
+## 2026-12-02 — ОНОВЛЕНО: release 2d423452 on all interfaces
+
+- **Live everywhere:** LAN `http://192.168.1.220`, Tailscale `:8443`, `:8444` → `2d423452` build `ORrLXiuD91XUOaNbZOcYa` (`deploy.lan-frontend` prepare GREEN incl. preview against the real backend, execute receipt 527, `STAGE2_FRONTEND_GREEN`); `:443`/`:3105` → `2d423452` build `upxOL-vXNj1yvJpzRobWC` (receipts 503/504). Rollback targets: LAN `cd6b5925`/`Jw_9Sqy3WVvPwjYMcF0WU` (verified), HTTPS `ade0cdab`.
+- **Verified (2026-12-02 ~07:50 UTC):** runtime identity on all four; `/login`, `/refrigeration`, `/refrigeration/compare`, `/energy`, `/live` and chunks 200; API fail-closed (`400 organization_header_required`, `401` with the header, `/api/v1/auth/session` 401); WebSocket `/api/v1/telemetry/live` 101 on LAN, :8443, :8444; `:443` 302 to OAuth; containers healthy; Device Agent last sample seconds old, queue 0, MQTT connected.
+- **Not changed:** Telemetry Service `recovery-75ceb4654afb` and Device Agent `quick-agent:1490` (activation after DR #1428, plan in `docs/operations/backend-agent-activation-after-dr-1428.md`).
+- **Space (#2012):** owner v2 part A pruned the HTTPS copies of 6cf07cf3 and a3ca5f9e; owner v4 preserved and SHA-256 verified the evidence of six workspaces in `~nexolab/nexolab-evidence/workspace-preservation-20261202` (incl. the three 1522 activation reports, baseline.json and rollback.compose.yaml), passed the in-use check, and approved `storage.remove-workspaces` (manifest `f72064ff…`): nexolab-1522-release-469485b0, the 2026-12-02 failed LAN prepare, the ade0cdab LAN archive, the PG17 1445 fixture, 1468 output and 1518 validation checkout removed (21.75 → 23.38 GiB). Reserve 20 GiB unchanged; LAN rollback archive and recovery data untouched.
+- **Observation:** Embraco Sync unit 2 has not answered since 2026-12-02 07:10:58 UTC (`Timed out after receiving 0 of 3 bytes`, bus `commissioning-c4b6e68057fa4c7f` in cooldown); acquisition of every other device continues. Physical check needed (power, cable, adapter); no Modbus write, no cadence change.
+
 ## 2026-12-02 — Release 2d423452: `:443` live; LAN/:8443/:8444 blocked by disk
 
 - **Grant:** `frontend-release` now 4 switches/24 h, 30 days (verified with `broker.grants`; 2 used before this window).
