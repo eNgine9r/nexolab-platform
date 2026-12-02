@@ -36,8 +36,18 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(mock.query),
 }));
 vi.mock("@/components/live/live-telemetry-explorer", () => ({
-  LiveTelemetryExplorer: ({ preserveSearchParams }: { preserveSearchParams?: readonly string[] }) => (
-    <div data-testid="live-explorer" data-preserve={preserveSearchParams?.join(",")} />
+  LiveTelemetryExplorer: ({
+    preserveSearchParams,
+    selectableKeys,
+  }: {
+    preserveSearchParams?: readonly string[];
+    selectableKeys?: readonly string[];
+  }) => (
+    <div
+      data-testid="live-explorer"
+      data-preserve={preserveSearchParams?.join(",")}
+      data-selectable={selectableKeys?.join(",")}
+    />
   ),
   baseHistoryRange: (range: string) => (range === "7d" ? "7d" : "1h"),
   canonicalRangeFromParams: (params: URLSearchParams) => params.get("range") ?? "live",
@@ -68,6 +78,8 @@ describe("CabinetSensorCharts (#1955)", () => {
     // the restored explorer range drives the loaded history; the cabinet navigation stays in the URL
     expect(mock.initialRange).toBe("7d");
     expect(screen.getByTestId("live-explorer")).toHaveAttribute("data-preserve", "returnTo,tab,mode");
+    // #2025 review: every cabinet sensor stays selectable on the embedded chart (beyond the 24-line limit)
+    expect(screen.getByTestId("live-explorer")).toHaveAttribute("data-selectable", liveChannelKey(sample));
   });
 
   it("keeps an explicit selection from the URL instead of the cabinet default", async () => {

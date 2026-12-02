@@ -273,6 +273,7 @@ export function LiveTelemetryExplorer({
   seriesDisplayNames,
   combinedChartTitle,
   embedded = false,
+  selectableKeys,
 }: {
   telemetry: LiveTelemetryModel;
   organizationId?: string;
@@ -292,6 +293,12 @@ export function LiveTelemetryExplorer({
    * shown — no global counters, filters, all-device picker or table of every channel of every cabinet.
    */
   embedded?: boolean;
+  /**
+   * #2025 review: in embedded mode, the series the operator may put on the chart (e.g. every sensor of the cabinet).
+   * A compact picker limited to them replaces the global one, so a cabinet with more sensors than the selection limit
+   * can still chart, compare and export any of them.
+   */
+  selectableKeys?: readonly string[];
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const router = useRouter();
@@ -340,6 +347,11 @@ export function LiveTelemetryExplorer({
     [commissionedNames, filters, telemetry.samples],
   );
   const options = useMemo(() => liveTelemetryFilterOptions(telemetry.samples), [telemetry.samples]);
+  const scope = useMemo(() => (selectableKeys ? new Set(selectableKeys) : null), [selectableKeys]);
+  const scopedSamples = useMemo(
+    () => (scope ? telemetry.samples.filter((sample) => scope.has(liveChannelKey(sample))) : []),
+    [scope, telemetry.samples],
+  );
   const activeAdvancedFilterCount = [
     filters.nodeId,
     filters.equipmentId,
@@ -1095,6 +1107,31 @@ export function LiveTelemetryExplorer({
           </div>
         </section>
       )}
+
+      {embedded && scope && scopedSamples.length > 0 ? (
+        <details
+          data-testid="embedded-sensor-selection"
+          className="min-w-0 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 px-4 py-3"
+        >
+          <summary className="cursor-pointer text-sm font-medium text-slate-200">
+            Датчики на графіку: {telemetry.selectedKeys.filter((key) => scope.has(key)).length} із{" "}
+            {scopedSamples.length}
+          </summary>
+          <div className="mt-3">
+            <LiveChannelPicker
+              samples={scopedSamples}
+              now={telemetry.clock}
+              selectedKeys={telemetry.selectedKeys}
+              names={commissionedNames}
+              onChange={(keys) => {
+                setSelectionMessage(null);
+                telemetry.setSelectedKeys(keys);
+                syncUrl(filters, keys, range);
+              }}
+            />
+          </div>
+        </details>
+      ) : null}
 
       {embedded ? null : (
         <LiveChannelPicker
