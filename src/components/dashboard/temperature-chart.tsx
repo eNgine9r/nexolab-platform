@@ -46,7 +46,7 @@ import type {
 } from "@/hooks/use-dashboard-telemetry";
 import type { Xjp60dTargetDiagnostic } from "@/hooks/use-xjp60d-sensor-management";
 import type { DashboardTelemetryStatus } from "@/lib/telemetry/dashboard-state";
-import { overviewTileSamples } from "@/features/dashboard/overview-tiles";
+import { overviewQualityLabel, overviewTileSamples } from "@/features/dashboard/overview-tiles";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 const COMPACT_SENSOR_LIMIT = 8;
@@ -505,7 +505,7 @@ function LiveTemperatureGrid({
                   </div>
                   <p className="mt-1.5 truncate text-base font-semibold text-white">{formatValue(sample)}</p>
                   <p className={`mt-0.5 truncate text-[7px] ${problem ? "text-red-300" : "text-slate-500"}`}>
-                    {sample.quality}
+                    {overviewQualityLabel(sample.quality)}
                   </p>
                 </article>
               );

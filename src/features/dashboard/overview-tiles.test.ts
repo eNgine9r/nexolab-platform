@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-import { overviewTileSamples } from "./overview-tiles";
+import { overviewQualityLabel, overviewTileSamples } from "./overview-tiles";
 
 const NOW = Date.parse("2026-12-02T08:00:00Z");
 
@@ -35,5 +35,14 @@ describe("Overview tiles show equipment that still reports (#2017)", () => {
     );
     // the live section probe and a device failing right now stay; equipment silent for months leaves the grid
     expect(tiles.map((item) => item.channel_id)).toEqual(["rs485-sdm120:1-S01", "106-03"]);
+  });
+});
+
+describe("Overview tile quality wording (#2023)", () => {
+  it("shows plain operator words, never raw protocol codes", () => {
+    expect(overviewQualityLabel("valid")).toBe("Норма");
+    expect(overviewQualityLabel("sensor_error")).toBe("Помилка датчика");
+    expect(overviewQualityLabel("communication_error")).toBe("Немає зв’язку");
+    expect(overviewQualityLabel("unknown")).toBe("Якість невідома");
   });
 });
