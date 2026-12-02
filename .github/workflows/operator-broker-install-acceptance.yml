@@ -464,23 +464,23 @@ jobs:
 
           # 2. clean upgrade keeps v1.1 as the retained previous version
           out=$(owner bash /tmp/payload/install-operator-broker.sh upgrade /tmp/payload 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_UPGRADED from=1.1.0 to=1.18.0" <<<"$out"
-          test "$(version)" = 1.18.0
+          grep -q "OPERATOR_BROKER_UPGRADED from=1.1.0 to=1.19.0" <<<"$out"
+          test "$(version)" = 1.19.0
           test "$(sudo stat -c '%U:%G %a' /var/lib/nexolab-operator/previous)" = "root:root 700"
 
           # 3. explicit rollback to v1.1, then roll forward again
           out=$(owner bash /tmp/payload/install-operator-broker.sh rollback 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.18.0 to=1.1.0" <<<"$out"
+          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.19.0 to=1.1.0" <<<"$out"
           test "$(version)" = 1.1.0
           test "$(broker_sha)" = "$v11"
           out=$(owner bash /tmp/payload/install-operator-broker.sh rollback 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.1.0 to=1.18.0" <<<"$out"
-          test "$(version)" = 1.18.0
+          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.1.0 to=1.19.0" <<<"$out"
+          test "$(version)" = 1.19.0
 
           # 4. a tampered payload changes nothing
           out=$(owner bash /tmp/payload/install-operator-broker.sh upgrade /tmp/tampered 2>&1) && exit 1 || true
           grep -q "installed broker left unchanged" <<<"$out"
-          test "$(version)" = 1.18.0
+          test "$(version)" = 1.19.0
           sudo python3 -I -B /usr/local/lib/nexolab-operator/nexolab-operator-broker.py verify-audit | grep -q '"ok": true'
 
       - name: Direct upgrade from the Pi's v1.16.0 keeps the audit chain, the switch count and the grant (#2027)
@@ -536,8 +536,8 @@ jobs:
 
           # 1. direct upgrade 1.16.0 -> current: chain, earlier entries, switch count and the 4-switch grant kept
           out=$(owner bash /tmp/payload/install-operator-broker.sh upgrade /tmp/payload 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_UPGRADED from=1.16.0 to=1.18.0" <<<"$out"
-          test "$(version)" = 1.18.0
+          grep -q "OPERATOR_BROKER_UPGRADED from=1.16.0 to=1.19.0" <<<"$out"
+          test "$(version)" = 1.19.0
           test "$(grants)" = "True 4 4 None"
           sudo python3 -I -B "$broker" verify-audit | grep -q '"ok": true'
           test "$(sudo head -n "$entries" "$audit" | sha256sum | cut -d' ' -f1)" = "$prefix"
@@ -553,12 +553,12 @@ jobs:
 
           # 3. rollback to 1.16.0 (which refuses a 12-switch grant: fail closed), then roll forward
           out=$(owner bash /tmp/payload/install-operator-broker.sh rollback 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.18.0 to=1.16.0" <<<"$out"
+          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.19.0 to=1.16.0" <<<"$out"
           test "$(version)" = 1.16.0
           test "$(grants)" = "False None 4 grant_invalid"
           out=$(owner bash /tmp/payload/install-operator-broker.sh rollback 2>&1) || { echo "$out"; exit 1; }
-          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.16.0 to=1.18.0" <<<"$out"
-          test "$(version)" = 1.18.0
+          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.16.0 to=1.19.0" <<<"$out"
+          test "$(version)" = 1.19.0
           test "$(grants)" = "True 12 4 None"
           sudo python3 -I -B "$broker" verify-audit | grep -q '"ok": true'
           test "$(sudo head -n "$entries" "$audit" | sha256sum | cut -d' ' -f1)" = "$prefix"

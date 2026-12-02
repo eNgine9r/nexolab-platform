@@ -278,3 +278,11 @@ The Product Owner raised the ceiling of a standing grant to 12 production switch
 sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant --profile frontend-release \
   --ttl-days 30 --max-switches-per-day 12 --reason "pilot frontend releases (#2027)"
 ```
+
+## LAN prepare space check and failed-prepare leftovers (v1.19, #2033)
+
+`deploy.lan-frontend phase=prepare` first checks that the build can be reached: free space must cover the Stage 2 build threshold (20 GiB reserve + 3 GiB working space) plus what is still to be copied (the verified root copy of the ZIP) and extracted (the uncompressed size of the ZIP members written to the workspace `artifact/`) plus a 256 MiB margin. Otherwise it refuses with `insufficient_space` before anything is archived, copied or extracted. Only a prepare that resumes a workspace staged with the same artifact and already built has no build ahead and is not checked (the live workspace's `build.json` of the previous release never counts); `execute` and `rollback` are never blocked by it.
+
+A failed prepare is still moved aside as `nexolab-wp2c-stage2-failed-prepare-<UTC>Z` with its reports, `stage.json` and logs, but its regenerable `artifact/` and `.artifact.staging/` (the verified copy of the CI ZIP contents, re-created by the next prepare) are removed as the owner. Failed attempts therefore no longer accumulate. The free-space check uses the tighter of the root copy's and the workspace's filesystems.
+
+After a GREEN `execute` (LAN or HTTPS) the verified root copies of release ZIPs in `/var/lib/nexolab-operator-deploy` are pruned to the executed one plus the 3 newest others (`deploy_copies_removed` in the result). Rollback never reads these copies (LAN rolls back to the Stage 2 image, HTTPS to its `/opt` release), and `execute` re-copies an artifact from the inbox when needed. The archive and restore of the live workspace, resume after a built candidate, rollback, approvals, grants and audit are unchanged.
