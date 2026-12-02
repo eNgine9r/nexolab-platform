@@ -1146,9 +1146,9 @@ def artifact_extracted_bytes(path: Path, compressed: int) -> int:
             return compressed  # not a ZIP: refused by staging before any extraction
         if len(tail) - at < 22:
             raise unsupported
-        _sig, _disk, _cd_disk, _here, entries, cd_size, cd_offset, _comment = struct.unpack(
+        _sig, disk, cd_disk, here, entries, cd_size, cd_offset, _comment = struct.unpack(
             "<4s4H2LH", tail[at:at + 22])
-        if (entries > ZIP_SIZE_MAX_ENTRIES or cd_size > ZIP_DIRECTORY_MAX or entries == 0xFFFF
+        if (disk or cd_disk or here != entries or entries > ZIP_SIZE_MAX_ENTRIES or cd_size > ZIP_DIRECTORY_MAX or entries == 0xFFFF
                 or cd_offset == 0xFFFFFFFF or cd_offset + cd_size > st.st_size):
             raise unsupported
         directory = os.pread(fd, cd_size, cd_offset)
@@ -1164,6 +1164,8 @@ def artifact_extracted_bytes(path: Path, compressed: int) -> int:
                 raise unsupported  # ZIP64 member
             total += uncompressed
             offset += 46 + name_len + extra_len + comment_len
+        if offset != cd_size:
+            raise unsupported  # #2034 review: the counted entries must be the whole directory (zipfile reads it all)
         return max(compressed, total)
     except struct.error:
         raise unsupported from None

@@ -962,6 +962,26 @@ class BrokerV12Tests(unittest.TestCase):
         path.write_bytes(many)
         with self.assertRaises(broker_module.Rejected):
             broker_module.artifact_extracted_bytes(path, len(many))
+        # #2034 review: an end record that counts fewer entries than the directory holds is refused
+        for counts in (struct.pack("<2H", 0, 0), struct.pack("<2H", 0, 1)):
+            short = bytes(data[:at + 8]) + counts + bytes(data[at + 12:])
+            path.write_bytes(short)
+            with self.assertRaises(broker_module.Rejected):
+                broker_module.artifact_extracted_bytes(path, len(short))
+        multi = bytes(data[:at + 4]) + struct.pack("<H", 1) + bytes(data[at + 6:])  # a multi-disk archive
+        path.write_bytes(multi)
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.artifact_extracted_bytes(path, len(multi))
+        two = io.BytesIO()
+        with zipfile.ZipFile(two, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("a.bin", b"\0" * 4096)
+            archive.writestr("b.bin", b"\0" * 2 * 2**20)
+        two_data = two.getvalue()
+        two_at = two_data.rfind(b"PK\x05\x06")
+        undercounted = two_data[:two_at + 8] + struct.pack("<2H", 1, 1) + two_data[two_at + 12:]
+        path.write_bytes(undercounted)
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.artifact_extracted_bytes(path, len(undercounted))
         # #2034 review: a ZIP64 member is refused, never undercounted
         cd = data.rfind(b"PK\x01\x02")
         zip64 = bytes(data[:cd + 24]) + struct.pack("<L", 0xFFFFFFFF) + bytes(data[cd + 28:])
