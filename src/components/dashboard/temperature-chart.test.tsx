@@ -17,7 +17,8 @@ function sample(
   return {
     event_id: `event-${channelId}`,
     node_id: "edge-01",
-    captured_at: "2026-07-31T08:00:00Z",
+    // #2017: the Overview lists equipment that still reports; live fixtures are a minute old
+    captured_at: new Date(Date.now() - 60_000).toISOString(),
     metric: "temperature.probe",
     value,
     unit: "degC",
