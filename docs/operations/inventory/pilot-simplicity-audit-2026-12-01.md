@@ -41,6 +41,25 @@ including linking an SDM120M to a cabinet. It found and fixed two defects that a
 The Device Agent Fleet acceptance proved the declared freshness end to end (CI run 46709990120). The consolidated
 frontend release is now `2d423452` (supersedes `7353d995`).
 
+## Operator usability audit (2026-12-02, #1950/#1962/#1963)
+
+An ordinary operator's path was re-checked on `main` and the production release `5165cb71`: create a cabinet, add a
+controller, sensors and an energy meter, read temperatures, charts, statistics, export, compare and move a sensor.
+
+| Finding                                                                                        | Fix                                                                                         |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| «Графіки» of a cabinet embedded the whole Live page (global counters, filters, all channels)   | Chart, periods, statistics, export and connection status only (#2023)                       |
+| Comparison chart showed the same Live page parts                                               | Same embedded mode (#2023)                                                                  |
+| Create button was an icon only; cards opened through an eye icon                               | Text buttons «Додати вітрину» and «Відкрити»; the cabinet name opens the cabinet (#2023)    |
+| English and technical copy ("Digital equipment twin", condenser/RPM labels, a constant "Live") | Ukrainian operator copy; status comes from freshness only (#2023)                           |
+| Overview tiles showed raw quality codes (`valid`, `sensor_error`)                              | «Норма», «Помилка датчика», «Немає зв’язку» (#2023)                                         |
+| Sensor notice talked about server versions                                                     | One plain instruction: select the location in the passport (#2023)                          |
+| Moving a sensor between cabinets took remove-there, open-here, add-here                        | «Перенести на цю вітрину» with one confirmation; history stays with the old cabinet (#2021) |
+
+Not changed in this pass (no new scope): sidebar wording, passport drawer statuses, the four location fields in the
+create dialog. The 7 obsolete sensor bindings of `obsolete-bindings-2026-12-01.md` are removed by an operator through
+«Прибрати з вітрини»; measurements stay in history.
+
 ## Not changed (scope discipline)
 
 No new product areas were added. ISO/IEC 17025 work stays deferred; DR, access rights and historical measurements are
