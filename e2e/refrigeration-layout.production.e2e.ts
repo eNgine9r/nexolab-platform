@@ -262,7 +262,7 @@ test("creates and copies refrigeration equipment without a climate chamber", asy
   await expect(page.getByRole("heading", { name })).toBeVisible();
 
   const openLink = page.getByRole("link", { name: `Відкрити ${name}` });
-  await expect(openLink).toHaveAttribute("title", "Відкрити");
+  await expect(openLink).toHaveText("Відкрити");
   const href = await openLink.getAttribute("href");
   expect(href).toMatch(/^\/refrigeration\/[0-9a-f-]{36}$/);
   const createdEquipmentId = href?.split("/").at(-1);
@@ -393,7 +393,7 @@ test("renders the read-only Embraco digital twin without fabricating temperature
 
   const overview = page.getByTestId("refrigeration-controller-overview");
   await expect(overview).toBeVisible();
-  await expect(overview).toContainText("4500 rpm");
+  await expect(overview).toContainText("4500 об/хв");
   await expect(overview).toContainText("Pulldown");
   await expect(overview).toContainText("Активних тривог контролера немає");
   await expect(overview.getByText("Масштаб не підтверджено", { exact: true })).toHaveCount(3);

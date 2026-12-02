@@ -226,9 +226,10 @@ function PanelMessage({ title, text, error = false }: { title: string; text: str
   );
 }
 
-// #2023: operator wording for the reading quality under a controller value
+// #2023: operator wording for the measurement quality under a controller value. Quality only — it never claims
+// that a value is current; freshness is shown by the controller connection status.
 function qualityLabel(quality: string): string {
-  if (quality === "valid") return "Актуально";
+  if (quality === "valid") return "Коректне вимірювання";
   if (quality === "communication_error") return "Немає зв’язку";
   if (quality === "sensor_error") return "Помилка датчика";
   return "Немає даних";
