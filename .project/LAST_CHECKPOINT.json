@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-02T14:00:00Z",
+  "timestamp": "2026-12-02T18:05:00Z",
   "actor": "claude",
-  "event": "Broker 1.18.0 (grant 12 switches/24 h) installed; release ae4e57c4 live on LAN, :8443, :8444 (receipt 562) and :443 (566); all interfaces verified.",
+  "event": "Release e3aaa362 live on all interfaces (receipts 579/580, 582/583); Stage 2 leftovers cleaned (578); pilot acceptance recorded.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -31,7 +31,7 @@
     "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
   },
   "active_work": {
-    "issue": 1950
+    "issue": 2033
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "Continue pilot product development with consolidated releases; operator removes the 7 obsolete bindings; backend/agent activation only after DR #1428; #1447 expires 2026-12-08.",
+  "next_action": "Merge #2034 and prepare the owner upgrade to Broker 1.19.0; no further production update until the next consolidated release; product work.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

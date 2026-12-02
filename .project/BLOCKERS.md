@@ -1,3 +1,7 @@
+## 2026-12-02 — Broker 1.19.0 (#2033) waits for the owner upgrade
+
+- PR #2034 removes the cause of the Stage 2 leftovers (space check before staging, no regenerable copy kept after a failed prepare, verified deploy copies pruned). Until the owner installs 1.19.0, the agent runs LAN prepare only with ≥ 23.5 GiB free and never retries a prepare stopped by the reserve.
+
 ## 2026-12-02 — (resolved) Consolidated release ae4e57c4: deployed 13:5x UTC after Broker 1.18.0 (12 switches/24 h)
 
 - Grant `frontend-release` used 4 of 4 switches in 24 h; the agent deploys `:443` and LAN at the next window (about 2026-12-03 07:30 UTC) and does not bypass the limit.
