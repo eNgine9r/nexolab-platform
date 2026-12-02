@@ -1,4 +1,8 @@
-## 2026-12-02 — LAN release 2d423452 needs ≥ 23 GiB free at build (#2012)
+## 2026-12-02 — Embraco Sync unit 2 not answering since 07:10:58 UTC
+
+- Bus `commissioning-c4b6e68057fa4c7f` timeouts (0 of 3 bytes); scheduler cooldown. Needs an on-site check of the controller power, RS-485 cable and adapter. Read-only diagnosis only; no Modbus write.
+
+## 2026-12-02 — (resolved) LAN release 2d423452 space (#2012): deployed 07:49 UTC
 
 - LAN prepare passes `stage` at ≥ 22 GiB but `build` stops below 20 GiB reserve + 3 GiB (reserve unchanged). Owner package v2 part A (HTTPS prune) done; its single-use approval was consumed by a refused removal (this file then named the workspace, which the broker treats as a protective reference). A new owner approval for broker `storage.remove-workspaces` with the hash-bound inbox manifest listed in #2012 is needed; the manifest contains only workspaces the broker classifies `candidate` with no protective reference, and no recovery, rollback or measurement data.
 
