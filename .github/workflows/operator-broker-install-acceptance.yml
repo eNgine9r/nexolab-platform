@@ -483,6 +483,86 @@ jobs:
           test "$(version)" = 1.18.0
           sudo python3 -I -B /usr/local/lib/nexolab-operator/nexolab-operator-broker.py verify-audit | grep -q '"ok": true'
 
+      - name: Direct upgrade from the Pi's v1.16.0 keeps the audit chain, the switch count and the grant (#2027)
+        run: |
+          set -euo pipefail
+          call() {
+            sudo systemd-run --quiet --wait --pipe --collect --uid=runner -p NoNewPrivileges=yes \
+              -p PrivateDevices=yes -p ProtectSystem=strict -p InaccessiblePaths=-/run/docker.sock \
+              /usr/bin/python3 -I "$GITHUB_WORKSPACE/docs/operations/operator-broker/nexolab-operator.py" --json "$@"
+          }
+          version() { call broker.list | python3 -c 'import json,sys; print(json.load(sys.stdin)["result"]["version"])'; }
+          grants() { call broker.grants | python3 -c 'import json,sys; r=json.load(sys.stdin)["result"]; g=r["grants"][0]; print(g["active"], g.get("max_switches_per_day"), r["switches_last_24h"], g.get("error"))'; }
+          owner() { sudo -u nxowner -H NEXOLAB_OPERATOR_DEV_USER=runner "$@"; }
+          broker=/usr/local/lib/nexolab-operator/nexolab-operator-broker.py
+          audit=/var/log/nexolab-operator/audit.jsonl
+          V116=676cb71f   # main after #1906: the version installed on the Pi on 2026-11-30 (sha256 e849d698…)
+          mkdir -p /tmp/payload-v116
+          for f in nexolab-operator-broker.py nexolab-operator-broker.service nexolab-operator-broker.socket install-operator-broker.sh; do
+            git show "$V116:docs/operations/operator-broker/$f" > "/tmp/payload-v116/$f"
+          done
+          git show "$V116:docs/operations/storage/nexolab-storage-inventory.sh" > /tmp/payload-v116/nexolab-storage-inventory.sh
+          git show "$V116:docs/operations/network/wp2c-stage2-frontend.py" > /tmp/payload-v116/wp2c-stage2-frontend.py
+          git show "$V116:docs/operations/network/wp2c-stage3-backend.py" > /tmp/payload-v116/wp2c-stage3-backend.py
+          git show "$V116:docs/operations/https-frontend-release/nexolab-https-frontend-release.py" > /tmp/payload-v116/nexolab-https-frontend-release.py
+          chmod 0444 /tmp/payload-v116/*
+          test "$(sha256sum /tmp/payload-v116/nexolab-operator-broker.py | cut -d' ' -f1)" \
+            = e849d6988a10bd5503ca54eacd0f5e182bb82fe009c51aaba77dcdcbf02f7de2
+          out=$(owner bash /tmp/payload/install-operator-broker.sh uninstall 2>&1)
+          grep -q OPERATOR_BROKER_REMOVED <<<"$out"
+          out=$(owner bash /tmp/payload-v116/install-operator-broker.sh install /tmp/payload-v116 2>&1) || { echo "$out"; exit 1; }
+          test "$(version)" = 1.16.0
+
+          # the Pi today: a 30-day grant with 4 switches, all 4 used in the last 24 h (recorded by v1.16 itself)
+          sudo python3 -I "$broker" grant --profile frontend-release --ttl-days 30 --max-switches-per-day 4 --reason ci-v116
+          if sudo python3 -I "$broker" grant --profile frontend-release --max-switches-per-day 5; then exit 1; fi
+          sudo systemctl stop nexolab-operator-broker.service   # the chain is appended by one writer at a time
+          sudo python3 -I -B - "$broker" <<'PY'
+          import importlib.util, sys
+          spec = importlib.util.spec_from_file_location("broker_v116", sys.argv[1])
+          module = importlib.util.module_from_spec(spec)
+          sys.modules[spec.name] = module
+          spec.loader.exec_module(module)
+          audit = module.Audit(module.AUDIT_LOG)
+          for _ in range(4):
+              audit.append({"op": "deploy.lan-frontend", "ok": True,
+                            "grant": {"profile": "frontend-release", "switch": True, "grant_id": "ci-v116"}})
+          PY
+          test "$(grants)" = "True 4 4 None"
+          before=$(sudo python3 -I -B "$broker" verify-audit)
+          grep -q '"ok": true' <<<"$before"
+          entries=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["entries"])' "$before")
+          prefix=$(sudo head -n "$entries" "$audit" | sha256sum | cut -d' ' -f1)
+
+          # 1. direct upgrade 1.16.0 -> current: chain, earlier entries, switch count and the 4-switch grant kept
+          out=$(owner bash /tmp/payload/install-operator-broker.sh upgrade /tmp/payload 2>&1) || { echo "$out"; exit 1; }
+          grep -q "OPERATOR_BROKER_UPGRADED from=1.16.0 to=1.18.0" <<<"$out"
+          test "$(version)" = 1.18.0
+          test "$(grants)" = "True 4 4 None"
+          sudo python3 -I -B "$broker" verify-audit | grep -q '"ok": true'
+          test "$(sudo head -n "$entries" "$audit" | sha256sum | cut -d' ' -f1)" = "$prefix"
+          refused=$(call deploy.lan-frontend phase=execute artifact_sha256=$(printf 'a%.0s' {1..64}) \
+            expect_current_source=$(printf 'b%.0s' {1..40}) expect_current_build=ci-build-01 || true)
+          grep -q '"error": "grant_rate_limited"' <<<"$refused"
+
+          # 2. the owner activates 12 switches: the 4 used stay counted; 13 is refused
+          sudo python3 -I "$broker" grant --profile frontend-release --ttl-days 30 --max-switches-per-day 12 --reason ci-12
+          test "$(grants)" = "True 12 4 None"
+          if sudo python3 -I "$broker" grant --profile frontend-release --max-switches-per-day 13; then exit 1; fi
+          test "$(grants)" = "True 12 4 None"
+
+          # 3. rollback to 1.16.0 (which refuses a 12-switch grant: fail closed), then roll forward
+          out=$(owner bash /tmp/payload/install-operator-broker.sh rollback 2>&1) || { echo "$out"; exit 1; }
+          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.18.0 to=1.16.0" <<<"$out"
+          test "$(version)" = 1.16.0
+          test "$(grants)" = "False None 4 grant_invalid"
+          out=$(owner bash /tmp/payload/install-operator-broker.sh rollback 2>&1) || { echo "$out"; exit 1; }
+          grep -q "OPERATOR_BROKER_ROLLED_BACK from=1.16.0 to=1.18.0" <<<"$out"
+          test "$(version)" = 1.18.0
+          test "$(grants)" = "True 12 4 None"
+          sudo python3 -I -B "$broker" verify-audit | grep -q '"ok": true'
+          test "$(sudo head -n "$entries" "$audit" | sha256sum | cut -d' ' -f1)" = "$prefix"
+
       - name: Owner cannot approve as non-root; uninstall removes everything and keeps evidence
         run: |
           set -euo pipefail
