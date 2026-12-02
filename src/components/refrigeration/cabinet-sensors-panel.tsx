@@ -39,6 +39,7 @@ import {
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
 const CLOCK_TICK_MS = 10_000;
+const NO_RELEASED: ReadonlySet<string> = new Set();
 
 /**
  * #1954 (pilot monitoring): the cabinet's sensors first on its page — current readings with an honest state — and
@@ -57,6 +58,7 @@ export function CabinetSensorsPanel({
   onBindingsChange,
   onSaved,
   equipmentNames,
+  onMoveSensor,
 }: {
   equipment: RefrigerationEquipment;
   organizationId?: string;
@@ -71,6 +73,8 @@ export function CabinetSensorsPanel({
   onSaved: () => void;
   /** Cabinet names by id, to explain a sensor that is used on another cabinet (#1962). */
   equipmentNames?: ReadonlyMap<string, string>;
+  /** #2021: removes the sensor from the cabinet that uses it, so it can be added here (its history stays there). */
+  onMoveSensor?: (channel: AvailableSensor) => Promise<void>;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const [now, setNow] = useState(() => Date.now());
@@ -78,6 +82,14 @@ export function CabinetSensorsPanel({
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<{ channelId: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [moving, setMoving] = useState<string | null>(null);
+  // #2022 review: channels already released from another cabinet by a move whose second step failed; they stay
+  // addable here until the parent reloads the channel list (a new list replaces them)
+  const [releasedState, setReleasedState] = useState<{
+    source: readonly AvailableSensor[];
+    ids: ReadonlySet<string>;
+  }>(() => ({ source: channels, ids: new Set() }));
+  const released = releasedState.source === channels ? releasedState.ids : NO_RELEASED;
   const [showInactive, setShowInactive] = useState(false);
   const [confirmSilent, setConfirmSilent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,15 +106,22 @@ export function CabinetSensorsPanel({
 
   const rows = cabinetSensorRows(bindings, channels, now);
   const silent = silentCabinetSensors(rows, now);
-  const options = addableChannels(channels, bindings, equipment.id, equipmentNames);
+  const pickable = released.size
+    ? channels.map((channel) =>
+        released.has(channel.channelId)
+          ? { ...channel, isBound: false, boundEquipmentId: null, boundSlotKey: null }
+          : channel,
+      )
+    : channels;
+  const options = addableChannels(pickable, bindings, equipment.id, equipmentNames);
   const groups = addableChannelGroups(options, now);
   const visibleOptions = showInactive ? [...groups.current, ...groups.inactive] : groups.current;
   // commissioned section channels can be placed without a chamber; any listed channel is a usable source
   const hasSource = Boolean(equipment.climateChamberId) || channels.length > 0;
   const editable = canManage && Boolean(repository) && Boolean(layoutRuntime.repository);
 
-  const save = async (change: CabinetSensorChange, success: string) => {
-    if (!repository || !layoutRuntime.repository) return;
+  const save = async (change: CabinetSensorChange, success: string): Promise<boolean> => {
+    if (!repository || !layoutRuntime.repository) return false;
     setBusy(true);
     setError(null);
     setNotice(null);
@@ -129,6 +148,7 @@ export function CabinetSensorsPanel({
       setPicking(false);
       setSelected(new Set());
       setRenaming(null);
+      return true;
     } catch (cause) {
       const typed = cause as Error & { code?: string };
       setError(
@@ -136,8 +156,54 @@ export function CabinetSensorsPanel({
           ? "Датчики цієї вітрини щойно змінив інший користувач. Оновіть сторінку й повторіть дію."
           : typed.message || "Не вдалося зберегти зміни датчиків.",
       );
+      return false;
     } finally {
       setBusy(false);
+    }
+  };
+
+  const movingFrom = (channel: AvailableSensor) =>
+    channel.boundEquipmentId ? (equipmentNames?.get(channel.boundEquipmentId) ?? null) : null;
+
+  // #2021: two steps on the server — remove from the other cabinet, then add here; a failure is reported per step
+  const move = async (channel: AvailableSensor) => {
+    if (!onMoveSensor) return;
+    const from = movingFrom(channel) ?? "іншої вітрини";
+    setMoving(null);
+    // #2021 review: never detach the sensor there if it cannot be placed here
+    if (rows.length >= MAX_SENSOR_SLOT_CAPACITY) {
+      setError(`На цій вітрині немає вільних позицій для датчика. Вітрину «${from}» не змінено.`);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await onMoveSensor(channel);
+    } catch (cause) {
+      setBusy(false);
+      setError(
+        `Не вдалося прибрати датчик з вітрини «${from}»: ${
+          cause instanceof Error && cause.message ? cause.message : "спробуйте ще раз"
+        }. На цій вітрині нічого не змінено.`,
+      );
+      return;
+    }
+    setBusy(false);
+    const added = await save(
+      { kind: "add", channels: [{ ...channel, isBound: false, boundEquipmentId: null, boundSlotKey: null }] },
+      `Датчик перенесено з вітрини «${from}». Його попередні дані залишаються в історії тієї вітрини.`,
+    );
+    if (!added) {
+      setReleasedState((current) => ({
+        source: channels,
+        ids: new Set(current.source === channels ? current.ids : []).add(channel.channelId),
+      }));
+      onSaved();
+      setError(
+        (current) =>
+          `Датчик прибрано з вітрини «${from}», але не додано сюди${current ? `: ${current}` : ""}. Додайте його ще раз зі списку.`,
+      );
     }
   };
 
@@ -280,6 +346,37 @@ export function CabinetSensorsPanel({
                       {conflict ? <span className="block text-[10px]">{conflict}</span> : null}
                     </span>
                   </label>
+                  {conflict && onMoveSensor && moving !== channel.channelId ? (
+                    <button
+                      type="button"
+                      className="ml-9 text-[11px] text-cyan-300 underline-offset-2 hover:underline disabled:opacity-50"
+                      disabled={busy}
+                      onClick={() => setMoving(channel.channelId)}
+                    >
+                      Перенести на цю вітрину
+                    </button>
+                  ) : null}
+                  {conflict && onMoveSensor && moving === channel.channelId ? (
+                    <div className="ml-9 flex flex-wrap items-center gap-2 text-[11px] text-slate-300">
+                      <span>
+                        {movingFrom(channel)
+                          ? `Прибрати з вітрини «${movingFrom(channel)}» і додати сюди?`
+                          : "Прибрати з іншої вітрини і додати сюди?"}{" "}
+                        Виміряні раніше дані залишаться в історії тієї вітрини.
+                      </span>
+                      <button
+                        type="button"
+                        className="primary-button"
+                        disabled={busy}
+                        onClick={() => void move(channel)}
+                      >
+                        Перенести
+                      </button>
+                      <button type="button" className="secondary-button" onClick={() => setMoving(null)}>
+                        Скасувати
+                      </button>
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>

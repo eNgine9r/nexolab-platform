@@ -431,6 +431,30 @@ export function RefrigerationDetailScreen({
   const visibleChamberLabel =
     chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Місце не вказано");
 
+  // #2021: a sensor used on another cabinet is removed there first (current version of that cabinet); its history
+  // stays with that cabinet, and this cabinet's series starts when the sensor is added here
+  const moveSensorHere = async (channel: AvailableSensor) => {
+    const lifecycle = runtime.lifecycleRepository;
+    const structural = runtime.structuralSnapshotRepository;
+    const otherId = channel.boundEquipmentId;
+    if (!lifecycle || !otherId) throw new Error("перенесення недоступне");
+    // #2021 review: slot and version come from ONE fresh read of the other cabinet, and the slot must still hold
+    // exactly this sensor — the server unbinds by slot, so a replaced sensor must never be removed by mistake
+    const fresh = structural?.refresh
+      ? await structural.refresh(otherId).then((snapshot) => ({
+          version: snapshot.equipment.version,
+          bindings: snapshot.bindings,
+        }))
+      : null;
+    if (!fresh) throw new Error("перенесення недоступне на цьому сервері");
+    const current = fresh.bindings.find(
+      (item) => item.unboundAt === null && item.channelId === channel.channelId,
+    );
+    if (!current) throw new Error("датчик уже прибрано з тієї вітрини; оновіть сторінку");
+    await lifecycle.unbindSensor(otherId, current.slotKey, fresh.version);
+    structural?.invalidate(otherId);
+  };
+
   // #1950: bind a controller that already sends data, without the technical onboarding wizard
   const controllerBindingPicker = (
     <ControllerBindingPicker
@@ -608,6 +632,7 @@ export function RefrigerationDetailScreen({
                   onEquipmentChange={setEquipmentRecord}
                   onBindingsChange={setBindings}
                   equipmentNames={equipmentNames}
+                  onMoveSensor={moveSensorHere}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
                 />
                 <CabinetEnergyMeters
