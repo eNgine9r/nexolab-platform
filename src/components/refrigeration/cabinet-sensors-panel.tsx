@@ -82,6 +82,9 @@ export function CabinetSensorsPanel({
   const [renaming, setRenaming] = useState<{ channelId: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [moving, setMoving] = useState<string | null>(null);
+  // #2022 review: channels already released from another cabinet by a move whose second step failed; they stay
+  // addable here until the parent reloads the channel list
+  const [released, setReleased] = useState<ReadonlySet<string>>(new Set());
   const [showInactive, setShowInactive] = useState(false);
   const [confirmSilent, setConfirmSilent] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -91,6 +94,8 @@ export function CabinetSensorsPanel({
     [equipment, organizationId],
   );
 
+  useEffect(() => setReleased(new Set()), [channels]);
+
   useEffect(() => {
     const ticker = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
     return () => window.clearInterval(ticker);
@@ -98,7 +103,14 @@ export function CabinetSensorsPanel({
 
   const rows = cabinetSensorRows(bindings, channels, now);
   const silent = silentCabinetSensors(rows, now);
-  const options = addableChannels(channels, bindings, equipment.id, equipmentNames);
+  const pickable = released.size
+    ? channels.map((channel) =>
+        released.has(channel.channelId)
+          ? { ...channel, isBound: false, boundEquipmentId: null, boundSlotKey: null }
+          : channel,
+      )
+    : channels;
+  const options = addableChannels(pickable, bindings, equipment.id, equipmentNames);
   const groups = addableChannelGroups(options, now);
   const visibleOptions = showInactive ? [...groups.current, ...groups.inactive] : groups.current;
   // commissioned section channels can be placed without a chamber; any listed channel is a usable source
@@ -180,6 +192,8 @@ export function CabinetSensorsPanel({
       `Датчик перенесено з вітрини «${from}». Його попередні дані залишаються в історії тієї вітрини.`,
     );
     if (!added) {
+      setReleased((current) => new Set(current).add(channel.channelId));
+      onSaved();
       setError(
         (current) =>
           `Датчик прибрано з вітрини «${from}», але не додано сюди${current ? `: ${current}` : ""}. Додайте його ще раз зі списку.`,

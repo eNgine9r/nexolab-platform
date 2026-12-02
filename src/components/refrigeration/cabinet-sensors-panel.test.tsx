@@ -219,6 +219,38 @@ describe("CabinetSensorsPanel (#1954)", () => {
     expect(repo.replaceSensorConfiguration).not.toHaveBeenCalled();
   });
 
+  it("keeps a released sensor addable here when the second move step fails (#2022 review)", async () => {
+    const repo = repository();
+    vi.mocked(repo.replaceSensorConfiguration).mockRejectedValueOnce(new Error("мережа недоступна"));
+    const onSaved = vi.fn();
+    render(
+      <CabinetSensorsPanel
+        equipment={equipment}
+        bindings={[binding]}
+        channels={[channel("106-06", { isBound: true, boundEquipmentId: "cab-2", boundSlotKey: "front-04" })]}
+        bindingsReady
+        canManage
+        repository={repo}
+        onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
+        onSaved={onSaved}
+        equipmentNames={new Map([["cab-2", "Вітрина біля входу"]])}
+        onMoveSensor={vi.fn(async () => undefined)}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати датчики" }));
+    fireEvent.click(screen.getByRole("button", { name: "Перенести на цю вітрину" }));
+    fireEvent.click(screen.getByRole("button", { name: "Перенести" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Датчик прибрано з вітрини «Вітрина біля входу», але не додано сюди: мережа недоступна.",
+    );
+    expect(onSaved).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Перенести на цю вітрину" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Уже використовується/)).not.toBeInTheDocument();
+    const checkbox = screen.getByRole("checkbox", { name: /106-06/ });
+    expect(checkbox).not.toBeDisabled();
+  });
+
   it("does not detach a sensor from another cabinet when this cabinet is full (#2021 review)", () => {
     const onMoveSensor = vi.fn(async () => undefined);
     const full = Array.from({ length: 48 }, (_, index) => ({
