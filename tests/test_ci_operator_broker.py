@@ -885,6 +885,29 @@ class BrokerV12Tests(unittest.TestCase):
         self.assertTrue(retry["ok"], retry)
         self.assertIsNone(retry["space_check"])
 
+    def test_a_green_execute_keeps_only_recent_verified_copies(self) -> None:
+        """#2033: older root copies of release ZIPs are removed after a GREEN execute; rollback never reads them."""
+        sha = self.artifact()
+        workspace = self.home / broker_module.STAGE2_WORKSPACE
+        workspace.mkdir(parents=True)
+        (workspace / "stage.json").write_text(json.dumps({"zip_sha256": sha}))
+        old = []
+        for index in range(5):
+            name = f"{index:064x}.zip"
+            (self.deploy / name).write_bytes(b"old")
+            os.utime(self.deploy / name, (1_000_000 + index, 1_000_000 + index))
+            old.append(name)
+        (self.deploy / "notes.txt").write_text("not a release copy")
+        failed = broker_module.op_deploy_lan_frontend(self.broker(exit_code=2), self.args("execute", sha))
+        self.assertEqual(failed["deploy_copies_removed"], [])
+        self.assertEqual(len(list(self.deploy.glob("*.zip"))), 6)
+        result = broker_module.op_deploy_lan_frontend(self.broker(output="STAGE2_FRONTEND_GREEN\n"),
+                                                      self.args("execute", sha))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(sorted(result["deploy_copies_removed"]), sorted(old[:2]))
+        self.assertEqual(sorted(p.name for p in self.deploy.glob("*.zip")), sorted([f"{sha}.zip", *old[2:]]))
+        self.assertTrue((self.deploy / "notes.txt").exists())
+
     def test_execute_and_rollback_are_never_blocked_by_the_prepare_space_check(self) -> None:
         sha = self.artifact()
         workspace = self.home / broker_module.STAGE2_WORKSPACE

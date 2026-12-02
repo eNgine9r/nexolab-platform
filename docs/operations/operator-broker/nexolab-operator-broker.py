@@ -992,6 +992,34 @@ def stage_artifact(broker: "Broker", sha256: str, group_gid: int) -> Path:
             partial.unlink()
 
 
+# #2033: verified root copies kept besides the one just executed (live and candidate of both interfaces). Rollback
+# never reads these copies (LAN uses the Stage 2 image, HTTPS its /opt release); execute re-copies from the inbox.
+DEPLOY_COPIES_KEEP = 3
+DEPLOY_COPY_NAME = re.compile(r"^[0-9a-f]{64}\.zip$")
+
+
+def prune_deploy_copies(executed_sha256: str) -> list[str]:
+    """#2033: after a GREEN execute, remove older verified artifact copies so they no longer accumulate."""
+    try:
+        entries = []
+        for entry in os.scandir(DEPLOY_DIR):
+            if not DEPLOY_COPY_NAME.fullmatch(entry.name) or entry.name == f"{executed_sha256}.zip":
+                continue
+            st = entry.stat(follow_symlinks=False)
+            if stat.S_ISREG(st.st_mode):
+                entries.append((st.st_mtime, entry.name))
+    except OSError:
+        return []
+    removed = []
+    for _mtime, name in sorted(entries, reverse=True)[DEPLOY_COPIES_KEEP:]:
+        try:
+            os.unlink(DEPLOY_DIR / name)
+            removed.append(name)
+        except OSError:
+            continue
+    return removed
+
+
 def staged_artifact_sha(workspace: Path) -> str | None:
     """zip_sha256 recorded by the tool's `stage` (None when nothing is staged yet)."""
     try:
@@ -1096,7 +1124,11 @@ def lan_prepare_space_check(broker: "Broker", sha256: str, workspace: Path, stag
         need += size  # extraction into the workspace
     if not (DEPLOY_DIR / f"{sha256}.zip").exists():
         need += size  # the verified root-controlled copy
-    free = free_bytes(str(DEPLOY_DIR) if DEPLOY_DIR.is_dir() else "/")
+    # the root copy and the workspace may live on different filesystems: the tighter one decides
+    anchor = workspace
+    while not anchor.exists() and anchor != anchor.parent:
+        anchor = anchor.parent
+    free = min(free_bytes(str(DEPLOY_DIR) if DEPLOY_DIR.is_dir() else "/"), free_bytes(str(anchor)))
     if free < need:
         raise Rejected("insufficient_space",
                        f"free {free / 2**30:.2f} GiB < {need / 2**30:.2f} GiB needed for prepare (20 GiB reserve + "
@@ -1205,8 +1237,10 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
         else:
             archived["restore"] = restore_live_stage2(broker, user, home / STAGE2_WORKSPACE,
                                                       archived["archived_to"])
+    pruned = prune_deploy_copies(args["artifact_sha256"]) if phase == "execute" and ok else []
     return {"phase": phase, "ok": ok, "steps": report, "deploy_user": user, "archived_workspace": archived,
-            "space_check": space, "production_changed": phase in ("execute", "rollback"),
+            "space_check": space, "deploy_copies_removed": pruned,
+            "production_changed": phase in ("execute", "rollback"),
             "next": {"prepare": "owner approves phase=execute with the same artifact and identity",
                      "execute": "verify through the gateway; undo with phase=rollback",
                      "rollback": "verify the previous dashboard identity"}[phase]}
@@ -1256,7 +1290,9 @@ def op_deploy_https_frontend(broker: "Broker", args: dict) -> dict:
     result = broker.runner(unit + ["/usr/bin/python3", "-I", "-B", str(tool), *argv], limit + 60, keep="tail")
     markers = HTTPS_MARKERS.findall(result.output)[-12:]
     ok = result.exit == 0 and not any(m.startswith("HTTPS_FRONTEND_FAILED") for m in markers)
+    pruned = prune_deploy_copies(args["artifact_sha256"]) if phase == "execute" and ok else []
     return {"phase": phase, "ok": ok, "exit": result.exit, "timed_out": result.timed_out, "markers": markers,
+            "deploy_copies_removed": pruned,
             "output": result.output[-6000:], "production_changed": phase in ("execute", "rollback", "recover"),
             "next": {"prepare": "phase=execute with the same artifact and the live identity",
                      "execute": "verify :3105 identity and the OAuth gate; undo with phase=rollback",
