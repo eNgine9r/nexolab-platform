@@ -954,17 +954,45 @@ class BrokerV12Tests(unittest.TestCase):
         huge = bytes(data)
         huge = huge[:at + 12] + struct.pack("<L", 512 * 2**20) + huge[at + 16:]  # claims a 512 MiB directory
         path.write_bytes(huge)
-        self.assertEqual(broker_module.artifact_extracted_bytes(path, len(huge)), len(huge))
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.artifact_extracted_bytes(path, len(huge))
+        self.assertEqual(ctx.exception.code, "precondition_failed")
         many = bytes(data)
         many = many[:at + 10] + struct.pack("<H", 60000) + many[at + 12:]  # claims 60000 entries
         path.write_bytes(many)
-        self.assertEqual(broker_module.artifact_extracted_bytes(path, len(many)), len(many))
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.artifact_extracted_bytes(path, len(many))
+        # #2034 review: a ZIP64 member is refused, never undercounted
+        cd = data.rfind(b"PK\x01\x02")
+        zip64 = bytes(data[:cd + 24]) + struct.pack("<L", 0xFFFFFFFF) + bytes(data[cd + 28:])
+        path.write_bytes(zip64)
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.artifact_extracted_bytes(path, len(zip64))
         sparse = self.inbox / "sparse.zip"
         with open(sparse, "wb") as handle:
             handle.truncate(broker_module.MAX_ARTIFACT_BYTES + 1)  # sparse: no disk use
         self.assertEqual(broker_module.artifact_extracted_bytes(sparse, 7), 7)
         path.write_bytes(bytes(data))
         self.assertEqual(broker_module.artifact_extracted_bytes(path, len(data)), 4096)
+
+    def test_unsupported_zip_metadata_stops_prepare_before_any_change(self) -> None:
+        import io
+        import struct
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("frontend-runtime.tar.gz", b"\0" * 4096)
+        data = buffer.getvalue()
+        cd = data.rfind(b"PK\x01\x02")
+        zip64 = data[:cd + 24] + struct.pack("<L", 0xFFFFFFFF) + data[cd + 28:]
+        sha = self.artifact(zip64)
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertIn("not supported for the space check", ctx.exception.detail)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(list(self.deploy.iterdir()), [])
+        self.assertEqual([p.name for p in workspace.parent.iterdir()], [workspace.name])
 
     def test_an_unreadable_zip_falls_back_to_its_size(self) -> None:
         path = self.inbox / "x.zip"

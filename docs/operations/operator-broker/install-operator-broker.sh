@@ -25,7 +25,7 @@ set -Eeuo pipefail
 umask 022
 
 declare -A PIN=(
-  [nexolab-operator-broker.py]=eb9f6e65a90ea8e0606092f49048aa361c7df07cacae45a91f1762dd17a311db
+  [nexolab-operator-broker.py]=49a972160d5b2c8461bbd12544d0bbc135c9ae08674cee3bb6be100881e8a44c
   [nexolab-operator-broker.service]=9dd3659153a46a5f1c8877bb21a9ceffc22f8e0e0f0bb3ae29b48e93a9a601bd
   [nexolab-operator-broker.socket]=c1555f81c9de214e43d86230d5a67f9ac70b78f710d6f91985a8d0f4bd227e49
   [nexolab-storage-inventory.sh]=a8f4b9c96f1f98b6fafa72c1782cdfc6590d0640f0dcc04ee43c43ef93d1703b

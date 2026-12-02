@@ -1121,11 +1121,16 @@ ZIP_DIRECTORY_MAX = 1024 * 1024    # an artifact directory has a handful of entr
 def artifact_extracted_bytes(path: Path, compressed: int) -> int:
     """#2034 review: the uncompressed size of the ZIP members (what `stage` writes), never less than the ZIP.
 
-    Parsed by hand with bounded reads (#2034 review: no `zipfile` allocation driven by the file): only a regular
-    file within MAX_ARTIFACT_BYTES, at most 64 KiB of tail and 1 MiB of central directory, at most 256 entries,
-    no ZIP64. Anything else falls back to the ZIP size; stage_artifact and the Stage 2 tool refuse such an
-    artifact before writing anything.
+    Parsed by hand with bounded reads (#2034 review: no `zipfile` allocation driven by the file): at most 64 KiB of
+    tail and 1 MiB of central directory. A file that is not a ZIP (no end record), or is not a regular file within
+    MAX_ARTIFACT_BYTES, is sized as is: stage_artifact or the Stage 2 tool refuse it before extracting anything.
+    A ZIP whose sizes cannot be read within these bounds (ZIP64, more than 256 entries, a directory over 1 MiB or
+    outside the file, a malformed directory) is refused here, before any staging change (#2034 review: never
+    undercount an extraction the tool would perform).
     """
+    unsupported = Rejected("precondition_failed",
+                           "artifact ZIP metadata is not supported for the space check (ZIP64, > 256 entries or "
+                           "a large/malformed directory); nothing archived, copied or extracted")
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError:
@@ -1137,28 +1142,32 @@ def artifact_extracted_bytes(path: Path, compressed: int) -> int:
         tail_len = min(st.st_size, ZIP_TAIL_MAX)
         tail = os.pread(fd, tail_len, st.st_size - tail_len)
         at = tail.rfind(b"PK\x05\x06")
-        if at < 0 or len(tail) - at < 22:
-            return compressed
+        if at < 0:
+            return compressed  # not a ZIP: refused by staging before any extraction
+        if len(tail) - at < 22:
+            raise unsupported
         _sig, _disk, _cd_disk, _here, entries, cd_size, cd_offset, _comment = struct.unpack(
             "<4s4H2LH", tail[at:at + 22])
         if (entries > ZIP_SIZE_MAX_ENTRIES or cd_size > ZIP_DIRECTORY_MAX or entries == 0xFFFF
                 or cd_offset == 0xFFFFFFFF or cd_offset + cd_size > st.st_size):
-            return compressed
+            raise unsupported
         directory = os.pread(fd, cd_size, cd_offset)
         if len(directory) != cd_size:
-            return compressed
+            raise unsupported
         total, offset = 0, 0
         for _ in range(entries):
             if offset + 46 > cd_size or directory[offset:offset + 4] != b"PK\x01\x02":
-                return compressed
+                raise unsupported
             (uncompressed,) = struct.unpack_from("<L", directory, offset + 24)
             name_len, extra_len, comment_len = struct.unpack_from("<3H", directory, offset + 28)
             if uncompressed == 0xFFFFFFFF:
-                return compressed
+                raise unsupported  # ZIP64 member
             total += uncompressed
             offset += 46 + name_len + extra_len + comment_len
         return max(compressed, total)
-    except (OSError, struct.error):
+    except struct.error:
+        raise unsupported from None
+    except OSError:
         return compressed
     finally:
         os.close(fd)
