@@ -922,6 +922,24 @@ class BrokerV12Tests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["space_check"]["needed_bytes"], base + len(data) + extracted)
 
+    def test_a_cached_verified_copy_without_the_inbox_zip_is_still_space_checked(self) -> None:
+        """#2034 review: stage_artifact accepts the cached root copy, so the check must count it."""
+        sha = self.artifact(b"z" * 4096)
+        (self.deploy / f"{sha}.zip").write_bytes((self.inbox / f"{sha}.zip").read_bytes())
+        (self.inbox / f"{sha}.zip").unlink()
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        self.free = 0
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertEqual(ctx.exception.code, "insufficient_space")
+        self.assertEqual(self.calls, [])
+        self.assertFalse([p for p in workspace.parent.iterdir() if "failed-prepare" in p.name])
+        # with space: only the extraction is still needed (the copy exists), and prepare runs from the cached copy
+        self.free = broker_module.LAN_BUILD_FREE_BYTES + broker_module.LAN_PREPARE_MARGIN_BYTES + 4096
+        result = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["space_check"]["needed_bytes"], self.free)
+
     def test_an_unreadable_zip_falls_back_to_its_size(self) -> None:
         path = self.inbox / "x.zip"
         path.write_bytes(b"not a zip")

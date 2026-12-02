@@ -1141,15 +1141,19 @@ def lan_prepare_space_check(broker: "Broker", sha256: str, workspace: Path, stag
     # workspace always holds the build.json of the previous release and is archived, then staged and built anew.
     if staged == sha256 and (workspace / "build.json").exists():
         return None
-    path = inbox_dir(broker) / f"{sha256}.zip"
+    # #2034 review: staging consumes the verified root copy when it exists (the inbox ZIP may be gone), else the
+    # inbox ZIP that stage_artifact copies first; with neither, stage_artifact refuses without touching anything.
+    cached = DEPLOY_DIR / f"{sha256}.zip"
+    has_copy = cached.is_file() and not cached.is_symlink()
+    path = cached if has_copy else inbox_dir(broker) / f"{sha256}.zip"
     try:
         size = os.stat(path, follow_symlinks=False).st_size
     except OSError:
-        return None  # stage_artifact refuses a missing artifact without touching anything
+        return None
     need = LAN_BUILD_FREE_BYTES + LAN_PREPARE_MARGIN_BYTES
     if staged != sha256:
         need += artifact_extracted_bytes(path, size)  # the files the tool extracts into the workspace
-    if not (DEPLOY_DIR / f"{sha256}.zip").exists():
+    if not has_copy:
         need += size  # the verified root-controlled copy (the ZIP itself)
     # the root copy and the workspace may live on different filesystems: the tighter one decides
     anchor = workspace
