@@ -46,7 +46,7 @@ import type {
 } from "@/hooks/use-dashboard-telemetry";
 import type { Xjp60dTargetDiagnostic } from "@/hooks/use-xjp60d-sensor-management";
 import type { DashboardTelemetryStatus } from "@/lib/telemetry/dashboard-state";
-import { isTemperatureProbeSample } from "@/lib/telemetry/temperature-channel";
+import { overviewTileSamples } from "@/features/dashboard/overview-tiles";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 const COMPACT_SENSOR_LIMIT = 8;
@@ -383,16 +383,15 @@ function LiveTemperatureGrid({
   targetDiagnostics: Xjp60dTargetDiagnostic[];
   allMonitoredChannelsHidden: boolean;
 }) {
-  const visible = samples
-    .filter(isTemperatureProbeSample)
-    .filter(
-      (sample) =>
-        sample.quality === "valid" ||
-        sample.quality === "sensor_error" ||
-        sample.quality === "communication_error" ||
-        sample.alarm !== null,
-    )
-    .sort((left, right) => compareChannels(left.channel_id, right.channel_id));
+  // #2017: an advancing clock, so a channel leaves the grid when it crosses the 24 h cutoff without a reload
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(tick);
+  }, []);
+  const visible = overviewTileSamples(samples, now).sort((left, right) =>
+    compareChannels(left.channel_id, right.channel_id),
+  );
   const visibleChannels = new Set(visible.map((sample) => sample.channel_id));
   const awaitingFirstSample = targetDiagnostics
     .filter((item) => item.state === "initializing" && !visibleChannels.has(item.channel_id))
