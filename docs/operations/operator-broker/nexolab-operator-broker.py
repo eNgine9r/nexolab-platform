@@ -50,7 +50,6 @@ import subprocess
 import sys
 import threading
 import time
-import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -1115,24 +1114,54 @@ def drop_regenerable_stage2(broker: "Broker", user: str, aside: Path) -> list[st
 ZIP_SIZE_MAX_ENTRIES = 256
 
 
+ZIP_TAIL_MAX = 65535 + 22          # end-of-central-directory record plus the longest comment
+ZIP_DIRECTORY_MAX = 1024 * 1024    # an artifact directory has a handful of entries
+
+
 def artifact_extracted_bytes(path: Path, compressed: int) -> int:
     """#2034 review: the uncompressed size of the ZIP members (what `stage` writes), never less than the ZIP.
 
-    Read from the central directory without following links; an unreadable or oversized directory falls back to the
-    ZIP size, and the Stage 2 tool refuses such an artifact before writing anything.
+    Parsed by hand with bounded reads (#2034 review: no `zipfile` allocation driven by the file): only a regular
+    file within MAX_ARTIFACT_BYTES, at most 64 KiB of tail and 1 MiB of central directory, at most 256 entries,
+    no ZIP64. Anything else falls back to the ZIP size; stage_artifact and the Stage 2 tool refuse such an
+    artifact before writing anything.
     """
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError:
         return compressed
     try:
-        with os.fdopen(fd, "rb") as handle, zipfile.ZipFile(handle) as archive:
-            infos = archive.infolist()
-            if len(infos) > ZIP_SIZE_MAX_ENTRIES:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or not 22 <= st.st_size <= MAX_ARTIFACT_BYTES:
+            return compressed
+        tail_len = min(st.st_size, ZIP_TAIL_MAX)
+        tail = os.pread(fd, tail_len, st.st_size - tail_len)
+        at = tail.rfind(b"PK\x05\x06")
+        if at < 0 or len(tail) - at < 22:
+            return compressed
+        _sig, _disk, _cd_disk, _here, entries, cd_size, cd_offset, _comment = struct.unpack(
+            "<4s4H2LH", tail[at:at + 22])
+        if (entries > ZIP_SIZE_MAX_ENTRIES or cd_size > ZIP_DIRECTORY_MAX or entries == 0xFFFF
+                or cd_offset == 0xFFFFFFFF or cd_offset + cd_size > st.st_size):
+            return compressed
+        directory = os.pread(fd, cd_size, cd_offset)
+        if len(directory) != cd_size:
+            return compressed
+        total, offset = 0, 0
+        for _ in range(entries):
+            if offset + 46 > cd_size or directory[offset:offset + 4] != b"PK\x01\x02":
                 return compressed
-            return max(compressed, sum(info.file_size for info in infos))
-    except (OSError, zipfile.BadZipFile, ValueError):
+            (uncompressed,) = struct.unpack_from("<L", directory, offset + 24)
+            name_len, extra_len, comment_len = struct.unpack_from("<3H", directory, offset + 28)
+            if uncompressed == 0xFFFFFFFF:
+                return compressed
+            total += uncompressed
+            offset += 46 + name_len + extra_len + comment_len
+        return max(compressed, total)
+    except (OSError, struct.error):
         return compressed
+    finally:
+        os.close(fd)
 
 
 def lan_prepare_space_check(broker: "Broker", sha256: str, workspace: Path, staged: str | None) -> dict | None:

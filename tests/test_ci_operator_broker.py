@@ -940,6 +940,32 @@ class BrokerV12Tests(unittest.TestCase):
         self.assertTrue(result["ok"], result)
         self.assertEqual(result["space_check"]["needed_bytes"], self.free)
 
+    def test_zip_metadata_reads_are_bounded(self) -> None:
+        """#2034 review: an oversized directory or file never drives an allocation in the root broker."""
+        import io
+        import struct
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("a.bin", b"\0" * 4096)
+        data = bytearray(buffer.getvalue())
+        at = data.rfind(b"PK\x05\x06")
+        path = self.inbox / "huge-directory.zip"
+        huge = bytes(data)
+        huge = huge[:at + 12] + struct.pack("<L", 512 * 2**20) + huge[at + 16:]  # claims a 512 MiB directory
+        path.write_bytes(huge)
+        self.assertEqual(broker_module.artifact_extracted_bytes(path, len(huge)), len(huge))
+        many = bytes(data)
+        many = many[:at + 10] + struct.pack("<H", 60000) + many[at + 12:]  # claims 60000 entries
+        path.write_bytes(many)
+        self.assertEqual(broker_module.artifact_extracted_bytes(path, len(many)), len(many))
+        sparse = self.inbox / "sparse.zip"
+        with open(sparse, "wb") as handle:
+            handle.truncate(broker_module.MAX_ARTIFACT_BYTES + 1)  # sparse: no disk use
+        self.assertEqual(broker_module.artifact_extracted_bytes(sparse, 7), 7)
+        path.write_bytes(bytes(data))
+        self.assertEqual(broker_module.artifact_extracted_bytes(path, len(data)), 4096)
+
     def test_an_unreadable_zip_falls_back_to_its_size(self) -> None:
         path = self.inbox / "x.zip"
         path.write_bytes(b"not a zip")
