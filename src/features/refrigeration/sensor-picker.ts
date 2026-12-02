@@ -46,7 +46,5 @@ export function boundElsewhereReason(
 ): string | null {
   if (!channel.isBound || !channel.boundEquipmentId || channel.boundEquipmentId === equipmentId) return null;
   const name = equipmentNames?.get(channel.boundEquipmentId);
-  return name
-    ? `Уже використовується на вітрині «${name}». Спершу приберіть його звідти.`
-    : "Уже використовується на іншій вітрині. Спершу приберіть його звідти.";
+  return name ? `Уже використовується на вітрині «${name}».` : "Уже використовується на іншій вітрині.";
 }
