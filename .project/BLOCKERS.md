@@ -1,6 +1,6 @@
-## 2026-12-02 — Embraco Sync unit 2 not answering since 07:10:58 UTC
+## 2026-12-02 — (not a fault) Embraco Sync unit 2 intentionally disconnected
 
-- Bus `commissioning-c4b6e68057fa4c7f` timeouts (0 of 3 bytes); scheduler cooldown. Needs an on-site check of the controller power, RS-485 cable and adapter. Read-only diagnosis only; no Modbus write.
+- The Product Owner confirmed that Embraco Sync unit 2 (bus `commissioning-c4b6e68057fa4c7f`) was physically disconnected on purpose; the timeouts since 2026-12-02 07:10:58 UTC are expected. Communication diagnostics are paused until the controller is reconnected. Its commissioning configuration, the controller binding of CoolesSlim VCC L1250 and all measurement history are kept unchanged.
 
 ## 2026-12-02 — (resolved) LAN release 2d423452 space (#2012): deployed 07:49 UTC
 
