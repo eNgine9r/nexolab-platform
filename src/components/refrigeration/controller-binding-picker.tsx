@@ -85,6 +85,9 @@ export function ControllerBindingPicker({
         : [],
     [cabinetNodeId, equipmentId, equipmentNames, now, state],
   );
+  // #2031 review: the node is technical noise unless it is what tells two candidates apart (same address on
+  // different nodes, possible for a cabinet without a node)
+  const showNode = new Set(candidates.map((candidate) => candidate.nodeId)).size > 1;
   if (!repository?.bind || !telemetry) return null;
   const bind = repository.bind.bind(repository);
 
@@ -165,10 +168,13 @@ export function ControllerBindingPicker({
                 className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] p-3"
               >
                 <div className="min-w-0 text-xs">
-                  <p className="font-semibold text-white">Контролер Embraco · адреса {candidate.unitId}</p>
+                  <p className="font-semibold text-white">
+                    Контролер Embraco · адреса {candidate.unitId}
+                    {showNode ? ` · вузол ${candidate.nodeId}` : ""}
+                  </p>
                   <p className="truncate text-slate-400">
-                    Вузол {candidate.nodeId} · {candidate.responding ? "✓ відповідає" : "⚠ немає зв’язку"} ·
-                    останні дані {formatOperationalTimestamp(candidate.lastSeenAt, displayTimeZone)}
+                    {candidate.responding ? "✓ відповідає" : "⚠ немає зв’язку"} · останні дані{" "}
+                    {formatOperationalTimestamp(candidate.lastSeenAt, displayTimeZone)}
                   </p>
                   {candidate.boundToCabinet ? (
                     <p className="text-amber-300">Уже прив’язаний до «{candidate.boundToCabinet}»</p>

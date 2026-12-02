@@ -73,7 +73,7 @@ describe("buildEmbracoSnapshot", () => {
     ]);
 
     expect(snapshot.compressorSpeedRpm).toBe(4500);
-    expect(snapshot.controlState).toBe("Pulldown");
+    expect(snapshot.controlState).toBe("Швидке охолодження");
     expect(snapshot.relayStates).toEqual([true, true, false, true]);
     expect(snapshot.activeAlarms).toEqual([]);
     expect(snapshot.latestByMetric.get(EMBRACO_METRICS.cabinet)?.quality).toBe("unknown");

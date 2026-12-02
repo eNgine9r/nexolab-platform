@@ -80,7 +80,7 @@ export function SecurityGate({ state, error, errorCode, diagnostics, onRetry }: 
             )}
           </div>
           <div>
-            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB Security Gate</p>
+            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB</p>
             <h1 className="mt-1 text-xl font-semibold text-white">{titleFor(state, errorCode)}</h1>
           </div>
         </div>

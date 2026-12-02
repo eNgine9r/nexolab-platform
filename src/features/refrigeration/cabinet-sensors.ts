@@ -2,6 +2,7 @@ import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repos
 import { boundElsewhereReason, isInactiveLegacyChannel } from "./sensor-picker";
 import {
   addChannelToConfiguration,
+  CHANNEL_TELEMETRY_LABELS,
   channelTelemetryLabel,
   removeConfiguredSensor,
   updateConfiguredSensor,
@@ -71,10 +72,10 @@ export function unitLabel(unit: string): string {
 export function cabinetSensorState(channel: AvailableSensor | undefined, now: number): CabinetSensorState {
   if (!channel) return "no_data";
   const label = channelTelemetryLabel(channel, now);
-  if (label === "Live") return "live";
-  if (label === "Stale") return "stale";
-  if (label === "Offline") return "offline";
-  if (label === "Помилка датчика") return "fault";
+  if (label === CHANNEL_TELEMETRY_LABELS.live) return "live";
+  if (label === CHANNEL_TELEMETRY_LABELS.stale) return "stale";
+  if (label === CHANNEL_TELEMETRY_LABELS.offline) return "offline";
+  if (label === CHANNEL_TELEMETRY_LABELS.fault) return "fault";
   return "no_data";
 }
 

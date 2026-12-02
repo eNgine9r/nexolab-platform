@@ -184,7 +184,7 @@ describe("RefrigerationCatalogScreen", () => {
 
     const summary = await screen.findByTestId(`controller-summary-${item.id}`);
     expect(summary).toHaveTextContent("Embraco");
-    expect(summary).toHaveTextContent("Pulldown");
+    expect(summary).toHaveTextContent("Швидке охолодження");
     expect(summary).toHaveTextContent("4500 rpm");
     expect(summary).toHaveTextContent("Збережений стан Embraco");
     expect(summary).toHaveTextContent("Останній збережений запис:");
@@ -246,7 +246,7 @@ describe("RefrigerationCatalogScreen", () => {
     const summary = await screen.findByTestId(`controller-summary-${item.id}`);
     expect(summary).toHaveTextContent("Збережені показники контролера відсутні");
     expect(summary).not.toHaveTextContent("4500 rpm");
-    expect(summary).not.toHaveTextContent("Pulldown");
+    expect(summary).not.toHaveTextContent("Швидке охолодження");
     expect(summary.querySelector("time")).not.toBeInTheDocument();
     expect(summary).not.toHaveTextContent("LIVE");
   });

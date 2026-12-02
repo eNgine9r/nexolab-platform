@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -71,10 +71,12 @@ function repository(items: RefrigerationCircuitSummary[]): RefrigerationThermody
   };
 }
 describe("RefrigerationThermodynamicsOverview", () => {
-  it("shows a truthful empty state when the equipment has no circuit", async () => {
-    render(<RefrigerationThermodynamicsOverview equipmentId="showcase-a" repository={repository([])} />);
+  it("stays hidden when the equipment has no circuit (#2031: no empty panels)", async () => {
+    const repo = repository([]);
+    render(<RefrigerationThermodynamicsOverview equipmentId="showcase-a" repository={repo} />);
 
-    expect(await screen.findByText("Холодильний контур ще не налаштовано")).toBeInTheDocument();
+    await waitFor(() => expect(repo.listForEquipment).toHaveBeenCalled());
+    expect(screen.queryByTestId("refrigeration-thermodynamics-overview")).not.toBeInTheDocument();
     expect(screen.queryByText("0.0 degC")).not.toBeInTheDocument();
   });
 

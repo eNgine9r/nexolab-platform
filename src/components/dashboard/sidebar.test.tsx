@@ -60,7 +60,7 @@ describe("Sidebar", () => {
     for (const item of platformNavItems) {
       expect(screen.getByRole("link", { name: item.label })).toHaveAttribute("href", item.href);
     }
-    expect(screen.queryByRole("button", { name: "Live дані" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Графіки" })).not.toBeInTheDocument();
   });
 
   it("uses the pathname as the only active-navigation source", () => {
@@ -117,7 +117,7 @@ it("keeps canonical link clicks closing the mobile menu", () => {
 it("shows only destinations permitted by the selected membership", () => {
   const security = liveSecurity(["telemetry.read", "reports.read"]);
   render(<Sidebar security={security} open onClose={vi.fn()} />);
-  for (const label of ["Live дані", "Енергомоніторинг", "Звіти", "Налаштування"]) {
+  for (const label of ["Графіки", "Енергомоніторинг", "Звіти", "Налаштування"]) {
     expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
   }
   for (const label of ["Огляд", "Вузли", "Тривоги", "Камери", "Поштомати", "Обладнання"]) {

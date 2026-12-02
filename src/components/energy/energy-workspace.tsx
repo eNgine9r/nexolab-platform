@@ -668,7 +668,7 @@ export function EnergyWorkspace({
     <div className="space-y-4">
       <header className="flex flex-col gap-4 rounded-2xl border border-cyan-300/[0.08] bg-[#091d39]/75 p-4 sm:p-5 xl:flex-row xl:items-end xl:justify-between">
         <div>
-          <p className="text-[10px] tracking-[0.18em] text-cyan-300 uppercase">Energy telemetry</p>
+          <p className="text-[10px] tracking-[0.18em] text-cyan-300 uppercase">Показники лічильників</p>
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight text-white">Енергомоніторинг</h1>
             <span className={`rounded-full border px-3 py-1 text-[10px] ${statusTone(telemetry.status)}`}>
@@ -909,7 +909,7 @@ export function EnergyWorkspace({
               <ShieldAlert className="h-5 w-5 text-emerald-300" />
             </div>
             <div>
-              <p className="text-[10px] tracking-[0.14em] text-emerald-300 uppercase">Evidence status</p>
+              <p className="text-[10px] tracking-[0.14em] text-emerald-300 uppercase">Стан підтвердження</p>
               <h2 className="mt-1 text-base font-semibold text-white">
                 Споживання з підтвердженого лічильника
               </h2>

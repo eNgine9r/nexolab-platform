@@ -213,7 +213,7 @@ test("one equipment renders V/A/W on one synchronized multi-axis canvas", async 
 
   try {
     await page.goto("/live?workspace=explorer", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Live дані", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Графіки", exact: true })).toBeVisible();
 
     const search = page.getByRole("textbox", { name: "Пошук", exact: true });
     await search.fill(equipmentId);

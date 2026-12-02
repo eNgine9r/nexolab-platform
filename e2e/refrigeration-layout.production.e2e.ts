@@ -366,7 +366,7 @@ test("renders the read-only Embraco digital twin without fabricating temperature
   const controllerSummary = page.getByTestId(`controller-summary-${equipment.id}`);
   await expect(controllerSummary).toBeVisible();
   await expect(controllerSummary).toContainText("Embraco");
-  await expect(controllerSummary).toContainText("Pulldown");
+  await expect(controllerSummary).toContainText("Швидке охолодження");
   await expect(controllerSummary).toContainText("4500 rpm");
   await expect(controllerSummary).toContainText("Збережений стан Embraco");
   await expect(controllerSummary).toContainText("Останній збережений запис:");
@@ -394,7 +394,7 @@ test("renders the read-only Embraco digital twin without fabricating temperature
   const overview = page.getByTestId("refrigeration-controller-overview");
   await expect(overview).toBeVisible();
   await expect(overview).toContainText("4500 об/хв");
-  await expect(overview).toContainText("Pulldown");
+  await expect(overview).toContainText("Швидке охолодження");
   await expect(overview).toContainText("Активних тривог контролера немає");
   await expect(overview.getByText("Масштаб не підтверджено", { exact: true })).toHaveCount(3);
 
@@ -458,10 +458,10 @@ test("renders the read-only Embraco digital twin without fabricating temperature
   const controller = page.getByTestId("refrigeration-controller-detail");
   await expect(controller).toBeVisible();
   await expect(controller).toContainText("embraco-sync-fc03-v1.00.04");
-  await expect(controller).toContainText("Modbus RTU · FC03 read-only");
-  await expect(controller).toContainText("Remote control locked");
+  await expect(controller).toContainText("Modbus RTU · FC03, лише читання");
+  await expect(controller).toContainText("Керування вимкнене");
   await expect(controller).toContainText("не містить FC06/FC16");
-  await expect(controller.getByText(/Raw 82 · scale unverified/)).toBeVisible();
+  await expect(controller.getByText(/Сире значення 82 · масштаб не підтверджено/)).toBeVisible();
 
   await page.reload({ waitUntil: "networkidle" });
   await expect(page.getByRole("button", { name: "Контролер", exact: true })).toHaveAttribute(
@@ -1144,7 +1144,7 @@ test("configures a refrigeration circuit through canonical operator authority", 
   await expect(suctionCard.getByText(signal.id, { exact: true })).toBeVisible();
   await expect(suctionCard).toContainText("pressure · bar · gauge");
 
-  const lifecycleSection = workspace.locator("section").filter({ hasText: /^Lifecycle/ });
+  const lifecycleSection = workspace.locator("section").filter({ hasText: /^Стан контуру/ });
   await lifecycleSection.getByLabel("Новий стан").selectOption("inactive");
   await lifecycleSection.getByLabel("Діє з").fill("2026-09-18T10:15");
   await lifecycleSection.getByRole("button", { name: "Додати стан" }).click();

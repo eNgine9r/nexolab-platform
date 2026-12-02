@@ -74,14 +74,14 @@ describe("sensor configuration marker identity", () => {
     });
   });
 
-  it("classifies communication errors as Offline before generic error quality", () => {
+  it("classifies communication errors as «Немає зв’язку» before generic error quality", () => {
     const channel = {
       ...available("106-03", "441"),
       latestValue: null,
       quality: "communication_error",
     };
 
-    expect(channelTelemetryLabel(channel)).toBe("Offline");
+    expect(channelTelemetryLabel(channel)).toBe("Немає зв’язку");
   });
 
   it.each(["stale", "unknown", "sensor_error"])(
@@ -95,7 +95,7 @@ describe("sensor configuration marker identity", () => {
         capturedAt: "2026-09-11T13:54:55.000Z",
       };
 
-      expect(channelTelemetryLabel(channel, now)).toBe("Stale");
+      expect(channelTelemetryLabel(channel, now)).toBe("Дані застаріли");
     },
   );
 
@@ -107,7 +107,7 @@ describe("sensor configuration marker identity", () => {
       capturedAt: "2026-09-11T13:54:55.000Z",
     };
 
-    expect(channelTelemetryLabel(channel, now)).toBe("Live");
+    expect(channelTelemetryLabel(channel, now)).toBe("Актуально");
   });
 
   it("rejects a good-quality sample beyond the allowed future clock-skew window", () => {
@@ -118,7 +118,7 @@ describe("sensor configuration marker identity", () => {
       capturedAt: "2026-09-11T13:55:30.001Z",
     };
 
-    expect(channelTelemetryLabel(channel, now)).toBe("Stale");
+    expect(channelTelemetryLabel(channel, now)).toBe("Дані застаріли");
   });
 
   it("accepts a good-quality sample exactly at the future clock-skew boundary", () => {
@@ -129,7 +129,7 @@ describe("sensor configuration marker identity", () => {
       capturedAt: "2026-09-11T13:55:30.000Z",
     };
 
-    expect(channelTelemetryLabel(channel, now)).toBe("Live");
+    expect(channelTelemetryLabel(channel, now)).toBe("Актуально");
   });
 
   it("recovers legacy zero capacity consistently for actual placement", () => {

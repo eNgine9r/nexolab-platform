@@ -46,7 +46,11 @@ describe("controller timelines", () => {
       [sample("a", 0, 5), sample("b", 1, 5), sample("c", 2, 1), sample("d", 3, 0)],
       range,
     );
-    expect(timeline.map((item) => item.label)).toEqual(["Pulldown", "Pulldown", "Cooling"]);
+    expect(timeline.map((item) => item.label)).toEqual([
+      "Швидке охолодження",
+      "Швидке охолодження",
+      "Охолодження",
+    ]);
     expect(timeline.every((item) => item.toMs > item.fromMs)).toBe(true);
   });
 

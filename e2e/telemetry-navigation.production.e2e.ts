@@ -53,7 +53,7 @@ const canonicalRoutes: ReadonlyArray<{
     expectedPath: /\/refrigeration$/,
   },
   { key: "energy", href: "/energy", linkName: "Енергомоніторинг", expectedPath: /\/energy$/ },
-  { key: "live", href: "/live", linkName: "Live дані", expectedPath: /\/live(?:\?.*)?$/ },
+  { key: "live", href: "/live", linkName: "Графіки", expectedPath: /\/live(?:\?.*)?$/ },
   { key: "nodes", href: "/nodes", linkName: "Вузли", expectedPath: /\/nodes$/ },
   {
     key: "sessions",

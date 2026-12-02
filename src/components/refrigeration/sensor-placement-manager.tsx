@@ -9,6 +9,7 @@ import type { AvailableSensor } from "@/features/refrigeration/equipment-lifecyc
 import { isInactiveLegacyChannel } from "@/features/refrigeration/sensor-picker";
 import {
   channelPlacementConflict,
+  CHANNEL_TELEMETRY_LABELS,
   channelTelemetryLabel,
   removeConfiguredSensor,
   restoreRemovedConfiguredSensor,
@@ -563,9 +564,10 @@ function QuickSensorPicker({
         const label = quickChannelLabel(channel);
         const status = channelTelemetryLabel(channel, now);
         const description = channel.controllerLabel
-          ? status === "Live"
+          ? status === CHANNEL_TELEMETRY_LABELS.live
             ? `${channel.latestValue} °C`
-            : status === "Stale" || (channel.latestValue === null && status === "Немає даних")
+            : status === CHANNEL_TELEMETRY_LABELS.stale ||
+                (channel.latestValue === null && status === CHANNEL_TELEMETRY_LABELS.noData)
               ? "Немає свіжих даних"
               : status
           : `${channel.channelId} · ${status}`;

@@ -245,7 +245,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
 
   try {
     await page.goto("/live", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Live дані", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Графіки", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Saved Dashboards" })).toBeVisible();
 
     const primaryChart = page.getByTestId("live-primary-chart");
@@ -652,7 +652,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       "page",
     );
     await page.getByRole("button", { name: "Live Data", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Live дані", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Графіки", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Live Data", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
@@ -783,7 +783,7 @@ for (const width of [390, 1280]) {
         name,
         exact: true,
       });
-      if (name === "Live дані") await expect(link).toHaveAttribute("href", "/live");
+      if (name === "Графіки") await expect(link).toHaveAttribute("href", "/live");
       await link.click();
     };
 
@@ -800,7 +800,7 @@ for (const width of [390, 1280]) {
 
       await navigate("Налаштування");
       await expect(page.getByLabel("Часові позначки")).toBeVisible();
-      await navigate("Live дані");
+      await navigate("Графіки");
       const selectedContext = page.getByTestId("live-selected-context");
       await expect(selectedContext).toContainText(fixture.equipmentId);
       await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);

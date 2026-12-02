@@ -1,5 +1,5 @@
 import type { AvailableSensor } from "./equipment-lifecycle-repository";
-import { channelTelemetryLabel } from "./sensor-configuration";
+import { CHANNEL_TELEMETRY_LABELS, channelTelemetryLabel } from "./sensor-configuration";
 
 /**
  * #1962/#1963 (pilot monitoring): one rule for every sensor picker (cabinet panel and scheme editor).
@@ -18,7 +18,7 @@ export const INACTIVE_LEGACY_AFTER_MS = 24 * 60 * 60 * 1000;
 
 export function isInactiveLegacyChannel(channel: AvailableSensor, now: number): boolean {
   if (channel.controllerLabel?.trim()) return false;
-  if (channelTelemetryLabel(channel, now) === "Live") return false;
+  if (channelTelemetryLabel(channel, now) === CHANNEL_TELEMETRY_LABELS.live) return false;
   const capturedAt = Date.parse(channel.capturedAt);
   // no reading at all, or nothing for a day: hidden by default (still listed on request, never deleted)
   return (

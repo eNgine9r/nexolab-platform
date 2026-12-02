@@ -626,7 +626,7 @@ export function LiveTelemetryExplorer({
             <div className="max-w-3xl">
               <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
                 <Activity className="h-6 w-6 text-cyan-300" aria-hidden="true" />
-                Live дані
+                Графіки
               </h1>
               <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
                 Поточні значення та історія датчиків. Перегляд графіків не впливає на опитування приладів.

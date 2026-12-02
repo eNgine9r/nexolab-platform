@@ -338,27 +338,37 @@ export function channelPlacementConflict(channel: AvailableSensor, equipmentId?:
   return `Канал ${channel.channelId} уже розміщений на ${target}${slot}.`;
 }
 
+/** #2031: operator wording of a channel's telemetry state; consumers compare against these constants. */
+export const CHANNEL_TELEMETRY_LABELS = {
+  live: "Актуально",
+  stale: "Дані застаріли",
+  offline: "Немає зв’язку",
+  fault: "Помилка датчика",
+  planned: "Запланований",
+  noData: "Немає даних",
+} as const;
+
 export function channelTelemetryLabel(channel: AvailableSensor, now = Date.now()): string {
   const quality = channel.quality.trim().toLowerCase();
-  if (quality === "stale") return "Stale";
+  if (quality === "stale") return CHANNEL_TELEMETRY_LABELS.stale;
   if (channel.latestValue === null) {
     if (quality.includes("offline") || quality.includes("communication")) {
-      return "Offline";
+      return CHANNEL_TELEMETRY_LABELS.offline;
     }
     if (quality.includes("sensor") || quality.includes("fault") || quality.includes("error")) {
-      return "Помилка датчика";
+      return CHANNEL_TELEMETRY_LABELS.fault;
     }
     if (quality.includes("planned")) {
-      return "Запланований";
+      return CHANNEL_TELEMETRY_LABELS.planned;
     }
-    return "Немає даних";
+    return CHANNEL_TELEMETRY_LABELS.noData;
   }
-  if (!GOOD_TELEMETRY_QUALITIES.has(quality)) return "Stale";
+  if (!GOOD_TELEMETRY_QUALITIES.has(quality)) return CHANNEL_TELEMETRY_LABELS.stale;
   const capturedAt = Date.parse(channel.capturedAt);
   if (!Number.isFinite(capturedAt) || capturedAt > now + 30_000 || now - capturedAt > 30_000) {
-    return "Stale";
+    return CHANNEL_TELEMETRY_LABELS.stale;
   }
-  return "Live";
+  return CHANNEL_TELEMETRY_LABELS.live;
 }
 
 export function channelWithCurrentReading(channel: AvailableSensor, now: number): AvailableSensor {
