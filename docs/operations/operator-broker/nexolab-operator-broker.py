@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1062,11 +1062,55 @@ def archive_live_stage2(broker: "Broker", user: str, workspace: Path, source: st
     return {"archived_to": target.name, "verified_by": live["report"]}
 
 
+# #2033: a failed prepare is moved aside with its reports, stage.json and logs (evidence); these directories hold only
+# the verified copy of the CI ZIP contents, which the next prepare re-creates from the ZIP.
+STAGE2_REGENERABLE_DIRS = ("artifact", ".artifact.staging")
+# The Stage 2 tool builds only with >= 20 GiB reserve + 3 GiB working space free (after staging).
+LAN_BUILD_FREE_BYTES = 23 * 2**30
+LAN_PREPARE_MARGIN_BYTES = 256 * 2**20
+
+
+def drop_regenerable_stage2(broker: "Broker", user: str, aside: Path) -> list[str]:
+    """#2033: remove the regenerable artifact copy of a failed prepare moved aside; reports stay. As the owner."""
+    removed = []
+    for name in STAGE2_REGENERABLE_DIRS:
+        target = aside / name
+        if aside.is_symlink() or target.is_symlink() or not target.is_dir():
+            continue
+        result = run_as_owner(broker, user, ["/usr/bin/rm", "-r", "--one-file-system", "--", str(target)], 300)
+        if result.exit == 0 and not os.path.lexists(target):
+            removed.append(name)
+    return removed
+
+
+def lan_prepare_space_check(broker: "Broker", sha256: str, workspace: Path, staged: str | None) -> dict | None:
+    """#2033: refuse a prepare that cannot reach the build before anything is archived, copied or extracted."""
+    if (workspace / "build.json").exists():
+        return None  # resume after a built candidate: no build, no staging
+    try:
+        size = os.stat(inbox_dir(broker) / f"{sha256}.zip", follow_symlinks=False).st_size
+    except OSError:
+        return None  # stage_artifact refuses a missing artifact without touching anything
+    need = LAN_BUILD_FREE_BYTES + LAN_PREPARE_MARGIN_BYTES
+    if staged != sha256:
+        need += size  # extraction into the workspace
+    if not (DEPLOY_DIR / f"{sha256}.zip").exists():
+        need += size  # the verified root-controlled copy
+    free = free_bytes(str(DEPLOY_DIR) if DEPLOY_DIR.is_dir() else "/")
+    if free < need:
+        raise Rejected("insufficient_space",
+                       f"free {free / 2**30:.2f} GiB < {need / 2**30:.2f} GiB needed for prepare (20 GiB reserve + "
+                       "3 GiB build + staging + margin); nothing archived, copied or extracted")
+    return {"free_bytes": free, "needed_bytes": need}
+
+
 def restore_live_stage2(broker: "Broker", user: str, workspace: Path, archived_name: str) -> dict:
     """#1898: undo the archive after a failed prepare so the unchanged live release keeps its rollback records.
 
-    A partially prepared replacement is moved aside (`-failed-prepare-<UTC>Z`, never deleted) and the archived
-    live workspace is renamed back. Errors are reported, not raised, so the failed prepare report survives.
+    A partially prepared replacement is moved aside (`-failed-prepare-<UTC>Z`, its reports kept) and the archived
+    live workspace is renamed back. #2033: the regenerable artifact copy inside the moved-aside workspace is
+    removed, so failed attempts no longer accumulate. Errors are reported, not raised, so the failed prepare report
+    survives.
     """
     archived = workspace.with_name(archived_name)
     outcome: dict = {"restored": False, "failed_prepare_moved_to": None}
@@ -1077,6 +1121,7 @@ def restore_live_stage2(broker: "Broker", user: str, workspace: Path, archived_n
             outcome["error"] = f"could not move the failed prepare aside (exit {moved.exit})"
             return outcome
         outcome["failed_prepare_moved_to"] = aside.name
+        outcome["regenerable_removed"] = drop_regenerable_stage2(broker, user, aside)
     back = run_as_owner(broker, user, ["/usr/bin/mv", "-n", "-T", "--", str(archived), str(workspace)], 120)
     if back.exit != 0 or os.path.lexists(archived) or not workspace.is_dir():
         outcome["error"] = f"could not restore {archived_name} (exit {back.exit})"
@@ -1104,6 +1149,9 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
     runs: list[tuple[str, list[str]]] = []
     staged = staged_artifact_sha(home / STAGE2_WORKSPACE)
     archived = artifact = None
+    space = None
+    if phase == "prepare":
+        space = lan_prepare_space_check(broker, args["artifact_sha256"], home / STAGE2_WORKSPACE, staged)
     if phase == "prepare" and staged not in (None, args["artifact_sha256"]):
         # #1898: the workspace still holds the live release. Prove the approved artifact first, so a missing or
         # swapped ZIP leaves the live workspace (and its rollback records) untouched; then archive (rename only)
@@ -1158,7 +1206,7 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
             archived["restore"] = restore_live_stage2(broker, user, home / STAGE2_WORKSPACE,
                                                       archived["archived_to"])
     return {"phase": phase, "ok": ok, "steps": report, "deploy_user": user, "archived_workspace": archived,
-            "production_changed": phase in ("execute", "rollback"),
+            "space_check": space, "production_changed": phase in ("execute", "rollback"),
             "next": {"prepare": "owner approves phase=execute with the same artifact and identity",
                      "execute": "verify through the gateway; undo with phase=rollback",
                      "rollback": "verify the previous dashboard identity"}[phase]}
