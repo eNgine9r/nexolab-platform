@@ -1,3 +1,10 @@
+## 2026-12-02 (3) — ОНОВЛЕНО: release 5165cb71 on all interfaces
+
+- **LAN, `:8443`, `:8444`:** `5165cb71` build `Ka6XodKbcpTTnJsKUR0dJ` (prepare receipt 542 incl. PREVIEW_GREEN; execute receipt 543 `STAGE2_FRONTEND_GREEN`). Rollback target `2d423452`/`ORrLXiuD91XUOaNbZOcYa` (verified).
+- **`:443`/`:3105`:** `5165cb71` build `_i9cOvc3RCDXa2NsHl3yY` (receipt 540). Rollback target `2d423452`.
+- **Verified ~09:34 UTC:** identity on all four; routes and chunks 200; API 400 without organization, 401 without login, session 401; WebSocket 101 on LAN, :8443, :8444; :443 302 to OAuth; agent last sample seconds old, queue 0, MQTT connected.
+- **Space:** owner-approved `storage.remove-images` removed three superseded stage2 dashboard images (21.22 → 23.74 GiB); grant cleanups after the builds; free 22.25 GiB. Live, rollback, issue-*/recovery-* images, volumes and data untouched.
+
 ## 2026-12-02 (2) — Overview shows equipment that still reports (#2017); release 5165cb71 on :443
 
 - **Merged:** #2018 (Overview grid without legacy channels silent for 24 h; current failures stay first). Release `5165cb71` built in CI (gates green).

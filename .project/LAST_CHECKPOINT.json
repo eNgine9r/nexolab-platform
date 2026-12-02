@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-02T10:30:00Z",
+  "timestamp": "2026-12-02T09:40:00Z",
   "actor": "claude",
-  "event": "#2017 merged; release 5165cb71 live on :443 (receipt 540); LAN waits for the image-removal approval.",
+  "event": "Release 5165cb71 live on LAN, :8443, :8444 (receipt 543) and :443 (540); all interfaces verified.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5586,7 +5586,7 @@
       }
     }
   ],
-  "next_action": "After owner image approval: storage.remove-images, LAN prepare/execute 5165cb71, verify LAN/:8443/:8444.",
+  "next_action": "Operator removes the 7 obsolete cabinet bindings; backend/agent activation after DR #1428; exception #1447 ends 2026-12-08; each LAN release needs ~3 GiB (image) and ≥ 23 GiB free at build.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

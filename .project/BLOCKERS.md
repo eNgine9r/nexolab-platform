@@ -1,4 +1,4 @@
-## 2026-12-02 — LAN release 5165cb71 needs ≥ 23 GiB at build
+## 2026-12-02 — (resolved) LAN release 5165cb71 space: images removed, deployed 09:33 UTC
 
 - As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-approve-images-20261202.sh` (`f47bc57dbb3cd61b65761400fa50a5ec1ec944dc0a707cdfa0323cbb5add0330`), copy to `~`, run. Approval only; the broker re-checks every image and refuses protected or rollback-referenced ones. The agent then removes the images and deploys LAN.
 
