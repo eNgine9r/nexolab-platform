@@ -1,6 +1,7 @@
-## 2026-12-02 — LAN release 2d423452 needs ≥ 22 GiB free
+## 2026-12-02 — LAN release 2d423452 needs ≥ 22 GiB free (#2012)
 
-- LAN prepare refuses below 20 GiB reserve + 2 GiB; 20.93 GiB free. As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-https-prune-20261202.sh` (`6a69f66853062a4f66f2acba0f92db056a0e9139bc5e4a51b3ee44c5e881d171`), copy it to `~`, run it once for the report and again with `--prune`. It removes only HTTPS release directories that are not live, not in the rollback stack and not named by a unit file. Then the agent prepares and executes LAN in the grant.
+- LAN prepare refuses below 20 GiB reserve + 2 GiB (reserve unchanged); 20.71 GiB free. The HTTPS prune alone reaches only ~21.98 GiB.
+- As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-lan-space-20261202-v2.sh` (`63090b7b478f80772d9c045c97ffc9d7dc38ae8dff0d8c2c9be72837bdd3532b`), copy to `~`, run once (report), then `--apply`. A removes only the HTTPS copies of 6cf07cf3 and a3ca5f9e under the broker mutation lock and the HTTPS tool lock with fail-closed re-checks; B approves broker `storage.remove-workspaces` for manifest `e76cf5ed…` (nexolab-1522-release-469485b0, ~0.91 GiB) → ~22.89 GiB. The earlier `owner-package-https-prune-20261202.sh` is withdrawn. The agent then runs the removal and the LAN prepare/execute.
 
 ## 2026-12-01 — Exception #1447 expires 2026-12-08
 
