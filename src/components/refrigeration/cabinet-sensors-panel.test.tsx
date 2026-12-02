@@ -219,6 +219,37 @@ describe("CabinetSensorsPanel (#1954)", () => {
     expect(repo.replaceSensorConfiguration).not.toHaveBeenCalled();
   });
 
+  it("does not detach a sensor from another cabinet when this cabinet is full (#2021 review)", () => {
+    const onMoveSensor = vi.fn(async () => undefined);
+    const full = Array.from({ length: 48 }, (_, index) => ({
+      ...binding,
+      id: `b-${index}`,
+      channelId: `200-${index}`,
+      slotKey: `front-${String(index + 1).padStart(2, "0")}`,
+      label: `Датчик ${index + 1}`,
+    }));
+    render(
+      <CabinetSensorsPanel
+        equipment={equipment}
+        bindings={full}
+        channels={[channel("106-06", { isBound: true, boundEquipmentId: "cab-2", boundSlotKey: "front-04" })]}
+        bindingsReady
+        canManage
+        repository={repository()}
+        onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
+        onSaved={() => {}}
+        equipmentNames={new Map([["cab-2", "Вітрина біля входу"]])}
+        onMoveSensor={onMoveSensor}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати датчики" }));
+    fireEvent.click(screen.getByRole("button", { name: "Перенести на цю вітрину" }));
+    fireEvent.click(screen.getByRole("button", { name: "Перенести" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("На цій вітрині немає вільних позицій");
+    expect(onMoveSensor).not.toHaveBeenCalled();
+  });
+
   it("explains how to add sensors when the cabinet has no source and none are added", () => {
     render(
       <CabinetSensorsPanel

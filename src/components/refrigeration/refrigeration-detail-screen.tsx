@@ -435,17 +435,24 @@ export function RefrigerationDetailScreen({
   // stays with that cabinet, and this cabinet's series starts when the sensor is added here
   const moveSensorHere = async (channel: AvailableSensor) => {
     const lifecycle = runtime.lifecycleRepository;
-    const equipmentRepository = runtime.equipmentRepository;
-    if (!lifecycle || !equipmentRepository || !channel.boundEquipmentId || !channel.boundSlotKey) {
-      throw new Error("перенесення недоступне");
-    }
-    // a fresh read: the cached list may hold an older version of the other cabinet
     const structural = runtime.structuralSnapshotRepository;
-    const other = structural?.refresh
-      ? (await structural.refresh(channel.boundEquipmentId)).equipment
-      : await equipmentRepository.get(channel.boundEquipmentId);
-    await lifecycle.unbindSensor(other.id, channel.boundSlotKey, other.version);
-    structural?.invalidate(other.id);
+    const otherId = channel.boundEquipmentId;
+    if (!lifecycle || !otherId) throw new Error("перенесення недоступне");
+    // #2021 review: slot and version come from ONE fresh read of the other cabinet, and the slot must still hold
+    // exactly this sensor — the server unbinds by slot, so a replaced sensor must never be removed by mistake
+    const fresh = structural?.refresh
+      ? await structural.refresh(otherId).then((snapshot) => ({
+          version: snapshot.equipment.version,
+          bindings: snapshot.bindings,
+        }))
+      : null;
+    if (!fresh) throw new Error("перенесення недоступне на цьому сервері");
+    const current = fresh.bindings.find(
+      (item) => item.unboundAt === null && item.channelId === channel.channelId,
+    );
+    if (!current) throw new Error("датчик уже прибрано з тієї вітрини; оновіть сторінку");
+    await lifecycle.unbindSensor(otherId, current.slotKey, fresh.version);
+    structural?.invalidate(otherId);
   };
 
   // #1950: bind a controller that already sends data, without the technical onboarding wizard

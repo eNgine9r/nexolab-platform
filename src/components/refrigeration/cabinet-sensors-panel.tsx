@@ -155,6 +155,11 @@ export function CabinetSensorsPanel({
     if (!onMoveSensor) return;
     const from = movingFrom(channel) ?? "іншої вітрини";
     setMoving(null);
+    // #2021 review: never detach the sensor there if it cannot be placed here
+    if (rows.length >= MAX_SENSOR_SLOT_CAPACITY) {
+      setError(`На цій вітрині немає вільних позицій для датчика. Вітрину «${from}» не змінено.`);
+      return;
+    }
     setBusy(true);
     setError(null);
     setNotice(null);
