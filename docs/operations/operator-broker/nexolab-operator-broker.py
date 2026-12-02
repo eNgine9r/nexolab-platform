@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.18.0"
+VERSION = "1.19.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -992,6 +992,34 @@ def stage_artifact(broker: "Broker", sha256: str, group_gid: int) -> Path:
             partial.unlink()
 
 
+# #2033: verified root copies kept besides the one just executed (live and candidate of both interfaces). Rollback
+# never reads these copies (LAN uses the Stage 2 image, HTTPS its /opt release); execute re-copies from the inbox.
+DEPLOY_COPIES_KEEP = 3
+DEPLOY_COPY_NAME = re.compile(r"^[0-9a-f]{64}\.zip$")
+
+
+def prune_deploy_copies(executed_sha256: str) -> list[str]:
+    """#2033: after a GREEN execute, remove older verified artifact copies so they no longer accumulate."""
+    try:
+        entries = []
+        for entry in os.scandir(DEPLOY_DIR):
+            if not DEPLOY_COPY_NAME.fullmatch(entry.name) or entry.name == f"{executed_sha256}.zip":
+                continue
+            st = entry.stat(follow_symlinks=False)
+            if stat.S_ISREG(st.st_mode):
+                entries.append((st.st_mtime, entry.name))
+    except OSError:
+        return []
+    removed = []
+    for _mtime, name in sorted(entries, reverse=True)[DEPLOY_COPIES_KEEP:]:
+        try:
+            os.unlink(DEPLOY_DIR / name)
+            removed.append(name)
+        except OSError:
+            continue
+    return removed
+
+
 def staged_artifact_sha(workspace: Path) -> str | None:
     """zip_sha256 recorded by the tool's `stage` (None when nothing is staged yet)."""
     try:
@@ -1062,11 +1090,130 @@ def archive_live_stage2(broker: "Broker", user: str, workspace: Path, source: st
     return {"archived_to": target.name, "verified_by": live["report"]}
 
 
+# #2033: a failed prepare is moved aside with its reports, stage.json and logs (evidence); these directories hold only
+# the verified copy of the CI ZIP contents, which the next prepare re-creates from the ZIP.
+STAGE2_REGENERABLE_DIRS = ("artifact", ".artifact.staging")
+# The Stage 2 tool builds only with >= 20 GiB reserve + 3 GiB working space free (after staging).
+LAN_BUILD_FREE_BYTES = 23 * 2**30
+LAN_PREPARE_MARGIN_BYTES = 256 * 2**20
+
+
+def drop_regenerable_stage2(broker: "Broker", user: str, aside: Path) -> list[str]:
+    """#2033: remove the regenerable artifact copy of a failed prepare moved aside; reports stay. As the owner."""
+    removed = []
+    for name in STAGE2_REGENERABLE_DIRS:
+        target = aside / name
+        if aside.is_symlink() or target.is_symlink() or not target.is_dir():
+            continue
+        result = run_as_owner(broker, user, ["/usr/bin/rm", "-r", "--one-file-system", "--", str(target)], 300)
+        if result.exit == 0 and not os.path.lexists(target):
+            removed.append(name)
+    return removed
+
+
+ZIP_SIZE_MAX_ENTRIES = 256
+
+
+ZIP_TAIL_MAX = 65535 + 22          # end-of-central-directory record plus the longest comment
+ZIP_DIRECTORY_MAX = 1024 * 1024    # an artifact directory has a handful of entries
+
+
+def artifact_extracted_bytes(path: Path, compressed: int) -> int:
+    """#2034 review: the uncompressed size of the ZIP members (what `stage` writes), never less than the ZIP.
+
+    Parsed by hand with bounded reads (#2034 review: no `zipfile` allocation driven by the file): at most 64 KiB of
+    tail and 1 MiB of central directory. A file that is not a ZIP (no end record), or is not a regular file within
+    MAX_ARTIFACT_BYTES, is sized as is: stage_artifact or the Stage 2 tool refuse it before extracting anything.
+    A ZIP whose sizes cannot be read within these bounds (ZIP64, more than 256 entries, a directory over 1 MiB or
+    outside the file, a malformed directory) is refused here, before any staging change (#2034 review: never
+    undercount an extraction the tool would perform).
+    """
+    unsupported = Rejected("precondition_failed",
+                           "artifact ZIP metadata is not supported for the space check (ZIP64, > 256 entries or "
+                           "a large/malformed directory); nothing archived, copied or extracted")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return compressed
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or not 22 <= st.st_size <= MAX_ARTIFACT_BYTES:
+            return compressed
+        tail_len = min(st.st_size, ZIP_TAIL_MAX)
+        tail = os.pread(fd, tail_len, st.st_size - tail_len)
+        at = tail.rfind(b"PK\x05\x06")
+        if at < 0:
+            return compressed  # not a ZIP: refused by staging before any extraction
+        if len(tail) - at < 22:
+            raise unsupported
+        _sig, disk, cd_disk, here, entries, cd_size, cd_offset, _comment = struct.unpack(
+            "<4s4H2LH", tail[at:at + 22])
+        if (disk or cd_disk or here != entries or entries > ZIP_SIZE_MAX_ENTRIES or cd_size > ZIP_DIRECTORY_MAX or entries == 0xFFFF
+                or cd_offset == 0xFFFFFFFF or cd_offset + cd_size > st.st_size):
+            raise unsupported
+        directory = os.pread(fd, cd_size, cd_offset)
+        if len(directory) != cd_size:
+            raise unsupported
+        total, offset = 0, 0
+        for _ in range(entries):
+            if offset + 46 > cd_size or directory[offset:offset + 4] != b"PK\x01\x02":
+                raise unsupported
+            (uncompressed,) = struct.unpack_from("<L", directory, offset + 24)
+            name_len, extra_len, comment_len = struct.unpack_from("<3H", directory, offset + 28)
+            if uncompressed == 0xFFFFFFFF:
+                raise unsupported  # ZIP64 member
+            total += uncompressed
+            offset += 46 + name_len + extra_len + comment_len
+        if offset != cd_size:
+            raise unsupported  # #2034 review: the counted entries must be the whole directory (zipfile reads it all)
+        return max(compressed, total)
+    except struct.error:
+        raise unsupported from None
+    except OSError:
+        return compressed
+    finally:
+        os.close(fd)
+
+
+def lan_prepare_space_check(broker: "Broker", sha256: str, workspace: Path, staged: str | None) -> dict | None:
+    """#2033: refuse a prepare that cannot reach the build before anything is archived, copied or extracted."""
+    # #2034 review: only a workspace staged with THIS artifact and already built resumes without a build; the live
+    # workspace always holds the build.json of the previous release and is archived, then staged and built anew.
+    if staged == sha256 and (workspace / "build.json").exists():
+        return None
+    # #2034 review: staging consumes the verified root copy when it exists (the inbox ZIP may be gone), else the
+    # inbox ZIP that stage_artifact copies first; with neither, stage_artifact refuses without touching anything.
+    cached = DEPLOY_DIR / f"{sha256}.zip"
+    has_copy = cached.is_file() and not cached.is_symlink()
+    path = cached if has_copy else inbox_dir(broker) / f"{sha256}.zip"
+    try:
+        size = os.stat(path, follow_symlinks=False).st_size
+    except OSError:
+        return None
+    need = LAN_BUILD_FREE_BYTES + LAN_PREPARE_MARGIN_BYTES
+    if staged != sha256:
+        need += artifact_extracted_bytes(path, size)  # the files the tool extracts into the workspace
+    if not has_copy:
+        need += size  # the verified root-controlled copy (the ZIP itself)
+    # the root copy and the workspace may live on different filesystems: the tighter one decides
+    anchor = workspace
+    while not anchor.exists() and anchor != anchor.parent:
+        anchor = anchor.parent
+    free = min(free_bytes(str(DEPLOY_DIR) if DEPLOY_DIR.is_dir() else "/"), free_bytes(str(anchor)))
+    if free < need:
+        raise Rejected("insufficient_space",
+                       f"free {free / 2**30:.2f} GiB < {need / 2**30:.2f} GiB needed for prepare (20 GiB reserve + "
+                       "3 GiB build + staging + margin); nothing archived, copied or extracted")
+    return {"free_bytes": free, "needed_bytes": need}
+
+
 def restore_live_stage2(broker: "Broker", user: str, workspace: Path, archived_name: str) -> dict:
     """#1898: undo the archive after a failed prepare so the unchanged live release keeps its rollback records.
 
-    A partially prepared replacement is moved aside (`-failed-prepare-<UTC>Z`, never deleted) and the archived
-    live workspace is renamed back. Errors are reported, not raised, so the failed prepare report survives.
+    A partially prepared replacement is moved aside (`-failed-prepare-<UTC>Z`, its reports kept) and the archived
+    live workspace is renamed back. #2033: the regenerable artifact copy inside the moved-aside workspace is
+    removed, so failed attempts no longer accumulate. Errors are reported, not raised, so the failed prepare report
+    survives.
     """
     archived = workspace.with_name(archived_name)
     outcome: dict = {"restored": False, "failed_prepare_moved_to": None}
@@ -1077,6 +1224,7 @@ def restore_live_stage2(broker: "Broker", user: str, workspace: Path, archived_n
             outcome["error"] = f"could not move the failed prepare aside (exit {moved.exit})"
             return outcome
         outcome["failed_prepare_moved_to"] = aside.name
+        outcome["regenerable_removed"] = drop_regenerable_stage2(broker, user, aside)
     back = run_as_owner(broker, user, ["/usr/bin/mv", "-n", "-T", "--", str(archived), str(workspace)], 120)
     if back.exit != 0 or os.path.lexists(archived) or not workspace.is_dir():
         outcome["error"] = f"could not restore {archived_name} (exit {back.exit})"
@@ -1104,6 +1252,9 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
     runs: list[tuple[str, list[str]]] = []
     staged = staged_artifact_sha(home / STAGE2_WORKSPACE)
     archived = artifact = None
+    space = None
+    if phase == "prepare":
+        space = lan_prepare_space_check(broker, args["artifact_sha256"], home / STAGE2_WORKSPACE, staged)
     if phase == "prepare" and staged not in (None, args["artifact_sha256"]):
         # #1898: the workspace still holds the live release. Prove the approved artifact first, so a missing or
         # swapped ZIP leaves the live workspace (and its rollback records) untouched; then archive (rename only)
@@ -1157,7 +1308,9 @@ def op_deploy_lan_frontend(broker: "Broker", args: dict) -> dict:
         else:
             archived["restore"] = restore_live_stage2(broker, user, home / STAGE2_WORKSPACE,
                                                       archived["archived_to"])
+    pruned = prune_deploy_copies(args["artifact_sha256"]) if phase == "execute" and ok else []
     return {"phase": phase, "ok": ok, "steps": report, "deploy_user": user, "archived_workspace": archived,
+            "space_check": space, "deploy_copies_removed": pruned,
             "production_changed": phase in ("execute", "rollback"),
             "next": {"prepare": "owner approves phase=execute with the same artifact and identity",
                      "execute": "verify through the gateway; undo with phase=rollback",
@@ -1208,7 +1361,9 @@ def op_deploy_https_frontend(broker: "Broker", args: dict) -> dict:
     result = broker.runner(unit + ["/usr/bin/python3", "-I", "-B", str(tool), *argv], limit + 60, keep="tail")
     markers = HTTPS_MARKERS.findall(result.output)[-12:]
     ok = result.exit == 0 and not any(m.startswith("HTTPS_FRONTEND_FAILED") for m in markers)
+    pruned = prune_deploy_copies(args["artifact_sha256"]) if phase == "execute" and ok else []
     return {"phase": phase, "ok": ok, "exit": result.exit, "timed_out": result.timed_out, "markers": markers,
+            "deploy_copies_removed": pruned,
             "output": result.output[-6000:], "production_changed": phase in ("execute", "rollback", "recover"),
             "next": {"prepare": "phase=execute with the same artifact and the live identity",
                      "execute": "verify :3105 identity and the OAuth gate; undo with phase=rollback",

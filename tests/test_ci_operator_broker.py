@@ -637,9 +637,11 @@ class BrokerV12Tests(unittest.TestCase):
             path.mkdir(parents=True)
         (self.install / "handlers" / "wp2c-stage2-frontend.py").write_text("# pinned tool\n")
         self.calls: list[list[str]] = []
+        self.free = 64 * 2**30  # #2033: the prepare space check reads this
         patches = [mock.patch.object(broker_module, "DEPLOY_DIR", self.deploy),
                    mock.patch.object(broker_module, "inbox_dir", lambda _b: self.inbox),
-                   mock.patch.object(broker_module, "deploy_account", lambda _b: ("nexolab", self.home, os.getgid()))]
+                   mock.patch.object(broker_module, "deploy_account", lambda _b: ("nexolab", self.home, os.getgid())),
+                   mock.patch.object(broker_module, "free_bytes", lambda _path="/": self.free)]
         for patch in patches:
             patch.start()
             self.addCleanup(patch.stop)
@@ -735,6 +737,10 @@ class BrokerV12Tests(unittest.TestCase):
                 self.assertEqual(argv[argv.index("/usr/bin/mv"):-2], ["/usr/bin/mv", "-n", "-T", "--"])
                 os.rename(src, dst)
                 return broker_module.RunResult(0, "", False, False)
+            if "/usr/bin/rm" in argv:
+                self.assertEqual(argv[argv.index("/usr/bin/rm"):-1], ["/usr/bin/rm", "-r", "--one-file-system", "--"])
+                shutil.rmtree(argv[-1])
+                return broker_module.RunResult(0, "", False, False)
             if fail_step == "stage" and "stage" in argv:
                 # the handler created a partial workspace, then its disk-reserve gate failed
                 (self.home / broker_module.STAGE2_WORKSPACE).mkdir(parents=True)
@@ -746,6 +752,11 @@ class BrokerV12Tests(unittest.TestCase):
                 (self.home / broker_module.STAGE2_WORKSPACE).mkdir(parents=True, exist_ok=True)
                 (self.home / broker_module.STAGE2_WORKSPACE / "stage.json").write_text(
                     json.dumps({"zip_sha256": argv[argv.index("--expect-zip-sha256") + 1]}))
+                # the verified copy of the ZIP contents (regenerable) and the tool's reports (evidence)
+                (self.home / broker_module.STAGE2_WORKSPACE / "artifact").mkdir(exist_ok=True)
+                (self.home / broker_module.STAGE2_WORKSPACE / "artifact" / "frontend-runtime.tar.gz").write_text("x")
+                (self.home / broker_module.STAGE2_WORKSPACE / "reports").mkdir(exist_ok=True)
+                (self.home / broker_module.STAGE2_WORKSPACE / "reports" / "stage-1.json").write_text("{}")
             if "build" in argv:
                 (self.home / broker_module.STAGE2_WORKSPACE / "build.json").write_text("{}")
             return broker_module.RunResult(0, "STAGE2_PREPARED\n", False, False)
@@ -830,11 +841,218 @@ class BrokerV12Tests(unittest.TestCase):
                 self.assertEqual(json.loads((workspace / "stage.json").read_text())["zip_sha256"], "f" * 64)
                 self.assertRegex(restore["failed_prepare_moved_to"],
                                  r"^nexolab-wp2c-stage2-failed-prepare-\d{8}T\d{6}Z$")
-                self.assertTrue((workspace.parent / restore["failed_prepare_moved_to"]).is_dir())
+                aside = workspace.parent / restore["failed_prepare_moved_to"]
+                self.assertTrue(aside.is_dir())
                 self.assertFalse([p for p in workspace.parent.iterdir() if "-archived-" in p.name])
-                self.assertFalse([c for c in self.calls if "/usr/bin/rm" in c])
+                # #2033: the regenerable artifact copy goes, the evidence stays; nothing outside the aside workspace
+                rm_calls = [c for c in self.calls if "/usr/bin/rm" in c]
+                if step == "build":
+                    self.assertEqual(restore["regenerable_removed"], ["artifact"])
+                    self.assertFalse((aside / "artifact").exists())
+                    self.assertTrue((aside / "reports" / "stage-1.json").exists())
+                    self.assertTrue((aside / "stage.json").exists())
+                    self.assertEqual([c[-1] for c in rm_calls], [str(aside / "artifact")])
+                else:
+                    self.assertEqual(restore["regenerable_removed"], [])
+                    self.assertEqual(rm_calls, [])
                 shutil.rmtree(workspace.parent)
                 self.calls.clear()
+
+    def test_prepare_without_space_for_the_build_changes_nothing(self) -> None:
+        """#2033: refused before archiving, copying or extracting; the live workspace and its records stay."""
+        sha = self.artifact(b"z" * 4096)
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        self.free = broker_module.LAN_BUILD_FREE_BYTES + broker_module.LAN_PREPARE_MARGIN_BYTES + 4096  # < + 2 copies
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertEqual(ctx.exception.code, "insufficient_space")
+        self.assertIn("nothing archived, copied or extracted", ctx.exception.detail)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(list(self.deploy.iterdir()), [])
+        self.assertEqual(json.loads((workspace / "stage.json").read_text())["zip_sha256"], "f" * 64)
+        self.assertEqual([p.name for p in workspace.parent.iterdir()], [workspace.name])
+
+    def test_prepare_space_need_counts_only_what_is_still_to_copy_or_extract(self) -> None:
+        sha = self.artifact(b"z" * 4096)
+        base = broker_module.LAN_BUILD_FREE_BYTES + broker_module.LAN_PREPARE_MARGIN_BYTES
+        self.free = base + 2 * 4096
+        result = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["space_check"]["needed_bytes"], base + 2 * 4096)
+        # resume after a built candidate: no build ahead, no space check
+        self.free = 0
+        retry = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(retry["ok"], retry)
+        self.assertIsNone(retry["space_check"])
+
+    def test_the_live_workspace_build_of_the_previous_release_does_not_skip_the_space_check(self) -> None:
+        """#2034 review: build.json of the live release never counts as the new artifact's build."""
+        sha = self.artifact(b"z" * 4096)
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        (workspace / "build.json").write_text(json.dumps({"tag": "previous", "source": self.LIVE_SOURCE}))
+        self.free = broker_module.LAN_BUILD_FREE_BYTES  # below the need
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertEqual(ctx.exception.code, "insufficient_space")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(json.loads((workspace / "stage.json").read_text())["zip_sha256"], "f" * 64)
+        self.assertTrue((workspace / "build.json").exists())
+
+    def test_extraction_is_counted_with_the_uncompressed_size(self) -> None:
+        """#2034 review: a compressible artifact extracts to far more than its ZIP size."""
+        import io
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("frontend-runtime.tar.gz", b"\0" * (2 * 2**20))
+            archive.writestr("frontend-build-id.txt", b"build")
+        data = buffer.getvalue()
+        self.assertLess(len(data), 64 * 1024)
+        sha = self.artifact(data)
+        base = broker_module.LAN_BUILD_FREE_BYTES + broker_module.LAN_PREPARE_MARGIN_BYTES
+        extracted = 2 * 2**20 + len(b"build")
+        self.assertEqual(broker_module.artifact_extracted_bytes(self.inbox / f"{sha}.zip", len(data)), extracted)
+        self.free = base + 2 * len(data)  # enough under the old (compressed) estimate
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertEqual(ctx.exception.code, "insufficient_space")
+        self.assertEqual(self.calls, [])
+        self.free = base + len(data) + extracted
+        result = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["space_check"]["needed_bytes"], base + len(data) + extracted)
+
+    def test_a_cached_verified_copy_without_the_inbox_zip_is_still_space_checked(self) -> None:
+        """#2034 review: stage_artifact accepts the cached root copy, so the check must count it."""
+        sha = self.artifact(b"z" * 4096)
+        (self.deploy / f"{sha}.zip").write_bytes((self.inbox / f"{sha}.zip").read_bytes())
+        (self.inbox / f"{sha}.zip").unlink()
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        self.free = 0
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertEqual(ctx.exception.code, "insufficient_space")
+        self.assertEqual(self.calls, [])
+        self.assertFalse([p for p in workspace.parent.iterdir() if "failed-prepare" in p.name])
+        # with space: only the extraction is still needed (the copy exists), and prepare runs from the cached copy
+        self.free = broker_module.LAN_BUILD_FREE_BYTES + broker_module.LAN_PREPARE_MARGIN_BYTES + 4096
+        result = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["space_check"]["needed_bytes"], self.free)
+
+    def test_zip_metadata_reads_are_bounded(self) -> None:
+        """#2034 review: an oversized directory or file never drives an allocation in the root broker."""
+        import io
+        import struct
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("a.bin", b"\0" * 4096)
+        data = bytearray(buffer.getvalue())
+        at = data.rfind(b"PK\x05\x06")
+        path = self.inbox / "huge-directory.zip"
+        huge = bytes(data)
+        huge = huge[:at + 12] + struct.pack("<L", 512 * 2**20) + huge[at + 16:]  # claims a 512 MiB directory
+        path.write_bytes(huge)
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.artifact_extracted_bytes(path, len(huge))
+        self.assertEqual(ctx.exception.code, "precondition_failed")
+        many = bytes(data)
+        many = many[:at + 10] + struct.pack("<H", 60000) + many[at + 12:]  # claims 60000 entries
+        path.write_bytes(many)
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.artifact_extracted_bytes(path, len(many))
+        # #2034 review: an end record that counts fewer entries than the directory holds is refused
+        for counts in (struct.pack("<2H", 0, 0), struct.pack("<2H", 0, 1)):
+            short = bytes(data[:at + 8]) + counts + bytes(data[at + 12:])
+            path.write_bytes(short)
+            with self.assertRaises(broker_module.Rejected):
+                broker_module.artifact_extracted_bytes(path, len(short))
+        multi = bytes(data[:at + 4]) + struct.pack("<H", 1) + bytes(data[at + 6:])  # a multi-disk archive
+        path.write_bytes(multi)
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.artifact_extracted_bytes(path, len(multi))
+        two = io.BytesIO()
+        with zipfile.ZipFile(two, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("a.bin", b"\0" * 4096)
+            archive.writestr("b.bin", b"\0" * 2 * 2**20)
+        two_data = two.getvalue()
+        two_at = two_data.rfind(b"PK\x05\x06")
+        undercounted = two_data[:two_at + 8] + struct.pack("<2H", 1, 1) + two_data[two_at + 12:]
+        path.write_bytes(undercounted)
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.artifact_extracted_bytes(path, len(undercounted))
+        # #2034 review: a ZIP64 member is refused, never undercounted
+        cd = data.rfind(b"PK\x01\x02")
+        zip64 = bytes(data[:cd + 24]) + struct.pack("<L", 0xFFFFFFFF) + bytes(data[cd + 28:])
+        path.write_bytes(zip64)
+        with self.assertRaises(broker_module.Rejected):
+            broker_module.artifact_extracted_bytes(path, len(zip64))
+        sparse = self.inbox / "sparse.zip"
+        with open(sparse, "wb") as handle:
+            handle.truncate(broker_module.MAX_ARTIFACT_BYTES + 1)  # sparse: no disk use
+        self.assertEqual(broker_module.artifact_extracted_bytes(sparse, 7), 7)
+        path.write_bytes(bytes(data))
+        self.assertEqual(broker_module.artifact_extracted_bytes(path, len(data)), 4096)
+
+    def test_unsupported_zip_metadata_stops_prepare_before_any_change(self) -> None:
+        import io
+        import struct
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("frontend-runtime.tar.gz", b"\0" * 4096)
+        data = buffer.getvalue()
+        cd = data.rfind(b"PK\x01\x02")
+        zip64 = data[:cd + 24] + struct.pack("<L", 0xFFFFFFFF) + data[cd + 28:]
+        sha = self.artifact(zip64)
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertIn("not supported for the space check", ctx.exception.detail)
+        self.assertEqual(self.calls, [])
+        self.assertEqual(list(self.deploy.iterdir()), [])
+        self.assertEqual([p.name for p in workspace.parent.iterdir()], [workspace.name])
+
+    def test_an_unreadable_zip_falls_back_to_its_size(self) -> None:
+        path = self.inbox / "x.zip"
+        path.write_bytes(b"not a zip")
+        self.assertEqual(broker_module.artifact_extracted_bytes(path, 9), 9)
+        link = self.inbox / "link.zip"
+        link.symlink_to(path)
+        self.assertEqual(broker_module.artifact_extracted_bytes(link, 9), 9)
+
+    def test_a_green_execute_keeps_only_recent_verified_copies(self) -> None:
+        """#2033: older root copies of release ZIPs are removed after a GREEN execute; rollback never reads them."""
+        sha = self.artifact()
+        workspace = self.home / broker_module.STAGE2_WORKSPACE
+        workspace.mkdir(parents=True)
+        (workspace / "stage.json").write_text(json.dumps({"zip_sha256": sha}))
+        old = []
+        for index in range(5):
+            name = f"{index:064x}.zip"
+            (self.deploy / name).write_bytes(b"old")
+            os.utime(self.deploy / name, (1_000_000 + index, 1_000_000 + index))
+            old.append(name)
+        (self.deploy / "notes.txt").write_text("not a release copy")
+        failed = broker_module.op_deploy_lan_frontend(self.broker(exit_code=2), self.args("execute", sha))
+        self.assertEqual(failed["deploy_copies_removed"], [])
+        self.assertEqual(len(list(self.deploy.glob("*.zip"))), 6)
+        result = broker_module.op_deploy_lan_frontend(self.broker(output="STAGE2_FRONTEND_GREEN\n"),
+                                                      self.args("execute", sha))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(sorted(result["deploy_copies_removed"]), sorted(old[:2]))
+        self.assertEqual(sorted(p.name for p in self.deploy.glob("*.zip")), sorted([f"{sha}.zip", *old[2:]]))
+        self.assertTrue((self.deploy / "notes.txt").exists())
+
+    def test_execute_and_rollback_are_never_blocked_by_the_prepare_space_check(self) -> None:
+        sha = self.artifact()
+        workspace = self.home / broker_module.STAGE2_WORKSPACE
+        workspace.mkdir(parents=True)
+        (workspace / "stage.json").write_text(json.dumps({"zip_sha256": sha}))
+        self.free = 0
+        self.assertTrue(broker_module.op_deploy_lan_frontend(self.broker(), self.args("execute", sha))["ok"])
+        self.assertTrue(broker_module.op_deploy_lan_frontend(self.broker(), self.args("rollback", "none"))["ok"])
 
     def test_a_failure_after_the_candidate_build_keeps_the_prepared_workspace_for_resume(self) -> None:
         sha = self.artifact()
@@ -2487,7 +2705,7 @@ class BrokerV118GrantLimitTests(unittest.TestCase):
         self.assertEqual(broker_module.GRANT_MAX_SWITCHES, 12)
         self.assertEqual(broker_module.GRANT_MAX_TTL_DAYS, 30)
         self.assertEqual(broker_module.GRANT_WINDOW_SECONDS, 24 * 3600)
-        self.assertEqual(broker_module.VERSION, "1.18.0")
+        self.assertEqual(broker_module.VERSION, "1.19.0")
         self.assertEqual(broker_module.NEVER_GRANTABLE.pattern,
                          r"^(deploy\.backend|backup\.|network\.|wifi\.|storage\.remove|service\.)")
 
