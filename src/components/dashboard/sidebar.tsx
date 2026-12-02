@@ -48,6 +48,14 @@ export const platformNavItems: readonly NavItem[] = [
     group: "monitoring",
     permission: "dashboard.read",
   },
+  // #2031: plain operator wording; the charts of every sensor come right after the cabinets
+  {
+    label: "Графіки",
+    icon: ChartNoAxesCombined,
+    href: "/live",
+    group: "monitoring",
+    permission: "telemetry.read",
+  },
   { label: "Вузли", icon: Network, href: "/nodes", group: "administration", permission: "nodes.read" },
   {
     label: "Сесії випробувань",
@@ -55,13 +63,6 @@ export const platformNavItems: readonly NavItem[] = [
     href: "/sessions",
     group: "tests",
     permission: "dashboard.read",
-  },
-  {
-    label: "Live дані",
-    icon: ChartNoAxesCombined,
-    href: "/live",
-    group: "monitoring",
-    permission: "telemetry.read",
   },
 
   {
@@ -255,12 +256,9 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
               </div>
               <div>
                 <p className="text-[11px] font-semibold text-slate-100">Локальна мережа</p>
-                <p className="text-[9px] text-slate-400">Профіль виконання LOCAL_LAN</p>
+                <p className="text-[9px] text-slate-400">Працює без інтернету</p>
               </div>
             </div>
-            <p className="mt-3 border-t border-white/[0.055] pt-3 text-[10px] leading-4 text-slate-500">
-              Стан сервісів і з’єднань показують відповідні робочі сторінки після фактичної перевірки.
-            </p>
           </div>
           <div className="mt-3 flex items-center justify-between px-1 text-[9px] text-slate-700">
             <span>© 2026 NEXOLAB</span>

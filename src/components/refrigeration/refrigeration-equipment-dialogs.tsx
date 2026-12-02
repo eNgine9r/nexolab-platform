@@ -213,7 +213,7 @@ function EquipmentPassportDialog({
                   placeholder="Вітрина №108-01"
                 />
               </Field>
-              <Field label="Місце розташування" hint="Необов’язково: КК1, КК2 тощо">
+              <Field label="Місце розташування" hint="Необов’язково">
                 <select
                   value={form.nodeId}
                   onChange={(event) => update("nodeId", event.target.value)}

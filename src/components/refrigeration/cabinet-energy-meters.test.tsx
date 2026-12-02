@@ -67,6 +67,24 @@ describe("CabinetEnergyMeters (#1994)", () => {
     expect(await screen.findByText("До вітрини не прив’язано жодного лічильника.")).toBeInTheDocument();
   });
 
+  it("shows no empty panel to a viewer who cannot link a meter (#2031)", async () => {
+    const list = vi.fn(async () => []);
+    const repository: EnergyMeterBindingRepository = { list, bind: vi.fn(), unbind: vi.fn() };
+    render(
+      <CabinetEnergyMeters
+        equipmentId="cab"
+        repository={repository}
+        telemetry={telemetry()}
+        canManage={false}
+      />,
+    );
+    await waitFor(() => expect(list).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(screen.queryByRole("region", { name: "Електролічильники вітрини" })).not.toBeInTheDocument(),
+    );
+    expect(screen.queryByText("До вітрини не прив’язано жодного лічильника.")).not.toBeInTheDocument();
+  });
+
   it("links a meter that reports", async () => {
     const repository: EnergyMeterBindingRepository = {
       list: async () => [],

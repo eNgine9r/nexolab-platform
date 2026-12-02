@@ -1,7 +1,11 @@
 import { deriveChartSourceGapMs } from "@/features/charts/continuity";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-import { decodeRelayBits } from "./controller-monitoring";
+import {
+  decodeRelayBits,
+  EMBRACO_CONTROL_STATE_LABELS,
+  embracoControlStateLabel,
+} from "./controller-monitoring";
 
 export type TimelineInterval = {
   fromMs: number;
@@ -24,15 +28,6 @@ export type RelayTransition = {
   observedAtMs: number;
   previousEventId: string;
   eventId: string;
-};
-
-const STATE_LABELS: Record<number, string> = {
-  0: "Idle",
-  1: "Cooling",
-  2: "Prepare defrost",
-  3: "Defrost",
-  4: "Post-defrost",
-  5: "Pulldown",
 };
 
 const DEFROST_STATE_CODE = 3;
@@ -95,8 +90,8 @@ export function buildControlStateTimeline(
   return intervals(
     samples,
     range,
-    (value) => STATE_LABELS[value] ?? `State ${value}`,
-    (label) => ({ label, active: label !== "Idle" }),
+    (value) => embracoControlStateLabel(value),
+    (label) => ({ label, active: label !== EMBRACO_CONTROL_STATE_LABELS[0] }),
   );
 }
 
@@ -126,7 +121,7 @@ export function buildDefrostTimeline(
     range,
     (value) => value,
     (state) => {
-      if (!Object.hasOwn(STATE_LABELS, state)) return null;
+      if (!Object.hasOwn(EMBRACO_CONTROL_STATE_LABELS, state)) return null;
       const active = state === DEFROST_STATE_CODE;
       return { label: active ? "ON" : "OFF", active };
     },

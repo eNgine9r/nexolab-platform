@@ -43,14 +43,19 @@ export type EmbracoControllerSnapshot = {
   online: boolean;
 };
 
-const CONTROL_STATES: Record<number, string> = {
-  0: "Idle",
-  1: "Cooling",
-  2: "Prepare defrost",
-  3: "Defrost",
-  4: "Post-defrost",
-  5: "Pulldown",
+/** #2031: the one operator wording of the Embraco control states (overview, timeline, catalog). */
+export const EMBRACO_CONTROL_STATE_LABELS: Readonly<Record<number, string>> = {
+  0: "Очікування",
+  1: "Охолодження",
+  2: "Підготовка до відтайки",
+  3: "Відтайка",
+  4: "Після відтайки",
+  5: "Швидке охолодження",
 };
+
+export function embracoControlStateLabel(state: number): string {
+  return EMBRACO_CONTROL_STATE_LABELS[state] ?? `Стан ${state}`;
+}
 
 const ALARMS: Record<number, string> = {
   1: "Висока температура вітрини",
@@ -110,7 +115,7 @@ export function buildEmbracoSnapshot(samples: readonly TelemetrySample[]): Embra
     compressorSpeedRpm: validNumber(speed),
     controlState:
       state?.quality === "valid" && state.value !== null
-        ? (CONTROL_STATES[Math.trunc(state.value)] ?? null)
+        ? (EMBRACO_CONTROL_STATE_LABELS[Math.trunc(state.value)] ?? null)
         : null,
     relayStates:
       relays?.quality === "valid" && relays.value !== null ? decodeRelayBits(Math.trunc(relays.value)) : null,

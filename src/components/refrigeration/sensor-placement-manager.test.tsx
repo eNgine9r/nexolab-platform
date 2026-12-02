@@ -176,9 +176,9 @@ describe("SensorPlacementManager", () => {
     const selector = openAddSelectorAfterRender([freshChannel]);
     const channelButton = within(selector).getByRole("button", { name: /канал 106-03/ });
 
-    expect(channelButton).toHaveTextContent("106-03 · Live");
+    expect(channelButton).toHaveTextContent("106-03 · Актуально");
     act(() => vi.advanceTimersByTime(31_000));
-    expect(channelButton).toHaveTextContent("106-03 · Stale");
+    expect(channelButton).toHaveTextContent("106-03 · Дані застаріли");
   });
 
   it("keeps quick add available without organization context while advanced replacement stays fail-closed", () => {

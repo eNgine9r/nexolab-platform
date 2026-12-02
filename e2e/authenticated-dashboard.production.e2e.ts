@@ -864,7 +864,7 @@ test("navigation follows a restricted selected membership on mobile and desktop"
       for (const name of ["Огляд", "Сесії випробувань", "Звіти", "Налаштування"]) {
         await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible();
       }
-      for (const name of ["Live дані", "Енергомоніторинг", "Тривоги", "Вузли", "Камери", "Поштомати"]) {
+      for (const name of ["Графіки", "Енергомоніторинг", "Тривоги", "Вузли", "Камери", "Поштомати"]) {
         await expect(navigation.getByRole("link", { name, exact: true })).toHaveCount(0);
       }
       await expect(page.getByRole("link", { name: "Відкрити тривоги" })).toHaveCount(0);

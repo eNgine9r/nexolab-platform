@@ -36,6 +36,7 @@ import { hasPermission } from "@/features/security/security-session";
 import type { ClimateChamber } from "@/features/refrigeration/climate-catalog-repository";
 import type { RefrigerationControllerSummary } from "@/features/refrigeration/controller-binding-repository";
 import { createEquipmentCopyDraft } from "@/features/refrigeration/equipment-copy";
+import { embracoControlStateLabel } from "@/features/refrigeration/controller-monitoring";
 import type { RefrigerationEquipmentCreateInput } from "@/features/refrigeration/equipment-repository";
 import {
   createRefrigerationEquipmentRuntime,
@@ -428,7 +429,7 @@ export function RefrigerationCatalogScreen({
                   <option value="normal">Норма</option>
                   <option value="warning">Попередження</option>
                   <option value="alarm">Тривога</option>
-                  <option value="offline">Offline</option>
+                  <option value="offline">Немає зв’язку</option>
                 </select>
 
                 <select
@@ -694,20 +695,12 @@ function EquipmentCard({
 }
 
 function ControllerStatusLine({ summary }: { summary: RefrigerationControllerSummary }) {
-  const stateLabels: Record<number, string> = {
-    0: "Idle",
-    1: "Cooling",
-    2: "Prepare defrost",
-    3: "Defrost",
-    4: "Post-defrost",
-    5: "Pulldown",
-  };
   const capturedMs = summary.lastSeenAt === null ? NaN : Date.parse(summary.lastSeenAt);
   const hasObservedTelemetry = Number.isFinite(capturedMs);
   const state =
     !hasObservedTelemetry || summary.controlState === null
       ? "—"
-      : (stateLabels[summary.controlState] ?? `State ${summary.controlState}`);
+      : embracoControlStateLabel(summary.controlState);
   const speed =
     !hasObservedTelemetry || summary.compressorSpeedRpm === null
       ? "—"

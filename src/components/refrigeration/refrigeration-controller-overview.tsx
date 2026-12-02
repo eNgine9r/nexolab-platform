@@ -42,24 +42,11 @@ export function RefrigerationControllerOverview({
     if (commissionedAssociation)
       return <RefrigerationCommissionedControllerCard association={commissionedAssociation} />;
     return (
-      <section className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-8 text-center">
-        <RadioTower className="mx-auto h-6 w-6 text-slate-600" />
-        <h2 className="mt-3 text-sm font-semibold text-white">○ Контролер не підключено</h2>
-        <p className="mt-2 text-xs text-slate-500">
-          {canCommission && bindingPicker
-            ? "Прив’яжіть контролер, який уже надсилає дані, або підключіть новий."
-            : "До цієї вітрини ще не прив’язано контролер."}
-        </p>
-        {canCommission ? bindingPicker : null}
-        {canCommission ? (
-          <Link
-            href={`/equipment/onboarding/new?target=${encodeURIComponent(equipmentId)}`}
-            className="mt-4 inline-flex rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-400 focus:ring-2 focus:ring-cyan-300 focus:outline-none"
-          >
-            Підключити контролер →
-          </Link>
-        ) : null}
-      </section>
+      <ControllerNotConnected
+        equipmentId={equipmentId}
+        canCommission={canCommission}
+        bindingPicker={bindingPicker}
+      />
     );
   }
   const snapshot = controller.latest;
@@ -233,4 +220,42 @@ function qualityLabel(quality: string): string {
   if (quality === "communication_error") return "Немає зв’язку";
   if (quality === "sensor_error") return "Помилка датчика";
   return "Немає даних";
+}
+
+/**
+ * #2031: one compact card for a cabinet without a controller (Overview and Контролер tab). The one primary action
+ * binds a controller that already sends data; the onboarding wizard for a new controller is a secondary link.
+ */
+export function ControllerNotConnected({
+  equipmentId,
+  canCommission,
+  bindingPicker = null,
+}: {
+  equipmentId: string;
+  canCommission: boolean;
+  bindingPicker?: ReactNode;
+}) {
+  return (
+    <section className="panel p-4 sm:p-5" aria-label="Контролер вітрини">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+        <RadioTower className="h-4 w-4 text-slate-500" />○ Контролер не підключено
+      </h2>
+      {canCommission && bindingPicker ? (
+        bindingPicker
+      ) : (
+        <p className="mt-2 text-xs text-slate-400">До цієї вітрини ще не прив’язано контролер.</p>
+      )}
+      {canCommission ? (
+        <p className="mt-3 text-xs text-slate-400">
+          Новий контролер ще не надсилає дані?{" "}
+          <Link
+            href={`/equipment/onboarding/new?target=${encodeURIComponent(equipmentId)}`}
+            className="font-medium text-cyan-300 underline-offset-2 hover:underline focus:ring-2 focus:ring-cyan-300 focus:outline-none"
+          >
+            Підключити контролер →
+          </Link>
+        </p>
+      ) : null}
+    </section>
+  );
 }

@@ -31,9 +31,9 @@ import type {
 } from "@/features/refrigeration/equipment-repository";
 
 const lifecycleLabel = {
-  active: "Active",
-  maintenance: "Maintenance",
-  retired: "Retired",
+  active: "Активне",
+  maintenance: "Обслуговування",
+  retired: "Виведене з експлуатації",
 } as const;
 
 const lifecycleTone = {

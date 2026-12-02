@@ -85,6 +85,21 @@ describe("TemperatureChart live discovery", () => {
     expect(screen.queryByText("Немає валідної температурної історії.")).not.toBeInTheDocument();
   });
 
+  it("names a tile with the operator's sensor name and keeps the channel id as its tooltip (#2031)", () => {
+    const named = sample("126-01", 4.5);
+    render(
+      <TemperatureChart
+        mode="live"
+        status="live"
+        samples={[named]}
+        channelNames={{ [`${named.node_id}/126-01`]: "Верхня полиця" }}
+      />,
+    );
+    const grid = screen.getByTestId("overview-live-value-grid");
+    expect(within(grid).getByText("Верхня полиця")).toHaveAttribute("title", "126-01");
+    expect(within(grid).queryByText("126-01")).not.toBeInTheDocument();
+  });
+
   it("renders a proven sensor error instead of hiding the channel", () => {
     render(<TemperatureChart mode="live" status="live" samples={[sample("126-01", null, "sensor_error")]} />);
 

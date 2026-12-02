@@ -367,6 +367,7 @@ function LiveTemperatureGrid({
   onHistoryRetry,
   targetDiagnostics,
   allMonitoredChannelsHidden,
+  channelNames,
 }: {
   status: DashboardTelemetryStatus;
   samples: TelemetrySample[];
@@ -382,7 +383,11 @@ function LiveTemperatureGrid({
   onHistoryRetry: () => void;
   targetDiagnostics: Xjp60dTargetDiagnostic[];
   allMonitoredChannelsHidden: boolean;
+  channelNames?: Readonly<Record<string, string>>;
 }) {
+  // #2023/#2031: the operator's sensor name on a tile; the technical channel id stays in its tooltip
+  const tileName = (nodeId: string | undefined, channelId: string) =>
+    (nodeId ? channelNames?.[`${nodeId}/${channelId}`] : undefined) ?? channelId;
   // #2017: an advancing clock, so a channel leaves the grid when it crosses the 24 h cutoff without a reload
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -497,7 +502,9 @@ function LiveTemperatureGrid({
                         style={{ backgroundColor: token.color }}
                         aria-hidden="true"
                       />
-                      <p className="truncate text-[9px] font-semibold text-white">{sample.channel_id}</p>
+                      <p className="truncate text-[9px] font-semibold text-white" title={sample.channel_id}>
+                        {tileName(sample.node_id, sample.channel_id)}
+                      </p>
                     </div>
                     {problem ? (
                       <AlertTriangle className="h-3 w-3 shrink-0 text-red-300" aria-label="Проблема каналу" />
@@ -567,6 +574,7 @@ export function TemperatureChart({
   onHistoryRetry = () => undefined,
   targetDiagnostics = [],
   allMonitoredChannelsHidden = false,
+  channelNames,
 }: {
   mode?: "demo" | "live";
   status?: DashboardTelemetryStatus;
@@ -583,6 +591,8 @@ export function TemperatureChart({
   onHistoryRetry?: () => void;
   targetDiagnostics?: Xjp60dTargetDiagnostic[];
   allMonitoredChannelsHidden?: boolean;
+  /** Operator names of channels keyed `node/channel` (commissioned names). */
+  channelNames?: Readonly<Record<string, string>>;
 }) {
   if (mode === "live") {
     return (
@@ -601,6 +611,7 @@ export function TemperatureChart({
         onHistoryRetry={onHistoryRetry}
         targetDiagnostics={targetDiagnostics}
         allMonitoredChannelsHidden={allMonitoredChannelsHidden}
+        channelNames={channelNames}
       />
     );
   }

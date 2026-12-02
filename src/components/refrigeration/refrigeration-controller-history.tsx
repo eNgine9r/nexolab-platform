@@ -755,8 +755,7 @@ function RelayTransitionJournal({ transitions }: { transitions: readonly RelayTr
     <div className="mt-5 border-t border-white/[0.07] pt-4" data-testid="relay-transition-journal">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="text-[9px] tracking-[0.14em] text-slate-500 uppercase">Relay traceability</p>
-          <h3 className="mt-1 text-sm font-semibold text-white">Журнал перемикань реле</h3>
+          <h3 className="text-sm font-semibold text-white">Журнал перемикань реле</h3>
         </div>
         <span className="text-[10px] text-slate-500">Подій: {transitions.length}</span>
       </div>
@@ -832,8 +831,7 @@ function AlarmHistory({
     .reverse();
   return (
     <section className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-4 sm:p-5">
-      <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">Alarm events</p>
-      <h2 className="mt-1 text-lg font-semibold text-white">Тривоги за вибраний інтервал</h2>
+      <h2 className="text-lg font-semibold text-white">Тривоги за вибраний інтервал</h2>
       {events.length === 0 ? (
         <p className="mt-4 text-xs text-slate-500">
           У валідних sample за цей інтервал активні alarm bits не зафіксовані.

@@ -158,6 +158,29 @@ describe("CabinetSensorsPanel (#1954)", () => {
     expect(screen.getByText("106-17")).toBeInTheDocument();
   });
 
+  it("re-reads connected sensors when «Додати датчики» opens (#2031)", () => {
+    const onRefreshChannels = vi.fn(async () => undefined);
+    render(
+      <CabinetSensorsPanel
+        equipment={equipment}
+        bindings={[]}
+        channels={[channel("106-03")]}
+        bindingsReady
+        canManage
+        repository={repository()}
+        onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
+        onSaved={() => {}}
+        onRefreshChannels={onRefreshChannels}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати датчики" }));
+    expect(onRefreshChannels).toHaveBeenCalledTimes(1);
+    // closing the picker does not refresh again
+    fireEvent.click(screen.getByRole("button", { name: "Додати датчики" }));
+    expect(onRefreshChannels).toHaveBeenCalledTimes(1);
+  });
+
   it("moves a sensor from another cabinet in one confirmed step (#2021)", async () => {
     const repo = repository();
     const onMoveSensor = vi.fn(async () => undefined);

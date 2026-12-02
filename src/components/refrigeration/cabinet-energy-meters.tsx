@@ -100,6 +100,8 @@ export function CabinetEnergyMeters({
   }, [meters, telemetry]);
 
   if (!repository || list?.equipmentId !== equipmentId || list.phase === "unsupported") return null;
+  // #2031: no empty panel for a viewer who cannot link a meter
+  if (!canManage && list.phase === "ready" && list.meters.length === 0) return null;
 
   const openPicker = async () => {
     if (!telemetry) return;

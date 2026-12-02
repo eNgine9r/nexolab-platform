@@ -163,7 +163,7 @@ describe("LiveTelemetryExplorer embedded in a cabinet (#2023)", () => {
       .join("|");
     render(<LiveTelemetryExplorer telemetry={telemetry} embedded selectableKeys={[key]} />);
 
-    expect(screen.queryByRole("heading", { name: "Live дані" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Графіки" })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText("Назва датчика, прилад або технічний ID")).not.toBeInTheDocument();
     expect(screen.queryByTestId("live-inventory-panel")).not.toBeInTheDocument();
     const selection = screen.getByTestId("embedded-sensor-selection");

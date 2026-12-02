@@ -167,8 +167,8 @@ export function ControllerBindingPicker({
                 <div className="min-w-0 text-xs">
                   <p className="font-semibold text-white">Контролер Embraco · адреса {candidate.unitId}</p>
                   <p className="truncate text-slate-400">
-                    Вузол {candidate.nodeId} · {candidate.responding ? "✓ відповідає" : "⚠ немає зв’язку"} ·
-                    останні дані {formatOperationalTimestamp(candidate.lastSeenAt, displayTimeZone)}
+                    {candidate.responding ? "✓ відповідає" : "⚠ немає зв’язку"} · останні дані{" "}
+                    {formatOperationalTimestamp(candidate.lastSeenAt, displayTimeZone)}
                   </p>
                   {candidate.boundToCabinet ? (
                     <p className="text-amber-300">Уже прив’язаний до «{candidate.boundToCabinet}»</p>

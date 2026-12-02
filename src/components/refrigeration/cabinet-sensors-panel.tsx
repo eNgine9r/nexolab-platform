@@ -40,6 +40,7 @@ import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
 const CLOCK_TICK_MS = 10_000;
 const NO_RELEASED: ReadonlySet<string> = new Set();
+const PICKER_REFRESH_MS = 10_000;
 
 /**
  * #1954 (pilot monitoring): the cabinet's sensors first on its page — current readings with an honest state — and
@@ -59,6 +60,7 @@ export function CabinetSensorsPanel({
   onSaved,
   equipmentNames,
   onMoveSensor,
+  onRefreshChannels,
 }: {
   equipment: RefrigerationEquipment;
   organizationId?: string;
@@ -75,6 +77,11 @@ export function CabinetSensorsPanel({
   equipmentNames?: ReadonlyMap<string, string>;
   /** #2021: removes the sensor from the cabinet that uses it, so it can be added here (its history stays there). */
   onMoveSensor?: (channel: AvailableSensor) => Promise<void>;
+  /**
+   * #2031: re-reads the connected channels. Called when «Додати датчики» opens and every 10 s while it is open,
+   * so a device connected a moment ago is offered without reloading the page.
+   */
+  onRefreshChannels?: () => Promise<void>;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const [now, setNow] = useState(() => Date.now());
@@ -103,6 +110,12 @@ export function CabinetSensorsPanel({
     const ticker = window.setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
     return () => window.clearInterval(ticker);
   }, []);
+
+  useEffect(() => {
+    if (!picking || !onRefreshChannels) return;
+    const refresh = window.setInterval(() => void onRefreshChannels(), PICKER_REFRESH_MS);
+    return () => window.clearInterval(refresh);
+  }, [onRefreshChannels, picking]);
 
   const rows = cabinetSensorRows(bindings, channels, now);
   const silent = silentCabinetSensors(rows, now);
@@ -225,6 +238,7 @@ export function CabinetSensorsPanel({
             type="button"
             className="primary-button gap-2"
             onClick={() => {
+              if (!picking) void onRefreshChannels?.();
               setPicking((value) => !value);
               setError(null);
               setNotice(null);

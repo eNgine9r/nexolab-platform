@@ -166,7 +166,7 @@ export function DashboardShell() {
                     href="/live"
                     className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-cyan-300/20 bg-cyan-400/[0.09] px-3.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/[0.16] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
                   >
-                    Live дані <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    Графіки <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 ) : null}
                 {canSeePlatformDestination(security, "/sessions") ? (
@@ -261,6 +261,7 @@ export function DashboardShell() {
                       monitored.channelIds.length > 0 &&
                       temperatureVisibility.visibleChannelIds.length === 0
                     }
+                    channelNames={commissionedNames.displayNames}
                   />
                 </Panel>
               }

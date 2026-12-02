@@ -30,7 +30,7 @@ function EnergyModeGate({ title, message, retry }: { title: string; message: str
             <Gauge className="h-6 w-6 text-cyan-300" />
           </div>
           <div>
-            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB Energy Gate</p>
+            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB</p>
             <h1 className="mt-1 text-xl font-semibold text-white">{title}</h1>
           </div>
         </div>
@@ -159,7 +159,7 @@ export function EnergyScreen() {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-1 h-6 w-6 shrink-0 text-red-300" />
             <div>
-              <p className="text-xs tracking-[0.2em] text-red-300 uppercase">Permission denied</p>
+              <p className="text-xs tracking-[0.2em] text-red-300 uppercase">Доступ заборонено</p>
               <h1 className="mt-1 text-xl font-semibold text-white">Немає доступу до телеметрії</h1>
             </div>
           </div>

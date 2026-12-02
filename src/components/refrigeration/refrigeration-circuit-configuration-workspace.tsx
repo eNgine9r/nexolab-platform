@@ -533,7 +533,7 @@ function CircuitLifecycleSection({
     <section className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[10px] tracking-[0.14em] text-slate-500 uppercase">Lifecycle</p>
+          <p className="text-[10px] tracking-[0.14em] text-slate-500 uppercase">Стан контуру</p>
           <h3 className="mt-1 text-base font-semibold text-white">{circuit.displayName}</h3>
         </div>
         <StatusChip text={current ? lifecycleLabels[current.state] : loading ? "Завантаження" : "Невідомо"} />

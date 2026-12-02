@@ -61,7 +61,7 @@ const equipmentStatusLabel: Record<EquipmentStatus, string> = {
   normal: "Норма",
   warning: "Увага",
   alarm: "Тривога",
-  offline: "Offline",
+  offline: "Немає зв’язку",
 };
 
 const lifecycleLabel: Record<EquipmentLifecycleStatus, string> = {
@@ -633,6 +633,7 @@ export function RefrigerationDetailScreen({
                   onBindingsChange={setBindings}
                   equipmentNames={equipmentNames}
                   onMoveSensor={moveSensorHere}
+                  onRefreshChannels={refreshChannelSamples}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
                 />
                 <CabinetEnergyMeters
