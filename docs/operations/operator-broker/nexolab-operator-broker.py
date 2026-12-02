@@ -50,6 +50,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
@@ -1111,19 +1112,45 @@ def drop_regenerable_stage2(broker: "Broker", user: str, aside: Path) -> list[st
     return removed
 
 
+ZIP_SIZE_MAX_ENTRIES = 256
+
+
+def artifact_extracted_bytes(path: Path, compressed: int) -> int:
+    """#2034 review: the uncompressed size of the ZIP members (what `stage` writes), never less than the ZIP.
+
+    Read from the central directory without following links; an unreadable or oversized directory falls back to the
+    ZIP size, and the Stage 2 tool refuses such an artifact before writing anything.
+    """
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return compressed
+    try:
+        with os.fdopen(fd, "rb") as handle, zipfile.ZipFile(handle) as archive:
+            infos = archive.infolist()
+            if len(infos) > ZIP_SIZE_MAX_ENTRIES:
+                return compressed
+            return max(compressed, sum(info.file_size for info in infos))
+    except (OSError, zipfile.BadZipFile, ValueError):
+        return compressed
+
+
 def lan_prepare_space_check(broker: "Broker", sha256: str, workspace: Path, staged: str | None) -> dict | None:
     """#2033: refuse a prepare that cannot reach the build before anything is archived, copied or extracted."""
-    if (workspace / "build.json").exists():
-        return None  # resume after a built candidate: no build, no staging
+    # #2034 review: only a workspace staged with THIS artifact and already built resumes without a build; the live
+    # workspace always holds the build.json of the previous release and is archived, then staged and built anew.
+    if staged == sha256 and (workspace / "build.json").exists():
+        return None
+    path = inbox_dir(broker) / f"{sha256}.zip"
     try:
-        size = os.stat(inbox_dir(broker) / f"{sha256}.zip", follow_symlinks=False).st_size
+        size = os.stat(path, follow_symlinks=False).st_size
     except OSError:
         return None  # stage_artifact refuses a missing artifact without touching anything
     need = LAN_BUILD_FREE_BYTES + LAN_PREPARE_MARGIN_BYTES
     if staged != sha256:
-        need += size  # extraction into the workspace
+        need += artifact_extracted_bytes(path, size)  # the files the tool extracts into the workspace
     if not (DEPLOY_DIR / f"{sha256}.zip").exists():
-        need += size  # the verified root-controlled copy
+        need += size  # the verified root-controlled copy (the ZIP itself)
     # the root copy and the workspace may live on different filesystems: the tighter one decides
     anchor = workspace
     while not anchor.exists() and anchor != anchor.parent:

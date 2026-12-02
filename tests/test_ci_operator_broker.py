@@ -885,6 +885,51 @@ class BrokerV12Tests(unittest.TestCase):
         self.assertTrue(retry["ok"], retry)
         self.assertIsNone(retry["space_check"])
 
+    def test_the_live_workspace_build_of_the_previous_release_does_not_skip_the_space_check(self) -> None:
+        """#2034 review: build.json of the live release never counts as the new artifact's build."""
+        sha = self.artifact(b"z" * 4096)
+        workspace = self.live_workspace({"execute-20261127T150000000000Z.json": self.green()})
+        (workspace / "build.json").write_text(json.dumps({"tag": "previous", "source": self.LIVE_SOURCE}))
+        self.free = broker_module.LAN_BUILD_FREE_BYTES  # below the need
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertEqual(ctx.exception.code, "insufficient_space")
+        self.assertEqual(self.calls, [])
+        self.assertEqual(json.loads((workspace / "stage.json").read_text())["zip_sha256"], "f" * 64)
+        self.assertTrue((workspace / "build.json").exists())
+
+    def test_extraction_is_counted_with_the_uncompressed_size(self) -> None:
+        """#2034 review: a compressible artifact extracts to far more than its ZIP size."""
+        import io
+        import zipfile
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("frontend-runtime.tar.gz", b"\0" * (2 * 2**20))
+            archive.writestr("frontend-build-id.txt", b"build")
+        data = buffer.getvalue()
+        self.assertLess(len(data), 64 * 1024)
+        sha = self.artifact(data)
+        base = broker_module.LAN_BUILD_FREE_BYTES + broker_module.LAN_PREPARE_MARGIN_BYTES
+        extracted = 2 * 2**20 + len(b"build")
+        self.assertEqual(broker_module.artifact_extracted_bytes(self.inbox / f"{sha}.zip", len(data)), extracted)
+        self.free = base + 2 * len(data)  # enough under the old (compressed) estimate
+        with self.assertRaises(broker_module.Rejected) as ctx:
+            broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertEqual(ctx.exception.code, "insufficient_space")
+        self.assertEqual(self.calls, [])
+        self.free = base + len(data) + extracted
+        result = broker_module.op_deploy_lan_frontend(self.moving_broker(), self.args("prepare", sha))
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(result["space_check"]["needed_bytes"], base + len(data) + extracted)
+
+    def test_an_unreadable_zip_falls_back_to_its_size(self) -> None:
+        path = self.inbox / "x.zip"
+        path.write_bytes(b"not a zip")
+        self.assertEqual(broker_module.artifact_extracted_bytes(path, 9), 9)
+        link = self.inbox / "link.zip"
+        link.symlink_to(path)
+        self.assertEqual(broker_module.artifact_extracted_bytes(link, 9), 9)
+
     def test_a_green_execute_keeps_only_recent_verified_copies(self) -> None:
         """#2033: older root copies of release ZIPs are removed after a GREEN execute; rollback never reads them."""
         sha = self.artifact()
