@@ -1,3 +1,13 @@
+## 2026-12-02 (5) — ОНОВЛЕНО: consolidated pilot release ae4e57c4 on all interfaces; Broker 1.18.0
+
+- **Broker:** owner package installed Operator Broker 1.18.0 directly over the Pi's 1.16.0 (`676cb71f`; 1.17.0 had never been installed) under the broker and HTTPS locks; installed file = pin `1e54e500…`. The `frontend-release` grant now allows 12 switches per rolling 24 h for 30 days (grant `c5a1f5e2…`); the 4 switches used before the upgrade stayed counted (history = audit chain). #2027, PRs #2028/#2029 (install acceptance proves the direct 1.16.0 → 1.18.0 upgrade, rollback and roll forward).
+- **LAN, `:8443`, `:8444`:** `ae4e57c4` build `y3RWFo6-DOofggatQTKNT` (prepare receipt 561 incl. PREVIEW_GREEN against the real backend; execute receipt 562 `STAGE2_FRONTEND_GREEN`). Rollback target `5165cb71`/`Ka6XodKbcpTTnJsKUR0dJ` (verified).
+- **`:443`/`:3105`:** `ae4e57c4` build `eSQrPr-G2mLmP_kDTaOk0` (prepare 565, execute 566 `HTTPS_FRONTEND_GREEN`). Rollback target `5165cb71`. The first prepare (563) refused at 20.19 GiB free (reserve kept, nothing extracted); a regenerable build-cache cleanup freed 2.1 GiB.
+- **Verified ~13:56 UTC:** runtime identity on all four; `/`, `/login`, `/refrigeration`, `/refrigeration/compare`, `/energy`, `/live` and a chunk 200 on LAN, `:8443`, `:8444`, `:3105`; API `400` without organization, `401` with it, session `401`; WebSocket `/api/v1/telemetry/live` `101` on LAN, `:8443`, `:8444`; `:443` 302 to OAuth. Device Agent: last sample seconds old, queue 0, MQTT connected; `degraded` only for the one endpoint of the intentionally disconnected Embraco Sync unit 2.
+- **In the release:** move a sensor between cabinets (#2021/#2022); operator-first cabinet pages (#2023/#2025): charts without global Live parts and with a cabinet-scoped sensor picker, text buttons, Ukrainian controller copy, quality-only labels, Overview tiles without raw quality codes.
+- **Space:** free 21.89 GiB; the 2d423452 inbox ZIPs removed (neither live nor rollback). The next LAN build (≥ 23 GiB) needs the superseded 2d423452 dashboard image removed with an owner approval.
+- **Not changed:** Telemetry Service, Device Agent, DR #1428, network, hardware; exception #1447 expires 2026-12-08 without renewal.
+
 ## 2026-12-02 (4) — Consolidated pilot release ae4e57c4 built and staged; deploy at the next grant window
 
 - **Merged:** #2022 (move a sensor between cabinets in one confirmed step; a partially completed move keeps the sensor addable), #2025 (#2023 operator-first pages: cabinet and comparison charts without the global Live parts, with a cabinet-scoped sensor picker; text buttons «Додати вітрину» and «Відкрити»; Ukrainian controller copy; quality-only labels; Overview tiles without raw quality codes), #2024 (state formatting).

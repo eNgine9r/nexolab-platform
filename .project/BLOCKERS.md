@@ -1,4 +1,4 @@
-## 2026-12-02 — Consolidated release ae4e57c4: grant window and LAN build space
+## 2026-12-02 — (resolved) Consolidated release ae4e57c4: deployed 13:5x UTC after Broker 1.18.0 (12 switches/24 h)
 
 - Grant `frontend-release` used 4 of 4 switches in 24 h; the agent deploys `:443` and LAN at the next window (about 2026-12-03 07:30 UTC) and does not bypass the limit.
 - LAN build space: as `nexolab`, `sha256sum ~nexolab-dev/owner-outbox/owner-approve-images-20261202-v2.sh` (`35b27e4f6f46f3cf68c611d26868da7c8ba7de316b63174ff76be69c68dd3c9e`), copy to `~`, run. Approval only (24 h, single use) for `storage.remove-images` manifest `032625df271e5733c6fcafb315ea8da7fc903fb3ac7f53f6b714af4aad4494d3`; the broker re-checks the image and refuses a protected or referenced one. Live and rollback images, recovery images, volumes and data are untouched.
