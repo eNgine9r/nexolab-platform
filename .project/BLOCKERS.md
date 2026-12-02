@@ -1,7 +1,6 @@
-## 2026-12-02 — LAN release 2d423452 needs ≥ 22 GiB free (#2012)
+## 2026-12-02 — LAN release 2d423452 needs ≥ 23 GiB free at build (#2012)
 
-- LAN prepare refuses below 20 GiB reserve + 2 GiB (reserve unchanged); 20.71 GiB free. The HTTPS prune alone reaches only ~21.98 GiB.
-- As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-lan-space-20261202-v2.sh` (`63090b7b478f80772d9c045c97ffc9d7dc38ae8dff0d8c2c9be72837bdd3532b`), copy to `~`, run once (report), then `--apply`. A removes only the HTTPS copies of 6cf07cf3 and a3ca5f9e under the broker mutation lock and the HTTPS tool lock with fail-closed re-checks; B approves broker `storage.remove-workspaces` for manifest `e76cf5ed…` (nexolab-1522-release-469485b0, ~0.91 GiB) → ~22.89 GiB. The earlier `owner-package-https-prune-20261202.sh` is withdrawn. The agent then runs the removal and the LAN prepare/execute.
+- LAN prepare passes `stage` at ≥ 22 GiB but `build` stops below 20 GiB reserve + 3 GiB (reserve unchanged). Owner package v2 part A (HTTPS prune) done; its single-use approval was consumed by a refused removal (this file then named the workspace, which the broker treats as a protective reference). A new owner approval for broker `storage.remove-workspaces` with the hash-bound inbox manifest listed in #2012 is needed; the manifest contains only workspaces the broker classifies `candidate` with no protective reference, and no recovery, rollback or measurement data.
 
 ## 2026-12-01 — Exception #1447 expires 2026-12-08
 
