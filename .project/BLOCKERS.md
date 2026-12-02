@@ -1,3 +1,7 @@
+## 2026-12-02 — LAN release 5165cb71 needs ≥ 23 GiB at build
+
+- As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-approve-images-20261202.sh` (`f47bc57dbb3cd61b65761400fa50a5ec1ec944dc0a707cdfa0323cbb5add0330`), copy to `~`, run. Approval only; the broker re-checks every image and refuses protected or rollback-referenced ones. The agent then removes the images and deploys LAN.
+
 ## 2026-12-02 — (not a fault) Embraco Sync unit 2 intentionally disconnected
 
 - The Product Owner confirmed that Embraco Sync unit 2 (bus `commissioning-c4b6e68057fa4c7f`) was physically disconnected on purpose; the timeouts since 2026-12-02 07:10:58 UTC are expected. Communication diagnostics are paused until the controller is reconnected. Its commissioning configuration, the controller binding of CoolesSlim VCC L1250 and all measurement history are kept unchanged.
