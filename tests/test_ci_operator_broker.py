@@ -55,7 +55,11 @@ class RunningBroker:
         self.state = self.tmp / "state"
         (self.state / "approvals").mkdir(parents=True, mode=0o700)
         self.socket = str(self.tmp / "broker.sock")
-        uid = os.getuid() if allowed_uid is None else allowed_uid
+        self.uid = os.getuid() if allowed_uid is None else allowed_uid
+        self.start()
+
+    def start(self) -> None:
+        uid = self.uid
         self.proc = subprocess.Popen(
             [sys.executable, "-I", "-B", str(self.install / BROKER.name), "serve", "--allowed-uids", str(uid),
              "--install-dir", str(self.install), "--state-root", str(self.state), "--test-socket", self.socket,
@@ -102,6 +106,19 @@ class RunningBroker:
                                     "expires_at": time.time() + ttl, "approved_by": "owner"}))
         os.chmod(path, mode)
         return approval_id
+
+    def restart(self) -> None:
+        """Stops and starts the broker on the same state (as an upgrade does); the audit chain is kept."""
+        self.proc.terminate()
+        try:
+            self.proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            self.proc.kill()
+        if self.proc.stdout is not None:
+            self.proc.stdout.close()
+        if os.path.exists(self.socket):
+            os.unlink(self.socket)
+        self.start()
 
     def close(self) -> None:
         self.proc.terminate()
@@ -2387,7 +2404,7 @@ class BrokerV18GrantTests(unittest.TestCase):
         self.assertEqual(self.broker.call("test.deploy", {"phase": "prepare"})["error"], "grant_invalid")
         self.broker.grant("test-release", days=90)
         self.assertEqual(self.broker.call("test.deploy", {"phase": "prepare"})["error"], "grant_invalid")
-        self.broker.grant("test-release", switches=9)
+        self.broker.grant("test-release", switches=13)
         self.assertEqual(self.broker.call("test.deploy", {"phase": "prepare"})["error"], "grant_invalid")
 
     def test_production_switches_are_rate_limited_but_rollback_never_is(self) -> None:
@@ -2451,6 +2468,83 @@ class BrokerV18GrantTests(unittest.TestCase):
             self.assertFalse(any(name in p["ops"] for p in broker_module.GRANT_PROFILES.values()))
         self.assertEqual(profile["switches"], {("deploy.lan-frontend", "execute"),
                                                ("deploy.https-frontend", "execute")})
+
+
+class BrokerV118GrantLimitTests(unittest.TestCase):
+    """v1.18 (#2027): up to 12 production switches per rolling 24 h; nothing else about grants changes."""
+
+    def setUp(self) -> None:
+        self.broker = RunningBroker()
+        self.addCleanup(self.broker.close)
+
+    def execute(self) -> dict:
+        return self.broker.call("test.deploy", {"phase": "execute"})
+
+    def used(self) -> int:
+        return self.broker.call("broker.grants")["result"]["switches_last_24h"]
+
+    def test_ceiling_is_twelve_and_the_rest_of_the_grant_policy_is_unchanged(self) -> None:
+        self.assertEqual(broker_module.GRANT_MAX_SWITCHES, 12)
+        self.assertEqual(broker_module.GRANT_MAX_TTL_DAYS, 30)
+        self.assertEqual(broker_module.GRANT_WINDOW_SECONDS, 24 * 3600)
+        self.assertEqual(broker_module.VERSION, "1.18.0")
+        self.assertEqual(broker_module.NEVER_GRANTABLE.pattern,
+                         r"^(deploy\.backend|backup\.|network\.|wifi\.|storage\.remove|service\.)")
+
+    def test_a_twelve_switch_grant_is_valid_and_a_thirteen_switch_grant_is_refused(self) -> None:
+        self.broker.grant("test-release", days=30, switches=12)
+        self.assertTrue(self.broker.call("test.deploy", {"phase": "prepare"})["ok"])
+        listed = {g["profile"]: g for g in self.broker.call("broker.grants")["result"]["grants"]}
+        self.assertEqual(listed["test-release"]["max_switches_per_day"], 12)
+        self.broker.grant("test-release", days=30, switches=13)
+        self.assertEqual(self.broker.call("test.deploy", {"phase": "prepare"})["error"], "grant_invalid")
+        self.broker.grant("test-release", days=31, switches=12)
+        self.assertEqual(self.broker.call("test.deploy", {"phase": "prepare"})["error"], "grant_invalid")
+
+    def test_the_thirteenth_switch_in_24_hours_is_refused_and_rollback_stays_available(self) -> None:
+        self.broker.grant("test-release", days=30, switches=12)
+        for index in range(12):
+            self.assertTrue(self.execute()["ok"], index)
+        limited = self.execute()
+        self.assertEqual(limited["error"], "grant_rate_limited", limited)
+        self.assertIn("12 production switches in 24 h (grant allows 12)", limited["detail"])
+        self.assertTrue(self.broker.call("test.deploy", {"phase": "rollback"})["ok"])
+        self.assertTrue(self.broker.call("test.deploy", {"phase": "prepare"})["ok"])
+        self.assertEqual(self.used(), 12)
+
+    def test_an_existing_four_switch_grant_stays_valid_with_its_own_limit(self) -> None:
+        self.broker.grant("test-release", days=30, switches=4, issued=time.time() - 3600)
+        for _ in range(4):
+            self.assertTrue(self.execute()["ok"])
+        self.assertEqual(self.execute()["error"], "grant_rate_limited")
+        listed = {g["profile"]: g for g in self.broker.call("broker.grants")["result"]["grants"]}
+        self.assertTrue(listed["test-release"]["active"])
+        self.assertEqual(listed["test-release"]["max_switches_per_day"], 4)
+
+    def test_switches_used_before_an_upgrade_still_count_against_the_new_limit(self) -> None:
+        self.broker.grant("test-release", days=30, switches=4)
+        for _ in range(4):
+            self.assertTrue(self.execute()["ok"])
+        self.broker.restart()  # the upgrade restarts the broker on the same audit chain
+        self.assertEqual(self.used(), 4)
+        self.broker.grant("test-release", days=30, switches=12)  # the owner activates the 12-switch grant
+        self.assertEqual(self.used(), 4)
+        for index in range(8):
+            self.assertTrue(self.execute()["ok"], index)
+        self.assertEqual(self.execute()["error"], "grant_rate_limited")
+        self.assertEqual(self.used(), 12)
+        audit = [json.loads(line) for line in (self.broker.state / "audit.jsonl").read_text().splitlines()]
+        self.assertEqual(sum(1 for entry in audit if entry.get("grant", {}).get("switch") is True), 12)
+
+    def test_grant_cli_accepts_twelve_and_refuses_thirteen(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("runs as root")
+        base = [sys.executable, "-I", "-B", str(BROKER), "grant", "--profile", "frontend-release", "--ttl-days", "30"]
+        ok = subprocess.run([*base, "--max-switches-per-day", "12"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(ok.returncode, 77, ok.stderr)  # argument accepted; only root may grant
+        refused = subprocess.run([*base, "--max-switches-per-day", "13"], capture_output=True, text=True, timeout=30)
+        self.assertEqual(refused.returncode, 2, refused.stderr)
+        self.assertIn("1..12", refused.stderr)
 
 
 class BrokerHttpsFrontendTests(unittest.TestCase):

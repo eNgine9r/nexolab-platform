@@ -113,7 +113,7 @@ The owner can let the agent release the **frontend** without a per-run approval.
 | Profiles       | Fixed in the broker code. `frontend-release` = `deploy.lan-frontend` (prepare, execute, rollback), `deploy.https-frontend` (prepare, execute, rollback, recover), `storage.cleanup-regenerable` |
 | Never granted  | `deploy.backend*`, `backup.*`, `network.*`, `wifi.*`, `storage.remove*`, `service.*` — checked before any profile, so DR #1428 and the backend stay per-run owner approvals                     |
 | Expiry         | 1–30 days (default 14). `revoke --profile` ends it at once; the file is kept as `*.revoked-<ts>`                                                                                                |
-| Rate limit     | 1–4 production switches (`execute`) per rolling 24 h across both interfaces (default 2), rebuilt from the audit chain after a restart. Rollback and recover are never limited                   |
+| Rate limit     | 1–12 production switches (`execute`) per rolling 24 h across both interfaces (default 2), rebuilt from the audit chain after a restart. Rollback and recover are never limited                  |
 | Run-time gates | Unchanged: artifact SHA-256 hashed while copying into root staging, expected live identity, ≥ 20 GiB reserve plus working space, preview, automatic verified rollback on any failed check       |
 | Audit          | Every grant-authorized run carries `grant {grant_id, profile, granted_by, expires_at, switch}` in the hash chain. `broker.grants` (read) shows active grants and switches used                  |
 | Precedence     | An explicit `--approval` always wins over a grant                                                                                                                                               |
@@ -269,3 +269,12 @@ The printed `approval_id` is given to the agent, which passes it with `--approva
 - refusal to start with a writable broker, install directory or handler, or a symlinked handler;
 - standing grants (#1881): no grant, active, out-of-profile arguments, never-grantable ops, expired, mode 0644, over-long expiry, the rate limit and its rebuild from the audit chain, rollback never limited, approval precedence, root-only `grant`/`revoke`;
 - the root-only `approve`, the unit hardening, `systemd-analyze verify`, and that the installer pins match the files.
+
+## Grant switch ceiling 12 (v1.18, #2027)
+
+The Product Owner raised the ceiling of a standing grant to 12 production switches (`execute` of `deploy.lan-frontend` or `deploy.https-frontend`) per rolling 24 h; the TTL ceiling stays 30 days. Nothing else changes: the fixed profiles and their arguments, `NEVER_GRANTABLE`, single-use approvals and their precedence, rollback/recover outside the limit, the audit hash chain, the mutation lock and the release tools' disk reserve (20 GiB plus working space). The count of used switches is rebuilt from the audit chain when the broker starts, so an upgrade keeps the switches already used. An existing grant keeps its own limit until the owner replaces it:
+
+```bash
+sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py grant --profile frontend-release \
+  --ttl-days 30 --max-switches-per-day 12 --reason "pilot frontend releases (#2027)"
+```

@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.17.0"
+VERSION = "1.18.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -1239,7 +1239,9 @@ GRANT_PROFILES: dict[str, dict] = {
 NEVER_GRANTABLE = re.compile(r"^(deploy\.backend|backup\.|network\.|wifi\.|storage\.remove|service\.)")
 GRANT_PROFILE_NAME = re.compile(r"^[a-z][a-z0-9-]{1,40}$")
 GRANT_MAX_TTL_DAYS = 30
-GRANT_MAX_SWITCHES = 4
+# #2027 (Product Owner 2026-12-02): up to 12 production switches per rolling 24 h. The count is rebuilt from the
+# audit chain on start, so an upgrade keeps the switches already used.
+GRANT_MAX_SWITCHES = 12
 GRANT_WINDOW_SECONDS = 24 * 3600
 
 
