@@ -98,6 +98,35 @@ describe("ControllerBindingPicker (#1950)", () => {
     });
   });
 
+  it("names the node only when it tells two candidates apart (#2031 review)", async () => {
+    const repository: RefrigerationControllerBindingRepository = {
+      get: async () => null,
+      listSummaries: async () => [],
+      bind: vi.fn(async () => bound),
+    };
+    const telemetry = {
+      latest: async () => ({
+        items: [sample("EMBRACO-1"), { ...sample("EMBRACO-1"), event_id: "second", node_id: "edge-02" }],
+        count: 2,
+        limit: 200,
+        offset: 0,
+        next_offset: null,
+      }),
+    } as unknown as TelemetryAdapter;
+    render(
+      <ControllerBindingPicker
+        equipmentId="cab"
+        cabinetNodeId={null}
+        repository={repository}
+        telemetry={telemetry}
+        onBound={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Прив’язати підключений контролер/ }));
+    expect(await screen.findByText(/адреса 1 · вузол edge-01/)).toBeInTheDocument();
+    expect(screen.getByText(/адреса 1 · вузол edge-02/)).toBeInTheDocument();
+  });
+
   it("shows why the server refused the binding", async () => {
     const onBound = setup(async () => {
       throw new Error("Контролер не надсилає даних на цьому вузлі. Перевірте підключення.");
