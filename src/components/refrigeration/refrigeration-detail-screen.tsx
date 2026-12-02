@@ -431,6 +431,23 @@ export function RefrigerationDetailScreen({
   const visibleChamberLabel =
     chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Місце не вказано");
 
+  // #2021: a sensor used on another cabinet is removed there first (current version of that cabinet); its history
+  // stays with that cabinet, and this cabinet's series starts when the sensor is added here
+  const moveSensorHere = async (channel: AvailableSensor) => {
+    const lifecycle = runtime.lifecycleRepository;
+    const equipmentRepository = runtime.equipmentRepository;
+    if (!lifecycle || !equipmentRepository || !channel.boundEquipmentId || !channel.boundSlotKey) {
+      throw new Error("перенесення недоступне");
+    }
+    // a fresh read: the cached list may hold an older version of the other cabinet
+    const structural = runtime.structuralSnapshotRepository;
+    const other = structural?.refresh
+      ? (await structural.refresh(channel.boundEquipmentId)).equipment
+      : await equipmentRepository.get(channel.boundEquipmentId);
+    await lifecycle.unbindSensor(other.id, channel.boundSlotKey, other.version);
+    structural?.invalidate(other.id);
+  };
+
   // #1950: bind a controller that already sends data, without the technical onboarding wizard
   const controllerBindingPicker = (
     <ControllerBindingPicker
@@ -608,6 +625,7 @@ export function RefrigerationDetailScreen({
                   onEquipmentChange={setEquipmentRecord}
                   onBindingsChange={setBindings}
                   equipmentNames={equipmentNames}
+                  onMoveSensor={moveSensorHere}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
                 />
                 <CabinetEnergyMeters

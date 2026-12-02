@@ -158,6 +158,67 @@ describe("CabinetSensorsPanel (#1954)", () => {
     expect(screen.getByText("106-17")).toBeInTheDocument();
   });
 
+  it("moves a sensor from another cabinet in one confirmed step (#2021)", async () => {
+    const repo = repository();
+    const onMoveSensor = vi.fn(async () => undefined);
+    const onSaved = vi.fn();
+    render(
+      <CabinetSensorsPanel
+        equipment={equipment}
+        bindings={[binding]}
+        channels={[
+          channel("106-03"),
+          channel("106-06", { isBound: true, boundEquipmentId: "cab-2", boundSlotKey: "front-04" }),
+        ]}
+        bindingsReady
+        canManage
+        repository={repo}
+        onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
+        onSaved={onSaved}
+        equipmentNames={new Map([["cab-2", "Вітрина біля входу"]])}
+        onMoveSensor={onMoveSensor}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати датчики" }));
+    fireEvent.click(screen.getByRole("button", { name: "Перенести на цю вітрину" }));
+    expect(screen.getByText(/Прибрати з вітрини «Вітрина біля входу» і додати сюди\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Перенести" }));
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+    expect(onMoveSensor).toHaveBeenCalledWith(expect.objectContaining({ channelId: "106-06" }));
+    const payload = vi.mocked(repo.replaceSensorConfiguration).mock.calls[0][3];
+    expect(payload.map((item) => item.channelId)).toEqual(["106-03", "106-06"]);
+    expect(screen.getByText(/Датчик перенесено з вітрини «Вітрина біля входу»/)).toBeInTheDocument();
+  });
+
+  it("changes nothing here when the sensor cannot be removed from the other cabinet (#2021)", async () => {
+    const repo = repository();
+    render(
+      <CabinetSensorsPanel
+        equipment={equipment}
+        bindings={[binding]}
+        channels={[channel("106-06", { isBound: true, boundEquipmentId: "cab-2", boundSlotKey: "front-04" })]}
+        bindingsReady
+        canManage
+        repository={repo}
+        onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
+        onSaved={() => {}}
+        equipmentNames={new Map([["cab-2", "Вітрина біля входу"]])}
+        onMoveSensor={vi.fn(async () => {
+          throw new Error("недостатньо прав");
+        })}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Додати датчики" }));
+    fireEvent.click(screen.getByRole("button", { name: "Перенести на цю вітрину" }));
+    fireEvent.click(screen.getByRole("button", { name: "Перенести" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Не вдалося прибрати датчик з вітрини «Вітрина біля входу»: недостатньо прав. На цій вітрині нічого не змінено.",
+    );
+    expect(repo.replaceSensorConfiguration).not.toHaveBeenCalled();
+  });
+
   it("explains how to add sensors when the cabinet has no source and none are added", () => {
     render(
       <CabinetSensorsPanel
