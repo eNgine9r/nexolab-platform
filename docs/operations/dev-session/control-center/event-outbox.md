@@ -27,4 +27,4 @@ Six tests passed in an isolated local environment: five in-memory cases and one 
 
 DCC-03B adds a bounded producer and sender lifecycle, separate credential identity, fixed localized messages, actual hook acceptance and observable failures. Before any live change, confirm organization policy, resource reserve, file permissions and preservation of existing notifications. Never enable inbound Telegram commands as a workaround for the deferred Channels integration.
 
-Checkpoint in this document and Issue #2052. The shared sprint files are not overwritten during concurrent pilot work.
+Checkpoint: `.project/CURRENT_STATE.md` and `development_control_center` in `.project/LAST_CHECKPOINT.json` (#2065), together with Issue #2052; the pilot state there stays authoritative.
