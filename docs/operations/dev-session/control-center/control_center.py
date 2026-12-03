@@ -167,6 +167,7 @@ class Collector:
         self.repo = repo
         self.github = github
         self.outbox = SUPERVISOR_DB if outbox is None else outbox
+        self.serve = False
         self.previous = cpu_ticks()
         self.cached = None
         self.last = 0
@@ -207,7 +208,7 @@ class Collector:
         self.cached = {"observed_at": stamp, "cpu": cpu, "ram": memory_percent(), "disk": disk_percent,
                        "free_gib": free, "reserve_ok": reserve, "temp": temperature(), "claude": agent,
                        "tmux_socket": socket, "project": project, "events": list(self.events),
-                       "ci": "unknown", "telegram": "unknown", "tailscale": "unknown", "hooks": "unknown",
+                       "ci": "unknown", "telegram": "unknown", "tailscale": "unknown", "hooks": "unknown", "serve": self.serve,
                        "notifications": notification_state(self.outbox)}
         self.last = monotonic
         return self._view()
@@ -233,7 +234,7 @@ def render(route, data):
     if route == "/":
         tiles = "".join(f'<section class="panel"><small>{label}</small><strong class="metric">{e(display(data[key], unit))}</strong></section>' for label, key, unit in (("CPU", "cpu", "%"), ("RAM", "ram", "%"), ("SSD /", "disk", "%"), ("Температура CPU", "temp", " °C")))
         reserve = "Резерв ≥ 20 GiB" if data["reserve_ok"] is True else "Нижче резерву" if data["reserve_ok"] is False else "Невідомо"
-        body = '<section class="panel"><h2>Claude Code</h2>' + row("Процес", "Виявлено" if data["claude"] == "detected" else "Не підтверджено") + row("Останній checkpoint", link(p["issue"])) + '<p>Наявність процесу не підтверджує виконання завдання.</p></section><div class="grid">' + tiles + '</div><section class="panel"><h2>Ресурси та компоненти</h2>' + row("Вільно на /", e(display(data["free_gib"], " GiB"))) + row("Диск", e(reserve)) + row("tmux", "Сокет наявний" if data["tmux_socket"] else "Не підтверджено") + row("Tailscale", "Не перевірено") + row("Сповіщення Telegram", notification_text(data.get("notifications"))) + '</section>'
+        body = '<section class="panel"><h2>Claude Code</h2>' + row("Процес", "Виявлено" if data["claude"] == "detected" else "Не підтверджено") + row("Останній checkpoint", link(p["issue"])) + '<p>Наявність процесу не підтверджує виконання завдання.</p></section><div class="grid">' + tiles + '</div><section class="panel"><h2>Ресурси та компоненти</h2>' + row("Вільно на /", e(display(data["free_gib"], " GiB"))) + row("Диск", e(reserve)) + row("tmux", "Сокет наявний" if data["tmux_socket"] else "Не підтверджено") + row("Приватний HTTPS", "Лише власник" if data.get("serve") else "Вимкнено") + row("Сповіщення Telegram", notification_text(data.get("notifications"))) + '</section>'
     elif route == "/tasks":
         body = '<section class="panel"><h2>Локальний стан проєкту</h2>' + row("Checkpoint", link(p["issue"])) + row("Вік запису, хв", e(display(round(p["age_seconds"] / 60) if p["age_seconds"] is not None else None))) + '<p>Історія репозиторію, не поточний GitHub CI.</p></section><section class="panel"><h2>Незавершені задачі: показано ' + e(str(len(p["tasks"]))) + ' з ' + e(str(p.get("tasks_total", len(p["tasks"])))) + '</h2>' + ("".join(row(f'Issue #{task["issue"]}', e(LABELS[task["lifecycle"]])) for task in p["tasks"]) or "Немає доступних записів") + '</section>'
     else:
@@ -244,13 +245,51 @@ def render(route, data):
     return f'<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="{REFRESH}"><title>NEXOLAB Development Control Center</title><style>{CSS}</style><main><header><div><h1>NEXOLAB</h1><small>Development Control Center</small></div><small>Локальний огляд</small></header><nav>{nav}</nav>{body}<footer>Знімок UTC: {e(data["observed_at"])} · LOCAL_LAN · Лише читання</footer></main></html>'
 
 
+PROXY_HEADERS = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "Tailscale-User-Login",
+                 "Tailscale-User-Name", "Tailscale-User-Profile-Pic")
+OWNER_LOGIN_LIMIT = 256
+
+
+def load_owner_login(path):
+    """Owner's Tailscale login from a private local file (never in Git); None disables remote access."""
+    if path is None:
+        return None
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            return None
+        value = path.read_text(encoding="utf-8")[:OWNER_LOGIN_LIMIT + 1].strip()
+    except (OSError, UnicodeError):
+        return None
+    if not value or len(value) > OWNER_LOGIN_LIMIT or any(c.isspace() or ord(c) < 32 for c in value):
+        return None
+    return value
+
+
+def allowed(headers, port, serve_host, owner_login):
+    """DCC-04B (#2072). Loopback clients keep the fixed Host guard. Anything that arrives through a
+    proxy (forwarding/identity headers or the Serve host) needs the configured Serve host and the
+    owner's Tailscale login, which Tailscale Serve sets from the connecting node's identity. A tagged
+    or shared device has no login and is denied. Loopback clients on this host could forge headers,
+    but they can already read this read-only page through the loopback Host."""
+    host = headers.get("Host")
+    proxied = host == serve_host or any(headers.get(name) is not None for name in PROXY_HEADERS)
+    if not proxied:
+        return host in {f"127.0.0.1:{port}", f"localhost:{port}"}
+    if not serve_host or not owner_login:
+        return False
+    if host != serve_host and headers.get("X-Forwarded-Host") != serve_host:
+        return False
+    return headers.get("Tailscale-User-Login") == owner_login
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
     def do_GET(self):
         port = self.server.server_port
-        if self.headers.get("Host") not in {f"127.0.0.1:{port}", f"localhost:{port}"}:
+        if not allowed(self.headers, port, getattr(self.server, "serve_host", None), getattr(self.server, "owner_login", None)):
             self.send_error(403)
             return
         if self.path not in {"/", "/tasks", "/events", "/api/status"}:
@@ -319,6 +358,38 @@ class Tests(unittest.TestCase):
                 self.assertNotIn("<script", page)
                 self.assertNotIn("DEMO", page)
 
+    def test_remote_access_only_for_the_owner_through_serve(self):
+        host, owner = "edge.example.ts.net:9443", "owner@example.com"
+        local = {"Host": "127.0.0.1:8765"}
+        self.assertTrue(allowed(local, 8765, host, owner))
+        self.assertTrue(allowed({"Host": "localhost:8765"}, 8765, None, None))
+        self.assertFalse(allowed({"Host": "evil:8765"}, 8765, host, owner))
+        served = {"Host": host, "X-Forwarded-For": "100.64.0.2", "Tailscale-User-Login": owner}
+        self.assertTrue(allowed(served, 8765, host, owner))
+        # Serve may rewrite Host to the backend; X-Forwarded-Host then carries the Serve host.
+        self.assertTrue(allowed({"Host": "127.0.0.1:8765", "X-Forwarded-Host": host, "Tailscale-User-Login": owner}, 8765, host, owner))
+        for headers in ({"Host": host, "Tailscale-User-Login": "other@example.com"},
+                        {"Host": host, "X-Forwarded-For": "100.64.0.3"},
+                        {"Host": "127.0.0.1:8765", "X-Forwarded-For": "100.64.0.3"},
+                        {"Host": "127.0.0.1:8765", "Tailscale-User-Login": owner},
+                        {"Host": "other.ts.net:9443", "Tailscale-User-Login": owner}):
+            self.assertFalse(allowed(headers, 8765, host, owner), headers)
+        self.assertFalse(allowed(served, 8765, None, owner))
+        self.assertFalse(allowed(served, 8765, host, None))
+
+    def test_owner_login_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "login"
+            self.assertIsNone(load_owner_login(path))
+            path.write_text("owner@example.com\n")
+            path.chmod(0o644)
+            self.assertIsNone(load_owner_login(path))
+            path.chmod(0o600)
+            self.assertEqual(load_owner_login(path), "owner@example.com")
+            path.write_text("two words")
+            self.assertIsNone(load_owner_login(path))
+            self.assertIsNone(load_owner_login(None))
+
     def test_notification_counts_from_the_outbox(self):
         from dev_supervisor import hook
         with tempfile.TemporaryDirectory() as directory:
@@ -340,6 +411,8 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--github", action="store_true", help="Enable existing authorized gh polling")
+    parser.add_argument("--serve-host", help="Tailscale Serve host:port that may proxy to this listener (DCC-04B)")
+    parser.add_argument("--owner-login-file", type=Path, help="Private file with the owner's Tailscale login")
     args = parser.parse_args()
     if args.self_test:
         result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests))
@@ -352,6 +425,9 @@ def main():
     poller = GithubPoller(fetch)
     with Server(("127.0.0.1", args.port), Handler) as server:
         server.collector = Collector(args.repo.resolve(), poller)
+        server.serve_host = args.serve_host
+        server.owner_login = load_owner_login(args.owner_login_file)
+        server.collector.serve = bool(server.serve_host and server.owner_login)
         poller.start()
         try:
             server.serve_forever()
