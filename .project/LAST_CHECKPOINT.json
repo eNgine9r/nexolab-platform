@@ -5691,8 +5691,8 @@
     ],
     "verified": "unit/self-tests and exact-head CI per PR; loopback preview and Telegram delivery on nexolab-edge-01 (see runtime)",
     "unverified": [
-      "units, reboot persistence, Serve 9443 and the Mini App until the owner package runs",
-      "iPhone Safari and Telegram Mini App access",
+      "Telegram Mini App and Safari on the iPhone (owner device)",
+      "behaviour across a real reboot",
       "approval/input/limit/error notifications until they occur naturally"
     ],
     "boundaries": [
@@ -5701,18 +5701,19 @@
       "no public Funnel or production route change",
       "no root service, reboot or Docker change"
     ],
-    "status": "all PRs merged at exact-head GREEN with resolved review threads; owner package v2 pending; Channels blocked by organization policy",
+    "status": "runtime accepted 2026-12-03: systemd service and drain timer active, private HTTPS 9443 owner-only, Telegram notifications and Mini App menu set; Channels blocked by organization policy (Remote Control for two-way)",
     "runtime": {
-      "preview_source": "8bad0380885e77580a6dfaedfd04de181a9928d7 (pinned detached worktree ~/.cache/dcc-preview/<sha>)",
-      "listener": "127.0.0.1:8765 only, tmux session nexolab window dcc-preview, development identity, --github polling",
-      "verified_2026_12_03": "Overview/Tasks/Events/api-status 200; POST 405; foreign and tailnet Host 403; traversal and query 404; no-store, nosniff, CSP, DENY; no secret or script in pages; not reachable on LAN or Tailscale IP; live CPU/RAM/SSD/temperature/GitHub readings; production c3420ffc unchanged on all four interfaces",
-      "resources_before": "free 21.30 GiB, MemAvailable 1407 MiB, cgroup nexolab-dev-session.service, port 8765 free, telemetry ready",
-      "telegram": "existing development bot only; notify.py test delivered 11:40:53 UTC; dev_supervisor test delivered 12:08:54 UTC; hooks switched to the pinned supervisor ~/.local/lib/nexolab-dev-supervisor/<sha>; automatic turn_end delivered about 12:09:29 UTC (outbox delivered 1, failed 0); token never read or printed",
-      "rollback": "stop the dcc-preview tmux window process; restore ~/.claude/settings.json.before-dcc-supervisor-20261203 (notify.py hooks)"
+      "service": "nexolab-dev-dcc.service active/enabled, cgroup user-1001.slice/nexolab-dev-dcc.service, listener 127.0.0.1:8765 only, release c12322f6, ~31-55 MiB, NRestarts 0 before the crash test",
+      "crash_recovery": "kill -9 of the main process 19:29:35 UTC; systemd restarted it at 19:29:46 UTC with a new PID, NRestarts=1, /api/status 200",
+      "start_after_reboot": "both units are WantedBy nexolab-dev-session.service (dependency list verified); an actual reboot is not yet observed",
+      "drain_timer": "nexolab-dev-notify-drain.timer active/enabled; last drain Result=success",
+      "serve": "9443 = HTTPS proxy of / to http://127.0.0.1:8765; 443/8443/8444/8445 and Funnel (443 only) unchanged; request from this node (owner identity) 200; forged remote headers with another login 403",
+      "telegram": "menu button = web_app DCC https://nexolab-edge-01.tail7f9b04.ts.net:9443/; outbox delivered, failed 0",
+      "production_after": "c3420ffc on LAN/8443/8444 (Dq1nFrHbUe0hDQB-ugeio) and 3105 (wj21UMHQE48_JnawRtmWi); 443 302; telemetry ready, lag 0.17 s; agent degraded only for Embraco unit 2; free 21 GiB; MemAvailable ~1.25 GiB",
+      "owner_confirmation": "Product Owner reported OWNER_PACKAGE_DONE and an independent check of DCC, HTTPS 9443, service and timer"
     },
     "blocked": [
-      "Claude Code Channels: organization channelsEnabled (Team Owner); Product Owner has no admin access (#2045, external dependency)",
-      "units, Serve 9443 and menu button: owner package v2"
+      "Claude Code Channels: organization channelsEnabled (Team Owner) — external dependency, not bypassed"
     ],
     "release": "~/.local/lib/nexolab-dev-dcc/current -> releases/c12322f66da809c24eaa454a04a04df8aa81fbb8 (no root); hooks call current/dev_supervisor.py",
     "owner_package": {
@@ -5726,7 +5727,6 @@
         "owner-package-dcc-miniapp-20261203.sh.superseded"
       ]
     },
-    "finding": "two Claude processes (tmux windows 0 and 1) resume the same conversation bbf37461; the channel helper refuses until one remains",
     "two_way": "official Remote Control in the Claude app (same local session and context, forwarded permission prompts, push notifications); Telegram: notifications + private Mini App; no inbound Telegram commands"
   }
 }

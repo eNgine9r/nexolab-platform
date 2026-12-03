@@ -2,7 +2,7 @@
 
 - The claude.ai Team organization needs the Owner setting `channelsEnabled`; the Product Owner has no organization admin access. It is not bypassed, and other work continues. Two-way work from the phone uses the official Remote Control (in use for this session); Telegram keeps the notifications and the Control Center Mini App.
 
-## 2026-12-03 — Owner package v3: Control Center service and Telegram Mini App (#2071, #2072, #2079, #2082)
+## 2026-12-03 — (resolved 2026-12-03 21:27 local: OWNER_PACKAGE_DONE, runtime accepted) Owner package v3: Control Center service and Telegram Mini App (#2071, #2072, #2079, #2082)
 
 - As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-v3.sh` (`b0906ec69ab83c226ee544799a075b3e6660ab04f459e31813e84465f927e5f9`, built from main `c12322f6` by `owner-package/build.py`), copy it to `~`, run without arguments (report only), then `--apply`; `--rollback` undoes only what it created. No Claude organization settings are needed.
 - v3 fixes the ChatGPT review (fail-closed Serve reads, own-route rollback, menu failure stops, owner-file backups, one lock for snapshot, change and snapshot) and the PR #2083 review: pending intent; root files handed to the owner; durable journals for units, owner files and the menu button; unique backups; package lock; service reload after rollback; incompatible 9443 stops before any change. 27 end-to-end tests with stubbed system commands, each fix mutation-checked. v1/v2 are renamed `.superseded`.
