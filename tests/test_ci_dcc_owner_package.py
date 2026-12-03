@@ -72,6 +72,9 @@ state = os.path.join(d, "ts.json")
 if args[:3] == ["serve", "status", "--json"]:
     if os.path.exists(os.path.join(d, "ts-fail")):
         sys.exit(1)
+    if (os.path.exists(os.path.join(d, "ts-fail-after-add")) and os.environ.get("FAKE_IN_LOCK") == "1"
+            and "9443" in json.load(open(state)).get("TCP", {})):
+        sys.exit(1)
     print("not json" if os.path.exists(os.path.join(d, "ts-garbage")) else open(state).read())
     sys.exit(0)
 snap = json.load(open(state))
@@ -82,6 +85,8 @@ if "--bg" in args:
     if os.path.exists(os.path.join(d, "ts-extra")):
         snap["TCP"]["8445"] = {"HTTPS": False}
 elif args[-1] == "off":
+    if os.path.exists(os.path.join(d, "ts-off-fail")):
+        sys.exit(1)
     snap.get("TCP", {}).pop(port, None)
     snap["Web"] = {k: v for k, v in snap.get("Web", {}).items() if not k.endswith(":" + port)}
 json.dump(snap, open(state, "w"))
@@ -243,6 +248,47 @@ class OwnerPackageTests(unittest.TestCase):
         self.assertNotEqual(code, 0)
         self.assertIn("removed again", out)
         self.assertNotIn("9443", self.serve()["TCP"])
+
+    def test_post_add_read_failure_reverts(self):  # #2083 review
+        self.touch("ts-fail-after-add")
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("could not be read after adding", out)
+        self.assertEqual(self.serve(), INITIAL_SERVE)
+        self.assertFalse((self.home / ".local/state/nexolab-dev-dcc-package/serve-9443.pending").exists())
+
+    def test_unverified_add_is_recorded_and_rolled_back(self):  # #2083 review
+        self.touch("ts-fail-after-add")
+        self.touch("ts-off-fail")
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("recorded as pending", out)
+        self.assertIn("9443", self.serve()["TCP"])
+        self.assertTrue((self.home / ".local/state/nexolab-dev-dcc-package/serve-9443.pending").exists())
+        (self.fake / "ts-fail-after-add").unlink()
+        (self.fake / "ts-off-fail").unlink()
+        code, out = self.run_pkg()  # the report names the pending route
+        self.assertIn("unfinished --apply (pending)", out)
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.serve(), INITIAL_SERVE)
+
+    def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
+        files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
+        for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):
+            (self.root / "etc/systemd/system" / unit).write_bytes(files[unit])
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertIn("units were not installed by this package; left unchanged", out)
+        for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):
+            self.assertTrue((self.root / "etc/systemd/system" / unit).is_file())
+        log = (self.fake / "systemctl.log").read_text() if (self.fake / "systemctl.log").exists() else ""
+        self.assertNotIn("disable", log)
+        # apply over identical existing units records them as not created; rollback keeps the files
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertTrue((self.root / "etc/systemd/system/nexolab-dev-dcc.service").is_file())
 
     def test_package_text(self):
         text = self.package.read_text()

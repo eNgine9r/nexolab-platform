@@ -10,4 +10,7 @@
   3. A failed Telegram menu button stops before `OWNER_PACKAGE_DONE`.
   4. A different existing `dcc-url`/`dcc-owner-login` is copied to `<name>.before-<UTC>` and restored by `--rollback`.
   5. Snapshot before, the change, snapshot after and the comparison run in one root step under the broker mutation lock and the HTTPS release tool lock.
+- Review of PR #2083:
+  - A Serve read failure after the change reverts the route. If neither verification nor revert succeeds, an intent marker written before the change lets `--rollback` remove it.
+  - `--rollback` disables and moves aside only units that this package created or enabled; units it did not install stay untouched.
 - `tests/test_ci_dcc_owner_package.py` runs the built package end to end with stubbed `sudo`, `flock`, `tailscale`, `systemctl` and similar commands on a temporary root (`DCC_PKG_TEST_ROOT`, never set on the Raspberry Pi). It covers each fix, the report mode, a busy lock, an unexpected Serve difference and the rollback.

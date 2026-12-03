@@ -78,7 +78,11 @@ case "$mode" in
     snap "$work/serve-before.json"
     if python3 -I "$tool" has "$work/serve-before.json" "$port"; then exit 10; fi
     tailscale serve --bg --https="$port" http://127.0.0.1:8765 >/dev/null || exit 4
-    snap "$work/serve-after.json"
+    # A read failure AFTER the change must not look like "nothing changed": revert, report 8, or 9 if the revert fails.
+    if ! { tailscale serve status --json >"$work/serve-after.json" && python3 -I "$tool" validate "$work/serve-after.json"; }; then
+      tailscale serve --https="$port" off >/dev/null || exit 9
+      exit 8
+    fi
     if python3 -I "$tool" added "$work/serve-before.json" "$work/serve-after.json" "$port" "$work/serve-added.json"; then exit 0; fi
     tailscale serve --https="$port" off >/dev/null || exit 6
     exit 5 ;;
@@ -86,6 +90,13 @@ case "$mode" in
     snap "$work/serve-current.json"
     python3 -I "$tool" has "$work/serve-current.json" "$port" || exit 11
     python3 -I "$tool" ours "$work/serve-current.json" "$marker" "$port" || exit 12
+    tailscale serve --https="$port" off >/dev/null || exit 4
+    snap "$work/serve-removed.json"
+    python3 -I "$tool" removed "$work/serve-current.json" "$work/serve-removed.json" "$port" || exit 7
+    exit 0 ;;
+  remove-pending)   # an earlier --apply added the port but could not verify or revert it
+    snap "$work/serve-current.json"
+    python3 -I "$tool" has "$work/serve-current.json" "$port" || exit 11
     tailscale serve --https="$port" off >/dev/null || exit 4
     snap "$work/serve-removed.json"
     python3 -I "$tool" removed "$work/serve-current.json" "$work/serve-removed.json" "$port" || exit 7
@@ -125,16 +136,30 @@ if [ "$MODE" = rollback ]; then
       75) fail "a deployment or broker operation is running; try the rollback again later" ;;
       *) fail "serve rollback stopped (code $rc); check 'tailscale serve status'" ;;
     esac
+  elif [ -f "$STATE/serve-$SERVE_PORT.pending" ]; then
+    rc=0; serve_locked remove-pending "$SERVE_PORT" "$WORK" "$TOOL" || rc=$?
+    case "$rc" in
+      0|11) mv "$STATE/serve-$SERVE_PORT.pending" "$STATE/serve-$SERVE_PORT.pending.retired-$STAMP"; echo "  serve $SERVE_PORT (added by an unfinished --apply) removed or already absent" ;;
+      75) fail "a deployment or broker operation is running; try the rollback again later" ;;
+      *) fail "serve rollback stopped (code $rc); check 'tailscale serve status'" ;;
+    esac
   else
     echo "  serve $SERVE_PORT was not created by this package; left unchanged"
   fi
   if asdev test -f "$CURRENT/dev_supervisor.py" && asdev python3 -I -B "$CURRENT/dev_supervisor.py" menu --reset; then echo "  menu button reset"
   else warnings=1; echo "  WARN: menu button not reset (retry: dev_supervisor.py menu --reset)"; fi
-  sudo systemctl disable --now nexolab-dev-dcc.service nexolab-dev-notify-drain.timer || true
-  for u in $UNITS; do
-    if [ -f "$SYSTEMD_DIR/$u" ]; then sudo mv "$SYSTEMD_DIR/$u" "$SYSTEMD_DIR/$u.removed-$STAMP"; echo "  $u moved aside"; fi
-  done
-  sudo systemctl daemon-reload
+  if [ -f "$STATE/units.json" ]; then
+    read -r -a enabled_by_pkg <<<"$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["enabled"]))' "$STATE/units.json")"
+    read -r -a created_by_pkg <<<"$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["created"]))' "$STATE/units.json")"
+    for u in "${enabled_by_pkg[@]}"; do sudo systemctl disable --now "$u" && echo "  $u disabled and stopped"; done
+    for u in "${created_by_pkg[@]}"; do
+      if [ -f "$SYSTEMD_DIR/$u" ]; then sudo mv "$SYSTEMD_DIR/$u" "$SYSTEMD_DIR/$u.removed-$STAMP"; echo "  $u moved aside"; fi
+    done
+    sudo systemctl daemon-reload
+    mv "$STATE/units.json" "$STATE/units.json.removed-$STAMP"
+  else
+    echo "  units were not installed by this package; left unchanged"
+  fi
   if [ -f "$STATE/owner-files.json" ]; then
     asdev python3 -I - "$STAMP" "$(cat "$STATE/owner-files.json")" <<'PY'
 import json, shutil, sys
@@ -183,7 +208,9 @@ fi
 read_serve "$WORK/serve-preflight.json"
 python3 -I "$TOOL" summary "$WORK/serve-preflight.json" | sed 's/^/  /'
 if python3 -I "$TOOL" has "$WORK/serve-preflight.json" "$SERVE_PORT"; then
-  echo "  NOTE: $SERVE_PORT already served by something else; it will be left unchanged and never removed by --rollback"
+  if [ -f "$STATE/serve-$SERVE_PORT.json" ]; then echo "  $SERVE_PORT was created by this package earlier (recorded)"
+  elif [ -f "$STATE/serve-$SERVE_PORT.pending" ]; then echo "  NOTE: $SERVE_PORT is left from an unfinished --apply (pending); --rollback removes it"
+  else echo "  NOTE: $SERVE_PORT already served by something else; it will be left unchanged and never removed by --rollback"; fi
 else
   echo "  will add Serve https:$SERVE_PORT -> http://127.0.0.1:8765 (tailnet only), recorded for rollback"
 fi
@@ -242,11 +269,26 @@ os.replace(tmp, path)
 PY
 
 step "A. DCC units"
+created=() enabled=()
 for u in $UNITS; do
-  [ -e "$SYSTEMD_DIR/$u" ] || sudo install -o root -g root -m 0644 "$WORK/$u" "$SYSTEMD_DIR/$u"
+  if [ ! -e "$SYSTEMD_DIR/$u" ]; then sudo install -o root -g root -m 0644 "$WORK/$u" "$SYSTEMD_DIR/$u"; created+=("$u"); fi
 done
 sudo systemctl daemon-reload
-sudo systemctl enable nexolab-dev-dcc.service nexolab-dev-notify-drain.timer
+for u in nexolab-dev-dcc.service nexolab-dev-notify-drain.timer; do
+  if [ "$(sudo systemctl is-enabled "$u" 2>/dev/null || true)" != enabled ]; then sudo systemctl enable "$u"; enabled+=("$u"); fi
+done
+python3 -I - "$STATE/units.json" "${created[*]}" "${enabled[*]}" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+record = json.load(open(path)) if os.path.exists(path) else {"created": [], "enabled": []}
+for key, value in (("created", sys.argv[2]), ("enabled", sys.argv[3])):
+    record[key] = sorted(set(record[key]) | set(value.split()))
+tmp = path + ".new"
+with open(tmp, "w") as handle:
+    json.dump(record, handle)
+os.replace(tmp, path)
+PY
+echo "  recorded for rollback: created [${created[*]}] enabled [${enabled[*]}]"
 holder=$(sudo ss -ltnpH '( sport = :8765 )' | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
 if [ -n "$holder" ] && [ "$(sudo systemctl show -p MainPID --value nexolab-dev-dcc.service)" != "$holder" ]; then
   owner=$(ps -o user= -p "$holder" | tr -d ' '); cmd=$(ps -o args= -p "$holder")
@@ -262,14 +304,25 @@ for _ in $(seq 1 30); do [ "$(curl -s -m 2 -o /dev/null -w '%{http_code}' http:/
 echo "  active: $(sudo systemctl is-active nexolab-dev-dcc.service) / timer $(sudo systemctl is-active nexolab-dev-notify-drain.timer)"
 
 step "C. Tailscale Serve :$SERVE_PORT (one locked step)"
+PENDING="$STATE/serve-$SERVE_PORT.pending"
+new_pending=0
+if [ ! -f "$STATE/serve-$SERVE_PORT.json" ] && [ ! -f "$PENDING" ]; then
+  printf '%s\n' "$STAMP" >"$PENDING"; new_pending=1   # durable intent before any change
+fi
 rc=0; serve_locked add "$SERVE_PORT" "$WORK" "$TOOL" || rc=$?
+case "$rc" in
+  0) rm -f -- "$PENDING" ;;                                       # verified and recorded below
+  3|5|8|10|75) [ "$new_pending" = 0 ] || rm -f -- "$PENDING" ;;   # nothing of this run left unverified
+esac
 case "$rc" in
   0) cp "$WORK/serve-added.json" "$STATE/serve-$SERVE_PORT.json"; echo "  only $SERVE_PORT added; existing routes, Funnel and Services unchanged (recorded for rollback)" ;;
   10) echo "  $SERVE_PORT already served; left unchanged and not recorded" ;;
   75) fail "a deployment or broker operation is running; nothing changed in Serve; re-run --apply later" ;;
   3) fail "cannot read Tailscale Serve status; nothing changed in Serve" ;;
-  4) fail "tailscale serve command failed" ;;
+  4) fail "tailscale serve command failed; recorded as pending (--rollback removes $SERVE_PORT if it is present)" ;;
   5) fail "Serve snapshot differed beyond the new route; $SERVE_PORT removed again" ;;
+  8) fail "Serve could not be read after adding $SERVE_PORT; the route was removed again" ;;
+  6|9) fail "$SERVE_PORT was added but could not be verified or removed; it is recorded as pending — run --rollback when Serve is readable" ;;
   *) fail "Serve step stopped (code $rc); check 'tailscale serve status' now" ;;
 esac
 
