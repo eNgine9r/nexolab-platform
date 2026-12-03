@@ -1,3 +1,9 @@
+## 2026-12-03 — Operator Broker 1.19.0 installed (#2033); pilot UX part 3 merged
+
+- **Broker 1.19.0:** owner package (`75006fe2…`, payload main `0e1954fd`) upgraded 1.18.0 → 1.19.0 under the broker and HTTPS locks: `ACCEPTANCE_OK version=1.19.0`, audit chain verified (727 entries, the 724 earlier entries unchanged), production switches in 24 h unchanged, grant `frontend-release` `c5a1f5e2…` active with 12 switches. Dev-side check: `broker.list` 1.19.0, installed file sha256 `70e76f6a…` = main. 1.18.0 retained for rollback. LAN prepare now checks space before staging and leaves no artifact copy after a failure; verified deploy copies are pruned after a GREEN execute.
+- **Merged, not deployed:** #2037 (#2036: create → «Додати датчики» in one step, catalog controller link to the cabinet's Контролер tab, comparison metric Температура/Потужність/Компресор, cabinet sensor names on cabinet charts, Overview legend names and alert cards, Ukrainian periods/units/energy wording). Next: #2039 (comparison CSV export), then one consolidated release.
+- **Production unchanged:** `e3aaa362` on all interfaces.
+
 ## 2026-12-02 (6) — ОНОВЛЕНО: consolidated release e3aaa362 on all interfaces; Stage 2 leftovers cleaned; acceptance
 
 - **Release `e3aaa362`** (#2032 operator simplification part 2 on top of #2022/#2025): LAN, `:8443`, `:8444` build `k7qt4O3r6CJ78xglonZk9` (prepare 579 incl. PREVIEW_GREEN, execute 580 `STAGE2_FRONTEND_GREEN`, rollback `ae4e57c4` verified); `:443`/`:3105` build `NtAVO6E126hhiq_TTE2Wt` (582/583 `HTTPS_FRONTEND_GREEN`, rollback `ae4e57c4`).

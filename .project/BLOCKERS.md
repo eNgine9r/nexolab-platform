@@ -1,4 +1,4 @@
-## 2026-12-02 — Broker 1.19.0 (#2033) waits for the owner upgrade
+## 2026-12-02 — (resolved 2026-12-03) Broker 1.19.0 (#2033) installed and verified
 
 - PR #2034 removes the cause of the Stage 2 leftovers (space check before staging, no regenerable copy kept after a failed prepare, verified deploy copies pruned). Until the owner installs 1.19.0, the agent runs LAN prepare only with ≥ 23.5 GiB free and never retries a prepare stopped by the reserve.
 
