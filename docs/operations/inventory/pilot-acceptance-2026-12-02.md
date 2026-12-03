@@ -39,3 +39,12 @@ operator or hardware and is not claimed as passed.
 ## Release discipline
 
 After `e3aaa362` production updates pause; the next consolidated release collects the following work.
+
+## Update 2026-12-03: release `206c841f`
+
+Live on all interfaces (LAN/`:8443`/`:8444` receipts 736/737, `:443` 734/735), verified 08:06 UTC as above. Added for
+the operator, with CI acceptance on the merged heads: creating a cabinet leads to «Додати датчики» in one step; the
+catalog's controller link opens the cabinet's Контролер tab; the comparison offers Температура / Потужність /
+Компресор and a CSV export; the cabinet Графіки tab is one chart system with the cabinet's sensor names; the
+controller history is on Контролер; the Overview names sensors and alerts in operator words. Open items unchanged
+(Embraco reconnect, 7 obsolete bindings by an operator, backend/agent after DR #1428).

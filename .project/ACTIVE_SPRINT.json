@@ -13569,7 +13569,8 @@
         "progress_2026_12_01": "Multi-cabinet temperature comparison (#1982) and simple controller binding (#1984) merged. Energy-meter link to a cabinet needs a backend change (blocked by DR #1428 and the exception decision).",
         "operator_usability_audit_2026_12_02": "Merged #2022 (move sensor), #2025 (operator-first cabinet pages, #2023); release ae4e57c4 staged (LAN 0ea5c413/y3RWFo6-DOofggatQTKNT, HTTPS c34f63d1/eSQrPr-G2mLmP_kDTaOk0); deploy waits for the grant window.",
         "release_ae4e57c4": "Live 2026-12-02 ~13:55 UTC: LAN/:8443/:8444 build y3RWFo6-DOofggatQTKNT (receipts 561/562), :443 build eSQrPr-G2mLmP_kDTaOk0 (565/566); rollback 5165cb71; Broker 1.18.0, grant 12 switches/24 h (#2027).",
-        "release_e3aaa362": "Live 2026-12-02 ~17:50 UTC: LAN/:8443/:8444 k7qt4O3r6CJ78xglonZk9 (579/580), :443 NtAVO6E126hhiq_TTE2Wt (582/583); acceptance docs/operations/inventory/pilot-acceptance-2026-12-02.md"
+        "release_e3aaa362": "Live 2026-12-02 ~17:50 UTC: LAN/:8443/:8444 k7qt4O3r6CJ78xglonZk9 (579/580), :443 NtAVO6E126hhiq_TTE2Wt (582/583); acceptance docs/operations/inventory/pilot-acceptance-2026-12-02.md",
+        "release_206c841f": "Live 2026-12-03 ~08:05 UTC: LAN/:8443/:8444 hgeiwzHgPWducGoFcaQ09 (736/737), :443 MlLuEVPwYg-Fu0_JfIjJN (734/735); rollback e3aaa362."
       }
     },
     {
