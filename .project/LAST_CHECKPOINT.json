@@ -5653,6 +5653,10 @@
       "2061": {
         "pull_request": 2062,
         "content": "private mobile access preflight (Tailscale Serve, never Funnel); no network change"
+      },
+      "2067": {
+        "pull_request": 2068,
+        "content": "Dev Supervisor sender: five Claude hooks -> outbox -> existing development Telegram bot; overall 8 s send deadline; delivered records never fill the queue; Control Center notification counts"
       }
     },
     "merge_order": [
@@ -5660,21 +5664,33 @@
       2051,
       2053,
       2064,
-      2062
+      2062,
+      2068
     ],
-    "verified": "local unit/self-tests and Python compilation per work package; exact-head CI per PR",
+    "verified": "unit/self-tests and exact-head CI per PR; loopback preview and Telegram delivery on nexolab-edge-01 (see runtime)",
     "unverified": [
-      "loopback preview on nexolab-edge-01",
-      "owner-only private mobile access from iPhone Safari",
-      "Telegram delivery of DCC events",
-      "Dev Supervisor sender lifecycle (DCC-03B)",
-      "persistent service lifecycle (DCC-05)"
+      "iPhone Safari over the SSH tunnel (owner check)",
+      "approval/input/limit/error notifications until such an event occurs naturally",
+      "persistent service lifecycle across reboot (DCC-05)",
+      "Tailscale Serve owner-only endpoint (DCC-04B)"
     ],
     "boundaries": [
       "no Telegram token read/export/rotation",
       "no inbound Telegram commands while #2045 is deferred",
       "no public Funnel or production route change",
       "no root service, reboot or Docker change"
+    ],
+    "status": "all six PRs merged at exact-head GREEN with resolved review threads",
+    "runtime": {
+      "preview_source": "8bad0380885e77580a6dfaedfd04de181a9928d7 (pinned detached worktree ~/.cache/dcc-preview/<sha>)",
+      "listener": "127.0.0.1:8765 only, tmux session nexolab window dcc-preview, development identity, --github polling",
+      "verified_2026_12_03": "Overview/Tasks/Events/api-status 200; POST 405; foreign and tailnet Host 403; traversal and query 404; no-store, nosniff, CSP, DENY; no secret or script in pages; not reachable on LAN or Tailscale IP; live CPU/RAM/SSD/temperature/GitHub readings; production c3420ffc unchanged on all four interfaces",
+      "resources_before": "free 21.30 GiB, MemAvailable 1407 MiB, cgroup nexolab-dev-session.service, port 8765 free, telemetry ready",
+      "telegram": "existing development bot only; notify.py test delivered 11:40:53 UTC; dev_supervisor test delivered 12:08:54 UTC; hooks switched to the pinned supervisor ~/.local/lib/nexolab-dev-supervisor/<sha>; automatic turn_end delivered about 12:09:29 UTC (outbox delivered 1, failed 0); token never read or printed",
+      "rollback": "stop the dcc-preview tmux window process; restore ~/.claude/settings.json.before-dcc-supervisor-20261203 (notify.py hooks)"
+    },
+    "blocked": [
+      "DCC-04B Tailscale Serve: tailscaled has no OperatorUser, so Serve changes need root (owner), and an owner-only grant needs a tailnet policy change that is not authorized; private access uses the existing SSH path over Tailscale"
     ]
   }
 }
