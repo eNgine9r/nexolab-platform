@@ -32,6 +32,8 @@ The dashboard accepts a proxied request (forwarding or Tailscale identity header
 
 ## Opening it from Telegram
 
+The Mini App shows the same pages: Огляд (Raspberry Pi resources, Claude/tmux presence, notifications, CI/PR exact-head evidence), Задачі (progress: checkpoint, event, next action; recent open blockers; sprint tasks; CI/PR) and Події (#2079).
+
 - With `~/.config/nexolab-dev/dcc-url` set to the private URL, every notification carries the «📊 Відкрити Control Center» button.
 - `dev_supervisor.py menu` sets the bot menu button for the owner's chat to a Telegram Mini App (`web_app`) with the same URL; `menu --reset` restores the default.
 - **Compatibility with private Tailscale access:** Telegram opens a Mini App or URL button on the phone itself (WKWebView on iOS), and the request travels from the phone over its Tailscale connection. Telegram servers never fetch the URL, so a private `*.ts.net` address works while Tailscale is on, and the Serve identity is the owner's. Without Tailscale the page does not load; nothing is exposed publicly. Telegram Desktop and Web embed Mini Apps in an iframe, which the dashboard's `frame-ancestors 'none'` blocks. Use the iPhone app or the URL button (in-app browser) there.
