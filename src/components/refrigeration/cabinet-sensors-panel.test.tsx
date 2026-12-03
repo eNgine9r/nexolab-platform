@@ -325,6 +325,26 @@ describe("CabinetSensorsPanel (#1954)", () => {
     expect(onMoveSensor).not.toHaveBeenCalled();
   });
 
+  it("opens the passport from the no-location notice in one click (#2043)", () => {
+    const onOpenPassport = vi.fn();
+    render(
+      <CabinetSensorsPanel
+        equipment={{ ...equipment, climateChamberId: null }}
+        bindings={[]}
+        channels={[]}
+        bindingsReady
+        canManage
+        repository={repository()}
+        onEquipmentChange={() => {}}
+        onBindingsChange={() => {}}
+        onSaved={() => {}}
+        onOpenPassport={onOpenPassport}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Відкрити паспорт" }));
+    expect(onOpenPassport).toHaveBeenCalledOnce();
+  });
+
   it("explains how to add sensors when the cabinet has no source and none are added", () => {
     render(
       <CabinetSensorsPanel
