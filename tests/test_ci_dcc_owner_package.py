@@ -1,0 +1,255 @@
+"""End-to-end test of the DCC owner package (#2082) with stubbed system commands on a temporary root.
+
+Covers the five review findings: fail-closed Serve reads, rollback of the own route only, a failed Telegram menu
+button stops the package, backups of owner files, and snapshots + change under one lock.
+"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import stat
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+PKG_DIR = ROOT / "docs/operations/dev-session/control-center/owner-package"
+spec = importlib.util.spec_from_file_location("dcc_pkg_build", PKG_DIR / "build.py")
+build = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(build)
+
+FAKES = {
+    "sudo": """#!/usr/bin/env bash
+while [ $# -gt 0 ]; do case "$1" in -v) exit 0 ;; -u) shift 2 ;; -H) shift ;; *) break ;; esac; done
+exec "$@"
+""",
+    "id": """#!/usr/bin/env bash
+[ "${1:-}" = -un ] && { echo nexolab; exit 0; }
+exec /usr/bin/id "$@"
+""",
+    "flock": """#!/usr/bin/env bash
+while [ $# -gt 0 ]; do case "$1" in -n) shift ;; -E) code=$2; shift 2 ;; *) break ;; esac; done
+shift  # lock file
+[ -e "$FAKE_DIR/lock-busy" ] && exit "${code:-1}"
+export FAKE_IN_LOCK=1
+exec "$@"
+""",
+    "systemctl": """#!/usr/bin/env bash
+echo "$*" >>"$FAKE_DIR/systemctl.log"
+case "$1" in show) echo 0 ;; is-active) [ "${2:-}" = --quiet ] || echo active ;; esac
+exit 0
+""",
+    "ss": """#!/usr/bin/env bash
+[ -f "$FAKE_DIR/ss-pid" ] && echo "LISTEN 0 5 127.0.0.1:8765 0.0.0.0:* users:((\\"python3\\",pid=$(cat "$FAKE_DIR/ss-pid"),fd=3))"
+exit 0
+""",
+    "ps": """#!/usr/bin/env bash
+case "$*" in *user=*) echo nexolab-dev ;; *) echo "python3 -I -B control_center.py --port 8765" ;; esac
+""",
+    "curl": """#!/usr/bin/env bash
+case "$*" in *http_code*) printf 200 ;; *) echo '{"source_commit":"c3420ffc00","build_id":"b","status":"ready","queue_size":0,"last_persisted_at":"t"}' ;; esac
+""",
+    "kill": """#!/usr/bin/env bash
+echo "$*" >>"$FAKE_DIR/kill.log"
+""",
+    "install": """#!/usr/bin/env bash
+while [ $# -gt 2 ]; do shift; done
+cp "$1" "$2"
+""",
+    "df": """#!/usr/bin/env bash
+printf ' Avail\\n  100G\\n'
+""",
+    "tailscale": """#!/usr/bin/env python3
+import json, os, sys
+d = os.environ["FAKE_DIR"]
+args = sys.argv[1:]
+with open(os.path.join(d, "ts.log"), "a") as log:
+    log.write(json.dumps({"args": args, "locked": os.environ.get("FAKE_IN_LOCK") == "1"}) + "\\n")
+if args[:1] == ["status"]:
+    print(json.dumps({"Self": {"UserID": 1}, "User": {"1": {"LoginName": "owner@example.com"}}}))
+    sys.exit(0)
+state = os.path.join(d, "ts.json")
+if args[:3] == ["serve", "status", "--json"]:
+    if os.path.exists(os.path.join(d, "ts-fail")):
+        sys.exit(1)
+    print("not json" if os.path.exists(os.path.join(d, "ts-garbage")) else open(state).read())
+    sys.exit(0)
+snap = json.load(open(state))
+port = next(a.split("=", 1)[1] for a in args if a.startswith("--https="))
+if "--bg" in args:
+    snap.setdefault("TCP", {})[port] = {"HTTPS": True}
+    snap.setdefault("Web", {})["edge.ts.net:" + port] = {"Handlers": {"/": {"Proxy": args[-1]}}}
+    if os.path.exists(os.path.join(d, "ts-extra")):
+        snap["TCP"]["8445"] = {"HTTPS": False}
+elif args[-1] == "off":
+    snap.get("TCP", {}).pop(port, None)
+    snap["Web"] = {k: v for k, v in snap.get("Web", {}).items() if not k.endswith(":" + port)}
+json.dump(snap, open(state, "w"))
+""",
+}
+SUPERVISOR = """#!/usr/bin/env python3
+import os, sys
+open(os.path.join(os.environ["FAKE_DIR"], "menu.log"), "a").write(" ".join(sys.argv[1:]) + "\\n")
+sys.exit(1 if os.path.exists(os.path.join(os.environ["FAKE_DIR"], "menu-fail")) else 0)
+"""
+INITIAL_SERVE = {"TCP": {"443": {"HTTPS": True}, "8443": {"HTTPS": True}},
+                 "Web": {"edge.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3105"}}},
+                         "edge.ts.net:8443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:80"}}}},
+                 "AllowFunnel": {"edge.ts.net:443": True}}
+
+
+class OwnerPackageTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        self.fake, self.root, self.home = base / "fake", base / "root", base / "owner"
+        for path in (self.fake / "bin", self.home, self.root / "etc/systemd/system", self.root / "run/nexolab-operator",
+                     self.root / "var/lib/nexolab-https-frontend-release",
+                     self.root / "home/nexolab-dev/.local/lib/nexolab-dev-dcc/current"):
+            path.mkdir(parents=True)
+        (self.root / "var/lib/nexolab-https-frontend-release/lock").write_text("")
+        current = self.root / "home/nexolab-dev/.local/lib/nexolab-dev-dcc/current"
+        (current / "control_center.py").write_text("")
+        (current / "dev_supervisor.py").write_text(SUPERVISOR)
+        for name, body in FAKES.items():
+            path = self.fake / "bin" / name
+            path.write_text(body)
+            path.chmod(0o755)
+        self.set_serve(INITIAL_SERVE)
+        files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
+        self.package = base / "package.sh"
+        self.package.write_text(build.render((ROOT / build.TEMPLATE).read_text(), files, "0" * 40))
+        self.cfg = self.root / "home/nexolab-dev/.config/nexolab-dev"
+
+    def set_serve(self, snap):
+        (self.fake / "ts.json").write_text(json.dumps(snap))
+
+    def serve(self):
+        return json.loads((self.fake / "ts.json").read_text())
+
+    def run_pkg(self, *args, answer="y\n"):
+        env = {"PATH": f"{self.fake / 'bin'}:/usr/bin:/bin", "HOME": str(self.home), "FAKE_DIR": str(self.fake),
+               "DCC_PKG_TEST_ROOT": str(self.root), "LANG": "C.UTF-8"}
+        result = subprocess.run(["bash", str(self.package), *args], env=env, input=answer, text=True,
+                                capture_output=True, timeout=120)
+        return result.returncode, result.stdout + result.stderr
+
+    def ts_calls(self):
+        path = self.fake / "ts.log"
+        return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+    def touch(self, name):
+        (self.fake / name).write_text("")
+
+    def test_report_only_changes_nothing(self):
+        code, out = self.run_pkg()
+        self.assertEqual(code, 0, out)
+        self.assertIn("REPORT_ONLY", out)
+        self.assertEqual(self.serve(), INITIAL_SERVE)
+        self.assertEqual(list((self.root / "etc/systemd/system").iterdir()), [])
+        self.assertFalse(self.cfg.exists())
+
+    def test_serve_read_failure_stops(self):  # finding 1
+        for marker in ("ts-fail", "ts-garbage"):
+            with self.subTest(marker=marker):
+                self.touch(marker)
+                code, out = self.run_pkg("--apply")
+                self.assertNotEqual(code, 0)
+                self.assertIn("OWNER_PACKAGE_BLOCKED", out)
+                self.assertNotIn("OWNER_PACKAGE_DONE", out)
+                self.assertEqual(self.serve(), INITIAL_SERVE)
+                (self.fake / marker).unlink()
+
+    def test_apply_adds_only_its_route_under_one_lock_and_rollback_removes_it(self):  # findings 2 and 5
+        (self.fake / "ss-pid").write_text("999999")
+        code, out = self.run_pkg("--apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("OWNER_PACKAGE_DONE", out)
+        snap = self.serve()
+        self.assertIn("9443", snap["TCP"])
+        self.assertEqual({k: v for k, v in snap["TCP"].items() if k != "9443"}, INITIAL_SERVE["TCP"])
+        self.assertEqual(snap["AllowFunnel"], INITIAL_SERVE["AllowFunnel"])
+        for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):
+            self.assertTrue((self.root / "etc/systemd/system" / unit).is_file())
+        self.assertIn("-TERM 999999", (self.fake / "kill.log").read_text())
+        self.assertEqual((self.cfg / "dcc-url").read_text(), "https://nexolab-edge-01.tail7f9b04.ts.net:9443/\n")
+        self.assertEqual(stat.S_IMODE((self.cfg / "dcc-owner-login").stat().st_mode), 0o600)
+        self.assertIn("menu", (self.fake / "menu.log").read_text())
+        calls = self.ts_calls()
+        changes = [c for c in calls if c["args"][0] == "serve" and c["args"][1] != "status"]
+        self.assertTrue(changes and all(c["locked"] for c in changes), changes)
+        locked_reads = [c for c in calls if c["args"][:2] == ["serve", "status"] and c["locked"]]
+        self.assertEqual(len(locked_reads), 2)  # before and after, inside the same lock as the change
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertIn("OWNER_ROLLBACK_DONE", out)
+        self.assertEqual(self.serve(), INITIAL_SERVE)
+        self.assertFalse((self.root / "etc/systemd/system/nexolab-dev-dcc.service").exists())
+        self.assertFalse((self.cfg / "dcc-url").exists())
+
+    def test_rollback_leaves_a_foreign_or_changed_9443(self):  # finding 2
+        foreign = json.loads(json.dumps(INITIAL_SERVE))
+        foreign["TCP"]["9443"] = {"HTTPS": True}
+        foreign["Web"]["edge.ts.net:9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:9999"}}}
+        self.set_serve(foreign)
+        code, out = self.run_pkg("--apply")
+        self.assertEqual(code, 0, out)
+        self.assertIn("already served; left unchanged", out)
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.serve(), foreign)
+        # created by the package, then changed by someone else -> left unchanged with a warning
+        self.set_serve(INITIAL_SERVE)
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        changed = self.serve()
+        changed["Web"]["edge.ts.net:9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:1234"}}}
+        self.set_serve(changed)
+        code, out = self.run_pkg("--rollback")
+        self.assertIn("WARN: serve 9443 differs", out)
+        self.assertEqual(self.serve(), changed)
+
+    def test_menu_failure_stops_before_done(self):  # finding 3
+        self.touch("menu-fail")
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("Telegram menu button not set", out)
+        self.assertNotIn("OWNER_PACKAGE_DONE", out)
+
+    def test_owner_files_are_backed_up_and_restored(self):  # finding 4
+        self.cfg.mkdir(parents=True)
+        (self.cfg / "dcc-url").write_text("https://old.example.ts.net/\n")
+        code, out = self.run_pkg("--apply")
+        self.assertEqual(code, 0, out)
+        backups = sorted(self.cfg.glob("dcc-url.before-*"))
+        self.assertEqual(len(backups), 1)
+        self.assertEqual(backups[0].read_text(), "https://old.example.ts.net/\n")
+        self.assertEqual(self.run_pkg("--apply")[0], 0)  # idempotent: no second backup, record kept
+        self.assertEqual(len(sorted(self.cfg.glob("dcc-url.before-*"))), 1)
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.cfg / "dcc-url").read_text(), "https://old.example.ts.net/\n")
+        self.assertFalse((self.cfg / "dcc-owner-login").exists())
+
+    def test_busy_lock_and_unexpected_diff(self):  # finding 5
+        self.touch("lock-busy")
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("broker operation is running", out)
+        self.assertEqual(self.serve(), INITIAL_SERVE)
+        (self.fake / "lock-busy").unlink()
+        self.touch("ts-extra")
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("removed again", out)
+        self.assertNotIn("9443", self.serve()["TCP"])
+
+    def test_package_text(self):
+        text = self.package.read_text()
+        self.assertNotIn("|| echo '{}'", text)
+        for forbidden in ("funnel on", "--funnel", "serve reset", "rm -rf", "channels", "bun "):
+            self.assertNotIn(forbidden, text)
+
+
+if __name__ == "__main__":
+    unittest.main()
