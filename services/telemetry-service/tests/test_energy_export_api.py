@@ -2,6 +2,7 @@ import csv
 import io
 import time
 from datetime import UTC, datetime, timedelta
+from urllib.parse import unquote
 from uuid import uuid4
 
 import pytest
@@ -82,6 +83,9 @@ def test_actual_spawned_preview_confirm_download_and_owner_denial(export_api, fo
     assert download.status_code == 200
     assert download.headers["cache-control"] == "no-store"
     assert len(download.content) == ready["artifact"]["bytes"]
+    # #2054: operator-readable file name with the exported interval
+    disposition = unquote(download.headers["content-disposition"])
+    assert "Енергоспоживання_" in disposition and disposition.rstrip('"').endswith(f".{format}")
     assert client.get(ticket.json()["download_path"]).status_code == 409
     if format == "csv":
         rows = list(csv.DictReader(io.StringIO(download.content.decode("utf-8"))))

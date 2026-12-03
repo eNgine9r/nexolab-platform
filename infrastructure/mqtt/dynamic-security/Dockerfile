@@ -2,7 +2,9 @@ FROM eclipse-mosquitto:2.0.22
 
 USER root
 
-RUN apk add --no-cache jq openssl \
+# CVE-2026-140044: busybox/busybox-binsh/ssl_client 1.37.0-r30 -> r31 (fixed upstream); no exception needed
+RUN apk upgrade --no-cache busybox busybox-binsh ssl_client \
+    && apk add --no-cache jq openssl \
     && set -eu; \
     plugin_path="$(find /usr -type f -name mosquitto_dynamic_security.so -print -quit)"; \
     test -n "$plugin_path"; \
