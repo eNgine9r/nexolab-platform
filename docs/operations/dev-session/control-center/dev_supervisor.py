@@ -129,6 +129,46 @@ def set_menu(reset=False, config_path=CONFIG, opener=urllib.request.urlopen, url
         return False
 
 
+MENU_TYPES = {"default", "commands", "web_app"}
+
+
+def valid_button(button):
+    if not isinstance(button, dict) or button.get("type") not in MENU_TYPES:
+        return False
+    if button["type"] != "web_app":
+        return set(button) == {"type"}
+    app = button.get("web_app")
+    return (set(button) == {"type", "text", "web_app"} and isinstance(button.get("text"), str)
+            and isinstance(app, dict) and set(app) == {"url"} and isinstance(app["url"], str)
+            and app["url"].startswith("https://"))
+
+
+def get_menu(config_path=CONFIG, opener=urllib.request.urlopen):
+    """Current menu button of the owner's chat (for an owner-package rollback, #2082); None on failure."""
+    try:
+        config = load_config(config_path)
+        request = urllib.request.Request("https://api.telegram.org/bot" + config["token"] + "/getChatMenuButton",
+                                         data=json.dumps({"chat_id": config["chat_id"]}).encode(),
+                                         headers={"Content-Type": "application/json"})
+        with opener(request, timeout=SEND_TIMEOUT) as response:
+            reply = json.loads(response.read(65536))
+        button = reply.get("result") if reply.get("ok") is True else None
+        return button if valid_button(button) else None
+    except Exception:
+        return None
+
+
+def restore_menu(button, config_path=CONFIG, opener=urllib.request.urlopen):
+    """Set a previously saved menu button again (owner-package rollback)."""
+    if not valid_button(button):
+        return False
+    try:
+        config = load_config(config_path)
+        return bot_call(config, "setChatMenuButton", {"chat_id": config["chat_id"], "menu_button": button}, opener)
+    except Exception:
+        return False
+
+
 def bounded(send, kind, timeout=SEND_TIMEOUT):
     """Overall deadline for one send. A socket timeout bounds single operations only; a slow
     connection or a trickling response could otherwise outlive the drain budget and the lease.
@@ -352,6 +392,24 @@ class Tests(unittest.TestCase):
         url_file.chmod(0o666)
         self.assertIsNone(load_dcc_url(url_file))
 
+    def test_menu_get_and_restore(self):
+        captured = []
+
+        def reply(result):
+            def opener(request, timeout):
+                captured.append((request.full_url.rsplit("/", 1)[1], json.loads(request.data)))
+                return FakeResponse(json.dumps({"ok": True, "result": result}).encode())
+            return opener
+        custom = {"type": "web_app", "text": "Other", "web_app": {"url": "https://example.org/app"}}
+        self.assertEqual(get_menu(self.config, reply(custom)), custom)
+        self.assertEqual(captured[-1], ("getChatMenuButton", {"chat_id": 42}))
+        self.assertEqual(get_menu(self.config, reply({"type": "default"})), {"type": "default"})
+        self.assertIsNone(get_menu(self.config, reply({"type": "web_app", "text": "x", "web_app": {"url": "javascript:1"}})))
+        self.assertIsNone(get_menu(self.config, lambda *a, **k: FakeResponse(b'{"ok": false}')))
+        self.assertTrue(restore_menu(custom, self.config, reply(True)))
+        self.assertEqual(captured[-1], ("setChatMenuButton", {"chat_id": 42, "menu_button": custom}))
+        self.assertFalse(restore_menu({"type": "evil"}, self.config, reply(True)))
+
     def test_status_without_outbox(self):
         self.assertEqual(status(self.root / "none.sqlite3")["outbox"], "absent")
 
@@ -363,7 +421,11 @@ def main():
     sub.add_parser("drain")
     sub.add_parser("status")
     sub.add_parser("test")
-    sub.add_parser("menu").add_argument("--reset", action="store_true", help="restore the default menu button")
+    menu = sub.add_parser("menu")
+    menu_mode = menu.add_mutually_exclusive_group()
+    menu_mode.add_argument("--reset", action="store_true", help="restore the default menu button")
+    menu_mode.add_argument("--get", action="store_true", help="print the current menu button as JSON")
+    menu_mode.add_argument("--restore-json", help="set a menu button previously printed by --get")
     sub.add_parser("self-test")
     args = parser.parse_args()
     if args.command == "self-test":
@@ -383,6 +445,23 @@ def main():
     if args.command == "status":
         print(json.dumps(status(), indent=2))
         return 0
+    if args.command == "menu" and args.get:
+        button = get_menu()
+        if button is None:
+            print("MENU_FAILED", file=sys.stderr)
+            return 1
+        print(json.dumps(button, sort_keys=True))
+        return 0
+    if args.command == "menu" and args.restore_json is not None:
+        try:
+            button = json.loads(args.restore_json)
+        except ValueError:
+            button = None
+        if restore_menu(button):
+            print("MENU_RESTORED")
+            return 0
+        print("MENU_FAILED", file=sys.stderr)
+        return 1
     if args.command == "menu":
         if set_menu(args.reset):
             print("MENU_SET_PASS")
