@@ -9,6 +9,7 @@ import type { CommissionedControllerAssociation } from "@/features/equipment/com
 import type { RefrigerationControllerModel } from "@/features/refrigeration/use-refrigeration-controller";
 import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
 import type { TelemetrySample } from "@/lib/telemetry/types";
+import { operatorUnit } from "@/features/charts/units";
 
 export function RefrigerationControllerOverview({
   controller,
@@ -169,7 +170,7 @@ function KpiCard({
   meta?: string;
 }) {
   const valid = sample?.quality === "valid" && sample.value !== null && Number.isFinite(sample.value);
-  const rendered = value ?? (valid ? `${sample!.value!.toFixed(1)} ${sample!.unit}` : "—");
+  const rendered = value ?? (valid ? `${sample!.value!.toFixed(1)} ${operatorUnit(sample!.unit)}` : "—");
   const detail =
     meta ??
     (sample?.quality === "unknown"

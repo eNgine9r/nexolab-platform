@@ -72,6 +72,13 @@ const DISPLAY_UNITS: Readonly<Record<string, string>> = {
   percent: "%",
 };
 
+/** #2036: operator wording on value cards (charts keep their axis units). */
+const OPERATOR_UNITS: Readonly<Record<string, string>> = { rpm: "об/хв" };
+
+export function operatorUnit(nativeUnit: string): string {
+  return OPERATOR_UNITS[nativeUnit] ?? displayUnit(nativeUnit);
+}
+
 /** Presentation label for a telemetry unit code (identity and data are never changed). */
 export function displayUnit(nativeUnit: string): string {
   return DISPLAY_UNITS[nativeUnit] ?? nativeUnit;

@@ -101,3 +101,77 @@ export function cabinetComparisonSeries(
   }
   return { keys: keys.sort(), totalSeries: seen.size, displayNames, bounds, cabinetsWithSeries };
 }
+
+/** #2036: what the comparison chart shows for the selected cabinets. */
+export type ComparisonMetric = "temperature" | "power" | "compressor";
+
+export const COMPARISON_METRICS: readonly ComparisonMetric[] = ["temperature", "power", "compressor"];
+
+export const COMPARISON_METRIC_LABELS: Readonly<Record<ComparisonMetric, string>> = {
+  temperature: "Температура",
+  power: "Потужність",
+  compressor: "Компресор",
+};
+
+export const COMPARISON_METRIC_TITLES: Readonly<Record<ComparisonMetric, string>> = {
+  temperature: "Температури обраних вітрин",
+  power: "Потужність обраних вітрин",
+  compressor: "Швидкість компресорів обраних вітрин",
+};
+
+/** A device linked to a cabinet: its controller or an energy meter, with the time it was linked. */
+export type ComparedDevice = { nodeId: string; equipmentId: string; label: string; boundAt: string };
+
+export type ComparedCabinetDevices = { id: string; name: string; devices: readonly ComparedDevice[] };
+
+/**
+ * #2036: one metric of the devices linked to the selected cabinets (compressor speed of their controllers, active
+ * power of their energy meters) on the comparison chart. Same rules as for temperatures: a series exists only when
+ * the latest-sample catalog knows it, is named «Вітрина · прилад» and starts when the device was linked.
+ */
+export function cabinetDeviceSeries(
+  cabinets: readonly ComparedCabinetDevices[],
+  catalog: readonly TelemetrySample[],
+  metric: string,
+  limit = LIVE_SELECTION_LIMIT,
+): CabinetComparisonSeries {
+  const displayNames: Record<string, string> = {};
+  const bounds = new Map<string, number>();
+  const perCabinet: { id: string; keys: string[] }[] = [];
+  const seen = new Set<string>();
+  for (const cabinet of cabinets) {
+    const cabinetKeys: string[] = [];
+    for (const device of cabinet.devices) {
+      const boundAt = Date.parse(device.boundAt);
+      for (const sample of catalog) {
+        if (
+          sample.metric !== metric ||
+          sample.node_id !== device.nodeId ||
+          sample.equipment_id !== device.equipmentId
+        )
+          continue;
+        const key = liveChannelKey(sample);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        cabinetKeys.push(key);
+        displayNames[`${sample.node_id}/${sample.channel_id}`] = `${cabinet.name} · ${device.label}`;
+        if (Number.isFinite(boundAt)) bounds.set(key, boundAt);
+      }
+    }
+    if (cabinetKeys.length) perCabinet.push({ id: cabinet.id, keys: cabinetKeys });
+  }
+  const keys: string[] = [];
+  const cabinetsWithSeries = new Set<string>();
+  for (let index = 0; keys.length < limit; index += 1) {
+    let added = false;
+    for (const cabinet of perCabinet) {
+      const key = cabinet.keys[index];
+      if (key === undefined || keys.length >= limit) continue;
+      keys.push(key);
+      cabinetsWithSeries.add(cabinet.id);
+      added = true;
+    }
+    if (!added) break;
+  }
+  return { keys: keys.sort(), totalSeries: seen.size, displayNames, bounds, cabinetsWithSeries };
+}

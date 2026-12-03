@@ -9,7 +9,8 @@ import { AlertTriangle, BellRing, CheckCircle2, Info, LoaderCircle, RefreshCw, T
 
 import { alarms } from "@/data/dashboard";
 import { useOverviewAlertsReadModel } from "@/features/overview/use-overview-alerts-read-model";
-import type { AlertInstance, AlertSeverity } from "@/lib/alerts/types";
+import { displayUnit } from "@/features/charts/units";
+import type { AlertInstance, AlertSeverity, AlertState } from "@/lib/alerts/types";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 const severityStyles = {
@@ -50,9 +51,17 @@ function alertTitle(alert: AlertInstance): string {
   return "Інформаційна подія";
 }
 
+// #2036: operator wording of the alert state (never the raw API value)
+const ALERT_STATE_LABELS: Readonly<Record<AlertState, string>> = {
+  active: "Активна",
+  acknowledged: "Підтверджена",
+  resolved: "Відновлено",
+  closed: "Закрита",
+};
+
 function alertValue(alert: AlertInstance): string {
   if (alert.trigger_value === null) return "—";
-  const unit = typeof alert.context.unit === "string" ? alert.context.unit : "";
+  const unit = typeof alert.context.unit === "string" ? displayUnit(alert.context.unit) : "";
   return `${new Intl.NumberFormat("uk-UA", {
     maximumFractionDigits: 3,
   }).format(alert.trigger_value)}${unit ? ` ${unit}` : ""}`;
@@ -69,10 +78,15 @@ function alertTime(alert: AlertInstance, displayTimeZone: string): string {
 export function AlarmsPanel({
   mode = "demo",
   organizationId = null,
+  equipmentNames,
+  channelNames,
 }: {
   mode?: "demo" | "live";
   organizationId?: string | null;
   samples?: TelemetrySample[];
+  /** #2036: operator names (commissioned registry) instead of technical ids. */
+  equipmentNames?: Readonly<Record<string, string>>;
+  channelNames?: Readonly<Record<string, string>>;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const alertsModel = useOverviewAlertsReadModel({ enabled: mode === "live", organizationId });
@@ -159,7 +173,7 @@ export function AlarmsPanel({
       <div className="space-y-2 p-3 sm:p-4">
         {alertsModel.error ? (
           <div className="rounded-xl border border-amber-300/15 bg-amber-400/[0.045] px-3 py-2 text-[9px] text-amber-200">
-            Оновлення не вдалося; показано останній валідний snapshot.
+            Оновлення не вдалося; показано останні отримані дані.
           </div>
         ) : null}
         {liveAlerts.map((alert) => {
@@ -184,11 +198,12 @@ export function AlarmsPanel({
                   </span>
                 </div>
                 <p className="mt-1 truncate text-[9px] text-slate-500">
-                  {alert.equipment_id} · {alert.channel_id} · {alert.metric}
+                  {equipmentNames?.[alert.equipment_id] ?? alert.equipment_id} ·{" "}
+                  {channelNames?.[`${alert.node_id}/${alert.channel_id}`] ?? alert.channel_id}
                 </p>
                 <p className="mt-1.5 flex items-center gap-1 text-[8px] text-slate-600">
                   <Timer className="h-2.5 w-2.5" />
-                  {alertTime(alert, displayTimeZone)} · {alert.state}
+                  {alertTime(alert, displayTimeZone)} · {ALERT_STATE_LABELS[alert.state] ?? alert.state}
                 </p>
               </div>
             </Link>

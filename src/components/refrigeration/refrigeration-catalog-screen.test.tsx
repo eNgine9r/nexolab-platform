@@ -131,7 +131,7 @@ describe("RefrigerationCatalogScreen", () => {
       const statusFilter = screen.getByLabelText("Фільтр за станом");
       fireEvent.change(statusFilter, { target: { value: "normal" } });
       expect(screen.getByText(item.name)).toBeVisible();
-      expect(screen.getByText("2 із 2 онлайн")).toBeVisible();
+      expect(screen.getByText("2 із 2 на зв’язку")).toBeVisible();
       expect(screen.getByText("4,5 °C")).toBeVisible();
 
       await act(async () => vi.advanceTimersByTimeAsync(12_000));
@@ -139,7 +139,7 @@ describe("RefrigerationCatalogScreen", () => {
       expect(screen.queryByText(item.name)).not.toBeInTheDocument();
       fireEvent.change(statusFilter, { target: { value: "offline" } });
       expect(screen.getByText(item.name)).toBeVisible();
-      expect(screen.getByText("0 із 2 онлайн")).toBeVisible();
+      expect(screen.getByText("0 із 2 на зв’язку")).toBeVisible();
       expect(screen.queryByText("4,5 °C")).not.toBeInTheDocument();
     } finally {
       vi.useRealTimers();
@@ -185,7 +185,7 @@ describe("RefrigerationCatalogScreen", () => {
     const summary = await screen.findByTestId(`controller-summary-${item.id}`);
     expect(summary).toHaveTextContent("Embraco");
     expect(summary).toHaveTextContent("Швидке охолодження");
-    expect(summary).toHaveTextContent("4500 rpm");
+    expect(summary).toHaveTextContent("4500 об/хв");
     expect(summary).toHaveTextContent("Збережений стан Embraco");
     expect(summary).toHaveTextContent("Останній збережений запис:");
     expect(summary.querySelector("time")).toHaveAttribute("datetime");
@@ -245,7 +245,7 @@ describe("RefrigerationCatalogScreen", () => {
     render(<RefrigerationCatalogScreen runtime={configured} />);
     const summary = await screen.findByTestId(`controller-summary-${item.id}`);
     expect(summary).toHaveTextContent("Збережені показники контролера відсутні");
-    expect(summary).not.toHaveTextContent("4500 rpm");
+    expect(summary).not.toHaveTextContent("4500 об/хв");
     expect(summary).not.toHaveTextContent("Швидке охолодження");
     expect(summary.querySelector("time")).not.toBeInTheDocument();
     expect(summary).not.toHaveTextContent("LIVE");
@@ -258,7 +258,7 @@ describe("RefrigerationCatalogScreen", () => {
     await screen.findByText(item.name);
     const links = screen.getAllByRole("link", { name: "Підключити контролер →" });
     expect(
-      links.some((link) => link.getAttribute("href") === `/equipment/onboarding/new?target=${item.id}`),
+      links.some((link) => link.getAttribute("href") === `/refrigeration/${item.id}?connect=controller`),
     ).toBe(true);
   });
 
@@ -326,6 +326,10 @@ describe("RefrigerationCatalogScreen", () => {
     expect(await screen.findByText("Вітрина №108-01")).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("додано до каталогу");
     expect(screen.getByRole("link", { name: "Відкрити Вітрина №108-01" })).toBeInTheDocument();
+    // #2036: one step from the new cabinet to its sensors
+    expect(screen.getByRole("link", { name: "Додати датчики →" }).getAttribute("href")).toMatch(
+      /^\/refrigeration\/[^/?]+\?add=sensors$/,
+    );
   });
 
   it("creates an independent copy without requiring a chamber", async () => {

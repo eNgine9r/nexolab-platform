@@ -93,8 +93,10 @@ function HistoryChart({
   onRangeChange,
   onApplyCustomRange,
   onRetry,
+  channelNames,
 }: {
   samples: TelemetrySample[];
+  channelNames?: Readonly<Record<string, string>>;
   /** RAW history columns (P0 charts); without them `samples` are RAW samples (session views, tests). */
   historyStore?: OverviewHistoryStore | null;
   historyVersion?: number;
@@ -161,8 +163,9 @@ function HistoryChart({
         soloSeriesKey,
         historical,
         rawSource,
+        displayNames: channelNames,
       }),
-    [displayedSamples, hiddenSeriesKeys, historical, rawSource, soloSeriesKey, telemetryStatus],
+    [channelNames, displayedSamples, hiddenSeriesKeys, historical, rawSource, soloSeriesKey, telemetryStatus],
   );
   const builtGroups = useMemo(
     () => overviewChartGroupsForDomain(chartBase, effectiveDomain),
@@ -439,7 +442,7 @@ function LiveTemperatureGrid({
           <p className="mt-0.5 text-[8px] text-slate-500">Обрані канали · {sensorTiles.length} на Огляді</p>
         </div>
         <span className="rounded-full border border-white/[0.07] px-2 py-1 text-[8px] text-slate-400">
-          {status} · {visible.filter((sample) => sample.quality === "valid").length} валідних
+          {visible.filter((sample) => sample.quality === "valid").length} з {visible.length} з даними
         </span>
       </div>
 
@@ -552,6 +555,7 @@ function LiveTemperatureGrid({
           onRangeChange={onHistoryRangeChange}
           onApplyCustomRange={onHistoryCustomRange}
           onRetry={onHistoryRetry}
+          channelNames={channelNames}
         />
       ) : null}
     </div>

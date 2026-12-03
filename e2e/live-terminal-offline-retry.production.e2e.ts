@@ -126,7 +126,9 @@ test("Live Data Retry restarts one terminal shared WebSocket transport", async (
       baselineClient.close({ code: 1012, reason: "issue-493-terminal-outage" }),
     ]);
 
-    await expect(page.getByText("Live-потік офлайн", { exact: true })).toBeVisible({ timeout: 35_000 });
+    await expect(page.getByText("Немає зв’язку з потоком даних", { exact: true })).toBeVisible({
+      timeout: 35_000,
+    });
     await expect(inventoryChannel).toBeVisible();
     await expect(retryButton).toBeVisible();
 
@@ -136,7 +138,7 @@ test("Live Data Retry restarts one terminal shared WebSocket transport", async (
     outage = false;
     await page.waitForTimeout(2_000);
     expect(routedSocketCount).toBe(attemptsAtOffline);
-    await expect(page.getByText("Live-потік офлайн", { exact: true })).toBeVisible();
+    await expect(page.getByText("Немає зв’язку з потоком даних", { exact: true })).toBeVisible();
 
     await retryButton.click();
 

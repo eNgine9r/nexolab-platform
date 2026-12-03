@@ -16,12 +16,20 @@ import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from
 import { LIVE_SELECTION_LIMIT } from "@/features/live/live-telemetry";
 import {
   COMPARED_CABINET_PARAM,
+  COMPARISON_METRICS,
+  COMPARISON_METRIC_LABELS,
+  COMPARISON_METRIC_TITLES,
   MAX_COMPARED_CABINETS,
   cabinetComparisonSeries,
+  cabinetDeviceSeries,
   parseComparedCabinetIds,
   toggleComparedCabinet,
   type ComparedCabinet,
+  type ComparedDevice,
+  type ComparisonMetric,
 } from "@/features/refrigeration/cabinet-comparison";
+import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
+import { ENERGY_POWER_METRIC } from "@/features/refrigeration/energy-meter-candidates";
 import { boundTelemetryToCabinet } from "@/features/refrigeration/cabinet-series";
 import type { SensorBinding } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { createRefrigerationEquipmentRuntime } from "@/features/refrigeration/equipment-repository-runtime";
@@ -57,6 +65,12 @@ export function CabinetComparisonScreen() {
   }>({ runtime: null, items: [], error: null });
   const [bindingsById, setBindingsById] = useState<Record<string, SensorBinding[]>>({});
   const [failedIds, setFailedIds] = useState<string[]>([]);
+  // #2036: controllers and energy meters linked to the selected cabinets (best effort; none when unavailable)
+  const [devicesById, setDevicesById] = useState<
+    Record<string, { controller: ComparedDevice[]; meters: ComparedDevice[] }>
+  >({});
+  const requestedDevices = useRef<{ runtime: unknown; ids: Set<string> }>({ runtime: null, ids: new Set() });
+  const [metric, setMetric] = useState<ComparisonMetric>("temperature");
   const requested = useRef<{ runtime: unknown; ids: Set<string> }>({ runtime: null, ids: new Set() });
   const [density, setDensity] = useState<ChartDensityMode>(() => readStoredChartDensity("live"));
   const [initialRange] = useState(() =>
@@ -127,6 +141,53 @@ export function CabinetComparisonScreen() {
     }
   }, [runtime, selectedIds]);
 
+  useEffect(() => {
+    const controllers = runtime.controllerBindingRepository;
+    const meters = runtime.energyMeterBindingRepository ?? null;
+    if (!controllers && !meters) return;
+    if (requestedDevices.current.runtime !== runtime) requestedDevices.current = { runtime, ids: new Set() };
+    const pending = requestedDevices.current;
+    for (const id of selectedIds) {
+      if (pending.ids.has(id)) continue;
+      pending.ids.add(id);
+      const controller = controllers
+        ? controllers.get(id).then(
+            (binding): ComparedDevice[] =>
+              binding
+                ? [
+                    {
+                      nodeId: binding.nodeId,
+                      equipmentId: binding.controllerEquipmentId,
+                      label: "Компресор",
+                      boundAt: binding.boundAt,
+                    },
+                  ]
+                : [],
+            (): ComparedDevice[] => [],
+          )
+        : Promise.resolve<ComparedDevice[]>([]);
+      const meterList = meters
+        ? meters.list(id).then(
+            (items): ComparedDevice[] =>
+              items.map((item) => ({
+                nodeId: item.nodeId,
+                equipmentId: item.meterEquipmentId,
+                label: item.label.trim() || "Лічильник",
+                boundAt: item.boundAt,
+              })),
+            (): ComparedDevice[] => [],
+          )
+        : Promise.resolve<ComparedDevice[]>([]);
+      void Promise.all([controller, meterList]).then(([controllerDevices, meterDevices]) => {
+        if (requestedDevices.current !== pending) return;
+        setDevicesById((current) => ({
+          ...current,
+          [id]: { controller: controllerDevices, meters: meterDevices },
+        }));
+      });
+    }
+  }, [runtime, selectedIds]);
+
   const names = useMemo(() => new Map(cabinets.map((cabinet) => [cabinet.id, cabinet.name])), [cabinets]);
   const compared = useMemo<ComparedCabinet[]>(
     () =>
@@ -137,10 +198,33 @@ export function CabinetComparisonScreen() {
       }),
     [bindingsById, names, selectedIds],
   );
-  const series = useMemo(
-    () => cabinetComparisonSeries(compared, telemetry.samples),
-    [compared, telemetry.samples],
+  const deviceCabinets = useMemo(
+    () => (kind: "controller" | "meters") =>
+      selectedIds.flatMap((id) => {
+        const name = names.get(id);
+        const devices = devicesById[id];
+        return name !== undefined && devices ? [{ id, name, devices: devices[kind] }] : [];
+      }),
+    [devicesById, names, selectedIds],
   );
+  const seriesByMetric = useMemo(
+    () => ({
+      temperature: cabinetComparisonSeries(compared, telemetry.samples),
+      power: cabinetDeviceSeries(deviceCabinets("meters"), telemetry.samples, ENERGY_POWER_METRIC),
+      compressor: cabinetDeviceSeries(
+        deviceCabinets("controller"),
+        telemetry.samples,
+        EMBRACO_METRICS.compressorSpeed,
+      ),
+    }),
+    [compared, deviceCabinets, telemetry.samples],
+  );
+  // a metric without any series for the chosen cabinets is not offered (temperature is always the default)
+  const metrics = COMPARISON_METRICS.filter(
+    (item) => item === "temperature" || seriesByMetric[item].totalSeries > 0,
+  );
+  const activeMetric: ComparisonMetric = metrics.includes(metric) ? metric : "temperature";
+  const series = seriesByMetric[activeMetric];
   const boundedTelemetry = useMemo(
     () => boundTelemetryToCabinet(telemetry, series.bounds),
     [series.bounds, telemetry],
@@ -168,7 +252,10 @@ export function CabinetComparisonScreen() {
   const loadingSelected = selectedIds.some(
     (id) => names.has(id) && bindingsById[id] === undefined && !failedIds.includes(id),
   );
-  const withoutTemperature = compared.filter((cabinet) => !series.cabinetsWithSeries.has(cabinet.id));
+  const withoutTemperature =
+    activeMetric === "temperature"
+      ? compared.filter((cabinet) => !series.cabinetsWithSeries.has(cabinet.id))
+      : [];
   const bindingsUnavailable = !runtime.structuralSnapshotRepository && !runtime.lifecycleRepository;
 
   return (
@@ -194,11 +281,11 @@ export function CabinetComparisonScreen() {
               </Link>
               <h1 className="mt-2 flex items-center gap-2 text-2xl font-semibold text-white">
                 <LineChart className="h-5 w-5 text-cyan-300" />
-                Порівняння температур
+                Порівняння вітрин
               </h1>
               <p className="mt-1 max-w-2xl text-sm text-slate-400">
-                Оберіть до {MAX_COMPARED_CABINETS} вітрин: температури їхніх датчиків з’являться на одному
-                графіку.
+                Оберіть до {MAX_COMPARED_CABINETS} вітрин: температури їхніх датчиків, а також потужність
+                лічильників і роботу компресорів з’являться на одному графіку.
               </p>
             </div>
 
@@ -268,11 +355,31 @@ export function CabinetComparisonScreen() {
                   : null}
                 {series.totalSeries > series.keys.length ? (
                   <p className="text-amber-300">
-                    ⚠ Показано {series.keys.length} з {series.totalSeries} датчиків температури: графік вміщує
-                    до {LIVE_SELECTION_LIMIT} ліній. Оберіть менше вітрин, щоб бачити всі датчики.
+                    ⚠ Показано {series.keys.length} з {series.totalSeries} ліній: графік вміщує до{" "}
+                    {LIVE_SELECTION_LIMIT} ліній. Оберіть менше вітрин, щоб бачити всі.
                   </p>
                 ) : null}
               </div>
+              {metrics.length > 1 ? (
+                <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Показник">
+                  <span className="text-xs text-slate-400">Показник:</span>
+                  {metrics.map((item) => (
+                    <button
+                      key={item}
+                      type="button"
+                      aria-pressed={activeMetric === item}
+                      onClick={() => setMetric(item)}
+                      className={`rounded-xl border px-3 py-1.5 text-xs transition ${
+                        activeMetric === item
+                          ? "border-cyan-300/60 bg-cyan-400/15 text-white"
+                          : "border-white/10 bg-white/[0.035] text-slate-300 hover:border-white/25"
+                      }`}
+                    >
+                      {COMPARISON_METRIC_LABELS[item]}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </section>
 
             {/* #1982 review: mounted for every loaded selection, so telemetry errors and retry stay visible */}
@@ -283,7 +390,7 @@ export function CabinetComparisonScreen() {
                 organizationId={organizationId}
                 preserveSearchParams={COMPARISON_SEARCH_PARAMS}
                 seriesDisplayNames={series.displayNames}
-                combinedChartTitle="Температури обраних вітрин"
+                combinedChartTitle={COMPARISON_METRIC_TITLES[activeMetric]}
                 density={density}
                 onDensityChange={(next) => {
                   setDensity(next);

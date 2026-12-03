@@ -54,7 +54,7 @@ const statusLabels: Record<EquipmentStatus, string> = {
   normal: "Норма",
   warning: "Увага",
   alarm: "Тривога",
-  offline: "Офлайн",
+  offline: "Немає зв’язку",
 };
 
 const lifecycleStyles: Record<EquipmentLifecycleStatus, string> = {
@@ -72,7 +72,7 @@ const lifecycleLabels: Record<EquipmentLifecycleStatus, string> = {
 type StatusFilter = "all" | EquipmentStatus;
 type LifecycleFilter = "all" | EquipmentLifecycleStatus;
 type ChamberFilter = "all" | string;
-type Notice = { tone: "success" | "error"; message: string } | null;
+type Notice = { tone: "success" | "error"; message: string; action?: { href: string; label: string } } | null;
 type CreateIntent = "create" | "duplicate";
 type ControllerSummaryState = "loading" | "ready" | "error";
 
@@ -342,6 +342,11 @@ export function RefrigerationCatalogScreen({
           createIntent === "duplicate"
             ? `${created.name} створено як незалежну копію.`
             : `${created.name} додано до каталогу.`,
+        // #2036: the next step right away — open the new cabinet with «Додати датчики» open
+        action: {
+          href: `/refrigeration/${encodeURIComponent(created.id)}?add=sensors`,
+          label: "Додати датчики →",
+        },
       });
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : "Обладнання не створено.");
@@ -624,7 +629,7 @@ function EquipmentCard({
           <Metric
             icon={Wifi}
             label="Датчики"
-            value={`${item.onlineSensors} із ${item.assignedSensors ?? item.sensors.length} онлайн`}
+            value={`${item.onlineSensors} із ${item.assignedSensors ?? item.sensors.length} на зв’язку`}
           />
           <Metric icon={AlertTriangle} label="Тривоги" value={String(item.activeAlarms)} />
         </div>
@@ -646,7 +651,8 @@ function EquipmentCard({
             <span className="font-medium text-slate-300">Контролер не підключено</span>
             {canManage && item.lifecycleStatus !== "retired" ? (
               <Link
-                href={`/equipment/onboarding/new?target=${encodeURIComponent(item.id)}`}
+                // #2036: the cabinet's Контролер tab binds a controller that already sends data in one step
+                href={`/refrigeration/${encodeURIComponent(item.id)}?connect=controller`}
                 className="ml-auto font-medium text-cyan-300 hover:text-cyan-200 focus:ring-2 focus:ring-cyan-300 focus:outline-none"
               >
                 Підключити контролер →
@@ -704,7 +710,7 @@ function ControllerStatusLine({ summary }: { summary: RefrigerationControllerSum
   const speed =
     !hasObservedTelemetry || summary.compressorSpeedRpm === null
       ? "—"
-      : `${Math.round(summary.compressorSpeedRpm)} rpm`;
+      : `${Math.round(summary.compressorSpeedRpm)} об/хв`;
   const recordedAt = hasObservedTelemetry
     ? new Intl.DateTimeFormat("uk-UA", {
         timeZone: "Europe/Kyiv",
@@ -754,6 +760,14 @@ function NoticeBanner({ notice }: { notice: Exclude<Notice, null> }) {
         <AlertCircle className="h-4 w-4 shrink-0" />
       )}
       <span>{notice.message}</span>
+      {notice.action ? (
+        <Link
+          href={notice.action.href}
+          className="ml-auto shrink-0 font-semibold text-cyan-200 underline-offset-2 hover:underline focus:ring-2 focus:ring-cyan-300 focus:outline-none"
+        >
+          {notice.action.label}
+        </Link>
+      ) : null}
     </div>
   );
 }

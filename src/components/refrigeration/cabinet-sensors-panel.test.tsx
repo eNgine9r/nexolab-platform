@@ -158,6 +158,26 @@ describe("CabinetSensorsPanel (#1954)", () => {
     expect(screen.getByText("106-17")).toBeInTheDocument();
   });
 
+  it("opens the sensor picker right away for a cabinet created a moment ago (#2036)", () => {
+    const props = {
+      equipment,
+      bindings: [],
+      channels: [channel("106-03")],
+      bindingsReady: true,
+      repository: repository(),
+      onEquipmentChange: () => {},
+      onBindingsChange: () => {},
+      onSaved: () => {},
+      openPickerOnStart: true,
+    };
+    const { unmount } = render(<CabinetSensorsPanel {...props} canManage />);
+    expect(screen.getByText("Підключені датчики, які можна додати")).toBeInTheDocument();
+    unmount();
+    // a viewer who cannot add sensors never sees the picker
+    render(<CabinetSensorsPanel {...props} canManage={false} />);
+    expect(screen.queryByText("Підключені датчики, які можна додати")).not.toBeInTheDocument();
+  });
+
   it("re-reads connected sensors when «Додати датчики» opens (#2031)", () => {
     const onRefreshChannels = vi.fn(async () => undefined);
     render(
