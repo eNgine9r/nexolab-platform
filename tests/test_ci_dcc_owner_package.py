@@ -401,6 +401,19 @@ class OwnerPackageTests(unittest.TestCase):
         self.assertIn("try-restart nexolab-dev-dcc.service", log)
         self.assertNotIn("disable", log)
 
+    def test_matching_but_public_owner_file_is_made_private(self):  # #2083 review
+        self.cfg.mkdir(parents=True)
+        login = self.cfg / "dcc-owner-login"
+        login.write_text("owner@example.com\n")
+        login.chmod(0o644)
+        stale = self.cfg / "dcc-owner-login.new"
+        stale.write_text("x")
+        stale.chmod(0o644)
+        code, out = self.run_pkg("--apply")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(stat.S_IMODE(login.stat().st_mode), 0o600)
+        self.assertEqual(login.read_text(), "owner@example.com\n")
+
     def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
         files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
         for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):

@@ -267,14 +267,16 @@ package_lock
 step "B. owner files (backup and journal before overwrite)"
 # Phase 1 (nexolab-dev): back up every file that will change; nothing is replaced yet.
 plan=$(asdev python3 -I - "$DCC_URL" "$login" "$STAMP" <<'PY'
-import json, os, sys
+import json, os, stat, sys
 from pathlib import Path
 cfg = Path.home() / ".config/nexolab-dev"
 cfg.mkdir(mode=0o700, parents=True, exist_ok=True)
 plan = {}
 for name, value in (("dcc-url", sys.argv[1]), ("dcc-owner-login", sys.argv[2])):
     path, text = cfg / name, value + "\n"
-    if path.is_file() and path.read_text() == text:
+    info = path.lstat() if path.exists() or path.is_symlink() else None
+    private = info is not None and stat.S_ISREG(info.st_mode) and info.st_uid == os.geteuid() and not info.st_mode & 0o077
+    if private and path.read_text() == text:   # the dashboard rejects a non-private file, so 0644 is "changed"
         print(f"  {name}: unchanged", file=sys.stderr)
         continue
     backup = None
@@ -319,7 +321,8 @@ from pathlib import Path
 cfg = Path.home() / ".config/nexolab-dev"
 for name, entry in json.loads(sys.argv[1]).items():
     tmp = cfg / (name + ".new")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    os.fchmod(fd, 0o600)   # O_CREAT keeps the mode of a stale existing temporary file
     with os.fdopen(fd, "w") as handle:
         handle.write(entry["value"])
     tmp.replace(cfg / name)
