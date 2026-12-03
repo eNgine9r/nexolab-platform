@@ -338,7 +338,7 @@ export function CabinetSensorsPanel({
             <button
               type="button"
               aria-label="Закрити вибір датчиків"
-              className="text-slate-400 hover:text-slate-100"
+              className="grid h-10 w-10 place-items-center rounded-lg text-slate-400 hover:text-slate-100"
               onClick={() => setPicking(false)}
             >
               <X className="h-4 w-4" />
@@ -499,7 +499,7 @@ export function CabinetSensorsPanel({
                         type="button"
                         aria-label={`Перейменувати ${row.label}`}
                         title="Перейменувати"
-                        className="rounded-lg p-1 text-slate-500 hover:bg-white/[0.05] hover:text-slate-100"
+                        className="grid h-10 w-10 place-items-center rounded-lg text-slate-400 hover:bg-white/[0.05] hover:text-slate-100"
                         disabled={busy}
                         onClick={() => setRenaming({ channelId: row.channelId, label: row.label })}
                       >
@@ -509,7 +509,7 @@ export function CabinetSensorsPanel({
                         type="button"
                         aria-label={`Прибрати ${row.label} з вітрини`}
                         title="Прибрати з вітрини"
-                        className="rounded-lg p-1 text-slate-500 hover:bg-rose-400/10 hover:text-rose-200"
+                        className="grid h-10 w-10 place-items-center rounded-lg text-slate-400 hover:bg-rose-400/10 hover:text-rose-200"
                         disabled={busy}
                         onClick={() => {
                           if (

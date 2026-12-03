@@ -439,9 +439,9 @@ function LiveTemperatureGrid({
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-[10px] font-semibold text-slate-200">Поточні значення</p>
-          <p className="mt-0.5 text-[8px] text-slate-500">Обрані канали · {sensorTiles.length} на Огляді</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">Обрані канали · {sensorTiles.length} на Огляді</p>
         </div>
-        <span className="rounded-full border border-white/[0.07] px-2 py-1 text-[8px] text-slate-400">
+        <span className="rounded-full border border-white/[0.07] px-2 py-1 text-[11px] text-slate-400">
           {visible.filter((sample) => sample.quality === "valid").length} з {visible.length} з даними
         </span>
       </div>
@@ -450,16 +450,16 @@ function LiveTemperatureGrid({
         <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center">
           <div>
             <Thermometer className="mx-auto h-4 w-4 text-slate-600" />
-            <p className="mt-1.5 text-[9px] text-slate-400">Усі температурні канали приховані на Огляді.</p>
-            <p className="mt-0.5 text-[8px] text-slate-600">Безперервний збір даних продовжується.</p>
+            <p className="mt-1.5 text-xs text-slate-400">Усі температурні канали приховані на Огляді.</p>
+            <p className="mt-0.5 text-[11px] text-slate-600">Безперервний збір даних продовжується.</p>
           </div>
         </div>
       ) : sensorTiles.length === 0 ? (
         <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center">
           <div>
             <Thermometer className="mx-auto h-4 w-4 text-slate-600" />
-            <p className="mt-1.5 text-[9px] text-slate-400">Немає активних температурних каналів.</p>
-            <p className="mt-0.5 text-[8px] text-slate-600">Додайте канали через налаштування панелі.</p>
+            <p className="mt-1.5 text-xs text-slate-400">Немає активних температурних каналів.</p>
+            <p className="mt-0.5 text-[11px] text-slate-600">Додайте канали через налаштування панелі.</p>
           </div>
         </div>
       ) : (
@@ -478,12 +478,12 @@ function LiveTemperatureGrid({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-cyan-300" />
-                        <p className="truncate text-[9px] font-semibold text-white">{tile.channelId}</p>
+                        <p className="truncate text-xs font-semibold text-white">{tile.channelId}</p>
                       </div>
                       <LoaderCircle className="h-3 w-3 shrink-0 animate-spin text-cyan-300" />
                     </div>
                     <p className="mt-1.5 text-sm font-semibold text-slate-400">—</p>
-                    <p className="mt-0.5 truncate text-[7px] text-cyan-200">Ініціалізація</p>
+                    <p className="mt-0.5 truncate text-[11px] text-cyan-200">Ініціалізація</p>
                   </article>
                 );
               }
@@ -505,7 +505,7 @@ function LiveTemperatureGrid({
                         style={{ backgroundColor: token.color }}
                         aria-hidden="true"
                       />
-                      <p className="truncate text-[9px] font-semibold text-white" title={sample.channel_id}>
+                      <p className="truncate text-xs font-semibold text-white" title={sample.channel_id}>
                         {tileName(sample.node_id, sample.channel_id)}
                       </p>
                     </div>
@@ -514,7 +514,7 @@ function LiveTemperatureGrid({
                     ) : null}
                   </div>
                   <p className="mt-1.5 truncate text-base font-semibold text-white">{formatValue(sample)}</p>
-                  <p className={`mt-0.5 truncate text-[7px] ${problem ? "text-red-300" : "text-slate-500"}`}>
+                  <p className={`mt-0.5 truncate text-[11px] ${problem ? "text-red-300" : "text-slate-400"}`}>
                     {overviewQualityLabel(sample.quality)}
                   </p>
                 </article>
@@ -525,7 +525,7 @@ function LiveTemperatureGrid({
             <button
               type="button"
               onClick={() => setSensorGridExpanded((current) => !current)}
-              className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-1.5 text-[8px] font-medium text-slate-400 transition hover:border-cyan-300/20 hover:text-cyan-200"
+              className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:border-cyan-300/20 hover:text-cyan-200"
               aria-expanded={sensorGridExpanded}
             >
               {sensorGridExpanded ? (

@@ -56,7 +56,7 @@ export function CustomHistoryRangeForm({
           type="datetime-local"
           value={from}
           onChange={(event) => setFrom(event.target.value)}
-          className="min-h-9 rounded-xl border border-white/[0.08] bg-[#081a32] px-2 text-xs text-slate-200 outline-none focus:border-cyan-300/30"
+          className="min-h-10 rounded-xl border border-white/[0.08] bg-[#081a32] px-2 text-xs text-slate-200 outline-none focus:border-cyan-300/30"
         />
       </label>
       <label className="grid gap-1 text-[10px] text-slate-400">
@@ -65,21 +65,21 @@ export function CustomHistoryRangeForm({
           type="datetime-local"
           value={to}
           onChange={(event) => setTo(event.target.value)}
-          className="min-h-9 rounded-xl border border-white/[0.08] bg-[#081a32] px-2 text-xs text-slate-200 outline-none focus:border-cyan-300/30"
+          className="min-h-10 rounded-xl border border-white/[0.08] bg-[#081a32] px-2 text-xs text-slate-200 outline-none focus:border-cyan-300/30"
         />
       </label>
       <div className="flex gap-2">
         <button
           type="button"
           onClick={apply}
-          className="min-h-9 rounded-xl bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-500"
+          className="min-h-10 rounded-xl bg-blue-600 px-3 text-xs font-medium text-white hover:bg-blue-500"
         >
           Застосувати
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="min-h-9 rounded-xl border border-white/10 px-3 text-xs text-slate-400 hover:text-slate-200"
+          className="min-h-10 rounded-xl border border-white/10 px-3 text-xs text-slate-400 hover:text-slate-200"
         >
           Скасувати
         </button>

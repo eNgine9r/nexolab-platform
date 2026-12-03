@@ -115,7 +115,7 @@ export function RefrigerationControllerOverview({
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {(snapshot?.relayStates ?? [null, null, null, null]).map((state, index) => (
               <div key={index} className="rounded-xl border border-white/[0.07] bg-[#06142a]/70 px-3 py-2">
-                <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">Реле {index + 1}</p>
+                <p className="text-[11px] tracking-[0.06em] text-slate-400 uppercase">Реле {index + 1}</p>
                 <p className="mt-1 text-sm font-semibold text-slate-100">
                   {state === null ? "—" : state ? "Увімк." : "Вимк."}
                 </p>
@@ -185,7 +185,7 @@ function KpiCard({
           {icon}
         </span>
       </div>
-      <p className="mt-4 text-[9px] tracking-[0.14em] text-slate-500 uppercase">{label}</p>
+      <p className="mt-4 text-[11px] tracking-[0.06em] text-slate-400 uppercase">{label}</p>
       <p className="mt-1 text-2xl font-semibold text-white tabular-nums">{rendered}</p>
       <p className="mt-1 text-[10px] text-slate-500">{detail}</p>
     </article>
@@ -195,7 +195,7 @@ function KpiCard({
 function StateTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-white/[0.07] bg-[#06142a]/70 px-3 py-3">
-      <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{label}</p>
+      <p className="text-[11px] tracking-[0.06em] text-slate-400 uppercase">{label}</p>
       <p className="mt-1 text-sm font-semibold text-white">{value}</p>
     </div>
   );

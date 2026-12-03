@@ -231,7 +231,7 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
                           Заплановано
                         </span>
                       ) : badge ? (
-                        <span className="grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                        <span className="grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                           {badge}
                         </span>
                       ) : (
@@ -262,7 +262,7 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
               </div>
               <div>
                 <p className="text-[11px] font-semibold text-slate-100">Локальна мережа</p>
-                <p className="text-[9px] text-slate-400">Працює без інтернету</p>
+                <p className="text-[11px] text-slate-400">Працює без інтернету</p>
               </div>
             </div>
           </div>
