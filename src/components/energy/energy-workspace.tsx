@@ -823,7 +823,6 @@ export function EnergyWorkspace({
         visibilityRevision={visibilityRevision}
         selectedPairs={selectedPairs}
         onApplyPairs={applyPairs}
-        onExport={openExport}
         density={density}
         onDensityChange={onDensityChange}
       />
