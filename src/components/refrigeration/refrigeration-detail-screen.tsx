@@ -155,7 +155,7 @@ export function RefrigerationDetailScreen({
     equipmentId: initialEquipment.id,
     repository: runtime.controllerBindingRepository,
     telemetry: runtime.telemetryAdapter,
-    historyEnabled: activeTab === "graphs",
+    historyEnabled: activeTab === "controller", // #2041: the controller history lives on Контролер
   });
   const [equipmentRecord, setEquipmentRecord] = useState(initialEquipment);
   const [bindings, setBindings] = useState<SensorBinding[]>(initialSnapshot?.bindings ?? []);
