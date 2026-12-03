@@ -155,7 +155,7 @@ export function RefrigerationDetailScreen({
     equipmentId: initialEquipment.id,
     repository: runtime.controllerBindingRepository,
     telemetry: runtime.telemetryAdapter,
-    historyEnabled: activeTab === "graphs",
+    historyEnabled: activeTab === "controller", // #2041: the controller history lives on Контролер
   });
   const [equipmentRecord, setEquipmentRecord] = useState(initialEquipment);
   const [bindings, setBindings] = useState<SensorBinding[]>(initialSnapshot?.bindings ?? []);
@@ -688,26 +688,43 @@ export function RefrigerationDetailScreen({
 
             {activeTab === "graphs" ? (
               <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
-                {/* #1955: the cabinet's sensors in the shared chart system; controller charts only when bound */}
+                {/* #1955: the cabinet's sensors in the shared chart system — one chart, one period, one export.
+                    #2041: the controller's own history (states, relays, alarms) lives on the Контролер tab. */}
                 <CabinetSensorCharts
                   organizationId={organizationId}
                   bindings={bindings}
                   cabinetName={equipmentRecord.name}
                   equipmentId={equipmentRecord.id}
                 />
-                {controller.binding ? <RefrigerationControllerHistory controller={controller} /> : null}
+                {controller.binding ? (
+                  <p className="text-xs text-slate-400">
+                    Робота контролера (стани, реле, тривоги, компресор) — на вкладці{" "}
+                    <button
+                      type="button"
+                      className="font-medium text-cyan-300 underline-offset-2 hover:underline"
+                      onClick={() => setActiveTab("controller")}
+                    >
+                      «Контролер»
+                    </button>
+                    .
+                  </p>
+                ) : null}
               </div>
             ) : null}
             {activeTab === "controller" ? (
-              <RefrigerationControllerDetail
-                controller={controller}
-                equipmentId={equipment.id}
-                canCommission={canManageEquipment && !retired}
-                bindingPicker={controllerBindingPicker}
-                commissionedAssociation={commissionedAssociation}
-                commissionedAssociationLoading={commissionedAssociationLoading}
-                commissionedAssociationError={commissionedAssociationError}
-              />
+              <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
+                <RefrigerationControllerDetail
+                  controller={controller}
+                  equipmentId={equipment.id}
+                  canCommission={canManageEquipment && !retired}
+                  bindingPicker={controllerBindingPicker}
+                  commissionedAssociation={commissionedAssociation}
+                  commissionedAssociationLoading={commissionedAssociationLoading}
+                  commissionedAssociationError={commissionedAssociationError}
+                />
+                {/* #2041: the controller's history next to its card (was a second chart system on Графіки) */}
+                {controller.binding ? <RefrigerationControllerHistory controller={controller} /> : null}
+              </div>
             ) : null}
 
             {activeTab === "circuit" ? (
