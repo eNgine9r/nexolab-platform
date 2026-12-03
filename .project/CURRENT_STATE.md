@@ -1,3 +1,11 @@
+## 2026-12-03 (8) — Owner package v3 for the Control Center and the Telegram Mini App (#2082)
+
+- **PR #2083 merged** (exact-head GREEN, all review threads resolved): the template, builder and `serve_tool.py` are in the repository with 27 end-to-end tests that stub the system commands. It fixes the five ChatGPT findings and all PR review findings, each mutation-checked.
+- **Package** `owner-package-dcc-miniapp-v3.sh` (`b0906ec69ab8…`, main `c12322f6`). Earlier versions are renamed `.superseded`.
+- **Without root:** DCC release `c12322f6` deployed. `menu --get` read the real bot's menu button (`default`), so the package's save-and-restore step works against the live bot.
+- **#2085 merged** (#2084): Ukrainian labels in the alert details and the telemetry selector, for the next consolidated release.
+- **Production unchanged:** `c3420ffc`.
+
 ## 2026-12-03 (7) — Telegram plan without Claude Code Channels; owner package v2 (#2065)
 
 - **Channels:** blocked external dependency (the Team organization needs the Owner setting `channelsEnabled`, and the Product Owner has no admin access); not bypassed; #2045 source stays merged and inactive.

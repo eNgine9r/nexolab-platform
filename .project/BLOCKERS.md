@@ -2,10 +2,11 @@
 
 - The claude.ai Team organization needs the Owner setting `channelsEnabled`; the Product Owner has no organization admin access. It is not bypassed, and other work continues. Two-way work from the phone uses the official Remote Control (in use for this session); Telegram keeps the notifications and the Control Center Mini App.
 
-## 2026-12-03 — Owner package v2: Control Center service and Telegram Mini App (#2071, #2072, #2079)
+## 2026-12-03 — Owner package v3: Control Center service and Telegram Mini App (#2071, #2072, #2079, #2082)
 
-- As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-20261203.sh` (`7240afc1ca09a44dbd33669d1429e137afaf1009652ce7934dfb991e21a81bf0`, source main `b8770215`), copy it to `~`, run without arguments (report only), then `--apply`; `--rollback` undoes it. No Claude Organization settings are needed. It installs the three DCC units, the two owner files (DCC URL, owner Tailscale login), Serve `:9443` (tailnet only, under the broker and HTTPS locks, snapshot-compared) and the Telegram menu button. It overwrites and deletes nothing and writes a log without secrets. The v1 package (with Channels) is renamed `.superseded`.
-- Until then: the Control Center runs as the tmux preview (no reboot persistence); notifications work through the Dev Supervisor hooks; private access uses the SSH tunnel.
+- As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-v3.sh` (`b0906ec69ab83c226ee544799a075b3e6660ab04f459e31813e84465f927e5f9`, built from main `c12322f6` by `owner-package/build.py`), copy it to `~`, run without arguments (report only), then `--apply`; `--rollback` undoes only what it created. No Claude organization settings are needed.
+- v3 fixes the ChatGPT review (fail-closed Serve reads, own-route rollback, menu failure stops, owner-file backups, one lock for snapshot, change and snapshot) and the PR #2083 review: pending intent; root files handed to the owner; durable journals for units, owner files and the menu button; unique backups; package lock; service reload after rollback; incompatible 9443 stops before any change. 27 end-to-end tests with stubbed system commands, each fix mutation-checked. v1/v2 are renamed `.superseded`.
+- Until then: the Control Center runs as the tmux preview (no reboot persistence); notifications work through the Dev Supervisor hooks; private access uses the SSH tunnel; two-way work uses Remote Control.
 
 ## 2026-12-02 — (resolved 2026-12-03) Broker 1.19.0 (#2033) installed and verified
 
