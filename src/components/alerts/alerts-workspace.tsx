@@ -458,19 +458,19 @@ export function AlertsWorkspace({
 
                 <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                   <DetailMetric
-                    label="Trigger value"
+                    label="Значення спрацювання"
                     value={formatNumber(selected.trigger_value, selected.context.unit)}
                   />
                   <DetailMetric
-                    label="Trigger threshold"
+                    label="Поріг спрацювання"
                     value={formatNumber(selected.trigger_threshold, selected.context.unit)}
                   />
                   <DetailMetric
-                    label="Clear threshold"
+                    label="Поріг зняття"
                     value={formatNumber(selected.clear_threshold, selected.context.unit)}
                   />
                   <DetailMetric
-                    label="Maximum deviation"
+                    label="Максимальне відхилення"
                     value={formatNumber(selected.maximum_deviation, selected.context.unit)}
                   />
                 </div>
@@ -481,7 +481,7 @@ export function AlertsWorkspace({
                   <ContextRow label="Сесія" value={selected.session_id ?? "Без сесії"} />
                   <ContextRow label="Етап" value={selected.stage_id ?? "Без етапу"} />
                   <ContextRow label="Прив’язка" value={selected.binding_id ?? "Без прив’язки"} />
-                  <ContextRow label="Rule version" value={selected.rule_version_id} />
+                  <ContextRow label="Версія правила" value={selected.rule_version_id} />
                 </div>
 
                 {(selected.state === "active" || selected.state === "resolved") && (
@@ -548,7 +548,7 @@ export function AlertsWorkspace({
 
                 <div className="mt-6">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-semibold text-white">Lifecycle audit</h3>
+                    <h3 className="text-sm font-semibold text-white">Історія станів тривоги</h3>
                     {detailLoading ? <LoaderCircle className="h-4 w-4 animate-spin text-cyan-300" /> : null}
                   </div>
                   <div className="mt-3 space-y-2" data-testid="alert-transitions">

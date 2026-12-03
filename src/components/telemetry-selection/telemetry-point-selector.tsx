@@ -194,7 +194,7 @@ export function TelemetryPointSelector({
     <section className="min-w-0 rounded-3xl border border-white/[0.08] bg-[#091a31]/95 p-4 text-slate-100 sm:p-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <p className="text-xs tracking-[0.18em] text-cyan-300 uppercase">Telemetry selection</p>
+          <p className="text-xs tracking-[0.18em] text-cyan-300 uppercase">Вибір показників</p>
           <h2 id={treeLabelId} className="mt-1 text-lg font-semibold text-white">
             {title}
           </h2>
