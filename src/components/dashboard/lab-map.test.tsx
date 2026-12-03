@@ -83,7 +83,7 @@ describe("LabMap", () => {
       "/equipment-layouts",
     );
     expect(screen.queryByText("4.2 °C")).not.toBeInTheDocument();
-    expect(screen.getByText("Дані зі сховища схем, без Modbus-операцій")).toBeInTheDocument();
+    expect(screen.getByText("Дані зі сховища схем; прилади не опитуються")).toBeInTheDocument();
   });
 
   it("shows an explicit unavailable state and retries the existing read contract", () => {

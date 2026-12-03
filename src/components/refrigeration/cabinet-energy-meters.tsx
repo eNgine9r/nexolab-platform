@@ -233,7 +233,8 @@ export function CabinetEnergyMeters({
                 className="flex items-center justify-between gap-2"
               >
                 <span className="min-w-0 truncate text-slate-200">
-                  {option.label} · вузол {option.nodeId}
+                  {option.label}
+                  {new Set(options.map((item) => item.nodeId)).size > 1 ? ` · вузол ${option.nodeId}` : ""}
                 </span>
                 <button
                   type="button"
