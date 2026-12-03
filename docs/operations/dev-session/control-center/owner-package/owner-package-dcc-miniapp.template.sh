@@ -115,6 +115,26 @@ serve_locked() {
   return "$rc"
 }
 
+package_lock() {   # one run of this package at a time (apply or rollback)
+  mkdir -p -m 0700 "$STATE"
+  exec 9>"$STATE/.package.lock"
+  flock -n 9 || fail "another run of this package is in progress"
+}
+journal_unit() {   # durable record BEFORE the unit mutation it describes (kind: created|enabled)
+  python3 -I - "$STATE/units.json" "$1" "$2" <<'PY'
+import json, os, sys
+path, kind, unit = sys.argv[1:4]
+record = json.load(open(path)) if os.path.exists(path) else {"created": [], "enabled": []}
+record[kind] = sorted(set(record[kind]) | {unit})
+tmp = path + ".new"
+with open(tmp, "w") as handle:
+    json.dump(record, handle)
+    handle.flush()
+    os.fsync(handle.fileno())
+os.replace(tmp, path)
+PY
+}
+
 production() {
   for u in http://192.168.1.220 https://${SERVE_HOST}:8443 https://${SERVE_HOST}:8444 http://127.0.0.1:3105; do
     printf '  %-48s %s\n' "$u" "$(curl -s -m 8 "$u/api/runtime-identity" | python3 -I -c 'import json,sys
@@ -130,6 +150,7 @@ except Exception: print("UNAVAILABLE")')"
 
 if [ "$MODE" = rollback ]; then
   step "rollback (only what this package created; moves aside, deletes nothing)"
+  package_lock
   warnings=0
   if [ -f "$STATE/serve-$SERVE_PORT.json" ]; then
     rc=0; serve_locked remove "$SERVE_PORT" "$WORK" "$TOOL" "$STATE/serve-$SERVE_PORT.json" || rc=$?
@@ -233,7 +254,7 @@ if [ -z "$login" ]; then read -r -p "  Your Tailscale login (as on your iPhone):
 read -r -p "  Allow ONLY '$login' to open the Control Center remotely? [y/N] " answer
 [ "$answer" = y ] || fail "owner login not confirmed"
 [[ "$login" =~ ^[^[:space:]]{3,256}$ ]] || fail "invalid login"
-mkdir -p -m 0700 "$STATE"
+package_lock
 
 step "B. owner files (backup before overwrite)"
 result=$(asdev python3 -I - "$DCC_URL" "$login" "$STAMP" <<'PY'
@@ -249,8 +270,18 @@ for name, value in (("dcc-url", sys.argv[1]), ("dcc-owner-login", sys.argv[2])):
         continue
     backup = None
     if path.exists():
-        backup = f"{name}.before-{sys.argv[3]}"
-        shutil.copy2(path, cfg / backup)
+        data = path.read_bytes()
+        for index in range(1000):   # a new, never-overwritten file even within the same second
+            backup = f"{name}.before-{sys.argv[3]}" + (f".{index}" if index else "")
+            try:
+                fd = os.open(cfg / backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                continue
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+            break
+        else:
+            raise SystemExit("no free backup name")
         print(f"  {name}: previous content kept as {backup}", file=sys.stderr)
     tmp = cfg / (name + ".new")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -275,26 +306,21 @@ os.replace(tmp, path)
 PY
 
 step "A. DCC units"
-created=() enabled=()
 for u in $UNITS; do
-  if [ ! -e "$SYSTEMD_DIR/$u" ]; then sudo install -o root -g root -m 0644 "$WORK/$u" "$SYSTEMD_DIR/$u"; created+=("$u"); fi
+  if [ ! -e "$SYSTEMD_DIR/$u" ]; then
+    journal_unit created "$u"
+    sudo install -o root -g root -m 0644 "$WORK/$u" "$SYSTEMD_DIR/$u"
+    echo "  installed $u (recorded)"
+  fi
 done
 sudo systemctl daemon-reload
 for u in nexolab-dev-dcc.service nexolab-dev-notify-drain.timer; do
-  if [ "$(sudo systemctl is-enabled "$u" 2>/dev/null || true)" != enabled ]; then sudo systemctl enable "$u"; enabled+=("$u"); fi
+  if [ "$(sudo systemctl is-enabled "$u" 2>/dev/null || true)" != enabled ]; then
+    journal_unit enabled "$u"
+    sudo systemctl enable "$u"
+    echo "  enabled $u (recorded)"
+  fi
 done
-python3 -I - "$STATE/units.json" "${created[*]}" "${enabled[*]}" <<'PY'
-import json, os, sys
-path = sys.argv[1]
-record = json.load(open(path)) if os.path.exists(path) else {"created": [], "enabled": []}
-for key, value in (("created", sys.argv[2]), ("enabled", sys.argv[3])):
-    record[key] = sorted(set(record[key]) | set(value.split()))
-tmp = path + ".new"
-with open(tmp, "w") as handle:
-    json.dump(record, handle)
-os.replace(tmp, path)
-PY
-echo "  recorded for rollback: created [${created[*]}] enabled [${enabled[*]}]"
 holder=$(sudo ss -ltnpH '( sport = :8765 )' | sed -n 's/.*pid=\([0-9]*\).*/\1/p' | head -1)
 if [ -n "$holder" ] && [ "$(sudo systemctl show -p MainPID --value nexolab-dev-dcc.service)" != "$holder" ]; then
   owner=$(ps -o user= -p "$holder" | tr -d ' '); cmd=$(ps -o args= -p "$holder")

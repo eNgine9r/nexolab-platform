@@ -29,7 +29,11 @@ exec /usr/bin/id "$@"
 """,
     "flock": """#!/usr/bin/env bash
 while [ $# -gt 0 ]; do case "$1" in -n) shift ;; -E) code=$2; shift 2 ;; *) break ;; esac; done
-shift  # lock file
+lock=$1; shift
+if [[ "$lock" =~ ^[0-9]+$ ]]; then   # package lock on a file descriptor
+  [ -e "$FAKE_DIR/pkg-lock-busy" ] && exit 1
+  exit 0
+fi
 [ -e "$FAKE_DIR/lock-busy" ] && exit "${code:-1}"
 export FAKE_IN_LOCK=1
 exec "$@"
@@ -58,8 +62,14 @@ for last; do :; done
 exec /bin/cp "$@"
 """,
     "install": """#!/usr/bin/env bash
+n=$(( $(cat "$FAKE_DIR/install.count" 2>/dev/null || echo 0) + 1 )); echo "$n" >"$FAKE_DIR/install.count"
+[ -e "$FAKE_DIR/install-fail-2" ] && [ "$n" = 2 ] && exit 1
 while [ $# -gt 2 ]; do shift; done
 cp "$1" "$2"
+""",
+    "date": """#!/usr/bin/env bash
+if [ -f "$FAKE_DIR/fixed-date" ] && [ "$*" = "-u +%Y%m%dT%H%M%SZ" ]; then cat "$FAKE_DIR/fixed-date"; exit 0; fi
+exec /bin/date "$@"
 """,
     "df": """#!/usr/bin/env bash
 printf ' Avail\\n  100G\\n'
@@ -321,6 +331,29 @@ class OwnerPackageTests(unittest.TestCase):
         self.assertIn('handoff() { chown --reference="$work" -- "$work"/serve-*.json', text)
         self.assertIn("trap handoff EXIT", text)
 
+    def test_partial_unit_install_is_rolled_back(self):  # #2083 review
+        self.touch("install-fail-2")
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertTrue((self.root / "etc/systemd/system/nexolab-dev-dcc.service").is_file())
+        (self.fake / "install-fail-2").unlink()
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertFalse((self.root / "etc/systemd/system/nexolab-dev-dcc.service").exists())
+
+    def test_backups_in_the_same_second_do_not_overwrite(self):  # #2083 review
+        (self.fake / "fixed-date").write_text("20261203T120000Z")
+        self.cfg.mkdir(parents=True)
+        (self.cfg / "dcc-owner-login").write_text("original@example.com\n")
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        (self.fake / "ts-login").write_text("newowner@example.com")
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        backups = sorted(p.name for p in self.cfg.glob("dcc-owner-login.before-*"))
+        self.assertEqual(backups, ["dcc-owner-login.before-20261203T120000Z", "dcc-owner-login.before-20261203T120000Z.1"])
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.cfg / "dcc-owner-login").read_text(), "original@example.com\n")
+
     def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
         files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
         for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):
@@ -337,6 +370,14 @@ class OwnerPackageTests(unittest.TestCase):
         code, out = self.run_pkg("--rollback")
         self.assertEqual(code, 0, out)
         self.assertTrue((self.root / "etc/systemd/system/nexolab-dev-dcc.service").is_file())
+
+    def test_concurrent_run_is_refused(self):
+        self.touch("pkg-lock-busy")
+        for mode in ("--apply", "--rollback"):
+            code, out = self.run_pkg(mode)
+            self.assertNotEqual(code, 0)
+            self.assertIn("another run of this package is in progress", out)
+        self.assertEqual(self.serve(), INITIAL_SERVE)
 
     def test_package_text(self):
         text = self.package.read_text()
