@@ -41,6 +41,7 @@ exec "$@"
     "systemctl": """#!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/systemctl.log"
 [ "$1" = disable ] && [ -e "$FAKE_DIR/disable-fail" ] && exit 1
+[ "$1" = try-restart ] && [ -e "$FAKE_DIR/restart-fail" ] && exit 1
 case "$1" in
   show) echo 0 ;;
   is-active) [ "${2:-}" = --quiet ] || echo active ;;
@@ -115,9 +116,22 @@ json.dump(snap, open(state, "w"))
 """,
 }
 SUPERVISOR = """#!/usr/bin/env python3
-import os, sys
-open(os.path.join(os.environ["FAKE_DIR"], "menu.log"), "a").write(" ".join(sys.argv[1:]) + "\\n")
-sys.exit(1 if os.path.exists(os.path.join(os.environ["FAKE_DIR"], "menu-fail")) else 0)
+import json, os, sys
+d = os.environ["FAKE_DIR"]
+open(os.path.join(d, "menu.log"), "a").write(" ".join(sys.argv[1:]) + "\\n")
+state = os.path.join(d, "menu-state.json")
+args = sys.argv[1:]
+if args == ["menu", "--get"]:
+    print(open(state).read() if os.path.exists(state) else json.dumps({"type": "default"}))
+    sys.exit(0)
+if args[:2] == ["menu", "--restore-json"]:
+    open(state, "w").write(args[2])
+    sys.exit(0)
+if args == ["menu"]:
+    if os.path.exists(os.path.join(d, "menu-fail")):
+        sys.exit(1)
+    open(state, "w").write(json.dumps({"type": "web_app", "text": "DCC", "web_app": {"url": "https://x.ts.net:9443/"}}))
+sys.exit(0)
 """
 INITIAL_SERVE = {"TCP": {"443": {"HTTPS": True}, "8443": {"HTTPS": True}},
                  "Web": {"edge.ts.net:443": {"Handlers": {"/": {"Proxy": "http://127.0.0.1:3105"}}},
@@ -413,6 +427,38 @@ class OwnerPackageTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(stat.S_IMODE(login.stat().st_mode), 0o600)
         self.assertEqual(login.read_text(), "owner@example.com\n")
+
+    def test_menu_rollback_only_after_own_change(self):  # #2083 review
+        custom = {"type": "web_app", "text": "Other", "web_app": {"url": "https://example.org/app"}}
+        (self.fake / "menu-state.json").write_text(json.dumps(custom))
+        code, out = self.run_pkg("--rollback")   # never applied: the button is not touched
+        self.assertEqual(code, 0, out)
+        self.assertIn("menu button was not changed by this package", out)
+        self.assertEqual(json.loads((self.fake / "menu-state.json").read_text()), custom)
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        self.assertEqual(json.loads((self.fake / "menu-state.json").read_text())["text"], "DCC")
+        self.assertEqual(self.run_pkg("--apply")[0], 0)   # a re-run keeps the first saved button
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.loads((self.fake / "menu-state.json").read_text()), custom)
+
+    def test_failed_reload_is_retried(self):  # #2083 review
+        files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
+        for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):
+            (self.root / "etc/systemd/system" / unit).write_bytes(files[unit])
+        self.touch("units-enabled")
+        self.cfg.mkdir(parents=True)
+        (self.cfg / "dcc-owner-login").write_text("original@example.com\n")
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        self.touch("restart-fail")
+        code, out = self.run_pkg("--rollback")
+        self.assertNotEqual(code, 0)
+        self.assertIn("did not restart", out)
+        (self.fake / "restart-fail").unlink()
+        (self.fake / "systemctl.log").write_text("")
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertIn("try-restart nexolab-dev-dcc.service", (self.fake / "systemctl.log").read_text())
 
     def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
         files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}

@@ -172,8 +172,16 @@ if [ "$MODE" = rollback ]; then
   else
     echo "  serve $SERVE_PORT was not created by this package; left unchanged"
   fi
-  if asdev test -f "$CURRENT/dev_supervisor.py" && asdev python3 -I -B "$CURRENT/dev_supervisor.py" menu --reset; then echo "  menu button reset"
-  else warnings=1; echo "  WARN: menu button not reset (retry: dev_supervisor.py menu --reset)"; fi
+  if [ -f "$STATE/menu.json" ]; then
+    previous=$(python3 -I -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))["previous"], sort_keys=True))' "$STATE/menu.json")
+    if asdev python3 -I -B "$CURRENT/dev_supervisor.py" menu --restore-json "$previous"; then
+      mv "$STATE/menu.json" "$STATE/menu.json.restored-$STAMP"; echo "  menu button restored to its state before --apply"
+    else
+      warnings=1; echo "  WARN: menu button not restored; the record is kept — retry --rollback"
+    fi
+  else
+    echo "  menu button was not changed by this package; left unchanged"
+  fi
   if [ -f "$STATE/units.json" ]; then
     read -r -a enabled_by_pkg <<<"$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["enabled"]))' "$STATE/units.json")"
     read -r -a created_by_pkg <<<"$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["created"]))' "$STATE/units.json")"
@@ -205,12 +213,16 @@ for name, entry in record.items():
     else:
         print(f"  {name}: moved aside (did not exist before)")
 PY
+    printf '%s\n' "$STAMP" >"$STATE/owner-reload.pending"   # survives until the reload below succeeds
     mv "$STATE/owner-files.json" "$STATE/owner-files.json.restored-$STAMP"
+  fi
+  if [ -f "$STATE/owner-reload.pending" ]; then
     # A DCC service that rollback leaves running reads the owner login only at start: reload it.
     if sudo systemctl is-active --quiet nexolab-dev-dcc.service; then
-      sudo systemctl try-restart nexolab-dev-dcc.service || fail "owner files restored, but nexolab-dev-dcc.service did not restart; restart it to apply them"
+      sudo systemctl try-restart nexolab-dev-dcc.service || fail "owner files restored, but nexolab-dev-dcc.service did not restart; retry --rollback"
       echo "  nexolab-dev-dcc.service restarted with the restored owner files"
     fi
+    mv "$STATE/owner-reload.pending" "$STATE/owner-reload.done-$STAMP"
   fi
   production
   [ "$warnings" = 0 ] && echo "OWNER_ROLLBACK_DONE (log $LOG)" || echo "OWNER_ROLLBACK_DONE_WITH_WARNINGS (log $LOG)"
@@ -385,6 +397,20 @@ case "$rc" in
 esac
 
 step "D. Telegram menu button (Mini App)"
+if [ ! -f "$STATE/menu.json" ]; then   # keep the button from before the first --apply for --rollback
+  previous=$(asdev python3 -I -B "$CURRENT/dev_supervisor.py" menu --get) \
+    || fail "cannot read the current Telegram menu button; nothing changed in Telegram — re-run --apply or --rollback"
+  python3 -I - "$STATE/menu.json" "$previous" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+tmp = path + ".new"
+with open(tmp, "w") as handle:
+    json.dump({"previous": json.loads(sys.argv[2])}, handle)
+    handle.flush()
+    os.fsync(handle.fileno())
+os.replace(tmp, path)
+PY
+fi
 asdev python3 -I -B "$CURRENT/dev_supervisor.py" menu \
   || fail "Telegram menu button not set; units and Serve are installed — re-run --apply (idempotent) or --rollback"
 

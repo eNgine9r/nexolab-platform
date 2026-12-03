@@ -12,7 +12,7 @@ Messages are fixed and generic, for example «🟢 NEXOLAB — Claude завер
 
 ## Opening the Control Center from Telegram
 
-If `~/.config/nexolab-dev/dcc-url` holds the private tailnet URL (only `https://…ts.net[:port]/` is accepted), every message carries a «📊 Відкрити Control Center» button. `dev_supervisor.py menu` sets the bot menu button for the owner's chat to a Mini App with that URL, and `menu --reset` restores the default (see `dcc-service.md`).
+If `~/.config/nexolab-dev/dcc-url` holds the private tailnet URL (only `https://…ts.net[:port]/` is accepted), every message carries a «📊 Відкрити Control Center» button. `dev_supervisor.py menu` sets the bot menu button for the owner's chat to a Mini App with that URL, `menu --reset` restores the default, and `menu --get` / `menu --restore-json` save and restore a previous button for the owner package (see `dcc-service.md`).
 
 ## Control Center
 
