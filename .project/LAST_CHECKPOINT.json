@@ -3,17 +3,17 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-03T08:30:00Z",
+  "timestamp": "2026-12-03T09:00:00Z",
   "actor": "claude",
-  "event": "Operator Broker 1.19.0 installed and verified (#2033); #2037 merged; production unchanged (e3aaa362).",
+  "event": "Baselines synchronized with the deployed frontend 206c841f and Operator Broker 1.19.0 (#2054).",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_release": "docker:nexolab/dashboard:issue-1638-f0295409-arm64@sha256:c6c5ae801e658d544f65e8e64330f789a8347baaa8e049addb83f687e05fc76a",
-    "frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
-    "frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
+    "frontend_build_id": "hgeiwzHgPWducGoFcaQ09",
+    "frontend_release": "stage2 dashboard 206c841f build hgeiwzHgPWducGoFcaQ09 (LAN, :8443, :8444) and protected external UI 206c841f build MlLuEVPwYg-Fu0_JfIjJN (:443/:3105), deployed 2026-12-03 ~08:05 UTC",
+    "frontend_rollback_release": "e3aaa36292a3152107cc5653d52de2db5cfde246 (LAN build k7qt4O3r6CJ78xglonZk9, :443 build NtAVO6E126hhiq_TTE2Wt)",
+    "frontend_runtime_evidence": "Operator Broker receipts 734/735 (:443 HTTPS_FRONTEND_GREEN) and 736/737 (LAN STAGE2_FRONTEND_GREEN), 2026-12-03; verification in .project/CURRENT_STATE.md",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -28,10 +28,17 @@
     "deployed_device_agent_rollback_image_id": "sha256:bcfcbb5320017d3f4a205c748f642002ddb70b7fd466a9ebc34e1c780c10244b",
     "object_storage_authority": "runtime/object-storage-migration/authority.json",
     "protected_frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
+    "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f",
+    "legacy_1638_frontend_release": "docker:nexolab/dashboard:issue-1638-f0295409-arm64@sha256:c6c5ae801e658d544f65e8e64330f789a8347baaa8e049addb83f687e05fc76a",
+    "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
+    "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
+    "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
+    "frontend_source_sha": "206c841fccb26de214bd7b5285f9d1f0d1abb0b4",
+    "frontend_https_build_id": "MlLuEVPwYg-Fu0_JfIjJN",
+    "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)"
   },
   "active_work": {
-    "issue": 2038
+    "issue": 1950
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5586,7 +5593,7 @@
       }
     }
   ],
-  "next_action": "Merge #2039; remove remaining UI duplication and unify periods/export; consolidated release; functional acceptance.",
+  "next_action": "Functional acceptance of 206c841f; remaining audit items (sidebar admin entries, controller CSV name, period forms) in the next consolidated release.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

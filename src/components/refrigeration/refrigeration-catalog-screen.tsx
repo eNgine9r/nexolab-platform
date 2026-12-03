@@ -661,8 +661,8 @@ function EquipmentCard({
           </div>
         )}
 
-        <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/[0.07] pt-3">
-          <div className="min-w-0 text-xs leading-5 break-words text-slate-400">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-3">
+          <div className="min-w-0 basis-full text-xs leading-5 break-words text-slate-400 sm:basis-auto">
             <span className="text-slate-300">
               {item.manufacturer} {item.model}
             </span>

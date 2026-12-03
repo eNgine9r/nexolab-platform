@@ -151,7 +151,7 @@ function PanelMessage({ title, text, error = false }: { title: string; text: str
 function Info({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 border-b border-white/[0.05] pb-2">
-      <dt className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{label}</dt>
+      <dt className="text-[11px] tracking-[0.06em] text-slate-400 uppercase">{label}</dt>
       <dd className="mt-1 truncate font-medium text-slate-200" title={value}>
         {value}
       </dd>
@@ -169,7 +169,7 @@ function Current({
   const valid = sample?.quality === "valid" && sample.value !== null && Number.isFinite(sample.value);
   return (
     <div className="rounded-xl border border-white/[0.07] bg-[#06142a]/70 px-3 py-3">
-      <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{label}</p>
+      <p className="text-[11px] tracking-[0.06em] text-slate-400 uppercase">{label}</p>
       <p className="mt-1 text-sm font-semibold text-white tabular-nums">
         {valid ? `${sample!.value} ${operatorUnit(sample!.unit)}` : "—"}
       </p>
@@ -195,7 +195,7 @@ function LockedSetting({
   return (
     <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-[#06142a]/70 px-3 py-3">
       <div>
-        <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{label}</p>
+        <p className="text-[11px] tracking-[0.06em] text-slate-400 uppercase">{label}</p>
         <p className="mt-1 text-sm font-semibold text-white">
           {valid ? `${sample!.value} ${operatorUnit(sample!.unit)}` : "—"}
         </p>

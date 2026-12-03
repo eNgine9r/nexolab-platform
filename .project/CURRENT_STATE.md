@@ -1,3 +1,10 @@
+## 2026-12-03 (2) — ОНОВЛЕНО: consolidated release 206c841f on all interfaces
+
+- **Content:** #2037 (create → «Додати датчики» in one step, catalog controller link to Контролер, comparison metric Температура/Потужність/Компресор, cabinet sensor names on cabinet charts, Overview legend names and alert cards, Ukrainian periods/units/energy wording), #2039 (comparison CSV export, residual wording), #2042 (Графіки shows only the cabinet's sensors; controller history on Контролер; one energy export), #2044 («Відкрити паспорт» from the no-location notice; energy period in words).
+- **`:443`/`:3105`:** build `MlLuEVPwYg-Fu0_JfIjJN` (prepare 734, execute 735 `HTTPS_FRONTEND_GREEN`), rollback `e3aaa362`. Broker 1.19.0 pruned 12+ superseded verified deploy copies after the GREEN execute: free 21.7 → 23.94 GiB, so no owner cleanup was needed.
+- **LAN, `:8443`, `:8444`:** build `hgeiwzHgPWducGoFcaQ09` (prepare 736 with the 1.19.0 space check and PREVIEW_GREEN, execute 737 `STAGE2_FRONTEND_GREEN`), rollback `e3aaa362`/`k7qt4O3r6CJ78xglonZk9` verified.
+- **Verified 08:06 UTC:** identity on all four; `/`, `/login`, `/refrigeration`, `/refrigeration/compare`, `/energy`, `/live` and a chunk 200; API 400/401, session 401, WebSocket 101 on LAN/`:8443`/`:8444`; `:443` 302 to OAuth; Device Agent MQTT connected, queue 0 (`degraded` only for the disconnected Embraco Sync unit 2). Free 20.73 GiB; the next LAN build will need the superseded `ae4e57c4` stage2 image removed (owner approval).
+
 ## 2026-12-03 — Operator Broker 1.19.0 installed (#2033); pilot UX part 3 merged
 
 - **Broker 1.19.0:** owner package (`75006fe2…`, payload main `0e1954fd`) upgraded 1.18.0 → 1.19.0 under the broker and HTTPS locks: `ACCEPTANCE_OK version=1.19.0`, audit chain verified (727 entries, the 724 earlier entries unchanged), production switches in 24 h unchanged, grant `frontend-release` `c5a1f5e2…` active with 12 switches. Dev-side check: `broker.list` 1.19.0, installed file sha256 `70e76f6a…` = main. 1.18.0 retained for rollback. LAN prepare now checks space before staging and leaves no artifact copy after a failure; verified deploy copies are pruned after a GREEN execute.

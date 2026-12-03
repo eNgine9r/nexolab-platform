@@ -46,10 +46,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_release": "docker:nexolab/dashboard:issue-1638-f0295409-arm64@sha256:c6c5ae801e658d544f65e8e64330f789a8347baaa8e049addb83f687e05fc76a",
-    "frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
-    "frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
+    "frontend_build_id": "hgeiwzHgPWducGoFcaQ09",
+    "frontend_release": "stage2 dashboard 206c841f build hgeiwzHgPWducGoFcaQ09 (LAN, :8443, :8444) and protected external UI 206c841f build MlLuEVPwYg-Fu0_JfIjJN (:443/:3105), deployed 2026-12-03 ~08:05 UTC",
+    "frontend_rollback_release": "e3aaa36292a3152107cc5653d52de2db5cfde246 (LAN build k7qt4O3r6CJ78xglonZk9, :443 build NtAVO6E126hhiq_TTE2Wt)",
+    "frontend_runtime_evidence": "Operator Broker receipts 734/735 (:443 HTTPS_FRONTEND_GREEN) and 736/737 (LAN STAGE2_FRONTEND_GREEN), 2026-12-03; verification in .project/CURRENT_STATE.md",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -64,7 +64,14 @@
     "deployed_device_agent_rollback_image_id": "sha256:bcfcbb5320017d3f4a205c748f642002ddb70b7fd466a9ebc34e1c780c10244b",
     "object_storage_authority": "runtime/object-storage-migration/authority.json",
     "protected_frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f"
+    "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f",
+    "legacy_1638_frontend_release": "docker:nexolab/dashboard:issue-1638-f0295409-arm64@sha256:c6c5ae801e658d544f65e8e64330f789a8347baaa8e049addb83f687e05fc76a",
+    "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
+    "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
+    "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
+    "frontend_source_sha": "206c841fccb26de214bd7b5285f9d1f0d1abb0b4",
+    "frontend_https_build_id": "MlLuEVPwYg-Fu0_JfIjJN",
+    "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)"
   },
   "selection": {
     "active_work_package": {
@@ -13569,7 +13576,8 @@
         "progress_2026_12_01": "Multi-cabinet temperature comparison (#1982) and simple controller binding (#1984) merged. Energy-meter link to a cabinet needs a backend change (blocked by DR #1428 and the exception decision).",
         "operator_usability_audit_2026_12_02": "Merged #2022 (move sensor), #2025 (operator-first cabinet pages, #2023); release ae4e57c4 staged (LAN 0ea5c413/y3RWFo6-DOofggatQTKNT, HTTPS c34f63d1/eSQrPr-G2mLmP_kDTaOk0); deploy waits for the grant window.",
         "release_ae4e57c4": "Live 2026-12-02 ~13:55 UTC: LAN/:8443/:8444 build y3RWFo6-DOofggatQTKNT (receipts 561/562), :443 build eSQrPr-G2mLmP_kDTaOk0 (565/566); rollback 5165cb71; Broker 1.18.0, grant 12 switches/24 h (#2027).",
-        "release_e3aaa362": "Live 2026-12-02 ~17:50 UTC: LAN/:8443/:8444 k7qt4O3r6CJ78xglonZk9 (579/580), :443 NtAVO6E126hhiq_TTE2Wt (582/583); acceptance docs/operations/inventory/pilot-acceptance-2026-12-02.md"
+        "release_e3aaa362": "Live 2026-12-02 ~17:50 UTC: LAN/:8443/:8444 k7qt4O3r6CJ78xglonZk9 (579/580), :443 NtAVO6E126hhiq_TTE2Wt (582/583); acceptance docs/operations/inventory/pilot-acceptance-2026-12-02.md",
+        "release_206c841f": "Live 2026-12-03 ~08:05 UTC: LAN/:8443/:8444 hgeiwzHgPWducGoFcaQ09 (736/737), :443 MlLuEVPwYg-Fu0_JfIjJN (734/735); rollback e3aaa362."
       }
     },
     {
