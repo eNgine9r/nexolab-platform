@@ -10,6 +10,10 @@ The hook always exits 0, so a delivery problem never blocks the agent. It prints
 
 Messages are fixed and generic, for example «🟢 NEXOLAB — Claude завершив поточну відповідь.» A turn end is not task completion or release readiness; nothing is approved automatically.
 
+## Control Center
+
+The Overview shows «Сповіщення Telegram» from the outbox counts only (delivered, pending, failed, age of the last delivery); a failure or an event pending for more than 5 minutes is highlighted. Without an outbox it shows that the Dev Supervisor queue is not activated. `/api/status` carries the same counts.
+
 ## Credentials and files
 
 - Configuration: the existing `~/.config/nexolab-notify/telegram.json` of the development identity, read only at send time. It is refused if it is not a regular file owned by the same user with mode 0600, is a symlink or is malformed. The token is never printed, logged, queued or committed.
