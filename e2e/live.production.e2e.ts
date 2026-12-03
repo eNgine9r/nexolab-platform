@@ -711,7 +711,7 @@ test("persisted Saved Dashboard uses canonical charts without renderer leaks or 
     await expect(page.getByRole("button", { name: "1 година", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "30 днів", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Власний період", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Export CSV", exact: true })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Експорт CSV", exact: true })).toBeEnabled();
 
     const historyRequestsBeforeRangeChange = requests.telemetry.filter((item) =>
       item.url.includes("/history"),
@@ -724,12 +724,12 @@ test("persisted Saved Dashboard uses canonical charts without renderer leaks or 
     await page.getByRole("button", { name: "Власний період", exact: true }).click();
     await expect(page.getByLabel("Від · локальний час")).toBeVisible();
     await expect(page.getByLabel("До · локальний час")).toBeVisible();
-    await page.getByRole("button", { name: "Cancel", exact: true }).click();
+    await page.getByRole("button", { name: "Скасувати", exact: true }).click();
     await expect(page.getByLabel("Від · локальний час")).toHaveCount(0);
 
     const exportPath = path.join(evidenceDirectory, "saved-dashboard-export.csv");
     const downloadPromise = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Export CSV", exact: true }).click();
+    await page.getByRole("button", { name: "Експорт CSV", exact: true }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.csv$/);
     expect(await download.failure()).toBeNull();
