@@ -273,6 +273,19 @@ class OwnerPackageTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.serve(), INITIAL_SERVE)
 
+    def test_pending_rollback_leaves_a_replaced_route(self):  # #2083 review
+        self.touch("ts-fail-after-add")
+        self.touch("ts-off-fail")
+        self.assertNotEqual(self.run_pkg("--apply")[0], 0)
+        (self.fake / "ts-fail-after-add").unlink()
+        (self.fake / "ts-off-fail").unlink()
+        replaced = self.serve()
+        replaced["Web"]["edge.ts.net:9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:9999"}}}
+        self.set_serve(replaced)
+        code, out = self.run_pkg("--rollback")
+        self.assertIn("no longer the route the unfinished --apply intended", out)
+        self.assertEqual(self.serve(), replaced)
+
     def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
         files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
         for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):

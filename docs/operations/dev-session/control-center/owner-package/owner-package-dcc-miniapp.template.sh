@@ -97,6 +97,7 @@ case "$mode" in
   remove-pending)   # an earlier --apply added the port but could not verify or revert it
     snap "$work/serve-current.json"
     python3 -I "$tool" has "$work/serve-current.json" "$port" || exit 11
+    python3 -I "$tool" intended "$work/serve-current.json" "$port" http://127.0.0.1:8765 || exit 12
     tailscale serve --https="$port" off >/dev/null || exit 4
     snap "$work/serve-removed.json"
     python3 -I "$tool" removed "$work/serve-current.json" "$work/serve-removed.json" "$port" || exit 7
@@ -140,6 +141,7 @@ if [ "$MODE" = rollback ]; then
     rc=0; serve_locked remove-pending "$SERVE_PORT" "$WORK" "$TOOL" || rc=$?
     case "$rc" in
       0|11) mv "$STATE/serve-$SERVE_PORT.pending" "$STATE/serve-$SERVE_PORT.pending.retired-$STAMP"; echo "  serve $SERVE_PORT (added by an unfinished --apply) removed or already absent" ;;
+      12) warnings=1; echo "  WARN: serve $SERVE_PORT is no longer the route the unfinished --apply intended; left unchanged" ;;
       75) fail "a deployment or broker operation is running; try the rollback again later" ;;
       *) fail "serve rollback stopped (code $rc); check 'tailscale serve status'" ;;
     esac

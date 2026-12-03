@@ -6,6 +6,7 @@
   added BEFORE AFTER PORT OUT        exit 0 if AFTER = BEFORE + exactly the PORT route; writes that route to OUT
   ours SNAP MARKER PORT              exit 0 if the PORT route in SNAP equals the one recorded in MARKER
   removed BEFORE AFTER PORT          exit 0 if AFTER = BEFORE without the PORT route
+  intended SNAP PORT TARGET          exit 0 if the PORT route is exactly an HTTPS proxy of every path to TARGET
   summary SNAP                       one line: served ports and Funnel entry count
 """
 import json
@@ -76,6 +77,15 @@ def main(argv):
             with open(args[1], encoding="utf-8") as handle:
                 marker = json.load(handle)
             return 0 if route(snap, port) == marker and has(snap, port) else 1
+        if command == "intended":
+            snap, port, target = load(args[0]), args[1], args[2]
+            own = route(snap, port)
+            if list(own["TCP"].values()) != [{"HTTPS": True}] or len(own["Web"]) != 1:
+                return 1
+            handlers = (next(iter(own["Web"].values())) or {}).get("Handlers") or {}
+            ok = bool(handlers) and all(isinstance(h, dict) and set(h) == {"Proxy"} and h["Proxy"] == target
+                                        for h in handlers.values())
+            return 0 if ok else 1
         if command == "removed":
             before, after, port = load(args[0]), load(args[1]), args[2]
             ok = not has(after, port) and without(after, port) == without(before, port) and others_equal(before, after)
