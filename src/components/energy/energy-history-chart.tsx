@@ -45,6 +45,14 @@ function serverAxisBudgetSnapshot(): number {
   return 5;
 }
 
+// #2043: the same period words as on every other chart (never the raw key such as "24h")
+const ENERGY_RANGE_LABELS: Readonly<Record<string, string>> = {
+  "1h": "1 година",
+  "6h": "6 годин",
+  "24h": "24 години",
+  "7d": "7 днів",
+};
+
 export function EnergyHistoryChart({
   telemetry,
   selectedUnitIds,
@@ -73,7 +81,7 @@ export function EnergyHistoryChart({
   const rangeIdentity = customWindow ? customHistoryRangeKey(customWindow) : telemetry.historyRange;
   const rangeLabel = customWindow
     ? formatCustomHistoryWindow(customWindow, displayTimeZone)
-    : telemetry.historyRange;
+    : (ENERGY_RANGE_LABELS[telemetry.historyRange] ?? telemetry.historyRange);
   const baseScene = useMemo(
     () =>
       buildEnergyChartScene({
