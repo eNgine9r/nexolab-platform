@@ -13,6 +13,11 @@ import stat
 import time
 import unittest
 import tempfile
+import sys
+
+# Isolated mode omits the script directory; import only from this trusted checkout.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from github_panel import GithubPoller, panel as github_panel, project as github_project
 
 LIMIT = 4 * 1024 * 1024
 REFRESH = 15
@@ -133,18 +138,24 @@ def claude_detected():
 
 
 class Collector:
-    def __init__(self, repo):
+    def __init__(self, repo, github=None):
         self.repo = repo
+        self.github = github
         self.previous = cpu_ticks()
         self.cached = None
         self.last = 0
         self.events = deque(maxlen=30)
         self.signature = None
 
+    def _view(self):
+        if self.github is None:
+            return self.cached
+        return dict(self.cached, github=self.github.view())
+
     def collect(self):
         monotonic = time.monotonic()
         if self.cached is not None and monotonic - self.last < REFRESH:
-            return self.cached
+            return self._view()
         now = datetime.now(timezone.utc)
         ticks = cpu_ticks()
         cpu = cpu_percent(self.previous, ticks)
@@ -172,7 +183,7 @@ class Collector:
                        "tmux_socket": socket, "project": project, "events": list(self.events),
                        "ci": "unknown", "telegram": "unknown", "tailscale": "unknown", "hooks": "unknown"}
         self.last = monotonic
-        return self.cached
+        return self._view()
 
 
 CSS = """*{box-sizing:border-box}body{margin:0;background:#0b1425;color:#e7eefb;font:16px system-ui,sans-serif}main{max-width:800px;margin:auto;padding:20px 16px}header{display:flex;align-items:center;justify-content:space-between;gap:12px}h1{font-size:23px;margin:0}h2{font-size:18px;margin:0 0 12px}small,p{color:#b5c5dc}nav{display:flex;gap:8px;margin:20px 0}nav a{flex:1;text-align:center;padding:12px 6px;border:1px solid #334a68;border-radius:10px}a{color:#8dd7ff;text-decoration:none}a[aria-current=page]{background:#1a3b62;color:white}.panel{background:#14243d;border:1px solid #2a4262;border-radius:14px;padding:16px;margin:12px 0}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.grid .panel{margin:0}.metric{font-size:27px;font-weight:700;display:block;margin:6px 0}.line{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #2a4262}.line:last-child{border:0}.line span:last-child{text-align:right}.good{color:#7ce0b0}.warn{color:#ffd18b}.muted{color:#b5c5dc}footer{margin:20px 0;color:#b5c5dc;font-size:13px;overflow-wrap:anywhere}@media(max-width:350px){.grid{grid-template-columns:1fr}main{padding:12px}}"""
@@ -195,11 +206,14 @@ def render(route, data):
     if route == "/":
         tiles = "".join(f'<section class="panel"><small>{label}</small><strong class="metric">{e(display(data[key], unit))}</strong></section>' for label, key, unit in (("CPU", "cpu", "%"), ("RAM", "ram", "%"), ("SSD /", "disk", "%"), ("Температура CPU", "temp", " °C")))
         reserve = "Резерв ≥ 20 GiB" if data["reserve_ok"] is True else "Нижче резерву" if data["reserve_ok"] is False else "Невідомо"
-        body = '<section class="panel"><h2>Claude Code</h2>' + row("Процес", "Виявлено" if data["claude"] == "detected" else "Не підтверджено") + row("Останній checkpoint", link(p["issue"])) + row("Активний PR / CI", "Не перевірено") + '<p>Наявність процесу не підтверджує виконання завдання.</p></section><div class="grid">' + tiles + '</div><section class="panel"><h2>Ресурси та компоненти</h2>' + row("Вільно на /", e(display(data["free_gib"], " GiB"))) + row("Диск", e(reserve)) + row("tmux", "Сокет наявний" if data["tmux_socket"] else "Не підтверджено") + row("Tailscale", "Не перевірено") + row("Telegram / Hooks", "Не перевірено") + '</section>'
+        body = '<section class="panel"><h2>Claude Code</h2>' + row("Процес", "Виявлено" if data["claude"] == "detected" else "Не підтверджено") + row("Останній checkpoint", link(p["issue"])) + '<p>Наявність процесу не підтверджує виконання завдання.</p></section><div class="grid">' + tiles + '</div><section class="panel"><h2>Ресурси та компоненти</h2>' + row("Вільно на /", e(display(data["free_gib"], " GiB"))) + row("Диск", e(reserve)) + row("tmux", "Сокет наявний" if data["tmux_socket"] else "Не підтверджено") + row("Tailscale", "Не перевірено") + row("Telegram / Hooks", "Не перевірено") + '</section>'
     elif route == "/tasks":
         body = '<section class="panel"><h2>Локальний стан проєкту</h2>' + row("Checkpoint", link(p["issue"])) + row("Вік запису, хв", e(display(round(p["age_seconds"] / 60) if p["age_seconds"] is not None else None))) + '<p>Історія репозиторію, не поточний GitHub CI.</p></section><section class="panel"><h2>Незавершені задачі: показано ' + e(str(len(p["tasks"]))) + ' з ' + e(str(p.get("tasks_total", len(p["tasks"])))) + '</h2>' + ("".join(row(f'Issue #{task["issue"]}', e(LABELS[task["lifecycle"]])) for task in p["tasks"]) or "Немає доступних записів") + '</section>'
     else:
         body = '<section class="panel"><h2>Локальні спостереження</h2><p>До 30 змін з моменту запуску. Не журнал дій Claude.</p>' + "".join(row(event["at"], "Перший знімок" if event["kind"] == "first" else "Зміна стану") for event in data["events"]) + '</section>'
+    if route in ("/", "/tasks"):
+        view = data.get("github") or github_project(None, datetime.now(timezone.utc), enabled=False)
+        body += github_panel(view)
     return f'<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="{REFRESH}"><title>NEXOLAB Development Control Center</title><style>{CSS}</style><main><header><div><h1>NEXOLAB</h1><small>Development Control Center</small></div><small>Локальний огляд</small></header><nav>{nav}</nav>{body}<footer>Знімок UTC: {e(data["observed_at"])} · LOCAL_LAN · Лише читання</footer></main></html>'
 
 
@@ -283,15 +297,24 @@ def main():
     parser.add_argument("--repo", type=Path, default=Path.cwd())
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--github", action="store_true", help="Enable existing authorized gh polling")
     args = parser.parse_args()
     if args.self_test:
         result = unittest.TextTestRunner(verbosity=2).run(unittest.defaultTestLoader.loadTestsFromTestCase(Tests))
         return 0 if result.wasSuccessful() else 1
     if not 1024 <= args.port <= 65535:
         parser.error("use an unprivileged port")
+    fetch = None
+    if args.github:
+        from github_status import collect as fetch
+    poller = GithubPoller(fetch)
     with Server(("127.0.0.1", args.port), Handler) as server:
-        server.collector = Collector(args.repo.resolve())
-        server.serve_forever()
+        server.collector = Collector(args.repo.resolve(), poller)
+        poller.start()
+        try:
+            server.serve_forever()
+        finally:
+            poller.close()
     return 0
 
 
