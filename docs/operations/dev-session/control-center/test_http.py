@@ -6,7 +6,9 @@ import tempfile
 import threading
 import unittest
 
-from control_center import Collector, Handler, Server
+from datetime import datetime, timezone
+
+from control_center import Collector, Handler, Server, checkpoint_state
 
 
 class HTTPTests(unittest.TestCase):
@@ -42,6 +44,31 @@ class HTTPTests(unittest.TestCase):
             finally:
                 server.shutdown()
                 worker.join(3)
+
+
+
+class TaskSelectionTests(unittest.TestCase):
+    def test_checkpoint_and_in_progress_come_before_the_limit(self):
+        """#2048 review: with more than 30 open entries, active work is never truncated away."""
+        entries = [{"issue": 100 + index, "lifecycle": "needs_validation"} for index in range(40)]
+        entries += [{"issue": 1950, "lifecycle": "needs_validation"}, {"issue": 1962, "lifecycle": "in_progress"},
+                    {"issue": 1734, "lifecycle": "in_progress"}, {"issue": 7, "lifecycle": "completed"}]
+        now = datetime(2026, 12, 3, tzinfo=timezone.utc)
+        state = checkpoint_state({"active_work": {"issue": 1950}, "timestamp": "2026-12-03T00:00:00Z"},
+                                 {"work_packages": entries}, now)
+        issues = [task["issue"] for task in state["tasks"]]
+        self.assertEqual(issues[:3], [1950, 1962, 1734])
+        self.assertEqual(len(issues), 30)
+        self.assertEqual(state["tasks_total"], 43)
+        self.assertNotIn(7, issues)
+
+    def test_the_committed_sprint_shows_the_work_in_progress(self):
+        sprint = json.loads((Path(__file__).resolve().parents[4] / ".project" / "ACTIVE_SPRINT.json").read_text())
+        checkpoint = json.loads((Path(__file__).resolve().parents[4] / ".project" / "LAST_CHECKPOINT.json").read_text())
+        state = checkpoint_state(checkpoint, sprint, datetime.now(timezone.utc))
+        shown = {task["issue"] for task in state["tasks"]}
+        in_progress = {entry["issue"] for entry in sprint["work_packages"] if entry.get("lifecycle") == "in_progress"}
+        self.assertTrue(in_progress <= shown, in_progress - shown)
 
 
 if __name__ == "__main__":

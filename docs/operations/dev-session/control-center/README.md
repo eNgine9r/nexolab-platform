@@ -52,4 +52,4 @@ Bidirectional Telegram #2045 is deferred pending corporate policy and authorized
 
 ## Checkpoint
 
-The concurrent pilot programme retains ownership of the four canonical project-state files. This independent source checkpoint and Issue #2047 preserve the DCC work without overwriting active pilot changes. Runtime deployment and exact-head CI remain separate gates.
+The DCC checkpoint is recorded in `.project/CURRENT_STATE.md` and in `development_control_center` of `.project/LAST_CHECKPOINT.json` (#2065); the pilot event, next action and baselines stay authoritative there. Runtime deployment and exact-head CI remain separate gates.

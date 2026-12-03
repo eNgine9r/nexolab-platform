@@ -23,6 +23,9 @@ LIMIT = 4 * 1024 * 1024
 REFRESH = 15
 GIB = 1024**3
 LIFECYCLES = {"ready", "in_progress", "review", "blocked", "needs_validation", "hardware_validation", "queued", "completed"}
+TASK_LIMIT = 30
+TASK_PRIORITY = {"in_progress": 0, "review": 1, "ready": 2, "needs_validation": 3, "hardware_validation": 4,
+                 "blocked": 5, "queued": 6}
 LABELS = {"ready": "Готова до роботи", "in_progress": "У роботі", "review": "Перевірка", "blocked": "Заблоковано", "needs_validation": "Потребує перевірки", "hardware_validation": "Перевірка обладнання", "queued": "У черзі", "completed": "Завершено"}
 
 
@@ -55,19 +58,25 @@ def checkpoint_state(checkpoint, sprint, now):
         pass
     work = checkpoint.get("active_work")
     active = issue(work.get("issue")) if isinstance(work, dict) else None
-    tasks = []
+    candidates = []
     entries = sprint.get("work_packages", [])
     if isinstance(entries, list):
-        for entry in entries:
+        for position, entry in enumerate(entries):
             if not isinstance(entry, dict):
                 continue
             num, lifecycle = issue(entry.get("issue")), entry.get("lifecycle")
             if num and isinstance(lifecycle, str) and lifecycle in LIFECYCLES and lifecycle != "completed":
-                tasks.append({"issue": num, "lifecycle": lifecycle})
-                if len(tasks) == 30:
-                    break
+                candidates.append((num, lifecycle, position))
+    # #2048 review: the checkpoint's work package and work in progress come first, then the rest in sprint order,
+    # so the 30-row limit never hides what is being worked on; the total tells how many were left out
+    def rank(item):
+        num, lifecycle, position = item
+        return (0 if num == active else 1, TASK_PRIORITY.get(lifecycle, len(TASK_PRIORITY)), position)
+    ordered = sorted(candidates, key=rank)
+    tasks = [{"issue": num, "lifecycle": lifecycle} for num, lifecycle, _ in ordered[:TASK_LIMIT]]
     return {"issue": active, "timestamp": stamp, "age_seconds": age,
-            "freshness": "historical" if age is not None else "unknown", "tasks": tasks}
+            "freshness": "historical" if age is not None else "unknown", "tasks": tasks,
+            "tasks_total": len(candidates)}
 
 
 def cpu_percent(previous, current):
@@ -199,7 +208,7 @@ def render(route, data):
         reserve = "Резерв ≥ 20 GiB" if data["reserve_ok"] is True else "Нижче резерву" if data["reserve_ok"] is False else "Невідомо"
         body = '<section class="panel"><h2>Claude Code</h2>' + row("Процес", "Виявлено" if data["claude"] == "detected" else "Не підтверджено") + row("Останній checkpoint", link(p["issue"])) + '<p>Наявність процесу не підтверджує виконання завдання.</p></section><div class="grid">' + tiles + '</div><section class="panel"><h2>Ресурси та компоненти</h2>' + row("Вільно на /", e(display(data["free_gib"], " GiB"))) + row("Диск", e(reserve)) + row("tmux", "Сокет наявний" if data["tmux_socket"] else "Не підтверджено") + row("Tailscale", "Не перевірено") + row("Telegram / Hooks", "Не перевірено") + '</section>'
     elif route == "/tasks":
-        body = '<section class="panel"><h2>Локальний стан проєкту</h2>' + row("Checkpoint", link(p["issue"])) + row("Вік запису, хв", e(display(round(p["age_seconds"] / 60) if p["age_seconds"] is not None else None))) + '<p>Історія репозиторію, не поточний GitHub CI.</p></section><section class="panel"><h2>До 30 незавершених задач</h2>' + ("".join(row(f'Issue #{task["issue"]}', e(LABELS[task["lifecycle"]])) for task in p["tasks"]) or "Немає доступних записів") + '</section>'
+        body = '<section class="panel"><h2>Локальний стан проєкту</h2>' + row("Checkpoint", link(p["issue"])) + row("Вік запису, хв", e(display(round(p["age_seconds"] / 60) if p["age_seconds"] is not None else None))) + '<p>Історія репозиторію, не поточний GitHub CI.</p></section><section class="panel"><h2>Незавершені задачі: показано ' + e(str(len(p["tasks"]))) + ' з ' + e(str(p.get("tasks_total", len(p["tasks"])))) + '</h2>' + ("".join(row(f'Issue #{task["issue"]}', e(LABELS[task["lifecycle"]])) for task in p["tasks"]) or "Немає доступних записів") + '</section>'
     else:
         body = '<section class="panel"><h2>Локальні спостереження</h2><p>До 30 змін з моменту запуску. Не журнал дій Claude.</p>' + "".join(row(event["at"], "Перший знімок" if event["kind"] == "first" else "Зміна стану") for event in data["events"]) + '</section>'
     if route in ("/", "/tasks"):
