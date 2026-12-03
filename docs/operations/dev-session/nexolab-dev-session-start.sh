@@ -13,6 +13,12 @@ REPO="${NEXOLAB_DEV_REPO:-/home/nexolab-dev/nexolab-platform}"
 STATE_DIR="${HOME}/.local/state/nexolab-dev"
 CONFIG_DIR="${HOME}/.config/nexolab-dev"
 AUTO_RESUME_FLAG="${CONFIG_DIR}/auto-resume"
+# #2045: owner-only Telegram conversation through official Claude Code Channels, only in the main
+# session. The token lives in a dedicated state directory, so other sessions never poll the bot.
+MAIN_SESSION_FILE="${CONFIG_DIR}/main-session"
+CHANNEL_FLAG="${CONFIG_DIR}/telegram-channel"
+CHANNEL_STATE_DIR="${HOME}/.claude/channels/telegram-main"
+CHANNEL_PLUGIN="plugin:telegram@claude-plugins-official"
 DEVICE_AGENT_HEALTH="${NEXOLAB_DEVICE_AGENT_HEALTH:-http://127.0.0.1:8081/health}"
 # Internal readiness endpoints, first ready wins. Loopback is the stable
 # network-independent endpoint (#1734); the former LAN address stays as the
@@ -121,19 +127,45 @@ operations and incomplete cleanup before continuing, and do not repeat completed
 Follow AGENTS.md and the operating standard. Do not modify or restart production services, \
 do not reboot the host, and stop at hard blockers."
 
+# 3b. Which conversation to resume, and whether it carries the Telegram channel (#2045).
+RESUME_ARGS=(--continue)
+if [ -f "$MAIN_SESSION_FILE" ]; then
+  main_session="$(head -c 64 "$MAIN_SESSION_FILE" | tr -d '[:space:]')"
+  if [[ "$main_session" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+    RESUME_ARGS=(--resume "$main_session")
+  else
+    log "ignoring malformed ${MAIN_SESSION_FILE}"
+  fi
+fi
+CHANNEL_ARGS=()
+if [ -f "$CHANNEL_FLAG" ] && [ -f "${CHANNEL_STATE_DIR}/.env" ] && command -v bun >/dev/null 2>&1; then
+  export TELEGRAM_STATE_DIR="$CHANNEL_STATE_DIR" MCP_PROTOCOL_NEGOTIATION=legacy
+  CHANNEL_ARGS=(--channels "$CHANNEL_PLUGIN")
+  log "telegram channel enabled for the main session"
+elif [ -f "$CHANNEL_FLAG" ]; then
+  log "telegram channel requested but its state or bun is missing; notifications only"
+fi
+
 # 4. Optional automatic resume (owner opt-in), never in a loop.
 if [ "$gate_ok" = 1 ] && [ -f "$AUTO_RESUME_FLAG" ] && command -v claude >/dev/null 2>&1; then
-  log "auto-resume enabled: starting claude --continue"
-  claude --continue --permission-mode auto "$RECOVERY_PROMPT"
+  log "auto-resume enabled: starting claude ${RESUME_ARGS[*]} ${CHANNEL_ARGS[*]}"
+  claude "${RESUME_ARGS[@]}" --permission-mode auto "${CHANNEL_ARGS[@]}" "$RECOVERY_PROMPT"
   log "claude exited with status $?"
 elif [ "$gate_ok" = 1 ]; then
   log "auto-resume not enabled; waiting for the operator"
-  echo "Gates passed. Resume with:  claude --continue"
+  if [ "${#CHANNEL_ARGS[@]}" -gt 0 ]; then
+    # The channel environment is unset below; the helper sets it again for the main session only.
+    echo "Gates passed. Resume the main session with the Telegram channel:  ${REPO}/docs/operations/dev-session/start-main-session.sh"
+  else
+    echo "Gates passed. Resume with:  claude ${RESUME_ARGS[*]} --permission-mode auto"
+  fi
 else
   log "gates FAILED: ${reasons[*]}; Claude not started"
   echo "Development gates FAILED: ${reasons[*]}"
   echo "Production has priority. Investigate before starting Claude."
 fi
 
-# 5. Keep the tmux session usable for the operator.
+# 5. Keep the tmux session usable for the operator. The channel environment stays with the main
+# session only: a claude started later from this shell must not become a second bot poller.
+unset TELEGRAM_STATE_DIR MCP_PROTOCOL_NEGOTIATION
 exec bash -l
