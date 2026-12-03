@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""DCC-03B Dev Supervisor sender (#2067): Claude hook event -> bounded outbox -> existing dev Telegram bot.
+
+Development only. Fixed generic messages; no transcript, prompt, path, command or token is ever
+queued, printed or logged. A hook invocation never blocks the agent: it always exits 0.
+"""
+import argparse
+import io
+import json
+import os
+import sqlite3
+import stat
+import sys
+import tempfile
+import time
+import unittest
+import urllib.error
+import urllib.request
+import uuid
+from contextlib import closing
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from event_outbox import LEASE, Outbox  # noqa: E402
+
+HOME = Path.home()
+STATE_DB = HOME / ".local/state/nexolab-dev/dcc-outbox.sqlite3"
+CONFIG = HOME / ".config/nexolab-notify/telegram.json"
+HOOK_EVENTS = {"approval": "permission", "input": "input_required", "completed": "turn_end",
+               "limit": "rate_limit", "error": "api_failure"}
+MESSAGES = {
+    "permission": "🟡 NEXOLAB — ПОТРІБНЕ ПОГОДЖЕННЯ. Відкрий Termius.",
+    "input_required": "🔵 NEXOLAB — Claude очікує відповіді.",
+    "turn_end": "🟢 NEXOLAB — Claude завершив поточну відповідь.",
+    "rate_limit": "🟠 NEXOLAB — Досягнуто ліміту API.",
+    "api_failure": "🔴 NEXOLAB — Помилка API Claude.",
+    "blocker": "⛔ NEXOLAB — Роботу зупинено: потрібне рішення власника.",
+    "ci_failure": "🔴 NEXOLAB — Перевірка CI не пройшла.",
+    "test": "🟢 NEXOLAB — Система сповіщень працює.",
+}
+SEND_TIMEOUT = 8          # strictly below the outbox lease, so a slow send cannot outlive its claim
+DRAIN_BUDGET = 20         # seconds one hook invocation may spend delivering
+DRAIN_ITEMS = 10
+CONFIG_LIMIT = 4096
+MIN_CLOCK = 1_700_000_000  # refuse to queue with an unset clock (Pi without RTC right after boot)
+
+
+class ConfigError(Exception):
+    """Fixed reason only; never carries file content."""
+
+
+def load_config(path=CONFIG):
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
+    except OSError:
+        raise ConfigError("config_missing") from None
+    with os.fdopen(fd, "rb") as handle:
+        info = os.fstat(handle.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise ConfigError("config_insecure")
+        raw = handle.read(CONFIG_LIMIT + 1)
+    if len(raw) > CONFIG_LIMIT:
+        raise ConfigError("config_invalid")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise ConfigError("config_invalid") from None
+    token, chat = (data.get("token"), data.get("chat_id")) if isinstance(data, dict) else (None, None)
+    if not isinstance(token, str) or ":" not in token or not token.replace(":", "").replace("_", "").replace("-", "").isalnum():
+        raise ConfigError("config_invalid")
+    if not (isinstance(chat, int) and not isinstance(chat, bool)) and not (isinstance(chat, str) and chat.lstrip("-").isdigit()):
+        raise ConfigError("config_invalid")
+    return {"token": token, "chat_id": chat}
+
+
+def telegram_sender(config_path=CONFIG, opener=urllib.request.urlopen):
+    def send(kind):
+        try:
+            config = load_config(config_path)
+            request = urllib.request.Request(
+                "https://api.telegram.org/bot" + config["token"] + "/sendMessage",
+                data=json.dumps({"chat_id": config["chat_id"], "text": MESSAGES[kind]}).encode(),
+                headers={"Content-Type": "application/json"})
+            with opener(request, timeout=SEND_TIMEOUT) as response:
+                return json.loads(response.read(65536)).get("ok") is True
+        except Exception:  # 429, network, timeout, config: retried by the outbox; details never printed
+            return False
+    return send
+
+
+def open_outbox(path=STATE_DB):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    os.close(fd)
+    return sqlite3.connect(path, timeout=3)
+
+
+def drain(outbox, send, clock=time.time, budget=DRAIN_BUDGET, items=DRAIN_ITEMS):
+    started, results = clock(), []
+    for _ in range(items):
+        if clock() - started + SEND_TIMEOUT > budget:
+            break
+        claim = outbox.claim(int(clock()))
+        if claim is None:
+            break
+        results.append(outbox.finish(claim, send(claim.kind), int(clock())))
+    return results
+
+
+def hook(name, db_path=STATE_DB, send=None, clock=time.time):
+    """Returns a fixed status string; the caller always exits 0."""
+    kind = HOOK_EVENTS.get(name)
+    if kind is None:
+        return "unknown_event"
+    if clock() < MIN_CLOCK:
+        return "clock_unset"
+    try:
+        with closing(open_outbox(db_path)) as connection:
+            outbox = Outbox(connection)
+            queued = outbox.enqueue(str(uuid.uuid4()), kind, int(clock()))
+            drain(outbox, send or telegram_sender(), clock)
+            return queued
+    except (OSError, sqlite3.Error, ValueError):
+        return "outbox_unavailable"
+
+
+def status(db_path=STATE_DB, now=None):
+    now = int(time.time()) if now is None else now
+    result = {"queued": 0, "leased": 0, "delivered": 0, "failed": 0,
+              "oldest_pending_age_seconds": None, "last_delivery_age_seconds": None}
+    if not db_path.is_file():
+        result["outbox"] = "absent"
+        return result
+    with closing(sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=1)) as connection:
+        for state, count in connection.execute("SELECT state, count(*) FROM dcc_events GROUP BY state"):
+            if state in result:
+                result[state] = count
+        oldest = connection.execute("SELECT min(created) FROM dcc_events WHERE state IN ('queued','leased')").fetchone()[0]
+        last = connection.execute("SELECT max(available) FROM dcc_events WHERE state='delivered'").fetchone()[0]
+    result["oldest_pending_age_seconds"] = None if oldest is None else max(0, now - oldest)
+    result["last_delivery_age_seconds"] = None if last is None else max(0, now - last)
+    result["outbox"] = "present"
+    return result
+
+
+class FakeResponse(io.BytesIO):
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.close()
+
+
+class Tests(unittest.TestCase):
+    TOKEN = "123456:SECRET_token-value"
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.db = self.root / "state" / "outbox.sqlite3"
+        self.config = self.root / "telegram.json"
+        self.config.write_text(json.dumps({"token": self.TOKEN, "chat_id": 42}))
+        self.config.chmod(0o600)
+        self.now = [1_800_000_000.0]
+
+    def clock(self):
+        return self.now[0]
+
+    def test_lease_outlives_send(self):
+        self.assertLess(SEND_TIMEOUT, LEASE)
+        self.assertEqual(set(HOOK_EVENTS.values()) | {"blocker", "ci_failure", "test"}, set(MESSAGES))
+
+    def test_hook_delivers_once_with_fixed_text(self):
+        sent = []
+        self.assertEqual(hook("completed", self.db, lambda kind: sent.append(kind) or True, self.clock), "queued")
+        self.assertEqual(sent, ["turn_end"])
+        state = status(self.db, int(self.now[0]))
+        self.assertEqual((state["delivered"], state["queued"], state["last_delivery_age_seconds"]), (1, 0, 0))
+        self.assertEqual(stat.S_IMODE(self.db.stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(self.db.parent.stat().st_mode), 0o700)
+
+    def test_failure_is_retried_by_a_later_hook(self):
+        self.assertEqual(hook("approval", self.db, lambda kind: False, self.clock), "queued")
+        self.assertEqual(status(self.db, int(self.now[0]))["queued"], 1)
+        self.now[0] += 5
+        sent = []
+        hook("completed", self.db, lambda kind: sent.append(kind) or True, self.clock)
+        self.assertEqual(sent, ["permission", "turn_end"])
+        self.assertEqual(status(self.db, int(self.now[0]))["delivered"], 2)
+
+    def test_drain_respects_the_time_budget(self):
+        connection = sqlite3.connect(":memory:")
+        self.addCleanup(connection.close)
+        outbox = Outbox(connection)
+        for _ in range(5):
+            outbox.enqueue(str(uuid.uuid4()), "turn_end", int(self.now[0]))
+
+        def slow(kind):
+            self.now[0] += SEND_TIMEOUT
+            return True
+        self.assertEqual(len(drain(outbox, slow, self.clock)), 2)  # 0+8<=20, 8+8<=20, 16+8>20
+
+    def test_unknown_event_and_unset_clock(self):
+        self.assertEqual(hook("transcript", self.db, lambda kind: True, self.clock), "unknown_event")
+        self.assertEqual(hook("completed", self.db, lambda kind: True, lambda: 1000.0), "clock_unset")
+        self.assertFalse(self.db.exists())
+
+    def test_sender_request_429_and_secret_isolation(self):
+        captured = []
+
+        def ok(request, timeout):
+            captured.append((json.loads(request.data), timeout))
+            return FakeResponse(b'{"ok": true}')
+        self.assertTrue(telegram_sender(self.config, ok)("blocker"))
+        self.assertEqual(captured, [({"chat_id": 42, "text": MESSAGES["blocker"]}, SEND_TIMEOUT)])
+
+        def limited(request, timeout):
+            raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", {}, None)
+        stderr = io.StringIO()
+        sys.stderr, saved = stderr, sys.stderr
+        try:
+            self.assertFalse(telegram_sender(self.config, limited)("turn_end"))
+            self.assertFalse(telegram_sender(self.config, lambda *a, **k: FakeResponse(b'{"ok": false}'))("turn_end"))
+        finally:
+            sys.stderr = saved
+        self.assertNotIn("SECRET", stderr.getvalue())
+
+    def test_insecure_missing_or_invalid_config_is_refused(self):
+        self.config.chmod(0o644)
+        with self.assertRaises(ConfigError) as caught:
+            load_config(self.config)
+        self.assertEqual(str(caught.exception), "config_insecure")
+        self.config.chmod(0o600)
+        for content in ("{", json.dumps({"token": "x y", "chat_id": 1}), json.dumps({"token": "1:a", "chat_id": True}), "[]"):
+            self.config.write_text(content)
+            with self.assertRaises(ConfigError):
+                load_config(self.config)
+        link = self.root / "link.json"
+        link.symlink_to(self.config)
+        with self.assertRaises(ConfigError):
+            load_config(link)
+        with self.assertRaises(ConfigError) as caught:
+            load_config(self.root / "absent.json")
+        self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_status_without_outbox(self):
+        self.assertEqual(status(self.root / "none.sqlite3")["outbox"], "absent")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("hook").add_argument("event", choices=sorted(HOOK_EVENTS))
+    sub.add_parser("drain")
+    sub.add_parser("status")
+    sub.add_parser("test")
+    sub.add_parser("self-test")
+    args = parser.parse_args()
+    if args.command == "self-test":
+        program = unittest.main(argv=[sys.argv[0]], exit=False, module=__name__)
+        return 0 if program.result.wasSuccessful() else 1
+    if args.command == "hook":
+        if not sys.stdin.isatty():
+            sys.stdin.buffer.read(1 << 20)  # hook JSON is not used; never stored or printed
+        result = hook(args.event)
+        if result not in {"queued", "duplicate"}:
+            print("DCC_SUPERVISOR_" + result.upper(), file=sys.stderr)
+        return 0
+    if args.command == "drain":
+        with closing(open_outbox()) as connection:
+            print(json.dumps(drain(Outbox(connection), telegram_sender())))
+        return 0
+    if args.command == "status":
+        print(json.dumps(status(), indent=2))
+        return 0
+    if telegram_sender()("test"):
+        print("NOTIFICATION_TEST_PASS")
+        return 0
+    print("NOTIFICATION_FAILED", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
