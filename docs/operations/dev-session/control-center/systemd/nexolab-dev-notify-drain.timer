@@ -1,0 +1,17 @@
+# Runs the Dev Supervisor notification drain every 2 minutes while the development session runs
+# (#2071 DCC-05). Owner-installed to /etc/systemd/system/ and enabled with
+#   systemctl enable nexolab-dev-notify-drain.timer
+# which links it into nexolab-dev-session.service.wants (production starts first).
+
+[Unit]
+Description=NEXOLAB Dev Supervisor notification drain every 2 minutes
+After=nexolab-dev-session.service
+
+[Timer]
+OnActiveSec=1min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Unit=nexolab-dev-notify-drain.service
+
+[Install]
+WantedBy=nexolab-dev-session.service
