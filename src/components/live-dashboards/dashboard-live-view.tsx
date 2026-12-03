@@ -648,7 +648,7 @@ export function DashboardLiveView({
                 className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-emerald-300/20 bg-emerald-400/[0.06] px-3 text-xs font-medium text-emerald-100 hover:bg-emerald-400/10 disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <Download className="h-4 w-4" aria-hidden="true" />
-                {telemetry.exportStatus === "exporting" ? "Експорт…" : "Export CSV"}
+                {telemetry.exportStatus === "exporting" ? "Експорт…" : "Експорт CSV"}
               </button>
               <button
                 type="button"
@@ -760,7 +760,7 @@ export function DashboardLiveView({
                   }}
                   className="min-h-10 rounded-xl border border-white/10 px-4 text-sm text-slate-400 hover:text-slate-200"
                 >
-                  Cancel
+                  Скасувати
                 </button>
               </div>
               {customError ? <p className="text-xs text-red-200 md:col-span-3">{customError}</p> : null}
