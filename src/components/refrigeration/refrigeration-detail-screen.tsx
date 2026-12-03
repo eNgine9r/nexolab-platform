@@ -641,6 +641,7 @@ export function RefrigerationDetailScreen({
                   onMoveSensor={moveSensorHere}
                   onRefreshChannels={refreshChannelSamples}
                   openPickerOnStart={navigation?.addSensors === true}
+                  onOpenPassport={() => setPassportOpen(true)}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
                 />
                 <CabinetEnergyMeters

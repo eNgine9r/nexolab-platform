@@ -62,6 +62,7 @@ export function CabinetSensorsPanel({
   onMoveSensor,
   onRefreshChannels,
   openPickerOnStart = false,
+  onOpenPassport,
 }: {
   equipment: RefrigerationEquipment;
   organizationId?: string;
@@ -85,6 +86,8 @@ export function CabinetSensorsPanel({
   onRefreshChannels?: () => Promise<void>;
   /** #2036: a cabinet created a moment ago opens with the sensor picker (one step from creation to sensors). */
   openPickerOnStart?: boolean;
+  /** #2043: opens the cabinet passport, where the location that makes sensors available is chosen. */
+  onOpenPassport?: () => void;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const [now, setNow] = useState(() => Date.now());
@@ -316,6 +319,15 @@ export function CabinetSensorsPanel({
         <p className="mt-4 rounded-xl border border-amber-300/15 bg-amber-400/[0.06] p-3 text-xs text-amber-100">
           Датчики для цієї вітрини ще недоступні. Виберіть місце розташування вітрини в паспорті — після цього
           тут з’являться підключені датчики.
+          {canManage && onOpenPassport ? (
+            <button
+              type="button"
+              className="ml-2 font-semibold text-cyan-200 underline-offset-2 hover:underline"
+              onClick={onOpenPassport}
+            >
+              Відкрити паспорт
+            </button>
+          ) : null}
         </p>
       ) : null}
 

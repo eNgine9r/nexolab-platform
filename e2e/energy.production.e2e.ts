@@ -637,7 +637,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     const range7d = page.getByRole("button", { name: "7 днів" });
     await range7d.click();
     await expect(range7d).toHaveAttribute("aria-pressed", "true");
-    await expect(chart.getByText(/7d ·/)).toBeVisible();
+    await expect(chart.getByText(/7 днів ·/)).toBeVisible();
 
     await selectEnergyPairs(page, [
       "W1 · Активна потужність",
