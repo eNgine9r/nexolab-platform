@@ -5673,6 +5673,10 @@
       "2079": {
         "pull_request": 2080,
         "content": "Задачі: progress (checkpoint event, next action) and recent open blockers; same in /api/status"
+      },
+      "2082": {
+        "pull_request": 2083,
+        "content": "owner package v3: template, builder, serve_tool.py and 27 stubbed end-to-end tests"
       }
     },
     "merge_order": [
@@ -5710,14 +5714,17 @@
       "Claude Code Channels: organization channelsEnabled (Team Owner); Product Owner has no admin access (#2045, external dependency)",
       "units, Serve 9443 and menu button: owner package v2"
     ],
-    "release": "~/.local/lib/nexolab-dev-dcc/current -> releases/db944bf996b7a1819e6e744ecc5b7ad18257a169 (deploy-dcc-release.sh, no root); hooks call current/dev_supervisor.py",
+    "release": "~/.local/lib/nexolab-dev-dcc/current -> releases/c12322f66da809c24eaa454a04a04df8aa81fbb8 (no root); hooks call current/dev_supervisor.py",
     "owner_package": {
-      "file": "~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-20261203.sh",
-      "sha256": "7240afc1ca09a44dbd33669d1429e137afaf1009652ce7934dfb991e21a81bf0",
-      "source": "b87702157b44570c11cb14a52096e4a12912df10",
+      "file": "~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-v3.sh",
+      "sha256": "b0906ec69ab83c226ee544799a075b3e6660ab04f459e31813e84465f927e5f9",
+      "source": "c12322f66da809c24eaa454a04a04df8aa81fbb8",
       "manual": [],
       "needs_org_admin": false,
-      "superseded": "owner-package-dcc-telegram-20261203.sh.superseded (v1 with Channels)"
+      "superseded": [
+        "owner-package-dcc-telegram-20261203.sh.superseded",
+        "owner-package-dcc-miniapp-20261203.sh.superseded"
+      ]
     },
     "finding": "two Claude processes (tmux windows 0 and 1) resume the same conversation bbf37461; the channel helper refuses until one remains",
     "two_way": "official Remote Control in the Claude app (same local session and context, forwarded permission prompts, push notifications); Telegram: notifications + private Mini App; no inbound Telegram commands"
