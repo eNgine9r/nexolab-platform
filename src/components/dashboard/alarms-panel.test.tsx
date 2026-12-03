@@ -91,8 +91,21 @@ describe("AlarmsPanel", () => {
 
     render(<AlarmsPanel mode="live" organizationId="org-a" />);
 
-    expect(screen.getByText("chamber-1 · channel-1 · temperature")).toBeVisible();
-    expect(screen.getByText("Оновлення не вдалося; показано останній валідний snapshot.")).toBeVisible();
+    expect(screen.getByText("chamber-1 · channel-1")).toBeVisible();
+    expect(screen.getByText("Оновлення не вдалося; показано останні отримані дані.")).toBeVisible();
+  });
+
+  it("names the cabinet and sensor and states the alert in operator words (#2036)", () => {
+    render(
+      <AlarmsPanel
+        mode="live"
+        organizationId="org-a"
+        equipmentNames={{ "chamber-1": "Вітрина біля входу" }}
+        channelNames={{ [`${alertFixture().node_id}/channel-1`]: "Верхня полиця" }}
+      />,
+    );
+    expect(screen.getByText("Вітрина біля входу · Верхня полиця")).toBeVisible();
+    expect(screen.getByText(/· (Активна|Підтверджена|Відновлено|Закрита)$/)).toBeVisible();
   });
 });
 

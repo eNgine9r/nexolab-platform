@@ -59,6 +59,8 @@ export interface OverviewChartBuildOptions {
    * data) and this source answers freshness from the RAW columns. Without it, `samples` are RAW.
    */
   rawSource?: OverviewRawSource;
+  /** #2036: operator names of channels keyed `node/channel` (as on the tiles); a bare channel id otherwise. */
+  displayNames?: Readonly<Record<string, string>>;
 }
 
 export interface OverviewRawSource {
@@ -298,11 +300,16 @@ export function buildOverviewChartBase(
       options.rawSource,
     );
     const { channelId, nodeId, equipmentId } = built.identity;
+    const named = options.displayNames?.[`${nodeId}/${channelId}`];
     const ambiguous = (channelIdCounts.get(channelId) ?? 0) > 1;
     return {
       key,
       index,
-      chartSeries: ambiguous ? { ...built, name: `${channelId} · ${nodeId} · ${equipmentId}` } : built,
+      chartSeries: named
+        ? { ...built, name: named }
+        : ambiguous
+          ? { ...built, name: `${channelId} · ${nodeId} · ${equipmentId}` }
+          : built,
     };
   });
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));

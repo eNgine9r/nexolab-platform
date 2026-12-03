@@ -12,6 +12,8 @@ describe("catalog scheme navigation", () => {
       schemeEntry: true,
       editRequested: true,
       returnHref: returnTo,
+      addSensors: false,
+      connectController: false,
     });
   });
 
@@ -37,8 +39,16 @@ describe("catalog scheme navigation", () => {
       schemeEntry: false,
       editRequested: false,
       returnHref: null,
+      addSensors: false,
+      connectController: false,
     });
     expect(readSchemeNavigation({ mode: "edit" }).editRequested).toBe(false);
+    // #2036: right after creating a cabinet, Огляд opens with «Додати датчики» open; never together with Схема
+    expect(readSchemeNavigation({ add: "sensors" }).addSensors).toBe(true);
+    expect(readSchemeNavigation({ add: "sensors", tab: "scheme" }).addSensors).toBe(false);
+    expect(readSchemeNavigation({ add: ["sensors", "x"] }).addSensors).toBe(false);
+    expect(readSchemeNavigation({ connect: "controller" }).connectController).toBe(true);
+    expect(readSchemeNavigation({ connect: "controller", tab: "scheme" }).connectController).toBe(false);
     expect(schemeEntryHref("equipment-1", "//outside.example", false)).toContain(
       "returnTo=%2Fequipment-layouts",
     );

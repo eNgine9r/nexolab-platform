@@ -207,7 +207,7 @@ export function DashboardShell() {
             <OverviewWorkspaceLayout
               primary={
                 <Panel
-                  title={telemetry.mode === "live" ? "Температура · XJP60D" : "Температури · demo preview"}
+                  title={telemetry.mode === "live" ? "Температура" : "Температури · демонстрація"}
                   action={
                     telemetry.mode === "live" ? (
                       <button
@@ -280,6 +280,8 @@ export function DashboardShell() {
                       mode={telemetry.mode}
                       organizationId={organizationId}
                       samples={liveSamples}
+                      equipmentNames={commissionedNames.equipmentNames}
+                      channelNames={commissionedNames.displayNames}
                     />
                   </Panel>
                 ) : null

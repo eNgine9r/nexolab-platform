@@ -40,7 +40,15 @@ function binding(equipmentId: string, channelId: string, label: string): SensorB
   };
 }
 
-const samples = [sample("101-04"), sample("102-01")];
+const compressor = {
+  ...sample("2-compressor-speed"),
+  equipment_id: "EMBRACO-2",
+  metric: "compressor.speed",
+  unit: "rpm",
+  value: 3000,
+} as TelemetrySample;
+const temperatureSamples = [sample("101-04"), sample("102-01")];
+const samples = [...temperatureSamples, compressor];
 const mock = vi.hoisted(() => ({
   query: "cabinet=a&cabinet=b",
   replace: vi.fn(),
@@ -90,6 +98,25 @@ vi.mock("@/features/refrigeration/equipment-repository-runtime", () => {
       listBindings: async (id: string) =>
         id === "a" ? [binding("a", "101-04", "Верх")] : [binding("b", "102-01", "Середина")],
     },
+    // #2036: cabinet b has an Embraco controller; no energy-meter links on this server
+    controllerBindingRepository: {
+      get: async (id: string) =>
+        id === "b"
+          ? {
+              id: "cb",
+              equipmentId: "b",
+              nodeId: "edge-01",
+              controllerFamily: "embraco",
+              controllerEquipmentId: "EMBRACO-2",
+              unitId: 2,
+              profileVersion: "embraco-sync-fc03-v1.00.04",
+              boundAt: "2026-11-15T00:00:00Z",
+              verifiedFromTelemetry: true,
+            }
+          : null,
+      listSummaries: async () => [],
+    },
+    energyMeterBindingRepository: null,
   };
   return { createRefrigerationEquipmentRuntime: () => runtime };
 });
@@ -98,7 +125,7 @@ describe("CabinetComparisonScreen (#1982)", () => {
   it("shows the temperature sensors of the chosen cabinets on one chart, named by cabinet", async () => {
     render(<CabinetComparisonScreen />);
     await waitFor(() =>
-      expect(mock.setSelectedKeys).toHaveBeenLastCalledWith(samples.map(liveChannelKey).sort()),
+      expect(mock.setSelectedKeys).toHaveBeenLastCalledWith(temperatureSamples.map(liveChannelKey).sort()),
     );
     expect(screen.getByTestId("live-explorer")).toBeInTheDocument();
     expect(mock.explorerNames).toEqual({
@@ -114,5 +141,16 @@ describe("CabinetComparisonScreen (#1982)", () => {
     render(<CabinetComparisonScreen />);
     fireEvent.click(await screen.findByRole("button", { name: /Вітрина 1/ }));
     expect(mock.replace).toHaveBeenCalledWith("/refrigeration/compare?cabinet=b", { scroll: false });
+  });
+
+  it("compares the compressors of the chosen cabinets on the same chart (#2036)", async () => {
+    render(<CabinetComparisonScreen />);
+    const button = await screen.findByRole("button", { name: "Компресор" });
+    expect(screen.getByRole("button", { name: "Температура" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByRole("button", { name: "Потужність" })).not.toBeInTheDocument();
+    fireEvent.click(button);
+    await waitFor(() => expect(mock.setSelectedKeys).toHaveBeenLastCalledWith([liveChannelKey(compressor)]));
+    expect(mock.explorerNames?.["edge-01/2-compressor-speed"]).toBe("Вітрина 2 · Компресор");
+    expect(button).toHaveAttribute("aria-pressed", "true");
   });
 });

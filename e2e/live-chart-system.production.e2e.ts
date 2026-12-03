@@ -322,7 +322,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     ).toBeVisible();
     const summary = page.getByTestId("chart-accessible-summary");
     await expect(summary).toHaveCount(1);
-    await expect(summary).toContainText("Період Live");
+    await expect(summary).toContainText("Період Наживо");
     await expect(summary).toContainText("Видимих серій 8");
     await expect(summary).toContainText("Осей 2");
     await expect(summary).toContainText("°C");
@@ -510,7 +510,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       })
       .toBe(true);
     await expect(async () => expectRenderedFit(await readY())).toPass();
-    await expect(page.getByText("Live-стеження", { exact: true })).toBeVisible();
+    await expect(page.getByText("Стеження наживо", { exact: true })).toBeVisible();
     await page.mouse.move(panProbe.x, panProbe.y);
     await expect
       .poll(async () => (await inspectorTimestamp.textContent())?.trim())
@@ -605,13 +605,13 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     await expect(inspector.getByRole("row")).toHaveCount(2);
     await expect(page.getByRole("button", { name: "Скинути масштаб" })).toHaveCount(1);
 
-    await page.getByRole("button", { name: "5 min", exact: true }).click();
-    await expect(summary).toContainText("Період 5 min");
-    await page.getByRole("button", { name: "Повернутися до Live", exact: true }).click();
-    await expect(page.getByText("Live-стеження", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "5 хв", exact: true }).click();
+    await expect(summary).toContainText("Період 5 хв");
+    await page.getByRole("button", { name: "Повернутися до поточних даних", exact: true }).click();
+    await expect(page.getByText("Стеження наживо", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Призупинити перегляд", exact: true }).click();
     await expect(page.getByText("Призупинений перегляд", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Повернутися до Live", exact: true }).click();
+    await page.getByRole("button", { name: "Повернутися до поточних даних", exact: true }).click();
 
     for (const viewport of [
       { width: 320, height: 800 },

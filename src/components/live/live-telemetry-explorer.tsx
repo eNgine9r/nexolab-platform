@@ -204,8 +204,8 @@ function statusMessage(status: LiveTelemetryStatus): {
   }
   if (status === "offline") {
     return {
-      title: "Live-потік офлайн",
-      detail: "Перевірте локальний Telemetry Service, MQTT і мережевий шлях.",
+      title: "Немає зв’язку з потоком даних",
+      detail: "Значення не оновлюються, доки зв’язок не відновиться.",
       tone: "border-slate-300/15 bg-slate-400/[0.06] text-slate-200",
       icon: WifiOff,
     };
@@ -561,12 +561,12 @@ export function LiveTelemetryExplorer({
       return;
     }
     if (toMs - fromMs > CUSTOM_MAX_MS) {
-      setCustomError("Custom interval у цьому Live Data workspace обмежений 7 днями.");
+      setCustomError("Власний період не може бути довшим за 7 днів.");
       return;
     }
     const historyNowMs = telemetry.historyWindow?.to.getTime() ?? initialTo;
     if (toMs > historyNowMs + 30_000 || fromMs < historyNowMs - CUSTOM_MAX_MS - 60_000) {
-      setCustomError("Custom interval має бути в межах доступного локального 7-денного history window.");
+      setCustomError("Власний період має бути в межах останніх 7 днів.");
       return;
     }
     setCustomError(null);
@@ -793,7 +793,7 @@ export function LiveTelemetryExplorer({
             )}
             <span>
               {liveFollow && range === "live"
-                ? "Live-стеження"
+                ? "Стеження наживо"
                 : range !== "live" && viewportDomain === null
                   ? "Ковзний період"
                   : "Призупинений перегляд"}
@@ -823,7 +823,7 @@ export function LiveTelemetryExplorer({
                 }}
                 className="min-h-10 rounded-xl border border-cyan-300/30 bg-cyan-400/10 px-3 text-xs font-medium text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-300"
               >
-                Повернутися до Live
+                Повернутися до поточних даних
               </button>
             )}
           </div>
@@ -835,8 +835,11 @@ export function LiveTelemetryExplorer({
               <Activity className="mx-auto h-8 w-8 text-slate-600" aria-hidden="true" />
               <p className="mt-3 text-sm font-medium text-slate-200">Оберіть датчики для графіка</p>
               <p className="mt-1 text-xs text-slate-500">
-                Натисніть «Обрати датчики», знайдіть потрібні канали та позначте їх для порівняння. Історію
-                завантажимо після вибору.
+                {embedded
+                  ? scope && scopedSamples.length > 0
+                    ? "Позначте датчики в списку «Датчики на графіку» вище."
+                    : "Для обраних вітрин ще немає даних для цього графіка."
+                  : "Натисніть «Обрати датчики», знайдіть потрібні канали та позначте їх для порівняння. Історію завантажимо після вибору."}
               </p>
             </div>
           </div>

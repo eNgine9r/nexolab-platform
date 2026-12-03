@@ -120,7 +120,7 @@ function statusLabel(status: EnergyTelemetryModel["status"]): string {
     case "error":
       return "Помилка телеметрії";
     case "demo":
-      return "Demo заборонено";
+      return "Демонстраційні дані вимкнено";
   }
 }
 
@@ -218,7 +218,7 @@ function MeterCard({
           <div>
             <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">{meter.modelLabel}</p>
             <h2 className="mt-1 text-lg font-semibold text-white">{meter.label}</h2>
-            <p className="text-[10px] text-slate-500">Modbus Unit {meter.unitId}</p>
+            <p className="text-[10px] text-slate-500">Адреса {meter.unitId}</p>
             {scopedMeter ? (
               <p className="text-[10px] text-slate-500">
                 {scopedMeter.nodeId} · {scopedMeter.busId}
@@ -831,7 +831,7 @@ export function EnergyWorkspace({
       <section className="grid gap-3 xl:grid-cols-[1fr_360px]">
         <div className="overflow-hidden rounded-2xl border border-white/[0.065] bg-[#091d39]/80">
           <div className="border-b border-white/[0.055] p-4 sm:p-5">
-            <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">Latest values</p>
+            <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">Останні показники</p>
             <h2 className="mt-1 text-lg font-semibold text-white">Підтверджені показники</h2>
           </div>
           <div className="overflow-x-auto">
@@ -916,14 +916,12 @@ export function EnergyWorkspace({
             </div>
           </div>
           <p className="mt-4 text-[11px] leading-5 text-slate-400">
-            Значення `СПОЖИВАННЯ` є різницею двох підтверджених показів `electrical.energy.active` біля меж
-            вибраного періоду. Сирий накопичувальний `kWh` залишається незмінним джерелом у телеметрії, але не
-            показується як основний операторський KPI.
+            Споживання за період — це різниця двох показів лічильника на початку й наприкінці періоду.
+            Накопичений показ лічильника не змінюється.
           </p>
           <div className="mt-4 rounded-xl border border-amber-300/10 bg-amber-400/[0.03] p-3 text-[10px] leading-4 text-amber-100/70">
-            Work Package #201 ще очікує окремого погодженого restart/power-cycle доказу для rollover/reset.
-            Якщо лічильник зменшується або немає свіжих граничних показів, NEXOLAB показує недоступний стан і
-            не вигадує інтервальне споживання.
+            Якщо показ лічильника зменшився або на межах періоду немає свіжих показів, споживання показано як
+            недоступне, а не вигадане.
           </div>
         </aside>
       </section>
@@ -932,7 +930,7 @@ export function EnergyWorkspace({
         <section className="flex items-start gap-3 rounded-2xl border border-red-300/15 bg-red-400/[0.035] p-4">
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-300" />
           <div>
-            <p className="text-sm font-medium text-red-100">Telemetry connection issue</p>
+            <p className="text-sm font-medium text-red-100">Немає зв’язку з даними лічильників</p>
             <p className="mt-1 text-[11px] leading-5 text-red-100/65">{telemetry.error.message}</p>
           </div>
         </section>
@@ -940,7 +938,7 @@ export function EnergyWorkspace({
 
       <footer className="flex items-center gap-2 px-1 text-[9px] text-slate-600">
         <Zap className="h-3.5 w-3.5" />
-        Read-only monitoring · no Modbus write path · local runtime first
+        Лише перегляд: NEXOLAB не змінює налаштувань лічильників і працює без інтернету
       </footer>
       {exportOpen && exporter ? (
         <EnergyExportDialog

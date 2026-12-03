@@ -367,7 +367,7 @@ test("renders the read-only Embraco digital twin without fabricating temperature
   await expect(controllerSummary).toBeVisible();
   await expect(controllerSummary).toContainText("Embraco");
   await expect(controllerSummary).toContainText("Швидке охолодження");
-  await expect(controllerSummary).toContainText("4500 rpm");
+  await expect(controllerSummary).toContainText("4500 об/хв");
   await expect(controllerSummary).toContainText("Збережений стан Embraco");
   await expect(controllerSummary).toContainText("Останній збережений запис:");
   await expect(controllerSummary.locator("time")).toHaveAttribute("datetime", /\d{4}-\d{2}-\d{2}T/);

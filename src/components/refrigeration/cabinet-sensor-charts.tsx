@@ -79,6 +79,16 @@ export function CabinetSensorCharts({
     [openBindings, telemetry.samples],
   );
   const boundedTelemetry = useMemo(() => boundTelemetryToCabinet(telemetry, bounds), [bounds, telemetry]);
+  // #2036: the legend uses the cabinet's own sensor names (as the Огляд and the CSV export do), one titled chart
+  const sensorNames = useMemo(
+    () =>
+      Object.fromEntries(
+        openBindings
+          .filter((binding) => binding.label.trim())
+          .map((binding) => [`${binding.nodeId}/${binding.channelId}`, binding.label.trim()]),
+      ),
+    [openBindings],
+  );
   const keysStamp = keys.join("\n");
   const appliedStamp = useRef<string | null>(urlSelection.length > 0 ? "url" : null);
   const { setSelectedKeys } = telemetry;
@@ -180,6 +190,8 @@ export function CabinetSensorCharts({
         telemetry={boundedTelemetry}
         embedded
         selectableKeys={keys}
+        seriesDisplayNames={sensorNames}
+        combinedChartTitle="Датчики вітрини"
         organizationId={organizationId}
         // keep the cabinet page's own navigation (catalog return link, opened tab) in the URL
         preserveSearchParams={CABINET_SEARCH_PARAMS}

@@ -311,7 +311,7 @@ export function EnergyConsumptionPanel({
       <p className="mt-2 text-[9px] text-slate-500">Період: {periodCopy}</p>
       {copy.helper ? <p className={`mt-1.5 text-[8px] leading-4 ${copy.tone}`}>{copy.helper}</p> : null}
       <p className="mt-2 text-[8px] text-slate-600">
-        Джерело: різниця підтверджених `electrical.energy.active` · без інтегрування потужності
+        Джерело: різниця двох показів лічильника (не розрахунок з потужності)
       </p>
     </div>
   );

@@ -32,10 +32,10 @@ export function RefrigerationCommissionedControllerCard({
       </div>
 
       <dl className="mt-4 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
-        <Info label="Node" value={session.nodeId ?? "—"} />
-        <Info label="Bus" value={session.busId ?? "—"} />
-        <Info label="Modbus Unit" value={session.unitId === null ? "—" : String(session.unitId)} />
-        <Info label="Profile" value={profile.version} />
+        <Info label="Вузол" value={session.nodeId ?? "—"} />
+        <Info label="Шина" value={session.busId ?? "—"} />
+        <Info label="Адреса Modbus" value={session.unitId === null ? "—" : String(session.unitId)} />
+        <Info label="Профіль" value={profile.version} />
       </dl>
 
       <p className="mt-4 rounded-xl border border-cyan-300/10 bg-cyan-400/[0.035] p-3 text-xs leading-5 text-slate-300">

@@ -11,6 +11,7 @@ import { ControllerNotConnected } from "@/components/refrigeration/refrigeration
 import type { CommissionedControllerAssociation } from "@/features/equipment/commissioned-controller-association";
 import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
 import type { RefrigerationControllerModel } from "@/features/refrigeration/use-refrigeration-controller";
+import { operatorUnit } from "@/features/charts/units";
 
 export function RefrigerationControllerDetail({
   controller,
@@ -170,7 +171,7 @@ function Current({
     <div className="rounded-xl border border-white/[0.07] bg-[#06142a]/70 px-3 py-3">
       <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{label}</p>
       <p className="mt-1 text-sm font-semibold text-white tabular-nums">
-        {valid ? `${sample!.value} ${sample!.unit}` : "—"}
+        {valid ? `${sample!.value} ${operatorUnit(sample!.unit)}` : "—"}
       </p>
       <p className="mt-1 text-[9px] text-slate-600">
         {sample?.quality === "unknown"
@@ -196,7 +197,7 @@ function LockedSetting({
       <div>
         <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{label}</p>
         <p className="mt-1 text-sm font-semibold text-white">
-          {valid ? `${sample!.value} ${sample!.unit}` : "—"}
+          {valid ? `${sample!.value} ${operatorUnit(sample!.unit)}` : "—"}
         </p>
       </div>
       <LockKeyhole className="h-4 w-4 text-slate-600" />

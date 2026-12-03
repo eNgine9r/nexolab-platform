@@ -143,7 +143,13 @@ export function RefrigerationDetailScreen({
     : null;
   const { activeTab, setActiveTab } = useRefrigerationDetailTab(
     tabScope,
-    navigation?.schemeEntry ? "scheme" : undefined,
+    navigation?.schemeEntry
+      ? "scheme"
+      : navigation?.addSensors
+        ? "overview"
+        : navigation?.connectController
+          ? "controller"
+          : undefined,
   );
   const controller = useRefrigerationController({
     equipmentId: initialEquipment.id,
@@ -634,6 +640,7 @@ export function RefrigerationDetailScreen({
                   equipmentNames={equipmentNames}
                   onMoveSensor={moveSensorHere}
                   onRefreshChannels={refreshChannelSamples}
+                  openPickerOnStart={navigation?.addSensors === true}
                   onSaved={() => setBindingEpoch((current) => current + 1)}
                 />
                 <CabinetEnergyMeters

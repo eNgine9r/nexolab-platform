@@ -7,6 +7,7 @@ import { downloadChartPng } from "@/components/charts/chart-png-export";
 import { ChartShell } from "@/components/charts/chart-shell";
 import type { ChartCursorInspection, ChartXDomain } from "@/features/charts/domain";
 import { EChartsRendererAdapter } from "@/features/charts/echarts-adapter";
+import { displayUnit } from "@/features/charts/units";
 import type { OverviewChartGroup } from "@/features/dashboard/overview-chart";
 
 export function OverviewChartPanel({
@@ -38,8 +39,10 @@ export function OverviewChartPanel({
   return (
     <div data-testid="overview-chart-panel">
       <ChartShell
-        title={`Історія температур · ${group.nativeUnit}`}
-        onExportImage={() => void downloadChartPng(adapter, `Історія температур ${group.nativeUnit}`)}
+        title={`Історія температур · ${displayUnit(group.nativeUnit)}`}
+        onExportImage={() =>
+          void downloadChartPng(adapter, `Історія температур ${displayUnit(group.nativeUnit)}`)
+        }
         context="Температура · Огляд"
         selectedRange={rangeLabel}
         locale="uk"

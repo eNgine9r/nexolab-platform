@@ -77,7 +77,7 @@ describe("RefrigerationThermodynamicsOverview", () => {
 
     await waitFor(() => expect(repo.listForEquipment).toHaveBeenCalled());
     expect(screen.queryByTestId("refrigeration-thermodynamics-overview")).not.toBeInTheDocument();
-    expect(screen.queryByText("0.0 degC")).not.toBeInTheDocument();
+    expect(screen.queryByText("0.0 °C")).not.toBeInTheDocument();
   });
 
   it("renders every equipment circuit and keeps unavailable metrics explicit", async () => {
@@ -92,8 +92,8 @@ describe("RefrigerationThermodynamicsOverview", () => {
 
     expect(await screen.findByText("Контур A")).toBeInTheDocument();
     expect(screen.getByText("Контур B")).toBeInTheDocument();
-    expect(screen.getAllByText("-8.4 degC")).toHaveLength(2);
-    expect(screen.getAllByText("39.2 degC")).toHaveLength(2);
+    expect(screen.getAllByText("-8.4 °C")).toHaveLength(2);
+    expect(screen.getAllByText("39.2 °C")).toHaveLength(2);
     expect(screen.getAllByText("4.7 K")).toHaveLength(2);
     expect(screen.getAllByText("Недоступно")).toHaveLength(2);
     expect(screen.getAllByText("raw_sample_unavailable")).toHaveLength(2);

@@ -61,6 +61,7 @@ export function CabinetSensorsPanel({
   equipmentNames,
   onMoveSensor,
   onRefreshChannels,
+  openPickerOnStart = false,
 }: {
   equipment: RefrigerationEquipment;
   organizationId?: string;
@@ -82,10 +83,12 @@ export function CabinetSensorsPanel({
    * so a device connected a moment ago is offered without reloading the page.
    */
   onRefreshChannels?: () => Promise<void>;
+  /** #2036: a cabinet created a moment ago opens with the sensor picker (one step from creation to sensors). */
+  openPickerOnStart?: boolean;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const [now, setNow] = useState(() => Date.now());
-  const [picking, setPicking] = useState(false);
+  const [picking, setPicking] = useState(openPickerOnStart);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [renaming, setRenaming] = useState<{ channelId: string; label: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -316,7 +319,7 @@ export function CabinetSensorsPanel({
         </p>
       ) : null}
 
-      {picking ? (
+      {picking && editable && hasSource ? (
         <div className="mt-4 rounded-xl border border-cyan-300/15 bg-cyan-400/[0.04] p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-xs font-semibold text-slate-100">Підключені датчики, які можна додати</p>

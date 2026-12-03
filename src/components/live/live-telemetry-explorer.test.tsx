@@ -274,7 +274,7 @@ describe("LiveTelemetryExplorer graph-first composition", () => {
     expect(appearsBefore(chart, filters)).toBe(true);
     expect(appearsBefore(filters, inventory)).toBe(true);
 
-    const liveRange = within(chart).getByRole("button", { name: "Live" });
+    const liveRange = within(chart).getByRole("button", { name: "Наживо" });
     const search = screen.getByPlaceholderText("Назва датчика, прилад або технічний ID");
     const compare = screen.getByRole("checkbox", { name: /Порівнювати/ });
 
@@ -292,16 +292,16 @@ describe("LiveTelemetryExplorer viewport semantics", () => {
     const setHistoryRange = telemetry.setHistoryRange as ReturnType<typeof vi.fn>;
     render(<LiveTelemetryExplorer telemetry={telemetry} />);
 
-    expect(screen.getByText("Live-стеження", { exact: true })).toBeVisible();
+    expect(screen.getByText("Стеження наживо", { exact: true })).toBeVisible();
     fireEvent.click(screen.getByTestId("mock-reset-view"));
-    expect(screen.getByText("Live-стеження", { exact: true })).toBeVisible();
+    expect(screen.getByText("Стеження наживо", { exact: true })).toBeVisible();
     expect(setHistoryRange).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId("mock-manual-zoom"));
     expect(screen.getByText("Призупинений перегляд", { exact: true })).toBeVisible();
 
     fireEvent.click(screen.getByTestId("mock-reset-view"));
-    expect(screen.getByText("Live-стеження", { exact: true })).toBeVisible();
+    expect(screen.getByText("Стеження наживо", { exact: true })).toBeVisible();
     expect(setHistoryRange).not.toHaveBeenCalled();
   });
 });

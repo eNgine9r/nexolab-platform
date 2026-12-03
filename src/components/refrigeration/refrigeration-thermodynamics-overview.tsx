@@ -12,6 +12,7 @@ import type {
   DerivedThermodynamicValue,
   RefrigerationThermodynamicsRepository,
 } from "@/features/refrigeration/thermodynamics-repository";
+import { operatorUnit } from "@/features/charts/units";
 
 const metricLabels: Record<DerivedThermodynamicMetric, string> = {
   "refrigeration.temperature.evaporation_saturation": "Температура кипіння",
@@ -176,7 +177,7 @@ function MetricCard({ metric }: { metric: DerivedThermodynamicValue }) {
             : "mt-1 text-sm font-semibold text-amber-200"
         }
       >
-        {available ? `${metric.value!.toFixed(1)} ${metric.unit}` : "Недоступно"}
+        {available ? `${metric.value!.toFixed(1)} ${operatorUnit(metric.unit)}` : "Недоступно"}
       </p>
       {available ? (
         <p className="mt-1 text-[10px] text-slate-500">
