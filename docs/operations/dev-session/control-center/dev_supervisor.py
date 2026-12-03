@@ -12,6 +12,7 @@ import sqlite3
 import stat
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.error
@@ -88,6 +89,18 @@ def telegram_sender(config_path=CONFIG, opener=urllib.request.urlopen):
     return send
 
 
+def bounded(send, kind, timeout=SEND_TIMEOUT):
+    """Overall deadline for one send. A socket timeout bounds single operations only; a slow
+    connection or a trickling response could otherwise outlive the drain budget and the lease.
+    A send still running at the deadline counts as failed and is retried later (at-least-once);
+    the daemon thread ends with the hook process."""
+    result = []
+    worker = threading.Thread(target=lambda: result.append(send(kind) is True), daemon=True)
+    worker.start()
+    worker.join(timeout)
+    return not worker.is_alive() and result == [True]
+
+
 def open_outbox(path=STATE_DB):
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
@@ -103,7 +116,7 @@ def drain(outbox, send, clock=time.time, budget=DRAIN_BUDGET, items=DRAIN_ITEMS)
         claim = outbox.claim(int(clock()))
         if claim is None:
             break
-        results.append(outbox.finish(claim, send(claim.kind), int(clock())))
+        results.append(outbox.finish(claim, bounded(send, claim.kind), int(clock())))
     return results
 
 
@@ -200,6 +213,19 @@ class Tests(unittest.TestCase):
             self.now[0] += SEND_TIMEOUT
             return True
         self.assertEqual(len(drain(outbox, slow, self.clock)), 2)  # 0+8<=20, 8+8<=20, 16+8>20
+
+    def test_a_stalled_send_is_cut_at_the_overall_deadline(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+
+        def stalled(kind):
+            release.wait(5)
+            return True
+        started = time.monotonic()
+        self.assertFalse(bounded(stalled, "turn_end", timeout=0.2))
+        self.assertLess(time.monotonic() - started, 1.0)
+        self.assertTrue(bounded(lambda kind: True, "turn_end", timeout=1))
+        self.assertFalse(bounded(lambda kind: 1, "turn_end", timeout=1))
 
     def test_unknown_event_and_unset_clock(self):
         self.assertEqual(hook("transcript", self.db, lambda kind: True, self.clock), "unknown_event")

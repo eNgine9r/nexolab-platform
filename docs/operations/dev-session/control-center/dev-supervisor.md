@@ -4,7 +4,7 @@ Issue #2067 (programme #2065). Development only. It connects the five configured
 
 ## Flow
 
-`dev_supervisor.py hook <approval|input|completed|limit|error>` maps the hook to a fixed outbox type (`permission`, `input_required`, `turn_end`, `rate_limit`, `api_failure`), queues one UUIDv4 event and then delivers due events for at most 20 seconds. Each send has an 8-second timeout, below the 60-second outbox lease. A failed send (network, timeout, Telegram 429, invalid configuration) stays queued and is retried by the next hook invocation after 5, 10, 20 and 40 seconds; the fifth failure is terminal. Events expire after 24 hours; the queue holds at most 256 records.
+`dev_supervisor.py hook <approval|input|completed|limit|error>` maps the hook to a fixed outbox type (`permission`, `input_required`, `turn_end`, `rate_limit`, `api_failure`), queues one UUIDv4 event and then delivers due events for at most 20 seconds. Each send has an overall 8-second deadline (connection and response together, enforced around the request, not only per socket operation), below the 60-second outbox lease. A send still running at the deadline counts as failed and is retried; it can therefore arrive twice (at-least-once). A failed send (network, timeout, Telegram 429, invalid configuration) stays queued and is retried by the next hook invocation after 5, 10, 20 and 40 seconds; the fifth failure is terminal. Events expire after 24 hours; the queue holds at most 256 records.
 
 The hook always exits 0, so a delivery problem never blocks the agent. It prints only a fixed `DCC_SUPERVISOR_<STATUS>` line on stderr when the event was not queued. The hook JSON from stdin is read and discarded.
 
@@ -31,4 +31,4 @@ Run from a version-pinned copy of merged `main`, never from a moving checkout. R
 
 ## Evidence
 
-Local: 8 unit tests (mapping, single delivery with fixed text, retry by a later hook, time budget, unknown event and unset clock, request body, Telegram 429 and `ok: false`, insecure/missing/invalid/symlinked configuration, no token in output) and the 6 outbox tests passed. Actual delivery on the Pi is recorded separately in #2067/#2065.
+Local: 9 unit tests (mapping, overall send deadline, single delivery with fixed text, retry by a later hook, time budget, unknown event and unset clock, request body, Telegram 429 and `ok: false`, insecure/missing/invalid/symlinked configuration, no token in output) and the 6 outbox tests passed. Actual delivery on the Pi is recorded separately in #2067/#2065.
