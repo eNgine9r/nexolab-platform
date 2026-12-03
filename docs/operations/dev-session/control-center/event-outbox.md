@@ -7,6 +7,7 @@ Issue #2052. Development-only library, independent of the laboratory database an
 The caller supplies a dedicated, private development SQLite connection and a short database timeout. Never pass a production connection. Store only a UUIDv4 event ID, one fixed event type, timestamps and delivery bookkeeping. There is no text payload, recipient, token or transcript field. The supported types are permission, input_required, turn_end, api_failure, rate_limit, blocker and ci_failure. Turn end is not task completion or release readiness.
 
 - Up to 256 records including completed and failed records; reject new events when full. A full queue must be visible to a future supervisor; never silently claim delivery.
+- `forget_delivered(before)` (#2067) lets a producer that never reuses event IDs drop delivered records early, so successful deliveries do not exhaust capacity; deduplication then covers only retained records.
 - Deduplicate the same ID and type for 24 hours; an ID reused with another type returns conflict. The producer must reuse the same ID for retries of the same event. Distinct IDs are not deduplicated.
 - Expire records at 24 hours, including undelivered events. This is a disposable development queue, not the canonical checkpoint or a durable audit trail.
 - Claim atomically with a 60-second lease; a crashed worker's expired lease can be reclaimed. Only the current lease can acknowledge completion.
@@ -21,7 +22,7 @@ python3 -I -B docs/operations/dev-session/control-center/event_outbox.py -v
 python3 -m py_compile docs/operations/dev-session/control-center/event_outbox.py
 ```
 
-Six tests passed in an isolated local environment: five in-memory cases and one file-backed two-process contention/recovery case. Only one worker claimed the event, both workers exited without acknowledgement, a new connection reclaimed the expired lease, the old acknowledgement was rejected, delivery and deduplication survived reopening, and SQLite integrity_check returned ok. Python compilation passed. Tested blob `d69f3461519d6a530f6f36df7a4b3a20ef0a4860` matches the repository. No network, production or hardware access was involved. Abrupt power loss, actual Pi storage, sender behavior and external delivery remain unverified. Exact-head CI and review are separate merge gates.
+Seven tests now pass (the seventh, #2067, covers `forget_delivered`). Originally six tests passed in an isolated local environment: five in-memory cases and one file-backed two-process contention/recovery case. Only one worker claimed the event, both workers exited without acknowledgement, a new connection reclaimed the expired lease, the old acknowledgement was rejected, delivery and deduplication survived reopening, and SQLite integrity_check returned ok. Python compilation passed. Tested blob `d69f3461519d6a530f6f36df7a4b3a20ef0a4860` matches the repository. No network, production or hardware access was involved. Abrupt power loss, actual Pi storage, sender behavior and external delivery remain unverified. Exact-head CI and review are separate merge gates.
 
 ## Next
 

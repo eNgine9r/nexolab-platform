@@ -22,7 +22,7 @@ from contextlib import closing
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from event_outbox import LEASE, Outbox  # noqa: E402
+from event_outbox import CAPACITY, LEASE, Outbox  # noqa: E402
 
 HOME = Path.home()
 STATE_DB = HOME / ".local/state/nexolab-dev/dcc-outbox.sqlite3"
@@ -43,6 +43,7 @@ SEND_TIMEOUT = 8          # strictly below the outbox lease, so a slow send cann
 DRAIN_BUDGET = 20         # seconds one hook invocation may spend delivering
 DRAIN_ITEMS = 10
 CONFIG_LIMIT = 4096
+DELIVERED_RETENTION = 600  # fresh UUIDs are never reused, so delivered rows only need to show recent activity
 MIN_CLOCK = 1_700_000_000  # refuse to queue with an unset clock (Pi without RTC right after boot)
 
 
@@ -130,6 +131,7 @@ def hook(name, db_path=STATE_DB, send=None, clock=time.time):
     try:
         with closing(open_outbox(db_path)) as connection:
             outbox = Outbox(connection)
+            outbox.forget_delivered(int(clock()) - DELIVERED_RETENTION)
             queued = outbox.enqueue(str(uuid.uuid4()), kind, int(clock()))
             drain(outbox, send or telegram_sender(), clock)
             return queued
@@ -139,7 +141,7 @@ def hook(name, db_path=STATE_DB, send=None, clock=time.time):
 
 def status(db_path=STATE_DB, now=None):
     now = int(time.time()) if now is None else now
-    result = {"queued": 0, "leased": 0, "delivered": 0, "failed": 0,
+    result = {"queued": 0, "leased": 0, "delivered": 0, "failed": 0, "capacity": CAPACITY, "full": False,
               "oldest_pending_age_seconds": None, "last_delivery_age_seconds": None}
     if not db_path.is_file():
         result["outbox"] = "absent"
@@ -152,6 +154,7 @@ def status(db_path=STATE_DB, now=None):
         last = connection.execute("SELECT max(available) FROM dcc_events WHERE state='delivered'").fetchone()[0]
     result["oldest_pending_age_seconds"] = None if oldest is None else max(0, now - oldest)
     result["last_delivery_age_seconds"] = None if last is None else max(0, now - last)
+    result["full"] = sum(result[state] for state in ("queued", "leased", "delivered", "failed")) >= CAPACITY
     result["outbox"] = "present"
     return result
 
@@ -269,6 +272,19 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ConfigError) as caught:
             load_config(self.root / "absent.json")
         self.assertNotIn("SECRET", str(caught.exception))
+
+    def test_successful_deliveries_never_fill_the_queue(self):
+        for _ in range(CAPACITY + 5):
+            self.now[0] += DELIVERED_RETENTION + 1
+            self.assertEqual(hook("completed", self.db, lambda kind: True, self.clock), "queued")
+        state = status(self.db, int(self.now[0]))
+        self.assertEqual((state["delivered"], state["full"]), (1, False))
+
+    def test_a_full_queue_is_reported(self):
+        for _ in range(CAPACITY):
+            self.assertEqual(hook("approval", self.db, lambda kind: False, self.clock), "queued")
+        self.assertEqual(hook("approval", self.db, lambda kind: False, self.clock), "full")
+        self.assertTrue(status(self.db, int(self.now[0]))["full"])
 
     def test_status_without_outbox(self):
         self.assertEqual(status(self.root / "none.sqlite3")["outbox"], "absent")

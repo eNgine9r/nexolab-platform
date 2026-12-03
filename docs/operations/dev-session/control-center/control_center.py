@@ -152,6 +152,8 @@ def notification_text(state):
         return '<span class="muted">Черга Dev Supervisor не активована</span>'
     if state.get("outbox") != "present":
         return '<span class="warn">Стан черги недоступний</span>'
+    if state.get("full"):
+        return '<span class="warn">Черга заповнена: нові сповіщення відкидаються</span>'
     pending = state["queued"] + state["leased"]
     text = f'Доставлено {state["delivered"]} · у черзі {pending} · помилок {state["failed"]}'
     if state["last_delivery_age_seconds"] is not None:
@@ -329,6 +331,7 @@ class Tests(unittest.TestCase):
             page = render("/", data)
             self.assertIn("Доставлено 1 · у черзі 1 · помилок 0 · остання 0 хв тому", page)
             self.assertNotIn("token", json.dumps(data))
+            self.assertIn("Черга заповнена", render("/", dict(data, notifications=dict(data["notifications"], full=True))))
 
 
 def main():
