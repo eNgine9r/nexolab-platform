@@ -333,7 +333,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
 
     expect(screen.getByRole("heading", { name: "Підключення RS-485" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "RS-485 підключення" })).toBeDisabled();
-    expect(screen.getByRole("spinbutton", { name: "Modbus Unit ID" })).toHaveValue(35);
+    expect(screen.getByRole("spinbutton", { name: "Адреса приладу (Modbus Unit ID)" })).toHaveValue(35);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /Локальний інвентар RS-485 недоступний.*Device Agent inventory unavailable/,
     );
@@ -442,8 +442,8 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
 
     expect(screen.getAllByText("Danfoss AK-CC25 Pro").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).toBeInTheDocument();
-    expect(screen.getByText("Disabled — discovery/preflight only")).toBeInTheDocument();
-    expect(screen.getByText(/Production polling та activation не/)).toBeInTheDocument();
+    expect(screen.getByText("Вимкнено — лише пошук і перевірка")).toBeInTheDocument();
+    expect(screen.getByText(/Робоче опитування та активація недоступні/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
@@ -495,7 +495,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     expect(screen.getByRole("heading", { name: "Підключення RS-485" })).toBeInTheDocument();
     expect(screen.queryByText("Node intent")).not.toBeInTheDocument();
     expect(screen.queryByText("Bus intent")).not.toBeInTheDocument();
-    expect(screen.getByRole("spinbutton", { name: "Modbus Unit ID" })).toHaveValue(35);
+    expect(screen.getByRole("spinbutton", { name: "Адреса приладу (Modbus Unit ID)" })).toHaveValue(35);
 
     fireEvent.change(screen.getByRole("combobox", { name: "RS-485 підключення" }), {
       target: { value: "commissioning-1234567890abcdef" },
@@ -504,7 +504,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     expect(screen.getByText("nexolab-edge-01")).toBeInTheDocument();
     expect(screen.getByText("commissioning-1234567890abcdef")).toBeInTheDocument();
     expect(screen.getByText(/A10Q2SI7-if00-port0/)).toBeInTheDocument();
-    expect(screen.getByText("Вільний адаптер · commissioning only")).toBeInTheDocument();
+    expect(screen.getByText("Вільний адаптер · лише для підключення")).toBeInTheDocument();
   });
 
   it("offers explicit read search on both configured and free adapters", async () => {
@@ -563,7 +563,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
     expect(await screen.findByRole("heading", { name: "Danfoss AK-CC25 Pro" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByText(/Acquisition activation: disabled by profile/)).toBeInTheDocument(),
+      expect(screen.getByText(/Активація збору даних: вимкнена профілем/)).toBeInTheDocument(),
     );
     expect(
       screen.queryByRole("button", { name: "Увімкнути моніторинг (лише читання)" }),
@@ -760,8 +760,8 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     expect(button).toBeEnabled();
     fireEvent.click(button);
 
-    expect(await screen.findByText("hardware verified")).toBeInTheDocument();
-    expect(screen.getAllByText("none").length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText("Обладнання перевірено")).toBeInTheDocument();
+    expect(screen.getAllByText("немає").length).toBeGreaterThanOrEqual(2);
     expect(runPreflight).toHaveBeenCalledWith("commissioning-a", 2, expect.stringMatching(/^commissioning-/));
   });
 
@@ -816,7 +816,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     expect(screen.getByText((content) => content.includes("Modbus FC05"))).toBeInTheDocument();
     fireEvent.click(button);
 
-    expect(await screen.findByText("Read-only monitoring active")).toBeInTheDocument();
+    expect(await screen.findByText("Моніторинг активний (лише читання)")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Зберегти чернетку" })).not.toBeInTheDocument();
     expect(runActivation).toHaveBeenCalledWith(
       "commissioning-a",
