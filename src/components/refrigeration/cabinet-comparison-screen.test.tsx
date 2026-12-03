@@ -47,7 +47,8 @@ const compressor = {
   unit: "rpm",
   value: 3000,
 } as TelemetrySample;
-const samples = [sample("101-04"), sample("102-01"), compressor];
+const temperatureSamples = [sample("101-04"), sample("102-01")];
+const samples = [...temperatureSamples, compressor];
 const mock = vi.hoisted(() => ({
   query: "cabinet=a&cabinet=b",
   replace: vi.fn(),
@@ -124,7 +125,7 @@ describe("CabinetComparisonScreen (#1982)", () => {
   it("shows the temperature sensors of the chosen cabinets on one chart, named by cabinet", async () => {
     render(<CabinetComparisonScreen />);
     await waitFor(() =>
-      expect(mock.setSelectedKeys).toHaveBeenLastCalledWith(samples.map(liveChannelKey).sort()),
+      expect(mock.setSelectedKeys).toHaveBeenLastCalledWith(temperatureSamples.map(liveChannelKey).sort()),
     );
     expect(screen.getByTestId("live-explorer")).toBeInTheDocument();
     expect(mock.explorerNames).toEqual({
