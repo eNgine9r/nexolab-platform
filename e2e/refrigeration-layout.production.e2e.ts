@@ -430,7 +430,7 @@ test("renders the read-only Embraco digital twin without fabricating temperature
   const downloadPromise = page.waitForEvent("download");
   await history.getByRole("button", { name: "Експорт CSV", exact: true }).click();
   const csvDownload = await downloadPromise;
-  expect(csvDownload.suggestedFilename()).toMatch(/^nexolab-EMBRACO-2-.*\.csv$/i);
+  expect(csvDownload.suggestedFilename()).toMatch(/-Контролер_\d{8}T\d{6}Z-\d{8}T\d{6}Z\.csv$/);
   const controllerExportPath = path.join(evidenceDirectory, "issue-792-controller-analysis.csv");
   await csvDownload.saveAs(controllerExportPath);
   const controllerCsv = readFileSync(controllerExportPath, "utf8");
@@ -1741,4 +1741,41 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(meters.getByText("До вітрини не прив’язано жодного лічильника.")).toBeVisible({
     timeout: 30_000,
   });
+
+  // 7. #2054: a second cabinet — from «Додати датчики →» straight to the picker — takes a sensor from the first
+  //    cabinet in one confirmed step; the binding moves, the first cabinet keeps its history
+  const second = `Друга вітрина ${Date.now()}`;
+  await page.goto(absoluteRoute("/refrigeration"), { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Додати вітрину" }).click();
+  await page.getByLabel(/^Назва/).fill(second);
+  await page.getByLabel(/^Місце розташування/).selectOption(locationValue!);
+  await page.getByRole("button", { name: "Створити", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText(`${second} додано до каталогу.`);
+  await page.getByRole("link", { name: "Додати датчики →" }).click();
+  await expect(page).toHaveURL(/\/refrigeration\/[0-9a-f-]{36}\?add=sensors$/);
+  const secondId = new URL(page.url()).pathname.split("/").at(-1)!;
+  const secondPanel = page.getByRole("region", { name: "Датчики вітрини" });
+  await expect(secondPanel.getByText("Підключені датчики, які можна додати")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(secondPanel.getByText(`Уже використовується на вітрині «${name}».`).first()).toBeVisible();
+  const upperRow = secondPanel.getByRole("listitem").filter({ hasText: pilotChannels.upper });
+  await upperRow.getByRole("button", { name: "Перенести на цю вітрину" }).click();
+  await upperRow.getByRole("button", { name: "Перенести", exact: true }).click();
+  await expect(secondPanel.getByRole("status")).toContainText(`Датчик перенесено з вітрини «${name}».`, {
+    timeout: 30_000,
+  });
+  const secondBindings = await readBindings(request, secondId);
+  expect(secondBindings.items.map((item) => item.channel_id)).toEqual([pilotChannels.upper]);
+  const firstBindings = await readBindings(request, equipmentId);
+  expect(firstBindings.items.map((item) => item.channel_id)).toEqual([pilotChannels.lower]);
+  const firstHistory = await request.get(`${apiBaseUrl}/api/v1/equipment/${equipmentId}/sensor-bindings`, {
+    params: { include_history: "true" },
+  });
+  expect(firstHistory.status()).toBe(200);
+  const closed = (
+    (await firstHistory.json()) as { items: Array<{ channel_id: string; unbound_at: string | null }> }
+  ).items.filter((item) => item.channel_id === pilotChannels.upper);
+  expect(closed.length).toBeGreaterThan(0);
+  expect(closed.every((item) => item.unbound_at !== null)).toBe(true);
 });

@@ -3,17 +3,17 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-03T09:00:00Z",
+  "timestamp": "2026-12-03T10:05:00Z",
   "actor": "claude",
-  "event": "Baselines synchronized with the deployed frontend 206c841f and Operator Broker 1.19.0 (#2054).",
+  "event": "Consolidated release c3420ffc live on all interfaces (745/746, 747/748); verified.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "hgeiwzHgPWducGoFcaQ09",
-    "frontend_release": "stage2 dashboard 206c841f build hgeiwzHgPWducGoFcaQ09 (LAN, :8443, :8444) and protected external UI 206c841f build MlLuEVPwYg-Fu0_JfIjJN (:443/:3105), deployed 2026-12-03 ~08:05 UTC",
-    "frontend_rollback_release": "e3aaa36292a3152107cc5653d52de2db5cfde246 (LAN build k7qt4O3r6CJ78xglonZk9, :443 build NtAVO6E126hhiq_TTE2Wt)",
-    "frontend_runtime_evidence": "Operator Broker receipts 734/735 (:443 HTTPS_FRONTEND_GREEN) and 736/737 (LAN STAGE2_FRONTEND_GREEN), 2026-12-03; verification in .project/CURRENT_STATE.md",
+    "frontend_build_id": "Dq1nFrHbUe0hDQB-ugeio",
+    "frontend_release": "stage2 dashboard c3420ffc build Dq1nFrHbUe0hDQB-ugeio (LAN, :8443, :8444) and protected external UI c3420ffc build wj21UMHQE48_JnawRtmWi (:443/:3105), deployed 2026-12-03 ~10:00 UTC",
+    "frontend_rollback_release": "206c841fccb26de214bd7b5285f9d1f0d1abb0b4 (LAN build hgeiwzHgPWducGoFcaQ09, :443 build MlLuEVPwYg-Fu0_JfIjJN)",
+    "frontend_runtime_evidence": "Operator Broker receipts 747/748 (:443 HTTPS_FRONTEND_GREEN) and 745/746 (LAN STAGE2_FRONTEND_GREEN), 2026-12-03",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -33,8 +33,8 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "206c841fccb26de214bd7b5285f9d1f0d1abb0b4",
-    "frontend_https_build_id": "MlLuEVPwYg-Fu0_JfIjJN",
+    "frontend_source_sha": "c3420ffc309a92be5902be347f5e3465b1d4c10d",
+    "frontend_https_build_id": "wj21UMHQE48_JnawRtmWi",
     "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)"
   },
   "active_work": {
@@ -5593,7 +5593,7 @@
       }
     }
   ],
-  "next_action": "Functional acceptance of 206c841f; remaining audit items (sidebar admin entries, controller CSV name, period forms) in the next consolidated release.",
+  "next_action": "Final functional acceptance of pilot monitoring; no further release without need.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -5629,5 +5629,52 @@
     "owner_energy_page": "opens_after_authenticated_login",
     "new_ffdefc_energy_csv_xlsx": "UNVERIFIED",
     "google_oauth_signed_in": "UNVERIFIED"
+  },
+  "development_control_center": {
+    "programme_issue": 2065,
+    "scope": "development-only; not production, not a site release; pilot event, next_action and baselines above stay authoritative",
+    "work_packages": {
+      "2047": {
+        "pull_request": 2048,
+        "content": "read-only loopback Overview/Tasks/Events and /api/status; checkpoint and in_progress tasks ranked before the 30-task limit"
+      },
+      "2049": {
+        "pull_request": 2051,
+        "content": "exact-head GitHub status snapshot adapter"
+      },
+      "2052": {
+        "pull_request": 2053,
+        "content": "bounded Dev Supervisor SQLite outbox library; sends nothing"
+      },
+      "2063": {
+        "pull_request": 2064,
+        "content": "GitHub evidence integrated into the dashboard; draft until #2048 and #2051 merge"
+      },
+      "2061": {
+        "pull_request": 2062,
+        "content": "private mobile access preflight (Tailscale Serve, never Funnel); no network change"
+      }
+    },
+    "merge_order": [
+      2048,
+      2051,
+      2053,
+      2064,
+      2062
+    ],
+    "verified": "local unit/self-tests and Python compilation per work package; exact-head CI per PR",
+    "unverified": [
+      "loopback preview on nexolab-edge-01",
+      "owner-only private mobile access from iPhone Safari",
+      "Telegram delivery of DCC events",
+      "Dev Supervisor sender lifecycle (DCC-03B)",
+      "persistent service lifecycle (DCC-05)"
+    ],
+    "boundaries": [
+      "no Telegram token read/export/rotation",
+      "no inbound Telegram commands while #2045 is deferred",
+      "no public Funnel or production route change",
+      "no root service, reboot or Docker change"
+    ]
   }
 }
