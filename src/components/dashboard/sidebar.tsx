@@ -35,6 +35,8 @@ type NavItem = {
   group: "monitoring" | "tests" | "administration";
   planned?: boolean;
   permission?: SecurityPermission;
+  /** #2054: administration tools appear only for a membership that can change something there. */
+  anyOfPermissions?: readonly SecurityPermission[];
   administratorOnly?: boolean;
 };
 
@@ -90,6 +92,7 @@ export const platformNavItems: readonly NavItem[] = [
     href: "/equipment",
     group: "administration",
     permission: "dashboard.read",
+    anyOfPermissions: ["equipment.manage"],
   },
   // #1956: the cabinet page has its own Схема tab; the catalog of schemes is an administration tool
   {
@@ -98,6 +101,7 @@ export const platformNavItems: readonly NavItem[] = [
     href: "/equipment-layouts",
     group: "administration",
     permission: "dashboard.read",
+    anyOfPermissions: ["equipment.manage", "layout.draft.edit"],
   },
   { label: "Налаштування", icon: Settings, href: "/settings", group: "administration" },
 ];
@@ -131,6 +135,8 @@ export function canSeePlatformDestination(security: SidebarProps["security"], hr
   return Boolean(
     membership &&
     (!item.permission || membership.permissions.includes(item.permission)) &&
+    (!item.anyOfPermissions ||
+      item.anyOfPermissions.some((permission) => membership.permissions.includes(permission))) &&
     (!item.administratorOnly || membership.roles.includes("administrator")),
   );
 }
@@ -225,7 +231,7 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
                           Заплановано
                         </span>
                       ) : badge ? (
-                        <span className="grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                        <span className="grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                           {badge}
                         </span>
                       ) : (
@@ -256,7 +262,7 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
               </div>
               <div>
                 <p className="text-[11px] font-semibold text-slate-100">Локальна мережа</p>
-                <p className="text-[9px] text-slate-400">Працює без інтернету</p>
+                <p className="text-[11px] text-slate-400">Працює без інтернету</p>
               </div>
             </div>
           </div>
