@@ -162,7 +162,7 @@ function LayoutSummary({ items, refreshing }: { items: LayoutCatalogItem[]; refr
       <div className="mt-3 flex items-center justify-between gap-3 text-[9px] text-slate-500">
         <span className="inline-flex items-center gap-1.5">
           {refreshing ? <LoaderCircle className="h-3 w-3 animate-spin text-cyan-300" /> : null}
-          {refreshing ? "Оновлення локального каталогу…" : "Дані зі сховища схем, без Modbus-операцій"}
+          {refreshing ? "Оновлення локального каталогу…" : "Дані зі сховища схем; прилади не опитуються"}
         </span>
         <OverviewLayoutsLink />
       </div>

@@ -94,9 +94,11 @@ describe("TemperatureVisibilityDialog", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Не вдалося підтвердити актуальний monitoring set: Device Agent unavailable",
+      "Не вдалося підтвердити актуальний перелік датчиків: Device Agent unavailable",
     );
-    expect(screen.getByText("Monitoring set недоступний через помилку Device Agent")).toBeVisible();
+    expect(
+      screen.getByText("Перелік датчиків недоступний: агент збору даних повідомив про помилку"),
+    ).toBeVisible();
     expect(screen.queryByText("Немає каналів у безперервному моніторингу")).not.toBeInTheDocument();
   });
 
