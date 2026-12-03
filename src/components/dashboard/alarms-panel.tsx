@@ -192,17 +192,15 @@ export function AlarmsPanel({
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-start justify-between gap-2">
-                  <h3 className={`text-[10px] font-semibold ${style.icon}`}>{alertTitle(alert)}</h3>
-                  <span className={`shrink-0 text-[9px] font-semibold ${style.value}`}>
-                    {alertValue(alert)}
-                  </span>
+                  <h3 className={`text-xs font-semibold ${style.icon}`}>{alertTitle(alert)}</h3>
+                  <span className={`shrink-0 text-xs font-semibold ${style.value}`}>{alertValue(alert)}</span>
                 </div>
-                <p className="mt-1 truncate text-[9px] text-slate-500">
+                <p className="mt-1 truncate text-[11px] text-slate-400">
                   {equipmentNames?.[alert.equipment_id] ?? alert.equipment_id} ·{" "}
                   {channelNames?.[`${alert.node_id}/${alert.channel_id}`] ?? alert.channel_id}
                 </p>
-                <p className="mt-1.5 flex items-center gap-1 text-[8px] text-slate-600">
-                  <Timer className="h-2.5 w-2.5" />
+                <p className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-400">
+                  <Timer className="h-3 w-3" />
                   {alertTime(alert, displayTimeZone)} · {ALERT_STATE_LABELS[alert.state] ?? alert.state}
                 </p>
               </div>

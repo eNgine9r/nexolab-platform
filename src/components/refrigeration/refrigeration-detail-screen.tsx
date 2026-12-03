@@ -515,14 +515,14 @@ export function RefrigerationDetailScreen({
                   <h1 className="truncate text-base font-semibold text-white sm:text-lg">{equipment.name}</h1>
                   <span
                     className={clsx(
-                      "rounded-full border px-2 py-0.5 text-[9px]",
+                      "rounded-full border px-2.5 py-1 text-[11px]",
                       equipmentStatusTone[equipment.status],
                     )}
                   >
                     {equipmentStatusLabel[equipment.status]}
                   </span>
                   {equipment.climateChamberId ? (
-                    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2 py-0.5 text-[9px] text-cyan-200">
+                    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-[11px] text-cyan-200">
                       <RadioTower className="h-3 w-3 shrink-0" />
                       <span className="truncate">{visibleChamberLabel}</span>
                     </span>
@@ -530,7 +530,7 @@ export function RefrigerationDetailScreen({
                   {controller.binding ? (
                     <span
                       className={clsx(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px]",
+                        "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px]",
                         controller.latest?.online
                           ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-200"
                           : "border-slate-400/20 bg-slate-400/10 text-slate-300",
