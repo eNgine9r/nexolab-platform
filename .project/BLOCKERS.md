@@ -1,8 +1,10 @@
-## 2026-12-03 — Owner package: Control Center service, private HTTPS and Telegram conversation (#2065, #2071, #2072, #2045)
+## 2026-12-03 — Claude Code Channels blocked by organization policy (external dependency, #2045)
 
-- Root is needed for the systemd units, the dev-session start script and Tailscale Serve; installing Bun as the development identity was refused by the agent's safety classifier. All owner actions are in one package. As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-dcc-telegram-20261203.sh` (`6090a7225ff49415c12031a060692a5e7800dabd8a155c34ad4f09d6751de165`), copy it to `~`, run it once without arguments (report only), then with `--apply`. `--rollback` undoes it.
-- Additionally, in the claude.ai admin console: Organization settings → Claude Code → Channels → enable (Team organization; channel messages are blocked until then).
-- Then, in the tmux pane of the main Claude session: `/exit`, then `~/nexolab-platform/docs/operations/dev-session/start-main-session.sh`. Two Claude processes (tmux windows 0 and 1) currently hold the same conversation; the helper refuses until only one remains.
+- The claude.ai Team organization needs the Owner setting `channelsEnabled`; the Product Owner has no organization admin access. It is not bypassed, and other work continues. Two-way work from the phone uses the official Remote Control (in use for this session); Telegram keeps the notifications and the Control Center Mini App.
+
+## 2026-12-03 — Owner package v2: Control Center service and Telegram Mini App (#2071, #2072, #2079)
+
+- As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-20261203.sh` (`7240afc1ca09a44dbd33669d1429e137afaf1009652ce7934dfb991e21a81bf0`, source main `b8770215`), copy it to `~`, run without arguments (report only), then `--apply`; `--rollback` undoes it. No Claude Organization settings are needed. It installs the three DCC units, the two owner files (DCC URL, owner Tailscale login), Serve `:9443` (tailnet only, under the broker and HTTPS locks, snapshot-compared) and the Telegram menu button. It overwrites and deletes nothing and writes a log without secrets. The v1 package (with Channels) is renamed `.superseded`.
 - Until then: the Control Center runs as the tmux preview (no reboot persistence); notifications work through the Dev Supervisor hooks; private access uses the SSH tunnel.
 
 ## 2026-12-02 — (resolved 2026-12-03) Broker 1.19.0 (#2033) installed and verified
@@ -52,7 +54,7 @@
 
 - Classifying actual vs obsolete instruments requires the production registry and latest telemetry, which the agent may not read. Options: an owner-run read-only export, or a read-only broker operation. Until then, pickers hide silent legacy channels by default (#1964) and nothing is retired.
 
-## 2026-12-01 — `:443` waits for the next switch window and ≈ 0.6 GiB of SSD headroom
+## 2026-12-01 — (resolved 2026-12-02/03: `:443` deployed in later windows, now `c3420ffc`) `:443` waits for the next switch window and ≈ 0.6 GiB of SSD headroom
 
 - LAN, `:8443`, `:8444`: pilot release `cd6b5925` live (build `Jw_9Sqy3WVvPwjYMcF0WU`); 6cf07cf3 was live 07:17–08:03 UTC. `:443` still `ade0cdab` (`RIdAJppQzsL70Fu-K7MIm`).
 - The `frontend-release` grant allows 2 switches per 24 h; both were used (6cf07cf3 LAN, then the pilot LAN). Next switch ≈ 2026-12-02 07:17 UTC.
@@ -123,7 +125,7 @@
 - **Fix (did not work — `/var/tmp` is private to the dev sandbox):** an identical copy (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`) is at `/var/tmp/nexolab-owner-package-20261129/pkg.sh` (readable by `nexolab`). Owner, as `nexolab`: `cp /var/tmp/nexolab-owner-package-20261129/pkg.sh ~/pkg.sh && sha256sum ~/pkg.sh && bash ~/pkg.sh 2>&1 | tee ~/owner-package-run.log`. Phase A reads the payload through sudo.
 - **Blocks:** broker upgrade, `frontend-release` grant, manifests G/W, release 0b07c693. Independent work continues.
 
-## 2026-11-29 — Consolidated owner package (broker v1.13.0); SSD is the critical path
+## 2026-11-29 — (superseded: Operator Broker 1.19.0 installed 2026-12-03) Consolidated owner package (broker v1.13.0); SSD is the critical path
 
 **One owner action unblocks the autonomous work:** `/home/nexolab-dev/operator-inbox/owner-package-20261129/nexolab-owner-package-20261129-v1.13.0.sh` (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`), payload from main `e4b1e1c7`. Phase A verifies everything without change; Phase B: broker upgrade 1.7 → 1.13.0, `frontend-release` grant (14 days, ≤ 2 switches/24 h), single-use approvals for image manifest G (`35d1e79b…`, 3 dashboard images) and workspace manifest W (`63941f56…`, 6 superseded workspaces ≤ 4.27 GiB), deletion of 3 superseded ZIPs. `--with-8444` also approves the guarded `:8444` route (#1874, network decision).
 

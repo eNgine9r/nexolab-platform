@@ -39,6 +39,14 @@ The Mini App shows the same pages: Огляд (Raspberry Pi resources, Claude/tm
 - **Compatibility with private Tailscale access:** Telegram opens a Mini App or URL button on the phone itself (WKWebView on iOS), and the request travels from the phone over its Tailscale connection. Telegram servers never fetch the URL, so a private `*.ts.net` address works while Tailscale is on, and the Serve identity is the owner's. Without Tailscale the page does not load; nothing is exposed publicly. Telegram Desktop and Web embed Mini Apps in an iframe, which the dashboard's `frame-ancestors 'none'` blocks. Use the iPhone app or the URL button (in-app browser) there.
 - The Mini App does not use Telegram `initData`, so the dashboard never needs the bot token; access is decided by Tailscale identity only.
 
+## Two-way work from the phone
+
+Telegram has no inbound commands (Channels are blocked by organization policy, #2045). Tasks and answers go through Remote Control in the Claude app, which uses the same session and context. See `../telegram-channel.md`.
+
+## Activation (owner package v2)
+
+`~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-20261203.sh`: report-only by default, `--apply`, `--rollback`. It needs no Claude organization setting. It installs only the three units, writes the two owner files, adds Serve `:9443` under the broker and HTTPS tool locks with a snapshot comparison, and sets the menu button. It overwrites and deletes nothing, writes a log without secrets, and leaves Bun, Channels and the start script untouched.
+
 ## Verification after installation
 
 - `systemctl status nexolab-dev-dcc.service nexolab-dev-notify-drain.timer`; listener only on `127.0.0.1:8765`; `/api/status` 200.

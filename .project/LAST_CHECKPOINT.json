@@ -5669,6 +5669,10 @@
       "2045": {
         "pull_request": 2074,
         "content": "Claude Code Channels in the main session only; start script resumes the main conversation with the channel; start-main-session.sh refuses duplicates"
+      },
+      "2079": {
+        "pull_request": 2080,
+        "content": "Задачі: progress (checkpoint event, next action) and recent open blockers; same in /api/status"
       }
     },
     "merge_order": [
@@ -5683,10 +5687,9 @@
     ],
     "verified": "unit/self-tests and exact-head CI per PR; loopback preview and Telegram delivery on nexolab-edge-01 (see runtime)",
     "unverified": [
-      "systemd units, Serve 9443, Telegram conversation and Mini App until the owner package runs",
-      "iPhone Safari and Telegram access",
-      "approval/input/limit/error notifications until they occur naturally",
-      "behaviour across a real reboot"
+      "units, reboot persistence, Serve 9443 and the Mini App until the owner package runs",
+      "iPhone Safari and Telegram Mini App access",
+      "approval/input/limit/error notifications until they occur naturally"
     ],
     "boundaries": [
       "no Telegram token read/export/rotation",
@@ -5694,7 +5697,7 @@
       "no public Funnel or production route change",
       "no root service, reboot or Docker change"
     ],
-    "status": "all PRs merged at exact-head GREEN with resolved review threads; owner package pending",
+    "status": "all PRs merged at exact-head GREEN with resolved review threads; owner package v2 pending; Channels blocked by organization policy",
     "runtime": {
       "preview_source": "8bad0380885e77580a6dfaedfd04de181a9928d7 (pinned detached worktree ~/.cache/dcc-preview/<sha>)",
       "listener": "127.0.0.1:8765 only, tmux session nexolab window dcc-preview, development identity, --github polling",
@@ -5704,19 +5707,19 @@
       "rollback": "stop the dcc-preview tmux window process; restore ~/.claude/settings.json.before-dcc-supervisor-20261203 (notify.py hooks)"
     },
     "blocked": [
-      "Bun and root-level installation: owner package",
-      "Channels: organization channelsEnabled (Team) by the Owner"
+      "Claude Code Channels: organization channelsEnabled (Team Owner); Product Owner has no admin access (#2045, external dependency)",
+      "units, Serve 9443 and menu button: owner package v2"
     ],
     "release": "~/.local/lib/nexolab-dev-dcc/current -> releases/db944bf996b7a1819e6e744ecc5b7ad18257a169 (deploy-dcc-release.sh, no root); hooks call current/dev_supervisor.py",
     "owner_package": {
-      "file": "~nexolab-dev/owner-outbox/owner-package-dcc-telegram-20261203.sh",
-      "sha256": "6090a7225ff49415c12031a060692a5e7800dabd8a155c34ad4f09d6751de165",
-      "source": "8393b4ac05b1d91c043e170ed5cc8a1fdfcac9a2",
-      "manual": [
-        "claude.ai Organization settings > Claude Code > Channels: enable",
-        "main pane: /exit, then start-main-session.sh"
-      ]
+      "file": "~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-20261203.sh",
+      "sha256": "7240afc1ca09a44dbd33669d1429e137afaf1009652ce7934dfb991e21a81bf0",
+      "source": "b87702157b44570c11cb14a52096e4a12912df10",
+      "manual": [],
+      "needs_org_admin": false,
+      "superseded": "owner-package-dcc-telegram-20261203.sh.superseded (v1 with Channels)"
     },
-    "finding": "two Claude processes (tmux windows 0 and 1) resume the same conversation bbf37461; the channel helper refuses until one remains"
+    "finding": "two Claude processes (tmux windows 0 and 1) resume the same conversation bbf37461; the channel helper refuses until one remains",
+    "two_way": "official Remote Control in the Claude app (same local session and context, forwarded permission prompts, push notifications); Telegram: notifications + private Mini App; no inbound Telegram commands"
   }
 }
