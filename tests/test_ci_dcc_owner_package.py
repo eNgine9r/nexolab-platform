@@ -52,6 +52,11 @@ case "$*" in *http_code*) printf 200 ;; *) echo '{"source_commit":"c3420ffc00","
     "kill": """#!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/kill.log"
 """,
+    "cp": """#!/usr/bin/env bash
+for last; do :; done
+[ -e "$FAKE_DIR/cp-fail" ] && [[ "$last" == *serve-9443.json* ]] && exit 1
+exec /bin/cp "$@"
+""",
     "install": """#!/usr/bin/env bash
 while [ $# -gt 2 ]; do shift; done
 cp "$1" "$2"
@@ -66,7 +71,9 @@ args = sys.argv[1:]
 with open(os.path.join(d, "ts.log"), "a") as log:
     log.write(json.dumps({"args": args, "locked": os.environ.get("FAKE_IN_LOCK") == "1"}) + "\\n")
 if args[:1] == ["status"]:
-    print(json.dumps({"Self": {"UserID": 1}, "User": {"1": {"LoginName": "owner@example.com"}}}))
+    login_file = os.path.join(d, "ts-login")
+    login = open(login_file).read().strip() if os.path.exists(login_file) else "owner@example.com"
+    print(json.dumps({"Self": {"UserID": 1}, "User": {"1": {"LoginName": login}}}))
     sys.exit(0)
 state = os.path.join(d, "ts.json")
 if args[:3] == ["serve", "status", "--json"]:
@@ -285,6 +292,34 @@ class OwnerPackageTests(unittest.TestCase):
         code, out = self.run_pkg("--rollback")
         self.assertIn("no longer the route the unfinished --apply intended", out)
         self.assertEqual(self.serve(), replaced)
+
+    def test_marker_save_failure_keeps_pending(self):  # #2083 review (P1)
+        self.touch("cp-fail")
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("ownership record could not be saved", out)
+        state = self.home / ".local/state/nexolab-dev-dcc-package"
+        self.assertTrue((state / "serve-9443.pending").exists())
+        (self.fake / "cp-fail").unlink()
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.serve(), INITIAL_SERVE)
+
+    def test_first_backup_survives_a_later_apply(self):  # #2083 review
+        self.cfg.mkdir(parents=True)
+        (self.cfg / "dcc-owner-login").write_text("original@example.com\n")
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        (self.fake / "ts-login").write_text("newowner@example.com")
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        self.assertEqual((self.cfg / "dcc-owner-login").read_text(), "newowner@example.com\n")
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.cfg / "dcc-owner-login").read_text(), "original@example.com\n")
+
+    def test_root_step_hands_files_to_the_owner(self):  # #2083 review (P1): root-created snapshots stay readable
+        text = self.package.read_text()
+        self.assertIn('handoff() { chown --reference="$work" -- "$work"/serve-*.json', text)
+        self.assertIn("trap handoff EXIT", text)
 
     def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
         files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}

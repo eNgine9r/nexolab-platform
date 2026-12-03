@@ -72,6 +72,9 @@ read_serve() {
 ROOT_SERVE='
 set -Eeuo pipefail
 mode=$1 port=$2 work=$3 tool=$4 marker=${5:-}
+# files written here by root are handed to the owner of the work directory, so the package can read them
+handoff() { chown --reference="$work" -- "$work"/serve-*.json 2>/dev/null || true; }
+trap handoff EXIT
 snap() { tailscale serve status --json >"$1" || exit 3; python3 -I "$tool" validate "$1" || exit 3; }
 case "$mode" in
   add)
@@ -263,7 +266,8 @@ python3 -I - "$STATE/owner-files.json" "$result" <<'PY'
 import json, os, sys
 path, new = sys.argv[1], json.loads(sys.argv[2])
 record = json.load(open(path)) if os.path.exists(path) else {}
-record.update(new)   # keep the first backup of a file that this run left unchanged
+for name, entry in new.items():
+    record.setdefault(name, entry)   # the first record (state before the first --apply) is kept until rollback
 tmp = path + ".new"
 with open(tmp, "w") as handle:
     json.dump(record, handle)
@@ -313,11 +317,13 @@ if [ ! -f "$STATE/serve-$SERVE_PORT.json" ] && [ ! -f "$PENDING" ]; then
 fi
 rc=0; serve_locked add "$SERVE_PORT" "$WORK" "$TOOL" || rc=$?
 case "$rc" in
-  0) rm -f -- "$PENDING" ;;                                       # verified and recorded below
   3|5|8|10|75) [ "$new_pending" = 0 ] || rm -f -- "$PENDING" ;;   # nothing of this run left unverified
 esac
 case "$rc" in
-  0) cp "$WORK/serve-added.json" "$STATE/serve-$SERVE_PORT.json"; echo "  only $SERVE_PORT added; existing routes, Funnel and Services unchanged (recorded for rollback)" ;;
+  0) cp "$WORK/serve-added.json" "$STATE/serve-$SERVE_PORT.json.new" && mv "$STATE/serve-$SERVE_PORT.json.new" "$STATE/serve-$SERVE_PORT.json" \
+       || fail "$SERVE_PORT added but its ownership record could not be saved; kept as pending — run --rollback or --apply again"
+     rm -f -- "$PENDING"   # retired only after the ownership record is durable
+     echo "  only $SERVE_PORT added; existing routes, Funnel and Services unchanged (recorded for rollback)" ;;
   10) echo "  $SERVE_PORT already served; left unchanged and not recorded" ;;
   75) fail "a deployment or broker operation is running; nothing changed in Serve; re-run --apply later" ;;
   3) fail "cannot read Tailscale Serve status; nothing changed in Serve" ;;
