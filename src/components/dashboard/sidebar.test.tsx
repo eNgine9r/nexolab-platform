@@ -125,6 +125,24 @@ it("shows only destinations permitted by the selected membership", () => {
   }
 });
 
+it("shows administration tools only to a membership that can change something there (#2054)", () => {
+  const viewer = liveSecurity(["dashboard.read", "telemetry.read"]);
+  const { rerender } = render(<Sidebar security={viewer} open onClose={vi.fn()} />);
+  expect(screen.queryByRole("link", { name: "Обладнання" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "Схеми обладнання" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Холодильне обладнання" })).toBeInTheDocument();
+  rerender(
+    <Sidebar security={liveSecurity(["dashboard.read", "layout.draft.edit"])} open onClose={vi.fn()} />,
+  );
+  expect(screen.queryByRole("link", { name: "Обладнання" })).not.toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Схеми обладнання" })).toBeInTheDocument();
+  rerender(
+    <Sidebar security={liveSecurity(["dashboard.read", "equipment.manage"])} open onClose={vi.fn()} />,
+  );
+  expect(screen.getByRole("link", { name: "Обладнання" })).toBeInTheDocument();
+  expect(screen.getByRole("link", { name: "Схеми обладнання" })).toBeInTheDocument();
+});
+
 it("hides navigation on missing, loading or invalid membership and removes empty groups", () => {
   const security = liveSecurity(["reports.read"]);
   const { rerender } = render(<Sidebar security={security} open onClose={vi.fn()} />);

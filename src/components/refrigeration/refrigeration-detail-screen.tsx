@@ -724,7 +724,12 @@ export function RefrigerationDetailScreen({
                   commissionedAssociationError={commissionedAssociationError}
                 />
                 {/* #2041: the controller's history next to its card (was a second chart system on Графіки) */}
-                {controller.binding ? <RefrigerationControllerHistory controller={controller} /> : null}
+                {controller.binding ? (
+                  <RefrigerationControllerHistory
+                    controller={controller}
+                    cabinetName={equipmentRecord.name}
+                  />
+                ) : null}
               </div>
             ) : null}
 

@@ -296,7 +296,9 @@ export function useEnergyExport({
     if (!url) return false;
     const link = document.createElement("a");
     link.href = url;
-    link.download = `nexolab-energy.${job.options.format}`;
+    // #2054: an operator-readable name with the exported UTC interval
+    const stamp = (value: string) => value.slice(0, 16).replace(/[:T]/g, "-");
+    link.download = `Енергоспоживання_${stamp(job.options.from)}_${stamp(job.options.to)}.${job.options.format}`;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     document.body.append(link);

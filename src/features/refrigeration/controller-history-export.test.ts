@@ -138,9 +138,15 @@ describe("controller selected-interval CSV export", () => {
     expect(csv).toContain(",-12,");
   });
 
-  it("produces a deterministic safe filename", () => {
+  it("produces a deterministic safe filename in the operator's words (#2054)", () => {
+    expect(controllerAnalysisCsvFilename("Вітрина №108 / Контролер", range)).toBe(
+      "Вітрина-108-Контролер_20260901T070000Z-20260901T070500Z.csv",
+    );
     expect(controllerAnalysisCsvFilename("EMBRACO 2 / Cool jet", range)).toBe(
-      "nexolab-EMBRACO-2-Cool-jet-20260901T070000Z-20260901T070500Z.csv",
+      "EMBRACO-2-Cool-jet_20260901T070000Z-20260901T070500Z.csv",
+    );
+    expect(controllerAnalysisCsvFilename("../..", range)).toBe(
+      "Контролер_20260901T070000Z-20260901T070500Z.csv",
     );
   });
 });
