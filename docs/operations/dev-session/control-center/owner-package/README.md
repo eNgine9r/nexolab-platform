@@ -16,6 +16,7 @@
   - Snapshots written by the root step are handed to the package owner. The ownership record is saved before the pending intent is retired.
   - Owner-file backups get unique, never-overwritten names. The first record is kept until rollback. Owner files change in two phases (backup and durable journal first, then replacement), so a partial write is recoverable.
   - A package-level lock refuses a second concurrent run.
+  - An existing 9443 route is accepted only if it is already the Control Center proxy. Anything else stops the package in preflight, before any change, and again inside the locked step, and is left untouched.
   - The Telegram menu button that existed before the first `--apply` is saved (`dev_supervisor.py menu --get`). `--rollback` restores it (`menu --restore-json`) and never touches a button this package did not change.
   - When `--rollback` restores owner files while `nexolab-dev-dcc.service` keeps running, it restarts the service. A failed restart stays recorded and is retried by the next `--rollback`.
 - `tests/test_ci_dcc_owner_package.py` runs the built package end to end with stubbed `sudo`, `flock`, `tailscale`, `systemctl` and similar commands on a temporary root (`DCC_PKG_TEST_ROOT`, never set on the Raspberry Pi). It covers each fix, the report mode, a busy lock, an unexpected Serve difference and the rollback.

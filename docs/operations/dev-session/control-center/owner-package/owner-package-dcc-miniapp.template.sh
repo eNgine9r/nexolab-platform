@@ -79,7 +79,10 @@ snap() { tailscale serve status --json >"$1" || exit 3; python3 -I "$tool" valid
 case "$mode" in
   add)
     snap "$work/serve-before.json"
-    if python3 -I "$tool" has "$work/serve-before.json" "$port"; then exit 10; fi
+    if python3 -I "$tool" has "$work/serve-before.json" "$port"; then
+      python3 -I "$tool" intended "$work/serve-before.json" "$port" http://127.0.0.1:8765 && exit 10   # already the DCC proxy
+      exit 13                                                                                      # something else: untouched
+    fi
     tailscale serve --bg --https="$port" http://127.0.0.1:8765 >/dev/null || exit 4
     # A read failure AFTER the change must not look like "nothing changed": revert, report 8, or 9 if the revert fails.
     if ! { tailscale serve status --json >"$work/serve-after.json" && python3 -I "$tool" validate "$work/serve-after.json"; }; then
@@ -256,7 +259,12 @@ python3 -I "$TOOL" summary "$WORK/serve-preflight.json" | sed 's/^/  /'
 if python3 -I "$TOOL" has "$WORK/serve-preflight.json" "$SERVE_PORT"; then
   if [ -f "$STATE/serve-$SERVE_PORT.json" ]; then echo "  $SERVE_PORT was created by this package earlier (recorded)"
   elif [ -f "$STATE/serve-$SERVE_PORT.pending" ]; then echo "  NOTE: $SERVE_PORT is left from an unfinished --apply (pending); --rollback removes it"
-  else echo "  NOTE: $SERVE_PORT already served by something else; it will be left unchanged and never removed by --rollback"; fi
+  elif python3 -I "$TOOL" intended "$WORK/serve-preflight.json" "$SERVE_PORT" http://127.0.0.1:8765; then
+    echo "  NOTE: $SERVE_PORT already proxies to the Control Center (not created by this package); it will be used, left unchanged and never removed by --rollback"
+  else
+    echo "  BLOCKER: $SERVE_PORT already serves something other than the Control Center; it is left untouched"
+    serve_conflict=1
+  fi
 else
   echo "  will add Serve https:$SERVE_PORT -> http://127.0.0.1:8765 (tailnet only), recorded for rollback"
 fi
@@ -267,7 +275,12 @@ print("" if s.get("Tags") else u.get("LoginName",""))') || fail "cannot read tai
 echo "  Tailscale login of this node's owner: ${login:-<tagged node: you will be asked>}"
 echo "  will write ~$DEV/.config/nexolab-dev/dcc-url = $DCC_URL and dcc-owner-login (backup of a different existing file)"
 echo "  will set the Telegram menu button «DCC» for the existing development chat"
-if [ "$MODE" = report ]; then echo; echo "REPORT_ONLY: nothing changed (log $LOG). Run with --apply to install."; exit 0; fi
+if [ "$MODE" = report ]; then
+  echo
+  [ "${serve_conflict:-0}" = 0 ] || echo "REPORT_ONLY: --apply would stop: free port $SERVE_PORT first (it is not changed by this package)."
+  echo "REPORT_ONLY: nothing changed (log $LOG). Run with --apply to install."; exit 0
+fi
+[ "${serve_conflict:-0}" = 0 ] || fail "port $SERVE_PORT serves something other than the Control Center; nothing changed — free it first"
 
 step "owner login"
 if [ -z "$login" ]; then read -r -p "  Your Tailscale login (as on your iPhone): " login; fi
@@ -379,14 +392,15 @@ if [ ! -f "$STATE/serve-$SERVE_PORT.json" ] && [ ! -f "$PENDING" ]; then
 fi
 rc=0; serve_locked add "$SERVE_PORT" "$WORK" "$TOOL" || rc=$?
 case "$rc" in
-  3|5|8|10|75) [ "$new_pending" = 0 ] || rm -f -- "$PENDING" ;;   # nothing of this run left unverified
+  3|5|8|10|13|75) [ "$new_pending" = 0 ] || rm -f -- "$PENDING" ;;   # nothing of this run left unverified
 esac
 case "$rc" in
   0) cp "$WORK/serve-added.json" "$STATE/serve-$SERVE_PORT.json.new" && mv "$STATE/serve-$SERVE_PORT.json.new" "$STATE/serve-$SERVE_PORT.json" \
        || fail "$SERVE_PORT added but its ownership record could not be saved; kept as pending — run --rollback or --apply again"
      rm -f -- "$PENDING"   # retired only after the ownership record is durable
      echo "  only $SERVE_PORT added; existing routes, Funnel and Services unchanged (recorded for rollback)" ;;
-  10) echo "  $SERVE_PORT already served; left unchanged and not recorded" ;;
+  10) echo "  $SERVE_PORT already proxies to the Control Center; left unchanged" ;;
+  13) fail "port $SERVE_PORT now serves something other than the Control Center; Serve left untouched — free it and re-run --apply" ;;
   75) fail "a deployment or broker operation is running; nothing changed in Serve; re-run --apply later" ;;
   3) fail "cannot read Tailscale Serve status; nothing changed in Serve" ;;
   4) fail "tailscale serve command failed; recorded as pending (--rollback removes $SERVE_PORT if it is present)" ;;

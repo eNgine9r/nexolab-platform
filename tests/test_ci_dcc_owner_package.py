@@ -98,6 +98,12 @@ if args[:3] == ["serve", "status", "--json"]:
     if (os.path.exists(os.path.join(d, "ts-fail-after-add")) and os.environ.get("FAKE_IN_LOCK") == "1"
             and "9443" in json.load(open(state)).get("TCP", {})):
         sys.exit(1)
+    if os.path.exists(os.path.join(d, "race-foreign")) and os.environ.get("FAKE_IN_LOCK") == "1":
+        snap = json.load(open(state))
+        if "9443" not in snap.get("TCP", {}):   # someone else adds 9443 between preflight and the lock
+            snap["TCP"]["9443"] = {"HTTPS": True}
+            snap["Web"]["edge.ts.net:9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:9999"}}}
+            json.dump(snap, open(state, "w"))
     print("not json" if os.path.exists(os.path.join(d, "ts-garbage")) else open(state).read())
     sys.exit(0)
 snap = json.load(open(state))
@@ -232,11 +238,11 @@ class OwnerPackageTests(unittest.TestCase):
     def test_rollback_leaves_a_foreign_or_changed_9443(self):  # finding 2
         foreign = json.loads(json.dumps(INITIAL_SERVE))
         foreign["TCP"]["9443"] = {"HTTPS": True}
-        foreign["Web"]["edge.ts.net:9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:9999"}}}
-        self.set_serve(foreign)
+        foreign["Web"]["edge.ts.net:9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:8765"}}}
+        self.set_serve(foreign)   # compatible route created by someone else: used, never removed
         code, out = self.run_pkg("--apply")
         self.assertEqual(code, 0, out)
-        self.assertIn("already served; left unchanged", out)
+        self.assertIn("already proxies to the Control Center; left unchanged", out)
         code, out = self.run_pkg("--rollback")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.serve(), foreign)
@@ -459,6 +465,32 @@ class OwnerPackageTests(unittest.TestCase):
         code, out = self.run_pkg("--rollback")
         self.assertEqual(code, 0, out)
         self.assertIn("try-restart nexolab-dev-dcc.service", (self.fake / "systemctl.log").read_text())
+
+    def test_incompatible_9443_stops_before_any_change(self):  # #2083 review
+        foreign = json.loads(json.dumps(INITIAL_SERVE))
+        foreign["TCP"]["9443"] = {"HTTPS": True}
+        foreign["Web"]["edge.ts.net:9443"] = {"Handlers": {"/": {"Proxy": "http://127.0.0.1:9999"}}}
+        self.set_serve(foreign)
+        code, out = self.run_pkg()
+        self.assertEqual(code, 0, out)
+        self.assertIn("BLOCKER: 9443 already serves something other", out)
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("nothing changed — free it first", out)
+        self.assertNotIn("OWNER_PACKAGE_DONE", out)
+        self.assertEqual(self.serve(), foreign)
+        self.assertEqual(list((self.root / "etc/systemd/system").iterdir()), [])
+        self.assertFalse(self.cfg.exists())
+
+    def test_incompatible_9443_appearing_under_the_lock(self):  # #2083 review (backstop)
+        self.touch("race-foreign")
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("now serves something other than the Control Center", out)
+        self.assertEqual(self.serve()["Web"]["edge.ts.net:9443"]["Handlers"]["/"]["Proxy"], "http://127.0.0.1:9999")
+        state = self.home / ".local/state/nexolab-dev-dcc-package"
+        self.assertFalse((state / "serve-9443.pending").exists())
+        self.assertFalse((state / "serve-9443.json").exists())
 
     def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
         files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
