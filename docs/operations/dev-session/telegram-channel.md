@@ -1,5 +1,7 @@
 # DEV-09 — owner-only Telegram conversation with the main Claude session
 
+> **Status 2026-12-03: blocked external dependency.** The organization is a claude.ai Team organization; Channels need the Owner setting `channelsEnabled`, and the Product Owner has no organization admin access. Nothing here is activated, and the restriction is not bypassed. Two-way work from the phone uses the official **Remote Control** (below). Telegram carries the automatic notifications and the private Control Center Mini App (`control-center/dcc-service.md`).
+
 Issue #2045 (programme #2065). Development only. It uses the official Claude Code Channels research preview with the official `telegram@claude-plugins-official` plugin. There is no terminal key injection, no second agent and no API bridge.
 
 ## Model
@@ -17,6 +19,10 @@ Issue #2045 (programme #2065). Development only. It uses the official Claude Cod
 2. Run the owner package. It installs Bun 1.4.4 (pinned SHA-256) for `nexolab-dev`, installs the plugin and creates the channel state from the existing development bot without printing the token. It writes `access.json` (allowlist with the existing private chat ID), the `main-session` and `telegram-channel` flags and the updated start script.
 3. In the tmux pane of the main session: `/exit`, then `~/nexolab-platform/docs/operations/dev-session/start-main-session.sh`. The script refuses while another Claude process holds the same conversation or the channel.
 4. Send the bot a short message from the owner's Telegram account. A reply in the same chat is the acceptance evidence.
+
+## Official alternative without Channels: Remote Control
+
+Remote Control connects the Claude iOS app (Code tab) or claude.ai/code to this same local session. The conversation and context stay on the Raspberry Pi. You can send tasks and receive answers. Permission prompts are forwarded and stay open until answered; Bypass mode cannot be chosen from the app. With `remoteControlAtStartup` set, a session started or resumed after a reboot (`claude --continue` by the dev-session start script) reconnects. `agentPushNotifEnabled` sends pushes when Claude finishes or needs a decision. For Team organizations, Remote Control is an Owner toggle that is off by default. It is in use for this session, so the organization allows it. If it is ever disabled by policy, Telegram notifications and the Mini App keep working; there is no workaround.
 
 ## Rollback
 
