@@ -296,7 +296,7 @@ export function useEnergyExport({
     if (!url) return false;
     const link = document.createElement("a");
     link.href = url;
-    link.download = `nexolab-energy.${job.options.format}`;
+    link.download = `nexolab-energy.${job.options.format}`; // the server's Content-Disposition names the file
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     document.body.append(link);

@@ -793,8 +793,7 @@ test("grouped navigation shows destinations allowed for the viewer", async ({ br
     "/sessions",
     "/reports",
     "/nodes",
-    "/equipment",
-    "/equipment-layouts",
+    // #2054: «Обладнання» and «Схеми обладнання» need equipment.manage / layout.draft.edit (viewer: read-only URL)
     "/settings",
   ];
   try {

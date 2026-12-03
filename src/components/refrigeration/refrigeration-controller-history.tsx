@@ -1,6 +1,5 @@
 "use client";
 
-import { fromZonedInputValue, toZonedInputValue } from "@/features/display-time/zoned-input";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -13,6 +12,7 @@ import { applyAlertAnnotations } from "@/features/charts/alert-events";
 import { useDashboardAlertEvents } from "@/features/live-dashboards/use-dashboard-alert-events";
 import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
 import { ChartDensityControl } from "@/components/charts/chart-density-control";
+import { CustomHistoryRangeForm } from "@/components/charts/custom-history-range-form";
 import {
   readStoredChartDensity,
   resolveChartPointBudget,
@@ -66,7 +66,14 @@ const PRESETS: readonly { id: RefrigerationHistoryPreset; label: string }[] = [
 /** Upper bound of simultaneously plotted series: 2 operator-°C pairs, 2 raw probes, compressor. */
 const REFRIGERATION_PLOTTED_SERIES = 7;
 
-export function RefrigerationControllerHistory({ controller }: { controller: RefrigerationControllerModel }) {
+export function RefrigerationControllerHistory({
+  controller,
+  cabinetName,
+}: {
+  controller: RefrigerationControllerModel;
+  /** #2054: names the CSV after the cabinet («Вітрина-Контролер_…») instead of the technical controller id. */
+  cabinetName?: string;
+}) {
   const displayTimeZone = useDisplayTimeZone();
   const [cursorSelection, setCursorSelection] = useState<{
     rangeKey: string;
@@ -340,7 +347,10 @@ export function RefrigerationControllerHistory({ controller }: { controller: Ref
     });
     triggerBrowserBlobDownload({
       blob: new Blob([csv], { type: "text/csv;charset=utf-8" }),
-      filename: controllerAnalysisCsvFilename(controller.binding.controllerEquipmentId, analysisDomain),
+      filename: controllerAnalysisCsvFilename(
+        cabinetName ? `${cabinetName} Контролер` : controller.binding.controllerEquipmentId,
+        analysisDomain,
+      ),
     });
   };
 
@@ -431,24 +441,22 @@ export function RefrigerationControllerHistory({ controller }: { controller: Ref
           </button>
         ))}
         {controller.preset === "custom" ? (
-          <div className="flex w-full flex-wrap items-center gap-2 border-t border-white/[0.07] pt-3 sm:w-auto sm:border-t-0 sm:pt-0">
-            <DateTimeInput
-              label="Від"
-              value={controller.customRange.from}
-              onChange={(from) => {
-                if (from < controller.customRange.to) {
-                  controller.setCustomRange({ ...controller.customRange, from });
-                }
+          // #2054: the same «Власний період» form as on every other chart
+          <div className="w-full">
+            <CustomHistoryRangeForm
+              key={`${controller.customRange.from.getTime()}|${controller.customRange.to.getTime()}`}
+              testId="controller-custom-range"
+              initialWindow={{
+                from: controller.customRange.from.toISOString(),
+                to: controller.customRange.to.toISOString(),
               }}
-            />
-            <DateTimeInput
-              label="До"
-              value={controller.customRange.to}
-              onChange={(to) => {
-                if (controller.customRange.from < to) {
-                  controller.setCustomRange({ ...controller.customRange, to });
+              onApply={(fromMs, toMs) => {
+                if (fromMs === null || toMs === null || fromMs >= toMs) {
+                  throw new Error("Вкажіть коректний початок і кінець інтервалу.");
                 }
+                controller.setCustomRange({ from: new Date(fromMs), to: new Date(toMs) });
               }}
+              onCancel={() => controller.setPreset("24h")}
             />
           </div>
         ) : null}
@@ -880,32 +888,6 @@ function DutyCard({ label, value, meta }: { label: string; value: string; meta?:
       <p className="mt-2 text-2xl font-semibold text-white tabular-nums">{value}</p>
       {meta ? <p className="mt-1 text-[10px] text-slate-500">{meta}</p> : null}
     </article>
-  );
-}
-
-function DateTimeInput({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: Date;
-  onChange: (value: Date) => void;
-}) {
-  const displayTimeZone = useDisplayTimeZone();
-  return (
-    <label className="flex items-center gap-2 text-[10px] text-slate-500">
-      {label}
-      <input
-        type="datetime-local"
-        value={toZonedInputValue(value.getTime(), displayTimeZone)}
-        onChange={(event) => {
-          const nextMs = fromZonedInputValue(event.target.value, displayTimeZone);
-          if (nextMs !== null) onChange(new Date(nextMs));
-        }}
-        className="min-h-9 rounded-xl border border-white/[0.08] bg-[#06142a] px-2 text-xs text-slate-200 outline-none focus:border-cyan-300/30"
-      />
-    </label>
   );
 }
 
