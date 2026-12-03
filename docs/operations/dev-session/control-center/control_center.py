@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import stat
 import time
 import unittest
@@ -18,6 +19,7 @@ import sys
 # Isolated mode omits the script directory; import only from this trusted checkout.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from github_panel import GithubPoller, panel as github_panel, project as github_project
+from dev_supervisor import STATE_DB as SUPERVISOR_DB, status as supervisor_status
 
 LIMIT = 4 * 1024 * 1024
 REFRESH = 15
@@ -137,10 +139,34 @@ def claude_detected():
     return "unknown"
 
 
+def notification_state(path):
+    """Dev Supervisor outbox counts only (#2067); never the Telegram configuration."""
+    try:
+        return supervisor_status(path)
+    except (OSError, sqlite3.Error):
+        return {"outbox": "unreadable"}
+
+
+def notification_text(state):
+    if not state or state.get("outbox") == "absent":
+        return '<span class="muted">Черга Dev Supervisor не активована</span>'
+    if state.get("outbox") != "present":
+        return '<span class="warn">Стан черги недоступний</span>'
+    if state.get("full"):
+        return '<span class="warn">Черга заповнена: нові сповіщення відкидаються</span>'
+    pending = state["queued"] + state["leased"]
+    text = f'Доставлено {state["delivered"]} · у черзі {pending} · помилок {state["failed"]}'
+    if state["last_delivery_age_seconds"] is not None:
+        text += f' · остання {round(state["last_delivery_age_seconds"] / 60)} хв тому'
+    late = (state["oldest_pending_age_seconds"] or 0) > 300
+    return f'<span class="{"warn" if state["failed"] or late else "good"}">{escape(text)}</span>'
+
+
 class Collector:
-    def __init__(self, repo, github=None):
+    def __init__(self, repo, github=None, outbox=None):
         self.repo = repo
         self.github = github
+        self.outbox = SUPERVISOR_DB if outbox is None else outbox
         self.previous = cpu_ticks()
         self.cached = None
         self.last = 0
@@ -181,7 +207,8 @@ class Collector:
         self.cached = {"observed_at": stamp, "cpu": cpu, "ram": memory_percent(), "disk": disk_percent,
                        "free_gib": free, "reserve_ok": reserve, "temp": temperature(), "claude": agent,
                        "tmux_socket": socket, "project": project, "events": list(self.events),
-                       "ci": "unknown", "telegram": "unknown", "tailscale": "unknown", "hooks": "unknown"}
+                       "ci": "unknown", "telegram": "unknown", "tailscale": "unknown", "hooks": "unknown",
+                       "notifications": notification_state(self.outbox)}
         self.last = monotonic
         return self._view()
 
@@ -206,7 +233,7 @@ def render(route, data):
     if route == "/":
         tiles = "".join(f'<section class="panel"><small>{label}</small><strong class="metric">{e(display(data[key], unit))}</strong></section>' for label, key, unit in (("CPU", "cpu", "%"), ("RAM", "ram", "%"), ("SSD /", "disk", "%"), ("Температура CPU", "temp", " °C")))
         reserve = "Резерв ≥ 20 GiB" if data["reserve_ok"] is True else "Нижче резерву" if data["reserve_ok"] is False else "Невідомо"
-        body = '<section class="panel"><h2>Claude Code</h2>' + row("Процес", "Виявлено" if data["claude"] == "detected" else "Не підтверджено") + row("Останній checkpoint", link(p["issue"])) + '<p>Наявність процесу не підтверджує виконання завдання.</p></section><div class="grid">' + tiles + '</div><section class="panel"><h2>Ресурси та компоненти</h2>' + row("Вільно на /", e(display(data["free_gib"], " GiB"))) + row("Диск", e(reserve)) + row("tmux", "Сокет наявний" if data["tmux_socket"] else "Не підтверджено") + row("Tailscale", "Не перевірено") + row("Telegram / Hooks", "Не перевірено") + '</section>'
+        body = '<section class="panel"><h2>Claude Code</h2>' + row("Процес", "Виявлено" if data["claude"] == "detected" else "Не підтверджено") + row("Останній checkpoint", link(p["issue"])) + '<p>Наявність процесу не підтверджує виконання завдання.</p></section><div class="grid">' + tiles + '</div><section class="panel"><h2>Ресурси та компоненти</h2>' + row("Вільно на /", e(display(data["free_gib"], " GiB"))) + row("Диск", e(reserve)) + row("tmux", "Сокет наявний" if data["tmux_socket"] else "Не підтверджено") + row("Tailscale", "Не перевірено") + row("Сповіщення Telegram", notification_text(data.get("notifications"))) + '</section>'
     elif route == "/tasks":
         body = '<section class="panel"><h2>Локальний стан проєкту</h2>' + row("Checkpoint", link(p["issue"])) + row("Вік запису, хв", e(display(round(p["age_seconds"] / 60) if p["age_seconds"] is not None else None))) + '<p>Історія репозиторію, не поточний GitHub CI.</p></section><section class="panel"><h2>Незавершені задачі: показано ' + e(str(len(p["tasks"]))) + ' з ' + e(str(p.get("tasks_total", len(p["tasks"])))) + '</h2>' + ("".join(row(f'Issue #{task["issue"]}', e(LABELS[task["lifecycle"]])) for task in p["tasks"]) or "Немає доступних записів") + '</section>'
     else:
@@ -280,8 +307,9 @@ class Tests(unittest.TestCase):
 
     def test_render_and_cache(self):
         with tempfile.TemporaryDirectory() as directory:
-            collector = Collector(Path(directory))
+            collector = Collector(Path(directory), outbox=Path(directory) / "absent.sqlite3")
             data = collector.collect()
+            self.assertIn("не активована", render("/", data))
             self.assertIs(data, collector.collect())
             self.assertEqual(data["ci"], "unknown")
             self.assertEqual(data["telegram"], "unknown")
@@ -290,6 +318,20 @@ class Tests(unittest.TestCase):
                 self.assertIn("Development Control Center", page)
                 self.assertNotIn("<script", page)
                 self.assertNotIn("DEMO", page)
+
+    def test_notification_counts_from_the_outbox(self):
+        from dev_supervisor import hook
+        with tempfile.TemporaryDirectory() as directory:
+            outbox = Path(directory) / "state" / "outbox.sqlite3"
+            now = time.time()
+            hook("completed", outbox, lambda kind: True, lambda: now)
+            hook("approval", outbox, lambda kind: False, lambda: now)
+            data = Collector(Path(directory), outbox=outbox).collect()
+            self.assertEqual((data["notifications"]["delivered"], data["notifications"]["queued"]), (1, 1))
+            page = render("/", data)
+            self.assertIn("Доставлено 1 · у черзі 1 · помилок 0 · остання 0 хв тому", page)
+            self.assertNotIn("token", json.dumps(data))
+            self.assertIn("Черга заповнена", render("/", dict(data, notifications=dict(data["notifications"], full=True))))
 
 
 def main():

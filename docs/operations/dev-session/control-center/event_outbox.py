@@ -73,6 +73,15 @@ class Outbox:
             self.db.execute("INSERT INTO dcc_events(event_id,kind,created,available) VALUES(?,?,?,?)", (event_id, kind, now, now))
             return "queued"
 
+    def forget_delivered(self, before):
+        """For producers that never reuse an event ID: drop delivered records acknowledged at or
+        before `before`, so successful deliveries do not exhaust capacity. Deduplication then
+        covers only the records still retained."""
+        check_time(before)
+        with self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            return self.db.execute("DELETE FROM dcc_events WHERE state='delivered' AND available <= ?", (before,)).rowcount
+
     def claim(self, now):
         check_time(now)
         with self.db:
@@ -151,6 +160,17 @@ class Tests(unittest.TestCase):
         self.assertNotEqual(first.lease_id, second.lease_id)
         self.assertEqual(self.queue.finish(first, True, LEASE), "stale")
         self.assertEqual(self.queue.finish(second, True, LEASE + 1), "delivered")
+
+    def test_forget_delivered_frees_capacity(self):
+        for index in range(CAPACITY):
+            event = str(uuid.uuid4())
+            self.queue.enqueue(event, "turn_end", index)
+            self.assertEqual(self.queue.finish(self.queue.claim(index), True, index), "delivered")
+        self.assertEqual(self.queue.enqueue(self.event, "permission", CAPACITY), "full")
+        self.assertEqual(self.queue.forget_delivered(9), 10)
+        self.assertEqual(self.queue.enqueue(self.event, "permission", CAPACITY), "queued")
+        self.assertEqual(self.queue.forget_delivered(CAPACITY), CAPACITY - 10)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM dcc_events").fetchone()[0], 1)
 
     def test_capacity_and_expiry(self):
         for _ in range(CAPACITY):

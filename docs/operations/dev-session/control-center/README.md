@@ -4,17 +4,18 @@ Issue #2047. Development-only read-only MVP, independent of the laboratory monit
 
 ## Data contract and scope
 
-| Field                             | Actual source                             | Interpretation                                                                  |
-| --------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------- |
-| CPU                               | Delta of aggregate /proc/stat counters    | Host utilization over the sample interval; unknown if no valid delta            |
-| RAM                               | MemTotal and MemAvailable                 | Host memory use, not Claude's cgroup limit                                      |
-| SSD                               | Root filesystem usage and available GiB   | Explicit 20 GiB reserve check                                                   |
-| CPU temperature                   | Recognized CPU thermal zone               | Unknown if unavailable or not a CPU sensor                                      |
-| Claude                            | Bounded same-UID process-name observation | Presence only, not busy/idle/task completion                                    |
-| tmux                              | Existing development socket               | Presence only, not proof of session responsiveness                              |
-| Checkpoint/tasks                  | Bounded local canonical JSON files        | Historical records, checkpoint age shown; no raw task text or evidence exported |
-| CI/PR, Telegram, Tailscale, Hooks | Not connected in DCC-01                   | Explicitly unverified; never synthetic green                                    |
-| Events                            | Changes in the sampled state signature    | Up to 30 in-memory records, not a durable audit log                             |
+| Field                  | Actual source                             | Interpretation                                                                  |
+| ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------- |
+| CPU                    | Delta of aggregate /proc/stat counters    | Host utilization over the sample interval; unknown if no valid delta            |
+| RAM                    | MemTotal and MemAvailable                 | Host memory use, not Claude's cgroup limit                                      |
+| SSD                    | Root filesystem usage and available GiB   | Explicit 20 GiB reserve check                                                   |
+| CPU temperature        | Recognized CPU thermal zone               | Unknown if unavailable or not a CPU sensor                                      |
+| Claude                 | Bounded same-UID process-name observation | Presence only, not busy/idle/task completion                                    |
+| tmux                   | Existing development socket               | Presence only, not proof of session responsiveness                              |
+| Checkpoint/tasks       | Bounded local canonical JSON files        | Historical records, checkpoint age shown; no raw task text or evidence exported |
+| Telegram notifications | Dev Supervisor outbox counts (#2067)      | Delivered/pending/failed only; no token or configuration is read                |
+| Tailscale              | Not connected                             | Explicitly unverified; never synthetic green                                    |
+| Events                 | Changes in the sampled state signature    | Up to 30 in-memory records, not a durable audit log                             |
 
 The source reads fixed local paths; no command execution, network polling, production database access, credentials, raw transcripts, arbitrary file serving or mutation endpoints. The page refreshes every 15 seconds and the collector caches observations for 15 seconds. No persistent log, new daemon, new package or privileged operation is required for local preview.
 
