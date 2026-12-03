@@ -1,3 +1,12 @@
+## 2026-12-03 (6) — DCC-05, private HTTPS and Telegram conversation merged; one owner package (#2065)
+
+- **Merged (exact-head GREEN, threads resolved):** #2073 (#2071 DCC-05: `nexolab-dev-dcc.service` and the notification drain timer start with the dev session after boot, `Restart=always`, one instance, sandbox stricter than the session, CPU/memory/task limits, no disk writes; no-root pinned releases. #2072 DCC-04B: proxied access only for the owner's Tailscale login; Telegram «📊 Відкрити Control Center» button and Mini App menu). #2074 (#2045: Claude Code Channels only in the main session; the token only in a dedicated state directory, so no second poller; the start script resumes the main conversation with the channel after reboot; `start-main-session.sh` refuses duplicates). #2076 (#2075 Ukrainian labels on live dashboards, next consolidated release). #2077 (#2069 flaky timing test: warm-up and median; the 500 ms bound is unchanged).
+- **Deployed without root:** DCC release `db944bf9` in `~/.local/lib/nexolab-dev-dcc/current`; the hooks call it.
+- **Owner package** `owner-package-dcc-telegram-20261203.sh` (`6090a7225ff4…`): Bun 1.4.4 (pinned SHA-256), the plugin, channel state from the existing development bot (token never printed, allowlist only), flags, the start script, the units, Serve `:9443` (snapshot-compared, tailnet only) and the menu button. Plus the Channels switch in the claude.ai admin console, and `/exit` plus `start-main-session.sh` in the main pane.
+- **Mini App and private Tailscale access:** compatible. Telegram opens the page on the phone, which reaches `*.ts.net` over its own Tailscale connection; Telegram servers never fetch it, and nothing is public.
+- **Finding:** two Claude processes resume the same conversation (tmux windows 0 and 1); the helper refuses until one remains.
+- **Production unchanged:** `c3420ffc`; no production release.
+
 ## 2026-12-03 (5) — Development Control Center running on nexolab-edge-01; Telegram via Dev Supervisor (#2065, development only)
 
 - **Merged (exact-head GREEN, threads resolved):** #2048 (dashboard; in-progress tasks first), #2051 (GitHub snapshot), #2053 (outbox), #2064 (GitHub panel), #2062 (mobile preflight), #2068 (#2067 Dev Supervisor sender and notification panel). The flaky backend timing test #2069 was rerun, not relaxed.

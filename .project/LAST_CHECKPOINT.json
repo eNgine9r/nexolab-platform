@@ -5657,6 +5657,18 @@
       "2067": {
         "pull_request": 2068,
         "content": "Dev Supervisor sender: five Claude hooks -> outbox -> existing development Telegram bot; overall 8 s send deadline; delivered records never fill the queue; Control Center notification counts"
+      },
+      "2071": {
+        "pull_request": 2073,
+        "content": "DCC-05 systemd units (WantedBy nexolab-dev-session.service, Restart=always, sandbox, limits), notification drain timer, no-root pinned releases"
+      },
+      "2072": {
+        "pull_request": 2073,
+        "content": "DCC-04B owner-only Serve access (Tailscale-User-Login), Telegram URL button and Mini App menu"
+      },
+      "2045": {
+        "pull_request": 2074,
+        "content": "Claude Code Channels in the main session only; start script resumes the main conversation with the channel; start-main-session.sh refuses duplicates"
       }
     },
     "merge_order": [
@@ -5665,14 +5677,16 @@
       2053,
       2064,
       2062,
-      2068
+      2068,
+      2073,
+      2074
     ],
     "verified": "unit/self-tests and exact-head CI per PR; loopback preview and Telegram delivery on nexolab-edge-01 (see runtime)",
     "unverified": [
-      "iPhone Safari over the SSH tunnel (owner check)",
-      "approval/input/limit/error notifications until such an event occurs naturally",
-      "persistent service lifecycle across reboot (DCC-05)",
-      "Tailscale Serve owner-only endpoint (DCC-04B)"
+      "systemd units, Serve 9443, Telegram conversation and Mini App until the owner package runs",
+      "iPhone Safari and Telegram access",
+      "approval/input/limit/error notifications until they occur naturally",
+      "behaviour across a real reboot"
     ],
     "boundaries": [
       "no Telegram token read/export/rotation",
@@ -5680,7 +5694,7 @@
       "no public Funnel or production route change",
       "no root service, reboot or Docker change"
     ],
-    "status": "all six PRs merged at exact-head GREEN with resolved review threads",
+    "status": "all PRs merged at exact-head GREEN with resolved review threads; owner package pending",
     "runtime": {
       "preview_source": "8bad0380885e77580a6dfaedfd04de181a9928d7 (pinned detached worktree ~/.cache/dcc-preview/<sha>)",
       "listener": "127.0.0.1:8765 only, tmux session nexolab window dcc-preview, development identity, --github polling",
@@ -5690,7 +5704,19 @@
       "rollback": "stop the dcc-preview tmux window process; restore ~/.claude/settings.json.before-dcc-supervisor-20261203 (notify.py hooks)"
     },
     "blocked": [
-      "DCC-04B Tailscale Serve: tailscaled has no OperatorUser, so Serve changes need root (owner), and an owner-only grant needs a tailnet policy change that is not authorized; private access uses the existing SSH path over Tailscale"
-    ]
+      "Bun and root-level installation: owner package",
+      "Channels: organization channelsEnabled (Team) by the Owner"
+    ],
+    "release": "~/.local/lib/nexolab-dev-dcc/current -> releases/db944bf996b7a1819e6e744ecc5b7ad18257a169 (deploy-dcc-release.sh, no root); hooks call current/dev_supervisor.py",
+    "owner_package": {
+      "file": "~nexolab-dev/owner-outbox/owner-package-dcc-telegram-20261203.sh",
+      "sha256": "6090a7225ff49415c12031a060692a5e7800dabd8a155c34ad4f09d6751de165",
+      "source": "8393b4ac05b1d91c043e170ed5cc8a1fdfcac9a2",
+      "manual": [
+        "claude.ai Organization settings > Claude Code > Channels: enable",
+        "main pane: /exit, then start-main-session.sh"
+      ]
+    },
+    "finding": "two Claude processes (tmux windows 0 and 1) resume the same conversation bbf37461; the channel helper refuses until one remains"
   }
 }
