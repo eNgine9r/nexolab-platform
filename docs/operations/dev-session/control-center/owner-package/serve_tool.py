@@ -6,7 +6,7 @@
   added BEFORE AFTER PORT OUT        exit 0 if AFTER = BEFORE + exactly the PORT route; writes that route to OUT
   ours SNAP MARKER PORT              exit 0 if the PORT route in SNAP equals the one recorded in MARKER
   removed BEFORE AFTER PORT          exit 0 if AFTER = BEFORE without the PORT route
-  intended SNAP PORT TARGET          exit 0 if the PORT route is exactly an HTTPS proxy of every path to TARGET
+  intended SNAP PORT TARGET          exit 0 if the PORT route is an HTTPS proxy of "/" (and any other path) to TARGET
   summary SNAP                       one line: served ports and Funnel entry count
 """
 import json
@@ -83,8 +83,8 @@ def main(argv):
             if list(own["TCP"].values()) != [{"HTTPS": True}] or len(own["Web"]) != 1:
                 return 1
             handlers = (next(iter(own["Web"].values())) or {}).get("Handlers") or {}
-            ok = bool(handlers) and all(isinstance(h, dict) and set(h) == {"Proxy"} and h["Proxy"] == target
-                                        for h in handlers.values())
+            ok = "/" in handlers and all(isinstance(h, dict) and set(h) == {"Proxy"} and h["Proxy"] == target
+                                         for h in handlers.values())   # the dashboard and its API live at /
             return 0 if ok else 1
         if command == "removed":
             before, after, port = load(args[0]), load(args[1]), args[2]

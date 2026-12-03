@@ -517,6 +517,23 @@ class OwnerPackageTests(unittest.TestCase):
             self.assertIn("another run of this package is in progress", out)
         self.assertEqual(self.serve(), INITIAL_SERVE)
 
+    def test_intended_requires_the_root_handler(self):  # #2083 review
+        tool = PKG_DIR / "serve_tool.py"
+        snap = self.fake / "snap.json"
+        target = "http://127.0.0.1:8765"
+        cases = {
+            "root": ({"/": {"Proxy": target}}, 0),
+            "root-and-api": ({"/": {"Proxy": target}, "/api": {"Proxy": target}}, 0),
+            "other-only": ({"/other/": {"Proxy": target}}, 1),
+            "root-elsewhere": ({"/": {"Proxy": "http://127.0.0.1:9999"}}, 1),
+            "extra-elsewhere": ({"/": {"Proxy": target}, "/x": {"Proxy": "http://127.0.0.1:1"}}, 1),
+        }
+        for name, (handlers, expected) in cases.items():
+            with self.subTest(name=name):
+                snap.write_text(json.dumps({"TCP": {"9443": {"HTTPS": True}}, "Web": {"e.ts.net:9443": {"Handlers": handlers}}}))
+                code = subprocess.run(["python3", "-I", str(tool), "intended", str(snap), "9443", target]).returncode
+                self.assertEqual(code, expected)
+
     def test_package_text(self):
         text = self.package.read_text()
         self.assertNotIn("|| echo '{}'", text)
