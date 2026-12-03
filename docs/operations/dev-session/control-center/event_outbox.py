@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 """Bounded development-only event outbox. No sender or external I/O."""
+import multiprocessing as mp
 import sqlite3
+import tempfile
 import unittest
 import uuid
+from contextlib import closing
 from dataclasses import dataclass
+from pathlib import Path
 
 EVENTS = frozenset({"permission", "input_required", "turn_end", "api_failure", "rate_limit", "blocker", "ci_failure"})
 CAPACITY = 256
@@ -154,6 +158,62 @@ class Tests(unittest.TestCase):
         self.assertEqual(self.queue.enqueue(self.event, "turn_end", 1), "full")
         self.assertEqual(self.queue.enqueue(self.event, "turn_end", TTL), "queued")
         self.assertEqual(self.db.execute("SELECT count(*) FROM dcc_events").fetchone()[0], 1)
+
+
+def claim_worker(path, barrier, pipe):
+    with closing(sqlite3.connect(path, timeout=3)) as connection:
+        outbox = Outbox(connection)
+        barrier.wait(timeout=5)
+        claim = outbox.claim(100)
+        pipe.send(claim)
+    pipe.close()
+
+
+class DiskTests(unittest.TestCase):
+    def test_two_processes_and_recovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = str(Path(directory) / 'dcc.sqlite')
+            event_id = str(uuid.uuid4())
+            with closing(sqlite3.connect(path, timeout=3)) as connection:
+                self.assertEqual(Outbox(connection).enqueue(event_id, 'permission', 100), 'queued')
+            ctx = mp.get_context('spawn')
+            barrier = ctx.Barrier(2)
+            workers = []
+            try:
+                for _ in range(2):
+                    receiver, sender = ctx.Pipe(duplex=False)
+                    proc = ctx.Process(target=claim_worker, args=(path, barrier, sender))
+                    proc.start()
+                    sender.close()
+                    workers.append((proc, receiver))
+                claims = []
+                for proc, receiver in workers:
+                    self.assertTrue(receiver.poll(10))
+                    claims.append(receiver.recv())
+                    proc.join(5)
+                    self.assertEqual(proc.exitcode, 0)
+                actual = [claim for claim in claims if claim is not None]
+                self.assertEqual(len(actual), 1)
+                old = actual[0]
+                self.assertIsInstance(old, Claim)
+                # Neither worker acknowledges the claim; reopen independently.
+                with closing(sqlite3.connect(path, timeout=3)) as connection:
+                    queue = Outbox(connection)
+                    self.assertIsNone(queue.claim(100 + LEASE - 1))
+                    recovered = queue.claim(100 + LEASE)
+                    self.assertEqual(recovered.event_id, event_id)
+                    self.assertEqual(recovered.attempts, 2)
+                    self.assertEqual(queue.finish(old, True, 100 + LEASE), 'stale')
+                    self.assertEqual(queue.finish(recovered, True, 100 + LEASE + 1), 'delivered')
+                with closing(sqlite3.connect(path, timeout=3)) as connection:
+                    self.assertEqual(Outbox(connection).enqueue(event_id, 'permission', 100 + LEASE + 2), 'duplicate')
+                    self.assertEqual(connection.execute('PRAGMA integrity_check').fetchone()[0], 'ok')
+            finally:
+                for proc, receiver in workers:
+                    receiver.close()
+                    if proc.is_alive():
+                        proc.terminate()
+                    proc.join(5)
 
 
 if __name__ == "__main__":
