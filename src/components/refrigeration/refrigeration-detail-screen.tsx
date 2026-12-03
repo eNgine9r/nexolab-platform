@@ -407,7 +407,7 @@ export function RefrigerationDetailScreen({
         if (!active) return;
         setBindingsReady(true);
         setChannelError(
-          cause instanceof Error ? cause.message : "Не вдалося оновити структурний snapshot обладнання.",
+          cause instanceof Error ? cause.message : "Не вдалося оновити дані вітрини. Оновіть сторінку.",
         );
       });
     return () => {

@@ -101,7 +101,7 @@ export function EquipmentLifecyclePanel({
     } catch (error) {
       setNotice({
         tone: "error",
-        message: error instanceof Error ? error.message : "Lifecycle-дані не завантажено.",
+        message: error instanceof Error ? error.message : "Дані паспорта не завантажено.",
       });
     } finally {
       setLoading(false);
@@ -167,7 +167,7 @@ export function EquipmentLifecyclePanel({
             {lifecycleLabel[equipment.lifecycleStatus]}
           </span>
           <span className="text-[11px] text-slate-500">
-            Паспорт v{equipment.version} · {equipment.laboratory ?? "Лабораторію не задано"}
+            Паспорт, версія {equipment.version} · {equipment.laboratory ?? "Лабораторію не задано"}
             {equipment.zone ? ` · ${equipment.zone}` : ""}
           </span>
         </div>
