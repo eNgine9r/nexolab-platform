@@ -4,18 +4,18 @@ Issue #2047. Development-only read-only MVP, independent of the laboratory monit
 
 ## Data contract and scope
 
-| Field                  | Actual source                             | Interpretation                                                                  |
-| ---------------------- | ----------------------------------------- | ------------------------------------------------------------------------------- |
-| CPU                    | Delta of aggregate /proc/stat counters    | Host utilization over the sample interval; unknown if no valid delta            |
-| RAM                    | MemTotal and MemAvailable                 | Host memory use, not Claude's cgroup limit                                      |
-| SSD                    | Root filesystem usage and available GiB   | Explicit 20 GiB reserve check                                                   |
-| CPU temperature        | Recognized CPU thermal zone               | Unknown if unavailable or not a CPU sensor                                      |
-| Claude                 | Bounded same-UID process-name observation | Presence only, not busy/idle/task completion                                    |
-| tmux                   | Existing development socket               | Presence only, not proof of session responsiveness                              |
-| Checkpoint/tasks       | Bounded local canonical JSON files        | Historical records, checkpoint age shown; no raw task text or evidence exported |
-| Telegram notifications | Dev Supervisor outbox counts (#2067)      | Delivered/pending/failed only; no token or configuration is read                |
-| Tailscale              | Not connected                             | Explicitly unverified; never synthetic green                                    |
-| Events                 | Changes in the sampled state signature    | Up to 30 in-memory records, not a durable audit log                             |
+| Field                  | Actual source                                   | Interpretation                                                                  |
+| ---------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| CPU                    | Delta of aggregate /proc/stat counters          | Host utilization over the sample interval; unknown if no valid delta            |
+| RAM                    | MemTotal and MemAvailable                       | Host memory use, not Claude's cgroup limit                                      |
+| SSD                    | Root filesystem usage and available GiB         | Explicit 20 GiB reserve check                                                   |
+| CPU temperature        | Recognized CPU thermal zone                     | Unknown if unavailable or not a CPU sensor                                      |
+| Claude                 | Bounded same-UID process-name observation       | Presence only, not busy/idle/task completion                                    |
+| tmux                   | Existing development socket                     | Presence only, not proof of session responsiveness                              |
+| Checkpoint/tasks       | Bounded local canonical JSON files              | Historical records, checkpoint age shown; no raw task text or evidence exported |
+| Telegram notifications | Dev Supervisor outbox counts (#2067)            | Delivered/pending/failed only; no token or configuration is read                |
+| Private HTTPS          | `--serve-host` and the owner login file (#2072) | Proxied requests only for the owner's Tailscale login; see `dcc-service.md`     |
+| Events                 | Changes in the sampled state signature          | Up to 30 in-memory records, not a durable audit log                             |
 
 The source reads fixed local paths; no command execution, network polling, production database access, credentials, raw transcripts, arbitrary file serving or mutation endpoints. The page refreshes every 15 seconds and the collector caches observations for 15 seconds. No persistent log, new daemon, new package or privileged operation is required for local preview.
 
@@ -36,7 +36,7 @@ python3 -I -B docs/operations/dev-session/control-center/control_center.py --rep
 
 The listener is fixed to 127.0.0.1, an unprivileged port; open http://127.0.0.1:8765 locally or through a separately authorized loopback tunnel. Stop the preview by interrupting only its own foreground process; do not stop Claude or tmux. A root/production service installation is not part of this work package.
 
-The listener has no application authentication. Do not expose it directly to the LAN, public Funnel or a broad tailnet. A future authenticated, owner-only private HTTPS entry point must enforce access independently, preserve loopback binding, pass the fixed Host check and be verified from iPhone. No Tailscale, SSH or gateway configuration is changed here.
+The listener has no application authentication. Do not expose it directly to the LAN, public Funnel or a broad tailnet. The owner-only private HTTPS entry point (DCC-04B, `dcc-service.md`) keeps the loopback binding and accepts proxied requests only for the owner's Tailscale login.
 
 ## Evidence / limits
 
