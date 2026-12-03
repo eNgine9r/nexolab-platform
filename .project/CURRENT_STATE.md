@@ -1,3 +1,10 @@
+## 2026-12-03 (4) — Development Control Center checkpoint (#2065, development only)
+
+- **Work packages:** #2047/PR #2048 read-only loopback dashboard (Overview, Tasks, Events, `/api/status`; checkpoint and in-progress tasks are ranked before the 30-task limit), #2049/PR #2051 exact-head GitHub status snapshot, #2052/PR #2053 bounded Dev Supervisor outbox library (sends nothing), #2063/PR #2064 integrated GitHub panel (draft until its dependencies merge), #2061/PR #2062 private mobile access preflight. Merge order: #2048 → #2051 → #2053 → #2064 → #2062.
+- **Verified:** local unit/self-tests and Python compilation per work package; exact-head CI per PR.
+- **Not verified yet:** loopback preview on nexolab-edge-01, owner-only mobile access from iPhone Safari, Telegram delivery of DCC events, the Dev Supervisor sender (DCC-03B) and a persistent lifecycle (DCC-05).
+- **Boundaries:** development only; the pilot release c3420ffc, its baselines and next action are unchanged. No Telegram token handling, no inbound Telegram commands (#2045 deferred), no public Funnel or production route change, no root service, reboot or Docker change.
+
 ## 2026-12-03 (3) — ОНОВЛЕНО: consolidated release c3420ffc on all interfaces
 
 - **Content:** #2055 (administration menu by rights — direct URLs read-only; operator CSV names; one «Власний період» form; move-sensor browser acceptance), #2058 (readable states and touch targets on phone and desktop), #2060 (busybox CVE-2026-140044 fixed in the MQTT image; server-side energy export name — backend, active after DR #1428), #2056 (baselines = deployed versions).

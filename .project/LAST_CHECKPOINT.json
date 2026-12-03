@@ -5629,5 +5629,52 @@
     "owner_energy_page": "opens_after_authenticated_login",
     "new_ffdefc_energy_csv_xlsx": "UNVERIFIED",
     "google_oauth_signed_in": "UNVERIFIED"
+  },
+  "development_control_center": {
+    "programme_issue": 2065,
+    "scope": "development-only; not production, not a site release; pilot event, next_action and baselines above stay authoritative",
+    "work_packages": {
+      "2047": {
+        "pull_request": 2048,
+        "content": "read-only loopback Overview/Tasks/Events and /api/status; checkpoint and in_progress tasks ranked before the 30-task limit"
+      },
+      "2049": {
+        "pull_request": 2051,
+        "content": "exact-head GitHub status snapshot adapter"
+      },
+      "2052": {
+        "pull_request": 2053,
+        "content": "bounded Dev Supervisor SQLite outbox library; sends nothing"
+      },
+      "2063": {
+        "pull_request": 2064,
+        "content": "GitHub evidence integrated into the dashboard; draft until #2048 and #2051 merge"
+      },
+      "2061": {
+        "pull_request": 2062,
+        "content": "private mobile access preflight (Tailscale Serve, never Funnel); no network change"
+      }
+    },
+    "merge_order": [
+      2048,
+      2051,
+      2053,
+      2064,
+      2062
+    ],
+    "verified": "local unit/self-tests and Python compilation per work package; exact-head CI per PR",
+    "unverified": [
+      "loopback preview on nexolab-edge-01",
+      "owner-only private mobile access from iPhone Safari",
+      "Telegram delivery of DCC events",
+      "Dev Supervisor sender lifecycle (DCC-03B)",
+      "persistent service lifecycle (DCC-05)"
+    ],
+    "boundaries": [
+      "no Telegram token read/export/rotation",
+      "no inbound Telegram commands while #2045 is deferred",
+      "no public Funnel or production route change",
+      "no root service, reboot or Docker change"
+    ]
   }
 }
