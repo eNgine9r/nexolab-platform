@@ -275,7 +275,7 @@ describe("RefrigerationControllerHistory selected analysis range", () => {
 
     expect(download).toHaveBeenCalledTimes(1);
     const argument = download.mock.calls[0]?.[0];
-    expect(argument?.filename).toMatch(/^nexolab-embraco-2-.*\.csv$/);
+    expect(argument?.filename).toMatch(/^embraco-2_\d{8}T\d{6}Z-\d{8}T\d{6}Z\.csv$/);
     expect(argument?.blob.type).toBe("text/csv;charset=utf-8");
     expect(await argument?.blob.text()).toContain("compressor.start_count");
     expect(await argument?.blob.text()).toContain(range.from.toISOString());
