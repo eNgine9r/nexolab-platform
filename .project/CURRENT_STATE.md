@@ -1,3 +1,10 @@
+## 2026-12-03 (3) — ОНОВЛЕНО: consolidated release c3420ffc on all interfaces
+
+- **Content:** #2055 (administration menu by rights — direct URLs read-only; operator CSV names; one «Власний період» form; move-sensor browser acceptance), #2058 (readable states and touch targets on phone and desktop), #2060 (busybox CVE-2026-140044 fixed in the MQTT image; server-side energy export name — backend, active after DR #1428), #2056 (baselines = deployed versions).
+- **Space:** owner package `owner-package-release-space-20261203.sh` (`a372f808…`): HTTPS part with an exact list of 4 superseded copies (nothing removed: absent or protected), evidence of 2 archived Stage 2 workspaces preserved (stage.json, build.json, execute report each) and removed (receipt 741), superseded images ae4e57c4 and 5165cb71 removed (742); build-cache cleanup: free 25.15 GiB before the LAN build.
+- **LAN, `:8443`, `:8444`:** build `Dq1nFrHbUe0hDQB-ugeio` (prepare 745 PREVIEW_GREEN, execute 746 `STAGE2_FRONTEND_GREEN`), rollback `206c841f`/`hgeiwzHgPWducGoFcaQ09` verified. **`:443`/`:3105`:** build `wj21UMHQE48_JnawRtmWi` (747/748), rollback `206c841f`.
+- **Verified 10:02 UTC:** identity on all four; `/`, `/login`, `/refrigeration`, `/refrigeration/compare`, `/energy`, `/live`, `/equipment`, `/equipment-layouts` and a chunk 200; API 400/401, session 401, WebSocket 101; `:443` 302 to OAuth; Device Agent MQTT connected, queue 0 (`degraded` only for Embraco Sync unit 2). Free 21.30 GiB.
+
 ## 2026-12-03 (2) — ОНОВЛЕНО: consolidated release 206c841f on all interfaces
 
 - **Content:** #2037 (create → «Додати датчики» in one step, catalog controller link to Контролер, comparison metric Температура/Потужність/Компресор, cabinet sensor names on cabinet charts, Overview legend names and alert cards, Ukrainian periods/units/energy wording), #2039 (comparison CSV export, residual wording), #2042 (Графіки shows only the cabinet's sensors; controller history on Контролер; one energy export), #2044 («Відкрити паспорт» from the no-location notice; energy period in words).
