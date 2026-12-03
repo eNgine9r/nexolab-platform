@@ -225,7 +225,7 @@ function MeterCard({
               </p>
             ) : null}
           </div>
-          <span className={`rounded-full border px-2.5 py-1 text-[9px] ${stateCopy.className}`}>
+          <span className={`rounded-full border px-2.5 py-1 text-[11px] ${stateCopy.className}`}>
             {stateCopy.label}
           </span>
         </div>
@@ -259,20 +259,20 @@ function MeterCard({
 
       <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-4">
         <div>
-          <dt className="text-[9px] text-slate-600">U</dt>
+          <dt className="text-[11px] text-slate-400">U</dt>
           <dd className="mt-1 text-[11px] font-medium text-slate-200">{formatEnergyValue(voltage)}</dd>
         </div>
         <div>
-          <dt className="text-[9px] text-slate-600">I</dt>
+          <dt className="text-[11px] text-slate-400">I</dt>
           <dd className="mt-1 text-[11px] font-medium text-slate-200">{formatEnergyValue(current)}</dd>
         </div>
         <div>
-          <dt className="text-[9px] text-slate-600">PF</dt>
+          <dt className="text-[11px] text-slate-400">PF</dt>
           <dd className="mt-1 text-[11px] font-medium text-slate-200">{formatEnergyValue(powerFactor)}</dd>
         </div>
       </dl>
 
-      <p className="mt-4 flex items-center gap-1.5 text-[9px] text-slate-600">
+      <p className="mt-4 flex items-center gap-1.5 text-[11px] text-slate-400">
         <Clock3 className="h-3 w-3" />
         {formatCapturedAt(power ?? cumulativeEnergy ?? voltage ?? current ?? powerFactor, displayTimeZone)}
       </p>
@@ -834,7 +834,7 @@ export function EnergyWorkspace({
             <h2 className="mt-1 text-lg font-semibold text-white">Підтверджені показники</h2>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-[10px]">
+            <table className="w-full min-w-[760px] text-left text-xs">
               <thead className="border-b border-white/[0.055] text-slate-500">
                 <tr>
                   <th className="px-4 py-3 font-medium">Показник</th>
@@ -868,7 +868,7 @@ export function EnergyWorkspace({
                         return (
                           <td key={key} className="px-4 py-3">
                             <p className="font-medium text-slate-500">—</p>
-                            <p className="mt-1 text-[8px] text-slate-600">Не підтримується</p>
+                            <p className="mt-1 text-[11px] text-slate-400">Не підтримується</p>
                           </td>
                         );
                       }
@@ -891,7 +891,7 @@ export function EnergyWorkspace({
                       return (
                         <td key={key} className="px-4 py-3">
                           <p className="font-medium text-slate-100">{formatEnergyValue(sample)}</p>
-                          <p className="mt-1 text-[8px] text-slate-600">{STATE_COPY[sampleState].label}</p>
+                          <p className="mt-1 text-[11px] text-slate-400">{STATE_COPY[sampleState].label}</p>
                         </td>
                       );
                     })}

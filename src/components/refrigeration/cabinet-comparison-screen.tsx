@@ -371,7 +371,7 @@ export function CabinetComparisonScreen() {
                       type="button"
                       aria-pressed={activeMetric === item}
                       onClick={() => setMetric(item)}
-                      className={`rounded-xl border px-3 py-1.5 text-xs transition ${
+                      className={`min-h-10 rounded-xl border px-3 py-1.5 text-xs transition ${
                         activeMetric === item
                           ? "border-cyan-300/60 bg-cyan-400/15 text-white"
                           : "border-white/10 bg-white/[0.035] text-slate-300 hover:border-white/25"

@@ -1193,7 +1193,7 @@ export function LiveTelemetryExplorer({
               <table
                 role="table"
                 aria-label="Останні показники каналів"
-                className="block w-full text-left text-sm lg:table lg:min-w-[1080px]"
+                className="block w-full text-left text-sm lg:table xl:min-w-[960px]"
               >
                 <thead
                   role="rowgroup"
