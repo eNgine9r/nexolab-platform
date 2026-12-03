@@ -1,6 +1,6 @@
 # DCC-02B — Dashboard and GitHub integration
 
-Issue #2063. Draft integration candidate only. Dependencies #2048 and #2051 are included as exact source blobs on this branch and must be merged independently before the draft is made ready. After that, synchronize with current main, ensure only the integration scope remains in the diff, rerun required CI, and review.
+Issue #2063. Dependencies #2048 (DCC-01) and #2051 (DCC-02A) are merged; this branch is synchronized with main and its diff contains only the integration scope.
 
 ## Runtime contract
 
@@ -27,4 +27,4 @@ Actual authorized gh network polling, Pi runtime, iPhone access, browser visual 
 
 ## Checkpoint
 
-DCC-01 was synchronized to main c3420ffc at head f1e728d0, and its new CI started. DCC-02A and DCC-03A had green prior heads but remain behind main; DCC-04A was in CI. Do not bypass merge rules or repeatedly refresh all branches at once. The shared pilot sprint state remains untouched. This document and #2063 record the independent integration checkpoint.
+DCC-01, DCC-02A and DCC-03A are merged. The programme checkpoint is in `.project/CURRENT_STATE.md` and `development_control_center` of `.project/LAST_CHECKPOINT.json` (#2065); the pilot state there stays authoritative.
