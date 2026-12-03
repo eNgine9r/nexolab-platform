@@ -10,6 +10,10 @@ The hook always exits 0, so a delivery problem never blocks the agent. It prints
 
 Messages are fixed and generic, for example «🟢 NEXOLAB — Claude завершив поточну відповідь.» A turn end is not task completion or release readiness; nothing is approved automatically.
 
+## Opening the Control Center from Telegram
+
+If `~/.config/nexolab-dev/dcc-url` holds the private tailnet URL (only `https://…ts.net[:port]/` is accepted), every message carries a «📊 Відкрити Control Center» button. `dev_supervisor.py menu` sets the bot menu button for the owner's chat to a Mini App with that URL, and `menu --reset` restores the default (see `dcc-service.md`).
+
 ## Control Center
 
 The Overview shows «Сповіщення Telegram» from the outbox counts only (delivered, pending, failed, age of the last delivery); a failure or an event pending for more than 5 minutes is highlighted. Without an outbox it shows that the Dev Supervisor queue is not activated. `/api/status` carries the same counts.

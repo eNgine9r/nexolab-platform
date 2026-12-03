@@ -41,6 +41,14 @@ class HTTPTests(unittest.TestCase):
                 self.assertEqual(request("GET", "/../.project/LAST_CHECKPOINT.json")[0], 404)
                 self.assertEqual(request("GET", "/api/status?debug=1")[0], 404)
                 self.assertEqual(request("GET", "/", {"Host": "untrusted.example"})[0], 403)
+                # DCC-04B: no Serve host configured -> proxied requests are refused even with a login.
+                self.assertEqual(request("GET", "/", {"Host": "edge.example.ts.net:9443", "Tailscale-User-Login": "o@example.com"})[0], 403)
+                server.serve_host, server.owner_login = "edge.example.ts.net:9443", "o@example.com"
+                served = {"Host": "edge.example.ts.net:9443", "X-Forwarded-For": "100.64.0.2"}
+                self.assertEqual(request("GET", "/api/status", dict(served, **{"Tailscale-User-Login": "o@example.com"}))[0], 200)
+                self.assertEqual(request("GET", "/", dict(served, **{"Tailscale-User-Login": "x@example.com"}))[0], 403)
+                self.assertEqual(request("GET", "/", served)[0], 403)
+                self.assertEqual(request("GET", "/", {"X-Forwarded-For": "100.64.0.3"})[0], 403)
             finally:
                 server.shutdown()
                 worker.join(3)

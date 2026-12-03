@@ -1,0 +1,56 @@
+# NEXOLAB Dev Supervisor notification drain (#2071 DCC-05). Development only.
+# Delivers due events of the persistent outbox (~/.local/state/nexolab-dev/dcc-outbox.sqlite3)
+# so queued Telegram notifications survive crashes and reboots without waiting for a new hook.
+# Started by nexolab-dev-notify-drain.timer; owner-installed to /etc/systemd/system/.
+
+[Unit]
+Description=NEXOLAB Dev Supervisor notification drain (nexolab-dev)
+Documentation=file:///home/nexolab-dev/nexolab-platform/docs/operations/dev-session/control-center/dcc-service.md
+After=nexolab-dev-session.service network-online.target
+ConditionPathExists=/home/nexolab-dev/.local/lib/nexolab-dev-dcc/current/dev_supervisor.py
+ConditionPathExists=/home/nexolab-dev/.local/state/nexolab-dev/dcc-outbox.sqlite3
+
+[Service]
+Type=oneshot
+User=nexolab-dev
+Group=nexolab-dev
+Slice=user-1001.slice
+WorkingDirectory=/home/nexolab-dev
+Environment=HOME=/home/nexolab-dev PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -I -B /home/nexolab-dev/.local/lib/nexolab-dev-dcc/current/dev_supervisor.py drain
+TimeoutStartSec=60s
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/nexolab-dev/.local/state/nexolab-dev
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+InaccessiblePaths=-/home/nexolab -/etc/nexolab -/var/lib/nexolab -/var/lib/docker -/run/docker.sock -/run/containerd/containerd.sock -/home/nexolab-dev/.claude/channels
+
+Nice=10
+CPUWeight=10
+IOWeight=10
+CPUQuota=10%
+MemoryHigh=48M
+MemoryMax=64M
+MemorySwapMax=0
+TasksMax=16
+LimitNOFILE=64
+LogRateLimitIntervalSec=60s
+LogRateLimitBurst=10

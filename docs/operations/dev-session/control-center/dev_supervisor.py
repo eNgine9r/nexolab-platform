@@ -8,6 +8,7 @@ import argparse
 import io
 import json
 import os
+import re
 import sqlite3
 import stat
 import sys
@@ -27,6 +28,9 @@ from event_outbox import CAPACITY, LEASE, Outbox  # noqa: E402
 HOME = Path.home()
 STATE_DB = HOME / ".local/state/nexolab-dev/dcc-outbox.sqlite3"
 CONFIG = HOME / ".config/nexolab-notify/telegram.json"
+DCC_URL = HOME / ".config/nexolab-dev/dcc-url"  # private tailnet URL of the Control Center (DCC-04B, #2072)
+TAILNET_URL = re.compile(r"https://[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net(:[0-9]{1,5})?/")
+BUTTON_TEXT = "📊 Відкрити Control Center"
 HOOK_EVENTS = {"approval": "permission", "input": "input_required", "completed": "turn_end",
                "limit": "rate_limit", "error": "api_failure"}
 MESSAGES = {
@@ -75,19 +79,54 @@ def load_config(path=CONFIG):
     return {"token": token, "chat_id": chat}
 
 
-def telegram_sender(config_path=CONFIG, opener=urllib.request.urlopen):
+def load_dcc_url(path=DCC_URL):
+    """Only a private tailnet HTTPS URL is accepted; a public URL is never put into a message."""
+    try:
+        info = path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o022:
+            return None
+        value = path.read_text(encoding="utf-8")[:257].strip()
+    except (OSError, UnicodeError):
+        return None
+    return value if len(value) <= 256 and TAILNET_URL.fullmatch(value) else None
+
+
+def bot_call(config, method, body, opener):
+    request = urllib.request.Request("https://api.telegram.org/bot" + config["token"] + "/" + method,
+                                     data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+    with opener(request, timeout=SEND_TIMEOUT) as response:
+        return json.loads(response.read(65536)).get("ok") is True
+
+
+def telegram_sender(config_path=CONFIG, opener=urllib.request.urlopen, url_path=DCC_URL):
     def send(kind):
         try:
             config = load_config(config_path)
-            request = urllib.request.Request(
-                "https://api.telegram.org/bot" + config["token"] + "/sendMessage",
-                data=json.dumps({"chat_id": config["chat_id"], "text": MESSAGES[kind]}).encode(),
-                headers={"Content-Type": "application/json"})
-            with opener(request, timeout=SEND_TIMEOUT) as response:
-                return json.loads(response.read(65536)).get("ok") is True
+            body = {"chat_id": config["chat_id"], "text": MESSAGES[kind]}
+            url = load_dcc_url(url_path)
+            if url:
+                body["reply_markup"] = {"inline_keyboard": [[{"text": BUTTON_TEXT, "url": url}]]}
+            return bot_call(config, "sendMessage", body, opener)
         except Exception:  # 429, network, timeout, config: retried by the outbox; details never printed
             return False
     return send
+
+
+def set_menu(reset=False, config_path=CONFIG, opener=urllib.request.urlopen, url_path=DCC_URL):
+    """Bot menu button for the owner's chat: opens the private Control Center as a Telegram Mini App
+    (web_app). The page loads from the phone over Tailscale; Telegram servers never fetch it."""
+    try:
+        config = load_config(config_path)
+        url = load_dcc_url(url_path)
+        if reset:
+            button = {"type": "default"}
+        elif url:
+            button = {"type": "web_app", "text": "DCC", "web_app": {"url": url}}
+        else:
+            return False
+        return bot_call(config, "setChatMenuButton", {"chat_id": config["chat_id"], "menu_button": button}, opener)
+    except Exception:
+        return False
 
 
 def bounded(send, kind, timeout=SEND_TIMEOUT):
@@ -241,7 +280,7 @@ class Tests(unittest.TestCase):
         def ok(request, timeout):
             captured.append((json.loads(request.data), timeout))
             return FakeResponse(b'{"ok": true}')
-        self.assertTrue(telegram_sender(self.config, ok)("blocker"))
+        self.assertTrue(telegram_sender(self.config, ok, self.root / "none")("blocker"))
         self.assertEqual(captured, [({"chat_id": 42, "text": MESSAGES["blocker"]}, SEND_TIMEOUT)])
 
         def limited(request, timeout):
@@ -249,8 +288,8 @@ class Tests(unittest.TestCase):
         stderr = io.StringIO()
         sys.stderr, saved = stderr, sys.stderr
         try:
-            self.assertFalse(telegram_sender(self.config, limited)("turn_end"))
-            self.assertFalse(telegram_sender(self.config, lambda *a, **k: FakeResponse(b'{"ok": false}'))("turn_end"))
+            self.assertFalse(telegram_sender(self.config, limited, self.root / "none")("turn_end"))
+            self.assertFalse(telegram_sender(self.config, lambda *a, **k: FakeResponse(b'{"ok": false}'), self.root / "none")("turn_end"))
         finally:
             sys.stderr = saved
         self.assertNotIn("SECRET", stderr.getvalue())
@@ -286,6 +325,33 @@ class Tests(unittest.TestCase):
         self.assertEqual(hook("approval", self.db, lambda kind: False, self.clock), "full")
         self.assertTrue(status(self.db, int(self.now[0]))["full"])
 
+    def test_tailnet_button_and_menu(self):
+        url_file = self.root / "dcc-url"
+        captured = []
+
+        def ok(request, timeout):
+            captured.append((request.full_url.rsplit("/", 1)[1], json.loads(request.data)))
+            return FakeResponse(b'{"ok": true}')
+        self.assertTrue(telegram_sender(self.config, ok, url_file)("turn_end"))
+        self.assertNotIn("reply_markup", captured[-1][1])
+        self.assertFalse(set_menu(False, self.config, ok, url_file))
+        for bad in ("https://example.com/", "http://edge.tail1.ts.net/", "https://edge.tail1.ts.net/x?y", "javascript:alert(1)"):
+            url_file.write_text(bad)
+            url_file.chmod(0o600)
+            self.assertIsNone(load_dcc_url(url_file), bad)
+        url_file.write_text("https://nexolab-edge-01.tail1.ts.net:9443/\n")
+        self.assertEqual(load_dcc_url(url_file), "https://nexolab-edge-01.tail1.ts.net:9443/")
+        self.assertTrue(telegram_sender(self.config, ok, url_file)("permission"))
+        button = captured[-1][1]["reply_markup"]["inline_keyboard"][0][0]
+        self.assertEqual(button, {"text": BUTTON_TEXT, "url": "https://nexolab-edge-01.tail1.ts.net:9443/"})
+        self.assertTrue(set_menu(False, self.config, ok, url_file))
+        self.assertEqual(captured[-1], ("setChatMenuButton", {"chat_id": 42, "menu_button": {
+            "type": "web_app", "text": "DCC", "web_app": {"url": "https://nexolab-edge-01.tail1.ts.net:9443/"}}}))
+        self.assertTrue(set_menu(True, self.config, ok, url_file))
+        self.assertEqual(captured[-1][1]["menu_button"], {"type": "default"})
+        url_file.chmod(0o666)
+        self.assertIsNone(load_dcc_url(url_file))
+
     def test_status_without_outbox(self):
         self.assertEqual(status(self.root / "none.sqlite3")["outbox"], "absent")
 
@@ -297,6 +363,7 @@ def main():
     sub.add_parser("drain")
     sub.add_parser("status")
     sub.add_parser("test")
+    sub.add_parser("menu").add_argument("--reset", action="store_true", help="restore the default menu button")
     sub.add_parser("self-test")
     args = parser.parse_args()
     if args.command == "self-test":
@@ -316,6 +383,12 @@ def main():
     if args.command == "status":
         print(json.dumps(status(), indent=2))
         return 0
+    if args.command == "menu":
+        if set_menu(args.reset):
+            print("MENU_SET_PASS")
+            return 0
+        print("MENU_FAILED", file=sys.stderr)
+        return 1
     if telegram_sender()("test"):
         print("NOTIFICATION_TEST_PASS")
         return 0
