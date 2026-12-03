@@ -21,7 +21,7 @@ python3 -I -B docs/operations/dev-session/control-center/event_outbox.py -v
 python3 -m py_compile docs/operations/dev-session/control-center/event_outbox.py
 ```
 
-Five synthetic in-memory tests passed in an isolated local environment: validation and duplicates, claim and delivery bookkeeping, retry/terminal failure, stale lease recovery, capacity and expiry. Python compilation passed. Tested blob `d95178c306da585022b235baf7e9e98947ab4310` matches the repository. No network, production or hardware access was involved. Multi-process and real disk crash recovery, sender behavior and actual delivery remain unverified. Exact-head CI and review are separate merge gates.
+Six tests passed in an isolated local environment: five in-memory cases and one file-backed two-process contention/recovery case. Only one worker claimed the event, both workers exited without acknowledgement, a new connection reclaimed the expired lease, the old acknowledgement was rejected, delivery and deduplication survived reopening, and SQLite integrity_check returned ok. Python compilation passed. Tested blob `d69f3461519d6a530f6f36df7a4b3a20ef0a4860` matches the repository. No network, production or hardware access was involved. Abrupt power loss, actual Pi storage, sender behavior and external delivery remain unverified. Exact-head CI and review are separate merge gates.
 
 ## Next
 
