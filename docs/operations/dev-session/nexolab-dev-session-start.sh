@@ -153,7 +153,12 @@ if [ "$gate_ok" = 1 ] && [ -f "$AUTO_RESUME_FLAG" ] && command -v claude >/dev/n
   log "claude exited with status $?"
 elif [ "$gate_ok" = 1 ]; then
   log "auto-resume not enabled; waiting for the operator"
-  echo "Gates passed. Resume with:  claude ${RESUME_ARGS[*]} --permission-mode auto ${CHANNEL_ARGS[*]}"
+  if [ "${#CHANNEL_ARGS[@]}" -gt 0 ]; then
+    # The channel environment is unset below; the helper sets it again for the main session only.
+    echo "Gates passed. Resume the main session with the Telegram channel:  ${REPO}/docs/operations/dev-session/start-main-session.sh"
+  else
+    echo "Gates passed. Resume with:  claude ${RESUME_ARGS[*]} --permission-mode auto"
+  fi
 else
   log "gates FAILED: ${reasons[*]}; Claude not started"
   echo "Development gates FAILED: ${reasons[*]}"
