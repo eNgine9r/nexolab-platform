@@ -398,7 +398,8 @@ test("renders the read-only Embraco digital twin without fabricating temperature
   await expect(overview).toContainText("Активних тривог контролера немає");
   await expect(overview.getByText("Масштаб не підтверджено", { exact: true })).toHaveCount(3);
 
-  await page.getByRole("button", { name: "Графіки", exact: true }).click();
+  // #2041: the controller history is on the Контролер tab
+  await page.getByRole("button", { name: "Контролер", exact: true }).click();
   const history = page.getByTestId("refrigeration-controller-history");
   await expect(history).toBeVisible();
   for (const period of ["1 година", "6 годин", "24 години", "7 днів", "Власний період"]) {
@@ -547,8 +548,8 @@ test("renders the read-only Embraco digital twin without fabricating temperature
     "aria-current",
     "page",
   );
-  await page.getByRole("button", { name: "Графіки", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Графіки", exact: true })).toHaveAttribute(
+  await page.getByRole("button", { name: "Контролер", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Контролер", exact: true })).toHaveAttribute(
     "aria-current",
     "page",
   );
