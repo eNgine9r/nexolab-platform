@@ -36,6 +36,7 @@ import { createRefrigerationEquipmentRuntime } from "@/features/refrigeration/eq
 import { useLiveTelemetry } from "@/hooks/use-live-telemetry";
 
 import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigeration-security-boundary";
+import { SeriesCsvExportButton } from "./series-csv-export-button";
 
 const COMPARISON_SEARCH_PARAMS = [COMPARED_CABINET_PARAM] as const;
 const NO_CABINETS: RefrigerationEquipment[] = [];
@@ -71,6 +72,7 @@ export function CabinetComparisonScreen() {
   >({});
   const requestedDevices = useRef<{ runtime: unknown; ids: Set<string> }>({ runtime: null, ids: new Set() });
   const [metric, setMetric] = useState<ComparisonMetric>("temperature");
+  const [visibleDomain, setVisibleDomain] = useState<{ fromMs: number; toMs: number } | null>(null);
   const requested = useRef<{ runtime: unknown; ids: Set<string> }>({ runtime: null, ids: new Set() });
   const [density, setDensity] = useState<ChartDensityMode>(() => readStoredChartDensity("live"));
   const [initialRange] = useState(() =>
@@ -384,6 +386,23 @@ export function CabinetComparisonScreen() {
 
             {/* #1982 review: mounted for every loaded selection, so telemetry errors and retry stay visible */}
             {compared.length > 0 ? (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                {/* #2038: the compared series as raw measurements, the same CSV as on a cabinet page */}
+                <SeriesCsvExportButton
+                  organizationId={organizationId}
+                  samples={telemetry.samples}
+                  selectedKeys={telemetry.selectedKeys}
+                  historyWindow={telemetry.historyWindow}
+                  visibleDomain={visibleDomain}
+                  labelFor={(identity) =>
+                    series.displayNames[`${identity.node_id}/${identity.channel_id}`] ?? identity.channel_id
+                  }
+                  bounds={series.bounds}
+                  fileName="Порівняння-вітрин"
+                />
+              </div>
+            ) : null}
+            {compared.length > 0 ? (
               <LiveTelemetryExplorer
                 telemetry={boundedTelemetry}
                 embedded
@@ -391,6 +410,7 @@ export function CabinetComparisonScreen() {
                 preserveSearchParams={COMPARISON_SEARCH_PARAMS}
                 seriesDisplayNames={series.displayNames}
                 combinedChartTitle={COMPARISON_METRIC_TITLES[activeMetric]}
+                onVisibleDomainChange={setVisibleDomain}
                 density={density}
                 onDensityChange={(next) => {
                   setDensity(next);

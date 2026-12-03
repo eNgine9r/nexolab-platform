@@ -131,7 +131,7 @@ function TemperatureVisibilityDialogContent({
             role="alert"
           >
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>Не вдалося підтвердити актуальний monitoring set: {monitoringError}</span>
+            <span>Не вдалося підтвердити актуальний перелік датчиків: {monitoringError}</span>
           </div>
         ) : null}
 
@@ -167,7 +167,7 @@ function TemperatureVisibilityDialogContent({
                 <EyeOff className="mx-auto h-6 w-6 text-slate-600" />
                 <p className="mt-3 text-xs text-slate-300">
                   {monitoringError
-                    ? "Monitoring set недоступний через помилку Device Agent"
+                    ? "Перелік датчиків недоступний: агент збору даних повідомив про помилку"
                     : "Немає каналів у безперервному моніторингу"}
                 </p>
                 <p className="mt-1 text-[11px] text-slate-400">
