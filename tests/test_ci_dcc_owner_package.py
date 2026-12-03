@@ -40,7 +40,12 @@ exec "$@"
 """,
     "systemctl": """#!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/systemctl.log"
-case "$1" in show) echo 0 ;; is-active) [ "${2:-}" = --quiet ] || echo active ;; esac
+[ "$1" = disable ] && [ -e "$FAKE_DIR/disable-fail" ] && exit 1
+case "$1" in
+  show) echo 0 ;;
+  is-active) [ "${2:-}" = --quiet ] || echo active ;;
+  is-enabled) [ -e "$FAKE_DIR/units-enabled" ] && echo enabled ;;
+esac
 exit 0
 """,
     "ss": """#!/usr/bin/env bash
@@ -365,6 +370,36 @@ class OwnerPackageTests(unittest.TestCase):
         code, out = self.run_pkg("--rollback")
         self.assertEqual(code, 0, out)
         self.assertEqual((self.cfg / "dcc-url").read_text(), "https://old.example.ts.net/\n")
+
+    def test_failed_disable_keeps_the_record(self):  # #2083 review
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        self.touch("disable-fail")
+        code, out = self.run_pkg("--rollback")
+        self.assertNotEqual(code, 0)
+        self.assertIn("could not disable", out)
+        self.assertNotIn("OWNER_ROLLBACK_DONE", out)
+        self.assertTrue((self.home / ".local/state/nexolab-dev-dcc-package/units.json").exists())
+        self.assertTrue((self.root / "etc/systemd/system/nexolab-dev-dcc.service").is_file())
+        (self.fake / "disable-fail").unlink()
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertFalse((self.root / "etc/systemd/system/nexolab-dev-dcc.service").exists())
+
+    def test_retained_service_reloads_restored_owner_files(self):  # #2083 review
+        files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
+        for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):
+            (self.root / "etc/systemd/system" / unit).write_bytes(files[unit])
+        self.touch("units-enabled")
+        self.cfg.mkdir(parents=True)
+        (self.cfg / "dcc-owner-login").write_text("original@example.com\n")
+        self.assertEqual(self.run_pkg("--apply")[0], 0)
+        (self.fake / "systemctl.log").write_text("")
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.cfg / "dcc-owner-login").read_text(), "original@example.com\n")
+        log = (self.fake / "systemctl.log").read_text()
+        self.assertIn("try-restart nexolab-dev-dcc.service", log)
+        self.assertNotIn("disable", log)
 
     def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
         files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}

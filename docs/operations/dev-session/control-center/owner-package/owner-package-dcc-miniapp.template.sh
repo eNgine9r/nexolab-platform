@@ -177,7 +177,10 @@ if [ "$MODE" = rollback ]; then
   if [ -f "$STATE/units.json" ]; then
     read -r -a enabled_by_pkg <<<"$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["enabled"]))' "$STATE/units.json")"
     read -r -a created_by_pkg <<<"$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["created"]))' "$STATE/units.json")"
-    for u in "${enabled_by_pkg[@]}"; do sudo systemctl disable --now "$u" && echo "  $u disabled and stopped"; done
+    for u in "${enabled_by_pkg[@]}"; do
+      sudo systemctl disable --now "$u" || fail "could not disable $u; the rollback record is kept — retry --rollback"
+      echo "  $u disabled and stopped"
+    done
     for u in "${created_by_pkg[@]}"; do
       if [ -f "$SYSTEMD_DIR/$u" ]; then sudo mv "$SYSTEMD_DIR/$u" "$SYSTEMD_DIR/$u.removed-$STAMP"; echo "  $u moved aside"; fi
     done
@@ -203,6 +206,11 @@ for name, entry in record.items():
         print(f"  {name}: moved aside (did not exist before)")
 PY
     mv "$STATE/owner-files.json" "$STATE/owner-files.json.restored-$STAMP"
+    # A DCC service that rollback leaves running reads the owner login only at start: reload it.
+    if sudo systemctl is-active --quiet nexolab-dev-dcc.service; then
+      sudo systemctl try-restart nexolab-dev-dcc.service || fail "owner files restored, but nexolab-dev-dcc.service did not restart; restart it to apply them"
+      echo "  nexolab-dev-dcc.service restarted with the restored owner files"
+    fi
   fi
   production
   [ "$warnings" = 0 ] && echo "OWNER_ROLLBACK_DONE (log $LOG)" || echo "OWNER_ROLLBACK_DONE_WITH_WARNINGS (log $LOG)"
