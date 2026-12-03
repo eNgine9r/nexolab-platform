@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 
 import { ChartDensityControl } from "@/components/charts/chart-density-control";
+import { CustomHistoryRangeForm } from "@/components/charts/custom-history-range-form";
 import type { ChartDensityMode } from "@/features/charts/density";
 import { DashboardAlertEvents } from "@/components/live-dashboards/dashboard-alert-events";
 import { annotateChartGroups } from "@/features/charts/alert-events";
@@ -327,7 +328,6 @@ export function LiveTelemetryExplorer({
   const [customTo, setCustomTo] = useState(
     () => searchParams.get("to") ?? toLocalInput(initialTo, displayTimeZone),
   );
-  const [customError, setCustomError] = useState<string | null>(null);
   const [selectionMessage, setSelectionMessage] = useState<string | null>(null);
   const [hiddenSeriesKeys, setHiddenSeriesKeys] = useState<Set<string>>(() => new Set());
   const [soloSeriesKey, setSoloSeriesKey] = useState<string | null>(null);
@@ -545,7 +545,6 @@ export function LiveTelemetryExplorer({
       syncUrl(filters, telemetry.selectedKeys, nextRange);
       return;
     }
-    setCustomError(null);
     setRange(nextRange);
     telemetry.setHistoryRange(baseHistoryRange(nextRange));
     setViewportDomain(null);
@@ -553,28 +552,27 @@ export function LiveTelemetryExplorer({
     syncUrl(filters, telemetry.selectedKeys, nextRange);
   };
 
-  const applyCustomRange = () => {
-    const fromMs = fromLocalInput(customFrom, displayTimeZone);
-    const toMs = fromLocalInput(customTo, displayTimeZone);
+  // #2054: the same «Власний період» form as on Огляд and Енергія; an invalid period throws the operator message
+  const applyCustomRange = (fromMs: number | null, toMs: number | null) => {
     if (fromMs === null || toMs === null || fromMs >= toMs) {
-      setCustomError("Вкажіть коректний початок і кінець інтервалу.");
-      return;
+      throw new Error("Вкажіть коректний початок і кінець інтервалу.");
     }
     if (toMs - fromMs > CUSTOM_MAX_MS) {
-      setCustomError("Власний період не може бути довшим за 7 днів.");
-      return;
+      throw new Error("Власний період не може бути довшим за 7 днів.");
     }
     const historyNowMs = telemetry.historyWindow?.to.getTime() ?? initialTo;
     if (toMs > historyNowMs + 30_000 || fromMs < historyNowMs - CUSTOM_MAX_MS - 60_000) {
-      setCustomError("Власний період має бути в межах останніх 7 днів.");
-      return;
+      throw new Error("Власний період має бути в межах останніх 7 днів.");
     }
-    setCustomError(null);
+    const nextFrom = toLocalInput(fromMs, displayTimeZone);
+    const nextTo = toLocalInput(toMs, displayTimeZone);
+    setCustomFrom(nextFrom);
+    setCustomTo(nextTo);
     setRange("custom");
     telemetry.setHistoryRange("7d");
     setLiveFollow(false);
     setViewportDomain({ fromMs, toMs });
-    syncUrl(filters, telemetry.selectedKeys, "custom", customFrom, customTo);
+    syncUrl(filters, telemetry.selectedKeys, "custom", nextFrom, nextTo);
   };
 
   useEffect(() => {
@@ -748,38 +746,17 @@ export function LiveTelemetryExplorer({
         )}
 
         {range === "custom" ? (
-          <div className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-white/[0.07] bg-[#081a32]/60 p-3">
-            <label className="grid gap-1 text-xs text-slate-400">
-              Від
-              <input
-                type="datetime-local"
-                value={customFrom}
-                onChange={(event) => setCustomFrom(event.target.value)}
-                className="h-10 rounded-xl border border-white/10 bg-[#06142A] px-3 text-sm text-white"
-              />
-            </label>
-            <label className="grid gap-1 text-xs text-slate-400">
-              До
-              <input
-                type="datetime-local"
-                value={customTo}
-                onChange={(event) => setCustomTo(event.target.value)}
-                className="h-10 rounded-xl border border-white/10 bg-[#06142A] px-3 text-sm text-white"
-              />
-            </label>
-            <button
-              type="button"
-              onClick={applyCustomRange}
-              className="min-h-10 rounded-xl bg-cyan-400/15 px-4 text-xs font-medium text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-300"
-            >
-              Застосувати
-            </button>
-            {customError ? (
-              <p className="basis-full text-xs text-red-200" role="alert">
-                {customError}
-              </p>
-            ) : null}
-          </div>
+          <CustomHistoryRangeForm
+            key={`${customFrom}|${customTo}`}
+            testId="live-custom-range"
+            initialWindow={
+              customFromMs !== null && customToMs !== null
+                ? { from: new Date(customFromMs).toISOString(), to: new Date(customToMs).toISOString() }
+                : null
+            }
+            onApply={applyCustomRange}
+            onCancel={() => selectRange("1h")}
+          />
         ) : null}
 
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#081a32]/50 p-3">

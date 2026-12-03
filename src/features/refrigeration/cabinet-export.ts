@@ -97,7 +97,7 @@ export function buildCabinetCsv(rows: readonly { label: string; sample: Telemetr
 }
 
 export function cabinetCsvFilename(cabinetName: string, window: TelemetryHistoryWindow): string {
-  const safe = cabinetName.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "") || "vitryna";
+  const safe = cabinetName.replace(/[^\p{L}\p{N}._-]+/gu, "-").replace(/^-+|-+$/g, "") || "Вітрина";
   const stamp = (date: Date) => date.toISOString().slice(0, 16).replace(/[:T]/g, "-");
   return `${safe}_${stamp(window.from)}_${stamp(window.to)}.csv`;
 }

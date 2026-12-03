@@ -31,7 +31,7 @@ const CABINET_SEARCH_PARAMS = ["returnTo", "tab", "mode"] as const;
 export function CabinetSensorCharts({
   organizationId,
   bindings,
-  cabinetName = "vitryna",
+  cabinetName = "Вітрина",
   equipmentId,
 }: {
   organizationId?: string;

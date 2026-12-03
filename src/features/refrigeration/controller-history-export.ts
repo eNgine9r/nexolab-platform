@@ -163,18 +163,19 @@ export function buildControllerAnalysisCsv(input: ControllerAnalysisCsvInput): s
     .join("\r\n")}\r\n`;
 }
 
-export function controllerAnalysisCsvFilename(
-  equipmentId: string,
-  range: ControllerAnalysisExportRange,
-): string {
+/**
+ * #2054: an operator-readable file name — the cabinet name (any script, e.g. Ukrainian) and «Контролер», then the
+ * UTC interval; the technical controller id only when the cabinet name is unknown.
+ */
+export function controllerAnalysisCsvFilename(name: string, range: ControllerAnalysisExportRange): string {
   validateRange(range);
-  const safeEquipment = equipmentId.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "") || "controller";
+  const safeEquipment = name.replace(/[^\p{L}\p{N}_-]+/gu, "-").replace(/^-+|-+$/g, "") || "Контролер";
   const compact = (value: number) =>
     new Date(value)
       .toISOString()
       .replace(/[-:]/g, "")
       .replace(/\.\d{3}Z$/, "Z");
-  return `nexolab-${safeEquipment}-${compact(range.fromMs)}-${compact(range.toMs)}.csv`;
+  return `${safeEquipment}_${compact(range.fromMs)}-${compact(range.toMs)}.csv`;
 }
 
 function telemetryRow(
