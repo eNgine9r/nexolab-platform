@@ -1,3 +1,15 @@
+## 2026-12-03 (9) — Development Control Center runtime accepted on nexolab-edge-01 (#2065)
+
+- **Owner package v3 done** (`OWNER_PACKAGE_DONE`; the Product Owner reported an independent check of DCC, HTTPS 9443, the service and the timer).
+- **Verified by the agent at 19:29 UTC:**
+  - `nexolab-dev-dcc.service` is active and enabled in its own cgroup, listening only on `127.0.0.1:8765` (release `c12322f6`, about 31–55 MiB). The drain timer is active, and its last run succeeded. Both units are wanted by `nexolab-dev-session.service`.
+  - Crash recovery: after `kill -9`, systemd brought the service back in 11 s with a new PID (`NRestarts=1`).
+  - Routes: four routes 200, POST 405.
+  - Serve: `9443` proxies `/` to the dashboard. The existing `443/8443/8444/8445` routes and Funnel (443 only) are unchanged. A request with this node's owner identity got 200; forged headers with another login got 403.
+  - The Telegram menu button opens the DCC Mini App. The notification outbox has no failures.
+- **Production unchanged:** `c3420ffc` on all four interfaces; `:443` 302; telemetry ready (lag 0.17 s); agent `degraded` only for Embraco unit 2. Free 21 GiB.
+- **Not yet observed:** an actual reboot; the Mini App on the iPhone. Channels stay blocked by organization policy; two-way work uses Remote Control.
+
 ## 2026-12-03 (8) — Owner package v3 for the Control Center and the Telegram Mini App (#2082)
 
 - **PR #2083 merged** (exact-head GREEN, all review threads resolved): the template, builder and `serve_tool.py` are in the repository with 27 end-to-end tests that stub the system commands. It fixes the five ChatGPT findings and all PR review findings, each mutation-checked.
