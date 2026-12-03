@@ -23,6 +23,18 @@ tailscale serve status --json | python3 -I -B docs/operations/dev-session/contro
 
 The parser reads at most 64 KiB plus one byte. It checks known TCP, Web and AllowFunnel keys for the candidate port. Unknown top-level fields, malformed maps and nonempty Foreground or Services inventories prevent a no-collision result unless a collision is already observed. It emits no raw routes or hostnames. A no-collision result refers only to the supplied snapshot, not live port availability, current policy or an activation decision. Do not treat an empty snapshot as proof of complete inventory.
 
+## Current private access (2026-12-03, #2065)
+
+The Control Center runs on loopback only (`127.0.0.1:8765`). Private access from the iPhone uses the existing SSH path over Tailscale; nothing on the network changes:
+
+1. Tailscale is on on the iPhone.
+2. In Termius, open the existing host `nexolab-edge-01` (the same SSH login as for the tmux session) → Port Forwarding → new rule: Local, bind address `127.0.0.1`, local port `8765`, destination `127.0.0.1`, destination port `8765`. Start the rule.
+3. In Safari, open `http://localhost:8765/`. The Host guard accepts `localhost:8765` and `127.0.0.1:8765` only.
+
+Access needs the tailnet and the owner's SSH key; the dashboard is not reachable on the LAN, the Tailscale IP or any public URL. Stop: stop the forwarding rule. iOS may suspend the tunnel when Termius stays in the background for long.
+
+Tailscale Serve on 9443 (DCC-04B) is not activated: the read-only preflight on the live snapshot found no collision for 9443, but tailscaled has no operator user, so a Serve change needs root (owner), and an owner-only access rule needs a tailnet policy change that is not authorized. Both stay with the owner.
+
 ## Activation gates for DCC-04B
 
 1. Verify authorization and existing device/resource limits. Record the installed Serve version, all current Serve/Funnel/Services routes and actual host listeners without exporting private configuration. Compare snapshots immediately before and after a scoped change. Do not run reset or modify any existing production route.
