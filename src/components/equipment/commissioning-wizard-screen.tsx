@@ -421,7 +421,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       setPreflightLoadKey(`${organizationId}:${saved.id}`);
       preflightIdempotencyKey.current = null;
       if (result.result !== "passed" || refreshed.lifecycle !== "verified") {
-        setPreflightError("Read-only перевірка не пройдена. Контролер не додано до реєстру.");
+        setPreflightError("Перевірка лише читанням не пройдена. Контролер не додано до реєстру.");
       }
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
@@ -571,9 +571,9 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
               </div>
               <span className="rounded-full border border-amber-400/20 bg-amber-400/[0.07] px-3 py-1 text-[10px] text-amber-100">
                 {visibleSession?.lifecycle === "active"
-                  ? "Read-only monitoring active"
+                  ? "Моніторинг активний (лише читання)"
                   : visibleSession?.lifecycle === "pending_activation"
-                    ? "Activation pending"
+                    ? "Очікує активації"
                     : visibleSession?.lifecycle === "verified" &&
                         selectedProfile?.activationSupported === false
                       ? "Перевірено · моніторинг вимкнено"
@@ -821,7 +821,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                             ) : (
                               <ShieldCheck className="h-4 w-4" />
                             )}
-                            {preflightBusy ? "Read-only перевірка…" : "Перевірити та додати до реєстру"}
+                            {preflightBusy ? "Перевірка…" : "Перевірити та додати до реєстру"}
                           </button>
                         )
                       ) : null}
@@ -1069,18 +1069,18 @@ function ConnectionStep({
         {selected ? (
           <div className="rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.03] p-4">
             <dl className="grid gap-3 text-xs sm:grid-cols-2">
-              <SummaryRow label="Node" value={inventory?.nodeId ?? "—"} />
+              <SummaryRow label="Вузол" value={inventory?.nodeId ?? "—"} />
               <SummaryRow
                 label="Статус"
                 value={
                   selected.ownership === "production_bus"
-                    ? "Production bus · доступний"
-                    : "Вільний адаптер · commissioning only"
+                    ? "Робоча шина · доступна"
+                    : "Вільний адаптер · лише для підключення"
                 }
               />
-              <SummaryRow label="Bus ID" value={selected.busId} />
+              <SummaryRow label="Шина" value={selected.busId} />
               <SummaryRow
-                label="Serial"
+                label="Параметри порту"
                 value={
                   selected.serial
                     ? `${selected.serial.baudrate} 8${selected.serial.parity}${selected.serial.stopbits}`
@@ -1097,18 +1097,18 @@ function ConnectionStep({
             role="alert"
             className="rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-xs leading-5 text-amber-100"
           >
-            Локальний інвентар RS-485 недоступний. Вибір адаптера та bounded read-only preflight заблоковані,
-            але профіль і чернетку можна переглядати або зберігати. {inventoryError}
+            Локальний інвентар RS-485 недоступний. Вибір адаптера та обмежена перевірка лише читанням
+            заблоковані, але профіль і чернетку можна переглядати або зберігати. {inventoryError}
           </p>
         ) : (
           <p className="rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-xs leading-5 text-amber-100">
-            Оберіть адаптер. Ручне введення `/dev/ttyUSB*`, Node або Bus ID навмисно вимкнене.
+            Оберіть адаптер. Ручне введення шляху `/dev/ttyUSB*`, вузла або шини навмисно вимкнене.
           </p>
         )}
         <label className={labelClass}>
-          Modbus Unit ID
+          Адреса приладу (Modbus Unit ID)
           <input
-            aria-label="Modbus Unit ID"
+            aria-label="Адреса приладу (Modbus Unit ID)"
             disabled={disabled || searchRunning}
             type="number"
             min={1}
@@ -1178,32 +1178,32 @@ function ProfileStep({
             <h3 className="font-semibold text-white">{profile.displayName}</h3>
           </div>
           <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
-            <SummaryRow label="Profile ID" value={profile.id} />
+            <SummaryRow label="Ідентифікатор профілю" value={profile.id} />
             <SummaryRow label="Версія" value={profile.version} />
-            <SummaryRow label="Transport" value="Modbus RTU" />
-            <SummaryRow label="Capability" value={profile.capabilityStatus} />
+            <SummaryRow label="Протокол" value="Modbus RTU" />
+            <SummaryRow label="Підтримка" value={profile.capabilityStatus} />
             <SummaryRow
-              label="Activation"
+              label="Активація"
               value={
                 profile.activationSupported
-                  ? "Read-only monitoring after preflight"
-                  : "Disabled — discovery/preflight only"
+                  ? "Моніторинг лише читанням після перевірки"
+                  : "Вимкнено — лише пошук і перевірка"
               }
             />
           </dl>
           <p className="mt-4 text-xs leading-5 text-slate-400">{profile.evidenceNote}</p>
           {!profile.activationSupported ? (
             <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] p-3 text-xs leading-5 text-amber-100">
-              Цей профіль дозволяє лише read-only discovery/preflight. Production polling та activation не
-              доступні до окремого Work Package.
+              Цей профіль дозволяє лише пошук і перевірку читанням. Робоче опитування та активація недоступні
+              до окремого пакета робіт.
             </p>
           ) : null}
         </div>
       ) : (
         <div className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.05] p-4 text-sm text-rose-100">
-          <p className="font-semibold">Unsupported / Profile required</p>
+          <p className="font-semibold">Не підтримується — потрібен профіль</p>
           <p className="mt-2 text-xs leading-5 text-rose-100/70">
-            Невідома модель може залишитися чернеткою, але не переходить до preflight чи activation.
+            Невідома модель може залишитися чернеткою, але не переходить до перевірки чи активації.
           </p>
         </div>
       )}
@@ -1281,10 +1281,10 @@ function ReviewStep({
     >
       <dl className="grid gap-3 sm:grid-cols-2">
         <SummaryRow label="Пристрій" value={`${draft.manufacturer || "—"} ${draft.model || ""}`} />
-        <SummaryRow label="Профіль" value={profile?.displayName ?? "Unsupported / Profile required"} />
-        <SummaryRow label="Node / bus" value={`${draft.nodeId ?? "—"} / ${draft.busId ?? "—"}`} />
-        <SummaryRow label="Unit ID" value={draft.unitId?.toString() ?? "—"} />
-        <SummaryRow label="Stable identity" value={draft.stableTransportIdentifier ?? "—"} />
+        <SummaryRow label="Профіль" value={profile?.displayName ?? "Не підтримується — потрібен профіль"} />
+        <SummaryRow label="Вузол / шина" value={`${draft.nodeId ?? "—"} / ${draft.busId ?? "—"}`} />
+        <SummaryRow label="Адреса приладу" value={draft.unitId?.toString() ?? "—"} />
+        <SummaryRow label="Стабільний шлях адаптера" value={draft.stableTransportIdentifier ?? "—"} />
         <SummaryRow label="Цільове обладнання" value={equipment?.name ?? "Не вибрано"} />
       </dl>
       <div
@@ -1322,12 +1322,13 @@ function PreflightPanel({
     <section className="mt-7 rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.025] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Safe preflight</p>
+          <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Безпечна перевірка</p>
           <h3 className="mt-1 flex items-center gap-2 font-semibold text-white">
-            <ShieldCheck className="h-4 w-4 text-cyan-300" /> Read-only перевірка підключення
+            <ShieldCheck className="h-4 w-4 text-cyan-300" /> Перевірка підключення лише читанням
           </h3>
           <p className="mt-2 max-w-2xl text-xs leading-5 text-slate-400">
-            Exact node / bus / stable adapter / Unit ID / profile. Дозволене лише визначене профілем читання.
+            Точні вузол, шина, стабільний адаптер, адреса і профіль. Дозволене лише визначене профілем
+            читання.
           </p>
         </div>
         <button
@@ -1341,7 +1342,7 @@ function PreflightPanel({
       </div>
       {!ready ? (
         <p className="mt-3 rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-xs text-amber-100">
-          Спочатку збережіть повний supported commissioning intent у стані ready_for_preflight.
+          Спочатку збережіть повну конфігурацію підтримуваного приладу, готову до перевірки.
         </p>
       ) : null}
       {error ? (
@@ -1351,28 +1352,28 @@ function PreflightPanel({
       ) : null}
       <div className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
         <EvidenceStatus
-          label="software verified"
+          label="Програмно перевірено"
           state="passed"
           detail="Фіксований профіль лише для читання; команди запису недоступні."
         />
         <EvidenceStatus
-          label={attempt ? evidenceLabel(attempt.evidenceLevel) : "hardware unverified"}
+          label={attempt ? evidenceLabel(attempt.evidenceLevel) : "Обладнання не перевірено"}
           state={attempt?.result === "passed" && !stale ? "passed" : "neutral"}
           detail={
             stale
-              ? "Evidence belongs to an older commissioning version."
-              : (attempt?.code ?? "Live preflight has not completed.")
+              ? "Докази належать попередній версії налаштування."
+              : (attempt?.code ?? "Перевірку на обладнанні ще не завершено.")
           }
         />
         <EvidenceStatus
-          label="Modbus writes"
+          label="Запис Modbus"
           state={evidence?.modbusWrites === "none" ? "passed" : "neutral"}
-          detail={evidence?.modbusWrites === "none" ? "none" : "No persisted live evidence yet"}
+          detail={evidence?.modbusWrites === "none" ? "немає" : "Збережених доказів ще немає"}
         />
         <EvidenceStatus
-          label="Hardware writes"
+          label="Запис в обладнання"
           state={evidence?.hardwareWrites === "none" ? "passed" : "neutral"}
-          detail={evidence?.hardwareWrites === "none" ? "none" : "No persisted live evidence yet"}
+          detail={evidence?.hardwareWrites === "none" ? "немає" : "Збережених доказів ще немає"}
         />
       </div>
       {evidence?.checks.length ? (
@@ -1446,12 +1447,12 @@ function ActivationPanel({
     <section className="mt-5 rounded-2xl border border-emerald-300/10 bg-emerald-400/[0.025] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[9px] tracking-[0.16em] text-emerald-300 uppercase">Controlled activation</p>
+          <p className="text-[9px] tracking-[0.16em] text-emerald-300 uppercase">Контрольована активація</p>
           <h3 className="mt-1 flex items-center gap-2 font-semibold text-white">
-            <RadioTower className="h-4 w-4 text-emerald-300" /> Read-only monitoring enrollment
+            <RadioTower className="h-4 w-4 text-emerald-300" /> Увімкнення моніторингу лише читанням
           </h3>
           <p className="mt-2 max-w-2xl text-xs leading-5 text-slate-400">
-            Активація дозволена лише після current successful preflight. Конфігурація сама по собі не означає
+            Активація дозволена лише після поточної успішної перевірки. Конфігурація сама по собі не означає
             «Онлайн» означає: прилад відповідає, дані передаються, опитування заплановане й нове значення
             збережено.
           </p>
@@ -1467,7 +1468,7 @@ function ActivationPanel({
       </div>
       <div className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
         <EvidenceStatus
-          label={`Activation state: ${state}`}
+          label={`Стан активації: ${state}`}
           state={
             state === "active"
               ? "passed"
@@ -1476,15 +1477,13 @@ function ActivationPanel({
                 : "neutral"
           }
           detail={
-            attempt?.completedAt
-              ? `Completed: ${attempt.completedAt}`
-              : "No completed activation evidence yet."
+            attempt?.completedAt ? `Завершено: ${attempt.completedAt}` : "Завершеної активації ще немає."
           }
         />
         <EvidenceStatus
-          label="Write safety"
+          label="Безпека запису"
           state="passed"
-          detail="FC05/06/15/16, controller parameter changes and hardware writes are outside this contract."
+          detail="Команди FC05/06/15/16, зміна параметрів контролера та запис в обладнання поза межами цього контракту."
         />
       </div>
       {plan ? (
@@ -1540,7 +1539,7 @@ function ActivationPanel({
         </div>
       ) : (
         <p className="mt-3 rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-xs text-amber-100">
-          Current successful preflight is required before an activation plan can be generated.
+          Для плану активації потрібна поточна успішна перевірка.
         </p>
       )}
       {plan?.warnings.length ? (
@@ -1585,12 +1584,25 @@ function EvidenceStatus({
   );
 }
 
+const LIFECYCLE_LABELS: Record<CommissioningSession["lifecycle"], string> = {
+  draft: "Чернетка",
+  ready_for_preflight: "Готово до перевірки",
+  verified: "Перевірено",
+  pending_activation: "Очікує активації",
+  active: "Активний",
+  activation_failed: "Помилка активації",
+  rolled_back: "Відкочено",
+  blocked: "Заблоковано",
+  unsupported: "Не підтримується",
+  cancelled: "Скасовано",
+};
+
 function evidenceLabel(level: CommissioningPreflightAttempt["evidenceLevel"]): string {
-  if (level === "hardware_verified") return "hardware verified";
-  if (level === "partially_verified") return "partially verified";
-  if (level === "unsupported") return "unsupported";
-  if (level === "unverified") return "unverified";
-  return "hardware unverified";
+  if (level === "hardware_verified") return "Обладнання перевірено";
+  if (level === "partially_verified") return "Перевірено частково";
+  if (level === "unsupported") return "Не підтримується";
+  if (level === "unverified") return "Не перевірено";
+  return "Обладнання не перевірено";
 }
 
 function StepFrame({
@@ -1631,26 +1643,32 @@ function CommissioningSummary({
 }) {
   return (
     <aside className="rounded-3xl border border-white/[0.07] bg-[#08182e]/80 p-4 xl:sticky xl:top-24 xl:self-start">
-      <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Live summary</p>
-      <h2 className="mt-2 font-semibold text-white">Чернетка комісіонування</h2>
+      <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Підсумок</p>
+      <h2 className="mt-2 font-semibold text-white">Чернетка підключення</h2>
       <dl className="mt-5 space-y-3">
         <SummaryRow
-          label="Lifecycle"
-          value={session?.lifecycle ?? (unsupported ? "unsupported after save" : "not saved")}
+          label="Стан"
+          value={
+            session
+              ? LIFECYCLE_LABELS[session.lifecycle]
+              : unsupported
+                ? "Не підтримується після збереження"
+                : "Не збережено"
+          }
         />
         <SummaryRow label="Пристрій" value={`${draft.manufacturer || "—"} ${draft.model || ""}`} />
-        <SummaryRow label="Профіль" value={profile?.displayName ?? "Profile required"} />
-        <SummaryRow label="Connection" value={`${draft.nodeId ?? "—"} · ${draft.busId ?? "—"}`} />
-        <SummaryRow label="Binding" value={equipment?.name ?? "Не вибрано"} />
+        <SummaryRow label="Профіль" value={profile?.displayName ?? "Потрібен профіль"} />
+        <SummaryRow label="Підключення" value={`${draft.nodeId ?? "—"} · ${draft.busId ?? "—"}`} />
+        <SummaryRow label="Прив’язка" value={equipment?.name ?? "Не вибрано"} />
         <SummaryRow label="Версія" value={session ? String(session.version) : "—"} />
       </dl>
       <div className="mt-5 rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-[10px] leading-4 text-amber-100/80">
-        Hardware verification: {preflight ? evidenceLabel(preflight.evidenceLevel) : "не виконувалась"}
+        Перевірка обладнання: {preflight ? evidenceLabel(preflight.evidenceLevel) : "не виконувалась"}
         <br />
-        Acquisition activation:{" "}
-        {profile?.activationSupported === false ? "disabled by profile" : "не виконувалась"}
+        Активація збору даних:{" "}
+        {profile?.activationSupported === false ? "вимкнена профілем" : "не виконувалась"}
         <br />
-        Modbus writes: відсутні
+        Запис Modbus: відсутній
       </div>
     </aside>
   );

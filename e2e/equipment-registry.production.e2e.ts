@@ -849,8 +849,8 @@ test("renders and navigates the authenticated Equipment and metrology registry",
           await engineerPage.getByRole("textbox", { name: "Модель", exact: true }).fill("Unsupported 802");
           await engineerPage.getByRole("button", { name: "Зберегти чернетку" }).click();
           await expect(engineerPage).toHaveURL(/\/equipment\/onboarding\/[0-9a-f-]+$/);
-          await expect(engineerPage.getByText("unsupported", { exact: true })).toBeVisible();
-          await expect(engineerPage.getByText("Profile required", { exact: true })).toBeVisible();
+          await expect(engineerPage.getByText("Не підтримується", { exact: true })).toBeVisible();
+          await expect(engineerPage.getByText("Потрібен профіль", { exact: true })).toBeVisible();
 
           expect(engineerAcquisitionMutations).toEqual([]);
           engineerRequests.splice(0);
