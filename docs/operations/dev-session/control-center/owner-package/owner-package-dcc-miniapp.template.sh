@@ -256,13 +256,14 @@ read -r -p "  Allow ONLY '$login' to open the Control Center remotely? [y/N] " a
 [[ "$login" =~ ^[^[:space:]]{3,256}$ ]] || fail "invalid login"
 package_lock
 
-step "B. owner files (backup before overwrite)"
-result=$(asdev python3 -I - "$DCC_URL" "$login" "$STAMP" <<'PY'
-import json, os, shutil, sys
+step "B. owner files (backup and journal before overwrite)"
+# Phase 1 (nexolab-dev): back up every file that will change; nothing is replaced yet.
+plan=$(asdev python3 -I - "$DCC_URL" "$login" "$STAMP" <<'PY'
+import json, os, sys
 from pathlib import Path
 cfg = Path.home() / ".config/nexolab-dev"
 cfg.mkdir(mode=0o700, parents=True, exist_ok=True)
-changes = {}
+plan = {}
 for name, value in (("dcc-url", sys.argv[1]), ("dcc-owner-login", sys.argv[2])):
     path, text = cfg / name, value + "\n"
     if path.is_file() and path.read_text() == text:
@@ -279,30 +280,42 @@ for name, value in (("dcc-url", sys.argv[1]), ("dcc-owner-login", sys.argv[2])):
                 continue
             with os.fdopen(fd, "wb") as handle:
                 handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
             break
         else:
             raise SystemExit("no free backup name")
         print(f"  {name}: previous content kept as {backup}", file=sys.stderr)
-    tmp = cfg / (name + ".new")
-    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as handle:
-        handle.write(text)
-    tmp.replace(path)
-    print(f"  {name}: written (0600)", file=sys.stderr)
-    changes[name] = {"backup": backup}
-print(json.dumps(changes))
+    plan[name] = {"backup": backup, "value": text}
+print(json.dumps(plan))
 PY
-) || fail "owner files not written"
-python3 -I - "$STATE/owner-files.json" "$result" <<'PY'
+) || fail "owner-file backups not created; nothing replaced"
+# Journal (owner state, durable) before any replacement; the first record per file is kept until rollback.
+python3 -I - "$STATE/owner-files.json" "$plan" <<'PY'
 import json, os, sys
-path, new = sys.argv[1], json.loads(sys.argv[2])
+path, plan = sys.argv[1], json.loads(sys.argv[2])
 record = json.load(open(path)) if os.path.exists(path) else {}
-for name, entry in new.items():
-    record.setdefault(name, entry)   # the first record (state before the first --apply) is kept until rollback
+for name, entry in plan.items():
+    record.setdefault(name, {"backup": entry["backup"]})
 tmp = path + ".new"
 with open(tmp, "w") as handle:
     json.dump(record, handle)
+    handle.flush()
+    os.fsync(handle.fileno())
 os.replace(tmp, path)
+PY
+# Phase 2 (nexolab-dev): replace the planned files.
+asdev python3 -I - "$plan" <<'PY' || fail "owner files not fully written; the journal allows --rollback"
+import json, os, sys
+from pathlib import Path
+cfg = Path.home() / ".config/nexolab-dev"
+for name, entry in json.loads(sys.argv[1]).items():
+    tmp = cfg / (name + ".new")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as handle:
+        handle.write(entry["value"])
+    tmp.replace(cfg / name)
+    print(f"  {name}: written (0600)", file=sys.stderr)
 PY
 
 step "A. DCC units"

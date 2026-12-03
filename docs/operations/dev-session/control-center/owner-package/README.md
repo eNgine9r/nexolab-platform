@@ -14,6 +14,6 @@
   - A Serve read failure after the change reverts the route. If neither verification nor revert succeeds, an intent marker written before the change lets `--rollback` remove it, but only while the route is still exactly the intended HTTPS proxy to `127.0.0.1:8765`.
   - `--rollback` disables and moves aside only units that this package created or enabled. Each unit change is journalled durably before it is made, so a partial failure stays recoverable. Units it did not install stay untouched.
   - Snapshots written by the root step are handed to the package owner. The ownership record is saved before the pending intent is retired.
-  - Owner-file backups get unique, never-overwritten names. The first record is kept until rollback.
+  - Owner-file backups get unique, never-overwritten names. The first record is kept until rollback. Owner files change in two phases (backup and durable journal first, then replacement), so a partial write is recoverable.
   - A package-level lock refuses a second concurrent run.
 - `tests/test_ci_dcc_owner_package.py` runs the built package end to end with stubbed `sudo`, `flock`, `tailscale`, `systemctl` and similar commands on a temporary root (`DCC_PKG_TEST_ROOT`, never set on the Raspberry Pi). It covers each fix, the report mode, a busy lock, an unexpected Serve difference and the rollback.

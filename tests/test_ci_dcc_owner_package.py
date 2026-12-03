@@ -354,6 +354,18 @@ class OwnerPackageTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual((self.cfg / "dcc-owner-login").read_text(), "original@example.com\n")
 
+    def test_partial_owner_file_write_is_rolled_back(self):  # #2083 review
+        self.cfg.mkdir(parents=True)
+        (self.cfg / "dcc-url").write_text("https://old.example.ts.net/\n")
+        (self.cfg / "dcc-owner-login.new").mkdir()   # makes the second replacement fail
+        code, out = self.run_pkg("--apply")
+        self.assertNotEqual(code, 0)
+        self.assertIn("the journal allows --rollback", out)
+        self.assertEqual((self.cfg / "dcc-url").read_text(), "https://nexolab-edge-01.tail7f9b04.ts.net:9443/\n")
+        code, out = self.run_pkg("--rollback")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.cfg / "dcc-url").read_text(), "https://old.example.ts.net/\n")
+
     def test_rollback_without_apply_leaves_existing_units(self):  # #2083 review
         files = {name: (ROOT / path).read_bytes() for name, path in build.EMBED.items()}
         for unit in ("nexolab-dev-dcc.service", "nexolab-dev-notify-drain.service", "nexolab-dev-notify-drain.timer"):
