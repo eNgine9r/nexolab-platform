@@ -1,3 +1,10 @@
+## 2026-12-03 — Owner package: Control Center service, private HTTPS and Telegram conversation (#2065, #2071, #2072, #2045)
+
+- Root is needed for the systemd units, the dev-session start script and Tailscale Serve; installing Bun as the development identity was refused by the agent's safety classifier. All owner actions are in one package. As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-dcc-telegram-20261203.sh` (`6090a7225ff49415c12031a060692a5e7800dabd8a155c34ad4f09d6751de165`), copy it to `~`, run it once without arguments (report only), then with `--apply`. `--rollback` undoes it.
+- Additionally, in the claude.ai admin console: Organization settings → Claude Code → Channels → enable (Team organization; channel messages are blocked until then).
+- Then, in the tmux pane of the main Claude session: `/exit`, then `~/nexolab-platform/docs/operations/dev-session/start-main-session.sh`. Two Claude processes (tmux windows 0 and 1) currently hold the same conversation; the helper refuses until only one remains.
+- Until then: the Control Center runs as the tmux preview (no reboot persistence); notifications work through the Dev Supervisor hooks; private access uses the SSH tunnel.
+
 ## 2026-12-02 — (resolved 2026-12-03) Broker 1.19.0 (#2033) installed and verified
 
 - PR #2034 removes the cause of the Stage 2 leftovers (space check before staging, no regenerable copy kept after a failed prepare, verified deploy copies pruned). Until the owner installs 1.19.0, the agent runs LAN prepare only with ≥ 23.5 GiB free and never retries a prepare stopped by the reserve.
