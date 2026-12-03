@@ -606,7 +606,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(page.getByText(/загальний лічильник/i)).toHaveCount(0);
 
     await expect(page.getByRole("heading", { name: "Споживання з підтвердженого лічильника" })).toBeVisible();
-    await expect(page.getByText(/restart\/power-cycle доказу/i)).toBeVisible();
+    await expect(page.getByText(/недоступне, а не вигадане/i)).toBeVisible();
 
     const chart = page.getByTestId("energy-history-chart");
     const plot = chart.getByRole("application", { name: "Інтерактивний графік вимірювань" });

@@ -171,7 +171,7 @@ async function waitForOverviewBackgroundReadModelsSettled(page: Page): Promise<v
 
 async function waitForRouteUsable(page: Page, route: RouteKey): Promise<void> {
   if (route === "overview") {
-    await expect(page.getByRole("heading", { name: "Температура · XJP60D", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Температура", exact: true }).first()).toBeVisible();
     await expect(page.getByRole("region", { name: "Стан вимірювань наживо" })).not.toContainText(
       "Підключення",
     );

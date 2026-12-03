@@ -322,7 +322,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     ).toBeVisible();
     const summary = page.getByTestId("chart-accessible-summary");
     await expect(summary).toHaveCount(1);
-    await expect(summary).toContainText("Період Live");
+    await expect(summary).toContainText("Період Наживо");
     await expect(summary).toContainText("Видимих серій 8");
     await expect(summary).toContainText("Осей 2");
     await expect(summary).toContainText("°C");
