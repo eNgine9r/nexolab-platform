@@ -44,6 +44,44 @@ def bounded_json(path):
         return {}
 
 
+TEXT_LIMIT = 300
+BLOCKER_LIMIT = 8
+BLOCKERS_READ_LIMIT = 256 * 1024
+CLOSED_BLOCKER = ("(resolved", "(done", "(not a fault", "(closed", "fixed)", "(superseded")
+BLOCKER_DAYS = 7  # older entries are often closed without a marker; show only recent dated ones
+
+
+def short(value, limit=TEXT_LIMIT):
+    """Bounded single-line text from the repository's public project state (#2079)."""
+    if not isinstance(value, str):
+        return None
+    text = " ".join(value.split())
+    return (text[:limit - 1] + "…") if len(text) > limit else (text or None)
+
+
+def open_blockers(path, now=None):
+    """Recent open entries of .project/BLOCKERS.md: level-2 headings dated within BLOCKER_DAYS and
+    not marked resolved/done/not a fault."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(fd, "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return {"items": [], "total": 0}
+            text = f.read(BLOCKERS_READ_LIMIT).decode("utf-8", "replace")
+    except OSError:
+        return {"items": [], "total": 0}
+    headings = [line[3:].strip() for line in text.splitlines() if line.startswith("## ")]
+    def recent(heading):
+        try:
+            day = datetime.strptime(heading[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        except ValueError:
+            return False
+        return 0 <= (now - day).days <= BLOCKER_DAYS
+    current = [h for h in headings if recent(h) and not any(mark in h.lower() for mark in CLOSED_BLOCKER)]
+    return {"items": [short(h, 200) for h in current[:BLOCKER_LIMIT]], "total": len(current)}
+
+
 def issue(value):
     return value if type(value) is int and 0 < value < 10**9 else None
 
@@ -77,6 +115,7 @@ def checkpoint_state(checkpoint, sprint, now):
     ordered = sorted(candidates, key=rank)
     tasks = [{"issue": num, "lifecycle": lifecycle} for num, lifecycle, _ in ordered[:TASK_LIMIT]]
     return {"issue": active, "timestamp": stamp, "age_seconds": age,
+            "event": short(checkpoint.get("event")), "next_action": short(checkpoint.get("next_action")),
             "freshness": "historical" if age is not None else "unknown", "tasks": tasks,
             "tasks_total": len(candidates)}
 
@@ -195,6 +234,7 @@ class Collector:
         except OSError:
             disk_percent, free, reserve = None, None, None
         project = checkpoint_state(bounded_json(self.repo / ".project/LAST_CHECKPOINT.json"), bounded_json(self.repo / ".project/ACTIVE_SPRINT.json"), now)
+        project["blockers"] = open_blockers(self.repo / ".project/BLOCKERS.md", now)
         agent = claude_detected()
         try:
             socket = (Path.home() / "nexolab.sock").is_socket()
@@ -236,7 +276,16 @@ def render(route, data):
         reserve = "Резерв ≥ 20 GiB" if data["reserve_ok"] is True else "Нижче резерву" if data["reserve_ok"] is False else "Невідомо"
         body = '<section class="panel"><h2>Claude Code</h2>' + row("Процес", "Виявлено" if data["claude"] == "detected" else "Не підтверджено") + row("Останній checkpoint", link(p["issue"])) + '<p>Наявність процесу не підтверджує виконання завдання.</p></section><div class="grid">' + tiles + '</div><section class="panel"><h2>Ресурси та компоненти</h2>' + row("Вільно на /", e(display(data["free_gib"], " GiB"))) + row("Диск", e(reserve)) + row("tmux", "Сокет наявний" if data["tmux_socket"] else "Не підтверджено") + row("Приватний HTTPS", "Лише власник" if data.get("serve") else "Вимкнено") + row("Сповіщення Telegram", notification_text(data.get("notifications"))) + '</section>'
     elif route == "/tasks":
-        body = '<section class="panel"><h2>Локальний стан проєкту</h2>' + row("Checkpoint", link(p["issue"])) + row("Вік запису, хв", e(display(round(p["age_seconds"] / 60) if p["age_seconds"] is not None else None))) + '<p>Історія репозиторію, не поточний GitHub CI.</p></section><section class="panel"><h2>Незавершені задачі: показано ' + e(str(len(p["tasks"]))) + ' з ' + e(str(p.get("tasks_total", len(p["tasks"])))) + '</h2>' + ("".join(row(f'Issue #{task["issue"]}', e(LABELS[task["lifecycle"]])) for task in p["tasks"]) or "Немає доступних записів") + '</section>'
+        blockers = p.get("blockers") or {"items": [], "total": 0}
+        head = ('<section class="panel"><h2>Прогрес розробки</h2>' + row("Checkpoint", link(p["issue"]))
+                + row("Вік запису, хв", e(display(round(p["age_seconds"] / 60) if p["age_seconds"] is not None else None)))
+                + (f'<p>{e(p["event"])}</p>' if p.get("event") else "")
+                + (f'<p><strong>Далі:</strong> {e(p["next_action"])}</p>' if p.get("next_action") else "")
+                + '<p>Запис репозиторію, не поточний GitHub CI.</p></section>'
+                + f'<section class="panel"><h2>Відкриті блокери за {BLOCKER_DAYS} днів: {e(str(blockers["total"]))}</h2>'
+                + ("".join(f'<p class="warn">{e(item)}</p>' for item in blockers["items"]) or '<p class="good">Відкритих блокерів немає</p>')
+                + '</section>')
+        body = head + '<section class="panel"><h2>Незавершені задачі: показано ' + e(str(len(p["tasks"]))) + ' з ' + e(str(p.get("tasks_total", len(p["tasks"])))) + '</h2>' + ("".join(row(f'Issue #{task["issue"]}', e(LABELS[task["lifecycle"]])) for task in p["tasks"]) or "Немає доступних записів") + '</section>'
     else:
         body = '<section class="panel"><h2>Локальні спостереження</h2><p>До 30 змін з моменту запуску. Не журнал дій Claude.</p>' + "".join(row(event["at"], "Перший знімок" if event["kind"] == "first" else "Зміна стану") for event in data["events"]) + '</section>'
     if route in ("/", "/tasks"):
@@ -327,8 +376,27 @@ class Tests(unittest.TestCase):
         state = checkpoint_state(cp, {"work_packages": [{"issue": 2047, "lifecycle": "ready", "title": "PRIVATE"}]}, now)
         self.assertEqual(state["age_seconds"], 3600)
         self.assertEqual(state["freshness"], "historical")
-        self.assertNotIn("PRIVATE", json.dumps(state))
+        # Sprint titles stay out; the checkpoint event/next action are public repository state (#2079).
+        self.assertNotIn("PRIVATE", json.dumps(state["tasks"]))
+        self.assertEqual(state["event"], "PRIVATE")
+        self.assertEqual(short("a  b\n c"), "a b c")
+        self.assertEqual(len(short("x" * 500)), TEXT_LIMIT)
         self.assertIsNone(checkpoint_state({"timestamp": "2030-01-01T00:00:00Z"}, {}, now)["age_seconds"])
+
+    def test_open_blockers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "BLOCKERS.md"
+            self.assertEqual(open_blockers(path), {"items": [], "total": 0})
+            path.write_text("## 2026-12-03 — Owner package <b>\n- x\n## 2026-12-02 — (resolved) old\n## 2026-12-01 — (done) y\n"
+                            "## 2026-11-30 — (not a fault) z\n## 2026-11-28 — Exception expires\n## 2026-11-01 — stale\n## Undated\n")
+            now = datetime(2026, 12, 3, 12, tzinfo=timezone.utc)
+            self.assertEqual(open_blockers(path, now), {"items": ["2026-12-03 — Owner package <b>", "2026-11-28 — Exception expires"], "total": 2})
+            data = Collector(Path(directory), outbox=Path(directory) / "none.sqlite3").collect()
+            data["project"]["blockers"] = open_blockers(path, now)
+            page = render("/tasks", data)
+            self.assertIn("Відкриті блокери за 7 днів: 2", page)
+            self.assertIn("Owner package &lt;b&gt;", page)
+            self.assertNotIn("<b>", page)
 
     def test_bounded_json(self):
         with tempfile.TemporaryDirectory() as directory:
