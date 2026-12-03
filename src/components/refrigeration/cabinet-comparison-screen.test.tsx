@@ -153,4 +153,9 @@ describe("CabinetComparisonScreen (#1982)", () => {
     expect(mock.explorerNames?.["edge-01/2-compressor-speed"]).toBe("Вітрина 2 · Компресор");
     expect(button).toHaveAttribute("aria-pressed", "true");
   });
+
+  it("offers the CSV export of the compared series (#2038)", async () => {
+    render(<CabinetComparisonScreen />);
+    expect(await screen.findByRole("button", { name: "Експорт CSV" })).toBeDisabled(); // nothing selected yet
+  });
 });
