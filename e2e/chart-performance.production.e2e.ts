@@ -338,7 +338,10 @@ async function assertExactStatistics(page: Page, channels: number): Promise<void
   await expect(rows).toHaveCount(channels, { timeout: 60_000 });
   for (let channel = 1; channel <= channels; channel += 1) {
     const row = rows.filter({
-      has: page.locator("th", { hasText: new RegExp(`(^|\\s)perf-${channel} · temperature`) }),
+      // #1852: operator name «Датчик N · °C» (the technical «perf-N · temperature» until every view uses it)
+      has: page.locator("th", {
+        hasText: new RegExp(`(^|\\s)(perf-${channel} · temperature|Датчик ${channel} · )`),
+      }),
     });
     await expect(row).toHaveCount(1);
     const cells = row.locator("td");
