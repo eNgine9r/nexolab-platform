@@ -7,6 +7,7 @@
   - WP F: #2103, #2105.
 
   Details and remaining items are in `docs/operations/inventory/monitoring-audit-2026-12-04.md` (Progress 2026-12-04).
+
 - **:443 released:** `3ac0322f`, build `itY9N5vVN13BEyDityWd-`, broker `deploy.https-frontend`, receipts 753 (prepare) and 755 (execute, `HTTPS_FRONTEND_GREEN`).
   - Verified: `:3105` serves the build, and `:443` answers 302 to `/oauth2/start`.
   - Rollback: `phase=rollback` to `c3420ffc` (`wj21UMHQE48_JnawRtmWi`).
