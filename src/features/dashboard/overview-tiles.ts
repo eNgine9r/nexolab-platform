@@ -55,7 +55,8 @@ export function overviewTileState(sample: TelemetrySample, now: number): Overvie
   if (!isLiveSampleFresh(sample, now, resolveLiveFreshness(sample))) {
     const capturedAt = Date.parse(sample.captured_at);
     const age = Number.isFinite(capturedAt) ? ` · ${ageLabel(now - capturedAt)}` : "";
-    return { current: false, problem: false, stale: true, label: `Застаріло${age}` };
+    // #2098 review: an outage does not clear the last reported alarm; freshness and alarm stay visible together
+    return { current: false, problem: sample.alarm !== null, stale: true, label: `Застаріло${age}` };
   }
   const alarm = sample.alarm !== null;
   return { current: true, problem: alarm, stale: false, label: overviewQualityLabel(sample.quality) };

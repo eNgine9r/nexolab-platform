@@ -78,6 +78,11 @@ describe("#2097 a tile never shows an outdated or invalid reading as current", (
     expect(overviewTileState(reading("2026-12-04T07:00:00Z"), now).label).toBe("Застаріло · 3 год тому");
   });
 
+  it("keeps the last alarm visible when the reading becomes stale", () => {
+    const alarmed = { ...reading("2026-12-04T09:48:00Z"), alarm: "high" } as TelemetrySample;
+    expect(overviewTileState(alarmed, now)).toMatchObject({ current: false, stale: true, problem: true });
+  });
+
   it("reports a sensor error as a problem, never as a value", () => {
     expect(overviewTileState(reading("2026-12-04T09:59:50Z", "sensor_error"), now)).toMatchObject({
       current: false,
