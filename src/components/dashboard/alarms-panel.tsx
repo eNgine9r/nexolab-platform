@@ -76,10 +76,13 @@ export function AlarmsPanel({
   organizationId = null,
   equipmentNames,
   channelNames,
+  sensorDeviations = 0,
 }: {
   mode?: "demo" | "live";
   organizationId?: string | null;
   samples?: TelemetrySample[];
+  /** #2113: how many sensor deviations the page lists above this panel's journal events. */
+  sensorDeviations?: number;
   /** #2036: operator names (commissioned registry) instead of technical ids. */
   equipmentNames?: Readonly<Record<string, string>>;
   channelNames?: Readonly<Record<string, string>>;
@@ -146,12 +149,18 @@ export function AlarmsPanel({
             </span>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-slate-100">
-                {unverified ? "Стан подій не підтверджено" : "Відкритих подій немає"}
+                {unverified
+                  ? "Стан подій не підтверджено"
+                  : sensorDeviations > 0
+                    ? "У журналі тривог відкритих подій немає"
+                    : "Відкритих подій немає"}
               </p>
               <p className="mt-1 text-xs leading-5 text-slate-400">
                 {unverified
                   ? "Не вдалося оновити журнал тривог; останній отриманий список був порожнім."
-                  : "У журналі немає активних або підтверджених подій. Відхилення телеметрії показані окремо."}
+                  : sensorDeviations > 0
+                    ? "Відхилення датчиків показано вище: їх видно одразу, ще до спрацювання правила тривоги."
+                    : "У журналі немає активних або підтверджених подій. Відхилення телеметрії показані окремо."}
               </p>
             </div>
           </div>

@@ -448,7 +448,9 @@ test("protects and renders authenticated REST, history and WebSocket telemetry",
           expect(Math.abs(primaryBox.width - attentionBox.width)).toBeLessThanOrEqual(2);
           expect(Math.abs(primaryBox.width - commandBox.width)).toBeLessThanOrEqual(2);
         } else {
-          expect(Math.abs(primaryBox.y - attentionBox.y)).toBeLessThanOrEqual(2);
+          // #2113: the one-line healthy status sits above «Потребує уваги», so the list starts at the top
+          expect(attentionBox.y).toBeGreaterThanOrEqual(primaryBox.y - 2);
+          expect(attentionBox.y - primaryBox.y).toBeLessThanOrEqual(140);
           expect(primaryBox.x + primaryBox.width).toBeLessThan(attentionBox.x + 4);
           expect(primaryBox.width).toBeGreaterThan(attentionBox.width);
           expect(attentionBox.y).toBeLessThan(secondaryBox.y);

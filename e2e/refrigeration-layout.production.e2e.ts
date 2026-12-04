@@ -1822,6 +1822,10 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
         : 0,
     };
     await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-overview-${device}.png`) });
+    // brief target: at 1366 × 768 at least 200 px of the plot is visible before scrolling (up to eight rows)
+    if (device === "pc" && firstWindow.pc.sensorRows <= 8) {
+      expect(firstWindow.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
+    }
 
     await row.click();
     await expect(page).toHaveURL(new RegExp(`/refrigeration/${secondId}\\?.*tab=graphs`));
@@ -1858,6 +1862,13 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(failedRow).toContainText(/останній достовірний вимір 5[,.]3 °C о \d{2}:\d{2}/, {
     timeout: 30_000,
   });
+  // «Потребує уваги» names the same deviation — cabinet, reason, last valid reading — and links to its history
+  const deviation = page
+    .getByTestId("overview-deviation")
+    .and(page.locator(`[data-series-key*="${pilotChannels.upper}"]`));
+  await expect(deviation).toContainText(second);
+  await expect(deviation).toContainText("Помилка датчика");
+  await expect(deviation).toHaveAttribute("href", new RegExp(`/refrigeration/${secondId}\\?tab=graphs`));
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-pc.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   // a fresh load at the phone width, so the screenshot is not taken during the responsive transition

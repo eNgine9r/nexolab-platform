@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   AlertTriangle,
   ChevronDown,
@@ -14,15 +14,12 @@ import {
 
 import { displayUnit } from "@/features/charts/units";
 import {
-  overviewSensorGroups,
   overviewSensorStateLabel,
   overviewSensorSummary,
   type OverviewSensorGroup,
   type OverviewSensorRow,
 } from "@/features/dashboard/overview-sensor-rows";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
-import type { OperatorNameSources } from "@/features/charts/operator-names";
-import type { TelemetrySample } from "@/lib/telemetry/types";
 
 /** Rows shown before «Показати всі»; rows that need attention are always shown. */
 export const OVERVIEW_SENSOR_ROW_LIMIT = 8;
@@ -174,24 +171,66 @@ export function OverviewSensorSummary({ groups }: { groups: readonly OverviewSen
   );
 }
 
-/** The summary for the panel header: its own 10 s clock keeps «актуальних / застарілих» honest between samples. */
-export function LiveOverviewSensorSummary({
-  samples,
-  nameSources,
+/** Deviations shown before «ще N»; the full list is the sensor list itself. */
+const DEVIATION_LIMIT = 4;
+
+/**
+ * #2113 (brief A1): what needs attention, in the operator's words — the cabinet or device, the sensor, the reason
+ * and the time — each a link to that sensor's 24-hour history. These are deviations of the measurements themselves
+ * (a failed poll, a reading outside its limit); events of the alert journal follow below them.
+ */
+export function OverviewDeviations({
+  groups,
+  now,
+  timeZone,
 }: {
-  samples: readonly TelemetrySample[];
-  nameSources?: OperatorNameSources;
+  groups: readonly OverviewSensorGroup[];
+  now: number;
+  timeZone: string;
 }) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 10_000);
-    return () => window.clearInterval(tick);
-  }, []);
-  const groups = useMemo(
-    () => overviewSensorGroups(samples, now, { sources: nameSources, cabinets: nameSources?.cabinets }),
-    [nameSources, now, samples],
+  const items = groups.flatMap((group) =>
+    group.rows.filter((row) => row.problem).map((row) => ({ group, row })),
   );
-  return <OverviewSensorSummary groups={groups} />;
+  if (items.length === 0) return null;
+  return (
+    <ul
+      className="space-y-2 px-3 pt-3 sm:px-4 sm:pt-4"
+      aria-label="Відхилення датчиків"
+      data-testid="overview-deviations"
+    >
+      {items.slice(0, DEVIATION_LIMIT).map(({ group, row }) => (
+        <li key={row.key}>
+          <Link
+            href={row.href}
+            data-testid="overview-deviation"
+            data-series-key={row.key}
+            className="flex min-h-11 items-start gap-3 rounded-xl border border-red-300/20 bg-red-400/[0.05] p-3 transition hover:border-red-300/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+          >
+            <span className="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black/10 text-red-300">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              {/* the name is never cut: it is the answer to «which one» */}
+              <span className="block text-xs font-semibold [overflow-wrap:anywhere] text-slate-100">
+                {group.name} · {row.name}
+              </span>
+              <span className="mt-0.5 block text-xs font-semibold text-red-200">
+                {overviewSensorStateLabel(row, now)}
+                {row.value === null ? "" : ` · ${reading(row.value, row.unit)}`}
+              </span>
+              <span className="mt-0.5 block text-[11px] text-slate-400">{measured(row, now, timeZone)}</span>
+              <span className="mt-1 block text-xs font-semibold text-cyan-200">Графік за 24 години →</span>
+            </span>
+          </Link>
+        </li>
+      ))}
+      {items.length > DEVIATION_LIMIT ? (
+        <li className="px-1 text-xs text-slate-400">
+          Ще {items.length - DEVIATION_LIMIT} — у переліку «Вітрини й датчики».
+        </li>
+      ) : null}
+    </ul>
+  );
 }
 
 /**
