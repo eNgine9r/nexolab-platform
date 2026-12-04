@@ -1,3 +1,5 @@
+import { autoChannelName, metricLabel, sensorLabel, unitLabel } from "@/features/charts/operator-names";
+
 import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repository";
 import { boundElsewhereReason, isInactiveLegacyChannel } from "./sensor-picker";
 import {
@@ -37,37 +39,8 @@ export const CABINET_SENSOR_STATE_LABELS: Readonly<Record<CabinetSensorState, st
   fault: "Помилка датчика",
 };
 
-const METRIC_LABELS: readonly [RegExp, string][] = [
-  [/temperature|temp/i, "Температура"],
-  [/humidity/i, "Вологість"],
-  [/power/i, "Потужність"],
-  [/energy/i, "Енергія"],
-  [/voltage/i, "Напруга"],
-  [/current/i, "Струм"],
-  [/pressure/i, "Тиск"],
-];
-
-const UNIT_LABELS: Readonly<Record<string, string>> = {
-  degC: "°C",
-  "°C": "°C",
-  C: "°C",
-  W: "Вт",
-  kW: "кВт",
-  kWh: "кВт·год",
-  V: "В",
-  A: "А",
-  "%RH": "%",
-  "%": "%",
-  bar: "бар",
-};
-
-export function metricLabel(metric: string): string {
-  return METRIC_LABELS.find(([pattern]) => pattern.test(metric))?.[1] ?? metric;
-}
-
-export function unitLabel(unit: string): string {
-  return UNIT_LABELS[unit] ?? unit;
-}
+// #1852 (WP E): one label map for the whole application
+export { metricLabel, unitLabel };
 
 export function cabinetSensorState(channel: AvailableSensor | undefined, now: number): CabinetSensorState {
   if (!channel) return "no_data";
@@ -93,7 +66,8 @@ export function cabinetSensorRows(
       return {
         channelId: binding.channelId,
         slotKey: binding.slotKey,
-        label: binding.label,
+        // #1852: a label still equal to the channel ID shows the short automatic name
+        label: sensorLabel(binding.label, { channelId: binding.channelId, metric: channel?.metric ?? "" }),
         metricLabel: metricLabel(channel?.metric ?? ""),
         // a stale or missing reading is never shown as a current value
         value: state === "live" ? (channel?.latestValue ?? null) : null,
@@ -127,7 +101,11 @@ export function addableChannels(
       conflict: boundElsewhereReason(channel, equipmentId, equipmentNames),
       title: channelTitle(channel),
     }))
-    .sort((left, right) => left.title.localeCompare(right.title, "uk-UA", { numeric: true }));
+    .sort(
+      (left, right) =>
+        left.title.localeCompare(right.title, "uk-UA", { numeric: true }) ||
+        left.channel.channelId.localeCompare(right.channel.channelId, "uk-UA", { numeric: true }),
+    );
 }
 
 /** #1963: connected instruments first; silent legacy catalog channels only on request. */
@@ -142,10 +120,11 @@ export function addableChannelGroups(
   return { current, inactive };
 }
 
+/** #1852: the operator's name of a channel offered for a cabinet; the channel ID is shown only as a detail. */
 export function channelTitle(channel: AvailableSensor): string {
   const name =
     channel.displayName?.trim() || channel.controllerLabel?.trim() || channel.inventoryNumber?.trim();
-  return name ? `${name} (${channel.channelId})` : channel.channelId;
+  return name || autoChannelName(channel);
 }
 
 export type CabinetSensorChange =

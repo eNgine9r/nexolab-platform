@@ -16,6 +16,7 @@ import { RefrigerationControllerHistory } from "@/components/refrigeration/refri
 import { RefrigerationControllerOverview } from "@/components/refrigeration/refrigeration-controller-overview";
 import { CabinetEnergyMeters } from "@/components/refrigeration/cabinet-energy-meters";
 import { CabinetSensorCharts } from "@/components/refrigeration/cabinet-sensor-charts";
+import { autoChannelName, sensorLabel } from "@/features/charts/operator-names";
 import { CabinetSensorsPanel } from "@/components/refrigeration/cabinet-sensors-panel";
 import { RefrigerationThermodynamicsOverview } from "@/components/refrigeration/refrigeration-thermodynamics-overview";
 import type { LayoutEditorMode } from "@/components/refrigeration/refrigeration-layout-editor";
@@ -102,8 +103,12 @@ function buildBindingSensors(
     const [x, y] = defaultCoordinates(binding.side, binding.shelf, binding.position);
     return {
       id: binding.channelId,
-      label: binding.label,
-      name: `${telemetry?.metric ?? "Канал"} · ${binding.channelId}`,
+      // #1852: scheme markers show the operator's name; the channel ID stays the identity
+      label: sensorLabel(binding.label, {
+        channelId: binding.channelId,
+        metric: telemetry?.metric ?? "temperature",
+      }),
+      name: autoChannelName({ channelId: binding.channelId, metric: telemetry?.metric ?? "temperature" }),
       side: binding.side,
       shelf: binding.shelf,
       position: binding.position,

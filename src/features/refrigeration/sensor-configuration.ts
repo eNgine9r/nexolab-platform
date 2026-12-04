@@ -1,3 +1,4 @@
+import { autoChannelName } from "@/features/charts/operator-names";
 import type { RefrigerationSensor, SensorSide, SensorStatus } from "@/data/refrigeration";
 import type { MeasurementChannel } from "@/features/refrigeration/climate-catalog-repository";
 import type {
@@ -434,8 +435,8 @@ function automaticLabelSourceForBinding(
 }
 
 function sensorName(channel: AvailableSensor | undefined, channelId: string): string {
-  if (!channel) return channelId;
-  return `${channel.metric} · ${channelId}`;
+  // #1852: the short automatic name; the channel ID stays the sensor's identity
+  return autoChannelName({ channelId, metric: channel?.metric ?? "temperature" });
 }
 
 function statusFromQuality(channel: AvailableSensor | undefined): SensorStatus {

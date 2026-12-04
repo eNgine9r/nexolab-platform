@@ -71,10 +71,16 @@ describe("cabinet sensors (#1954)", () => {
       [binding("106-03", "Верхня полиця")],
       "cab-1",
     );
+    // #1852: operator names; the channel ID is only a detail under the name
     expect(options.map((option) => [option.title, option.conflict === null])).toEqual([
-      ["106-06", false],
-      ["Камера 2 (106-05)", true],
+      ["Датчик 6", false],
+      ["Камера 2", true],
     ]);
+  });
+
+  it("shows the short automatic name while a placed sensor still has its channel ID as label (#1852)", () => {
+    const rows = cabinetSensorRows([binding("106-03", "106-03")], [channel("106-03")], NOW);
+    expect(rows[0].label).toBe("Датчик 3");
   });
 
   it("adds, renames and removes sensors on default positions without changing the channel", () => {
@@ -117,9 +123,9 @@ describe("cabinet sensors (#1954)", () => {
   });
 
   it("translates common metrics and units", () => {
-    expect(metricLabel("electrical.power.active")).toBe("Потужність");
+    expect(metricLabel("electrical.power.active")).toBe("Активна потужність");
     expect(unitLabel("kWh")).toBe("кВт·год");
-    expect(unitLabel("rpm")).toBe("rpm");
+    expect(unitLabel("rpm")).toBe("об/хв");
   });
 });
 
