@@ -421,6 +421,18 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
     writeFileSync("test-results-alerts/issue-2128-first-window.json", JSON.stringify(firstWindow, null, 2));
     await page.setViewportSize({ width: 1440, height: 1000 });
 
+    // #2130: one action from the alert to the chart of its sensor at the time of the event. The alert has just
+    // started, so the rolling «1 година» contains it and keeps following new data. This stack has no telemetry
+    // stream for the browser, so the chart itself is covered by the «Графіки» deep-link tests (same parameters).
+    const historyLink = page.getByTestId("alert-history-link");
+    await expect(historyLink).toContainText("Графік за час події");
+    await expect(historyLink).toContainText("1 година");
+    const historyHref = await historyLink.getAttribute("href");
+    expect(historyHref).toContain("/live?workspace=explorer&range=1h");
+    expect(historyHref).toContain(
+      `compare=${encodeURIComponent("edge-01|K106|106-03|temperature.probe|degC")}`,
+    );
+
     await page
       .getByPlaceholder("Що перевірено оператором…")
       .fill("Operator inspected K106 and confirmed the excursion");

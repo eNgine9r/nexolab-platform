@@ -173,3 +173,43 @@ describe("#2128 an alert reads in the operator's words", () => {
     expect(screen.getByTestId("alerts-summary")).toHaveTextContent("Усього 1");
   });
 });
+
+describe("#2130 from an alert to the chart of its sensor", () => {
+  it("links an alert that still lasts to «Графіки» with its sensor and a rolling period", async () => {
+    const lasting = {
+      ...alert("a1", "106-03"),
+      triggered_at: new Date(Date.now() - 20 * 60_000).toISOString(),
+    };
+    mock.pages = [[lasting]];
+    mock.transitions = { a1: [] };
+
+    render(<AlertsWorkspace />);
+
+    const link = await screen.findByTestId("alert-history-link");
+    const url = new URL(link.getAttribute("href")!, "http://nexolab.local");
+    expect(url.pathname).toBe("/live");
+    expect(url.searchParams.get("workspace")).toBe("explorer");
+    expect(url.searchParams.get("range")).toBe("1h");
+    expect(url.searchParams.getAll("compare")).toEqual(["edge-01|K106|106-03|temperature.probe|degC"]);
+    expect(link).toHaveTextContent("Графік за час події");
+  });
+
+  it("explains why an old finished event has no chart link", async () => {
+    const old = {
+      ...alert("a1", "106-03"),
+      state: "closed" as const,
+      triggered_at: "2020-01-01T08:00:00Z",
+      resolved_at: "2020-01-01T09:00:00Z",
+      closed_at: "2020-01-01T09:30:00Z",
+    };
+    mock.pages = [[old]];
+    mock.transitions = { a1: [] };
+
+    render(<AlertsWorkspace />);
+
+    expect(await screen.findByTestId("alert-history-unavailable")).toHaveTextContent(
+      "Подія старша за 7 днів",
+    );
+    expect(screen.queryByTestId("alert-history-link")).not.toBeInTheDocument();
+  });
+});

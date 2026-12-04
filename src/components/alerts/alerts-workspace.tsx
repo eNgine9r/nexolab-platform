@@ -4,6 +4,7 @@ import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertCircle,
@@ -11,6 +12,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock3,
+  LineChart,
   LoaderCircle,
   RefreshCw,
   Search,
@@ -25,6 +27,7 @@ import {
   createAlertIdempotencyKey,
   type AlertListQuery,
 } from "@/lib/alerts/api-client";
+import { alertHistoryLink } from "@/lib/alerts/history-link";
 import { ALERT_SEVERITY_LABELS, ALERT_STATE_LABELS } from "@/lib/alerts/labels";
 import {
   alertActorLabel,
@@ -146,6 +149,13 @@ export function AlertsWorkspace({
 
   const selected = useMemo(() => alerts.find((item) => item.id === selectedId) ?? null, [alerts, selectedId]);
   const reason = reasonDraft.alertId === selectedId ? reasonDraft.text : "";
+  // #2130: the chart of this sensor at the time of the event; recomputed once a minute, not on every clock tick.
+  // The clock is the end of the current minute, so an event that ended seconds ago is inside the period.
+  const linkMinute = Math.floor(now / 60_000);
+  const historyLink = useMemo(
+    () => (selected ? alertHistoryLink(selected, (linkMinute + 1) * 60_000, displayTimeZone) : null),
+    [displayTimeZone, linkMinute, selected],
+  );
   const transitions = transitionsFor.alertId === selectedId ? transitionsFor.items : [];
 
   const load = useCallback(
@@ -480,6 +490,21 @@ export function AlertsWorkspace({
                     <p className="mt-1 text-xs text-slate-400">
                       Початок {formatDate(selected.triggered_at, displayTimeZone)}
                     </p>
+                    {historyLink?.available ? (
+                      <Link
+                        href={historyLink.href}
+                        className="secondary-button mt-3 inline-flex"
+                        data-testid="alert-history-link"
+                      >
+                        <LineChart className="h-4 w-4" aria-hidden="true" />
+                        Графік за час події
+                        <span className="font-normal text-slate-400">· {historyLink.period}</span>
+                      </Link>
+                    ) : historyLink ? (
+                      <p className="mt-3 text-xs text-slate-400" data-testid="alert-history-unavailable">
+                        {historyLink.reason}
+                      </p>
+                    ) : null}
                   </div>
                   <div className="shrink-0 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2 sm:text-right">
                     <p className="text-[11px] text-slate-400">Тривалість</p>
