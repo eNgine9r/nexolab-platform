@@ -128,3 +128,48 @@ describe("#1852 alerts use the operator's sensor names", () => {
     expect((await screen.findAllByText("K106 · Датчик 3")).length).toBeGreaterThan(0);
   });
 });
+
+describe("#2128 an alert reads in the operator's words", () => {
+  it("names the reason with screen units, the events in words, and keeps identifiers under technical data", async () => {
+    const first = alert("a1", "106-03");
+    mock.pages = [[first]];
+    mock.transitions = {
+      a1: [
+        {
+          ...transition("a1", "Оглянув вітрину, двері були відчинені"),
+          event_type: "alert_acknowledged",
+          actor_id: "ivan.petrenko",
+          actor_source: "dashboard",
+          previous_state: "active",
+          next_state: "acknowledged",
+        },
+        {
+          ...transition("a1", ""),
+          id: "t-a1-first",
+          event_type: "alert_triggered",
+          actor_id: "nexolab-alert-engine",
+          actor_source: "system",
+        },
+      ],
+    };
+
+    render(<AlertsWorkspace />);
+
+    // the row and the detail say why the alert exists
+    expect((await screen.findAllByText("Температура 9 °C — вище межі 8 °C")).length).toBe(2);
+    expect(screen.queryByText(/degC/)).not.toBeInTheDocument();
+    // the history is in words: what happened and who did it
+    const history = screen.getByTestId("alert-transitions");
+    expect(await screen.findByText("Підтверджено оператором")).toBeInTheDocument();
+    expect(history).toHaveTextContent("Тривога спрацювала");
+    expect(history).toHaveTextContent("ivan.petrenko");
+    expect(history).toHaveTextContent("автоматично");
+    expect(history).not.toHaveTextContent("alert_acknowledged");
+    expect(history).not.toHaveTextContent("nexolab-alert-engine");
+    // identifiers stay reachable, but are not part of the default reading
+    const technical = screen.getByText("Технічні дані").closest("details")!;
+    expect(technical).not.toHaveAttribute("open");
+    expect(technical).toHaveTextContent("rule-v1");
+    expect(screen.getByTestId("alerts-summary")).toHaveTextContent("Усього 1");
+  });
+});
