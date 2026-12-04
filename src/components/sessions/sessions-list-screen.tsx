@@ -81,7 +81,8 @@ export function SessionsListScreen() {
     const timer = window.setTimeout(() => {
       void createSessionApiClient({ organizationId })
         .listSessions(
-          { state: filter === "all" ? undefined : filter, nodeId: "edge-01", limit: 200 },
+          // #2094: every node of the organization (the API enforces the organization scope)
+          { state: filter === "all" ? undefined : filter, limit: 200 },
           controller.signal,
         )
         .then((page) => {

@@ -124,7 +124,7 @@ function overviewSessionReadCount(requests: ApiReadEvidence[]): number {
     const parsed = new URL(request.url);
     return (
       parsed.pathname === "/api/v1/sessions" &&
-      parsed.searchParams.get("node_id") === "edge-01" &&
+      !parsed.searchParams.has("node_id") && // #2094: sessions of every node
       parsed.searchParams.get("limit") === "50" &&
       parsed.searchParams.get("offset") === "0"
     );
@@ -137,7 +137,7 @@ function overviewSessionCountReadCount(requests: ApiReadEvidence[]): number {
     const parsed = new URL(request.url);
     return (
       parsed.pathname === "/api/v1/sessions" &&
-      parsed.searchParams.get("node_id") === "edge-01" &&
+      !parsed.searchParams.has("node_id") && // #2094: sessions of every node
       parsed.searchParams.get("limit") === "1" &&
       ["running", "paused", "ready"].includes(parsed.searchParams.get("state") ?? "")
     );
@@ -149,7 +149,7 @@ function sessionsRouteReadCount(requests: ApiReadEvidence[]): number {
     const parsed = new URL(request.url);
     return (
       parsed.pathname === "/api/v1/sessions" &&
-      parsed.searchParams.get("node_id") === "edge-01" &&
+      !parsed.searchParams.has("node_id") && // #2094: sessions of every node
       parsed.searchParams.get("limit") === "200" &&
       parsed.searchParams.get("offset") === "0"
     );
