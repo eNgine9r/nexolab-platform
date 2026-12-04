@@ -176,6 +176,26 @@ describe("#1852 saved dashboard operator names", () => {
     expect(names.get("r")).toBe("Верхня полиця");
   });
 
+  it("keeps Embraco names below the user's name and disambiguates them (#2107 review)", () => {
+    const evaporator = {
+      ...cabinet,
+      id: "e",
+      channel_id: "2-evaporator-temperature",
+      metric: "temperature.evaporator",
+    };
+    const other = { ...item("o", "106-03", "K106"), id: "o" };
+    const names = savedDashboardSeriesNames([{ item: evaporator }, { item: other }], {
+      userNames: { "edge-01/106-03": "Датчик відтайки" },
+    });
+    expect(names.get("e")).not.toBe(names.get("o"));
+    expect(names.get("e")).toMatch(/^Датчик відтайки · /);
+    expect(
+      savedDashboardSeriesNames([{ item: evaporator }], {
+        userNames: { "edge-01/2-evaporator-temperature": "Випарник камери" },
+      }).get("e"),
+    ).toBe("Випарник камери");
+  });
+
   it("keeps the technical identity for tooltips", () => {
     expect(savedDashboardSeriesTechnical(item("a", "106-03", "K106"))).toBe(
       "K106 · 106-03 · temperature.probe",

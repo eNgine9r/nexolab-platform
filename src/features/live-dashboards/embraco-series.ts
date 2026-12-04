@@ -76,24 +76,26 @@ export function savedDashboardSeriesNames(
 ): Map<string, string> {
   const names = new Map<string, string>();
   const entries: { key: string; identity: SeriesIdentity }[] = [];
+  // #2107 review: the configured Embraco names are only a fallback below the user's and the commissioned names,
+  // and take part in the collision check like every other name
+  const configuredNames: Record<string, string> = {};
   for (const { item, latest, history } of series) {
-    const configured = configuredOperatorSeries(item);
-    if (configured) {
-      names.set(item.id, configured.name);
-      continue;
-    }
     const observed = latest ?? history?.[0] ?? null;
-    entries.push({
-      key: item.id,
-      identity: {
-        nodeId: item.node_id ?? observed?.node_id ?? "",
-        equipmentId: item.equipment_id ?? observed?.equipment_id ?? "",
-        channelId: item.channel_id,
-        metric: item.metric,
-      },
-    });
+    const identity = {
+      nodeId: item.node_id ?? observed?.node_id ?? "",
+      equipmentId: item.equipment_id ?? observed?.equipment_id ?? "",
+      channelId: item.channel_id,
+      metric: item.metric,
+    };
+    const configured = configuredOperatorSeries(item);
+    if (configured) configuredNames[`${identity.nodeId}/${identity.channelId}`] = configured.name;
+    entries.push({ key: item.id, identity });
   }
-  for (const [key, name] of uniqueSeriesNames(entries, sources)) names.set(key, name.label);
+  const withConfigured: OperatorNameSources = {
+    ...sources,
+    commissionedNames: { ...configuredNames, ...sources.commissionedNames },
+  };
+  for (const [key, name] of uniqueSeriesNames(entries, withConfigured)) names.set(key, name.label);
   return names;
 }
 
