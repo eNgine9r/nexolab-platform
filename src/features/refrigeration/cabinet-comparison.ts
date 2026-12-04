@@ -79,7 +79,11 @@ export function cabinetComparisonSeries(
           displayNames[`${sample.node_id}/${sample.channel_id}`] = `${cabinet.name} · ${label}`;
         }
       }
-      for (const [key, boundAt] of cabinetSeriesBounds([binding], temperatureCatalog)) {
+      // #2089: the cabinet's binding history keeps a renamed sensor's series start
+      for (const [key, boundAt] of cabinetSeriesBounds(
+        [binding, ...cabinet.bindings.filter((item) => item.unboundAt !== null)],
+        temperatureCatalog,
+      )) {
         bounds.set(key, Math.max(bounds.get(key) ?? Number.NEGATIVE_INFINITY, boundAt));
       }
     }
