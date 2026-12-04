@@ -74,7 +74,7 @@ const EMPTY_COMMISSIONED_METERS: readonly CommissionedEnergyMeter[] = [];
 
 const STATE_COPY: Record<EnergySampleState, { label: string; className: string }> = {
   live: {
-    label: "Live",
+    label: "Актуально",
     className: "border-emerald-300/20 bg-emerald-400/10 text-emerald-300",
   },
   stale: {
@@ -102,7 +102,7 @@ const STATE_COPY: Record<EnergySampleState, { label: string; className: string }
 function statusLabel(status: EnergyTelemetryModel["status"]): string {
   switch (status) {
     case "live":
-      return "Live";
+      return "Онлайн";
     case "connecting":
       return "Підключення";
     case "reconnecting":
@@ -218,12 +218,14 @@ function MeterCard({
           <div>
             <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">{meter.modelLabel}</p>
             <h2 className="mt-1 text-lg font-semibold text-white">{meter.label}</h2>
-            <p className="text-[10px] text-slate-500">Адреса {meter.unitId}</p>
-            {scopedMeter ? (
-              <p className="text-[10px] text-slate-500">
-                {scopedMeter.nodeId} · {scopedMeter.busId}
-              </p>
-            ) : null}
+            <p
+              className="text-[10px] text-slate-500"
+              title={scopedMeter ? `${scopedMeter.nodeId} · ${scopedMeter.busId}` : undefined}
+            >
+              Адреса {meter.unitId}
+              {/* #1852: a short bus suffix tells two meters at the same address apart; full IDs in the tooltip */}
+              {scopedMeter ? ` · шина …${scopedMeter.busId.slice(-4)}` : null}
+            </p>
           </div>
           <span className={`rounded-full border px-2.5 py-1 text-[11px] ${stateCopy.className}`}>
             {stateCopy.label}
@@ -677,7 +679,7 @@ export function EnergyWorkspace({
           </div>
           <p className="mt-2 max-w-3xl text-[12px] leading-5 text-slate-400">
             Поточні параметри та споживання за вибраний період для F&F LE-01MP та Eastron SDM120M. Дані
-            надходять через локальні REST, WebSocket і PostgreSQL history без обов’язкової хмари.
+            надходять з лічильників у локальній мережі та зберігаються на місці; інтернет не потрібен.
           </p>
         </div>
 
