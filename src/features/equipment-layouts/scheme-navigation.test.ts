@@ -54,7 +54,9 @@ describe("catalog scheme navigation", () => {
     expect(readSchemeNavigation({ connect: "controller" }).connectController).toBe(true);
     expect(readSchemeNavigation({ connect: "controller", tab: "scheme" }).connectController).toBe(false);
     // #2113: a row of the Overview opens Графіки and remembers where the operator came from
-    expect(readSchemeNavigation({ tab: "graphs", returnTo: "/", range: "24h", compare: "a|b" })).toMatchObject({
+    expect(
+      readSchemeNavigation({ tab: "graphs", returnTo: "/", range: "24h", compare: "a|b" }),
+    ).toMatchObject({
       schemeEntry: false,
       graphsEntry: true,
       overviewReturn: true,

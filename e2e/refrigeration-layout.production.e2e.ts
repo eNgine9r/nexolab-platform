@@ -1797,11 +1797,16 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
     await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
     const group = page.getByTestId("overview-sensor-group").filter({ hasText: second });
     await expect(group).toBeVisible({ timeout: 60_000 });
-    const row = group.getByTestId("overview-sensor-row").filter({ hasText: "Верхня полиця" });
+    // the moved sensor has a new binding (and label) on the second cabinet, so it is found by its series
+    const row = group.locator(
+      `[data-testid="overview-sensor-row"][data-series-key*="${pilotChannels.upper}"]`,
+    );
     await expect(row).toContainText(/5[,.]3 °C/, { timeout: 30_000 });
     await expect(row).toContainText(/вимір о \d{2}:\d{2}/);
     // «Норма» is never claimed without a rule behind it
-    await expect(page.getByTestId("overview-live-value-grid").getByText("Норма", { exact: true })).toHaveCount(0);
+    await expect(
+      page.getByTestId("overview-live-value-grid").getByText("Норма", { exact: true }),
+    ).toHaveCount(0);
     await expect
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
       .toBeLessThanOrEqual(1);
@@ -1812,7 +1817,9 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
     firstWindow[device] = {
       viewport: `${width}x${height}`,
       sensorRows: await page.getByTestId("overview-sensor-row").count(),
-      visiblePlotPx: plotBox ? Math.max(0, Math.round(Math.min(height, plotBox.y + plotBox.height) - plotBox.y)) : 0,
+      visiblePlotPx: plotBox
+        ? Math.max(0, Math.round(Math.min(height, plotBox.y + plotBox.height) - plotBox.y))
+        : 0,
     };
     await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-overview-${device}.png`) });
 
@@ -1844,8 +1851,7 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   const failedRow = page
     .getByTestId("overview-sensor-group")
     .filter({ hasText: second })
-    .getByTestId("overview-sensor-row")
-    .filter({ hasText: "Верхня полиця" });
+    .locator(`[data-testid="overview-sensor-row"][data-series-key*="${pilotChannels.upper}"]`);
   await expect(failedRow).toHaveAttribute("data-state", "sensor_error", { timeout: 30_000 });
   await expect(failedRow).toContainText("—");
   await expect(failedRow).toContainText("Помилка датчика");

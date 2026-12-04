@@ -60,27 +60,33 @@ describe("#2113 Overview sensor list", () => {
   });
 
   it("finds a sensor by the cabinet or sensor name when the list is long", () => {
-    const samples = Array.from({ length: 10 }, (_, index) =>
-      sample(`10${index % 2}-0${(index % 6) + 1}`, index),
-    );
+    const channels = [
+      "101-01",
+      "101-02",
+      "101-03",
+      "101-04",
+      "101-05",
+      "101-06",
+      "102-01",
+      "102-02",
+      "102-03",
+    ];
     const groups = overviewSensorGroups(
-      [...new Map(samples.map((item) => [item.channel_id, item])).values(), sample("126-04", 4.5)],
+      [...channels.map((channelId, index) => sample(channelId, index)), sample("126-04", 4.5)],
       NOW,
       { cabinets: { "edge-01/126-04": { id: "cab-a", name: "Вітрина А" } } },
     );
-    const total = groups.reduce((count, group) => count + group.rows.length, 0);
     render(<OverviewSensorList groups={groups} now={NOW} timeZone="UTC" />);
-    if (total > 8) {
-      fireEvent.change(screen.getByRole("searchbox", { name: "Знайти вітрину або датчик" }), {
-        target: { value: "вітрина а" },
-      });
-      expect(screen.getAllByTestId("overview-sensor-row")).toHaveLength(1);
-      expect(screen.getByText("Знайдено: 1")).toBeInTheDocument();
-      fireEvent.change(screen.getByRole("searchbox", { name: "Знайти вітрину або датчик" }), {
-        target: { value: "немає такого" },
-      });
-      expect(screen.getByText("За запитом «немає такого» нічого не знайдено.")).toBeInTheDocument();
-    }
-    expect(total).toBeGreaterThan(8);
+    // ten sensors: eight rows until the operator asks for all of them
+    expect(screen.getAllByTestId("overview-sensor-row")).toHaveLength(8);
+    const search = screen.getByRole("searchbox", { name: "Знайти вітрину або датчик" });
+    fireEvent.change(search, { target: { value: "вітрина а" } });
+    expect(screen.getAllByTestId("overview-sensor-row")).toHaveLength(1);
+    expect(screen.getByText("Знайдено: 1")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "немає такого" } });
+    expect(screen.getByText("За запитом «немає такого» нічого не знайдено.")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: /Показати всі датчики · ще 2/ }));
+    expect(screen.getAllByTestId("overview-sensor-row")).toHaveLength(10);
   });
 });

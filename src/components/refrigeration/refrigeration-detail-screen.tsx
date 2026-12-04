@@ -156,10 +156,10 @@ export function RefrigerationDetailScreen({
       : navigation?.graphsEntry
         ? "graphs"
         : navigation?.addSensors
-        ? "overview"
-        : navigation?.connectController
-          ? "controller"
-          : undefined,
+          ? "overview"
+          : navigation?.connectController
+            ? "controller"
+            : undefined,
   );
   const controller = useRefrigerationController({
     equipmentId: initialEquipment.id,
