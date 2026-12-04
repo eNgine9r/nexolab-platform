@@ -209,7 +209,16 @@ export function CabinetEnergyMeters({
                   type="button"
                   className="secondary-button gap-1"
                   disabled={busy}
-                  onClick={() => void unlink(meter)}
+                  onClick={() => {
+                    // #2100: history stays; the meter only leaves this cabinet
+                    if (
+                      !window.confirm(
+                        `Відв’язати «${meter.label}» від вітрини? Історія вимірювань збережеться.`,
+                      )
+                    )
+                      return;
+                    void unlink(meter);
+                  }}
                   aria-label={`Відв’язати ${meter.label}`}
                 >
                   <Unlink className="h-3.5 w-3.5" />
