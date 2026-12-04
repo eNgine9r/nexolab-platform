@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -94,8 +95,8 @@ export function AlarmsPanel({
 
   useEffect(() => {
     if (mode !== "live") return;
-    const refresh = window.setInterval(alertsModel.retry, 5_000);
-    return () => window.clearInterval(refresh);
+    // #1804: paused in a hidden tab
+    return startVisiblePolling(alertsModel.retry, 5_000);
   }, [alertsModel.retry, mode]);
 
   if (mode === "live") {

@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -172,11 +173,12 @@ export function AlertsWorkspace({
   useEffect(() => {
     const controller = new AbortController();
     const initial = window.setTimeout(() => void load(controller.signal), 0);
-    const refresh = window.setInterval(() => void load(controller.signal, true), 5_000);
+    // #1804: never overlapping and paused in a hidden tab
+    const stopPolling = startVisiblePolling(() => load(controller.signal, true), 5_000);
     return () => {
       controller.abort();
       window.clearTimeout(initial);
-      window.clearInterval(refresh);
+      stopPolling();
     };
   }, [generation, load]);
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { loadSessionHistory } from "@/components/sessions/session-history-loader";
@@ -171,14 +172,16 @@ export function useSessionWorkspace(
     // #1931: a completed, cancelled or archived session no longer changes; polling 7 endpoints every 5 s
     // only loads the Pi. A user action (refresh, a lifecycle change) still reloads it. The 1 s clock keeps
     // running so the freshness of the last samples still ages and nothing stale stays shown as live.
-    const poller = window.setInterval(() => {
-      if (!terminal.current) void load(controller.signal);
-    }, POLL_INTERVAL_MS);
+    // #1804: never overlapping and paused in a hidden tab
+    const stopPolling = startVisiblePolling(
+      () => (terminal.current ? undefined : load(controller.signal)),
+      POLL_INTERVAL_MS,
+    );
     const ticker = window.setInterval(() => setClock(Date.now()), 1_000);
     return () => {
       controller.abort();
       window.clearTimeout(initialLoad);
-      window.clearInterval(poller);
+      stopPolling();
       window.clearInterval(ticker);
     };
   }, [generation, load]);
