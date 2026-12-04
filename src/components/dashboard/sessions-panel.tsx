@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -57,12 +58,12 @@ export function useActiveSessionCounts({
   const refreshReady = ready.retry;
   useEffect(() => {
     if (!enabled) return;
-    const timer = window.setInterval(() => {
+    // #1804: paused in a hidden tab
+    return startVisiblePolling(() => {
       refreshRunning();
       refreshPaused();
       refreshReady();
     }, SESSION_REFRESH_MS);
-    return () => window.clearInterval(timer);
   }, [enabled, refreshPaused, refreshReady, refreshRunning]);
   const failed = running.error !== null || paused.error !== null || ready.error !== null;
   if (!running.value || !paused.value || !ready.value) return { counts: null, failed };
@@ -123,8 +124,7 @@ export function SessionsPanel({ organizationId }: { organizationId: string | nul
   );
 
   useEffect(() => {
-    const timer = window.setInterval(sessionsModel.retry, SESSION_REFRESH_MS);
-    return () => window.clearInterval(timer);
+    return startVisiblePolling(sessionsModel.retry, SESSION_REFRESH_MS);
   }, [sessionsModel.retry]);
 
   if (sessionsModel.status === "loading" && sessionsModel.value === null) {

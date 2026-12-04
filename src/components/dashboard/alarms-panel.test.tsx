@@ -107,7 +107,7 @@ describe("AlarmsPanel", () => {
       />,
     );
     expect(screen.getByText("Вітрина біля входу · Верхня полиця")).toBeVisible();
-    expect(screen.getByText(/· (Активна|Підтверджена|Відновлено|Закрита)$/)).toBeVisible();
+    expect(screen.getByText(/· (Активна|Підтверджена|Відновлена|Закрита)$/)).toBeVisible();
   });
 });
 
