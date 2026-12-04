@@ -376,8 +376,11 @@ export function NotesAndAudit({
               disabled={mutating || !body.trim()}
               onClick={() => {
                 const value = body;
-                setBody("");
-                void onAddNote(value);
+                // #2094: the text stays until the note is saved; a failed save keeps it for a retry
+                void onAddNote(value).then(
+                  () => setBody((current) => (current === value ? "" : current)),
+                  () => undefined,
+                );
               }}
             >
               Додати
