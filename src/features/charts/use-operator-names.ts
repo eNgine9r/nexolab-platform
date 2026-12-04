@@ -24,6 +24,27 @@ const REFRESH_MS = 60_000;
  * #1852: a binding label is the user's name for the sensor unless it is still the technical channel ID (the default
  * label of a newly placed sensor).
  */
+/**
+ * #2113: the cabinet each placed sensor belongs to, from the same binding reads as the names (no extra request).
+ * The newest open binding of a channel wins, as for its name.
+ */
+export function cabinetMembership(
+  cabinets: readonly { id: string; name: string; bindings: readonly SensorBinding[] }[],
+): Record<string, { id: string; name: string }> {
+  const newest = new Map<string, { id: string; name: string; boundAt: number }>();
+  for (const cabinet of cabinets) {
+    for (const binding of cabinet.bindings) {
+      if (binding.unboundAt !== null) continue;
+      const key = `${binding.nodeId}/${binding.channelId}`;
+      const boundAt = Date.parse(binding.boundAt);
+      const previous = newest.get(key);
+      if (!previous || boundAt > previous.boundAt)
+        newest.set(key, { id: cabinet.id, name: cabinet.name, boundAt });
+    }
+  }
+  return Object.fromEntries([...newest].map(([key, value]) => [key, { id: value.id, name: value.name }]));
+}
+
 export function cabinetUserNames(bindings: readonly SensorBinding[]): Record<string, string> {
   const newest = new Map<string, { label: string; boundAt: number }>();
   for (const binding of bindings) {
@@ -36,6 +57,17 @@ export function cabinetUserNames(bindings: readonly SensorBinding[]): Record<str
     if (!previous || boundAt > previous.boundAt) newest.set(key, { label, boundAt });
   }
   return Object.fromEntries([...newest].map(([key, value]) => [key, value.label]));
+}
+
+function sameCabinets(
+  left: Record<string, { id: string; name: string }>,
+  right: Record<string, { id: string; name: string }>,
+): boolean {
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => left[key].id === right[key]?.id && left[key].name === right[key]?.name)
+  );
 }
 
 function sameNames(left: Record<string, string>, right: Record<string, string>): boolean {
@@ -57,6 +89,7 @@ export function useOperatorNameSources(
   const [userState, setUserState] = useState<{
     organizationId: string;
     names: Record<string, string>;
+    cabinets: Record<string, { id: string; name: string }>;
   } | null>(null);
 
   useEffect(() => {
@@ -91,19 +124,27 @@ export function useOperatorNameSources(
       try {
         const cabinets = (await equipment.list()).filter((item) => item.lifecycleStatus !== "retired");
         const bindings: SensorBinding[] = [];
+        const placed: { id: string; name: string; bindings: readonly SensorBinding[] }[] = [];
         for (let index = 0; index < cabinets.length; index += CONCURRENCY) {
-          const batch = await Promise.allSettled(
-            cabinets.slice(index, index + CONCURRENCY).map((item) => lifecycle.listBindings(item.id)),
-          );
-          for (const result of batch) if (result.status === "fulfilled") bindings.push(...result.value);
+          const slice = cabinets.slice(index, index + CONCURRENCY);
+          const batch = await Promise.allSettled(slice.map((item) => lifecycle.listBindings(item.id)));
+          batch.forEach((result, offset) => {
+            if (result.status !== "fulfilled") return;
+            bindings.push(...result.value);
+            placed.push({ id: slice[offset].id, name: slice[offset].name, bindings: result.value });
+          });
         }
         const names = cabinetUserNames(bindings);
+        const membership = cabinetMembership(placed);
         // an unchanged refresh keeps the same object, so charts built from the names are not rebuilt every minute
         if (active)
           setUserState((previous) =>
-            previous && previous.organizationId === organizationId && sameNames(previous.names, names)
+            previous &&
+            previous.organizationId === organizationId &&
+            sameNames(previous.names, names) &&
+            sameCabinets(previous.cabinets, membership)
               ? previous
-              : { organizationId, names },
+              : { organizationId, names, cabinets: membership },
           );
       } catch {
         // keep the previous names (or the automatic ones); never invent labels
@@ -117,13 +158,16 @@ export function useOperatorNameSources(
     };
   }, [enabled, organizationId]);
 
-  const userNames = userState && userState.organizationId === organizationId ? userState.names : undefined;
+  const own = userState && userState.organizationId === organizationId ? userState : null;
+  const userNames = own?.names;
+  const cabinets = own?.cabinets;
   return useMemo(
     () => ({
       userNames,
       commissionedNames: commissioned.displayNames,
       equipmentNames: commissioned.equipmentNames,
+      cabinets,
     }),
-    [commissioned.displayNames, commissioned.equipmentNames, userNames],
+    [cabinets, commissioned.displayNames, commissioned.equipmentNames, userNames],
   );
 }

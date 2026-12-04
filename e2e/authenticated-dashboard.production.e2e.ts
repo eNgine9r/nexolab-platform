@@ -286,7 +286,10 @@ test("protects and renders authenticated REST, history and WebSocket telemetry",
       );
       await expect(page.getByText("edge-live-01", { exact: true })).toBeVisible();
       await expect(page.getByText("edge-live-02", { exact: true })).toBeVisible();
-      await expect(page.getByText("K106", { exact: true })).toBeVisible();
+      // #2113: the sensor list also names the device; the inventory entry is the one checked here
+      await expect(
+        page.getByTestId("overview-secondary-grid").getByText("K106", { exact: true }),
+      ).toBeVisible();
       await expect(page.getByText("M200", { exact: true })).toBeVisible();
       await expect(page.getByText("Історія температур", { exact: true })).toBeVisible();
       await expect(page.getByText(/4[,.]5 °C/).first()).toBeVisible();

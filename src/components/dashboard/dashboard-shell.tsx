@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowUpRight, ChevronRight, Settings2 } from "lucide-react";
+import { ChevronRight, Settings2 } from "lucide-react";
 
 import { readCameraInventory } from "@/features/cameras/domain";
 import { hasPermission } from "@/features/security/security-session";
@@ -16,6 +16,7 @@ import { AlarmsPanel } from "./alarms-panel";
 import { KpiCard } from "./kpi-card";
 import { LabMap } from "./lab-map";
 import { LiveInventoryPanel } from "./live-inventory-panel";
+import { LiveOverviewSensorSummary } from "./overview-sensor-list";
 import { operatorDisplayNames } from "@/features/charts/operator-names";
 import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { NodesPanel } from "./nodes-panel";
@@ -139,7 +140,8 @@ export function DashboardShell() {
           showAlerts={security.mode === "demo" ? true : undefined}
           title="Огляд"
           onMenuOpen={() => setSidebarOpen(true)}
-          showCreateSession={canCreateSession}
+          // #2113: «Нова сесія» lives in the sessions panel; the top bar keeps the page's own context
+          showCreateSession={false}
           securitySession={security.session}
           selectedMembership={security.membership}
           onOrganizationChange={security.selectOrganization}
@@ -157,38 +159,8 @@ export function DashboardShell() {
             aria-hidden="true"
           />
           <div className="relative mx-auto max-w-[1680px]">
-            <header className="mb-5 flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.07] pb-5">
-              <div className="min-w-0">
-                <p className="mb-2 flex items-center gap-2 text-[11px] font-semibold tracking-[0.16em] text-cyan-300/85 uppercase">
-                  <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" aria-hidden="true" />
-                  NEXOLAB <span className="text-slate-600">/</span> Лабораторія
-                </p>
-                <h1 className="text-[1.7rem] leading-tight font-semibold tracking-[-0.045em] text-white sm:text-[2rem]">
-                  Огляд лабораторії
-                </h1>
-                <p className="mt-1.5 text-[13px] leading-5 text-slate-400">
-                  Показники, температури та події — в одному місці.
-                </p>
-              </div>
-              <nav className="flex flex-wrap items-center gap-2" aria-label="Швидкі переходи">
-                {canSeePlatformDestination(security, "/live") ? (
-                  <Link
-                    href="/live"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-cyan-300/20 bg-cyan-400/[0.09] px-3.5 text-xs font-semibold text-cyan-100 transition hover:bg-cyan-400/[0.16] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-                  >
-                    Графіки <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                ) : null}
-                {canSeePlatformDestination(security, "/sessions") ? (
-                  <Link
-                    href="/sessions"
-                    className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-3.5 text-xs font-semibold text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-                  >
-                    Сесії <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Link>
-                ) : null}
-              </nav>
-            </header>
+            {/* #2113: the top bar names the page; no second header row pushes the list and the chart down */}
+            <h1 className="sr-only">Огляд лабораторії</h1>
 
             <TelemetryStatusBar
               mode={telemetry.mode}
@@ -200,36 +172,28 @@ export function DashboardShell() {
               onRetry={telemetry.retry}
             />
 
-            <section className="mt-5" aria-label="Ключові показники">
-              <div className="mb-3 flex items-center justify-between px-0.5">
-                <h2 className="text-xs font-semibold tracking-[0.08em] text-slate-300 uppercase">
-                  Ключові показники
-                </h2>
-                <span className="text-[11px] text-slate-500">Поточний стан</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6 xl:gap-3">
-                {kpis.map((item) => (
-                  <KpiCard key={item.label} item={item} variant="overview" />
-                ))}
-              </div>
-            </section>
-
             <OverviewWorkspaceLayout
               primary={
                 <Panel
-                  title={telemetry.mode === "live" ? "Температура" : "Температури · демонстрація"}
+                  title={telemetry.mode === "live" ? "Вітрини й датчики" : "Температури · демонстрація"}
                   action={
                     telemetry.mode === "live" ? (
-                      <button
-                        type="button"
-                        onClick={() => setTemperatureVisibilityOpen(true)}
-                        disabled={monitored.isLoading || monitoring.isLoading}
-                        aria-label="Налаштувати датчики на графіку Огляду"
-                        title="Налаштувати відображення на Огляді"
-                        className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[0.035] text-slate-300 transition hover:border-cyan-300/30 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-wait disabled:opacity-45"
-                      >
-                        <Settings2 className="h-3.5 w-3.5" />
-                      </button>
+                      <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                        <LiveOverviewSensorSummary
+                          samples={telemetry.temperatures}
+                          nameSources={nameSources}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setTemperatureVisibilityOpen(true)}
+                          disabled={monitored.isLoading || monitoring.isLoading}
+                          aria-label="Налаштувати датчики на графіку Огляду"
+                          title="Налаштувати відображення на Огляді"
+                          className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[0.035] text-slate-300 transition hover:border-cyan-300/30 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-wait disabled:opacity-45"
+                        >
+                          <Settings2 className="h-3.5 w-3.5" />
+                        </button>
+                      </span>
                     ) : undefined
                   }
                   className="min-w-0"
@@ -272,6 +236,7 @@ export function DashboardShell() {
                       temperatureVisibility.visibleChannelIds.length === 0
                     }
                     channelNames={channelNames}
+                    nameSources={nameSources}
                   />
                 </Panel>
               }
@@ -322,6 +287,19 @@ export function DashboardShell() {
               }
             />
 
+            {/* #2113: summaries follow the working area; they no longer push the list and the chart down */}
+            <section className="mt-5" aria-label="Ключові показники" data-testid="overview-summary-cards">
+              <div className="mb-3 flex items-center justify-between px-0.5">
+                <h2 className="text-xs font-semibold tracking-[0.08em] text-slate-300 uppercase">Зведення</h2>
+                <span className="text-[11px] text-slate-500">Поточний стан</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6 xl:gap-3">
+                {kpis.map((item) => (
+                  <KpiCard key={item.label} item={item} variant="overview" />
+                ))}
+              </div>
+            </section>
+
             <OverviewSecondaryWorkspace
               cameraInventory={cameraInventory}
               showCameras={canSeePlatformDestination(security, "/cameras")}
@@ -331,7 +309,10 @@ export function DashboardShell() {
                   title="Активні лабораторні сесії"
                   action={
                     canSeePlatformDestination(security, "/sessions") ? (
-                      <PanelAction label="Всі сесії" href="/sessions" />
+                      <span className="flex flex-wrap items-center gap-2">
+                        {canCreateSession ? <PanelAction label="Нова сесія" href="/sessions/new" /> : null}
+                        <PanelAction label="Всі сесії" href="/sessions" />
+                      </span>
                     ) : null
                   }
                 >

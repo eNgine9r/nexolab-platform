@@ -63,8 +63,8 @@ describe("TemperatureChart live discovery", () => {
     );
 
     expect(screen.getByTitle("126-04")).toBeInTheDocument();
-    expect(screen.getByText("Ініціалізація")).toBeInTheDocument();
-    expect(screen.queryByText("Немає активних температурних каналів.")).not.toBeInTheDocument();
+    expect(screen.getByText("Очікується перший вимір")).toBeInTheDocument();
+    expect(screen.queryByText("Датчиків температури ще немає.")).not.toBeInTheDocument();
   });
 
   it("describes a hide-all Overview selection without implying acquisition stopped", () => {
@@ -81,7 +81,7 @@ describe("TemperatureChart live discovery", () => {
 
     expect(screen.getByText("Усі температурні канали приховані на Огляді.")).toBeInTheDocument();
     expect(screen.getByText(/Безперервний збір даних продовжується/)).toBeInTheDocument();
-    expect(screen.queryByText("Немає активних температурних каналів.")).not.toBeInTheDocument();
+    expect(screen.queryByText("Датчиків температури ще немає.")).not.toBeInTheDocument();
     expect(screen.queryByText("Немає валідної температурної історії.")).not.toBeInTheDocument();
   });
 
@@ -196,21 +196,25 @@ describe("TemperatureChart live discovery", () => {
       await Promise.resolve();
     });
 
-    expect(screen.getByText("Поточні значення")).toBeInTheDocument();
+    // #2113: the device with the failed sensor comes first, and the failed row is never hidden
+    const groupNames = screen
+      .getAllByTestId("overview-sensor-group")
+      .map((group) => group.getAttribute("aria-label"));
+    expect(groupNames).toEqual(["K102", "K101"]);
     expect(screen.getByTitle("101-01")).toBeInTheDocument();
     expect(screen.getByTitle("102-04")).toBeInTheDocument();
     expect(
       within(screen.getByTestId("overview-live-value-grid")).getByText("Помилка датчика"),
     ).toBeInTheDocument();
-    expect(screen.queryByTitle("102-02")).not.toBeInTheDocument();
-    expect(screen.queryByTitle("102-03")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("101-05")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("101-06")).not.toBeInTheDocument();
 
-    const expand = screen.getByRole("button", { name: /\+ 2 датчиків · Показати всі/ });
+    const expand = screen.getByRole("button", { name: /Показати всі датчики · ще 2/ });
     expect(expand).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(expand);
 
-    expect(screen.getByTitle("102-02")).toBeInTheDocument();
-    expect(screen.getByTitle("102-03")).toBeInTheDocument();
+    expect(screen.getByTitle("101-05")).toBeInTheDocument();
+    expect(screen.getByTitle("101-06")).toBeInTheDocument();
     expect(screen.getByTitle("102-04")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Згорнути" })).toHaveAttribute("aria-expanded", "true");
   });
@@ -272,5 +276,78 @@ describe("TemperatureChart custom history period (#1683)", () => {
     expect(screen.getByTestId("overview-custom-range-notice")).toHaveTextContent(
       "Фіксований період: нові вимірювання не додаються",
     );
+  });
+});
+
+describe("#2113 Overview rows lead to the sensor's 24-hour history", () => {
+  it("shows the reading, its state and time, and links a cabinet sensor to its cabinet chart", () => {
+    const fresh = { ...sample("106-01", 3.8), captured_at: new Date(Date.now() - 5_000).toISOString() };
+    const failed = sample("107-01", null, "sensor_error");
+    render(
+      <TemperatureChart
+        mode="live"
+        status="live"
+        samples={[fresh, failed]}
+        nameSources={{
+          userNames: { "edge-01/106-01": "Повітря на виході" },
+          cabinets: { "edge-01/106-01": { id: "cab-a", name: "Вітрина А" } },
+        }}
+      />,
+    );
+
+    const rows = screen.getAllByTestId("overview-sensor-row");
+    // the device with the failed sensor comes first; its reading is a dash, never a number
+    expect(rows[0]).toHaveAttribute("data-state", "sensor_error");
+    expect(rows[0]).toHaveTextContent("—");
+    expect(rows[0]).toHaveTextContent("Помилка датчика");
+    expect(rows[0]).toHaveTextContent("достовірних вимірів за вибраний період немає");
+    expect(
+      within(rows[0])
+        .getByRole("link", { name: /графік за 24 години/ })
+        .getAttribute("href"),
+    ).toContain("/live?workspace=explorer&range=24h&compare=");
+
+    expect(rows[1]).toHaveTextContent("Повітря на виході");
+    expect(rows[1]).toHaveTextContent("3,8 °C");
+    expect(rows[1]).toHaveTextContent("Актуально");
+    expect(rows[1]).toHaveTextContent(/вимір о \d{2}:\d{2}/);
+    expect(
+      within(rows[1])
+        .getByRole("link", { name: "Повітря на виході, графік за 24 години" })
+        .getAttribute("href"),
+    ).toContain("/refrigeration/cab-a?tab=graphs&range=24h&returnTo=%2F&compare=");
+    // the cabinet itself is a separate link (first column on wide screens, heading on a phone)
+    for (const link of screen.getAllByRole("link", { name: "Вітрина А" })) {
+      expect(link).toHaveAttribute("href", "/refrigeration/cab-a?returnTo=%2F");
+    }
+    // «Норма» is never claimed without a rule
+    expect(screen.queryByText("Норма")).not.toBeInTheDocument();
+  });
+
+  it("lets the operator show one cabinet on the chart", async () => {
+    const a = sample("106-01", 3.8);
+    const b = sample("107-01", 1.9);
+    await act(async () => {
+      render(
+        <TemperatureChart
+          mode="live"
+          status="live"
+          samples={[a, b]}
+          historySamples={[a, b]}
+          historyStatus="ready"
+          nameSources={{ cabinets: { "edge-01/106-01": { id: "cab-a", name: "Вітрина А" } } }}
+        />,
+      );
+    });
+    const scope = screen.getByTestId("overview-chart-scope");
+    expect(within(scope).getByRole("button", { name: "Усі датчики" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    expect(screen.getByText("Історія температур")).toBeInTheDocument();
+    fireEvent.click(within(scope).getByRole("button", { name: "Вітрина А" }));
+    expect(within(scope).getByRole("button", { name: "Вітрина А" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Вітрина А · історія температур")).toBeInTheDocument();
+    expect(screen.getByText(/1 записів · 1 каналів/)).toBeInTheDocument();
   });
 });

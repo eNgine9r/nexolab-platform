@@ -44,6 +44,7 @@ export function OverviewChartPanel({
           void downloadChartPng(adapter, `Історія температур ${displayUnit(group.nativeUnit)}`)
         }
         context="Температура · Огляд"
+        compact
         selectedRange={rangeLabel}
         locale="uk"
         series={group.scene.series}

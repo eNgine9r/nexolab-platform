@@ -101,6 +101,7 @@ export function ChartShell({
   formatTimestamp,
   locale = "en",
   requestedWindow,
+  compact = false,
 }: {
   title: string;
   /** Technical detail for the title (tooltip), e.g. the equipment ID behind an operator name. */
@@ -123,6 +124,11 @@ export function ChartShell({
   locale?: "en" | "uk";
   /** The requested time window; enables the "history starts later than requested" notice. */
   requestedWindow?: { fromMs: number; toMs: number };
+  /**
+   * #2113: a two-line header (title; time zone, period and freshness) for pages where the chart shares the first
+   * window with other content. The same facts are shown; only the eyebrow is dropped.
+   */
+  compact?: boolean;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const [yScale, setYScale] = useState<ChartYScale>(DEFAULT_CHART_Y_SCALE);
@@ -261,18 +267,42 @@ export function ChartShell({
   return (
     <ChartViewContext.Provider value={viewContext}>
       <section className="min-w-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#081a32] text-slate-100">
-        <header className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.07] p-4 sm:p-5">
+        <header
+          className={`flex flex-wrap items-start justify-between border-b border-white/[0.07] ${
+            compact ? "gap-2 px-3 py-2" : "gap-4 p-4 sm:p-5"
+          }`}
+        >
           <div className="min-w-0">
-            <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">{context}</p>
-            <h2 className="mt-1 truncate text-lg font-semibold text-white" title={titleDetail}>
+            {compact ? null : (
+              <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">{context}</p>
+            )}
+            <h2
+              className={
+                compact
+                  ? "truncate text-sm font-semibold text-white"
+                  : "mt-1 truncate text-lg font-semibold text-white"
+              }
+              title={titleDetail}
+            >
               {title}
             </h2>
-            <p className="mt-1 text-xs text-slate-400" data-testid="chart-display-timezone">
+            <p
+              className={`text-xs text-slate-400 ${compact ? "mt-0.5" : "mt-1"}`}
+              data-testid="chart-display-timezone"
+            >
               Часова зона: {displayTimeZone}
+              {compact ? (
+                <>
+                  {" "}
+                  · {selectedRange} · <span className="font-medium">{freshnessLabel(freshness, locale)}</span>
+                </>
+              ) : null}
             </p>
-            <p className="mt-1 text-xs text-slate-400">
-              {selectedRange} · <span className="font-medium">{freshnessLabel(freshness, locale)}</span>
-            </p>
+            {compact ? null : (
+              <p className="mt-1 text-xs text-slate-400">
+                {selectedRange} · <span className="font-medium">{freshnessLabel(freshness, locale)}</span>
+              </p>
+            )}
             {zoomedWindow ? (
               <p className="mt-1 text-xs text-cyan-100 tabular-nums" data-testid="chart-visible-window">
                 {copy.visibleWindow}: {timestampFormatter(zoomedWindow.fromMs)} –{" "}

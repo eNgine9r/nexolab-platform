@@ -1,13 +1,14 @@
 "use client";
 
-import { autoChannelName } from "@/features/charts/operator-names";
+import { autoChannelName, type OperatorNameSources } from "@/features/charts/operator-names";
 import { historyPeriodOptions } from "@/features/charts/time-ranges";
-import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ChevronDown, ChevronUp, LoaderCircle, RotateCcw, Thermometer } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { LoaderCircle, RotateCcw, Thermometer } from "lucide-react";
 
 import { OverviewChartPanel } from "@/components/dashboard/overview-chart-panel";
+import { OverviewSensorList } from "@/components/dashboard/overview-sensor-list";
 import { chartSeries } from "@/data/dashboard";
-import { CHART_SERIES_TOKENS, type ChartXDomain } from "@/features/charts/domain";
+import type { ChartXDomain } from "@/features/charts/domain";
 import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
 import {
   overviewColumnStatisticsRows,
@@ -48,10 +49,8 @@ import type {
 } from "@/hooks/use-dashboard-telemetry";
 import type { Xjp60dTargetDiagnostic } from "@/hooks/use-xjp60d-sensor-management";
 import type { DashboardTelemetryStatus } from "@/lib/telemetry/dashboard-state";
-import { overviewTileState, overviewTileSamples } from "@/features/dashboard/overview-tiles";
+import { overviewSensorGroups } from "@/features/dashboard/overview-sensor-rows";
 import type { TelemetrySample } from "@/lib/telemetry/types";
-
-const COMPACT_SENSOR_LIMIT = 8;
 
 const ranges: Array<{ value: DashboardHistoryPreset; label: string }> = historyPeriodOptions([
   "1h",
@@ -71,18 +70,6 @@ function compareChannels(left: string, right: string): number {
   return leftUnit - rightUnit || leftInput - rightInput || left.localeCompare(right);
 }
 
-function displayUnit(unit: string): string {
-  return unit.trim().toLowerCase() === "degc" ? "°C" : unit;
-}
-
-function formatValue(sample: TelemetrySample): string {
-  if (sample.quality !== "valid" || sample.value === null) return "—";
-  return `${new Intl.NumberFormat("uk-UA", {
-    minimumFractionDigits: 1,
-    maximumFractionDigits: 1,
-  }).format(sample.value)} ${displayUnit(sample.unit)}`;
-}
-
 function HistoryChart({
   samples,
   historyStore = null,
@@ -96,9 +83,15 @@ function HistoryChart({
   onApplyCustomRange,
   onRetry,
   channelNames,
+  title = "Історія температур",
+  scope = null,
 }: {
   samples: TelemetrySample[];
   channelNames?: Readonly<Record<string, string>>;
+  /** #2113: names the cabinet when the chart shows one cabinet. */
+  title?: string;
+  /** #2113: the «all sensors / one cabinet» choice, shown in the chart's own header row. */
+  scope?: ReactNode;
   /** RAW history columns (P0 charts); without them `samples` are RAW samples (session views, tests). */
   historyStore?: OverviewHistoryStore | null;
   historyVersion?: number;
@@ -247,13 +240,14 @@ function HistoryChart({
       className="mt-3 rounded-2xl border border-white/[0.055] bg-[#071a35]/60 p-3"
       data-testid="overview-history-chart-system"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-semibold text-slate-100">Історія температур</p>
-          <p className="mt-0.5 text-xs text-slate-400">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <p className="min-w-0 text-sm font-semibold text-slate-100">
+          <span>{title}</span>
+          <span className="ml-2 text-xs font-normal text-slate-400">
             {samples.length} записів · {seriesCount} каналів
-          </p>
-        </div>
+          </span>
+        </p>
+        {scope}
         <div className="flex flex-wrap gap-1 rounded-xl border border-white/[0.06] p-1">
           {ranges.map((item) => (
             <button
@@ -373,6 +367,7 @@ function LiveTemperatureGrid({
   targetDiagnostics,
   allMonitoredChannelsHidden,
   channelNames,
+  nameSources,
 }: {
   status: DashboardTelemetryStatus;
   samples: TelemetrySample[];
@@ -389,68 +384,56 @@ function LiveTemperatureGrid({
   targetDiagnostics: Xjp60dTargetDiagnostic[];
   allMonitoredChannelsHidden: boolean;
   channelNames?: Readonly<Record<string, string>>;
+  nameSources?: OperatorNameSources;
 }) {
-  // #2023/#2031: the operator's sensor name on a tile; the technical channel id stays in its tooltip
-  const tileName = (nodeId: string | undefined, channelId: string) =>
-    (nodeId ? channelNames?.[`${nodeId}/${channelId}`] : undefined) ??
-    // #1852: a short automatic name, never the raw channel ID
-    autoChannelName({ channelId, metric: "temperature" });
-  // #2017: an advancing clock, so a channel leaves the grid when it crosses the 24 h cutoff without a reload
+  const displayTimeZone = useDisplayTimeZone();
+  // #2017: an advancing clock, so a channel leaves the list when it crosses the 24 h cutoff without a reload
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    // #2097: often enough for a tile to turn «Застаріло» soon after its freshness threshold passes
+    // #2097: often enough for a row to turn «Застаріло» soon after its freshness threshold passes
     const tick = window.setInterval(() => setNow(Date.now()), 10_000);
     return () => window.clearInterval(tick);
   }, []);
-  const visible = overviewTileSamples(samples, now).sort((left, right) =>
-    compareChannels(left.channel_id, right.channel_id),
+  // #2113: rows grouped by cabinet; a failed poll shows the newest valid reading of the loaded history
+  const groups = useMemo(
+    () =>
+      overviewSensorGroups(samples, now, {
+        // without the name sources (tests, a session view) the legend names are the operator's names
+        sources: nameSources ?? { userNames: channelNames },
+        cabinets: nameSources?.cabinets,
+        lastValidFor: (key) => {
+          const columns = historyStore?.columns[key];
+          const last = columns ? columns.validTimestamps.length - 1 : -1;
+          return columns && last >= 0
+            ? { value: columns.validValues[last], atMs: columns.validTimestamps[last] }
+            : null;
+        },
+      }),
+    // historyVersion: the store is mutated in place by live samples.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [channelNames, historyStore, historyVersion, nameSources, now, samples],
   );
-  const visibleChannels = new Set(visible.map((sample) => sample.channel_id));
-  const awaitingFirstSample = targetDiagnostics
+  const visibleChannels = new Set(groups.flatMap((group) => group.rows.map((row) => row.channelId)));
+  const pending = targetDiagnostics
     .filter((item) => item.state === "initializing" && !visibleChannels.has(item.channel_id))
-    .sort((left, right) => compareChannels(left.channel_id, right.channel_id));
-  const [sensorGridExpanded, setSensorGridExpanded] = useState(false);
-  const sensorTiles = [
-    ...awaitingFirstSample.map((diagnostic) => ({
-      kind: "initializing" as const,
-      key: diagnostic.target_id,
-      channelId: diagnostic.channel_id,
-      diagnostic,
-    })),
-    ...visible.map((sample, visualIndex) => ({
-      kind: "sample" as const,
-      key: `${sample.node_id}:${sample.channel_id}`,
-      channelId: sample.channel_id,
-      sample,
-      visualIndex,
-    })),
-  ].sort((left, right) => {
-    const leftProblem =
-      left.kind === "sample" && (left.sample.quality !== "valid" || left.sample.alarm !== null);
-    const rightProblem =
-      right.kind === "sample" && (right.sample.quality !== "valid" || right.sample.alarm !== null);
-
-    if (leftProblem !== rightProblem) {
-      return leftProblem ? -1 : 1;
-    }
-
-    return compareChannels(left.channelId, right.channelId);
-  });
-  const displayedTiles = sensorGridExpanded ? sensorTiles : sensorTiles.slice(0, COMPACT_SENSOR_LIMIT);
-  const hiddenSensorCount = Math.max(0, sensorTiles.length - displayedTiles.length);
+    .sort((left, right) => compareChannels(left.channel_id, right.channel_id))
+    .map((item) => ({
+      key: item.target_id,
+      // #1852: a short automatic name, never the raw channel ID
+      name: autoChannelName({ channelId: item.channel_id, metric: "temperature" }),
+      technical: item.channel_id,
+    }));
+  // #2113: the chart follows the operator's choice — one cabinet (or device) or all sensors
+  const [chartGroupId, setChartGroupId] = useState<string>("all");
+  const chartGroup = groups.find((group) => group.id === chartGroupId) ?? null;
+  const chartSamples = useMemo(() => {
+    if (!chartGroup) return historySamples;
+    const keys = new Set(chartGroup.rows.map((row) => row.key));
+    return historySamples.filter((sample) => keys.has(liveChannelKey(sample)));
+  }, [chartGroup, historySamples]);
 
   return (
     <div className="p-3 sm:p-4">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-[10px] font-semibold text-slate-200">Поточні значення</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Обрані канали · {sensorTiles.length} на Огляді</p>
-        </div>
-        <span className="rounded-full border border-white/[0.07] px-2 py-1 text-[11px] text-slate-400">
-          {visible.filter((sample) => sample.quality === "valid").length} з {visible.length} з даними
-        </span>
-      </div>
-
       {allMonitoredChannelsHidden ? (
         <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center">
           <div>
@@ -459,108 +442,54 @@ function LiveTemperatureGrid({
             <p className="mt-0.5 text-[11px] text-slate-600">Безперервний збір даних продовжується.</p>
           </div>
         </div>
-      ) : sensorTiles.length === 0 ? (
+      ) : groups.length === 0 && pending.length === 0 ? (
         <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center">
           <div>
             <Thermometer className="mx-auto h-4 w-4 text-slate-600" />
-            <p className="mt-1.5 text-xs text-slate-400">Немає активних температурних каналів.</p>
-            <p className="mt-0.5 text-[11px] text-slate-600">Додайте канали через налаштування панелі.</p>
+            <p className="mt-1.5 text-xs text-slate-400">Датчиків температури ще немає.</p>
+            <p className="mt-0.5 text-[11px] text-slate-600">
+              Додайте датчики кнопкою налаштування в заголовку панелі.
+            </p>
           </div>
         </div>
       ) : (
-        <>
-          <div
-            className="grid grid-cols-2 gap-2 md:grid-cols-4 2xl:grid-cols-6"
-            data-testid="overview-live-value-grid"
-          >
-            {displayedTiles.map((tile) => {
-              if (tile.kind === "initializing") {
-                return (
-                  <article
-                    key={tile.key}
-                    className="min-w-0 rounded-xl border border-cyan-300/10 bg-[#071a35]/60 px-3 py-2.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-cyan-300" />
-                        <p className="truncate text-xs font-semibold text-white" title={tile.channelId}>
-                          {tileName(undefined, tile.channelId)}
-                        </p>
-                      </div>
-                      <LoaderCircle className="h-3 w-3 shrink-0 animate-spin text-cyan-300" />
-                    </div>
-                    <p className="mt-1.5 text-sm font-semibold text-slate-400">—</p>
-                    <p className="mt-0.5 truncate text-[11px] text-cyan-200">Ініціалізація</p>
-                  </article>
-                );
-              }
-
-              const sample = tile.sample;
-              const token = CHART_SERIES_TOKENS[tile.visualIndex % CHART_SERIES_TOKENS.length];
-              const tileState = overviewTileState(sample, now);
-              const problem = tileState.problem;
-              return (
-                <article
-                  key={tile.key}
-                  className={`min-w-0 rounded-xl border px-3 py-2.5 ${
-                    problem ? "border-red-300/15 bg-red-400/[0.04]" : "border-white/[0.055] bg-[#071a35]/60"
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
-                      <span
-                        className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: token.color }}
-                        aria-hidden="true"
-                      />
-                      <p className="truncate text-xs font-semibold text-white" title={sample.channel_id}>
-                        {tileName(sample.node_id, sample.channel_id)}
-                      </p>
-                    </div>
-                    {problem ? (
-                      <AlertTriangle className="h-3 w-3 shrink-0 text-red-300" aria-label="Проблема каналу" />
-                    ) : null}
-                  </div>
-                  <p
-                    className={`mt-1.5 truncate text-base font-semibold ${tileState.current ? "text-white" : "text-slate-500"}`}
-                  >
-                    {formatValue(sample)}
-                  </p>
-                  <p
-                    className={`mt-0.5 truncate text-[11px] ${
-                      problem ? "text-red-300" : tileState.stale ? "text-amber-200" : "text-slate-400"
-                    }`}
-                  >
-                    {tileState.label}
-                  </p>
-                </article>
-              );
-            })}
-          </div>
-          {sensorTiles.length > COMPACT_SENSOR_LIMIT ? (
-            <button
-              type="button"
-              onClick={() => setSensorGridExpanded((current) => !current)}
-              className="mt-2 inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-1.5 text-xs font-medium text-slate-400 transition hover:border-cyan-300/20 hover:text-cyan-200"
-              aria-expanded={sensorGridExpanded}
-            >
-              {sensorGridExpanded ? (
-                <>
-                  <ChevronUp className="h-3 w-3" /> Згорнути
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="h-3 w-3" /> + {hiddenSensorCount} датчиків · Показати всі
-                </>
-              )}
-            </button>
-          ) : null}
-        </>
+        <OverviewSensorList groups={groups} pending={pending} now={now} timeZone={displayTimeZone} />
       )}
 
       {!allMonitoredChannelsHidden ? (
         <HistoryChart
-          samples={historySamples}
+          samples={chartSamples}
+          scope={
+            groups.length > 1 ? (
+              <div
+                className="flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.06] p-1"
+                role="group"
+                aria-label="Датчики на графіку"
+                data-testid="overview-chart-scope"
+              >
+                <button
+                  type="button"
+                  onClick={() => setChartGroupId("all")}
+                  aria-pressed={chartGroup === null}
+                  className={rangeButtonClass(chartGroup === null)}
+                >
+                  Усі датчики
+                </button>
+                {groups.map((group) => (
+                  <button
+                    key={group.id}
+                    type="button"
+                    onClick={() => setChartGroupId(group.id)}
+                    aria-pressed={chartGroup?.id === group.id}
+                    className={rangeButtonClass(chartGroup?.id === group.id)}
+                  >
+                    {group.name}
+                  </button>
+                ))}
+              </div>
+            ) : null
+          }
+          title={chartGroup ? `${chartGroup.name} · історія температур` : undefined}
           historyStore={historyStore}
           historyVersion={historyVersion}
           range={historyRange}
@@ -595,6 +524,7 @@ export function TemperatureChart({
   targetDiagnostics = [],
   allMonitoredChannelsHidden = false,
   channelNames,
+  nameSources,
 }: {
   mode?: "demo" | "live";
   status?: DashboardTelemetryStatus;
@@ -613,6 +543,8 @@ export function TemperatureChart({
   allMonitoredChannelsHidden?: boolean;
   /** Operator names of channels keyed `node/channel` (commissioned names). */
   channelNames?: Readonly<Record<string, string>>;
+  /** #2113: name sources and cabinet membership for the sensor list. */
+  nameSources?: OperatorNameSources;
 }) {
   if (mode === "live") {
     return (
@@ -632,6 +564,7 @@ export function TemperatureChart({
         targetDiagnostics={targetDiagnostics}
         allMonitoredChannelsHidden={allMonitoredChannelsHidden}
         channelNames={channelNames}
+        nameSources={nameSources}
       />
     );
   }
