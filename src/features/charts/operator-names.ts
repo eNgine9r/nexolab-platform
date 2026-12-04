@@ -203,12 +203,19 @@ export function uniqueSeriesNames<K>(
     (first.get(item.name.name) ?? 0) > 1 ? `${item.name.name} · ${item.name.device}` : item.name.name,
   );
   const secondCounts = count(second);
+  const third = resolved.map((item, index) =>
+    (secondCounts.get(second[index]) ?? 0) > 1
+      ? `${second[index]} · ${item.entry.identity.channelId}`
+      : second[index],
+  );
+  // #2099 review: the same device and channel on two nodes is told apart by the node as a last resort
+  const thirdCounts = count(third);
   const result = new Map<K, SeriesOperatorName & { label: string }>();
   resolved.forEach((item, index) => {
     const label =
-      (secondCounts.get(second[index]) ?? 0) > 1
-        ? `${second[index]} · ${item.entry.identity.channelId}`
-        : second[index];
+      (thirdCounts.get(third[index]) ?? 0) > 1
+        ? `${third[index]} · ${item.entry.identity.nodeId}`
+        : third[index];
     result.set(item.entry.key, { ...item.name, label });
   });
   return result;

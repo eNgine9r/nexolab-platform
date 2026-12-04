@@ -115,5 +115,11 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     );
     expect(devices.get("a")?.label).toBe("Датчик 6 · XJP60D");
     expect(devices.get("b")?.label).toBe("Датчик 6 · LE01MP-200");
+    const nodes = uniqueSeriesNames([
+      { key: "a", identity: { ...probe, nodeId: "edge-01" } },
+      { key: "b", identity: { ...probe, nodeId: "edge-02" } },
+    ]);
+    expect(nodes.get("a")?.label).toBe("Датчик 6 · XJP60D · rs485-sdm120:1-S06 · edge-01");
+    expect(nodes.get("b")?.label).toBe("Датчик 6 · XJP60D · rs485-sdm120:1-S06 · edge-02");
   });
 });
