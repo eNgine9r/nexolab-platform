@@ -63,8 +63,9 @@ export function CabinetSensorCharts({
     [openBindings, telemetry.samples],
   );
   const bounds = useMemo(
-    () => cabinetSeriesBounds(openBindings, telemetry.samples),
-    [openBindings, telemetry.samples],
+    // #2089: all bindings (with history when provided) so a renamed sensor keeps its earlier readings
+    () => cabinetSeriesBounds(bindings, telemetry.samples),
+    [bindings, telemetry.samples],
   );
   const boundedTelemetry = useMemo(() => boundTelemetryToCabinet(telemetry, bounds), [bounds, telemetry]);
   // #2036: the legend uses the cabinet's own sensor names (as the Огляд and the CSV export do), one titled chart
