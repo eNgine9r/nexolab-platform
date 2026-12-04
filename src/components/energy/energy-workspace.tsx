@@ -166,14 +166,14 @@ function cadenceAwareEnergySampleState(
  * its own caption.
  */
 const METER_ROW_GRID =
-  "xl:grid-cols-[minmax(9rem,1.2fr)_9rem_minmax(5.5rem,1.5fr)_5rem_6.5rem_4.75rem_4rem_3.5rem_3.75rem]";
+  "xl:grid-cols-[minmax(8.5rem,1.2fr)_9rem_minmax(5.5rem,1.5fr)_5rem_8rem_4.75rem_4rem_3.5rem_3.75rem]";
 
 const METER_COLUMNS = [
   "Лічильник",
   "Стан",
   "Час виміру",
   "Потужність",
-  "Спожито за період",
+  "Спожито",
   "Напруга",
   "Струм",
   "cos φ",
@@ -258,10 +258,10 @@ function MeterRow({
         >
           <Check className="h-3 w-3" />
         </span>
-        <div className="min-w-0 xl:flex xl:items-baseline xl:gap-2">
-          {/* on one line the model and address give way first, then a long meter name is cut */}
+        <div className="min-w-0">
           <h2 className="truncate text-sm font-semibold text-white">{meter.label}</h2>
-          <p className="text-[11px] leading-4 break-words text-slate-400 xl:min-w-0 xl:shrink-[999] xl:truncate">
+          {/* in the one-line row the model and address stay in the tooltip, so the name is never cut by them */}
+          <p className="text-[11px] leading-4 break-words text-slate-400 xl:hidden">
             <span>{meter.modelLabel}</span> · {address}
           </p>
         </div>

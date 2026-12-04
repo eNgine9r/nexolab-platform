@@ -591,7 +591,10 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(page.getByRole("heading", { name: "W3" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "W4" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "SDM120M" })).toBeVisible();
-    await expect(page.getByText("Eastron · SDM120M", { exact: true })).toBeVisible();
+    // #2123: in the one-line row the model and address are in the tooltip of the meter
+    await expect(
+      page.getByRole("button", { name: "Виключити лічильник SDM120M з порівняння" }),
+    ).toHaveAttribute("title", "Eastron · SDM120M · адреса 1");
     await expect(page.getByText("227,8 В", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Не підтримується", { exact: true })).toHaveCount(1);
     await expect(page.getByText("720 Вт", { exact: true }).first()).toBeVisible();
@@ -719,6 +722,8 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     ] as const) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => window.scrollTo(0, 0));
+      // the navigation drawer animates when the width crosses its breakpoint; measure the settled layout
+      await page.waitForTimeout(700);
       const rows = page.getByTestId("energy-meter-row");
       await expect(rows).toHaveCount(5);
       const host = chart.getByTestId("chart-renderer-host").first();

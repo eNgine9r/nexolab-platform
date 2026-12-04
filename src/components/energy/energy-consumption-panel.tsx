@@ -68,24 +68,27 @@ function formatConsumption(value: number | null): string {
   );
 }
 
-function statusCopy(view: ConsumptionView): { value: string; helper: string; tone: string } {
+/** `short` is the reason in two words for the one-line row; `helper` is the full sentence. */
+function statusCopy(view: ConsumptionView): { value: string; helper: string; short: string; tone: string } {
   if (view.status === "loading") {
-    return { value: "—", helper: "", tone: "text-slate-400" };
+    return { value: "—", helper: "", short: "", tone: "text-slate-400" };
   }
   const result = view.result;
   if (result.status === "ready") {
-    return { value: formatConsumption(result.valueKwh), helper: "", tone: "text-slate-400" };
+    return { value: formatConsumption(result.valueKwh), helper: "", short: "", tone: "text-slate-400" };
   }
   if (result.status === "discontinuity") {
     return {
       value: "—",
       helper: result.message ?? "Виявлено розрив лічильника (скидання або заміна). Значення не вигадується.",
+      short: "розрив показів",
       tone: "text-amber-200",
     };
   }
   return {
     value: "—",
     helper: result.message ?? "Недостатньо підтверджених даних для вибраного періоду.",
+    short: result.status === "error" ? "помилка" : "мало даних",
     tone: result.status === "error" ? "text-red-200" : "text-slate-400",
   };
 }
@@ -327,7 +330,10 @@ export function EnergyConsumptionValue({
       data-testid="energy-consumption-value"
       data-state={view.status === "loading" ? "loading" : view.result.status}
     >
-      <p className="flex items-center gap-1.5 text-base font-semibold text-white tabular-nums">
+      <p
+        className="flex items-center gap-1.5 text-base font-semibold text-white tabular-nums xl:text-sm"
+        title={copy.helper || undefined}
+      >
         {view.status === "loading" ? (
           <>
             <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-cyan-300" aria-hidden="true" />
@@ -336,11 +342,15 @@ export function EnergyConsumptionValue({
         ) : null}
         {warning ? <TriangleAlert className="h-4 w-4 shrink-0 text-amber-300" aria-hidden="true" /> : null}
         {copy.value}
+        {/* the one-line row has room for two words; the full reason is in the tooltip and below `xl` */}
+        {copy.short ? (
+          <span className={`hidden text-xs font-normal xl:inline ${copy.tone}`} aria-hidden="true">
+            {copy.short}
+          </span>
+        ) : null}
       </p>
       {copy.helper ? (
-        <p className={`mt-0.5 line-clamp-2 text-[11px] leading-4 ${copy.tone}`} title={copy.helper}>
-          {copy.helper}
-        </p>
+        <p className={`mt-0.5 line-clamp-2 text-[11px] leading-4 xl:sr-only ${copy.tone}`}>{copy.helper}</p>
       ) : null}
     </div>
   );
