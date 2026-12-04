@@ -246,7 +246,9 @@ export function sensorLabel(
   identity: Pick<SeriesIdentity, "channelId" | "metric">,
 ): string {
   const trimmed = label?.trim();
-  return trimmed && trimmed !== identity.channelId ? trimmed : autoChannelName(identity);
+  if (trimmed && trimmed !== identity.channelId) return trimmed;
+  // an unknown metric (no reading yet) gets no guessed name
+  return identity.metric.trim() ? autoChannelName(identity) : trimmed || identity.channelId;
 }
 
 export function seriesNameKey(identity: Pick<SeriesIdentity, "nodeId" | "channelId">): string {

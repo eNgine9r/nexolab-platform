@@ -168,3 +168,14 @@ describe("bound sensors without data (#1989)", () => {
     expect(next.map((sensor) => sensor.id)).toEqual(["rs485-sdm120:1-S01"]);
   });
 });
+
+describe("#2108 review: names never guess the metric", () => {
+  it("keeps the stored label while a sensor has no reading", () => {
+    expect(cabinetSensorRows([binding("106-03", "106-03")], [], NOW)[0].label).toBe("106-03");
+  });
+
+  it("names an unnamed non-temperature input by its own metric", () => {
+    const humidity = channel("106-03", { metric: "humidity", unit: "%RH" });
+    expect(cabinetSensorRows([binding("106-03", "106-03")], [humidity], NOW)[0].label).toBe("Вологість 3");
+  });
+});

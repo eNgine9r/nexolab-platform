@@ -19,7 +19,6 @@ import {
   type EquipmentNodeOption as DialogNodeOption,
 } from "@/components/refrigeration/refrigeration-equipment-dialogs";
 import type { EquipmentImageMetadata, RefrigerationEquipment } from "@/data/refrigeration";
-import { sensorLabel } from "@/features/charts/operator-names";
 import { useExternalAuthenticatedImage } from "@/features/refrigeration/use-external-authenticated-image";
 import type { ClimateCatalogRepository } from "@/features/refrigeration/climate-catalog-repository";
 import type {
@@ -273,8 +272,11 @@ export function EquipmentLifecyclePanel({
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[11px] font-medium text-slate-200" title={binding.channelId}>
-                      {sensorLabel(binding.label, { channelId: binding.channelId, metric: "temperature" })}
-                      <span className="ml-1 font-mono text-[9px] text-slate-500">{binding.channelId}</span>
+                      {/* the metric is not known here, so no automatic name is guessed; the ID is a detail */}
+                      {binding.label.trim() || binding.channelId}
+                      {binding.label.trim() && binding.label.trim() !== binding.channelId ? (
+                        <span className="ml-1 font-mono text-[9px] text-slate-500">{binding.channelId}</span>
+                      ) : null}
                     </p>
                     <p className="text-[9px] text-slate-600">
                       {binding.slotKey} · полиця {binding.shelf} · позиція {binding.position}

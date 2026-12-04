@@ -105,11 +105,9 @@ export function CabinetSensorCharts({
     );
   }
 
+  // #1852: the stored label; a label still equal to the channel ID is resolved with the series' own metric
   const exportLabels = new Map(
-    openBindings.map((binding) => [
-      `${binding.nodeId}|${binding.channelId}`,
-      sensorLabel(binding.label, { channelId: binding.channelId, metric: "temperature" }),
-    ]),
+    openBindings.map((binding) => [`${binding.nodeId}|${binding.channelId}`, binding.label]),
   );
 
   return (
@@ -132,7 +130,10 @@ export function CabinetSensorCharts({
           historyWindow={telemetry.historyWindow}
           visibleDomain={visibleDomain}
           labelFor={(identity) =>
-            exportLabels.get(`${identity.node_id}|${identity.channel_id}`) ?? identity.channel_id
+            sensorLabel(exportLabels.get(`${identity.node_id}|${identity.channel_id}`), {
+              channelId: identity.channel_id,
+              metric: identity.metric,
+            })
           }
           bounds={bounds}
           fileName={cabinetName}

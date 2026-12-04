@@ -103,12 +103,14 @@ function buildBindingSensors(
     const [x, y] = defaultCoordinates(binding.side, binding.shelf, binding.position);
     return {
       id: binding.channelId,
-      // #1852: scheme markers show the operator's name; the channel ID stays the identity
-      label: sensorLabel(binding.label, {
-        channelId: binding.channelId,
-        metric: telemetry?.metric ?? "temperature",
-      }),
-      name: autoChannelName({ channelId: binding.channelId, metric: telemetry?.metric ?? "temperature" }),
+      // #1852: scheme markers show the operator's name; the channel ID stays the identity. Without a reading the
+      // metric is unknown, so no automatic name is guessed.
+      label: telemetry
+        ? sensorLabel(binding.label, { channelId: binding.channelId, metric: telemetry.metric })
+        : binding.label,
+      name: telemetry
+        ? autoChannelName({ channelId: binding.channelId, metric: telemetry.metric })
+        : binding.channelId,
       side: binding.side,
       shelf: binding.shelf,
       position: binding.position,

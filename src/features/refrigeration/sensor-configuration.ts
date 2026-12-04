@@ -436,7 +436,7 @@ function automaticLabelSourceForBinding(
 
 function sensorName(channel: AvailableSensor | undefined, channelId: string): string {
   // #1852: the short automatic name; the channel ID stays the sensor's identity
-  return autoChannelName({ channelId, metric: channel?.metric ?? "temperature" });
+  return channel ? autoChannelName({ channelId, metric: channel.metric }) : channelId;
 }
 
 function statusFromQuality(channel: AvailableSensor | undefined): SensorStatus {
