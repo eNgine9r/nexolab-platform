@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-04T15:55:00Z",
+  "timestamp": "2026-12-04T18:20:00Z",
   "actor": "claude",
-  "event": "Audit WPs B/C/E/F merged (#2093-#2109); :443 released 3ac0322f (receipt 755, HTTPS_FRONTEND_GREEN); LAN waits for the owner space package.",
+  "event": "UI redesign brief authorised by the Product Owner; first Work Package #2113 (PR #2114) in CI; CI dependency fix #2116.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5594,7 +5594,7 @@
       }
     }
   ],
-  "next_action": "After the owner space package: remove the approved items via the broker, deploy.lan-frontend 3ac0322f (artifact 879e788d…), verify, browser acceptance (WP G); then WP D/E remaining items.",
+  "next_action": "Get #2116 and #2114 GREEN and merged; collect before/after evidence; then «Потребує уваги» deviations (same pass), pass 2 (contextual charts and energy), pass 3 (alerts, registry, scheme); LAN release after the owner image approval.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -5729,5 +5729,21 @@
       ]
     },
     "two_way": "official Remote Control in the Claude app (same local session and context, forwarded permission prompts, push notifications); Telegram: notifications + private Mini App; no inbound Telegram commands"
+  },
+  "ui_redesign_authorization": {
+    "granted_by": "Product Owner",
+    "granted_on": "2026-12-04",
+    "scope": "Autonomous execution of the whole NEXOLAB UI/UX redesign brief under AGENTS.md: design and technical decisions, CI fixes, screenshot review, merging working PRs after all required checks and review, checkpoint updates, taking the next Ready package without a command.",
+    "limits": [
+      "Production and irreversible actions need separate approval",
+      "Modbus is read-only",
+      "Evidence-only PRs (#2115) are never merged",
+      "On a blocker continue independent work; contact the owner only for a mandatory owner action"
+    ],
+    "first_work_package": {
+      "issue": 2113,
+      "pull_request": 2114,
+      "parent": 1950
+    }
   }
 }
