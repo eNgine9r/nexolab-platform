@@ -1,5 +1,6 @@
 "use client";
 
+import { measurementQualityLabel } from "@/lib/telemetry/quality-labels";
 import type { ReactNode } from "react";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
@@ -177,7 +178,7 @@ function Current({
         {sample?.quality === "unknown"
           ? `Сире значення ${sample.raw_value ?? "—"} · масштаб не підтверджено`
           : sample
-            ? qualityText(sample.quality)
+            ? measurementQualityLabel(sample.quality)
             : "Немає даних"}
       </p>
     </div>
@@ -203,12 +204,4 @@ function LockedSetting({
       <LockKeyhole className="h-4 w-4 text-slate-600" />
     </div>
   );
-}
-
-// #2031: measurement quality in operator words (quality only; freshness is the controller connection status)
-function qualityText(quality: string): string {
-  if (quality === "valid") return "Коректне вимірювання";
-  if (quality === "communication_error") return "Немає зв’язку";
-  if (quality === "sensor_error") return "Помилка датчика";
-  return "Немає даних";
 }
