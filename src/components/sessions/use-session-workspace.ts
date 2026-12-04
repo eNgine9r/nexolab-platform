@@ -186,7 +186,7 @@ export function useSessionWorkspace(
         invalidateSessionListReadModels(organizationId);
         refresh();
       } catch (nextError) {
-        setError(nextError instanceof Error ? nextError : new Error("Session operation failed."));
+        setError(nextError instanceof Error ? nextError : new Error("Не вдалося виконати дію із сесією."));
         throw nextError;
       } finally {
         release?.();
@@ -233,7 +233,8 @@ export function useSessionWorkspace(
     async (body: string) => {
       const normalized = body.trim();
       if (!normalized) return;
-      await runMutation(`note-${Date.now()}`, async (key) => {
+      // #2094: one idempotency key per note text until it is saved, so a retry never stores it twice
+      await runMutation(`note:${normalized}`, async (key) => {
         const client = createSessionApiClient({ organizationId });
         await client.addNote(
           sessionId,
