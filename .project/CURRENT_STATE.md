@@ -1,3 +1,25 @@
+## 2026-12-04 (2) — UI redesign brief: Product Owner authorisation, first Work Package in CI (#2113)
+
+- **Authorisation (Product Owner, 2026-12-04):** the whole UI/UX redesign brief is executed autonomously under `AGENTS.md`.
+  - The agent makes design and technical decisions, fixes CI, checks the screenshots and merges working PRs after all required checks and review.
+  - The agent updates the checkpoint and takes the next Ready package without a command.
+  - On a blocker it continues independent work and contacts the owner only for a mandatory owner action.
+  - Production and irreversible actions still need separate approval. Modbus stays read-only.
+  - Evidence-only PRs (#2115) are never merged.
+- **Brief reconciled** with `main` `4f569a21`, the Sprint (active #1962, next #1950) and the open PRs; none of them touches the Overview.
+- **Two Overview compositions** were compared on the same bench data, on a PC and a phone, in a calm state and with a sensor fault. Composition A, the list of cabinets first, is implemented.
+- **#2113 / PR #2114 (in CI):**
+  - the Overview shows sensor rows grouped by cabinet with reading, state and time;
+  - quality, freshness and alarm are separate words, and «Норма» is no longer shown without a rule;
+  - a failed poll shows `—` and the last valid reading;
+  - one navigation action opens the cabinet's «Графіки» with the sensor and 24 hours chosen, and «Назад до Огляду» returns.
+- **Before, measured on the CI acceptance stack (`main`):** at 1366 × 768 the first window shows no plot (0 px) and the tiles barely appear; reaching the 24-hour history of a sensor takes 4 actions on a PC and 5 on a phone.
+- **Next in the same pass (local, on top of #2114):** «Потребує уваги» names sensor deviations with cabinet, reason and last valid reading.
+- **Also merged today:** #2111 (libssl3t64 3.5.10 overlay, exceptions retired — no new exception needed), #2096 (backend rename in place, source only), #2112 (saved-dashboard wording).
+- **CI blocker found and fixed in PR #2116:** `opentelemetry-api` 1.46.0, released today, breaks FastAPI 0.165.1 (`get_logger` signature), so no acceptance stack starts. The fix is an upper bound `<1.46` in both FastAPI images. Deployed images are not affected.
+- **Production:** `:443` on `3ac0322f`, LAN on `c3420ffc`. The LAN release waits for the owner approval `owner-approve-images-20261204-b.sh` (space).
+- **Not verified yet:** Raspberry Pi, offline (WAN blocked) and a laboratory technician's walk-through of the new Overview.
+
 ## 2026-12-04 — Monitoring audit WPs B, C, E, F merged; :443 on 3ac0322f, LAN waits for space (#2091)
 
 - **Merged** (exact-head GREEN, all review threads resolved):

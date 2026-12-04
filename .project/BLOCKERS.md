@@ -1,3 +1,16 @@
+## 2026-12-04 — Owner approval: three never-activated images, for LAN release space
+
+- Run as `nexolab`: `bash ~nexolab-dev/owner-outbox/owner-approve-images-20261204-b.sh` (`614c4999d109e301524a6e8fc34d34eeee87a0cfdc97cf349112c675268304b6`).
+- It approves `storage.remove-images` for manifest `bd1d7115…`: `telemetry-service:staged-eb6302b0ff1a`, `telemetry-service:staged-2552b7ef77f7` and `quick-central:1490` (rollback 0, not protected, no container).
+- Why: the LAN prepare needs 23.67 GiB free and 22.36 GiB is free after the approved cleanup of `e3aaa362` (receipts 760, 761). The 20 GiB reserve is unchanged.
+- Until then the LAN stays on `c3420ffc`; `:443` runs `3ac0322f`. Product work continues.
+
+## 2026-12-04 — (resolved by #2111) libssl3t64 exceptions
+
+- Debian fixed CVE-2026-107494 and CVE-2026-124709 in `3.5.10-1~deb13u1` (DSA-6682-1).
+- The distroless images overlay that build and the six 3.5.9 exceptions are removed; no new exception was needed.
+- Backend #2096 merged afterwards.
+
 ## 2026-12-04 — Owner package: space for the LAN release 3ac0322f (audit 2026-12-04)
 
 - Run as `nexolab`: `bash ~nexolab-dev/owner-outbox/owner-package-release-space-20261204.sh` (`2589915c70c1f22235e38473586af773fe43475f4d07359f7a1d34c38b171ee0`).

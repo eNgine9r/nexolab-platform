@@ -1,4 +1,8 @@
 fastapi>=0.115,<1
+# FastAPI 0.165 calls opentelemetry._logs.get_logger(name, version, schema_url=...); opentelemetry-api 1.46.0
+# (released 2026-12-04) changed that signature, so every request failed with a TypeError and /health/ready
+# answered 500. Stay on the last compatible line until FastAPI supports 1.46; then remove this bound.
+opentelemetry-api>=1.45,<1.46
 uvicorn[standard]>=0.34,<1
 pydantic>=2.10,<3
 pydantic-settings>=2.7,<3
