@@ -207,11 +207,17 @@ function lastNumber(value: string): string | null {
 export function autoDeviceName(equipmentId: string): string {
   // the model is the first part of the ID; later parts are bus names (a bus may be called «rs485-sdm120»)
   const head = equipmentId.split(":")[0] ?? equipmentId;
-  if (/^xjp60d/i.test(head)) return "XJP60D";
+  if (/^xjp60d/i.test(head)) {
+    // two controllers on one bus must not look the same: keep the Modbus address («XJP60D-S:<bus>:<address>»)
+    const address = equipmentId.includes(":") ? lastNumber(equipmentId.split(":").slice(1).join(":")) : null;
+    return address ? `XJP60D · адреса ${address}` : "XJP60D";
+  }
   const embraco = /^embraco[-_ ]?(\d+)$/i.exec(head);
   if (embraco) return `Контролер Embraco ${embraco[1]}`;
   if (/^sdm\s?120/i.test(head)) {
-    const unit = lastNumber(equipmentId.split(":").slice(1).join(":"));
+    // #2099 review: both «SDM120M:<bus>:<address>» and «SDM120M-<address>» keep the meter address
+    const unit =
+      /^sdm\s?120m?[-_](\d+)$/i.exec(head)?.[1] ?? lastNumber(equipmentId.split(":").slice(1).join(":"));
     return unit ? `Електролічильник ${unit}` : "Електролічильник";
   }
   return head;
@@ -328,7 +334,9 @@ export function uniqueDeviceNames(
   for (const label of base) counts.set(label, (counts.get(label) ?? 0) + 1);
   const second = base.map((label, index) => {
     if ((counts.get(label) ?? 0) < 2) return label;
-    const address = lastNumber(equipmentIds[index]);
+    const id = equipmentIds[index];
+    // the address is the part after the model («<model>:<bus>:<address>»), never the model's own number
+    const address = id.includes(":") ? lastNumber(id.split(":").slice(1).join(":")) : null;
     return address ? `${label} · адреса ${address}` : label;
   });
   const secondCounts = new Map<string, number>();

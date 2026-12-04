@@ -59,7 +59,7 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     const name = seriesOperatorName(probe);
     expect(name).toEqual({
       name: "Датчик 6",
-      device: "XJP60D",
+      device: "XJP60D · адреса 1",
       source: "auto",
       technical: "XJP60D-S:rs485-sdm120:1 · rs485-sdm120:1-S06 · temperature.probe",
     });
@@ -91,6 +91,8 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     expect(autoChannelName({ channelId: "v", metric: "voltage" })).toBe("Напруга");
     expect(autoChannelName({ channelId: "e", metric: "energy.import" })).toBe("Споживання енергії");
     expect(autoDeviceName("EMBRACO-2")).toBe("Контролер Embraco 2");
+    expect(autoDeviceName("SDM120M-7")).toBe("Електролічильник 7");
+    expect(autoDeviceName("SDM120M-1")).toBe("Електролічильник 1");
     expect(metricLabel("power_factor")).toBe("Коефіцієнт потужності");
     expect(
       ["electrical.power.active", "electrical.power.reactive", "electrical.power.apparent"].map(metricLabel),
@@ -124,9 +126,9 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
       { key: "c", identity: { ...probe, channelId: "rs485-sdm120:1-S01" } },
     ]);
     expect(named.get("c")?.label).toBe("Датчик 1");
-    // same device name, so the channel tells them apart
-    expect(named.get("a")?.label).toBe("Датчик 6 · rs485-sdm120:1-S06");
-    expect(named.get("b")?.label).toBe("Датчик 6 · rs485:7-S06");
+    // two controllers: the device (with its address) tells them apart
+    expect(named.get("a")?.label).toBe("Датчик 6 · XJP60D · адреса 1");
+    expect(named.get("b")?.label).toBe("Датчик 6 · XJP60D · адреса 7");
     const devices = uniqueSeriesNames(
       [
         { key: "a", identity: probe },
@@ -134,7 +136,7 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
       ],
       {},
     );
-    expect(devices.get("a")?.label).toBe("Датчик 6 · XJP60D");
+    expect(devices.get("a")?.label).toBe("Датчик 6 · XJP60D · адреса 1");
     expect(devices.get("b")?.label).toBe("Датчик 6 · LE01MP-200");
     const nodes = uniqueSeriesNames([
       { key: "a", identity: { ...probe, nodeId: "edge-01" } },
@@ -147,5 +149,7 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     // equal device names get the address
     const devices2 = uniqueDeviceNames(["XJP60D-S:rs485-sdm120:1", "XJP60D-S:rs485-sdm120:7", "EMBRACO-2"]);
     expect([...devices2.values()]).toEqual(["XJP60D · адреса 1", "XJP60D · адреса 7", "Контролер Embraco 2"]);
+    // a model without a recognised address keeps the ID head; equal heads still get the address
+    expect([...uniqueDeviceNames(["K104", "K104:7"]).values()]).toEqual(["K104", "K104 · адреса 7"]);
   });
 });
