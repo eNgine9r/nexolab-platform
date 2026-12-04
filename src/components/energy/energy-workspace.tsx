@@ -161,15 +161,17 @@ function cadenceAwareEnergySampleState(
 }
 
 /**
- * #2123: one grid for the column captions and every meter row on a wide screen; below `xl` a row is a compact
- * block and each value keeps its own caption.
+ * #2123: one grid for the column captions and every meter row on a wide screen, so five meters take five lines
+ * and the comparison chart starts in the first window. Below `xl` a row is a compact block and each value keeps
+ * its own caption.
  */
 const METER_ROW_GRID =
-  "xl:grid-cols-[minmax(10rem,1.5fr)_minmax(9rem,1.1fr)_minmax(5rem,0.8fr)_minmax(7rem,1.1fr)_4.75rem_4rem_3.5rem_4.5rem]";
+  "xl:grid-cols-[minmax(9.5rem,1.2fr)_9rem_minmax(6.25rem,1.5fr)_5rem_7rem_4.75rem_4rem_3.5rem_3.75rem]";
 
 const METER_COLUMNS = [
   "Лічильник",
-  "Стан і час виміру",
+  "Стан",
+  "Час виміру",
   "Потужність",
   "Спожито за період",
   "Напруга",
@@ -221,12 +223,14 @@ function MeterRow({
   );
   const stateCopy = STATE_COPY[state];
   const caption = "text-[11px] text-slate-400 xl:sr-only";
+  // #1852: a short bus suffix tells two meters at the same address apart; full IDs stay in the tooltip
+  const address = `адреса ${meter.unitId}${scopedMeter ? ` · шина …${scopedMeter.busId.slice(-4)}` : ""}`;
 
   return (
     <article
       data-testid="energy-meter-row"
       data-selected={selected}
-      className={`grid min-w-0 grid-cols-2 items-start gap-x-3 gap-y-2 rounded-xl border px-3 py-2.5 text-sm transition xl:items-center xl:py-1.5 ${METER_ROW_GRID} ${
+      className={`grid min-w-0 grid-cols-2 items-start gap-x-2 gap-y-2 rounded-xl border px-3 py-2.5 text-sm transition xl:items-center xl:rounded-lg xl:py-0.5 ${METER_ROW_GRID} ${
         selected
           ? "border-cyan-300/30 bg-cyan-400/[0.06]"
           : "border-white/[0.065] bg-[#091d39]/80 hover:border-white/15"
@@ -239,7 +243,12 @@ function MeterRow({
         aria-describedby={lastSelected ? descriptionId : undefined}
         aria-pressed={selected}
         aria-label={`${selected ? "Виключити" : "Додати"} лічильник ${accessibleLabel} з порівняння`}
-        className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed"
+        title={
+          scopedMeter
+            ? `${meter.modelLabel} · ${address} · ${scopedMeter.nodeId} · ${scopedMeter.busId}`
+            : `${meter.modelLabel} · ${address}`
+        }
+        className="flex min-h-10 min-w-0 items-center gap-2 rounded-lg text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed xl:min-h-8"
       >
         <span
           aria-hidden="true"
@@ -249,15 +258,10 @@ function MeterRow({
         >
           <Check className="h-3 w-3" />
         </span>
-        <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold text-white">{meter.label}</h2>
-          <p
-            className="text-[11px] leading-4 break-words text-slate-400"
-            title={scopedMeter ? `${scopedMeter.nodeId} · ${scopedMeter.busId}` : undefined}
-          >
-            <span>{meter.modelLabel}</span> · адреса {meter.unitId}
-            {/* #1852: a short bus suffix tells two meters at the same address apart; full IDs in the tooltip */}
-            {scopedMeter ? ` · шина …${scopedMeter.busId.slice(-4)}` : null}
+        <div className="min-w-0 xl:flex xl:items-baseline xl:gap-2">
+          <h2 className="truncate text-sm font-semibold text-white xl:shrink-0">{meter.label}</h2>
+          <p className="text-[11px] leading-4 break-words text-slate-400 xl:truncate">
+            <span>{meter.modelLabel}</span> · {address}
           </p>
         </div>
       </button>
@@ -266,10 +270,12 @@ function MeterRow({
         <span className={`inline-block rounded-full border px-2 py-0.5 text-[11px] ${stateCopy.className}`}>
           {stateCopy.label}
         </span>
-        <p className="mt-0.5 text-[11px] leading-4 break-words text-slate-400">
-          {formatCapturedAt(power ?? cumulativeEnergy ?? voltage ?? current ?? powerFactor, displayTimeZone)}
-        </p>
       </div>
+
+      <p className="order-last col-span-2 text-[11px] leading-4 break-words text-slate-400 xl:order-none xl:col-span-1">
+        <span className="xl:sr-only">Час виміру: </span>
+        {formatCapturedAt(power ?? cumulativeEnergy ?? voltage ?? current ?? powerFactor, displayTimeZone)}
+      </p>
 
       <div className="min-w-0">
         <p className={caption}>Потужність</p>
@@ -308,7 +314,7 @@ function MeterRow({
             onClick={onSelectOnly}
             aria-label={`Показати лише лічильник ${accessibleLabel}`}
             title="Показати на графіку лише цей лічильник"
-            className="min-h-10 rounded-lg border border-cyan-300/20 px-2.5 text-cyan-200 hover:border-cyan-300/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 xl:min-h-8"
+            className="min-h-10 rounded-lg border border-cyan-300/20 px-2.5 text-cyan-200 hover:border-cyan-300/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 xl:min-h-7"
           >
             Лише
           </button>
@@ -354,7 +360,7 @@ function HistoryPanel({
   const displayTimeZone = useDisplayTimeZone();
   const customSelected = telemetry.historyRange === "custom";
   const rangeButtonClass = (active: boolean) =>
-    `min-h-10 rounded-xl border px-2.5 transition ${active ? "border-blue-400/35 bg-blue-500/15 text-blue-200" : "border-white/[0.07] text-slate-400 hover:text-slate-200"}`;
+    `min-h-10 rounded-lg border px-2.5 transition xl:min-h-9 ${active ? "border-blue-400/35 bg-blue-500/15 text-blue-200" : "border-white/[0.07] text-slate-400 hover:text-slate-200"}`;
   const visiblePairs = selectedPairs.filter((pair) =>
     pair.meterKey
       ? selectedMeterKeys.includes(pair.meterKey) &&
@@ -388,7 +394,7 @@ function HistoryPanel({
 
   return (
     <section className="min-w-0 rounded-2xl border border-white/[0.065] bg-[#091d39]/80 p-3 sm:p-4">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 xl:flex-nowrap">
         <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <h2 className="text-base font-semibold text-white">Порівняння лічильників</h2>
           <p className="text-xs text-slate-400">
@@ -396,12 +402,12 @@ function HistoryPanel({
             {telemetry.historySamples.length} точок для відображення
           </p>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs xl:shrink-0">
           {onExport ? (
             <button
               type="button"
               onClick={onExport}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3 text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-3 text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 xl:min-h-9"
             >
               <Download className="h-4 w-4" />
               Експорт даних
@@ -410,7 +416,7 @@ function HistoryPanel({
           <button
             type="button"
             onClick={() => setSelectorOpen(true)}
-            className="min-h-10 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3 text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+            className="min-h-10 rounded-lg border border-cyan-300/25 bg-cyan-400/10 px-3 text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 xl:min-h-9"
           >
             + Додати параметр
           </button>
@@ -459,30 +465,8 @@ function HistoryPanel({
           {CUSTOM_HISTORY_FIXED_NOTICE}
         </p>
       ) : null}
-      <div className="mt-2 flex flex-wrap gap-1.5 text-xs" aria-label="Вибрані параметри графіка">
-        {visiblePairs.map((pair) => {
-          const meter = pairMeter(pair)!;
-          return (
-            <button
-              key={energySeriesSelectionKey(pair)}
-              type="button"
-              aria-label={`Прибрати ${pairLabel(pair)}`}
-              onClick={() =>
-                onApplyPairs(
-                  selectedPairs.filter(
-                    (item) => energySeriesSelectionKey(item) !== energySeriesSelectionKey(pair),
-                  ),
-                )
-              }
-              className="min-h-9 max-w-full rounded-lg border border-white/10 px-2.5 text-slate-300 hover:border-white/25 focus-visible:outline-2 focus-visible:outline-cyan-300"
-            >
-              {meter.label} · {energyMetricCaption(pair.metric)} <span aria-hidden="true">×</span>
-            </button>
-          );
-        })}
-      </div>
       {telemetry.historyStatus === "loading" ? (
-        <p role="status" className="mt-4 flex items-center gap-2 text-xs text-slate-400">
+        <p role="status" className="mt-2 flex items-center gap-2 text-xs text-slate-400">
           <LoaderCircle className="h-4 w-4 animate-spin text-cyan-300" />
           Завантаження історії…
         </p>
@@ -521,7 +505,7 @@ function HistoryPanel({
         </p>
       ) : null}
       {visiblePairs.length > 0 ? (
-        <div className={`mt-3 ${hasSelectedHistory ? "" : "hidden"}`}>
+        <div className={`mt-2 ${hasSelectedHistory ? "" : "hidden"}`}>
           <EnergyHistoryChart
             telemetry={telemetry}
             selectedUnitIds={selectedUnitIds}
@@ -533,6 +517,33 @@ function HistoryPanel({
           />
         </div>
       ) : null}
+      {/* #2123: the legend already names the plotted series, so the removable parameter list sits under the plot */}
+      <div
+        className="mt-3 flex flex-wrap items-center gap-1.5 text-xs"
+        aria-label="Вибрані параметри графіка"
+      >
+        {visiblePairs.length > 0 ? <span className="text-slate-400">Параметри на графіку:</span> : null}
+        {visiblePairs.map((pair) => {
+          const meter = pairMeter(pair)!;
+          return (
+            <button
+              key={energySeriesSelectionKey(pair)}
+              type="button"
+              aria-label={`Прибрати ${pairLabel(pair)}`}
+              onClick={() =>
+                onApplyPairs(
+                  selectedPairs.filter(
+                    (item) => energySeriesSelectionKey(item) !== energySeriesSelectionKey(pair),
+                  ),
+                )
+              }
+              className="min-h-9 max-w-full rounded-lg border border-white/10 px-2.5 text-slate-300 hover:border-white/25 focus-visible:outline-2 focus-visible:outline-cyan-300"
+            >
+              {meter.label} · {energyMetricCaption(pair.metric)} <span aria-hidden="true">×</span>
+            </button>
+          );
+        })}
+      </div>
       {/* #2123: the detail setting is secondary, so it sits under the plot */}
       {hasSelectedHistory && density !== undefined && onDensityChange && telemetry.densityResolution ? (
         <div className="mt-3">
@@ -707,70 +718,67 @@ export function EnergyWorkspace({
 
   return (
     <div className="space-y-3">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-2xl border border-cyan-300/[0.08] bg-[#091d39]/75 px-4 py-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-          {/* the top bar already names the page */}
-          <h1 className="sr-only">Енергомоніторинг</h1>
-          <span className={`rounded-full border px-2.5 py-0.5 text-xs ${statusTone(telemetry.status)}`}>
-            {statusLabel(telemetry.status)}
-          </span>
-          <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
-            <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
-            {ageCopy(telemetry.ageMs)}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {openExport ? (
-            <button
-              type="button"
-              onClick={openExport}
-              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-blue-400/30 bg-blue-500 px-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-            >
-              <Download className="h-4 w-4" aria-hidden="true" />
-              Експорт даних
-              {exporter?.job && ["queued", "running"].includes(exporter.job.status) ? (
-                <span className="text-blue-100">· готується</span>
-              ) : exporter?.job?.status === "ready" ? (
-                <span className="text-blue-100">· файл готовий</span>
-              ) : null}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            onClick={telemetry.retry}
-            aria-label="Повторно підключити енерготелеметрію"
-            title="Повторно підключити"
-            className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] text-slate-400 transition hover:border-cyan-300/25 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
-          >
-            <RotateCcw className="h-4 w-4" />
-          </button>
-        </div>
-      </header>
-
+      {/* the top bar already names the page */}
+      <h1 className="sr-only">Енергомоніторинг</h1>
       <section
         className="rounded-2xl border border-white/[0.065] bg-[#091d39]/45 p-2 sm:p-3"
         aria-label="Лічильники електроенергії"
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 pb-2">
-          <p className="text-sm font-semibold text-white">
-            Лічильники{" "}
-            <span className="font-normal text-slate-400">
-              · на графіку {visibleUnitIds.length + selectedMeterKeys.length} з{" "}
-              {legacyMeters.length + meters.length}
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-1 pb-2 xl:flex-nowrap">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-sm font-semibold text-white">
+              Лічильники{" "}
+              <span className="font-normal text-slate-400">
+                · на графіку {visibleUnitIds.length + selectedMeterKeys.length} з{" "}
+                {legacyMeters.length + meters.length}
+              </span>
+            </p>
+            <span className={`rounded-full border px-2.5 py-0.5 text-xs ${statusTone(telemetry.status)}`}>
+              {statusLabel(telemetry.status)}
             </span>
-          </p>
-          <EnergyConsumptionPeriodSelect period={consumptionPeriod} onChange={setConsumptionPeriod} />
-        </div>
+            <span className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+              <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
+              {ageCopy(telemetry.ageMs)}
+            </span>
+          </div>
+
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-xs xl:shrink-0">
+            <EnergyConsumptionPeriodSelect period={consumptionPeriod} onChange={setConsumptionPeriod} />
+            {openExport ? (
+              <button
+                type="button"
+                onClick={openExport}
+                className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-blue-400/30 bg-blue-500 px-3 font-medium text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+              >
+                <Download className="h-4 w-4" aria-hidden="true" />
+                Експорт даних
+                {exporter?.job && ["queued", "running"].includes(exporter.job.status) ? (
+                  <span className="text-blue-100">· готується</span>
+                ) : exporter?.job?.status === "ready" ? (
+                  <span className="text-blue-100">· файл готовий</span>
+                ) : null}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={telemetry.retry}
+              aria-label="Повторно підключити енерготелеметрію"
+              title="Повторно підключити"
+              className="grid h-9 w-9 place-items-center rounded-lg border border-white/[0.08] text-slate-400 transition hover:border-cyan-300/25 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+          </div>
+        </header>
         <div
           aria-hidden="true"
-          className={`hidden gap-x-3 border border-transparent px-3 pb-1 text-[11px] text-slate-400 xl:grid ${METER_ROW_GRID}`}
+          className={`hidden gap-x-2 border border-transparent px-3 pb-1 text-[11px] text-slate-400 xl:grid ${METER_ROW_GRID}`}
         >
           {METER_COLUMNS.map((column) => (
             <span key={column}>{column}</span>
           ))}
         </div>
-        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-1 xl:gap-1.5">
+        <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-1 xl:gap-1">
           {legacyMeters.map((meter) => (
             <MeterRow
               key={meter.unitId}

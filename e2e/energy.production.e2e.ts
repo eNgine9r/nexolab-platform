@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
@@ -598,10 +598,12 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(page.getByText("230,1 В", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("0,955", { exact: true }).first()).toBeVisible();
 
-    await expect(page.getByText("Споживання", { exact: true })).toHaveCount(5);
-    await expect(page.locator("summary").filter({ hasText: /^24 год$/ })).toHaveCount(5);
+    // #2123: a consumption figure for each meter and one period for all of them
+    await expect(page.getByTestId("energy-consumption-value")).toHaveCount(5);
+    const consumptionPeriod = page.getByTestId("energy-consumption-period");
+    await expect(consumptionPeriod).toHaveCount(1);
+    await expect(consumptionPeriod.locator("summary")).toContainText("останні 24 години");
     await expect(page.getByText("5,00 кВт·год", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Період: останні 24 години", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/Накопичена енергія/i)).toHaveCount(0);
     await expect(page.getByText(/загальний лічильник/i)).toHaveCount(0);
 
@@ -611,7 +613,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     const chart = page.getByTestId("energy-history-chart");
     const plot = chart.getByRole("application", { name: "Інтерактивний графік вимірювань" });
     await expect(plot).toBeVisible();
-    await expect(chart.getByText("Вт · Збережена історія", { exact: true })).toBeVisible();
+    await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Одиниці Вт.");
     await expect(page.getByRole("combobox", { name: "Показник" })).toHaveCount(0);
     // #1927: one edge read plus at most 6 continuity checkpoints per node, shared by all five meter cards
     await expect.poll(() => cumulativeHistoryReads(requests)).toBeGreaterThanOrEqual(1);
@@ -645,7 +647,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       "W1 · Струм",
       "SDM120M · Напруга",
     ]);
-    await expect(chart.getByText("Вт / В / А · Збережена історія", { exact: true })).toBeVisible();
+    await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Одиниці Вт, А, В.");
     await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Осей 3");
     await plot.focus();
     await plot.press("End");
@@ -704,6 +706,46 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       path: path.join(evidenceDirectory, "authenticated-energy-monitoring.png"),
       fullPage: true,
     });
+
+    // #2123 (UI redesign, pass 2): the meters and the start of the comparison chart are in the first window.
+    // Bench data: five meters, one power series each.
+    const firstWindow: Record<
+      string,
+      { viewport: string; meterRows: number; metersBottomPx: number; visiblePlotPx: number }
+    > = {};
+    for (const [device, width, height] of [
+      ["pc", 1366, 768],
+      ["phone", 390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const rows = page.getByTestId("energy-meter-row");
+      await expect(rows).toHaveCount(5);
+      const host = chart.getByTestId("chart-renderer-host").first();
+      await expect(host).toBeVisible();
+      const lastRowBox = await rows.last().boundingBox();
+      const plotBox = await host.boundingBox();
+      firstWindow[device] = {
+        viewport: `${width}x${height}`,
+        meterRows: await rows.count(),
+        metersBottomPx: lastRowBox ? Math.round(lastRowBox.y + lastRowBox.height) : -1,
+        visiblePlotPx: plotBox
+          ? Math.max(0, Math.round(Math.min(height, plotBox.y + plotBox.height) - plotBox.y))
+          : 0,
+      };
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({ path: path.join(evidenceDirectory, `issue-2123-energy-${device}.png`) });
+    }
+    writeFileSync(
+      path.join(evidenceDirectory, "issue-2123-first-window.json"),
+      JSON.stringify(firstWindow, null, 2),
+    );
+    expect(firstWindow.pc.metersBottomPx).toBeLessThanOrEqual(768);
+    expect(firstWindow.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
   } finally {
     await context.close();
   }

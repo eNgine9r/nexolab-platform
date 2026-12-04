@@ -28,7 +28,14 @@ const cumulative: TelemetrySample = {
 };
 
 function result(overrides: Partial<EnergyConsumptionResult>): EnergyConsumptionResult {
-  return { status: "ready", valueKwh: 1, startSample: cumulative, endSample: cumulative, message: null, ...overrides };
+  return {
+    status: "ready",
+    valueKwh: 1,
+    startSample: cumulative,
+    endSample: cumulative,
+    message: null,
+    ...overrides,
+  };
 }
 
 /** The page: one period selector and a consumption figure for each of two meters. */
@@ -50,14 +57,14 @@ describe("energy consumption for one page period (#2123)", () => {
 
     expect(await screen.findAllByText("2,50 кВт·год")).toHaveLength(2);
     expect(screen.getAllByTestId("energy-consumption-period")).toHaveLength(1);
-    expect(screen.getByText("Період: останні 24 години")).toBeInTheDocument();
+    expect(screen.getByTestId("energy-consumption-period")).toHaveTextContent(/останні 24 години/);
     expect(screen.queryByText(/Накопичена енергія/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("24 год"));
+    fireEvent.click(screen.getByText("останні 24 години"));
     fireEvent.click(screen.getByRole("button", { name: "Сьогодні" }));
 
     await waitFor(() => expect(load).toHaveBeenCalledTimes(4));
-    expect(screen.getByText("Період: з 00:00 до зараз")).toBeInTheDocument();
+    expect(screen.getByTestId("energy-consumption-period")).toHaveTextContent(/з 00:00 до зараз/);
     // both meters are asked for the same period
     const [first, second] = load.mock.calls.slice(-2);
     expect(first[1].from.getTime()).toBe(second[1].from.getTime());
@@ -69,7 +76,7 @@ describe("energy consumption for one page period (#2123)", () => {
     render(<TwoMeters loader={{ enabled: true, load }} />);
     expect(await screen.findAllByText("1,00 кВт·год")).toHaveLength(2);
 
-    fireEvent.click(screen.getByText("24 год"));
+    fireEvent.click(screen.getByText("останні 24 години"));
     fireEvent.click(screen.getByRole("button", { name: "Власний період…" }));
 
     const from = screen.getByLabelText("Від");
@@ -88,9 +95,9 @@ describe("energy consumption for one page period (#2123)", () => {
     const load = vi.fn().mockResolvedValue(result({ status: "unavailable", valueKwh: null }));
     render(<TwoMeters loader={{ enabled: true, load }} />);
 
-    expect(
-      await screen.findAllByText("Недостатньо підтверджених даних для вибраного періоду."),
-    ).toHaveLength(2);
+    expect(await screen.findAllByText("Недостатньо підтверджених даних для вибраного періоду.")).toHaveLength(
+      2,
+    );
     expect(screen.queryByText(/кВт·год/)).not.toBeInTheDocument();
     for (const value of screen.getAllByTestId("energy-consumption-value")) {
       expect(value).toHaveAttribute("data-state", "unavailable");
@@ -108,7 +115,10 @@ describe("energy consumption for one page period (#2123)", () => {
 
     expect(await screen.findAllByText("Показ лічильника зменшився у періоді.")).toHaveLength(2);
     expect(screen.queryByText(/кВт·год/)).not.toBeInTheDocument();
-    expect(screen.getAllByTestId("energy-consumption-value")[0]).toHaveAttribute("data-state", "discontinuity");
+    expect(screen.getAllByTestId("energy-consumption-value")[0]).toHaveAttribute(
+      "data-state",
+      "discontinuity",
+    );
   });
 
   it("does not invent a figure without the local server", () => {

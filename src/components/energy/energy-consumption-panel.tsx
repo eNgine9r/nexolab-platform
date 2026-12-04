@@ -5,7 +5,6 @@ import { CalendarDays, ChevronDown, Clock3, LoaderCircle, TriangleAlert } from "
 
 import { valueWithUnit } from "@/features/charts/units";
 import {
-  formatEnergyConsumptionSelector,
   formatEnergyConsumptionWindow,
   resolveEnergyConsumptionWindow,
   type EnergyConsumptionCustomRange,
@@ -127,19 +126,16 @@ export function EnergyConsumptionPeriodSelect({
   };
 
   return (
-    <div
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-400"
-      data-testid="energy-consumption-period"
-    >
-      <span>Період споживання</span>
-      <details ref={detailsRef} className="group relative z-20">
+    <div className="relative z-20 min-w-0 text-xs" data-testid="energy-consumption-period">
+      <details ref={detailsRef} className="group">
         <summary className="flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border border-cyan-300/20 bg-[#07182f] px-2.5 text-xs text-cyan-100 transition hover:border-cyan-300/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 [&::-webkit-details-marker]:hidden">
-          <span className="max-w-[12rem] truncate">
-            {formatEnergyConsumptionSelector(period.preset, periodWindow)}
+          <span className="text-slate-400">Період споживання:</span>
+          <span className="max-w-[14rem] truncate">
+            {formatEnergyConsumptionWindow(period.preset, periodWindow)}
           </span>
           <ChevronDown className="h-3.5 w-3.5 shrink-0 transition group-open:rotate-180" />
         </summary>
-        <div className="absolute top-[calc(100%+8px)] left-0 w-[250px] max-w-[calc(100vw-3rem)] rounded-2xl border border-white/10 bg-[#07182f] p-2 shadow-2xl shadow-black/45 sm:right-0 sm:left-auto">
+        <div className="absolute top-[calc(100%+6px)] left-0 w-[250px] max-w-[calc(100vw-3rem)] rounded-2xl border border-white/10 bg-[#07182f] p-2 shadow-2xl shadow-black/45">
           {PRESETS.map((option) => (
             <button
               key={option.value}
@@ -224,7 +220,6 @@ export function EnergyConsumptionPeriodSelect({
           ) : null}
         </div>
       </details>
-      <span>Період: {formatEnergyConsumptionWindow(period.preset, periodWindow)}</span>
     </div>
   );
 }
@@ -327,7 +322,11 @@ export function EnergyConsumptionValue({
   const warning = view.status === "ready" && view.result.status === "discontinuity";
 
   return (
-    <div className="min-w-0" data-testid="energy-consumption-value" data-state={view.status === "loading" ? "loading" : view.result.status}>
+    <div
+      className="min-w-0"
+      data-testid="energy-consumption-value"
+      data-state={view.status === "loading" ? "loading" : view.result.status}
+    >
       <p className="flex items-center gap-1.5 text-base font-semibold text-white tabular-nums">
         {view.status === "loading" ? (
           <>
