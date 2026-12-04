@@ -90,7 +90,7 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
   const [displayName, setDisplayName] = useState("");
   const [clockWarningMs, setClockWarningMs] = useState("30000");
   const [clockCriticalMs, setClockCriticalMs] = useState("120000");
-  const [reason, setReason] = useState("Controlled multi-node commissioning");
+  const [reason, setReason] = useState("Керування вузлом");
   const [oneTimeSecret, setOneTimeSecret] = useState<{
     nodeId: string;
     generation: number;
@@ -556,7 +556,7 @@ function NodeDetail({
 
       {canManage && node.state !== "revoked" ? (
         <div className="space-y-3 border-t border-white/[0.06] pt-4" data-testid="node-actions">
-          <Field label="Audit reason">
+          <Field label="Причина (запишеться в журнал)">
             <input
               value={reason}
               onChange={(event) => onReasonChange(event.target.value)}
@@ -580,15 +580,32 @@ function NodeDetail({
                 label="Призупинити"
                 icon={PauseCircle}
                 busy={action === "suspend"}
-                onClick={() => void onChangeState("suspend")}
+                onClick={() => {
+                  // #2100: suspending stops this node's data until it is activated again
+                  if (
+                    !window.confirm(
+                      "Призупинити вузол? Дані з нього не надходитимуть, доки його знову не активують.",
+                    )
+                  )
+                    return;
+                  void onChangeState("suspend");
+                }}
               />
             ) : null}
             <ActionButton
               testId="rotate-node-credential"
-              label="Rotate credential"
+              label="Оновити ключ доступу"
               icon={RotateCw}
               busy={action === "rotate"}
-              onClick={() => void onRotate()}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    "Оновити ключ доступу? Поточний ключ перестане діяти, агент на вузлі потребуватиме нового.",
+                  )
+                )
+                  return;
+                void onRotate();
+              }}
             />
             <ActionButton
               testId="revoke-node"
@@ -596,7 +613,10 @@ function NodeDetail({
               icon={Ban}
               busy={action === "revoke"}
               danger
-              onClick={() => void onChangeState("revoke")}
+              onClick={() => {
+                if (!window.confirm("Відкликати вузол? Цю дію не можна скасувати.")) return;
+                void onChangeState("revoke");
+              }}
             />
           </div>
         </div>
