@@ -1788,6 +1788,7 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   //    navigation action opens its 24-hour history with the sensor already chosen; «Назад» returns to the Overview.
   //    Bench data; the screenshots are the «after» half of the before/after comparison (PC and phone).
   const firstWindow: Record<string, { viewport: string; sensorRows: number; visiblePlotPx: number }> = {};
+  const cabinetChart: Record<string, { viewport: string; visiblePlotPx: number }> = {};
   for (const [device, width, height] of [
     ["pc", 1366, 768],
     ["phone", 390, 844],
@@ -1840,6 +1841,20 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
       "data-series-key",
       new RegExp(`\\|${pilotChannels.upper.length}:${pilotChannels.upper}\\|`),
     );
+    // #2119: the curve itself is in the first window of the cabinet's «Графіки» (PC: at least 200 px of plot)
+    const cabinetPlot = page.getByTestId("live-primary-chart").getByTestId("chart-renderer-host").first();
+    await expect(cabinetPlot).toBeAttached({ timeout: 60_000 });
+    const cabinetPlotBox = await cabinetPlot.boundingBox();
+    cabinetChart[device] = {
+      viewport: `${width}x${height}`,
+      visiblePlotPx: cabinetPlotBox
+        ? Math.max(
+            0,
+            Math.round(Math.min(height, cabinetPlotBox.y + cabinetPlotBox.height) - cabinetPlotBox.y),
+          )
+        : 0,
+    };
+    if (device === "pc") expect(cabinetChart.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
     await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-sensor-history-${device}.png`) });
 
     await page.getByRole("link", { name: "Назад до Огляду" }).click();
@@ -1877,6 +1892,6 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-phone.png") });
   writeFileSync(
     path.join(evidenceDirectory, "issue-2113-first-window.json"),
-    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow }, null, 2)}\n`,
+    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow, cabinetChart }, null, 2)}\n`,
   );
 });
