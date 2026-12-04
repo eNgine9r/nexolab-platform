@@ -403,6 +403,11 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
     ] as const) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => window.scrollTo(0, 0));
+      // the navigation drawer animates when the width crosses its breakpoint; measure the settled layout
+      await page.waitForTimeout(700);
+      // the search field is part of the first window (it used to collapse to zero width on a wide screen)
+      const searchBox = await page.getByTestId("alerts-search").boundingBox();
+      expect(searchBox?.width ?? 0).toBeGreaterThanOrEqual(120);
       const rowBox = await page.getByTestId(`alert-row-${alert.id}`).boundingBox();
       firstWindow[device] = {
         viewport: `${width}x${height}`,

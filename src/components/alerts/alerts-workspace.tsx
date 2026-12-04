@@ -303,13 +303,18 @@ export function AlertsWorkspace({
 
       <section className="panel overflow-hidden">
         <div className="flex flex-col gap-2 border-b border-white/[0.055] px-4 py-3 xl:flex-row xl:items-center xl:justify-between">
-          <div className="flex flex-wrap gap-1.5 text-xs" role="group" aria-label="Фільтр за станом">
+          {/* on a phone the five states stay on one line and scroll inside their own strip */}
+          <div
+            className="scrollbar-thin flex gap-1.5 overflow-x-auto text-xs sm:flex-wrap sm:overflow-visible"
+            role="group"
+            aria-label="Фільтр за станом"
+          >
             {STATE_FILTERS.map((item) => (
               <button
                 key={item.value}
                 aria-pressed={stateFilter === item.value}
                 onClick={() => setStateFilter(item.value)}
-                className={`min-h-10 rounded-lg border px-3 font-semibold transition ${
+                className={`min-h-10 shrink-0 rounded-lg border px-3 font-semibold transition ${
                   stateFilter === item.value
                     ? "border-blue-400/40 bg-blue-500/10 text-cyan-200"
                     : "border-white/[0.065] bg-white/[0.02] text-slate-400 hover:text-slate-200"
@@ -319,20 +324,23 @@ export function AlertsWorkspace({
               </button>
             ))}
           </div>
-          <div className="flex flex-col gap-2 text-sm sm:flex-row">
-            <select
-              aria-label="Фільтр рівня"
-              value={severityFilter}
-              onChange={(event) => setSeverityFilter(event.target.value as "all" | AlertSeverity)}
-              className="form-input sm:w-44"
-            >
-              {SEVERITY_FILTERS.map((item) => (
-                <option key={item.value} value={item.value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <label className="relative min-w-0 flex-1 sm:w-72">
+          {/* `.form-input` is 100 % wide, so each field gets its width from a wrapper; the search stays visible */}
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <div className="w-32 shrink-0 sm:w-44">
+              <select
+                aria-label="Фільтр рівня"
+                value={severityFilter}
+                onChange={(event) => setSeverityFilter(event.target.value as "all" | AlertSeverity)}
+                className="form-input"
+              >
+                {SEVERITY_FILTERS.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <label className="relative min-w-0 flex-1 xl:w-64 xl:flex-none">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
                 value={query}
@@ -340,9 +348,14 @@ export function AlertsWorkspace({
                 placeholder="Обладнання, датчик…"
                 aria-label="Пошук тривоги за обладнанням або датчиком"
                 className="form-input pl-10"
+                data-testid="alerts-search"
               />
             </label>
-            <button className="icon-button inline-grid" onClick={refresh} aria-label="Оновити тривоги">
+            <button
+              className="icon-button inline-grid shrink-0"
+              onClick={refresh}
+              aria-label="Оновити тривоги"
+            >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             </button>
           </div>
