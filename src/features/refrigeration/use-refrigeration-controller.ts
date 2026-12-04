@@ -95,9 +95,17 @@ export function useRefrigerationController({
   const latestKey =
     binding && telemetry ? `${binding.id}:${binding.nodeId}:${binding.controllerEquipmentId}` : null;
   const latestSamples = latestState.key === latestKey ? latestState.samples : EMPTY_SAMPLES;
+  // #2097: a clock, so «Контролер на зв’язку» turns off once the newest reading is older than the limit
+  const [clockMs, setClockMs] = useState(() => Date.now());
+  const ticking = binding !== null && binding !== undefined;
+  useEffect(() => {
+    if (!ticking) return;
+    const timer = window.setInterval(() => setClockMs(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, [ticking]);
   const latest = useMemo(
-    () => (binding ? buildEmbracoSnapshot(latestSamples) : null),
-    [binding, latestSamples],
+    () => (binding ? buildEmbracoSnapshot(latestSamples, clockMs) : null),
+    [binding, clockMs, latestSamples],
   );
   const historyKey =
     historyEnabled && binding && telemetry

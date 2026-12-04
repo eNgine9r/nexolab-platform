@@ -128,6 +128,8 @@ function stateClasses(state: LiveTelemetryState): string {
 }
 
 function formatValue(sample: TelemetrySample): string {
+  // #2097: a reading flagged as a sensor or communication error is not a measurement
+  if (sample.quality === "sensor_error" || sample.quality === "communication_error") return "—";
   if (sample.value === null || !Number.isFinite(sample.value)) return "—";
   if (sample.source === "waveshare-analog-input-8ch-b-v3" && ["uA", "mV"].includes(sample.unit)) {
     const unit = sample.unit === "uA" ? "мА" : "В";
