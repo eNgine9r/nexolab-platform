@@ -339,14 +339,11 @@ describe("#2113 Overview rows lead to the sensor's 24-hour history", () => {
         />,
       );
     });
-    const scope = screen.getByTestId("overview-chart-scope");
-    expect(within(scope).getByRole("button", { name: "Усі датчики" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    const scope = screen.getByRole("combobox", { name: "На графіку" });
+    expect(scope).toHaveValue("all");
     expect(screen.getByText("Історія температур")).toBeInTheDocument();
-    fireEvent.click(within(scope).getByRole("button", { name: "Вітрина А" }));
-    expect(within(scope).getByRole("button", { name: "Вітрина А" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.change(scope, { target: { value: "cabinet:cab-a" } });
+    expect(scope).toHaveValue("cabinet:cab-a");
     expect(screen.getByText("Вітрина А · історія температур")).toBeInTheDocument();
     expect(screen.getByText(/1 записів · 1 каналів/)).toBeInTheDocument();
   });

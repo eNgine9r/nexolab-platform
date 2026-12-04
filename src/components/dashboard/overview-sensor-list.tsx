@@ -84,7 +84,7 @@ function SensorRow({
       data-testid="overview-sensor-row"
       data-series-key={row.key}
       data-state={row.kind}
-      className={`relative grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-t border-white/[0.055] px-3 py-1.5 transition hover:bg-white/[0.04] sm:min-h-7 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)_5.25rem_minmax(0,0.9fr)_minmax(0,1.5fr)_0.75rem] sm:py-0.5 pointer-coarse:sm:min-h-11 ${
+      className={`relative grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 border-t border-white/[0.055] px-3 py-1.5 transition hover:bg-white/[0.04] sm:min-h-7 sm:grid-cols-[minmax(0,0.8fr)_minmax(0,1fr)_5rem_minmax(0,2.4fr)_0.75rem] sm:py-1 pointer-coarse:sm:min-h-11 ${
         row.problem ? "bg-red-400/[0.05]" : ""
       }`}
     >
@@ -119,24 +119,25 @@ function SensorRow({
       >
         {row.value === null ? "—" : reading(row.value, row.unit)}
       </span>
-      <span
-        className={`col-span-2 flex min-w-0 items-center gap-1.5 text-xs sm:col-span-1 ${
-          row.problem
-            ? "font-semibold text-red-200"
-            : row.kind === "stale"
-              ? "text-amber-100"
-              : "text-slate-400"
-        }`}
-      >
-        <StateSign row={row} />
-        <span className="truncate">{state}</span>
-        <span className="truncate font-normal text-slate-400 sm:hidden">
-          {" "}
-          · {measured(row, now, timeZone)}
+      {/* the reason is never cut: state and time share one cell that wraps to a second line when needed */}
+      <span className="col-span-2 flex min-w-0 items-start gap-1.5 text-xs leading-5 sm:col-span-1">
+        <span className="flex h-5 shrink-0 items-center">
+          <StateSign row={row} />
         </span>
-      </span>
-      <span className="hidden truncate text-xs text-slate-400 sm:block" title={measured(row, now, timeZone)}>
-        {measured(row, now, timeZone)}
+        <span className="min-w-0">
+          <span
+            className={
+              row.problem
+                ? "font-semibold text-red-200"
+                : row.kind === "stale"
+                  ? "text-amber-100"
+                  : "text-slate-300"
+            }
+          >
+            {state}
+          </span>
+          <span className="text-slate-400"> · {measured(row, now, timeZone)}</span>
+        </span>
       </span>
       <ChevronRight className="hidden h-3.5 w-3.5 text-slate-500 sm:block" aria-hidden="true" />
     </li>
