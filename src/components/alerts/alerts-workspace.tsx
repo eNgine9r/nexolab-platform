@@ -497,7 +497,7 @@ export function AlertsWorkspace({
                       >
                         <LineChart className="h-4 w-4" aria-hidden="true" />
                         Графік за час події
-                        <span className="text-xs font-normal text-slate-400">· {historyLink.period}</span>
+                        <span className="font-normal text-slate-400">· {historyLink.period}</span>
                       </Link>
                     ) : historyLink ? (
                       <p className="mt-3 text-xs text-slate-400" data-testid="alert-history-unavailable">
