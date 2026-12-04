@@ -127,8 +127,9 @@ export const ChartSeriesLegend = memo(function ChartSeriesLegend({
       const key = chartSeriesKey(item.identity);
       const group = groups?.get(key) ?? null;
       if (searchable && query) {
+        // #2126: the technical IDs left the visible name, but an engineer still finds a series by them
         const description =
-          `${group?.label ?? ""} ${group?.secondary ?? ""} ${item.name} ${item.identity.nativeUnit}`.toLowerCase();
+          `${group?.label ?? ""} ${group?.secondary ?? ""} ${item.name} ${item.identity.nativeUnit} ${item.technicalDetail ?? ""}`.toLowerCase();
         if (!description.includes(query)) continue;
       }
       const sectionKey = group ? `g:${group.key}` : "";
@@ -224,7 +225,7 @@ function LegendRow({
   else value = item.visible ? copy.noData : "—";
   const freshness = copy.freshness[item.freshness];
   const warning = WARNING_FRESHNESS.has(item.freshness);
-  const details = [item.name, value, quality, freshness].filter(Boolean).join(" · ");
+  const details = [item.name, value, quality, freshness, item.technicalDetail].filter(Boolean).join(" · ");
   const Icon = item.visible ? EyeOff : Eye;
   const toggleLabel = `${item.visible ? copy.hide : copy.show} ${item.name}`;
   const soloLabel = `${copy.solo} ${item.name}`;

@@ -78,6 +78,8 @@ export interface ChartSeries {
   displayPrecision?: number;
   /** Newest sample regardless of quality; when absent the legend falls back to the last plotted point. */
   latest?: ChartSeriesLatest;
+  /** Technical identity for tooltips only (equipment and channel IDs); never part of the visible name. */
+  technicalDetail?: string;
 }
 
 export interface ChartThreshold {

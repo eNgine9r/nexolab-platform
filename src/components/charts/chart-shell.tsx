@@ -498,7 +498,10 @@ export function ChartShell({
                       : "—";
                     return (
                       <tr key={key} className="border-t border-white/[0.05]">
-                        <td className="min-w-0 truncate py-1.5 pr-2" title={item.name}>
+                        <td
+                          className="min-w-0 truncate py-1.5 pr-2"
+                          title={item.technicalDetail ? `${item.name} · ${item.technicalDetail}` : item.name}
+                        >
                           {item.name}
                         </td>
                         <td className="min-w-0 truncate py-1.5 pr-2 tabular-nums" title={sampleTimestamp}>

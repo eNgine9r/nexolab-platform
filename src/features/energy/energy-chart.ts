@@ -174,6 +174,40 @@ function buildSegments(identity: ChartSeriesIdentity, samples: readonly Telemetr
   return segments;
 }
 
+type EnergySeriesGroup = {
+  meter: EnergyMeter;
+  metric: (typeof ENERGY_METRICS)[number];
+  nodeId: string;
+  channelId: string;
+};
+
+/** Qualifiers tried in order when two series would otherwise carry the same name. */
+const NAME_QUALIFIERS: ReadonlyArray<(group: EnergySeriesGroup) => string | null> = [
+  // #1852: the same short bus suffix the meter row shows
+  (group) => ("busId" in group.meter ? `шина …${group.meter.busId.slice(-4)}` : null),
+  (group) => group.meter.equipmentId,
+  (group) => group.nodeId,
+  (group) => group.channelId,
+];
+
+/**
+ * #2126: a series is named by meter and quantity («W1 · Активна потужність»). Equipment and channel IDs are
+ * technical detail; they join the name only when two series would otherwise be indistinguishable.
+ */
+export function energySeriesNames(groups: readonly EnergySeriesGroup[]): string[] {
+  let names = groups.map((group) => `${group.meter.label} · ${group.metric.label}`);
+  for (const qualifier of NAME_QUALIFIERS) {
+    const counts = new Map<string, number>();
+    for (const name of names) counts.set(name, (counts.get(name) ?? 0) + 1);
+    if ([...counts.values()].every((count) => count === 1)) break;
+    names = names.map((name, index) => {
+      const extra = (counts.get(name) ?? 0) > 1 ? qualifier(groups[index]) : null;
+      return extra ? `${name} · ${extra}` : name;
+    });
+  }
+  return names;
+}
+
 export function buildEnergyChartScene({
   samples,
   selectedMetric,
@@ -249,16 +283,17 @@ export function buildEnergyChartScene({
   }
 
   const chartFreshness = freshness(status);
-  const series = [...groups.values()]
-    .sort(
-      (left, right) =>
-        energyMeterOrder(left.meter.unitId) - energyMeterOrder(right.meter.unitId) ||
-        ENERGY_METRICS.indexOf(left.metric) - ENERGY_METRICS.indexOf(right.metric) ||
-        left.nodeId.localeCompare(right.nodeId) ||
-        left.meter.equipmentId.localeCompare(right.meter.equipmentId) ||
-        left.channelId.localeCompare(right.channelId),
-    )
-    .map((group) => {
+  const ordered = [...groups.values()].sort(
+    (left, right) =>
+      energyMeterOrder(left.meter.unitId) - energyMeterOrder(right.meter.unitId) ||
+      ENERGY_METRICS.indexOf(left.metric) - ENERGY_METRICS.indexOf(right.metric) ||
+      left.nodeId.localeCompare(right.nodeId) ||
+      left.meter.equipmentId.localeCompare(right.meter.equipmentId) ||
+      left.channelId.localeCompare(right.channelId),
+  );
+  const names = energySeriesNames(ordered);
+  const series = ordered
+    .map((group, index) => {
       const identity: ChartSeriesIdentity = {
         nodeId: group.nodeId,
         equipmentId: group.meter.equipmentId,
@@ -268,7 +303,8 @@ export function buildEnergyChartScene({
       };
       return {
         identity,
-        name: `${group.meter.label} · ${group.metric.label} · ${group.meter.equipmentId} · ${group.channelId}`,
+        name: names[index],
+        technicalDetail: `${group.nodeId} · ${group.meter.equipmentId} · ${group.channelId}`,
         colorToken:
           "nodeId" in group.meter
             ? scopedColor(

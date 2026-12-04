@@ -8,7 +8,7 @@ import { normalizeEnergySeriesSelection } from "./energy-series-selection";
 import { markEnergyHistorySegmentStart } from "@/features/energy/energy-history-segment";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-import { buildEnergyChartScene } from "./energy-chart";
+import { buildEnergyChartScene, energySeriesNames } from "./energy-chart";
 
 function sample(
   eventId: string,
@@ -221,8 +221,10 @@ describe("Energy canonical chart scene", () => {
       historyWindow: null,
     });
     expect(scene.series.map((series) => series.identity.equipmentId)).toEqual(["LE01MP-200"]);
-    expect(scene.series[0].name).toContain("W1");
-    expect(scene.series[0].name).toContain("200-active-power");
+    // #2126: the name is the meter and the quantity; the IDs stay in the technical detail
+    expect(scene.series[0].name).toBe("W1 · Активна потужність");
+    expect(scene.series[0].technicalDetail).toContain("LE01MP-200");
+    expect(scene.series[0].technicalDetail).toContain("200-active-power");
     expect(scene.series[0].freshness).toBe("reconnecting");
   });
 
@@ -245,5 +247,46 @@ describe("Energy canonical chart scene", () => {
       fromMs: Date.parse("2026-08-18T22:00:00.000Z"),
       toMs: Date.parse("2026-08-19T00:06:00.000Z"),
     });
+  });
+});
+
+describe("energy series names (#2126)", () => {
+  const power = ENERGY_METRICS.find((metric) => metric.id === "electrical.power.active")!;
+  const voltage = ENERGY_METRICS.find((metric) => metric.id === "electrical.voltage")!;
+  const commissioned = (label: string, bus: string): CommissionedEnergyMeter => ({
+    nodeId: "edge-01",
+    busId: `commissioning-${bus}`,
+    unitId: 1,
+    equipmentId: `SDM120M:commissioning-${bus}:1`,
+    label,
+    modelLabel: "SDM",
+    family: "sdm120",
+  });
+
+  it("names a series by meter and quantity without technical IDs", () => {
+    const meter = commissioned("Щит 1", "0123456789abcdef");
+    expect(
+      energySeriesNames([
+        { meter, metric: power, nodeId: "edge-01", channelId: "1-active-power" },
+        { meter, metric: voltage, nodeId: "edge-01", channelId: "1-voltage" },
+      ]),
+    ).toEqual(["Щит 1 · Активна потужність", "Щит 1 · Напруга"]);
+  });
+
+  it("tells two meters with one label apart by the short bus suffix, and only them", () => {
+    const first = commissioned("Щит", "0123456789abcdef");
+    const second = commissioned("Щит", "fedcba9876543210");
+    const other = commissioned("Стенд", "aaaabbbbccccdddd");
+    expect(
+      energySeriesNames([
+        { meter: first, metric: power, nodeId: "edge-01", channelId: "1-active-power" },
+        { meter: second, metric: power, nodeId: "edge-01", channelId: "1-active-power" },
+        { meter: other, metric: power, nodeId: "edge-01", channelId: "1-active-power" },
+      ]),
+    ).toEqual([
+      "Щит · Активна потужність · шина …cdef",
+      "Щит · Активна потужність · шина …3210",
+      "Стенд · Активна потужність",
+    ]);
   });
 });
