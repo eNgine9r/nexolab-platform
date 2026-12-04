@@ -139,3 +139,40 @@ describe("live telemetry selection", () => {
     expect([...groupLiveSamplesByUnit([power, temperature]).keys()]).toEqual(["degC", "W"]);
   });
 });
+
+describe("#2099 review: visible device names are searchable", () => {
+  it("finds a channel by its commissioned device name", async () => {
+    const { filterLiveTelemetry } = await import("./live-telemetry");
+    const sample = {
+      event_id: "e",
+      node_id: "edge-01",
+      equipment_id: "K106",
+      channel_id: "106-03",
+      metric: "temperature.probe",
+      unit: "degC",
+      value: 4,
+      quality: "valid",
+      alarm: null,
+      source: "test",
+      captured_at: "2026-12-04T08:00:00Z",
+    } as unknown as Parameters<typeof filterLiveTelemetry>[0][number];
+    const filters = {
+      search: "холодильник а",
+      nodeId: "all",
+      equipmentId: "all",
+      channelId: "all",
+      metric: "all",
+      quality: "all",
+      alarm: "all",
+    } as Parameters<typeof filterLiveTelemetry>[1];
+    expect(
+      filterLiveTelemetry(
+        [sample],
+        filters,
+        { "edge-01/106-03": "Верхня полиця" },
+        { K106: "Холодильник А" },
+      ),
+    ).toHaveLength(1);
+    expect(filterLiveTelemetry([sample], filters, { "edge-01/106-03": "Верхня полиця" })).toHaveLength(0);
+  });
+});

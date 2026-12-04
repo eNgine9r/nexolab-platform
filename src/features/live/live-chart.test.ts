@@ -72,9 +72,9 @@ describe("Live Data canonical chart mapping", () => {
       xDomain: domain,
       displayNames: { "other-node/t1": "Інший датчик" },
     });
-    // #1852: the operator name stands alone; the unnamed channel keeps its technical identity.
+    // #1852: the operator name stands alone; an unnamed channel gets a short automatic name, never its raw ID.
     expect(named[0].scene.series[0].name).toBe("Подача повітря");
-    expect(unnamed[0].scene.series[0].name).toContain("t1");
+    expect(unnamed[0].scene.series[0].name).toBe("Температура · case-01");
     expect(named[0].scene.series[0].identity).toEqual(unnamed[0].scene.series[0].identity);
     expect(named[0].scene.series[0].segments).toEqual(unnamed[0].scene.series[0].segments);
   });
