@@ -1,3 +1,32 @@
+## 2026-12-05 — UI redesign: pass 2 merged, alerts of pass 3 merged
+
+- **Pass 2 (contextual charts and energy) is merged:**
+  - #2121 / PR #2122: one unit vocabulary on screen. Charts and `/energy` say «Вт», «В», «А», «кВт·год»; the power factor is a bare number with a «cos φ» axis. CSV/XLSX files and API contracts keep the machine codes.
+  - #2123 / PR #2124: `/energy` shows each meter as one row (state, time, power, consumption, voltage, current, cos φ) with one consumption period for all meters. The comparison chart starts in the first window. A figure without confirmed readings, or after a counter reset, is «—» with its reason.
+  - #2126 / PR #2127: a chart series is «W1 · Активна потужність»; equipment and channel IDs moved to tooltips and stay searchable in the legend.
+- **Pass 3, alerts, is merged:**
+  - #2128 / PR #2129: `/alerts` starts with the list. A row reads severity, state, equipment and sensor, the reason in words («Температура 9,4 °C — вище межі 8 °C»), the start and the duration. The history names events in words; identifiers are under «Технічні дані».
+  - #2130 / PR #2131: the alert detail links to the chart of its sensor at the time of the event — a rolling period for an alert that still lasts, a fixed one for a finished alert.
+  - #2132 / PR #2133: the search icon no longer lies over the text in the search fields of Alerts, Sessions and Reports.
+- **Measured on the CI acceptance stacks** (bench data, not the Raspberry Pi):
+
+  | Measurement                                           | Before        | After  |
+  | ----------------------------------------------------- | ------------- | ------ |
+  | `/energy` plot visible at 1366 × 768                  | 0 px          | 243 px |
+  | `/energy` bottom of the five meter rows, 1366 × 768   | about 1240 px | 384 px |
+  | `/energy` consumption period selectors                | 5             | 1      |
+  | `/alerts` top of the first alert row, 1366 × 768      | about 950 px  | 274 px |
+  | `/alerts` top of the first alert row, phone 390 × 844 | not measured  | 373 px |
+
+  The two «before» positions are read from screenshots of `main` (1440 px and 1920 px wide), not measured by a test.
+
+- **Review:** Codex findings on #2127 (legend search by technical ID) and #2131 (period precision; the repeated autumn hour) were fixed and resolved before the merge.
+- **Limitation found:** the alerts acceptance stack rejects the telemetry WebSocket for the browser, so the chart behind the alert link is not opened there; the same deep-link parameters are covered by the «Графіки» tests.
+- **Still open in pass 2:** period and units next to export (the export dialog shows machine unit codes), one period for the chart and the consumption figure.
+- **Production is unchanged:** `:443` on `3ac0322f`, LAN on `c3420ffc`. The consolidated frontend release waits for the owner approval `owner-approve-images-20261204-b.sh`.
+- **Not verified yet:** Raspberry Pi, offline (WAN blocked), a laboratory technician's walk-through, real meters and real alerts, the eight-sensor first-window case.
+- **Next:** the scheme of a cabinet (#1918: unsaved-edits guard on in-app navigation; placing a sensor by keyboard or touch, acceptance A10), then the end-to-end acceptance A1–A11.
+
 ## 2026-12-04 (3) — UI redesign: pass 1 merged, pass 2 (units and energy) in CI
 
 - **Pass 1 «Огляд → вітрина → графік датчика за 24 години» is merged:**
