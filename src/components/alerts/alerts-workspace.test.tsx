@@ -1,0 +1,108 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AlertInstance, AlertTransition } from "@/lib/alerts/types";
+
+import { AlertsWorkspace } from "./alerts-workspace";
+
+const mock = vi.hoisted(() => ({
+  pages: [] as AlertInstance[][],
+  transitions: {} as Record<string, AlertTransition[]>,
+}));
+
+vi.mock("@/lib/alerts/api-client", () => ({
+  createAlertIdempotencyKey: (scope: string) => `key:${scope}`,
+  createAlertApiClient: () => ({
+    listAlerts: async () => {
+      const items = mock.pages.length > 1 ? mock.pages.shift()! : mock.pages[0];
+      return { items, count: items.length, limit: 200, offset: 0, next_offset: null };
+    },
+    listTransitions: async (id: string) => ({
+      items: mock.transitions[id] ?? [],
+      count: (mock.transitions[id] ?? []).length,
+      limit: 200,
+      offset: 0,
+      next_offset: null,
+    }),
+  }),
+}));
+
+vi.mock("@/features/overview/use-overview-alerts-read-model", () => ({
+  invalidateOverviewAlertsReadModel: () => undefined,
+}));
+
+function alert(id: string, channel: string): AlertInstance {
+  return {
+    id,
+    organization_id: "org-a",
+    rule_id: "rule",
+    rule_version_id: "rule-v1",
+    resource_key: id,
+    node_id: "edge-01",
+    equipment_id: "K106",
+    channel_id: channel,
+    metric: "temperature.probe",
+    state: "active",
+    severity: "critical",
+    trigger_value: 9,
+    trigger_threshold: 8,
+    clear_threshold: 7,
+    maximum_deviation: 1,
+    first_event_id: "e1",
+    last_event_id: "e2",
+    session_id: null,
+    stage_id: null,
+    binding_id: null,
+    context: { unit: "degC" },
+    triggered_at: "2026-12-04T08:00:00Z",
+    acknowledged_at: null,
+    resolved_at: null,
+    closed_at: null,
+    lock_version: 1,
+    created_at: "2026-12-04T08:00:00Z",
+    updated_at: "2026-12-04T08:00:00Z",
+  };
+}
+
+function transition(alertId: string, reason: string): AlertTransition {
+  return {
+    id: `t-${alertId}`,
+    alert_id: alertId,
+    event_type: "triggered",
+    previous_state: null,
+    next_state: "active",
+    actor_id: "system",
+    actor_source: "rule",
+    reason,
+    idempotency_key: `k-${alertId}`,
+    payload: {},
+    occurred_at: "2026-12-04T08:00:00Z",
+    inserted_at: "2026-12-04T08:00:00Z",
+  };
+}
+
+describe("#2092 the reason and the history belong to the selected alert", () => {
+  beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => vi.useRealTimers());
+
+  it("drops the typed reason and the old history when a poll moves the selection", async () => {
+    const first = alert("a1", "106-03");
+    const second = alert("a2", "106-04");
+    mock.pages = [[first, second], [second]];
+    mock.transitions = { a1: [transition("a1", "Історія першої тривоги")], a2: [] };
+
+    render(<AlertsWorkspace />);
+    expect(await screen.findByText("Історія першої тривоги")).toBeInTheDocument();
+    const textarea = screen.getByPlaceholderText("Що перевірено оператором…");
+    fireEvent.change(textarea, { target: { value: "Перевірив перший датчик" } });
+    expect(textarea).toHaveValue("Перевірив перший датчик");
+
+    // another operator closed a1: the next poll no longer lists it and the selection moves to a2
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_100);
+    });
+
+    expect(screen.queryByText("Історія першої тривоги")).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Що перевірено оператором…")).toHaveValue("");
+  });
+});
