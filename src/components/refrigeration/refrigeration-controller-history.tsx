@@ -1,5 +1,6 @@
 "use client";
 
+import { historyPeriodOptions } from "@/features/charts/time-ranges";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -55,13 +56,13 @@ import {
 } from "@/features/refrigeration/compressor-runtime";
 import type { RefrigerationControllerModel } from "@/features/refrigeration/use-refrigeration-controller";
 
-const PRESETS: readonly { id: RefrigerationHistoryPreset; label: string }[] = [
-  { id: "1h", label: "1 година" },
-  { id: "6h", label: "6 годин" },
-  { id: "24h", label: "24 години" },
-  { id: "7d", label: "7 днів" },
-  { id: "custom", label: "Власний період" },
-];
+const PRESETS: readonly { id: RefrigerationHistoryPreset; label: string }[] = historyPeriodOptions([
+  "1h",
+  "6h",
+  "24h",
+  "7d",
+  "custom",
+] as const).map(({ value, label }) => ({ id: value, label }));
 
 /** Upper bound of simultaneously plotted series: 2 operator-°C pairs, 2 raw probes, compressor. */
 const REFRIGERATION_PLOTTED_SERIES = 7;
