@@ -169,6 +169,44 @@ describe("quick device setup", () => {
     expect(repository.createSession).toHaveBeenCalledTimes(1);
   });
 
+  it("acceptance A9: a failed save keeps the input, the retry cannot create a second record, readings open", async () => {
+    const { repository, runPreflight } = setup();
+    const createSession = vi.mocked(repository.createSession);
+    createSession.mockReset();
+    createSession
+      .mockRejectedValueOnce(new Error("Сервер не відповів. Прилад не збережено."))
+      .mockResolvedValue(ready);
+    const name = screen.getByLabelText("Назва приладу");
+    fireEvent.change(name, { target: { value: "Dixell у коридорі" } });
+    fireEvent.click(screen.getByRole("button", { name: "Додати прилад" }));
+
+    // the reason is shown; nothing pretends the instrument was added
+    expect(await screen.findByRole("alert")).toHaveTextContent("Прилад не збережено");
+    expect(runPreflight).not.toHaveBeenCalled();
+    expect(screen.queryByText("Прилад додано. Моніторинг увімкнено.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Показати показники" })).not.toBeInTheDocument();
+    // the operator's input is kept and can be corrected
+    expect(name).toHaveValue("Dixell у коридорі");
+    expect(name).toBeEnabled();
+    expect(screen.getByLabelText("Адреса приладу")).toBeEnabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Додати прилад" }));
+    await screen.findByText("Прилад додано. Моніторинг увімкнено.");
+
+    // the retry repeats the same request under the same idempotency key, so the server keeps one record
+    expect(createSession).toHaveBeenCalledTimes(2);
+    expect(createSession.mock.calls[1][1]).toBe(createSession.mock.calls[0][1]);
+    expect(createSession.mock.calls[1][0]).toEqual(
+      expect.objectContaining({ displayName: "Dixell у коридорі" }),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // one action from the result to the readings of this instrument
+    expect(screen.getByRole("link", { name: "Показати показники" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/live"),
+    );
+  });
+
   it("#1923 lets the operator correct the address after a failed check and updates the same record", async () => {
     const { props, repository } = setup(false);
     const updateSession = vi.fn().mockResolvedValue({ ...ready, version: 3, unitId: 9 });
