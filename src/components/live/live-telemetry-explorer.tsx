@@ -383,8 +383,8 @@ export function LiveTelemetryExplorer({
   }, [commissionedNames, telemetry.samples]);
 
   const filtered = useMemo(
-    () => filterLiveTelemetry(telemetry.samples, filters, commissionedNames),
-    [commissionedNames, filters, telemetry.samples],
+    () => filterLiveTelemetry(telemetry.samples, filters, commissionedNames, nameSources.equipmentNames),
+    [commissionedNames, filters, nameSources.equipmentNames, telemetry.samples],
   );
   const options = useMemo(() => liveTelemetryFilterOptions(telemetry.samples), [telemetry.samples]);
   // #2099 review: equal device names in the filter are told apart by address
