@@ -34,7 +34,7 @@ describe("EnergyConsumptionPanel", () => {
 
     render(<EnergyConsumptionPanel unitId={200} currentCumulative={cumulative} loader={loader} />);
 
-    expect(await screen.findByText("2,50 kWh")).toBeInTheDocument();
+    expect(await screen.findByText("2,50 кВт·год")).toBeInTheDocument();
     expect(screen.getByText("Споживання")).toBeInTheDocument();
     expect(screen.queryByText(/Накопичена енергія/i)).not.toBeInTheDocument();
 
@@ -56,7 +56,7 @@ describe("EnergyConsumptionPanel", () => {
     const loader: EnergyConsumptionLoader = { enabled: true, load };
 
     render(<EnergyConsumptionPanel unitId={200} currentCumulative={cumulative} loader={loader} />);
-    await screen.findByText("1,00 kWh");
+    await screen.findByText("1,00 кВт·год");
 
     fireEvent.click(screen.getByText("24 год"));
     fireEvent.click(screen.getByRole("button", { name: "Власний період…" }));

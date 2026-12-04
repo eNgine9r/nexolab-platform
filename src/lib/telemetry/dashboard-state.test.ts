@@ -225,7 +225,7 @@ describe("dashboard telemetry state", () => {
       expect.arrayContaining(["106-03", "106-04", "110-06", "126-04"]),
     );
     expect(selectProductionTemperatures(view)).toHaveLength(4);
-    expect(kpis.find((item) => item.label === "Поточне споживання")?.value).toBe("2,00 kW");
+    expect(kpis.find((item) => item.label === "Поточне споживання")?.value).toBe("2,00 кВт");
     expect(kpis.find((item) => item.label === "Середня температура")?.value).toBe("5,7 °C");
   });
 

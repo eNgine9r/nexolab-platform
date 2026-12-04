@@ -43,7 +43,7 @@ import {
   type CommissionedEnergyMeter,
 } from "@/features/energy/energy-commissioned-meters";
 import {
-  energySeriesDisplayUnit,
+  energyMetricCaption,
   energySeriesForMeters,
   energySeriesSelectionKey,
   normalizeEnergySeriesSelection,
@@ -262,15 +262,15 @@ function MeterCard({
 
       <dl className="mt-4 grid grid-cols-3 gap-2 border-t border-white/[0.06] pt-4">
         <div>
-          <dt className="text-[11px] text-slate-400">U</dt>
+          <dt className="text-[11px] text-slate-400">Напруга</dt>
           <dd className="mt-1 text-[11px] font-medium text-slate-200">{formatEnergyValue(voltage)}</dd>
         </div>
         <div>
-          <dt className="text-[11px] text-slate-400">I</dt>
+          <dt className="text-[11px] text-slate-400">Струм</dt>
           <dd className="mt-1 text-[11px] font-medium text-slate-200">{formatEnergyValue(current)}</dd>
         </div>
         <div>
-          <dt className="text-[11px] text-slate-400">PF</dt>
+          <dt className="text-[11px] text-slate-400">cos φ</dt>
           <dd className="mt-1 text-[11px] font-medium text-slate-200">{formatEnergyValue(powerFactor)}</dd>
         </div>
       </dl>
@@ -421,7 +421,6 @@ function HistoryPanel({
       ) : null}
       <div className="mt-4 flex flex-wrap gap-2" aria-label="Вибрані параметри графіка">
         {visiblePairs.map((pair) => {
-          const metric = ENERGY_METRICS.find((item) => item.id === pair.metric)!;
           const meter = pairMeter(pair)!;
           return (
             <button
@@ -437,8 +436,7 @@ function HistoryPanel({
               }
               className="min-h-10 max-w-full rounded-xl border border-white/10 px-3 text-xs text-slate-300 focus-visible:outline-2 focus-visible:outline-cyan-300"
             >
-              {meter.label} · {metric.shortLabel}, {energySeriesDisplayUnit(pair.metric)}{" "}
-              <span aria-hidden="true">×</span>
+              {meter.label} · {energyMetricCaption(pair.metric)} <span aria-hidden="true">×</span>
             </button>
           );
         })}
@@ -858,10 +856,7 @@ export function EnergyWorkspace({
               <tbody>
                 {OPERATOR_ENERGY_METRICS.map((metric) => (
                   <tr key={metric.id} className="border-b border-white/[0.04] last:border-0">
-                    <th className="px-4 py-3 font-medium text-slate-300">
-                      <span className="mr-2 text-cyan-300">{metric.shortLabel}</span>
-                      {metric.label}
-                    </th>
+                    <th className="px-4 py-3 font-medium text-slate-300">{metric.label}</th>
                     {[...legacyMeters, ...meters].map((meter) => {
                       const key =
                         "nodeId" in meter

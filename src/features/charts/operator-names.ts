@@ -1,3 +1,5 @@
+import { displayUnit } from "./units";
+
 /**
  * Operator-facing names for equipment and series (#1852).
  *
@@ -172,33 +174,12 @@ export function metricLabel(metric: string): string {
   return METRIC_LABELS.find(([pattern]) => pattern.test(metric))?.[1] ?? metric;
 }
 
-const UNIT_LABELS: Readonly<Record<string, string>> = {
-  degC: "°C",
-  "°C": "°C",
-  C: "°C",
-  degF: "°F",
-  W: "Вт",
-  kW: "кВт",
-  Wh: "Вт·год",
-  kWh: "кВт·год",
-  V: "В",
-  A: "А",
-  mA: "мА",
-  uA: "мкА",
-  mV: "мВ",
-  Hz: "Гц",
-  "%RH": "%",
-  "%": "%",
-  percent: "%",
-  bar: "бар",
-  kPa: "кПа",
-  rpm: "об/хв",
-  bitfield: "біти",
-};
+/** Wording that differs from the chart axis caption: a name says «%» where the humidity axis says «%RH». */
+const NAME_UNITS: Readonly<Record<string, string>> = { C: "°C", "%RH": "%" };
 
-/** Operator unit (`degC` → «°C», `W` → «Вт»); an unknown unit stays as is. */
+/** Operator unit (`degC` → «°C», `W` → «Вт»); an unknown unit stays as is. One table with the charts (#2121). */
 export function unitLabel(unit: string): string {
-  return UNIT_LABELS[unit] ?? unit;
+  return NAME_UNITS[unit] ?? displayUnit(unit);
 }
 
 function lastNumber(value: string): string | null {

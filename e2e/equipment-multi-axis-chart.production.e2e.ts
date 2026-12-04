@@ -238,7 +238,7 @@ test("one equipment renders V/A/W on one synchronized multi-axis canvas", async 
     await expect(summary).toHaveCount(1);
     await expect(summary).toContainText("Видимих серій 3");
     await expect(summary).toContainText("Осей 3");
-    for (const unit of ["V", "A", "W"]) await expect(summary).toContainText(unit);
+    for (const unit of ["В", "А", "Вт"]) await expect(summary).toContainText(unit);
 
     const rendererHost = page.getByTestId("chart-renderer-host");
     await expect(rendererHost).toHaveCount(1);

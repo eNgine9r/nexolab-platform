@@ -592,15 +592,15 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(page.getByRole("heading", { name: "W4" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "SDM120M" })).toBeVisible();
     await expect(page.getByText("Eastron · SDM120M", { exact: true })).toBeVisible();
-    await expect(page.getByText("227,8 V", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("227,8 В", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Не підтримується", { exact: true })).toHaveCount(1);
-    await expect(page.getByText("720 W", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("230,1 V", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("720 Вт", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("230,1 В", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("0,955", { exact: true }).first()).toBeVisible();
 
     await expect(page.getByText("Споживання", { exact: true })).toHaveCount(5);
     await expect(page.locator("summary").filter({ hasText: /^24 год$/ })).toHaveCount(5);
-    await expect(page.getByText("5,00 kWh", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("5,00 кВт·год", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Період: останні 24 години", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/Накопичена енергія/i)).toHaveCount(0);
     await expect(page.getByText(/загальний лічильник/i)).toHaveCount(0);
@@ -631,7 +631,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(chart.getByTestId("chart-inspector")).toContainText(
       "W1 · Активна потужність · LE01MP-200 · 200-active-power",
     );
-    await expect(chart.getByTestId("chart-inspector")).toContainText("615 W");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("615 Вт");
     await plot.press("End");
 
     const range7d = page.getByRole("button", { name: "7 днів" });
@@ -649,8 +649,8 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Осей 3");
     await plot.focus();
     await plot.press("End");
-    await expect(chart.getByTestId("chart-inspector")).toContainText("230.1 V");
-    await expect(chart.getByTestId("chart-inspector")).toContainText("3.1 A");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("230.1 В");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("3.1 А");
     await expect(chart.getByText(/Напруга/).first()).toBeVisible();
 
     await captureCompactLegend(page, chart, evidenceDirectory, "energy-desktop");
@@ -696,7 +696,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       unit: "kWh",
       rawValue: 1_374_523,
     });
-    await expect(page.getByText("5,12 kWh", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("5,12 кВт·год", { exact: true }).first()).toBeVisible();
     // a new cumulative event refreshes the cards from the cached boundary and checkpoint readings
     await expect.poll(() => cumulativeHistoryReads(requests)).toBe(settledReads);
 
@@ -768,7 +768,7 @@ test("energy comparison explains the final meter and supports keyboard-only sele
           elements.every((element) => element.scrollWidth <= element.clientWidth),
         ),
       ).toBe(true);
-      await expect(page.getByLabel("Вибрані параметри графіка")).toContainText("U, V");
+      await expect(page.getByLabel("Вибрані параметри графіка")).toContainText("Напруга, В");
       await expect(page.getByRole("button", { name: "7 днів" })).toHaveAttribute("aria-pressed", "true");
     }
     expect(acquisitionServiceCounters(await readAcquisitionMetrics())).toEqual(
