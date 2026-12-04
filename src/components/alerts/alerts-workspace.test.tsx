@@ -8,6 +8,7 @@ import { AlertsWorkspace } from "./alerts-workspace";
 const mock = vi.hoisted(() => ({
   pages: [] as AlertInstance[][],
   transitions: {} as Record<string, AlertTransition[]>,
+  acknowledged: [] as Array<{ id: string; reason: string }>,
 }));
 
 vi.mock("@/lib/alerts/api-client", () => ({
@@ -24,6 +25,31 @@ vi.mock("@/lib/alerts/api-client", () => ({
       offset: 0,
       next_offset: null,
     }),
+    acknowledge: async (id: string, reason: string) => {
+      mock.acknowledged.push({ id, reason });
+      const current = mock.pages.flat().find((item) => item.id === id)!;
+      const acknowledgement: AlertTransition = {
+        id: `ack-${id}`,
+        alert_id: id,
+        event_type: "alert_acknowledged",
+        previous_state: "active",
+        next_state: "acknowledged",
+        actor_id: "ivan.petrenko",
+        actor_source: "dashboard",
+        reason,
+        idempotency_key: `key:ack:${id}`,
+        payload: {},
+        occurred_at: "2026-12-04T08:05:00Z",
+        inserted_at: "2026-12-04T08:05:00Z",
+      };
+      // the server history of this alert now starts with the acknowledgement
+      mock.transitions[id] = [acknowledgement, ...(mock.transitions[id] ?? [])];
+      return {
+        alert: { ...current, state: "acknowledged" as const, lock_version: current.lock_version + 1 },
+        transition: acknowledgement,
+        replayed: false,
+      };
+    },
   }),
 }));
 
@@ -104,6 +130,60 @@ describe("#2092 the reason and the history belong to the selected alert", () => 
 
     expect(screen.queryByText("Історія першої тривоги")).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText("Що перевірено оператором…")).toHaveValue("");
+  });
+});
+
+describe("acceptance A11: a refresh reorders the rows while the chosen alert stays", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    mock.acknowledged = [];
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("keeps the choice and the typed reason with the alert and acknowledges that alert", async () => {
+    const first = alert("a1", "106-03");
+    const second = alert("a2", "106-04");
+    const third = alert("a3", "106-05");
+    // the operator works on a2; the next poll brings a new alert on top and moves a2 to the end
+    mock.pages = [
+      [first, second],
+      [third, first, second],
+    ];
+    mock.transitions = { a1: [], a2: [transition("a2", "Історія другої тривоги")], a3: [] };
+
+    render(<AlertsWorkspace />);
+    fireEvent.click(await screen.findByTestId("alert-row-a2"));
+    expect(await screen.findByText("Історія другої тривоги")).toBeInTheDocument();
+    const textarea = screen.getByPlaceholderText("Що перевірено оператором…");
+    fireEvent.change(textarea, { target: { value: "Оглянув датчик 4, двері були відчинені" } });
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_100);
+    });
+
+    // the list was reordered under the operator's hands
+    const rows = screen.getAllByTestId(/^alert-row-/).map((row) => row.getAttribute("data-testid"));
+    expect(rows).toEqual(["alert-row-a3", "alert-row-a1", "alert-row-a2"]);
+    // the choice, its history and the typed reason are still those of a2
+    expect(screen.getByTestId("alert-row-a2")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Історія другої тривоги")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("Що перевірено оператором…")).toHaveValue(
+      "Оглянув датчик 4, двері були відчинені",
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("acknowledge-alert"));
+    });
+
+    expect(mock.acknowledged).toEqual([{ id: "a2", reason: "Оглянув датчик 4, двері були відчинені" }]);
+    // the new state and the reason are shown on the acknowledged alert, not on its neighbours
+    expect(await screen.findByText("Підтверджено оператором")).toBeInTheDocument();
+    expect(screen.getByTestId("alert-transitions")).toHaveTextContent(
+      "Оглянув датчик 4, двері були відчинені",
+    );
+    expect(screen.getByTestId("alert-row-a2")).toHaveTextContent("Підтверджена");
+    expect(screen.getByTestId("alert-row-a1")).toHaveTextContent("Активна");
+    expect(screen.getByTestId("alert-row-a3")).toHaveTextContent("Активна");
   });
 });
 
