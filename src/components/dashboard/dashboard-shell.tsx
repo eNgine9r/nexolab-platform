@@ -190,7 +190,9 @@ export function DashboardShell() {
                   action={
                     telemetry.mode === "live" ? (
                       <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                        <OverviewSensorSummary groups={sensorGroups.groups} />
+                        <span className="hidden sm:block">
+                          <OverviewSensorSummary groups={sensorGroups.groups} />
+                        </span>
                         <button
                           type="button"
                           onClick={() => setTemperatureVisibilityOpen(true)}

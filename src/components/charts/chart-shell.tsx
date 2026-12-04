@@ -311,7 +311,7 @@ export function ChartShell({
               </p>
             ) : null}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex flex-wrap items-center gap-2 ${compact ? "text-xs" : ""}`}>
             <div
               role="group"
               aria-label={copy.yScale}

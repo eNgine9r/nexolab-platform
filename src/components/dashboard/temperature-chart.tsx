@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { LoaderCircle, RotateCcw, Thermometer } from "lucide-react";
 
 import { OverviewChartPanel } from "@/components/dashboard/overview-chart-panel";
-import { OverviewSensorList } from "@/components/dashboard/overview-sensor-list";
+import { OverviewSensorList, OverviewSensorSummary } from "@/components/dashboard/overview-sensor-list";
 import { chartSeries } from "@/data/dashboard";
 import type { ChartXDomain } from "@/features/charts/domain";
 import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
@@ -251,7 +251,8 @@ function HistoryChart({
           </span>
         </p>
         {scope}
-        <div className="flex flex-wrap gap-1 rounded-xl border border-white/[0.06] p-1">
+        {/* text-xs on the group: the global `button { font: inherit }` rule makes buttons take the parent's size */}
+        <div className="flex flex-wrap gap-1 rounded-xl border border-white/[0.06] p-1 text-xs">
           {ranges.map((item) => (
             <button
               key={item.value}
@@ -430,7 +431,13 @@ function LiveTemperatureGrid({
           </div>
         </div>
       ) : (
-        <OverviewSensorList groups={groups} pending={pending} now={now} timeZone={displayTimeZone} />
+        <>
+          {/* on a phone the summary is its own line (the panel header has no room for it) */}
+          <div className="mb-2 sm:hidden">
+            <OverviewSensorSummary groups={groups} />
+          </div>
+          <OverviewSensorList groups={groups} pending={pending} now={now} timeZone={displayTimeZone} />
+        </>
       )}
 
       {!allMonitoredChannelsHidden ? (
@@ -438,32 +445,23 @@ function LiveTemperatureGrid({
           samples={chartSamples}
           scope={
             groups.length > 1 ? (
-              <div
-                className="flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.06] p-1"
-                role="group"
-                aria-label="Датчики на графіку"
-                data-testid="overview-chart-scope"
-              >
-                <button
-                  type="button"
-                  onClick={() => setChartGroupId("all")}
-                  aria-pressed={chartGroup === null}
-                  className={rangeButtonClass(chartGroup === null)}
+              <label className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
+                <span className="shrink-0">На графіку</span>
+                <select
+                  id="overview-chart-scope"
+                  data-testid="overview-chart-scope"
+                  value={chartGroup?.id ?? "all"}
+                  onChange={(event) => setChartGroupId(event.target.value)}
+                  className="min-h-9 max-w-[16rem] min-w-0 rounded-lg border border-white/10 bg-[#071a35] px-2 text-xs text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
                 >
-                  Усі датчики
-                </button>
-                {groups.map((group) => (
-                  <button
-                    key={group.id}
-                    type="button"
-                    onClick={() => setChartGroupId(group.id)}
-                    aria-pressed={chartGroup?.id === group.id}
-                    className={rangeButtonClass(chartGroup?.id === group.id)}
-                  >
-                    {group.name}
-                  </button>
-                ))}
-              </div>
+                  <option value="all">Усі датчики</option>
+                  {groups.map((group) => (
+                    <option key={group.id} value={group.id}>
+                      {group.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
             ) : null
           }
           title={chartGroup ? `${chartGroup.name} · історія температур` : undefined}
