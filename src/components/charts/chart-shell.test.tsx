@@ -132,7 +132,7 @@ describe("ChartShell accessibility contract", () => {
     );
 
     expect(screen.getByTestId("chart-accessible-summary")).toHaveTextContent(
-      "2 series visible. Axes 2. Units W, V.",
+      "2 series visible. Axes 2. Units Вт, В.",
     );
 
     rerender(
@@ -141,7 +141,7 @@ describe("ChartShell accessibility contract", () => {
       </ChartShell>,
     );
     expect(screen.getByTestId("chart-accessible-summary")).toHaveTextContent(
-      "3 series visible. Axes 3. Units W, A, V.",
+      "3 series visible. Axes 3. Units Вт, А, В.",
     );
   });
 

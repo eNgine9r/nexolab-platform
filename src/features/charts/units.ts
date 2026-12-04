@@ -64,24 +64,57 @@ const UNIT_QUANTITIES: Readonly<Record<string, ChartPhysicalQuantity>> = {
   Wh: "cumulative_energy",
 };
 
+/**
+ * #2121: one unit vocabulary on screen. Chart axes, the legend, the cursor read-out, statistics and names use the
+ * same words. CSV/XLSX files and API contracts keep the machine codes; identities and axis grouping never change.
+ */
 const DISPLAY_UNITS: Readonly<Record<string, string>> = {
   degC: "°C",
   degF: "°F",
-  uA: "µA",
+  W: "Вт",
+  kW: "кВт",
+  Wh: "Вт·год",
+  kWh: "кВт·год",
+  V: "В",
+  mV: "мВ",
+  A: "А",
+  mA: "мА",
+  uA: "мкА",
+  Hz: "Гц",
+  var: "вар",
+  kvar: "квар",
+  VA: "ВА",
+  kVA: "кВА",
+  bar: "бар",
+  kPa: "кПа",
+  Pa: "Па",
+  rpm: "об/хв",
   bitfield: "біти",
   percent: "%",
 };
 
-/** #2036: operator wording on value cards (charts keep their axis units). */
-const OPERATOR_UNITS: Readonly<Record<string, string>> = { rpm: "об/хв" };
+/** The power factor has no unit: its value is a bare number and its axis is captioned with the sign. */
+const DIMENSIONLESS_AXIS_LABELS: Readonly<Record<string, string>> = { ratio: "cos φ", PF: "cos φ" };
 
-export function operatorUnit(nativeUnit: string): string {
-  return OPERATOR_UNITS[nativeUnit] ?? displayUnit(nativeUnit);
-}
-
-/** Presentation label for a telemetry unit code (identity and data are never changed). */
+/** Presentation label for a telemetry unit code (identity and data are never changed). Never empty. */
 export function displayUnit(nativeUnit: string): string {
   return DISPLAY_UNITS[nativeUnit] ?? nativeUnit;
+}
+
+/** The unit printed after a value: empty for a dimensionless quantity, so no «ratio» follows the number. */
+export function valueUnitLabel(nativeUnit: string): string {
+  return nativeUnit in DIMENSIONLESS_AXIS_LABELS ? "" : displayUnit(nativeUnit);
+}
+
+/** Caption of a value axis: the unit, or «cos φ» for the power factor. */
+export function axisUnitLabel(nativeUnit: string): string {
+  return DIMENSIONLESS_AXIS_LABELS[nativeUnit] ?? displayUnit(nativeUnit);
+}
+
+/** A formatted value with its unit; a dimensionless value stays a bare number. */
+export function valueWithUnit(value: string, nativeUnit: string): string {
+  const unit = valueUnitLabel(nativeUnit);
+  return unit ? `${value} ${unit}` : value;
 }
 
 function quantity(identity: ChartSeriesIdentity): ChartPhysicalQuantity {

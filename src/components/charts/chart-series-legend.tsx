@@ -10,7 +10,7 @@ import {
   type ChartSeries,
 } from "@/features/charts/domain";
 import { formatChartValue } from "@/features/charts/format";
-import { displayUnit } from "@/features/charts/units";
+import { valueWithUnit } from "@/features/charts/units";
 
 /** Optional grouping of legend rows, e.g. by instrument; `secondary` is shown dimmed (node). */
 export interface ChartLegendGroup {
@@ -214,13 +214,12 @@ function LegendRow({
   onToggleSeries: (seriesKey: string) => void;
   onSoloSeries: (seriesKey: string) => void;
 }) {
-  const unit = displayUnit(item.identity.nativeUnit);
   const latest = cursorPoint === undefined ? latestOf(item) : null;
   const point = cursorPoint === undefined ? latest : cursorPoint;
   const quality = point ? (copy.quality[point.quality] ?? point.quality) : null;
   let value: string;
   if (point && point.value !== null)
-    value = `${formatChartValue(point.value, item.displayPrecision)} ${unit}`;
+    value = valueWithUnit(formatChartValue(point.value, item.displayPrecision), item.identity.nativeUnit);
   else if (point) value = quality ?? copy.noData;
   else value = item.visible ? copy.noData : "—";
   const freshness = copy.freshness[item.freshness];

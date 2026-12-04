@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, ChevronDown, Clock3, LoaderCircle, TriangleAlert } from "lucide-react";
 
+import { valueWithUnit } from "@/features/charts/units";
 import {
   formatEnergyConsumptionSelector,
   formatEnergyConsumptionWindow,
@@ -49,10 +50,10 @@ function defaultCustomRange(now: Date): EnergyConsumptionCustomRange {
 
 function formatConsumption(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  return `${new Intl.NumberFormat("uk-UA", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value)} kWh`;
+  return valueWithUnit(
+    new Intl.NumberFormat("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value),
+    "kWh",
+  );
 }
 
 function statusCopy(view: ConsumptionView): { value: string; helper: string; tone: string } {

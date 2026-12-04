@@ -249,8 +249,8 @@ describe("energy telemetry", () => {
   });
 
   it("formats confirmed units without inventing unavailable values", () => {
-    expect(formatEnergyValue(sample())).toBe("615 W");
-    expect(formatEnergyValue(cumulativeEnergySample())).toBe("13 745,11 kWh");
+    expect(formatEnergyValue(sample())).toBe("615 Вт");
+    expect(formatEnergyValue(cumulativeEnergySample())).toBe("13 745,11 кВт·год");
     expect(
       formatEnergyValue(
         sample({

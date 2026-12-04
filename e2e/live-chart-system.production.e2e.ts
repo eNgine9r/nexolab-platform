@@ -330,8 +330,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     await expect(summary).toContainText("Період Наживо");
     await expect(summary).toContainText("Видимих серій 8");
     await expect(summary).toContainText("Осей 2");
-    await expect(summary).toContainText("°C");
-    await expect(summary).toContainText("V");
+    await expect(summary).toContainText("Одиниці °C, В.");
     await expect(summary).toContainText("Розривів безперервності 1");
     await expect(page.getByText(/Alarm context/)).toHaveCount(0);
 
@@ -362,7 +361,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       await expect(inspector).toContainText(name);
     }
     await expect(inspector).toContainText(/\d+\.\d{2} °C/);
-    await expect(inspector).toContainText(/\d+\.\d{2} V/);
+    await expect(inspector).toContainText(/\d+\.\d{2} В/);
 
     const inspectorTimestamp = inspector.locator("p").nth(1);
 

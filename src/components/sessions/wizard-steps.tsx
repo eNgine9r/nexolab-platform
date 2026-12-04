@@ -263,7 +263,7 @@ export function LimitsStep({ form, update }: WizardStepProps) {
         <h3 className="text-sm font-semibold text-white">Активна потужність LE-01MP</h3>
         <div className="mt-3 max-w-xs">
           <NumberField
-            label="Верхня межа, W"
+            label="Верхня межа, Вт"
             value={form.powerUpper}
             onChange={(value) => update("powerUpper", value)}
           />

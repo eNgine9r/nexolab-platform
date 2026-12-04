@@ -18,7 +18,7 @@ import type { ChartRendererAdapter, ChartRendererInitOptions, ChartRendererScene
 import { formatChartAxisTimestamp } from "./format";
 import { inspectChartAtTimestamp } from "./inspection";
 import { chartPointBudget } from "./point-budget";
-import { buildChartYAxisModel, displayUnit, type ChartYAxisModel } from "./units";
+import { axisUnitLabel, buildChartYAxisModel, type ChartYAxisModel } from "./units";
 import { recordChartRenderCost } from "./viewport-budget";
 import { chartProfile } from "./chart-profile";
 import { chartYScaleKey, computeChartYAxisBounds, type ChartYAxisBounds } from "./y-axis-bounds";
@@ -500,7 +500,7 @@ function rendererOption(
             scale: true,
             position: axis.position,
             offset: axis.offset,
-            name: displayUnit(axis.nativeUnit),
+            name: axisUnitLabel(axis.nativeUnit),
             nameLocation: "middle" as const,
             nameGap: 38,
             nameTextStyle: { color: "#CBD5E1", fontWeight: 600 },
