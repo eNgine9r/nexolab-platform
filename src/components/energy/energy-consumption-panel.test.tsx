@@ -55,7 +55,8 @@ describe("energy consumption for one page period (#2123)", () => {
     const load = vi.fn().mockResolvedValue(result({ valueKwh: 2.5 }));
     render(<TwoMeters loader={{ enabled: true, load }} />);
 
-    expect(await screen.findAllByText("2,50 кВт·год")).toHaveLength(2);
+    // the two meters settle independently, so wait for both figures
+    await waitFor(() => expect(screen.getAllByText("2,50 кВт·год")).toHaveLength(2));
     expect(screen.getAllByTestId("energy-consumption-period")).toHaveLength(1);
     expect(screen.getByTestId("energy-consumption-period")).toHaveTextContent(/останні 24 години/);
     expect(screen.queryByText(/Накопичена енергія/i)).not.toBeInTheDocument();
@@ -74,7 +75,7 @@ describe("energy consumption for one page period (#2123)", () => {
   it("validates a custom range before applying it", async () => {
     const load = vi.fn().mockResolvedValue(result({ valueKwh: 1 }));
     render(<TwoMeters loader={{ enabled: true, load }} />);
-    expect(await screen.findAllByText("1,00 кВт·год")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("1,00 кВт·год")).toHaveLength(2));
 
     fireEvent.click(screen.getByText("останні 24 години"));
     fireEvent.click(screen.getByRole("button", { name: "Власний період…" }));
@@ -95,8 +96,8 @@ describe("energy consumption for one page period (#2123)", () => {
     const load = vi.fn().mockResolvedValue(result({ status: "unavailable", valueKwh: null }));
     render(<TwoMeters loader={{ enabled: true, load }} />);
 
-    expect(await screen.findAllByText("Недостатньо підтверджених даних для вибраного періоду.")).toHaveLength(
-      2,
+    await waitFor(() =>
+      expect(screen.getAllByText("Недостатньо підтверджених даних для вибраного періоду.")).toHaveLength(2),
     );
     expect(screen.queryByText(/кВт·год/)).not.toBeInTheDocument();
     for (const value of screen.getAllByTestId("energy-consumption-value")) {
@@ -113,7 +114,7 @@ describe("energy consumption for one page period (#2123)", () => {
       );
     render(<TwoMeters loader={{ enabled: true, load }} />);
 
-    expect(await screen.findAllByText("Показ лічильника зменшився у періоді.")).toHaveLength(2);
+    await waitFor(() => expect(screen.getAllByText("Показ лічильника зменшився у періоді.")).toHaveLength(2));
     expect(screen.queryByText(/кВт·год/)).not.toBeInTheDocument();
     expect(screen.getAllByTestId("energy-consumption-value")[0]).toHaveAttribute(
       "data-state",
