@@ -1,3 +1,4 @@
+import { autoChannelName, uniqueSeriesNames } from "@/features/charts/operator-names";
 import {
   CHART_SERIES_TOKENS,
   buildChartSegments,
@@ -224,7 +225,8 @@ function buildSeries(
 
   return {
     identity,
-    name: identity.channelId,
+    // #1852: a short automatic name; displayNames (user/commissioned) replace it below
+    name: autoChannelName({ channelId: identity.channelId, metric: identity.metric }),
     colorToken: token.color,
     dashStyle: token.dashStyle,
     markerShape: token.markerShape,
@@ -281,15 +283,11 @@ export function buildOverviewChartBase(
   }
 
   const orderedKeys = [...groupedSamples.keys()].sort((left, right) => left.localeCompare(right, "en"));
-  // The same channel id can exist on several nodes/controllers; a bare channel id
-  // would then label two different lines identically in the legend and inspector.
-  const channelIdCounts = new Map<string, number>();
-  for (const identity of identities.values()) {
-    channelIdCounts.set(identity.channelId, (channelIdCounts.get(identity.channelId) ?? 0) + 1);
-  }
   const evaluationNow = options.now ?? Date.now();
-  const entries = orderedKeys.map((key, index) => {
-    const built = buildSeries(
+  const builtSeries = orderedKeys.map((key, index) => ({
+    key,
+    index,
+    built: buildSeries(
       groupedSamples.get(key) ?? [],
       options.status,
       index,
@@ -298,19 +296,26 @@ export function buildOverviewChartBase(
       evaluationNow,
       options.historical ?? false,
       options.rawSource,
-    );
-    const { channelId, nodeId, equipmentId } = built.identity;
-    const named = options.displayNames?.[`${nodeId}/${channelId}`];
-    const ambiguous = (channelIdCounts.get(channelId) ?? 0) > 1;
-    return {
-      key,
-      index,
-      chartSeries: named
-        ? { ...built, name: named }
-        : ambiguous
-          ? { ...built, name: `${channelId} · ${nodeId} · ${equipmentId}` }
-          : built,
-    };
+    ),
+  }));
+  // #1852 / #2099 review: user or commissioned names win; the others get short automatic names, told apart across
+  // the chart by device, channel and node only when needed (also where no displayNames are passed, e.g. sessions)
+  const unnamed = uniqueSeriesNames(
+    builtSeries
+      .filter(({ built }) => !options.displayNames?.[`${built.identity.nodeId}/${built.identity.channelId}`])
+      .map(({ key, built }) => ({
+        key,
+        identity: {
+          nodeId: built.identity.nodeId,
+          equipmentId: built.identity.equipmentId,
+          channelId: built.identity.channelId,
+          metric: built.identity.metric,
+        },
+      })),
+  );
+  const entries = builtSeries.map(({ key, index, built }) => {
+    const named = options.displayNames?.[`${built.identity.nodeId}/${built.identity.channelId}`];
+    return { key, index, chartSeries: { ...built, name: named ?? unnamed.get(key)?.label ?? built.name } };
   });
   const byKey = new Map(entries.map((entry) => [entry.key, entry]));
   const unitGroups = groupCompatibleChartUnits(

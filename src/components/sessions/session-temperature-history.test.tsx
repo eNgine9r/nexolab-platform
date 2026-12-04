@@ -43,8 +43,9 @@ describe("SessionTemperatureHistory (chart audit 2026-11-21)", () => {
     render(<SessionTemperatureHistory samples={samples} now={Date.parse("2026-11-21T12:00:00Z")} />);
 
     expect(screen.getByTestId("session-temperature-history")).toBeInTheDocument();
-    expect(screen.getAllByText(/105-01/).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/105-02/).length).toBeGreaterThan(0);
+    // #1852: short sensor names in the legend (inputs 105-01 and 105-02)
+    expect(screen.getAllByText(/Датчик 1/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Датчик 2/).length).toBeGreaterThan(0);
     expect(screen.queryByText("106-03")).toBeNull(); // the old hard-coded legend is gone
     expect(screen.getAllByText("Застаріло").length).toBeGreaterThan(0); // finished session is not "live"
   });

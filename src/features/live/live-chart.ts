@@ -1,3 +1,4 @@
+import { autoChannelName, autoDeviceName } from "@/features/charts/operator-names";
 import {
   CHART_SERIES_TOKENS,
   buildChartYAxisModel,
@@ -109,7 +110,9 @@ export function liveSeriesName(
   displayNames: Readonly<Record<string, string>>,
 ): string {
   const label = displayNames[sample.node_id + "/" + sample.channel_id]?.trim();
-  return label ? label : `${sample.equipment_id} · ${sample.channel_id} · ${sample.metric}`;
+  if (label) return label;
+  // #1852: never the raw identity — a short automatic name with the device («Потужність · Електролічильник 1»)
+  return `${autoChannelName({ channelId: sample.channel_id, metric: sample.metric })} · ${autoDeviceName(sample.equipment_id)}`;
 }
 
 function seriesName(sample: TelemetrySample, displayNames: Readonly<Record<string, string>>): string {
