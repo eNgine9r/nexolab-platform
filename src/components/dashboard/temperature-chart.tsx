@@ -1,5 +1,6 @@
 "use client";
 
+import { autoChannelName } from "@/features/charts/operator-names";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, LoaderCircle, RotateCcw, Thermometer } from "lucide-react";
 
@@ -390,7 +391,9 @@ function LiveTemperatureGrid({
 }) {
   // #2023/#2031: the operator's sensor name on a tile; the technical channel id stays in its tooltip
   const tileName = (nodeId: string | undefined, channelId: string) =>
-    (nodeId ? channelNames?.[`${nodeId}/${channelId}`] : undefined) ?? channelId;
+    (nodeId ? channelNames?.[`${nodeId}/${channelId}`] : undefined) ??
+    // #1852: a short automatic name, never the raw channel ID
+    autoChannelName({ channelId, metric: "temperature" });
   // #2017: an advancing clock, so a channel leaves the grid when it crosses the 24 h cutoff without a reload
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -478,7 +481,9 @@ function LiveTemperatureGrid({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-cyan-300" />
-                        <p className="truncate text-xs font-semibold text-white">{tile.channelId}</p>
+                        <p className="truncate text-xs font-semibold text-white" title={tile.channelId}>
+                          {tileName(undefined, tile.channelId)}
+                        </p>
                       </div>
                       <LoaderCircle className="h-3 w-3 shrink-0 animate-spin text-cyan-300" />
                     </div>

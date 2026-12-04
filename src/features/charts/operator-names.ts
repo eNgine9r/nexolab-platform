@@ -46,3 +46,202 @@ export function commissionedEquipmentNames(
 export function technicalDetail(name: OperatorName, kind: "equipment" | "channel"): string {
   return `${kind === "equipment" ? "Технічний ID обладнання" : "Технічний канал"}: ${name.technicalId}`;
 }
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * #1852 (audit 2026-12-04): ONE naming system for sensors and devices on every page, chart, legend, picker, alert and
+ * CSV. Telemetry identities, Modbus addresses, history and bindings never change; only the presentation does.
+ *
+ * Name priority: the name the user gave (cabinet sensor label) → the commissioned channel name → a short automatic
+ * name («Датчик 6», «Потужність») → never the raw ID (it stays in `technical` for details and tooltips).
+ * No function is invented from an assumed physical position.
+ * ---------------------------------------------------------------------------------------------------------------- */
+
+export type SeriesIdentity = {
+  nodeId: string;
+  equipmentId: string;
+  channelId: string;
+  metric: string;
+};
+
+export type OperatorNameSources = {
+  /** `${nodeId}/${channelId}` → the name the user gave the sensor (cabinet label). */
+  userNames?: Readonly<Record<string, string>>;
+  /** `${nodeId}/${channelId}` → commissioned channel name. */
+  commissionedNames?: Readonly<Record<string, string>>;
+  /** equipment ID → commissioned or registry device name. */
+  equipmentNames?: Readonly<Record<string, string>>;
+};
+
+export type SeriesOperatorName = {
+  /** Short operator name of the sensor or quantity. */
+  name: string;
+  /** Short device name, used to tell equal names apart. */
+  device: string;
+  source: "user" | "commissioned" | "auto";
+  /** Technical source for details and tooltips only. */
+  technical: string;
+};
+
+const METRIC_LABELS: readonly [RegExp, string][] = [
+  [/temperature|temp\b|probe/i, "Температура"],
+  [/humidity/i, "Вологість"],
+  [/(active_)?power|watt/i, "Потужність"],
+  [/energy|kwh/i, "Споживання енергії"],
+  [/voltage/i, "Напруга"],
+  [/current/i, "Струм"],
+  [/frequency/i, "Частота"],
+  [/power_factor|pf\b/i, "Коефіцієнт потужності"],
+  [/pressure/i, "Тиск"],
+  [/compressor.*speed|rpm/i, "Швидкість компресора"],
+];
+
+/** Operator name of a metric key (`temperature.probe` → «Температура»); an unknown key stays as is. */
+export function metricLabel(metric: string): string {
+  if (/power_factor/i.test(metric)) return "Коефіцієнт потужності";
+  return METRIC_LABELS.find(([pattern]) => pattern.test(metric))?.[1] ?? metric;
+}
+
+const UNIT_LABELS: Readonly<Record<string, string>> = {
+  degC: "°C",
+  "°C": "°C",
+  C: "°C",
+  degF: "°F",
+  W: "Вт",
+  kW: "кВт",
+  Wh: "Вт·год",
+  kWh: "кВт·год",
+  V: "В",
+  A: "А",
+  mA: "мА",
+  uA: "мкА",
+  mV: "мВ",
+  Hz: "Гц",
+  "%RH": "%",
+  "%": "%",
+  percent: "%",
+  bar: "бар",
+  kPa: "кПа",
+  rpm: "об/хв",
+  bitfield: "біти",
+};
+
+/** Operator unit (`degC` → «°C», `W` → «Вт»); an unknown unit stays as is. */
+export function unitLabel(unit: string): string {
+  return UNIT_LABELS[unit] ?? unit;
+}
+
+function lastNumber(value: string): string | null {
+  return /(\d+)(?!.*\d)/.exec(value)?.[1] ?? null;
+}
+
+/** Short automatic device name from a technical equipment ID (model and address only, never a location). */
+export function autoDeviceName(equipmentId: string): string {
+  // the model is the first part of the ID; later parts are bus names (a bus may be called «rs485-sdm120»)
+  const head = equipmentId.split(":")[0] ?? equipmentId;
+  if (/^xjp60d/i.test(head)) return "XJP60D";
+  const embraco = /^embraco[-_ ]?(\d+)$/i.exec(head);
+  if (embraco) return `Контролер Embraco ${embraco[1]}`;
+  if (/^sdm\s?120/i.test(head)) {
+    const unit = lastNumber(equipmentId.split(":").slice(1).join(":"));
+    return unit ? `Електролічильник ${unit}` : "Електролічильник";
+  }
+  return head;
+}
+
+/**
+ * Short automatic channel name: a numbered probe («-S06» → «Датчик 6»; a temperature input «104-03» → «Датчик 3»),
+ * otherwise the quantity («Потужність»).
+ */
+export function autoChannelName(identity: Pick<SeriesIdentity, "channelId" | "metric">): string {
+  const section = /-S0*(\d+)$/i.exec(identity.channelId);
+  if (section) return `Датчик ${section[1]}`;
+  const quantity = metricLabel(identity.metric);
+  const input = /[-_.:]0*(\d+)$/.exec(identity.channelId);
+  if (quantity === "Температура" && input) return `Датчик ${input[1]}`;
+  return quantity;
+}
+
+export function seriesNameKey(identity: Pick<SeriesIdentity, "nodeId" | "channelId">): string {
+  return `${identity.nodeId}/${identity.channelId}`;
+}
+
+/**
+ * The operator name of one series. A user or commissioned name names the sensor; a non-temperature quantity of a
+ * multi-metric device (energy meter, controller) is named by its quantity, with the device as qualifier.
+ */
+export function seriesOperatorName(
+  identity: SeriesIdentity,
+  sources: OperatorNameSources = {},
+): SeriesOperatorName {
+  const key = seriesNameKey(identity);
+  const device =
+    clean(sources.equipmentNames?.[identity.equipmentId]) ?? autoDeviceName(identity.equipmentId);
+  const technical = `${identity.equipmentId} · ${identity.channelId} · ${identity.metric}`;
+  const user = clean(sources.userNames?.[key]);
+  if (user) return { name: user, device, source: "user", technical };
+  const commissioned = clean(sources.commissionedNames?.[key]);
+  if (commissioned) return { name: commissioned, device, source: "commissioned", technical };
+  return { name: autoChannelName(identity), device, source: "auto", technical };
+}
+
+/**
+ * Names for a set of series shown together (legend, picker, table, CSV): equal names get the device as a short
+ * qualifier («Датчик 6 · XJP60D»); if still equal, the channel suffix. Keyed by the caller's series key.
+ */
+export function uniqueSeriesNames<K>(
+  entries: readonly { key: K; identity: SeriesIdentity }[],
+  sources: OperatorNameSources = {},
+): Map<K, SeriesOperatorName & { label: string }> {
+  const resolved = entries.map((entry) => ({ entry, name: seriesOperatorName(entry.identity, sources) }));
+  const count = (labels: readonly string[]) => {
+    const counts = new Map<string, number>();
+    for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
+    return counts;
+  };
+  const first = count(resolved.map((item) => item.name.name));
+  const second = resolved.map((item) =>
+    (first.get(item.name.name) ?? 0) > 1 ? `${item.name.name} · ${item.name.device}` : item.name.name,
+  );
+  const secondCounts = count(second);
+  const result = new Map<K, SeriesOperatorName & { label: string }>();
+  resolved.forEach((item, index) => {
+    const label =
+      (secondCounts.get(second[index]) ?? 0) > 1
+        ? `${second[index]} · ${item.entry.identity.channelId}`
+        : second[index];
+    result.set(item.entry.key, { ...item.name, label });
+  });
+  return result;
+}
+
+/**
+ * #1852: the `${nodeId}/${channelId}` → operator label map the charts, legends, tables and pickers already consume,
+ * built once for everything a page shows (one name per channel, equal names disambiguated).
+ */
+export function operatorDisplayNames(
+  samples: readonly { node_id: string; equipment_id: string; channel_id: string; metric: string }[],
+  sources: OperatorNameSources = {},
+): Record<string, string> {
+  const seen = new Set<string>();
+  const entries: { key: string; identity: SeriesIdentity }[] = [];
+  for (const sample of samples) {
+    const key = `${sample.node_id}/${sample.channel_id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push({
+      key,
+      identity: {
+        nodeId: sample.node_id,
+        equipmentId: sample.equipment_id,
+        channelId: sample.channel_id,
+        metric: sample.metric,
+      },
+    });
+  }
+  // a channel named only by its quantity (several metrics per channel) is named per series by liveSeriesName
+  return Object.fromEntries(
+    [...uniqueSeriesNames(entries, sources)]
+      .filter(([, name]) => name.source !== "auto" || /^Датчик \d+$/.test(name.name))
+      .map(([key, name]) => [key, name.label]),
+  );
+}

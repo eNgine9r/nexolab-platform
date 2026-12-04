@@ -1,3 +1,4 @@
+import { autoChannelName, autoDeviceName } from "@/features/charts/operator-names";
 import {
   CHART_SERIES_TOKENS,
   buildChartSegments,
@@ -224,7 +225,8 @@ function buildSeries(
 
   return {
     identity,
-    name: identity.channelId,
+    // #1852: a short automatic name; displayNames (user/commissioned) replace it below
+    name: autoChannelName({ channelId: identity.channelId, metric: identity.metric }),
     colorToken: token.color,
     dashStyle: token.dashStyle,
     markerShape: token.markerShape,
@@ -308,7 +310,8 @@ export function buildOverviewChartBase(
       chartSeries: named
         ? { ...built, name: named }
         : ambiguous
-          ? { ...built, name: `${channelId} · ${nodeId} · ${equipmentId}` }
+          ? // #1852: equal names are told apart by the device, never by raw IDs
+            { ...built, name: `${built.name} · ${autoDeviceName(equipmentId)} · ${nodeId}` }
           : built,
     };
   });

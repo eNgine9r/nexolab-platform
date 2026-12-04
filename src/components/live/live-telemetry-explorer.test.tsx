@@ -330,7 +330,7 @@ describe("responsive Live inventory", () => {
     const telemetry = model();
     render(<LiveTelemetryExplorer telemetry={telemetry} />);
     const row = screen.getByTestId("live-channel-row");
-    const checkbox = within(row).getByRole("checkbox", { name: /Порівнювати K106 106-03/ });
+    const checkbox = within(row).getByRole("checkbox", { name: /Порівнювати Температура · K106/ });
     expect(within(row).getAllByRole("checkbox")).toHaveLength(1);
     expect(row.querySelector("details")).not.toHaveAttribute("open");
     expect(within(row).getByText("Деталі каналу")).toBeVisible();
