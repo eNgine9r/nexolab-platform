@@ -6,6 +6,7 @@
  * measurement context and never produces markers. This module is pure and read-only.
  */
 
+import { ALERT_SEVERITY_LABELS } from "@/lib/alerts/labels";
 import type { AlertInstance, AlertSeverity } from "@/lib/alerts/types";
 
 import type {
@@ -23,13 +24,7 @@ export interface AlertChartAnnotations {
   thresholds: ChartThreshold[];
 }
 
-const SEVERITY_LABEL: Record<AlertSeverity, string> = {
-  information: "Інформація",
-  warning: "Попередження",
-  alarm: "Аварія",
-  critical: "Критична аварія",
-  system: "Системна подія",
-};
+const SEVERITY_LABEL = ALERT_SEVERITY_LABELS;
 
 function markerSeverity(severity: AlertSeverity): NonNullable<ChartEventMarker["severity"]> {
   if (severity === "alarm" || severity === "critical") return "alarm";

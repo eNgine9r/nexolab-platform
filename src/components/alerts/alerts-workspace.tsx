@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -23,13 +24,14 @@ import {
   createAlertIdempotencyKey,
   type AlertListQuery,
 } from "@/lib/alerts/api-client";
+import { ALERT_SEVERITY_LABELS, ALERT_STATE_LABELS } from "@/lib/alerts/labels";
 import type { AlertInstance, AlertSeverity, AlertState, AlertTransition } from "@/lib/alerts/types";
 
 const STATE_FILTERS: Array<{ value: "all" | AlertState; label: string }> = [
   { value: "all", label: "Усі" },
   { value: "active", label: "Активні" },
   { value: "acknowledged", label: "Підтверджені" },
-  { value: "resolved", label: "Вирішені" },
+  { value: "resolved", label: "Відновлені" },
   { value: "closed", label: "Закриті" },
 ];
 
@@ -42,20 +44,9 @@ const SEVERITY_FILTERS: Array<{ value: "all" | AlertSeverity; label: string }> =
   { value: "information", label: "Інформація" },
 ];
 
-const STATE_LABELS: Record<AlertState, string> = {
-  active: "Активна",
-  acknowledged: "Підтверджена",
-  resolved: "Вирішена",
-  closed: "Закрита",
-};
-
-const SEVERITY_LABELS: Record<AlertSeverity, string> = {
-  information: "Інформація",
-  warning: "Попередження",
-  alarm: "Аварія",
-  critical: "Критична",
-  system: "Системна",
-};
+// #1845: one wording for every page
+const STATE_LABELS = ALERT_STATE_LABELS;
+const SEVERITY_LABELS = ALERT_SEVERITY_LABELS;
 
 function severityClass(severity: AlertSeverity): string {
   if (severity === "critical") return "border-red-300/25 bg-red-400/[0.08] text-red-200";
@@ -172,11 +163,12 @@ export function AlertsWorkspace({
   useEffect(() => {
     const controller = new AbortController();
     const initial = window.setTimeout(() => void load(controller.signal), 0);
-    const refresh = window.setInterval(() => void load(controller.signal, true), 5_000);
+    // #1804: never overlapping and paused in a hidden tab
+    const stopPolling = startVisiblePolling(() => load(controller.signal, true), 5_000);
     return () => {
       controller.abort();
       window.clearTimeout(initial);
-      window.clearInterval(refresh);
+      stopPolling();
     };
   }, [generation, load]);
 

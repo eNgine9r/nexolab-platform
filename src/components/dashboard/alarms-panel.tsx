@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -10,7 +11,9 @@ import { AlertTriangle, BellRing, CheckCircle2, Info, LoaderCircle, RefreshCw, T
 import { alarms } from "@/data/dashboard";
 import { useOverviewAlertsReadModel } from "@/features/overview/use-overview-alerts-read-model";
 import { displayUnit } from "@/features/charts/units";
-import type { AlertInstance, AlertSeverity, AlertState } from "@/lib/alerts/types";
+// #2036/#1845: operator wording of the alert state (never the raw API value), shared with the alerts page
+import { ALERT_STATE_LABELS } from "@/lib/alerts/labels";
+import type { AlertInstance, AlertSeverity } from "@/lib/alerts/types";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 const severityStyles = {
@@ -51,14 +54,6 @@ function alertTitle(alert: AlertInstance): string {
   return "Інформаційна подія";
 }
 
-// #2036: operator wording of the alert state (never the raw API value)
-const ALERT_STATE_LABELS: Readonly<Record<AlertState, string>> = {
-  active: "Активна",
-  acknowledged: "Підтверджена",
-  resolved: "Відновлено",
-  closed: "Закрита",
-};
-
 function alertValue(alert: AlertInstance): string {
   if (alert.trigger_value === null) return "—";
   const unit = typeof alert.context.unit === "string" ? displayUnit(alert.context.unit) : "";
@@ -94,8 +89,8 @@ export function AlarmsPanel({
 
   useEffect(() => {
     if (mode !== "live") return;
-    const refresh = window.setInterval(alertsModel.retry, 5_000);
-    return () => window.clearInterval(refresh);
+    // #1804: paused in a hidden tab
+    return startVisiblePolling(alertsModel.retry, 5_000);
   }, [alertsModel.retry, mode]);
 
   if (mode === "live") {

@@ -17,3 +17,25 @@ export const CANONICAL_CHART_TIME_RANGES: readonly CanonicalChartTimeRange[] = [
   { id: "7d", label: "7 днів", durationMs: 7 * 24 * 60 * 60_000, liveFollow: false },
   { id: "custom", label: "Власний період", durationMs: null, liveFollow: false },
 ];
+
+/**
+ * #1845 (WP E): the one wording of history periods on every chart, selector and export (it was copied into five
+ * components). Keys are the period ids the pages already use.
+ */
+export const HISTORY_PERIOD_LABELS = {
+  "1h": "1 година",
+  "6h": "6 годин",
+  "24h": "24 години",
+  "7d": "7 днів",
+  "30d": "30 днів",
+  custom: "Власний період",
+} as const;
+
+export type HistoryPeriodId = keyof typeof HISTORY_PERIOD_LABELS;
+
+/** Period choices in the given order, for a selector. */
+export function historyPeriodOptions<T extends HistoryPeriodId>(
+  ids: readonly T[],
+): { value: T; label: string }[] {
+  return ids.map((value) => ({ value, label: HISTORY_PERIOD_LABELS[value] }));
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -169,12 +170,13 @@ export function RefrigerationCatalogScreen({
       }
     };
     void load();
-    const refresh = runtime.mode === "live" ? window.setInterval(() => void load(), 10_000) : undefined;
+    // #1804: paused in a hidden tab
+    const stopPolling = runtime.mode === "live" ? startVisiblePolling(load, 10_000) : undefined;
     const clock =
       runtime.mode === "live" ? window.setInterval(() => setSummaryTime(Date.now()), 1_000) : undefined;
     return () => {
       active = false;
-      window.clearInterval(refresh);
+      stopPolling?.();
       window.clearInterval(clock);
     };
   }, [runtime.mode, runtime.repository]);
