@@ -1516,7 +1516,11 @@ function publishMeterMeasurement(metric: string, value: number, unit: string): v
   );
 }
 
-function publishPilotMeasurement(channelId: string, value: number): void {
+function publishPilotMeasurement(
+  channelId: string,
+  value: number,
+  quality: "valid" | "sensor_error" = "valid",
+): void {
   const composeDirectory = path.join(process.cwd(), "infrastructure", "compose");
   execFileSync(
     "docker",
@@ -1542,9 +1546,9 @@ function publishPilotMeasurement(channelId: string, value: number): void {
         node_id: "edge-01",
         captured_at: new Date().toISOString(),
         metric: "temperature.probe",
-        value,
+        value: quality === "valid" ? value : null,
         unit: "degC",
-        quality: "valid",
+        quality,
         source: "pilot-browser-acceptance",
         equipment_id: "KK2-PROBES",
         channel_id: channelId,
@@ -1779,4 +1783,66 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   ).items.filter((item) => item.channel_id === pilotChannels.upper);
   expect(closed.length).toBeGreaterThan(0);
   expect(closed.every((item) => item.unbound_at !== null)).toBe(true);
+
+  // EVIDENCE ONLY (#2113, not for merge): the current Overview and the current path from the Overview to a sensor's
+  // 24-hour history, on the same bench data as the redesign, for the before/after comparison.
+  const before: Record<
+    string,
+    { viewport: string; tiles: number; visiblePlotPx: number; actionsToHistory: number }
+  > = {};
+  for (const [device, width, height] of [
+    ["pc", 1366, 768],
+    ["phone", 390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    publishPilotMeasurement(pilotChannels.upper, 5.3);
+    await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+    const grid = page.getByTestId("overview-live-value-grid");
+    await expect(grid).toContainText(/5[,.]3 °C/, { timeout: 60_000 });
+    const plot = page.getByTestId("overview-history-chart-system").getByTestId("chart-renderer-host").first();
+    await expect(plot).toBeAttached({ timeout: 60_000 });
+    const plotBox = await plot.boundingBox();
+    const visiblePlotPx = plotBox
+      ? Math.max(0, Math.round(Math.min(height, plotBox.y + plotBox.height) - plotBox.y))
+      : 0;
+    const tiles = await grid.locator("article").count();
+    await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-before-overview-${device}.png`) });
+
+    let actions = 0;
+    if (device === "phone") {
+      await page.getByRole("button", { name: "Відкрити меню" }).click();
+      actions += 1;
+    }
+    await page.getByRole("link", { name: "Холодильне обладнання", exact: true }).first().click();
+    actions += 1;
+    await page.getByRole("link", { name: `Відкрити ${second}` }).click();
+    actions += 1;
+    await page.getByRole("button", { name: "Графіки", exact: true }).click();
+    actions += 1;
+    await expect(page.getByText("Живий потік підключено")).toBeVisible({ timeout: 60_000 });
+    await page.getByRole("button", { name: "24 години", exact: true }).click();
+    actions += 1;
+    await expect(page.getByTestId("chart-series-legend-row")).toHaveCount(1, { timeout: 60_000 });
+    await page.screenshot({
+      path: path.join(evidenceDirectory, `issue-2113-before-sensor-history-${device}.png`),
+    });
+    before[device] = { viewport: `${width}x${height}`, tiles, visiblePlotPx, actionsToHistory: actions };
+  }
+  await page.setViewportSize({ width: 1366, height: 768 });
+  publishPilotMeasurement(pilotChannels.upper, 5.3, "sensor_error");
+  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+  await expect(page.getByTestId("overview-live-value-grid")).toContainText("Помилка датчика", {
+    timeout: 60_000,
+  });
+  await page.screenshot({
+    path: path.join(evidenceDirectory, "issue-2113-before-overview-sensor-error-pc.png"),
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({
+    path: path.join(evidenceDirectory, "issue-2113-before-overview-sensor-error-phone.png"),
+  });
+  writeFileSync(
+    path.join(evidenceDirectory, "issue-2113-before.json"),
+    `${JSON.stringify({ data: "bench (CI acceptance stack)", source: "main", before }, null, 2)}\n`,
+  );
 });
