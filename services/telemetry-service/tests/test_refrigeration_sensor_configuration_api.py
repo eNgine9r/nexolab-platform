@@ -187,7 +187,8 @@ def test_renaming_a_sensor_keeps_its_binding_and_history_start(tmp_path: Path) -
     after = renamed.json()["bindings"][0]
     assert after["label"] == "Верхня полиця"
     assert after["id"] == before["id"]
-    assert after["bound_at"] == before["bound_at"]
+    # the same instant (SQLite in tests returns it without the zone suffix; PostgreSQL keeps it)
+    assert after["bound_at"].rstrip("Z") == before["bound_at"].rstrip("Z")
     with Session(database.engine) as session:
         rows = session.scalars(select(EquipmentSensorBinding).where(
             EquipmentSensorBinding.channel_id == channels[0],
