@@ -661,8 +661,20 @@ export function LiveTelemetryExplorer({
     telemetry.selectedKeys,
   ]);
 
+  const compactStatus = embedded && telemetry.status === "live";
+  const densityControl =
+    historyComplete && density !== undefined && onDensityChange && telemetry.densityResolution ? (
+      <ChartDensityControl
+        mode={density}
+        resolution={telemetry.densityResolution}
+        onChange={onDensityChange}
+        displayedPoints={densityCounts.displayed}
+        availableMeasurements={densityCounts.available}
+      />
+    ) : null;
+
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-5">
+    <div className={embedded ? "min-w-0 space-y-2" : "min-w-0 space-y-4 sm:space-y-5"}>
       {embedded ? null : (
         <section className="overflow-hidden rounded-3xl border border-cyan-300/10 bg-[#091a31]/95 p-4 shadow-2xl shadow-black/20 sm:p-5 xl:p-6">
           <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
@@ -692,14 +704,25 @@ export function LiveTelemetryExplorer({
         </section>
       )}
 
+      {/* #2119: in a cabinet (embedded) a healthy stream is one line, so the curve stays in the first window */}
       <section
-        className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${status.tone}`}
+        data-testid="live-stream-status"
+        className={`flex border ${status.tone} ${
+          compactStatus
+            ? "items-center gap-2 rounded-xl px-3 py-1.5"
+            : "flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between"
+        }`}
       >
-        <div className="flex items-start gap-3">
-          <StatusIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+        <div className={`flex gap-3 ${compactStatus ? "items-center" : "items-start"}`}>
+          <StatusIcon
+            className={compactStatus ? "h-4 w-4 shrink-0" : "mt-0.5 h-5 w-5 shrink-0"}
+            aria-hidden="true"
+          />
           <div>
-            <p className="text-sm font-semibold">{status.title}</p>
-            <p className="mt-0.5 text-xs opacity-75">{status.detail}</p>
+            <p className={compactStatus ? "text-xs font-semibold" : "text-sm font-semibold"}>
+              {status.title}
+            </p>
+            {compactStatus ? null : <p className="mt-0.5 text-xs opacity-75">{status.detail}</p>}
           </div>
         </div>
         {telemetry.status !== "live" ? (
@@ -717,18 +740,32 @@ export function LiveTelemetryExplorer({
       <section
         data-testid="live-primary-chart"
         aria-labelledby="live-primary-chart-title"
-        className="min-w-0 rounded-3xl border border-cyan-300/15 bg-[#091a31]/95 p-4 shadow-xl shadow-black/10 sm:p-5"
+        className={`min-w-0 rounded-3xl border border-cyan-300/15 bg-[#091a31]/95 shadow-xl shadow-black/10 ${
+          embedded ? "p-3" : "p-4 sm:p-5"
+        }`}
       >
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div
+          className={
+            embedded
+              ? "flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+              : "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between"
+          }
+        >
           <div>
-            <h2 id="live-primary-chart-title" className="text-lg font-semibold text-white">
+            <h2
+              id="live-primary-chart-title"
+              className={embedded ? "text-sm font-semibold text-white" : "text-lg font-semibold text-white"}
+            >
               Історія вимірювань
             </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
-              Порівнюйте до {LIVE_SELECTION_LIMIT} датчиків. Різні одиниці показуються на окремих шкалах.
-            </p>
+            {embedded ? null : (
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
+                Порівнюйте до {LIVE_SELECTION_LIMIT} датчиків. Різні одиниці показуються на окремих шкалах.
+              </p>
+            )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {/* text-xs on the group: the global `button { font: inherit }` rule makes buttons take the parent's size */}
+          <div className={`flex flex-wrap items-center text-xs ${embedded ? "gap-1" : "gap-2"}`}>
             {CANONICAL_CHART_TIME_RANGES.map((item) => (
               <button
                 key={item.id}
@@ -806,7 +843,14 @@ export function LiveTelemetryExplorer({
           />
         ) : null}
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#081a32]/50 p-3">
+        <div
+          data-testid="live-follow-state"
+          className={
+            embedded
+              ? "mt-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+              : "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#081a32]/50 p-3"
+          }
+        >
           <div className="flex items-center gap-2 text-xs text-slate-300">
             {liveFollow && range === "live" ? (
               <Play className="h-4 w-4 text-emerald-300" aria-hidden="true" />
@@ -921,20 +965,13 @@ export function LiveTelemetryExplorer({
                 Статистика з&apos;явиться після завантаження всіх каналів.
               </p>
             ) : null}
-            {historyComplete && density !== undefined && onDensityChange && telemetry.densityResolution ? (
-              <ChartDensityControl
-                mode={density}
-                resolution={telemetry.densityResolution}
-                onChange={onDensityChange}
-                displayedPoints={densityCounts.displayed}
-                availableMeasurements={densityCounts.available}
-              />
-            ) : null}
+            {embedded ? null : densityControl}
             {annotatedGroups.map((group) => (
               <LiveChartPanel
                 key={group.id}
                 group={group}
                 equipmentName={combinedChartTitle ?? deviceName(group.equipmentId)}
+                compact={embedded}
                 rangeLabel={rangeLabel}
                 sharedCursorMs={sharedCursorMs}
                 resetDomain={resetDomain}
@@ -968,6 +1005,8 @@ export function LiveTelemetryExplorer({
                 }}
               />
             ))}
+            {/* #2119: in a cabinet the detail control follows the plot instead of pushing it down */}
+            {embedded ? densityControl : null}
             <DashboardAlertEvents
               events={annotatedGroups.flatMap((group) => group.scene.events ?? [])}
               status={alertEvents.status}
