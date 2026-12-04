@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -119,8 +120,8 @@ export function CabinetSensorsPanel({
 
   useEffect(() => {
     if (!picking || !onRefreshChannels) return;
-    const refresh = window.setInterval(() => void onRefreshChannels(), PICKER_REFRESH_MS);
-    return () => window.clearInterval(refresh);
+    // #1804: never overlapping and paused in a hidden tab
+    return startVisiblePolling(onRefreshChannels, PICKER_REFRESH_MS);
   }, [onRefreshChannels, picking]);
 
   const rows = cabinetSensorRows(bindings, channels, now);

@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
@@ -384,8 +385,8 @@ export function RefrigerationDetailScreen({
   useEffect(() => {
     // #1954: the sensors on Огляд show current readings, so they refresh there for any channel kind
     if (!bindings.length || (activeTab === "scheme" ? !hasSectionChannels : activeTab !== "overview")) return;
-    const refresh = window.setInterval(() => void refreshChannelSamples(), 10_000);
-    return () => window.clearInterval(refresh);
+    // #1804: never overlapping and paused in a hidden tab
+    return startVisiblePolling(refreshChannelSamples, 10_000);
   }, [activeTab, bindings.length, hasSectionChannels, refreshChannelSamples]);
 
   useEffect(() => {

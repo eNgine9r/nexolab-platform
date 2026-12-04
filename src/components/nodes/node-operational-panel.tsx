@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -207,10 +208,11 @@ function NodeBrokerControlPanel({ nodeId }: { nodeId: string }) {
       }
     };
     void load();
-    const timer = window.setInterval(() => void load(), 5_000);
+    // #1804: never overlapping and paused in a hidden tab
+    const stopPolling = startVisiblePolling(load, 5_000);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      stopPolling();
     };
   }, [nodeId]);
 
