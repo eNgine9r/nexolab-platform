@@ -23,6 +23,7 @@ export function LiveChartPanel({
   onSoloSeries,
   onShowAllSeries,
   equipmentName,
+  compact = false,
 }: {
   group: LiveChartGroup;
   /** Registry or commissioned name of the equipment (#1852); the technical ID stays in the tooltip. */
@@ -36,6 +37,8 @@ export function LiveChartPanel({
   onToggleSeries: (seriesKey: string) => void;
   onSoloSeries: (seriesKey: string) => void;
   onShowAllSeries?: () => void;
+  /** #2119: the compact chart header (one meta line, controls under the plot) for embedded views. */
+  compact?: boolean;
 }) {
   const adapter = useMemo(() => new EChartsRendererAdapter(), []);
   const [inspection, setInspection] = useState<ChartCursorInspection | null>(null);
@@ -48,6 +51,7 @@ export function LiveChartPanel({
       titleDetail={technicalDetail(name, "equipment")}
       onExportImage={() => void downloadChartPng(adapter, `Live ${name.label}`)}
       context={unitLabel}
+      compact={compact}
       selectedRange={rangeLabel}
       locale="uk"
       series={group.scene.series}
