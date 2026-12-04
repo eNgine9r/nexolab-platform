@@ -72,12 +72,27 @@ let channel: BroadcastChannel | null = null;
 let refreshPromise: Promise<SecurityCredentialSnapshot> | null = null;
 const pendingPeerRequests = new Map<string, PendingPeerRequest>();
 
+// #2102: one provider per (API, organization). The route-persistent telemetry client shares its WebSocket, request
+// de-duplication and cache by provider identity; a new provider per call opened a new socket per hook.
+const localCredentialProviders = new Map<string, SecurityCredentialProvider>();
+
 export function createLocalCredentialProvider(
   apiBaseUrl: string,
   organizationId: string | null,
 ): SecurityCredentialProvider {
   const normalizedBaseUrl = normalizeBaseUrl(apiBaseUrl);
+  const cacheKey = `${normalizedBaseUrl}\u0000${organizationId ?? ""}`;
+  const cached = localCredentialProviders.get(cacheKey);
+  if (cached) return cached;
+  const provider = createUncachedLocalCredentialProvider(normalizedBaseUrl, organizationId);
+  localCredentialProviders.set(cacheKey, provider);
+  return provider;
+}
 
+function createUncachedLocalCredentialProvider(
+  normalizedBaseUrl: string,
+  organizationId: string | null,
+): SecurityCredentialProvider {
   return async (): Promise<SecurityCredentialSnapshot> => {
     if (typeof window === "undefined") {
       return { accessToken: null, organizationId };
