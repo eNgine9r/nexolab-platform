@@ -17,16 +17,16 @@ Existing issues are extended, not duplicated:
 
 ## Work packages (execution order)
 
-| WP                        | Scope                                                                                                                                                                                                                                                                                                                                                       | Issue               | Status                                                                      |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------- |
-| A (P0)                    | A renamed cabinet sensor kept a new `bound_at`, so its earlier readings disappeared from cabinet charts, statistics, CSV and comparison                                                                                                                                                                                                                     | #2089               | PR #2090 (frontend fix now; backend in-place relabel active after DR #1428) |
-| B (P0/P1 correctness)     | Wrong alert acknowledged after a poll changes the selection; session notes lost on a failed save; sessions on other nodes hidden; a 24 h-old Overview value shown as «Норма»; `sensor_error` readings shown as numbers in Live; controller «на зв’язку» never expiring; destructive actions without confirmation (node revoke, discard draft, unbind meter) | new + #1939, #1845  | next                                                                        |
-| C (P1 names)              | One naming system for sensors and devices on every page, chart, legend, picker, alert and CSV                                                                                                                                                                                                                                                               | #1852               | after B                                                                     |
-| D (P1/P2 scenarios)       | Cabinet flow (create → sensors → names → controller/meter → data); instrument flow (connect → readings); `/alerts` without navigation; remaining climate-chamber coupling                                                                                                                                                                                   | #1950, #1923, #1962 | after C                                                                     |
-| E (P2 duplication and UI) | Shared label maps (alert severity/state, security roles/permissions, equipment status, freshness/quality), one period list, one custom-range form, one CSV convention, shared page shell and gate                                                                                                                                                           | #1845, #1638        | after D                                                                     |
-| F (P1/P2 performance)     | One WebSocket per page under local auth (credential provider not memoised); Overview polling (4 session + 2 alert requests per cycle); re-render on every WebSocket sample; per-node N+1 on Nodes                                                                                                                                                           | #1804               | measured before/after                                                       |
-| G                         | Final browser acceptance on PC and phone; consolidated release                                                                                                                                                                                                                                                                                              | #1950               | last                                                                        |
-| Backend (after DR #1428)  | Suspend/retire an active instrument with history kept; server-side atomic sensor move; label in place                                                                                                                                                                                                                                                       | #1963, #2089        | source only until DR #1428                                                  |
+| WP                        | Scope                                                                                                                                                                                                                                                                                                                                                       | Issue               | Status                                                                                                                                    |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| A (P0)                    | A renamed cabinet sensor kept a new `bound_at`, so its earlier readings disappeared from cabinet charts, statistics, CSV and comparison                                                                                                                                                                                                                     | #2089               | frontend merged #2090; backend #2096 waits for the vulnerability-exception decision (libssl3t64 3.5.10)                                   |
+| B (P0/P1 correctness)     | Wrong alert acknowledged after a poll changes the selection; session notes lost on a failed save; sessions on other nodes hidden; a 24 h-old Overview value shown as «Норма»; `sensor_error` readings shown as numbers in Live; controller «на зв’язку» never expiring; destructive actions without confirmation (node revoke, discard draft, unbind meter) | new + #1939, #1845  | merged: #2093, #2095, #2098, #2101, #2103, #2104                                                                                          |
+| C (P1 names)              | One naming system for sensors and devices on every page, chart, legend, picker, alert and CSV                                                                                                                                                                                                                                                               | #1852               | merged: #2099 (Live, Overview, charts), #2107 (saved dashboards, alerts), #2108 (cabinets, schemes, comparison, energy), #2109 (sessions) |
+| D (P1/P2 scenarios)       | Cabinet flow (create → sensors → names → controller/meter → data); instrument flow (connect → readings); `/alerts` without navigation; remaining climate-chamber coupling                                                                                                                                                                                   | #1950, #1923, #1962 | after C                                                                                                                                   |
+| E (P2 duplication and UI) | Shared label maps (alert severity/state, security roles/permissions, equipment status, freshness/quality), one period list, one custom-range form, one CSV convention, shared page shell and gate                                                                                                                                                           | #1845, #1638        | partly merged: #2106 (alert states and severities, quality label, periods), #2108 (cabinet metric/unit labels)                            |
+| F (P1/P2 performance)     | One WebSocket per page under local auth (credential provider not memoised); Overview polling (4 session + 2 alert requests per cycle); re-render on every WebSocket sample; per-node N+1 on Nodes                                                                                                                                                           | #1804               | merged: #2103 (one credential provider), #2105 (visible non-overlapping polling, 250 ms WebSocket batches)                                |
+| G                         | Final browser acceptance on PC and phone; consolidated release                                                                                                                                                                                                                                                                                              | #1950               | last                                                                                                                                      |
+| Backend (after DR #1428)  | Suspend/retire an active instrument with history kept; server-side atomic sensor move; label in place                                                                                                                                                                                                                                                       | #1963, #2089        | source only until DR #1428                                                                                                                |
 
 ## Naming system (WP C) — decision
 
@@ -217,6 +217,67 @@ Equal names get a short device qualifier (for example «Датчик 6 · XJP60D
   - dead modules (`history-series.ts`, `sensor-telemetry-selection.ts`, `sensor-placement-management.ts`);
   - all `package.json` dependencies are used.
 
+## Progress 2026-12-04
+
+Every PR below merged at exact-head GREEN with all review threads resolved. CI ran unit, component, e2e (authenticated dashboard, Live, alerts, sessions, refrigeration layout, performance) and static checks.
+
+### WP B — correctness
+
+- #2093: the alerts page
+  - keys the typed reason and the transition history by the alert, so a poll that moves the selection no longer acts on another alert;
+  - gets the shared page shell.
+- #2095: sessions
+  - are no longer filtered to `edge-01`;
+  - keep a session note until it is saved;
+  - make note saves idempotent per text.
+- #2098: freshness
+  - an old Overview value reads «Застаріло · N хв тому»;
+  - sensor and communication errors show «—» in Live;
+  - controller «на зв’язку» expires.
+- #2101: node suspend, rotate and revoke, discarding a draft, and unlinking a meter ask for confirmation.
+- #2104: quick add opens the readings.
+
+### WP C — one naming system (`src/features/charts/operator-names.ts`)
+
+Every page now shows the user's cabinet name, then the commissioned name, then a short automatic name («Датчик 3», «Напруга 1», «Електролічильник 1», «XJP60D · адреса 7»). A qualifier is added only when names would collide, in this order: device, metric, channel, node. Technical IDs are only in tooltips and detail lines, and stored labels and identities never change.
+
+- #2099: Live, Overview and charts.
+- #2107: saved dashboards (legend, cards, table, statistics, editor) and the alerts page and alarms.
+- #2108: cabinets, schemes, comparison, CSV and energy meters. The metric is never guessed when it is unknown.
+- #2109: the session workspace. It shows the session's own channels and meters, keeps them after the session finishes, and puts the attribution quality in words.
+
+### WP E — duplication
+
+- #2106: one wording for alert states and severities (`src/lib/alerts/labels.ts`; «resolved» had three names), one measurement-quality label, one list of history periods.
+- #2108: cabinet metric and unit labels reuse the shared map.
+
+### WP F — performance
+
+- #2103: one credential provider under local auth, so one WebSocket per page.
+- #2105: one polling rule (`src/lib/visible-polling.ts`).
+  - No overlapping polls and no polling in a hidden tab; an overdue poll runs when the tab is visible again.
+  - In a hidden tab, Overview drops from about 36 requests per minute to 0, and the session workspace from about 84 to 0.
+  - Overview applies WebSocket samples in 250 ms batches instead of one render per sample.
+
+### Also fixed
+
+A sensor added a moment ago is no longer offered for removal as «Без даних понад добу».
+
+### Still open
+
+- WP D:
+  - the cabinet flow (passport detour);
+  - the controller and meter series on separate tabs;
+  - the climate-chamber coupling.
+- WP E:
+  - the gate and shell components;
+  - the CSV conventions;
+  - the role and permission maps;
+  - the remaining Live and dashboard state words.
+- WP F: N+1 on Nodes.
+- WP G: browser acceptance on a PC and a phone after the release.
+- Backend #2096: waits for the Product Owner's decision on the vulnerability exceptions.
+
 ## Verification
 
-Each work package records its CI run and acceptance here. Production stays on `c3420ffc` until the next consolidated release.
+Each work package records its CI run and acceptance here. The consolidated release follows the merges above.
