@@ -1869,6 +1869,66 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
     });
   }
 
+  // 8b. Acceptance A7: the same path by keyboard on a PC, and by pointer on the two narrowest phones.
+  const historyRow = () =>
+    page
+      .getByTestId("overview-sensor-group")
+      .filter({ hasText: second })
+      .locator(`[data-testid="overview-sensor-row"][data-series-key*="${pilotChannels.upper}"]`);
+  const pageScrollsSideways = () =>
+    page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth > 1);
+  const period = (name: string) => page.getByRole("button", { name, exact: true });
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+  const rowLink = historyRow().getByRole("link");
+  await expect(rowLink).toBeVisible({ timeout: 60_000 });
+  await rowLink.focus();
+  await expect(rowLink).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/refrigeration/${secondId}\\?.*tab=graphs`));
+  await expect(period("24 години")).toHaveAttribute("aria-pressed", "true", { timeout: 60_000 });
+  await expect(page.getByTestId("chart-series-legend-row")).toHaveCount(1, { timeout: 60_000 });
+  // a period is chosen and restored from the keyboard
+  await period("1 година").focus();
+  await page.keyboard.press("Enter");
+  await expect(period("1 година")).toHaveAttribute("aria-pressed", "true");
+  await period("24 години").focus();
+  await page.keyboard.press("Space");
+  await expect(period("24 години")).toHaveAttribute("aria-pressed", "true");
+  const backLink = page.getByRole("link", { name: "Назад до Огляду" });
+  await backLink.focus();
+  await expect(backLink).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(absoluteRoute("/"));
+  await expect(historyRow()).toBeVisible({ timeout: 60_000 });
+
+  for (const width of [320, 360]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+    const narrowRow = historyRow();
+    await expect(narrowRow).toContainText(/°C/, { timeout: 60_000 });
+    expect(await pageScrollsSideways()).toBe(false);
+    // the row with its reading is not cut off by the screen edge
+    const rowBox = await narrowRow.boundingBox();
+    expect(rowBox).not.toBeNull();
+    expect(rowBox!.x).toBeGreaterThanOrEqual(0);
+    expect(rowBox!.x + rowBox!.width).toBeLessThanOrEqual(width + 1);
+    await narrowRow.click();
+    await expect(page).toHaveURL(new RegExp(`/refrigeration/${secondId}\\?.*tab=graphs`));
+    await expect(period("24 години")).toHaveAttribute("aria-pressed", "true", { timeout: 60_000 });
+    await expect(page.getByTestId("chart-series-legend-row")).toHaveCount(1, { timeout: 60_000 });
+    expect(await pageScrollsSideways()).toBe(false);
+    // the chosen period is a whole control on the screen
+    const periodBox = await period("24 години").boundingBox();
+    expect(periodBox).not.toBeNull();
+    expect(periodBox!.x).toBeGreaterThanOrEqual(0);
+    expect(periodBox!.x + periodBox!.width).toBeLessThanOrEqual(width + 1);
+    await page.screenshot({ path: path.join(evidenceDirectory, `issue-a7-sensor-history-${width}.png`) });
+    await page.getByRole("link", { name: "Назад до Огляду" }).click();
+    await expect(page).toHaveURL(absoluteRoute("/"));
+  }
+
   // 9. #2113: a failed poll is never a number — the row names the failure and keeps the last valid reading
   await page.setViewportSize({ width: 1366, height: 768 });
   publishPilotMeasurement(pilotChannels.upper, 5.3, "sensor_error");
