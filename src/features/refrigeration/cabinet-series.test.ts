@@ -3,7 +3,12 @@ import { describe, expect, it } from "vitest";
 import { liveChannelKey } from "@/features/live/live-telemetry";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-import { boundTelemetryToCabinet, cabinetSeriesBounds, cabinetSeriesKeys } from "./cabinet-series";
+import {
+  boundTelemetryToCabinet,
+  cabinetSeriesBounds,
+  cabinetSeriesKeys,
+  continuousBoundAt,
+} from "./cabinet-series";
 import type { LiveTelemetryModel } from "@/hooks/use-live-telemetry";
 
 function sample(node_id: string, channel_id: string, metric = "temperature.probe"): TelemetrySample {
@@ -63,5 +68,40 @@ describe("cabinet history bounds (#1955 review)", () => {
       fromMs: Date.parse("2026-12-01T08:00:00Z"),
     });
     expect(bounded.intervalStatistics!(key, 0, Date.parse("2026-12-01T07:00:00Z"))).toBeNull();
+  });
+});
+
+describe("#2089 a renamed sensor keeps its cabinet history", () => {
+  const open = (boundAt: string) => ({ nodeId: "kk1", channelId: "rs485:1-S01", boundAt, unboundAt: null });
+  const closed = (boundAt: string, unboundAt: string) => ({
+    nodeId: "kk1",
+    channelId: "rs485:1-S01",
+    boundAt,
+    unboundAt,
+  });
+
+  it("starts at the first binding of an uninterrupted chain (renames and re-placements)", () => {
+    const history = [
+      closed("2026-11-01T08:00:00Z", "2026-11-20T10:00:00.000Z"),
+      closed("2026-11-20T10:00:00.000Z", "2026-12-03T09:00:01Z"),
+      open("2026-12-03T09:00:00Z"),
+    ];
+    expect(continuousBoundAt(history[2], history)).toBe(Date.parse("2026-11-01T08:00:00Z"));
+    const key = liveChannelKey(sample("kk1", "rs485:1-S01"));
+    expect(cabinetSeriesBounds(history, [sample("kk1", "rs485:1-S01")]).get(key)).toBe(
+      Date.parse("2026-11-01T08:00:00Z"),
+    );
+  });
+
+  it("keeps the arrival time of a sensor that came from another cabinet or returned after a gap", () => {
+    expect(continuousBoundAt(open("2026-12-03T09:00:00Z"), [])).toBe(Date.parse("2026-12-03T09:00:00Z"));
+    const gap = [closed("2026-11-01T08:00:00Z", "2026-11-02T08:00:00Z"), open("2026-12-03T09:00:00Z")];
+    expect(continuousBoundAt(gap[1], gap)).toBe(Date.parse("2026-12-03T09:00:00Z"));
+    const otherChannel = [
+      { ...closed("2026-11-01T08:00:00Z", "2026-12-03T09:00:00Z"), channelId: "rs485:1-S02" },
+    ];
+    expect(continuousBoundAt(open("2026-12-03T09:00:00Z"), otherChannel)).toBe(
+      Date.parse("2026-12-03T09:00:00Z"),
+    );
   });
 });
