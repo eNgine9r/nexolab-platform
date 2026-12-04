@@ -1860,7 +1860,9 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   });
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-pc.png") });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(failedRow).toContainText("Помилка датчика");
+  // a fresh load at the phone width, so the screenshot is not taken during the responsive transition
+  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+  await expect(failedRow).toContainText("Помилка датчика", { timeout: 60_000 });
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-phone.png") });
   writeFileSync(
     path.join(evidenceDirectory, "issue-2113-first-window.json"),
