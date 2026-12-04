@@ -1,3 +1,23 @@
+## 2026-12-04 — Monitoring audit WPs B, C, E, F merged; :443 on 3ac0322f, LAN waits for space (#2091)
+
+- **Merged** (exact-head GREEN, all review threads resolved):
+  - WP B: #2093, #2095, #2098, #2101, #2104;
+  - WP C, one naming system: #2099, #2107, #2108, #2109;
+  - WP E: #2106;
+  - WP F: #2103, #2105.
+
+  Details and remaining items are in `docs/operations/inventory/monitoring-audit-2026-12-04.md` (Progress 2026-12-04).
+- **:443 released:** `3ac0322f`, build `itY9N5vVN13BEyDityWd-`, broker `deploy.https-frontend`, receipts 753 (prepare) and 755 (execute, `HTTPS_FRONTEND_GREEN`).
+  - Verified: `:3105` serves the build, and `:443` answers 302 to `/oauth2/start`.
+  - Rollback: `phase=rollback` to `c3420ffc` (`wj21UMHQE48_JnawRtmWi`).
+- **LAN (`:8444`/`:8443`) still on `c3420ffc`.**
+  - The LAN prepare needs at least 22 GiB free; free is 21.35 GiB after the broker build-cache cleanup (receipt 751).
+  - Owner package `owner-package-release-space-20261204.sh` (`2589915c…`) does three things: removes the HTTPS copy of `206c841f` only if it is not live, not in the stack and not referenced; preserves the evidence of the `e3aaa362` Stage 2 archive and approves its removal; approves removing the superseded image `e3aaa362`.
+  - The LAN live release `c3420ffc` and the LAN rollback target `206c841f` are not touched.
+  - The LAN artifact `879e788d…` (build `TGXEGsJ_xtYNfwVUAH14x`) is staged in the inbox.
+- **Backend #2096** (rename in place): the test fix is pushed. It is blocked by the vulnerability-exception decision (see BLOCKERS); it is not merged and not activated.
+- Production backend and Device Agent are unchanged. Free disk is 21.35 GiB, and the 20 GiB reserve is kept.
+
 ## 2026-12-03 (9) — Development Control Center runtime accepted on nexolab-edge-01 (#2065)
 
 - **Owner package v3 done** (`OWNER_PACKAGE_DONE`; the Product Owner reported an independent check of DCC, HTTPS 9443, the service and the timer).
