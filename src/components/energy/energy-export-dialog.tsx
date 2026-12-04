@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Download, LoaderCircle, X } from "lucide-react";
+import { valueUnitLabel } from "@/features/charts/units";
 import {
   ENERGY_EXPORT_STEPS,
   energyExportSeriesKey,
@@ -407,8 +408,10 @@ export function EnergyExportDialog({
                           aria-label={`Експорт ${item.meter_label} · ${item.parameter_name} · ${item.node_id} · ${item.channel_id}`}
                         />
                         <span className="min-w-0 break-words">
-                          {item.parameter_name} ·{" "}
-                          {item.unit === "degC" ? "°C" : item.unit === "ratio" ? "PF" : item.unit}
+                          {/* #2135: the same caption as on the page («Напруга, В»); no unit for the power factor */}
+                          {valueUnitLabel(item.unit)
+                            ? `${item.parameter_name}, ${valueUnitLabel(item.unit)}`
+                            : item.parameter_name}
                           <span className="mt-1 block text-[10px] text-slate-500">{item.channel_id}</span>
                         </span>
                       </label>
@@ -532,9 +535,12 @@ export function EnergyExportDialog({
                   </label>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] leading-5 text-slate-500">
-                Накопичувальні kWh не усереднюються: файл містить кінцевий показ та підтверджену різницю з
-                часовими межами.
+              <p className="mt-2 text-[11px] leading-5 text-slate-400">
+                Накопичена енергія (кВт·год) не усереднюється: файл містить кінцевий показ та підтверджену
+                різницю з часовими межами.
+              </p>
+              <p className="mt-1 text-[11px] leading-5 text-slate-400" data-testid="energy-export-units-note">
+                У файлі одиниці записано латинськими позначеннями: W, kWh, V, A, Hz.
               </p>
             </fieldset>
           </fieldset>
