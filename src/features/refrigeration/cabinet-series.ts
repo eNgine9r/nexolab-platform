@@ -30,18 +30,50 @@ export function cabinetSeriesKeys(
   return [...keys].sort();
 }
 
+type BoundBinding = Pick<SensorBinding, "nodeId" | "channelId" | "unboundAt" | "boundAt">;
+
+/** Two bindings closed and opened in one save are written with the same time; allow clock rounding. */
+const CONTINUITY_MS = 2_000;
+
+/**
+ * #2089: renaming or re-placing a sensor closes its binding and opens a new one in the same save. The sensor never
+ * left the cabinet, so its series keeps starting at the first binding of that uninterrupted chain (same node and
+ * channel on this cabinet). A sensor that came from another cabinet, or returned after a gap, still starts when it
+ * arrived. `history` is the cabinet's bindings including closed ones; without it the open binding's time is used.
+ */
+export function continuousBoundAt(binding: BoundBinding, history: readonly BoundBinding[]): number {
+  let current = binding;
+  let start = Date.parse(binding.boundAt);
+  const closed = history.filter(
+    (item) =>
+      item.unboundAt !== null && item.nodeId === binding.nodeId && item.channelId === binding.channelId,
+  );
+  for (let step = 0; step < closed.length && Number.isFinite(start); step += 1) {
+    const currentStart = Date.parse(current.boundAt);
+    const previous = closed.find((item) => {
+      const end = Date.parse(item.unboundAt as string);
+      return Math.abs(end - currentStart) <= CONTINUITY_MS && Date.parse(item.boundAt) < currentStart;
+    });
+    if (!previous) break;
+    current = previous;
+    start = Date.parse(previous.boundAt);
+  }
+  return start;
+}
+
 /**
  * #1955 review: a sensor moved from another cabinet must not bring its earlier readings into this cabinet's charts,
- * statistics or export. Each cabinet series starts at the time its sensor was added to the cabinet.
+ * statistics or export. Each cabinet series starts at the time its sensor was added to the cabinet (#2089: renames
+ * and re-placements on the same cabinet do not count as a new start; pass the binding history to see them).
  */
 export function cabinetSeriesBounds(
-  bindings: readonly Pick<SensorBinding, "nodeId" | "channelId" | "unboundAt" | "boundAt">[],
+  bindings: readonly BoundBinding[],
   catalog: readonly TelemetrySample[],
 ): Map<string, number> {
   const bounds = new Map<string, number>();
   for (const binding of bindings) {
     if (binding.unboundAt !== null) continue;
-    const boundAtMs = Date.parse(binding.boundAt);
+    const boundAtMs = continuousBoundAt(binding, bindings);
     if (!Number.isFinite(boundAtMs)) continue;
     for (const key of cabinetSeriesKeys([binding], catalog)) {
       bounds.set(key, Math.max(bounds.get(key) ?? Number.NEGATIVE_INFINITY, boundAtMs));
