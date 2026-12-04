@@ -218,7 +218,7 @@ function statusMessage(status: LiveTelemetryStatus): {
   if (status === "stale") {
     return {
       title: "Телеметрія застаріла",
-      detail: "Останні значення залишаються видимими, але не позначаються як live.",
+      detail: "Останні значення видно, але вони не позначаються як актуальні.",
       tone: "border-amber-300/15 bg-amber-400/[0.06] text-amber-100",
       icon: Clock3,
     };
@@ -233,7 +233,8 @@ function statusMessage(status: LiveTelemetryStatus): {
   }
   return {
     title: status === "forbidden" ? "Доступ заборонено" : "Помилка телеметрії",
-    detail: "Перевірте локальну конфігурацію, авторизацію та журнали Telemetry Service.",
+    detail:
+      "Значення не оновлюються. Зверніться до адміністратора: потрібно перевірити доступ і службу збору даних.",
     tone: "border-red-300/15 bg-red-400/[0.06] text-red-100",
     icon: AlertTriangle,
   };
