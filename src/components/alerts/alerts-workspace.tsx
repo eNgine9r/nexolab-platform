@@ -112,11 +112,19 @@ export function AlertsWorkspace({
   const [alerts, setAlerts] = useState<AlertInstance[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [transitions, setTransitions] = useState<AlertTransition[]>([]);
+  // #2092: the history belongs to one alert; another alert never shows it while its own loads
+  const [transitionsFor, setTransitionsFor] = useState<{ alertId: string | null; items: AlertTransition[] }>({
+    alertId: null,
+    items: [],
+  });
   const [stateFilter, setStateFilter] = useState<"all" | AlertState>("all");
   const [severityFilter, setSeverityFilter] = useState<"all" | AlertSeverity>("all");
   const [query, setQuery] = useState("");
-  const [reason, setReason] = useState("");
+  // #2092: the typed reason belongs to the alert it was typed for; a poll that changes the selection drops it
+  const [reasonDraft, setReasonDraft] = useState<{ alertId: string | null; text: string }>({
+    alertId: null,
+    text: "",
+  });
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [mutating, setMutating] = useState(false);
@@ -127,6 +135,8 @@ export function AlertsWorkspace({
   const [now, setNow] = useState(() => Date.now());
 
   const selected = useMemo(() => alerts.find((item) => item.id === selectedId) ?? null, [alerts, selectedId]);
+  const reason = reasonDraft.alertId === selectedId ? reasonDraft.text : "";
+  const transitions = transitionsFor.alertId === selectedId ? transitionsFor.items : [];
 
   const load = useCallback(
     async (signal: AbortSignal, quiet = false) => {
@@ -183,7 +193,7 @@ export function AlertsWorkspace({
       void createAlertApiClient()
         .listTransitions(selectedId, controller.signal)
         .then((page) => {
-          if (!controller.signal.aborted) setTransitions(page.items);
+          if (!controller.signal.aborted) setTransitionsFor({ alertId: selectedId, items: page.items });
         })
         .catch((nextError) => {
           if (!controller.signal.aborted) {
@@ -230,11 +240,16 @@ export function AlertsWorkspace({
           ? await client.acknowledge(selected.id, reason, createAlertIdempotencyKey(`ack:${selected.id}`))
           : await client.close(selected.id, reason, createAlertIdempotencyKey(`close:${selected.id}`));
       setAlerts((items) => items.map((item) => (item.id === response.alert.id ? response.alert : item)));
-      setTransitions((items) => [
-        response.transition,
-        ...items.filter((item) => item.id !== response.transition.id),
-      ]);
-      setReason("");
+      setTransitionsFor((current) => ({
+        alertId: response.alert.id,
+        items: [
+          response.transition,
+          ...(current.alertId === response.alert.id ? current.items : []).filter(
+            (item) => item.id !== response.transition.id,
+          ),
+        ],
+      }));
+      setReasonDraft({ alertId: null, text: "" });
       setLastSuccessfulAt(Date.now());
       invalidateOverviewAlertsReadModel();
     } catch (nextError) {
@@ -249,17 +264,14 @@ export function AlertsWorkspace({
       <section className="panel p-5 sm:p-6">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
-            <p className="text-[9px] font-semibold tracking-[0.18em] text-cyan-300 uppercase">
-              Sprint 13 · Production Alerts
-            </p>
+            <p className="text-[9px] font-semibold tracking-[0.18em] text-cyan-300 uppercase">Моніторинг</p>
             <h1 className="mt-2 text-2xl font-semibold text-white sm:text-3xl">Тривоги та події</h1>
             <p className="mt-2 max-w-3xl text-[12px] leading-6 text-slate-400">
-              Організаційно ізольовані правила, evidence, verified actor attribution і контрольований
-              lifecycle.
+              Активні та завершені тривоги вашої організації: що спрацювало, коли і хто підтвердив або закрив.
             </p>
           </div>
           <div className="grid grid-cols-4 gap-2 sm:min-w-[520px]">
-            <Summary label="Усього у scope" value={totalCount} />
+            <Summary label="Усього" value={totalCount} />
             <Summary
               label="Активні на сторінці"
               value={alerts.filter((item) => item.state === "active").length}
@@ -362,9 +374,7 @@ export function AlertsWorkspace({
             <div>
               <CheckCircle2 className="mx-auto h-9 w-9 text-emerald-400" />
               <h2 className="mt-3 text-sm font-semibold text-white">Тривог не знайдено</h2>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Поточні фільтри не містять production alert instances.
-              </p>
+              <p className="mt-1 text-[11px] text-slate-500">За поточними фільтрами тривог немає.</p>
             </div>
           </div>
         ) : (
@@ -378,7 +388,7 @@ export function AlertsWorkspace({
                   onClick={() => {
                     setSelectedId(alert.id);
                     setActionError(null);
-                    setReason("");
+                    setReasonDraft({ alertId: null, text: "" });
                   }}
                   className={`w-full border-b border-white/[0.045] p-4 text-left transition sm:p-5 ${
                     selectedId === alert.id ? "bg-blue-500/[0.07]" : "hover:bg-white/[0.025]"
@@ -490,7 +500,9 @@ export function AlertsWorkspace({
                       Причина оператора
                       <textarea
                         value={reason}
-                        onChange={(event) => setReason(event.target.value)}
+                        onChange={(event) =>
+                          setReasonDraft({ alertId: selectedId, text: event.target.value })
+                        }
                         placeholder={
                           selected.state === "active"
                             ? "Що перевірено оператором…"
@@ -530,7 +542,7 @@ export function AlertsWorkspace({
                         </button>
                       )}
                       <span className="text-[9px] text-slate-600">
-                        Actor визначає backend із verified JWT.
+                        Дію буде записано від вашого облікового запису.
                       </span>
                     </div>
                   </div>
@@ -574,7 +586,7 @@ export function AlertsWorkspace({
                     ))}
                     {!detailLoading && transitions.length === 0 ? (
                       <p className="rounded-2xl border border-dashed border-white/[0.07] p-4 text-center text-[10px] text-slate-600">
-                        Lifecycle transitions відсутні.
+                        Змін стану ще немає.
                       </p>
                     ) : null}
                   </div>
@@ -585,7 +597,7 @@ export function AlertsWorkspace({
                 <div>
                   <ShieldAlert className="mx-auto h-8 w-8 text-slate-600" />
                   <p className="mt-3 text-[11px] text-slate-500">
-                    Оберіть alert для перегляду evidence та lifecycle.
+                    Оберіть тривогу, щоб побачити подробиці та історію.
                   </p>
                 </div>
               </div>
