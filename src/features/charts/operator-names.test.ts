@@ -92,6 +92,9 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     expect(autoChannelName({ channelId: "e", metric: "energy.import" })).toBe("Споживання енергії");
     expect(autoDeviceName("EMBRACO-2")).toBe("Контролер Embraco 2");
     expect(metricLabel("power_factor")).toBe("Коефіцієнт потужності");
+    expect(
+      ["electrical.power.active", "electrical.power.reactive", "electrical.power.apparent"].map(metricLabel),
+    ).toEqual(["Активна потужність", "Реактивна потужність", "Повна потужність"]);
     // #2099 review: the two Embraco temperatures stay distinguishable without a commissioned name
     const cabinet = {
       nodeId: "kk1",

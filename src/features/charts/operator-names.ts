@@ -113,7 +113,52 @@ const METRIC_LABELS: readonly [RegExp, string][] = [
 ];
 
 /** Operator name of a metric key (`temperature.probe` → «Температура»); an unknown key stays as is. */
+// #2099 review: exact names for the metric keys the Device Agent emits (sdm120.py, le01mp.py, embraco.py, xjp60d,
+// Waveshare); separate measurements never share a name, and no raw English key reaches the operator
+const METRIC_NAMES: Readonly<Record<string, string>> = {
+  "electrical.power.active": "Активна потужність",
+  "electrical.power.reactive": "Реактивна потужність",
+  "electrical.power.apparent": "Повна потужність",
+  "electrical.energy.active": "Споживання енергії",
+  "analog.voltage": "Аналогова напруга",
+  "analog.current": "Аналоговий струм",
+  "analog.adc_code": "Код АЦП",
+  temperature_pulldown: "Температура швидкого охолодження",
+  alarm: "Тривога",
+  alarm_state_bits: "Коди тривог",
+  alarm_status: "Стан тривог",
+  "controller.alarm_state": "Стан тривог",
+  "controller.alarm_state_bits": "Коди тривог",
+  "compressor.state": "Стан компресора",
+  compressor_state: "Стан компресора",
+  compressor_lockout: "Блокування компресора",
+  compressor_safety_cut_out: "Аварійне вимкнення компресора",
+  controller_count: "Кількість контролерів",
+  controller_errors: "Помилки контролера",
+  "controller.network_address": "Мережева адреса",
+  "controller.network_status": "Стан мережі",
+  "controller.relay_state_bits": "Стан реле",
+  relay_state_bits: "Стан реле",
+  "controller.serial_baudrate_setting": "Швидкість порту",
+  "controller.serial_parity_setting": "Парність порту",
+  controller_shutdown: "Вимкнення контролера",
+  defrost: "Відтавання",
+  "defrost.state": "Відтавання",
+  defrost_state: "Відтавання",
+  defrost_incomplete: "Неповне відтавання",
+  fan_delay: "Затримка вентилятора",
+  "fan.evaporator.state": "Вентилятор випарника",
+  fan_state: "Вентилятор",
+  setpoint: "Уставка",
+  state: "Стан",
+  status: "Стан",
+};
+
 export function metricLabel(metric: string): string {
+  const exact = METRIC_NAMES[metric] ?? METRIC_NAMES[metric.toLowerCase()];
+  if (exact) return exact;
+  const relay = /^relay_(\d+)$/i.exec(metric);
+  if (relay) return `Реле ${relay[1]}`;
   if (/power_factor/i.test(metric)) return "Коефіцієнт потужності";
   if (/temperature/i.test(metric)) {
     const subtype = metric.replace(/^temperature/i, "");
