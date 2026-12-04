@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-04T21:30:00Z",
+  "timestamp": "2026-12-05T00:30:00Z",
   "actor": "claude",
-  "event": "UI redesign pass 1 merged (#2114, #2118, #2120; CI fix #2116); pass 2 in CI: one unit vocabulary #2121 (PR #2122) and energy first window #2123 (PR #2124).",
+  "event": "UI redesign pass 2 (units, energy first window, energy series names) and the first two alert packages of pass 3 merged: #2122, #2124, #2127, #2129, #2131; search icon fix #2133.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5622,9 +5622,55 @@
         ],
         "status": "merged_closed_green"
       }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T00:30:00Z",
+      "kind": "ui_redesign_pass_2_and_alerts_merged",
+      "data": {
+        "parent_issue": 1950,
+        "merged": [
+          {
+            "issue": 2121,
+            "pull_request": 2122,
+            "merge_sha": "8330ed50e526f9b21a9a120f66e7717c00a0dd5e"
+          },
+          {
+            "issue": 2123,
+            "pull_request": 2124,
+            "merge_sha": "aee2c31798482451bd96d4da7ad32b6a5f3fe568"
+          },
+          {
+            "pull_request": 2125,
+            "content": "state"
+          },
+          {
+            "issue": 2128,
+            "pull_request": 2129,
+            "merge_sha": "cc8b4894a92676f335d71104992214550b8d34e0"
+          },
+          {
+            "issue": 2132,
+            "pull_request": 2133,
+            "merge_sha": "88fccd58"
+          },
+          {
+            "issue": 2126,
+            "pull_request": 2127,
+            "merge_sha": "e0752ec7"
+          },
+          {
+            "issue": 2130,
+            "pull_request": 2131,
+            "merge_sha": "3178531f"
+          }
+        ],
+        "review": "Codex findings on #2127 (legend search by technical ID) and #2131 (period precision, repeated autumn hour) fixed and resolved before merge",
+        "status": "merged_closed_green"
+      }
     }
   ],
-  "next_action": "Get #2122 and then #2124 GREEN and merged; update the before/after page; continue pass 2 (energy period and export, contextual charts #1804/#1638), pass 3 (alerts, registry, scheme), end-to-end acceptance A1–A11; consolidated frontend release (LAN and :443) after the owner image approval.",
+  "next_action": "Pass 3: scheme of a cabinet (#1918: unsaved-edits guard on in-app navigation, placing a sensor by keyboard or touch — acceptance A10), then the end-to-end acceptance A1–A11; consolidated frontend release (LAN and :443) after the owner image approval; Raspberry Pi, offline and technician walk-through evidence.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -5777,7 +5823,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-04T21:30:00Z",
+    "updated_at": "2026-12-05T00:30:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -5818,36 +5864,84 @@
       "evidence_pull_request_not_merged": 2115
     },
     "pass_2_contextual_charts_and_energy": {
-      "status": "in_progress",
+      "status": "merged",
       "work_packages": [
         {
           "issue": 2121,
           "pull_request": 2122,
-          "status": "in_ci",
-          "content": "one unit vocabulary on screen (Вт, В, А, кВт·год) for charts and /energy; files and API keep machine codes"
+          "content": "one unit vocabulary on screen (Вт, В, А, кВт·год) for charts and /energy; the power factor is a bare number with a «cos φ» axis; files and API keep machine codes"
         },
         {
           "issue": 2123,
           "pull_request": 2124,
-          "status": "in_ci",
-          "content": "/energy: compact meter rows, one consumption period, comparison chart in the first window"
+          "content": "/energy: one-line meter rows, one consumption period for all meters, comparison chart in the first window, developer counters removed"
+        },
+        {
+          "issue": 2126,
+          "pull_request": 2127,
+          "content": "/energy chart series named by meter and quantity; technical IDs in tooltips and still searchable in the legend"
         }
+      ],
+      "measured_on_ci_bench": {
+        "source": "Authenticated Dashboard Acceptance artifact issue-2123-first-window.json (bench data, five meters; not the Raspberry Pi)",
+        "energy_plot_visible_px_1366x768": {
+          "before": 0,
+          "after": 243
+        },
+        "energy_meter_rows_bottom_px_1366x768": 384,
+        "consumption_period_selectors": {
+          "before": 5,
+          "after": 1
+        }
+      },
+      "open_in_this_pass": [
+        "period and units next to export (export dialog still shows machine unit codes)",
+        "one period for the chart and the consumption figure",
+        "contextual chart items of #1804/#1638 not covered by the redesign packages"
       ]
     },
     "pass_3_alerts_registry_scheme": {
-      "status": "not_started",
-      "references": [
-        1853,
-        1923,
-        1963,
-        1918
-      ]
+      "status": "in_progress",
+      "work_packages": [
+        {
+          "issue": 2128,
+          "pull_request": 2129,
+          "content": "/alerts: the list first, the reason in words with screen units, history in operator language, identifiers under «Технічні дані», sensor filter as a one-line disclosure"
+        },
+        {
+          "issue": 2130,
+          "pull_request": 2131,
+          "content": "from an alert to the chart of its sensor at the time of the event; a rolling period for a lasting alert, a fixed one for a finished alert"
+        },
+        {
+          "issue": 2132,
+          "pull_request": 2133,
+          "content": "search icon no longer lies over the text in the search fields of Alerts, Sessions and Reports"
+        }
+      ],
+      "measured_on_ci_bench": {
+        "source": "Alerts Browser Acceptance artifact issue-2128-first-window.json (one test alert; not the Raspberry Pi)",
+        "first_alert_row_top_px": {
+          "pc_1366x768": 274,
+          "phone_390x844": 373
+        },
+        "limitation": "the alerts acceptance stack rejects the telemetry WebSocket for the browser, so the chart behind the alert link is covered by the «Графіки» deep-link tests, not opened in this stack"
+      },
+      "next": {
+        "references": [
+          1918,
+          1963,
+          1853
+        ],
+        "registry_1923": "P1 done earlier (#1924, #1925, #1926, #2088); P2/P3 open"
+      }
     },
     "not_verified": [
       "Raspberry Pi (the redesign is not deployed)",
       "offline with WAN blocked",
       "a laboratory technician's walk-through",
-      "the eight-sensor first-window case (the CI bench has two sensor rows)"
+      "the eight-sensor first-window case (the CI bench has two sensor rows)",
+      "real meters and real alerts (bench data only)"
     ]
   }
 }
