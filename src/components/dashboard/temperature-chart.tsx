@@ -47,7 +47,7 @@ import type {
 } from "@/hooks/use-dashboard-telemetry";
 import type { Xjp60dTargetDiagnostic } from "@/hooks/use-xjp60d-sensor-management";
 import type { DashboardTelemetryStatus } from "@/lib/telemetry/dashboard-state";
-import { overviewQualityLabel, overviewTileSamples } from "@/features/dashboard/overview-tiles";
+import { overviewTileState, overviewTileSamples } from "@/features/dashboard/overview-tiles";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 const COMPACT_SENSOR_LIMIT = 8;
@@ -397,7 +397,8 @@ function LiveTemperatureGrid({
   // #2017: an advancing clock, so a channel leaves the grid when it crosses the 24 h cutoff without a reload
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 60_000);
+    // #2097: often enough for a tile to turn «Застаріло» soon after its freshness threshold passes
+    const tick = window.setInterval(() => setNow(Date.now()), 10_000);
     return () => window.clearInterval(tick);
   }, []);
   const visible = overviewTileSamples(samples, now).sort((left, right) =>
@@ -495,7 +496,8 @@ function LiveTemperatureGrid({
 
               const sample = tile.sample;
               const token = CHART_SERIES_TOKENS[tile.visualIndex % CHART_SERIES_TOKENS.length];
-              const problem = sample.quality !== "valid" || sample.alarm !== null;
+              const tileState = overviewTileState(sample, now);
+              const problem = tileState.problem;
               return (
                 <article
                   key={tile.key}
@@ -518,9 +520,17 @@ function LiveTemperatureGrid({
                       <AlertTriangle className="h-3 w-3 shrink-0 text-red-300" aria-label="Проблема каналу" />
                     ) : null}
                   </div>
-                  <p className="mt-1.5 truncate text-base font-semibold text-white">{formatValue(sample)}</p>
-                  <p className={`mt-0.5 truncate text-[11px] ${problem ? "text-red-300" : "text-slate-400"}`}>
-                    {overviewQualityLabel(sample.quality)}
+                  <p
+                    className={`mt-1.5 truncate text-base font-semibold ${tileState.current ? "text-white" : "text-slate-500"}`}
+                  >
+                    {formatValue(sample)}
+                  </p>
+                  <p
+                    className={`mt-0.5 truncate text-[11px] ${
+                      problem ? "text-red-300" : tileState.stale ? "text-amber-200" : "text-slate-400"
+                    }`}
+                  >
+                    {tileState.label}
                   </p>
                 </article>
               );

@@ -92,7 +92,20 @@ export function resolveRefrigerationHistoryRange(
   return { from: new Date(to.getTime() - hours * 60 * 60 * 1000), to };
 }
 
-export function buildEmbracoSnapshot(samples: readonly TelemetrySample[]): EmbracoControllerSnapshot {
+/** A controller is «на зв’язку» while its newest valid reading is at most this old. */
+export const CONTROLLER_ONLINE_MS = 120_000;
+
+export function isControllerOnline(lastSeenAt: string | null, now: number): boolean {
+  if (lastSeenAt === null) return false;
+  const seen = Date.parse(lastSeenAt);
+  return Number.isFinite(seen) && now - seen <= CONTROLLER_ONLINE_MS;
+}
+
+/** #2097: `now` comes from the caller's clock, so «на зв’язку» turns off when the controller stops reporting. */
+export function buildEmbracoSnapshot(
+  samples: readonly TelemetrySample[],
+  now: number = Date.now(),
+): EmbracoControllerSnapshot {
   const latestByMetric = new Map<string, TelemetrySample>();
   for (const sample of samples) {
     const current = latestByMetric.get(sample.metric);
@@ -122,7 +135,7 @@ export function buildEmbracoSnapshot(samples: readonly TelemetrySample[]): Embra
     activeAlarms:
       alarms?.quality === "valid" && alarms.value !== null ? decodeAlarmBits(Math.trunc(alarms.value)) : null,
     lastSeenAt,
-    online: lastSeenAt !== null && Date.now() - Date.parse(lastSeenAt) <= 120_000,
+    online: isControllerOnline(lastSeenAt, now),
   };
 }
 
