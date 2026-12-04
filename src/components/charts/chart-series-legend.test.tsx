@@ -128,4 +128,24 @@ describe("ChartSeriesLegend (#1878)", () => {
     expect(within(legend).getAllByTestId("chart-series-legend-row")).toHaveLength(3);
     expect(within(legend).queryByRole("region", { name: "Прилад A" })).toBeNull();
   });
+
+  it("finds a series by its technical identity although the name does not show it (#2126)", () => {
+    const series = createBenchmarkScene(6).series.map((item, index) => ({
+      ...item,
+      name: `W${index + 1} · Активна потужність`,
+      technicalDetail: `edge-01 · LE01MP-20${index} · 20${index}-active-power`,
+    }));
+    render(
+      <ChartSeriesLegend series={series} inspection={null} onToggleSeries={vi.fn()} onSoloSeries={vi.fn()} />,
+    );
+    const legend = screen.getByTestId("chart-series-legend");
+    fireEvent.change(within(legend).getByRole("searchbox", { name: "Знайти серію" }), {
+      target: { value: "203-active-power" },
+    });
+    const rows = within(legend).getAllByTestId("chart-series-legend-row");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toHaveTextContent("W4 · Активна потужність");
+    expect(rows[0]).not.toHaveTextContent("203-active-power");
+    expect(rows[0]).toHaveAttribute("title", expect.stringContaining("LE01MP-203"));
+  });
 });

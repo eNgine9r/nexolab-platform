@@ -127,8 +127,9 @@ export const ChartSeriesLegend = memo(function ChartSeriesLegend({
       const key = chartSeriesKey(item.identity);
       const group = groups?.get(key) ?? null;
       if (searchable && query) {
+        // #2126: the technical IDs left the visible name, but an engineer still finds a series by them
         const description =
-          `${group?.label ?? ""} ${group?.secondary ?? ""} ${item.name} ${item.identity.nativeUnit}`.toLowerCase();
+          `${group?.label ?? ""} ${group?.secondary ?? ""} ${item.name} ${item.identity.nativeUnit} ${item.technicalDetail ?? ""}`.toLowerCase();
         if (!description.includes(query)) continue;
       }
       const sectionKey = group ? `g:${group.key}` : "";
