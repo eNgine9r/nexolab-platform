@@ -61,7 +61,13 @@ export function useOperatorNameSources(
 
   useEffect(() => {
     if (!enabled || !organizationId) return;
-    const runtime = getTelemetryRuntimeConfig();
+    let runtime: ReturnType<typeof getTelemetryRuntimeConfig>;
+    try {
+      runtime = getTelemetryRuntimeConfig();
+    } catch {
+      // #2109: an incomplete runtime configuration keeps the automatic names; it never breaks the page
+      return;
+    }
     if (runtime.mode !== "live" || !runtime.apiBaseUrl) return;
     const authenticatedFetch = createAuthenticatedFetch(
       fetch.bind(globalThis),

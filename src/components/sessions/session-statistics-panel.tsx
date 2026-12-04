@@ -3,8 +3,20 @@
 import { RefreshCw, Sigma } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 
+import {
+  metricLabel,
+  seriesOperatorName,
+  unitLabel,
+  type OperatorNameSources,
+} from "@/features/charts/operator-names";
 import { createSessionApiClient } from "@/lib/sessions/api-client";
-import type { SessionStage, SessionState, SessionStatistics } from "@/lib/sessions/types";
+import type {
+  SessionBinding,
+  SessionChannelStatistics,
+  SessionStage,
+  SessionState,
+  SessionStatistics,
+} from "@/lib/sessions/types";
 
 import {
   formatGaps,
@@ -25,16 +37,45 @@ type LoadState =
  * report protocol, so the screen and the protocol show the same numbers. Loaded on opening, after a lifecycle
  * change and on request; not on every 5 s workspace poll (the whole session is read).
  */
+/** #1852: the operator's name of a statistics row; the node comes from the session's own binding. */
+export function statisticsRowName(
+  row: Pick<SessionChannelStatistics, "equipment_id" | "channel_id" | "metric">,
+  bindings: readonly Pick<SessionBinding, "node_id" | "equipment_id" | "channel_id" | "metric">[],
+  sources?: OperatorNameSources,
+) {
+  const binding =
+    bindings.find(
+      (item) =>
+        item.equipment_id === row.equipment_id &&
+        item.channel_id === row.channel_id &&
+        item.metric === row.metric,
+    ) ??
+    bindings.find((item) => item.equipment_id === row.equipment_id && item.channel_id === row.channel_id);
+  return seriesOperatorName(
+    {
+      nodeId: binding?.node_id ?? "",
+      equipmentId: row.equipment_id,
+      channelId: row.channel_id,
+      metric: row.metric,
+    },
+    sources,
+  );
+}
+
 export function SessionStatisticsPanel({
   sessionId,
   organizationId,
   sessionState,
   stages,
+  bindings = [],
+  nameSources,
 }: {
   sessionId: string;
   organizationId?: string;
   sessionState: SessionState;
   stages: readonly SessionStage[];
+  bindings?: readonly SessionBinding[];
+  nameSources?: OperatorNameSources;
 }) {
   const [state, setState] = useState<LoadState>({ status: "loading", data: null });
   const [generation, setGeneration] = useState(0);
@@ -120,7 +161,7 @@ export function SessionStatisticsPanel({
           <table className="w-full min-w-[760px] text-left text-[10px]">
             <thead className="text-[9px] tracking-wide text-slate-500 uppercase">
               <tr>
-                <th className="py-1.5 pr-3 font-medium">Канал</th>
+                <th className="py-1.5 pr-3 font-medium">Датчик</th>
                 <th className="py-1.5 pr-3 font-medium">Враховано / недійсні / пауза</th>
                 <th className="py-1.5 pr-3 font-medium">Мін</th>
                 <th className="py-1.5 pr-3 font-medium">Макс</th>
@@ -131,28 +172,31 @@ export function SessionStatisticsPanel({
               </tr>
             </thead>
             <tbody className="text-slate-300">
-              {group.rows.map((row) => (
-                <tr
-                  key={`${row.equipment_id}:${row.channel_id}:${row.metric}:${row.unit}`}
-                  className="border-t border-white/5"
-                >
-                  <td className="py-1.5 pr-3">
-                    <span className="font-mono text-cyan-200">{row.channel_id}</span>
-                    <span className="ml-1 text-slate-500">
-                      {row.metric}, {row.unit}
-                    </span>
-                  </td>
-                  <td className="py-1.5 pr-3">
-                    {row.valid_count} / {row.invalid_count} / {row.paused_count}
-                  </td>
-                  <td className="py-1.5 pr-3">{formatStatisticValue(row.minimum)}</td>
-                  <td className="py-1.5 pr-3">{formatStatisticValue(row.maximum)}</td>
-                  <td className="py-1.5 pr-3">{formatStatisticValue(row.mean)}</td>
-                  <td className="py-1.5 pr-3">{formatStatisticValue(row.stddev, 3)}</td>
-                  <td className="py-1.5 pr-3">{formatGaps(row)}</td>
-                  <td className="py-1.5">{formatTimeInRange(row)}</td>
-                </tr>
-              ))}
+              {group.rows.map((row) => {
+                const name = statisticsRowName(row, bindings, nameSources);
+                return (
+                  <tr
+                    key={`${row.equipment_id}:${row.channel_id}:${row.metric}:${row.unit}`}
+                    className="border-t border-white/5"
+                  >
+                    <td className="py-1.5 pr-3" title={name.technical}>
+                      <span className="text-cyan-200">{name.name}</span>
+                      <span className="ml-1 text-slate-500">
+                        {name.device} · {metricLabel(row.metric)}, {unitLabel(row.unit)}
+                      </span>
+                    </td>
+                    <td className="py-1.5 pr-3">
+                      {row.valid_count} / {row.invalid_count} / {row.paused_count}
+                    </td>
+                    <td className="py-1.5 pr-3">{formatStatisticValue(row.minimum)}</td>
+                    <td className="py-1.5 pr-3">{formatStatisticValue(row.maximum)}</td>
+                    <td className="py-1.5 pr-3">{formatStatisticValue(row.mean)}</td>
+                    <td className="py-1.5 pr-3">{formatStatisticValue(row.stddev, 3)}</td>
+                    <td className="py-1.5 pr-3">{formatGaps(row)}</td>
+                    <td className="py-1.5">{formatTimeInRange(row)}</td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

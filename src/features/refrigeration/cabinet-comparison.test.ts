@@ -63,7 +63,7 @@ describe("multi-cabinet temperature comparison (#1950)", () => {
     expect(series.displayNames).toEqual({
       "edge-01/101-04": "Вітрина 1 · Верх",
       "edge-01/101-05": "Вітрина 1 · Низ",
-      "edge-01/102-01": "Вітрина 2 · 102-01",
+      "edge-01/102-01": "Вітрина 2 · Датчик 1", // #1852: short automatic name for an unnamed sensor
     });
     expect([...series.cabinetsWithSeries]).toEqual(["a", "b"]);
   });

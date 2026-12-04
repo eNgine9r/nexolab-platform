@@ -271,8 +271,12 @@ export function EquipmentLifecyclePanel({
                     <Link2 className="h-3.5 w-3.5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11px] font-medium text-slate-200">
-                      {binding.label} · {binding.channelId}
+                    <p className="truncate text-[11px] font-medium text-slate-200" title={binding.channelId}>
+                      {/* the metric is not known here, so no automatic name is guessed; the ID is a detail */}
+                      {binding.label.trim() || binding.channelId}
+                      {binding.label.trim() && binding.label.trim() !== binding.channelId ? (
+                        <span className="ml-1 font-mono text-[9px] text-slate-500">{binding.channelId}</span>
+                      ) : null}
                     </p>
                     <p className="text-[9px] text-slate-600">
                       {binding.slotKey} · полиця {binding.shelf} · позиція {binding.position}

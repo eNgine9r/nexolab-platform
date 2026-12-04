@@ -237,6 +237,20 @@ export function autoChannelName(identity: Pick<SeriesIdentity, "channelId" | "me
   return quantity === "Температура" ? `Датчик ${input[1]}` : `${quantity} ${input[1]}`;
 }
 
+/**
+ * #1852: the name of a placed sensor — the user's label, unless it is empty or still the technical channel ID (the
+ * default label of a newly placed sensor); then the short automatic name. The stored label is never changed.
+ */
+export function sensorLabel(
+  label: string | null | undefined,
+  identity: Pick<SeriesIdentity, "channelId" | "metric">,
+): string {
+  const trimmed = label?.trim();
+  if (trimmed && trimmed !== identity.channelId) return trimmed;
+  // an unknown metric (no reading yet) gets no guessed name
+  return identity.metric.trim() ? autoChannelName(identity) : trimmed || identity.channelId;
+}
+
 export function seriesNameKey(identity: Pick<SeriesIdentity, "nodeId" | "channelId">): string {
   return `${identity.nodeId}/${identity.channelId}`;
 }
