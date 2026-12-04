@@ -361,7 +361,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       await expect(inspector).toContainText(name);
     }
     await expect(inspector).toContainText(/\d+\.\d{2} °C/);
-    await expect(inspector).toContainText(/\d+\.\d{2} V/);
+    await expect(inspector).toContainText(/\d+\.\d{2} В/);
 
     const inspectorTimestamp = inspector.locator("p").nth(1);
 
