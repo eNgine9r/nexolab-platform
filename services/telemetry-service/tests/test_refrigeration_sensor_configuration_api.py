@@ -160,6 +160,41 @@ def configuration(
     }
 
 
+def test_renaming_a_sensor_keeps_its_binding_and_history_start(tmp_path: Path) -> None:
+    """#2089: a label-only change must not close the binding (cabinet history starts at bound_at)."""
+    channels = ("rs485:1-S01",)
+    registry = CommissionedTemperatureInventory(
+        KK2, tuple(section_temperature(channel) for channel in channels)
+    )
+    api, database, _ = build_client(tmp_path, lambda: registry)
+    created = api.post("/api/v1/equipment", json=equipment_payload(node_id=None))
+    path = f"/api/v1/equipment/{created.json()['id']}"
+    first = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": created.headers["etag"]},
+        json=configuration(("front-01", channels[0], 0.22, 0.31)),
+    )
+    assert first.status_code == 200, first.text
+    before = first.json()["bindings"][0]
+    renamed_payload = configuration(("front-01", channels[0], 0.22, 0.31), expected_draft_version=2)
+    renamed_payload["bindings"][0]["label"] = "Верхня полиця"
+    renamed = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": first.headers["etag"]},
+        json=renamed_payload,
+    )
+    assert renamed.status_code == 200, renamed.text
+    after = renamed.json()["bindings"][0]
+    assert after["label"] == "Верхня полиця"
+    assert after["id"] == before["id"]
+    assert after["bound_at"] == before["bound_at"]
+    with Session(database.engine) as session:
+        rows = session.scalars(select(EquipmentSensorBinding).where(
+            EquipmentSensorBinding.channel_id == channels[0],
+        )).all()
+    assert len(rows) == 1 and rows[0].unbound_at is None
+
+
 def test_active_equipment_can_be_created_without_a_climate_chamber(tmp_path: Path) -> None:
     api, _, _ = build_client(tmp_path)
 
