@@ -264,6 +264,103 @@ export function ChartShell({
         : `First stored measurement: ${timestampFormatter(coverage.availableFromMs)}. ${Math.round(coverage.coverageRatio * 100)}% of the range is covered; the rest is no data, not zero.`
       : null;
 
+  // #2113: the same controls in both layouts; a compact chart shows them under the plot so the plot starts sooner
+  const toolbar = (
+    <div
+      className={`flex flex-wrap items-center gap-2 ${compact ? "border-t border-white/[0.07] px-3 py-2 text-xs" : ""}`}
+      data-testid="chart-toolbar"
+    >
+      <div
+        role="group"
+        aria-label={copy.yScale}
+        data-testid="chart-y-scale"
+        data-y-scale-mode={yScale.mode}
+        className="flex min-h-10 items-center gap-1 rounded-xl border border-white/10 px-1 text-xs"
+      >
+        <span className="px-1 text-slate-400" aria-hidden="true">
+          {copy.yScale}
+        </span>
+        {(
+          [
+            ["auto", copy.yAuto, copy.yAutoHint],
+            ["full", copy.yFull, copy.yFullHint],
+            ["manual", copy.yManual, copy.yManualHint],
+          ] as const
+        ).map(([mode, label, hint]) => (
+          <button
+            key={mode}
+            type="button"
+            aria-pressed={yScale.mode === mode}
+            title={hint}
+            onClick={() => setYMode(mode)}
+            className={`min-h-8 rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
+              yScale.mode === mode ? "bg-cyan-300/15 text-cyan-100" : "text-slate-300"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {yScale.mode === "manual"
+        ? visibleAxes.map((axis) => {
+            const unit = displayUnit(axis.nativeUnit);
+            const manual = yScale.manual?.[axis.id];
+            return (
+              <div
+                key={axis.id}
+                className="flex min-h-10 items-center gap-1 rounded-xl border border-white/10 px-2 text-xs"
+                data-testid="chart-y-manual"
+              >
+                <span className="text-slate-400">{unit}</span>
+                {(["min", "max"] as const).map((side) => (
+                  <label key={side} className="flex items-center gap-1">
+                    <span className="text-slate-500">{copy[side]}</span>
+                    <input
+                      // Text, not number: a Ukrainian decimal comma ("30,5") must be accepted.
+                      type="text"
+                      inputMode="decimal"
+                      pattern="-?[0-9]*([.,][0-9]+)?"
+                      aria-label={`${copy[side]} ${unit}`}
+                      defaultValue={manual?.[side] ?? ""}
+                      onChange={(event) => setManualBound(axis.id, side, event.currentTarget.value)}
+                      className="w-16 rounded-md border border-white/10 bg-transparent px-1 py-1 text-slate-100 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+                    />
+                  </label>
+                ))}
+              </div>
+            );
+          })
+        : null}
+      {onExportImage ? (
+        <button
+          type="button"
+          onClick={onExportImage}
+          data-testid="chart-export-png"
+          className="min-h-10 rounded-xl border border-white/10 px-3 text-xs text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+        >
+          {copy.exportImage}
+        </button>
+      ) : null}
+      {onShowAllSeries && series.some((item) => !item.visible) ? (
+        <button
+          type="button"
+          onClick={onShowAllSeries}
+          data-testid="chart-show-all-series"
+          className="min-h-10 rounded-xl border border-white/10 px-3 text-xs text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+        >
+          {copy.showAll}
+        </button>
+      ) : null}
+      <button
+        type="button"
+        onClick={onResetZoom}
+        className="min-h-10 rounded-xl border border-white/10 px-3 text-xs text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+      >
+        {copy.resetZoom}
+      </button>
+    </div>
+  );
+
   return (
     <ChartViewContext.Provider value={viewContext}>
       <section className="min-w-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#081a32] text-slate-100">
@@ -277,17 +374,13 @@ export function ChartShell({
               <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">{context}</p>
             )}
             <h2
-              className={
-                compact
-                  ? "truncate text-sm font-semibold text-white"
-                  : "mt-1 truncate text-lg font-semibold text-white"
-              }
+              className={compact ? "sr-only" : "mt-1 truncate text-lg font-semibold text-white"}
               title={titleDetail}
             >
               {title}
             </h2>
             <p
-              className={`text-xs text-slate-400 ${compact ? "mt-0.5" : "mt-1"}`}
+              className={`text-xs text-slate-400 ${compact ? "" : "mt-1"}`}
               data-testid="chart-display-timezone"
             >
               Часова зона: {displayTimeZone}
@@ -311,96 +404,7 @@ export function ChartShell({
               </p>
             ) : null}
           </div>
-          <div className={`flex flex-wrap items-center gap-2 ${compact ? "text-xs" : ""}`}>
-            <div
-              role="group"
-              aria-label={copy.yScale}
-              data-testid="chart-y-scale"
-              data-y-scale-mode={yScale.mode}
-              className="flex min-h-10 items-center gap-1 rounded-xl border border-white/10 px-1 text-xs"
-            >
-              <span className="px-1 text-slate-400" aria-hidden="true">
-                {copy.yScale}
-              </span>
-              {(
-                [
-                  ["auto", copy.yAuto, copy.yAutoHint],
-                  ["full", copy.yFull, copy.yFullHint],
-                  ["manual", copy.yManual, copy.yManualHint],
-                ] as const
-              ).map(([mode, label, hint]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  aria-pressed={yScale.mode === mode}
-                  title={hint}
-                  onClick={() => setYMode(mode)}
-                  className={`min-h-8 rounded-lg px-2 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
-                    yScale.mode === mode ? "bg-cyan-300/15 text-cyan-100" : "text-slate-300"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {yScale.mode === "manual"
-              ? visibleAxes.map((axis) => {
-                  const unit = displayUnit(axis.nativeUnit);
-                  const manual = yScale.manual?.[axis.id];
-                  return (
-                    <div
-                      key={axis.id}
-                      className="flex min-h-10 items-center gap-1 rounded-xl border border-white/10 px-2 text-xs"
-                      data-testid="chart-y-manual"
-                    >
-                      <span className="text-slate-400">{unit}</span>
-                      {(["min", "max"] as const).map((side) => (
-                        <label key={side} className="flex items-center gap-1">
-                          <span className="text-slate-500">{copy[side]}</span>
-                          <input
-                            // Text, not number: a Ukrainian decimal comma ("30,5") must be accepted.
-                            type="text"
-                            inputMode="decimal"
-                            pattern="-?[0-9]*([.,][0-9]+)?"
-                            aria-label={`${copy[side]} ${unit}`}
-                            defaultValue={manual?.[side] ?? ""}
-                            onChange={(event) => setManualBound(axis.id, side, event.currentTarget.value)}
-                            className="w-16 rounded-md border border-white/10 bg-transparent px-1 py-1 text-slate-100 tabular-nums outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-                          />
-                        </label>
-                      ))}
-                    </div>
-                  );
-                })
-              : null}
-            {onExportImage ? (
-              <button
-                type="button"
-                onClick={onExportImage}
-                data-testid="chart-export-png"
-                className="min-h-10 rounded-xl border border-white/10 px-3 text-xs text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-              >
-                {copy.exportImage}
-              </button>
-            ) : null}
-            {onShowAllSeries && series.some((item) => !item.visible) ? (
-              <button
-                type="button"
-                onClick={onShowAllSeries}
-                data-testid="chart-show-all-series"
-                className="min-h-10 rounded-xl border border-white/10 px-3 text-xs text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-              >
-                {copy.showAll}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={onResetZoom}
-              className="min-h-10 rounded-xl border border-white/10 px-3 text-xs text-slate-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-            >
-              {copy.resetZoom}
-            </button>
-          </div>
+          {compact ? null : toolbar}
         </header>
 
         <p className="sr-only" data-testid="chart-accessible-summary">
@@ -436,6 +440,7 @@ export function ChartShell({
           ) : null}
         </div>
 
+        {compact ? toolbar : null}
         <div className="grid items-start gap-3 border-t border-white/[0.07] p-4 [overflow-anchor:none] 2xl:grid-cols-[minmax(0,1fr)_minmax(360px,520px)]">
           <ChartSeriesLegend
             series={series}

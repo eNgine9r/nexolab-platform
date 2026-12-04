@@ -117,6 +117,16 @@ function timestampLabel(value: string | null, displayTimeZone: string): string {
   });
 }
 
+/** #2113: the healthy stream is a one-line status; every other state keeps the full bar with its explanation. */
+export function isHealthyTelemetryStatus({
+  mode,
+  status,
+  error,
+  rejectedFutureSamples,
+}: Pick<TelemetryStatusBarProps, "mode" | "status" | "error" | "rejectedFutureSamples">): boolean {
+  return mode === "live" && status === "live" && error === null && rejectedFutureSamples === 0;
+}
+
 export function TelemetryStatusBar({
   mode,
   status,
@@ -131,8 +141,7 @@ export function TelemetryStatusBar({
   const Icon = copy.icon;
   const canRetry =
     mode === "live" && (status === "offline" || status === "error" || status === "configuration_error");
-  const compactHealthy =
-    mode === "live" && status === "live" && error === null && rejectedFutureSamples === 0;
+  const compactHealthy = isHealthyTelemetryStatus({ mode, status, error, rejectedFutureSamples });
 
   return (
     <section

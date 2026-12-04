@@ -1822,6 +1822,10 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
         : 0,
     };
     await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-overview-${device}.png`) });
+    // brief target: at 1366 × 768 at least 200 px of the plot is visible before scrolling (up to eight rows)
+    if (device === "pc" && firstWindow.pc.sensorRows <= 8) {
+      expect(firstWindow.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
+    }
 
     await row.click();
     await expect(page).toHaveURL(new RegExp(`/refrigeration/${secondId}\\?.*tab=graphs`));

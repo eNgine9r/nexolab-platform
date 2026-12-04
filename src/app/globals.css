@@ -294,6 +294,8 @@ button {
 
 .overview-shell .panel > div:first-child {
   border-bottom-color: rgba(148, 163, 184, 0.085);
+  /* #2113: a slimmer panel header keeps the sensor list and the chart in the first window */
+  padding-block: 0.375rem;
 }
 
 .overview-shell .panel h2 {

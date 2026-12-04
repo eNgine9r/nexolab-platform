@@ -29,7 +29,7 @@ import { SecurityGate } from "./security-gate";
 import { TemperatureVisibilityDialog } from "./temperature-visibility-dialog";
 import { activeSessionsKpi, SessionsPanel, useActiveSessionCounts } from "./sessions-panel";
 import { canSeePlatformDestination, Sidebar } from "./sidebar";
-import { TelemetryStatusBar } from "./telemetry-status-bar";
+import { isHealthyTelemetryStatus, TelemetryStatusBar } from "./telemetry-status-bar";
 import { TemperatureChart } from "./temperature-chart";
 import { Topbar } from "./topbar";
 import {
@@ -143,6 +143,27 @@ export function DashboardShell() {
       hasPermission(security.session, security.membership.organizationId, "sessions.manage"),
     );
 
+  // #2113: a healthy stream is one status line beside the list (wide screens) so the list and the chart start
+  // at the top of the first window; any other state keeps the full-width bar with its explanation above them
+  const rejectedFutureSamples = telemetry.view?.rejectedFutureSamples ?? 0;
+  const statusBesideList = isHealthyTelemetryStatus({
+    mode: telemetry.mode,
+    status: telemetry.status,
+    error: telemetry.error,
+    rejectedFutureSamples,
+  });
+  const statusBar = (
+    <TelemetryStatusBar
+      mode={telemetry.mode}
+      status={telemetry.status}
+      lastCapturedAt={telemetry.view?.lastCapturedAt ?? null}
+      ageMs={telemetry.view?.ageMs ?? null}
+      rejectedFutureSamples={telemetry.view?.rejectedFutureSamples ?? 0}
+      error={telemetry.error}
+      onRetry={telemetry.retry}
+    />
+  );
+
   return (
     <div className="min-h-screen bg-[#07111f] text-slate-100">
       <Sidebar security={security} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
@@ -173,17 +194,10 @@ export function DashboardShell() {
             {/* #2113: the top bar names the page; no second header row pushes the list and the chart down */}
             <h1 className="sr-only">Огляд лабораторії</h1>
 
-            <TelemetryStatusBar
-              mode={telemetry.mode}
-              status={telemetry.status}
-              lastCapturedAt={telemetry.view?.lastCapturedAt ?? null}
-              ageMs={telemetry.view?.ageMs ?? null}
-              rejectedFutureSamples={telemetry.view?.rejectedFutureSamples ?? 0}
-              error={telemetry.error}
-              onRetry={telemetry.retry}
-            />
+            {statusBesideList ? null : statusBar}
 
             <OverviewWorkspaceLayout
+              status={statusBesideList ? statusBar : undefined}
               primary={
                 <Panel
                   title={telemetry.mode === "live" ? "Вітрини й датчики" : "Температури · демонстрація"}
