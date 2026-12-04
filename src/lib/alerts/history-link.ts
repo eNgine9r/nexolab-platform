@@ -1,4 +1,4 @@
-import { toZonedInputValue } from "@/features/display-time/zoned-input";
+import { fromZonedInputValue, toZonedInputValue } from "@/features/display-time/zoned-input";
 
 import type { AlertInstance } from "./types";
 
@@ -43,6 +43,23 @@ export function alertSeriesKey(alert: AlertEvent): string | null {
   return [alert.node_id, alert.equipment_id, alert.channel_id, alert.metric, unit.trim()]
     .map((part) => encodeURIComponent(part))
     .join("|");
+}
+
+/**
+ * The period travels as wall-clock minutes in the display time zone, so it is made safe for that trip:
+ * the start is rounded down and the end up to a whole minute, and in the hour the clocks repeat in autumn —
+ * which «Графіки» read as its first occurrence — the end moves forward until it reads back no earlier than the
+ * real instant. The opened period can only be wider than the event, never short of it.
+ */
+function wallClockWindow(fromMs: number, toMs: number, timeZone: string): { from: string; to: string } {
+  const from = toZonedInputValue(Math.floor(fromMs / MINUTE) * MINUTE, timeZone);
+  let endMs = Math.ceil(toMs / MINUTE) * MINUTE;
+  for (let step = 0; step < 8; step += 1) {
+    const restored = fromZonedInputValue(toZonedInputValue(endMs, timeZone), timeZone);
+    if (restored !== null && restored >= endMs) break;
+    endMs += 15 * MINUTE;
+  }
+  return { from, to: toZonedInputValue(endMs, timeZone) };
 }
 
 function chartHref(seriesKey: string, range: string, window?: { from: string; to: string }): string {
@@ -93,8 +110,7 @@ export function alertHistoryLink(
       reason: "Подія старша за 7 днів: «Графіки» показують лише останні 7 днів.",
     };
   }
-  const from = toZonedInputValue(fromMs, displayTimeZone);
-  const to = toZonedInputValue(toMs, displayTimeZone);
+  const { from, to } = wallClockWindow(fromMs, toMs, displayTimeZone);
   return {
     available: true,
     href: chartHref(seriesKey, "custom", { from, to }),

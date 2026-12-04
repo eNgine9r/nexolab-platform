@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { fromZonedInputValue } from "@/features/display-time/zoned-input";
+
 import { alertHistoryLink, alertSeriesKey } from "./history-link";
 
 const NOW = Date.parse("2026-12-04T12:00:00Z");
@@ -75,6 +77,36 @@ describe("from an alert to the chart of its sensor (#2130)", () => {
     const params = query(link.href);
     expect(params.get("from")).toBe("2026-12-04T11:45");
     expect(params.get("to")).toBe("2026-12-04T12:00");
+  });
+
+  it("keeps an event that ended seconds ago inside the period (whole minutes outward)", () => {
+    // the page clock is the end of the current minute: 12:00:50 → 12:01:00
+    const justEnded = alert({ triggered_at: "2026-12-04T12:00:10Z", resolved_at: "2026-12-04T12:00:30Z" });
+    const link = alertHistoryLink(justEnded, Date.parse("2026-12-04T12:01:00Z"), "UTC");
+    if (!link.available) throw new Error("expected a link");
+    const params = query(link.href);
+    expect(params.get("from")).toBe("2026-12-04T11:50");
+    expect(params.get("to")).toBe("2026-12-04T12:01");
+    // an end with seconds is rounded up, a start with seconds down
+    const odd = alert({ triggered_at: "2026-12-04T08:00:40Z", resolved_at: "2026-12-04T08:20:20Z" });
+    const oddLink = alertHistoryLink(odd, NOW, "UTC");
+    if (!oddLink.available) throw new Error("expected a link");
+    expect(query(oddLink.href).get("from")).toBe("2026-12-04T07:50");
+    expect(query(oddLink.href).get("to")).toBe("2026-12-04T08:31");
+  });
+
+  it("contains an event in the hour the clocks repeat in autumn", () => {
+    // Europe/Kyiv, 25 October 2026: 04:00 EEST → 03:00 EET, so 03:00–03:59 happens twice (00:00Z and 01:00Z)
+    const repeated = alert({ triggered_at: "2026-10-25T01:20:00Z", resolved_at: "2026-10-25T01:30:00Z" });
+    const link = alertHistoryLink(repeated, Date.parse("2026-10-25T06:00:00Z"), "Europe/Kyiv");
+    if (!link.available) throw new Error("expected a link");
+    const params = query(link.href);
+    const from = fromZonedInputValue(params.get("from")!, "Europe/Kyiv")!;
+    const to = fromZonedInputValue(params.get("to")!, "Europe/Kyiv")!;
+    // «Графіки» read a repeated wall-clock time as its first occurrence; the period still holds the event
+    expect(from).toBeLessThanOrEqual(Date.parse("2026-10-25T01:20:00Z"));
+    expect(to).toBeGreaterThanOrEqual(Date.parse("2026-10-25T01:30:00Z"));
+    expect(params.get("to")).toBe("2026-10-25T04:10");
   });
 
   it("uses the closing time when the alert was closed without a recovery time", () => {

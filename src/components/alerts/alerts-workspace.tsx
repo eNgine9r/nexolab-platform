@@ -149,10 +149,11 @@ export function AlertsWorkspace({
 
   const selected = useMemo(() => alerts.find((item) => item.id === selectedId) ?? null, [alerts, selectedId]);
   const reason = reasonDraft.alertId === selectedId ? reasonDraft.text : "";
-  // #2130: the chart of this sensor at the time of the event; recomputed once a minute, not on every clock tick
+  // #2130: the chart of this sensor at the time of the event; recomputed once a minute, not on every clock tick.
+  // The clock is the end of the current minute, so an event that ended seconds ago is inside the period.
   const linkMinute = Math.floor(now / 60_000);
   const historyLink = useMemo(
-    () => (selected ? alertHistoryLink(selected, linkMinute * 60_000, displayTimeZone) : null),
+    () => (selected ? alertHistoryLink(selected, (linkMinute + 1) * 60_000, displayTimeZone) : null),
     [displayTimeZone, linkMinute, selected],
   );
   const transitions = transitionsFor.alertId === selectedId ? transitionsFor.items : [];
