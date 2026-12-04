@@ -30,6 +30,7 @@ import {
   formatDuration,
   selectEnergyUnits,
   selectTemperatureSamples,
+  sessionQualityLabel,
   sessionElapsedMs,
   SESSION_STATE_LABELS,
   type WorkspaceConnectionState,
@@ -42,7 +43,7 @@ import {
   unitLabel,
   type OperatorNameSources,
 } from "@/features/charts/operator-names";
-import { overviewQualityLabel } from "@/features/dashboard/overview-tiles";
+import { TERMINAL_SESSION_STATES } from "@/components/sessions/session-history-window";
 import { SessionTemperatureHistory } from "./session-temperature-history";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 import type { SessionWorkspaceData } from "./use-session-workspace";
@@ -166,7 +167,9 @@ export function TemperatureAndChart({
 }) {
   const displayTimeZone = useDisplayTimeZone();
   // #1939: the session's own temperature channels and their history, never a fixed pair
-  const temperatures = selectTemperatureSamples(data.latest, data.configuration.bindings);
+  const temperatures = selectTemperatureSamples(data.latest, data.configuration.bindings, {
+    includeReleased: TERMINAL_SESSION_STATES.has(data.session.state),
+  });
   // #1852: one name per card — user, commissioned or automatic — with the device only when names collide
   const names = uniqueSeriesNames(
     temperatures.map(({ binding, channelId }) => ({
@@ -212,7 +215,7 @@ export function TemperatureAndChart({
               </p>
               <p className="mt-3 text-[9px] text-slate-500">
                 {sample
-                  ? `${overviewQualityLabel(sample.quality as TelemetrySample["quality"])} · ${formatTime(sample.captured_at, displayTimeZone)}`
+                  ? `${sessionQualityLabel(sample.quality)} · ${formatTime(sample.captured_at, displayTimeZone)}`
                   : "Немає даних, прив’язаних до сесії"}
               </p>
             </div>
@@ -249,12 +252,15 @@ export function TemperatureAndChart({
 export function EnergyGrid({
   samples,
   bindings,
+  finished = false,
 }: {
   samples: AttributedTelemetrySample[];
   bindings: SessionWorkspaceData["configuration"]["bindings"];
+  /** #2109 review: a finished session keeps showing the meters it measured (its bindings are released). */
+  finished?: boolean;
 }) {
-  // #1939: the session's own meters (its active electrical bindings)
-  const units = selectEnergyUnits(samples, bindings);
+  // #1939: the session's own meters (its electrical bindings)
+  const units = selectEnergyUnits(samples, bindings, { includeReleased: finished });
   if (units.length === 0) return null;
   return (
     <section className="panel">
@@ -269,9 +275,7 @@ export function EnergyGrid({
               <p className="text-xs font-semibold text-cyan-200" title={unit.equipmentId}>
                 {autoDeviceName(unit.equipmentId)}
               </p>
-              <span className="text-[8px] text-slate-500">
-                {overviewQualityLabel(unit.quality as TelemetrySample["quality"])}
-              </span>
+              <span className="text-[8px] text-slate-500">{sessionQualityLabel(unit.quality)}</span>
             </div>
             <p className="mt-4 text-2xl font-semibold text-white">
               {number(unit.activePower)} <span className="text-[10px] text-slate-500">{unitLabel("W")}</span>
@@ -608,7 +612,12 @@ function QualityIcon({ sample }: { sample: AttributedTelemetrySample | null }) {
   if (!sample) return <CircleOff className="h-5 w-5 text-slate-600" aria-label="Немає даних" />;
   if (sample.alarm) return <AlertTriangle className="h-5 w-5 text-red-400" aria-label="Тривога" />;
   if (sample.quality !== "valid")
-    return <Activity className="h-5 w-5 text-amber-300" aria-label={`Якість ${sample.quality}`} />;
+    return (
+      <Activity
+        className="h-5 w-5 text-amber-300"
+        aria-label={`Якість: ${sessionQualityLabel(sample.quality)}`}
+      />
+    );
   return <CheckCircle2 className="h-5 w-5 text-emerald-300" aria-label="Валідні дані" />;
 }
 

@@ -4,6 +4,7 @@ import { AlertTriangle, Archive, CheckCircle2, Pause, Play, RefreshCw, Square } 
 import { useState } from "react";
 
 import { usePlatformAccount } from "@/components/dashboard/platform-account-boundary";
+import { TERMINAL_SESSION_STATES } from "@/components/sessions/session-history-window";
 import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { hasPermission } from "@/features/security/security-session";
 import type { SessionAction } from "@/lib/sessions/types";
@@ -168,7 +169,11 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
         bindings={data.configuration.bindings}
         nameSources={nameSources}
       />
-      <EnergyGrid samples={data.latest} bindings={data.configuration.bindings} />
+      <EnergyGrid
+        samples={data.latest}
+        bindings={data.configuration.bindings}
+        finished={TERMINAL_SESSION_STATES.has(data.session.state)}
+      />
       <StageTimeline
         stages={data.stages}
         currentStageId={data.session.current_stage_id}

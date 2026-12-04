@@ -9,6 +9,7 @@ import {
   selectEnergyUnits,
   selectTemperatureSamples,
   sessionElapsedMs,
+  sessionQualityLabel,
 } from "./view-model";
 
 const session: LaboratorySession = {
@@ -153,5 +154,42 @@ describe("session view model", () => {
       ["LE01MP-200", 920],
     ]);
     expect(selectTemperatureSamples(samples, [])).toEqual([]);
+
+    // #2109 review: a finished session released every binding, yet keeps showing what it measured (once each)
+    const released = bindings.map((item) => ({ ...item, released_at: "2026-07-24T10:00:00Z" }));
+    expect(selectTemperatureSamples(samples, released)).toEqual([]);
+    expect(
+      selectTemperatureSamples(samples, [...released, released[0]], { includeReleased: true }).map(
+        (item) => item.channelId,
+      ),
+    ).toEqual(["106-03", "106-04", "106-05", "107-01"]);
+    expect(
+      selectEnergyUnits(samples, released, { includeReleased: true }).map((unit) => unit.equipmentId),
+    ).toEqual(["LE01MP-200"]);
+  });
+
+  it("names every session quality state in operator words (#2109 review)", () => {
+    expect(
+      [
+        "valid",
+        "stale",
+        "sensor_missing",
+        "sensor_fault",
+        "communication_error",
+        "invalid_range",
+        "unmapped",
+        "estimated",
+      ].map(sessionQualityLabel),
+    ).toEqual([
+      "Норма",
+      "Застаріло",
+      "Датчик відсутній",
+      "Несправність датчика",
+      "Немає зв’язку",
+      "Поза діапазоном",
+      "Канал не прив’язано",
+      "Оцінене значення",
+    ]);
+    expect(sessionQualityLabel("something-new")).toBe("Якість невідома");
   });
 });

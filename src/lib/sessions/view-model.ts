@@ -103,15 +103,62 @@ const isTemperature = (metric: string) => metric.startsWith("temperature");
 const isElectrical = (metric: string) => metric.startsWith("electrical.");
 
 /**
+ * #2109 review: a finished session releases its bindings, yet its attributed measurements stay — so a completed,
+ * cancelled or archived session keeps showing the channels it measured. A running session shows only the bindings
+ * it still holds. A channel bound twice is listed once.
+ */
+function sessionBindings<T extends BindingIdentity>(
+  bindings: readonly T[],
+  options: { includeReleased?: boolean },
+): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const binding of bindings) {
+    if (!options.includeReleased && binding.released_at !== null) continue;
+    const key = [binding.node_id, binding.equipment_id, binding.channel_id, binding.metric].join("\u0000");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(binding);
+  }
+  return result;
+}
+
+/** #2109 review: the session's attribution quality in operator words (it has more states than live telemetry). */
+export function sessionQualityLabel(quality: string): string {
+  switch (quality) {
+    case "valid":
+      return "Норма";
+    case "stale":
+      return "Застаріло";
+    case "sensor_missing":
+      return "Датчик відсутній";
+    case "sensor_fault":
+    case "sensor_error":
+      return "Несправність датчика";
+    case "communication_error":
+      return "Немає зв’язку";
+    case "invalid_range":
+      return "Поза діапазоном";
+    case "unmapped":
+      return "Канал не прив’язано";
+    case "estimated":
+      return "Оцінене значення";
+    default:
+      return "Якість невідома";
+  }
+}
+
+/**
  * #1939 (audit 2026-12-04): the session's own temperature channels (its active bindings), not a fixed pair. Each card
  * carries the binding identity and its newest attributed sample, or null when the channel has not reported yet.
  */
 export function selectTemperatureSamples(
   samples: readonly AttributedTelemetrySample[],
   bindings: readonly BindingIdentity[],
+  options: { includeReleased?: boolean } = {},
 ) {
-  return bindings
-    .filter((binding) => binding.released_at === null && isTemperature(binding.metric))
+  return sessionBindings(bindings, options)
+    .filter((binding) => isTemperature(binding.metric))
     .map((binding) => {
       const sample = samples.find(
         (item) =>
@@ -128,11 +175,12 @@ export function selectTemperatureSamples(
 export function selectEnergyUnits(
   samples: readonly AttributedTelemetrySample[],
   bindings: readonly BindingIdentity[],
+  options: { includeReleased?: boolean } = {},
 ): EnergyUnitView[] {
   const devices = [
     ...new Set(
-      bindings
-        .filter((binding) => binding.released_at === null && isElectrical(binding.metric))
+      sessionBindings(bindings, options)
+        .filter((binding) => isElectrical(binding.metric))
         .map((binding) => binding.equipment_id),
     ),
   ];
