@@ -430,6 +430,8 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
     );
     const chartPage = await page.context().newPage();
     try {
+      // the acceptance session lives in the page, so the second page gets the same credentials
+      await installBrowserCredentials(chartPage, managerAToken, organizationA);
       await chartPage.goto(historyHref!, { waitUntil: "domcontentloaded" });
       await expect(chartPage.getByRole("button", { name: "1 година", exact: true })).toHaveAttribute(
         "aria-pressed",
