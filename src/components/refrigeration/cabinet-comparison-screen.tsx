@@ -125,9 +125,10 @@ export function CabinetComparisonScreen() {
     for (const id of selectedIds) {
       if (pending.ids.has(id)) continue;
       pending.ids.add(id);
-      const request = structural
-        ? structural.get(id).then((snapshot) => snapshot.bindings)
-        : lifecycle!.listBindings(id);
+      // #2089: with history, so a renamed sensor's series keeps its earlier readings
+      const request = lifecycle
+        ? lifecycle.listBindings(id, true)
+        : structural!.get(id).then((snapshot) => snapshot.bindings);
       void request.then(
         (bindings) => {
           if (requested.current !== pending) return;
