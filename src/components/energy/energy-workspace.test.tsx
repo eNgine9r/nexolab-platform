@@ -209,7 +209,9 @@ describe("EnergyWorkspace comparison selection", () => {
     expect(screen.getByLabelText("Вибрані параметри графіка")).toHaveTextContent("Напруга, В");
     expect(screen.queryByRole("combobox", { name: "Показник" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "7 днів" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getAllByText("Споживання", { exact: true })).toHaveLength(ENERGY_METERS.length);
+    // #2123: every meter has its consumption figure, and the page has one period for all of them
+    expect(screen.getAllByTestId("energy-consumption-value")).toHaveLength(ENERGY_METERS.length);
+    expect(screen.getAllByTestId("energy-consumption-period")).toHaveLength(1);
     expect(telemetry.setSelectedMetric).not.toHaveBeenCalled();
     expect(telemetry.setHistoryRange).not.toHaveBeenCalled();
     expect(telemetry.retry).not.toHaveBeenCalled();

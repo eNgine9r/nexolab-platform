@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-04T18:20:00Z",
+  "timestamp": "2026-12-04T21:30:00Z",
   "actor": "claude",
-  "event": "UI redesign brief authorised by the Product Owner; first Work Package #2113 (PR #2114) in CI; CI dependency fix #2116.",
+  "event": "UI redesign pass 1 merged (#2114, #2118, #2120; CI fix #2116); pass 2 in CI: one unit vocabulary #2121 (PR #2122) and energy first window #2123 (PR #2124).",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5592,9 +5592,39 @@
         "browser_acceptance": "not_run",
         "reboot_after_activation": "not_run"
       }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-04T21:30:00Z",
+      "kind": "ui_redesign_pass_1_merged",
+      "data": {
+        "parent_issue": 1950,
+        "merged": [
+          {
+            "issue": 2113,
+            "pull_request": 2114,
+            "merge_sha": "8d14b445"
+          },
+          {
+            "pull_request": 2116,
+            "content": "opentelemetry-api <1.46 in FastAPI images"
+          },
+          {
+            "issue": 2113,
+            "pull_request": 2118,
+            "merge_sha": "c3270a13"
+          },
+          {
+            "issue": 2119,
+            "pull_request": 2120,
+            "merge_sha": "faee8d1f11bab2df7ee8cbf198321a433b6f46c0"
+          }
+        ],
+        "status": "merged_closed_green"
+      }
     }
   ],
-  "next_action": "Get #2116 and #2114 GREEN and merged; collect before/after evidence; then «Потребує уваги» deviations (same pass), pass 2 (contextual charts and energy), pass 3 (alerts, registry, scheme); LAN release after the owner image approval.",
+  "next_action": "Get #2122 and then #2124 GREEN and merged; update the before/after page; continue pass 2 (energy period and export, contextual charts #1804/#1638), pass 3 (alerts, registry, scheme), end-to-end acceptance A1–A11; consolidated frontend release (LAN and :443) after the owner image approval.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -5745,5 +5775,79 @@
       "pull_request": 2114,
       "parent": 1950
     }
+  },
+  "ui_redesign_progress": {
+    "updated_at": "2026-12-04T21:30:00Z",
+    "pass_1_overview_to_sensor_history": {
+      "status": "merged",
+      "work_packages": [
+        {
+          "issue": 2113,
+          "pull_request": 2114,
+          "content": "Overview sensor rows grouped by cabinet; one action to the 24-hour history of a sensor; return to the Overview"
+        },
+        {
+          "issue": 2113,
+          "pull_request": 2118,
+          "content": "«Потребує уваги» names sensor deviations; one-line status beside the list; plot in the first window"
+        },
+        {
+          "issue": 2119,
+          "pull_request": 2120,
+          "content": "cabinet «Графіки»: compact header so the plot is in the first window after the navigation"
+        }
+      ],
+      "measured_on_ci_bench": {
+        "source": "Refrigeration Browser Acceptance artifacts (bench data, two sensor rows; not the Raspberry Pi)",
+        "actions_to_sensor_24h_history": {
+          "pc_before": 4,
+          "pc_after": 1,
+          "phone_before": 5,
+          "phone_after": 1
+        },
+        "overview_plot_visible_px_1366x768": {
+          "before": 0,
+          "after_2114": 146,
+          "after_2118": 282
+        },
+        "cabinet_graphs_plot_visible_px": {
+          "pc_1366x768": 280,
+          "phone_390x844": 96
+        }
+      },
+      "evidence_pull_request_not_merged": 2115
+    },
+    "pass_2_contextual_charts_and_energy": {
+      "status": "in_progress",
+      "work_packages": [
+        {
+          "issue": 2121,
+          "pull_request": 2122,
+          "status": "in_ci",
+          "content": "one unit vocabulary on screen (Вт, В, А, кВт·год) for charts and /energy; files and API keep machine codes"
+        },
+        {
+          "issue": 2123,
+          "pull_request": 2124,
+          "status": "in_ci",
+          "content": "/energy: compact meter rows, one consumption period, comparison chart in the first window"
+        }
+      ]
+    },
+    "pass_3_alerts_registry_scheme": {
+      "status": "not_started",
+      "references": [
+        1853,
+        1923,
+        1963,
+        1918
+      ]
+    },
+    "not_verified": [
+      "Raspberry Pi (the redesign is not deployed)",
+      "offline with WAN blocked",
+      "a laboratory technician's walk-through",
+      "the eight-sensor first-window case (the CI bench has two sensor rows)"
+    ]
   }
 }
