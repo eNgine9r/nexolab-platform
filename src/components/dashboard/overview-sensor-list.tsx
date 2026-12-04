@@ -251,8 +251,9 @@ export function OverviewSensorList({
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const total = groups.reduce((count, group) => count + group.rows.length, 0);
-  const searchable = total > OVERVIEW_SENSOR_ROW_LIMIT;
   const needle = query.trim().toLocaleLowerCase("uk-UA");
+  // the search stays while a query is active, even if the list has become short: the filter can always be cleared
+  const searchable = total > OVERVIEW_SENSOR_ROW_LIMIT || needle.length > 0;
 
   const shown = useMemo(() => {
     const matching = needle

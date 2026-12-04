@@ -116,4 +116,33 @@ describe("#2113 Overview sensor list", () => {
     const { container } = render(<OverviewDeviations groups={groups} now={NOW} timeZone="UTC" />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("keeps the search available while a query is active, even after the list becomes short (#2114 review)", () => {
+    const channels = [
+      "101-01",
+      "101-02",
+      "101-03",
+      "101-04",
+      "101-05",
+      "101-06",
+      "102-01",
+      "102-02",
+      "102-03",
+    ];
+    const long = overviewSensorGroups(
+      channels.map((channelId, index) => sample(channelId, index)),
+      NOW,
+    );
+    const short = overviewSensorGroups([sample("101-01", 1), sample("102-01", 2)], NOW);
+    const { rerender } = render(<OverviewSensorList groups={long} now={NOW} timeZone="UTC" />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Знайти вітрину або датчик" }), {
+      target: { value: "немає такого" },
+    });
+    rerender(<OverviewSensorList groups={short} now={NOW} timeZone="UTC" />);
+    // the filter still hides the rows, and the operator can clear it
+    expect(screen.queryAllByTestId("overview-sensor-row")).toHaveLength(0);
+    const search = screen.getByRole("searchbox", { name: "Знайти вітрину або датчик" });
+    fireEvent.change(search, { target: { value: "" } });
+    expect(screen.getAllByTestId("overview-sensor-row")).toHaveLength(2);
+  });
 });

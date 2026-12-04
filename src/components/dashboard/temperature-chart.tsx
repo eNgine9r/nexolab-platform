@@ -88,6 +88,7 @@ function HistoryChart({
   channelNames,
   title = "Історія температур",
   scope = null,
+  scopeKey = "all",
 }: {
   samples: TelemetrySample[];
   channelNames?: Readonly<Record<string, string>>;
@@ -95,6 +96,8 @@ function HistoryChart({
   title?: string;
   /** #2113: the «all sensors / one cabinet» choice, shown in the chart's own header row. */
   scope?: ReactNode;
+  /** Identifies that choice: hide, solo, cursor and zoom belong to one set of series and reset with it. */
+  scopeKey?: string;
   /** RAW history columns (P0 charts); without them `samples` are RAW samples (session views, tests). */
   historyStore?: OverviewHistoryStore | null;
   historyVersion?: number;
@@ -113,7 +116,7 @@ function HistoryChart({
   const [soloSeriesKey, setSoloSeriesKey] = useState<string | null>(null);
   const [sharedCursorMs, setSharedCursorMs] = useState<number | null>(null);
   const [viewportDomain, setViewportDomain] = useState<ChartXDomain | null>(null);
-  const historyViewKey = `${range}:${historyWindow?.from ?? "pending"}:${historyWindow?.to ?? "pending"}`;
+  const historyViewKey = `${scopeKey}:${range}:${historyWindow?.from ?? "pending"}:${historyWindow?.to ?? "pending"}`;
   const resetDomain = useMemo(
     () => overviewResetDomain(range, historyWindow, samples),
     [historyWindow, range, samples],
@@ -464,6 +467,7 @@ function LiveTemperatureGrid({
               </label>
             ) : null
           }
+          scopeKey={chartGroup?.id ?? "all"}
           title={chartGroup ? `${chartGroup.name} · історія температур` : undefined}
           historyStore={historyStore}
           historyVersion={historyVersion}
