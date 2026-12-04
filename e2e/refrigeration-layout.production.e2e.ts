@@ -1640,6 +1640,11 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   // the live catalog and the cabinet's preselection take a while on a cold CI stack
   await expect(page.getByText("Живий потік підключено")).toBeVisible({ timeout: 60_000 });
   await expect(exportButton).toBeEnabled({ timeout: 60_000 });
+  // acceptance A4: after the rename the chart legend of the cabinet shows the operator's name of the sensor
+  await expect(page.getByTestId("chart-series-legend-row").filter({ hasText: "Верхня полиця" })).toHaveCount(
+    1,
+    { timeout: 60_000 },
+  );
   const downloadPromise = page.waitForEvent("download");
   await exportButton.click();
   const download = await downloadPromise;

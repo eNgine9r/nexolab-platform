@@ -97,6 +97,7 @@ interface TransitionResponse {
   event_type: string;
   actor_id: string;
   actor_source: string;
+  reason: string | null;
   idempotency_key: string;
 }
 
@@ -448,6 +449,8 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
     );
     expect(acknowledgedTransition?.actor_id).toBe("manager-a-alerts-acceptance");
     expect(acknowledgedTransition?.actor_source).toBe("alerts-acceptance");
+    // acceptance A11: the typed reason is stored on the transition of this alert
+    expect(acknowledgedTransition?.reason).toBe("Operator inspected K106 and confirmed the excursion");
 
     publishTelemetry(new Date(base.getTime() + 14_000), 7.5);
     await expectAlertState(managerA, alert.id, "acknowledged");
