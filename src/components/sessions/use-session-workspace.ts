@@ -73,6 +73,16 @@ export interface SessionWorkspaceModel {
   addNote: (body: string) => Promise<void>;
 }
 
+/** FNV-1a 32-bit of the note text: header-safe ASCII, bounded length (#2094 review). */
+export function noteFingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of text) {
+    hash ^= char.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
 export function useSessionWorkspace(
   sessionId: string,
   organizationId?: string,
@@ -233,8 +243,9 @@ export function useSessionWorkspace(
     async (body: string) => {
       const normalized = body.trim();
       if (!normalized) return;
-      // #2094: one idempotency key per note text until it is saved, so a retry never stores it twice
-      await runMutation(`note:${normalized}`, async (key) => {
+      // #2094: one idempotency key per note text until it is saved, so a retry never stores it twice. The scope
+      // goes into the Idempotency-Key header, so it carries a short hash of the text, never the text itself.
+      await runMutation(`note-${noteFingerprint(normalized)}`, async (key) => {
         const client = createSessionApiClient({ organizationId });
         await client.addNote(
           sessionId,
