@@ -35,15 +35,6 @@ export interface EnergyConsumptionLoadOptions {
   anchorToleranceMs?: number;
 }
 
-const PRESET_LABELS: Record<Exclude<EnergyConsumptionPreset, "custom">, string> = {
-  today: "Сьогодні",
-  yesterday: "Вчора",
-  last24h: "24 год",
-  last7d: "7 днів",
-  last30d: "30 днів",
-  month: "Цей місяць",
-};
-
 function startOfLocalDay(value: Date): Date {
   return new Date(value.getFullYear(), value.getMonth(), value.getDate());
 }
@@ -100,11 +91,6 @@ export function resolveEnergyConsumptionWindow(
   }
 }
 
-export function energyConsumptionPresetLabel(preset: EnergyConsumptionPreset): string {
-  if (preset === "custom") return "Власний період";
-  return PRESET_LABELS[preset];
-}
-
 export function formatEnergyConsumptionWindow(
   preset: EnergyConsumptionPreset,
   window: EnergyConsumptionWindow,
@@ -132,20 +118,6 @@ export function formatEnergyConsumptionWindow(
       return `${formatter.format(window.from)} → ${formatter.format(window.to)}`;
     }
   }
-}
-
-export function formatEnergyConsumptionSelector(
-  preset: EnergyConsumptionPreset,
-  window: EnergyConsumptionWindow,
-): string {
-  if (preset !== "custom") return energyConsumptionPresetLabel(preset);
-  const formatter = new Intl.DateTimeFormat("uk-UA", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-  return `${formatter.format(window.from)} → ${formatter.format(window.to)}`;
 }
 
 function sampleMatchesMeter(sample: TelemetrySample, meter: EnergyMeter): boolean {
