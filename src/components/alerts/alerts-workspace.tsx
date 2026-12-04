@@ -305,7 +305,7 @@ export function AlertsWorkspace({
         <div className="flex flex-col gap-2 border-b border-white/[0.055] px-4 py-3 xl:flex-row xl:items-center xl:justify-between">
           {/* on a phone the five states stay on one line and scroll inside their own strip */}
           <div
-            className="scrollbar-thin flex gap-1.5 overflow-x-auto text-xs sm:flex-wrap sm:overflow-visible"
+            className="flex scrollbar-thin gap-1.5 overflow-x-auto text-xs sm:flex-wrap sm:overflow-visible"
             role="group"
             aria-label="Фільтр за станом"
           >
