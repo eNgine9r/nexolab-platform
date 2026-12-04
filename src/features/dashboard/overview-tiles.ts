@@ -1,3 +1,4 @@
+import { isLiveSampleFresh, resolveLiveFreshness } from "@/features/live/freshness";
 import { isSeriesReporting } from "@/features/telemetry/series-activity";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 import { isTemperatureProbeSample } from "@/lib/telemetry/temperature-channel";
@@ -26,4 +27,37 @@ export function overviewTileSamples(samples: readonly TelemetrySample[], now: nu
         sample.quality === "communication_error" ||
         sample.alarm !== null,
     );
+}
+
+export type OverviewTileState = {
+  /** The value may be shown as current only when it is valid and fresh. */
+  current: boolean;
+  problem: boolean;
+  stale: boolean;
+  label: string;
+};
+
+function ageLabel(ageMs: number): string {
+  const minutes = Math.max(1, Math.round(ageMs / 60_000));
+  if (minutes < 60) return `${minutes} хв тому`;
+  const hours = Math.round(minutes / 60);
+  return `${hours} год тому`;
+}
+
+/**
+ * #2097: a tile never presents an outdated or invalid reading as current. A valid reading older than the live
+ * freshness threshold (server contract or default) is «Застаріло · N хв тому» and is shown dimmed.
+ */
+export function overviewTileState(sample: TelemetrySample, now: number): OverviewTileState {
+  if (sample.quality !== "valid") {
+    return { current: false, problem: true, stale: false, label: overviewQualityLabel(sample.quality) };
+  }
+  if (!isLiveSampleFresh(sample, now, resolveLiveFreshness(sample))) {
+    const capturedAt = Date.parse(sample.captured_at);
+    const age = Number.isFinite(capturedAt) ? ` · ${ageLabel(now - capturedAt)}` : "";
+    // #2098 review: an outage does not clear the last reported alarm; freshness and alarm stay visible together
+    return { current: false, problem: sample.alarm !== null, stale: true, label: `Застаріло${age}` };
+  }
+  const alarm = sample.alarm !== null;
+  return { current: true, problem: alarm, stale: false, label: overviewQualityLabel(sample.quality) };
 }
