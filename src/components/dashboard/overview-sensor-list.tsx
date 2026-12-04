@@ -210,7 +210,8 @@ export function OverviewDeviations({
               <AlertTriangle className="h-4 w-4" aria-hidden="true" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-xs font-semibold text-slate-100">
+              {/* the name is never cut: it is the answer to «which one» */}
+              <span className="block text-xs font-semibold [overflow-wrap:anywhere] text-slate-100">
                 {group.name} · {row.name}
               </span>
               <span className="mt-0.5 block text-xs font-semibold text-red-200">

@@ -151,7 +151,7 @@ export function TelemetryStatusBar({
       aria-live="polite"
       aria-label="Стан вимірювань наживо"
     >
-      <div className={`flex min-w-0 items-center ${compactHealthy ? "gap-2" : "gap-3"}`}>
+      <div className={`flex items-center ${compactHealthy ? "shrink-0 gap-2" : "min-w-0 gap-3"}`}>
         <span
           className={`grid shrink-0 place-items-center border border-current/15 bg-black/10 ${
             compactHealthy ? "h-6 w-6 rounded-lg" : "h-9 w-9 rounded-xl"
@@ -181,7 +181,7 @@ export function TelemetryStatusBar({
       </div>
 
       <div
-        className={`ml-auto flex flex-wrap items-center gap-y-1 text-slate-400 ${
+        className={`flex min-w-0 flex-wrap items-center gap-y-1 text-slate-400 sm:ml-auto sm:justify-end ${
           compactHealthy ? "gap-x-3 text-xs" : "gap-x-4 text-xs"
         }`}
       >
