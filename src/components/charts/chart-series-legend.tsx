@@ -224,7 +224,7 @@ function LegendRow({
   else value = item.visible ? copy.noData : "—";
   const freshness = copy.freshness[item.freshness];
   const warning = WARNING_FRESHNESS.has(item.freshness);
-  const details = [item.name, value, quality, freshness].filter(Boolean).join(" · ");
+  const details = [item.name, value, quality, freshness, item.technicalDetail].filter(Boolean).join(" · ");
   const Icon = item.visible ? EyeOff : Eye;
   const toggleLabel = `${item.visible ? copy.hide : copy.show} ${item.name}`;
   const soloLabel = `${copy.solo} ${item.name}`;

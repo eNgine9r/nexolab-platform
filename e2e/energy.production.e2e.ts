@@ -630,9 +630,10 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
 
     await plot.focus();
     await plot.press("Home");
-    await expect(chart.getByTestId("chart-inspector")).toContainText(
-      "W1 · Активна потужність · LE01MP-200 · 200-active-power",
-    );
+    // #2126: the read-out names the meter and the quantity, without equipment or channel IDs
+    await expect(chart.getByTestId("chart-inspector")).toContainText("W1 · Активна потужність");
+    await expect(chart.getByTestId("chart-inspector")).not.toContainText("200-active-power");
+    await expect(chart.getByLabel("Легенда графіка")).not.toContainText("LE01MP-200");
     await expect(chart.getByTestId("chart-inspector")).toContainText("615 Вт");
     await plot.press("End");
 
