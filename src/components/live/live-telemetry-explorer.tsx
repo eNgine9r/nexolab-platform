@@ -734,6 +734,8 @@ export function LiveTelemetryExplorer({
                 key={item.id}
                 type="button"
                 onClick={() => selectRange(item.id)}
+                // #2113: the chosen period is announced, not only coloured
+                aria-pressed={range === item.id}
                 className={`min-h-10 rounded-xl border px-3 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-cyan-300 ${range === item.id ? "border-cyan-300/40 bg-cyan-400/10 text-cyan-100" : "border-white/10 text-slate-400 hover:text-white"}`}
               >
                 {item.label}

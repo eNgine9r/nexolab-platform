@@ -1516,7 +1516,11 @@ function publishMeterMeasurement(metric: string, value: number, unit: string): v
   );
 }
 
-function publishPilotMeasurement(channelId: string, value: number): void {
+function publishPilotMeasurement(
+  channelId: string,
+  value: number,
+  quality: "valid" | "sensor_error" = "valid",
+): void {
   const composeDirectory = path.join(process.cwd(), "infrastructure", "compose");
   execFileSync(
     "docker",
@@ -1542,9 +1546,9 @@ function publishPilotMeasurement(channelId: string, value: number): void {
         node_id: "edge-01",
         captured_at: new Date().toISOString(),
         metric: "temperature.probe",
-        value,
+        value: quality === "valid" ? value : null,
         unit: "degC",
-        quality: "valid",
+        quality,
         source: "pilot-browser-acceptance",
         equipment_id: "KK2-PROBES",
         channel_id: channelId,
@@ -1779,4 +1783,89 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   ).items.filter((item) => item.channel_id === pilotChannels.upper);
   expect(closed.length).toBeGreaterThan(0);
   expect(closed.every((item) => item.unbound_at !== null)).toBe(true);
+
+  // 8. #2113 (UI redesign, pass 1): on the Overview the cabinet's sensor is a row with its reading and time; one
+  //    navigation action opens its 24-hour history with the sensor already chosen; «Назад» returns to the Overview.
+  //    Bench data; the screenshots are the «after» half of the before/after comparison (PC and phone).
+  const firstWindow: Record<string, { viewport: string; sensorRows: number; visiblePlotPx: number }> = {};
+  for (const [device, width, height] of [
+    ["pc", 1366, 768],
+    ["phone", 390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    publishPilotMeasurement(pilotChannels.upper, 5.3);
+    await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+    const group = page.getByTestId("overview-sensor-group").filter({ hasText: second });
+    await expect(group).toBeVisible({ timeout: 60_000 });
+    // the moved sensor has a new binding (and label) on the second cabinet, so it is found by its series
+    const row = group.locator(
+      `[data-testid="overview-sensor-row"][data-series-key*="${pilotChannels.upper}"]`,
+    );
+    await expect(row).toContainText(/5[,.]3 °C/, { timeout: 30_000 });
+    await expect(row).toContainText(/вимір о \d{2}:\d{2}/);
+    // «Норма» is never claimed without a rule behind it
+    await expect(
+      page.getByTestId("overview-live-value-grid").getByText("Норма", { exact: true }),
+    ).toHaveCount(0);
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(1);
+    // first window: how many sensor rows are shown and how much of the plot is visible before scrolling
+    const plot = page.getByTestId("overview-history-chart-system").getByTestId("chart-renderer-host").first();
+    await expect(plot).toBeAttached({ timeout: 60_000 });
+    const plotBox = await plot.boundingBox();
+    firstWindow[device] = {
+      viewport: `${width}x${height}`,
+      sensorRows: await page.getByTestId("overview-sensor-row").count(),
+      visiblePlotPx: plotBox
+        ? Math.max(0, Math.round(Math.min(height, plotBox.y + plotBox.height) - plotBox.y))
+        : 0,
+    };
+    await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-overview-${device}.png`) });
+
+    await row.click();
+    await expect(page).toHaveURL(new RegExp(`/refrigeration/${secondId}\\?.*tab=graphs`));
+    await expect(page.getByRole("button", { name: "24 години", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+      { timeout: 60_000 },
+    );
+    const legendRows = page.getByTestId("chart-series-legend-row");
+    await expect(legendRows).toHaveCount(1, { timeout: 60_000 });
+    await expect(legendRows.first()).toHaveAttribute(
+      "data-series-key",
+      new RegExp(`\\|${pilotChannels.upper.length}:${pilotChannels.upper}\\|`),
+    );
+    await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-sensor-history-${device}.png`) });
+
+    await page.getByRole("link", { name: "Назад до Огляду" }).click();
+    await expect(page).toHaveURL(absoluteRoute("/"));
+    await expect(page.getByTestId("overview-sensor-group").filter({ hasText: second })).toBeVisible({
+      timeout: 60_000,
+    });
+  }
+
+  // 9. #2113: a failed poll is never a number — the row names the failure and keeps the last valid reading
+  await page.setViewportSize({ width: 1366, height: 768 });
+  publishPilotMeasurement(pilotChannels.upper, 5.3, "sensor_error");
+  const failedRow = page
+    .getByTestId("overview-sensor-group")
+    .filter({ hasText: second })
+    .locator(`[data-testid="overview-sensor-row"][data-series-key*="${pilotChannels.upper}"]`);
+  await expect(failedRow).toHaveAttribute("data-state", "sensor_error", { timeout: 30_000 });
+  await expect(failedRow).toContainText("—");
+  await expect(failedRow).toContainText("Помилка датчика");
+  await expect(failedRow).toContainText(/останній достовірний вимір 5[,.]3 °C о \d{2}:\d{2}/, {
+    timeout: 30_000,
+  });
+  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-pc.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  // a fresh load at the phone width, so the screenshot is not taken during the responsive transition
+  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+  await expect(failedRow).toContainText("Помилка датчика", { timeout: 60_000 });
+  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-phone.png") });
+  writeFileSync(
+    path.join(evidenceDirectory, "issue-2113-first-window.json"),
+    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow }, null, 2)}\n`,
+  );
 });

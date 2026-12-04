@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SensorBinding } from "@/features/refrigeration/equipment-lifecycle-repository";
 
-import { cabinetUserNames } from "./use-operator-names";
+import { cabinetMembership, cabinetUserNames } from "./use-operator-names";
 
 function binding(
   channelId: string,
@@ -38,5 +38,35 @@ describe("#1852 the user's sensor names from cabinets", () => {
         binding("rs485:1-S04", "  ", "2026-12-01T08:00:00Z"),
       ]),
     ).toEqual({ "kk1/rs485:1-S01": "Верхня полиця" });
+  });
+});
+
+describe("#2113 the cabinet a placed sensor belongs to", () => {
+  it("uses open bindings and the newest placement of a channel", () => {
+    expect(
+      cabinetMembership([
+        {
+          id: "cab-a",
+          name: "Вітрина А",
+          bindings: [
+            binding("rs485:1-S01", "Верх", "2026-12-01T08:00:00Z"),
+            binding("rs485:1-S02", "Низ", "2026-11-01T08:00:00Z", "2026-11-20T08:00:00Z"),
+            binding("rs485:1-S03", "Зал", "2026-11-01T08:00:00Z"),
+          ],
+        },
+        {
+          id: "cab-b",
+          name: "Вітрина Б",
+          bindings: [
+            binding("rs485:1-S02", "Низ", "2026-11-20T08:00:00Z"),
+            binding("rs485:1-S03", "Зал", "2026-12-02T08:00:00Z"),
+          ],
+        },
+      ]),
+    ).toEqual({
+      "kk1/rs485:1-S01": { id: "cab-a", name: "Вітрина А" },
+      "kk1/rs485:1-S02": { id: "cab-b", name: "Вітрина Б" },
+      "kk1/rs485:1-S03": { id: "cab-b", name: "Вітрина Б" },
+    });
   });
 });

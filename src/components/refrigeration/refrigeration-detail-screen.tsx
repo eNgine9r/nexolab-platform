@@ -153,11 +153,13 @@ export function RefrigerationDetailScreen({
     tabScope,
     navigation?.schemeEntry
       ? "scheme"
-      : navigation?.addSensors
-        ? "overview"
-        : navigation?.connectController
-          ? "controller"
-          : undefined,
+      : navigation?.graphsEntry
+        ? "graphs"
+        : navigation?.addSensors
+          ? "overview"
+          : navigation?.connectController
+            ? "controller"
+            : undefined,
   );
   const controller = useRefrigerationController({
     equipmentId: initialEquipment.id,
@@ -532,11 +534,17 @@ export function RefrigerationDetailScreen({
           <div className="mx-auto max-w-[2100px]">
             <header className="mb-2 flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#091a31]/85 p-3">
               <Link
-                href={navigation?.returnHref ?? "/refrigeration"}
+                href={navigation?.returnHref ?? (navigation?.overviewReturn ? "/" : "/refrigeration")}
                 onClick={(event) => {
                   if (!confirmLeaveIfUnsaved()) event.preventDefault();
                 }}
-                aria-label={navigation?.returnHref ? "Назад до каталогу схем" : "Назад до обладнання"}
+                aria-label={
+                  navigation?.returnHref
+                    ? "Назад до каталогу схем"
+                    : navigation?.overviewReturn
+                      ? "Назад до Огляду"
+                      : "Назад до обладнання"
+                }
                 title="Назад"
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.035] text-slate-400 hover:text-white"
               >

@@ -70,6 +70,8 @@ export type OperatorNameSources = {
   commissionedNames?: Readonly<Record<string, string>>;
   /** equipment ID → commissioned or registry device name. */
   equipmentNames?: Readonly<Record<string, string>>;
+  /** #2113: `${nodeId}/${channelId}` → the cabinet the sensor is placed on (id for links, name for grouping). */
+  cabinets?: Readonly<Record<string, { id: string; name: string }>>;
 };
 
 export type SeriesOperatorName = {

@@ -137,7 +137,7 @@ export function TelemetryStatusBar({
   return (
     <section
       className={`flex flex-col border sm:flex-row sm:items-center ${
-        compactHealthy ? "gap-2 rounded-xl px-3.5 py-2.5" : "gap-3 rounded-xl px-3.5 py-3"
+        compactHealthy ? "gap-2 rounded-xl px-3 py-1.5" : "gap-3 rounded-xl px-3.5 py-3"
       } ${copy.classes}`}
       aria-live="polite"
       aria-label="Стан вимірювань наживо"
@@ -145,7 +145,7 @@ export function TelemetryStatusBar({
       <div className={`flex min-w-0 items-center ${compactHealthy ? "gap-2" : "gap-3"}`}>
         <span
           className={`grid shrink-0 place-items-center border border-current/15 bg-black/10 ${
-            compactHealthy ? "h-7 w-7 rounded-lg" : "h-9 w-9 rounded-xl"
+            compactHealthy ? "h-6 w-6 rounded-lg" : "h-9 w-9 rounded-xl"
           }`}
         >
           <Icon
