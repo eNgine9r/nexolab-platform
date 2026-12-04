@@ -1,5 +1,6 @@
 "use client";
 
+import { HISTORY_PERIOD_LABELS } from "@/features/charts/time-ranges";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ChartRendererHost } from "@/components/charts/chart-renderer-host";
 import { downloadChartPng } from "@/components/charts/chart-png-export";
@@ -46,12 +47,7 @@ function serverAxisBudgetSnapshot(): number {
 }
 
 // #2043: the same period words as on every other chart (never the raw key such as "24h")
-const ENERGY_RANGE_LABELS: Readonly<Record<string, string>> = {
-  "1h": "1 година",
-  "6h": "6 годин",
-  "24h": "24 години",
-  "7d": "7 днів",
-};
+const ENERGY_RANGE_LABELS: Readonly<Record<string, string>> = HISTORY_PERIOD_LABELS;
 
 export function EnergyHistoryChart({
   telemetry,

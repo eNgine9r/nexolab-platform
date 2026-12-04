@@ -1,5 +1,6 @@
 "use client";
 
+import { historyPeriodOptions } from "@/features/charts/time-ranges";
 import { formatRelativeAge } from "@/features/display-time/relative-age";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -62,12 +63,12 @@ import {
 } from "@/features/charts/custom-history-range";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-const HISTORY_RANGES: Array<{ value: EnergyHistoryPreset; label: string }> = [
-  { value: "1h", label: "1 година" },
-  { value: "6h", label: "6 годин" },
-  { value: "24h", label: "24 години" },
-  { value: "7d", label: "7 днів" },
-];
+const HISTORY_RANGES: Array<{ value: EnergyHistoryPreset; label: string }> = historyPeriodOptions([
+  "1h",
+  "6h",
+  "24h",
+  "7d",
+] as const);
 
 const OPERATOR_ENERGY_METRICS = ENERGY_METRICS.filter((metric) => metric.id !== "electrical.energy.active");
 const EMPTY_COMMISSIONED_METERS: readonly CommissionedEnergyMeter[] = [];

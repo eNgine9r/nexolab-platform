@@ -1,5 +1,6 @@
 "use client";
 
+import { historyPeriodOptions } from "@/features/charts/time-ranges";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, LoaderCircle, RotateCcw, Thermometer } from "lucide-react";
 
@@ -51,12 +52,12 @@ import type { TelemetrySample } from "@/lib/telemetry/types";
 
 const COMPACT_SENSOR_LIMIT = 8;
 
-const ranges: Array<{ value: DashboardHistoryPreset; label: string }> = [
-  { value: "1h", label: "1 година" },
-  { value: "6h", label: "6 годин" },
-  { value: "24h", label: "24 години" },
-  { value: "7d", label: "7 днів" },
-];
+const ranges: Array<{ value: DashboardHistoryPreset; label: string }> = historyPeriodOptions([
+  "1h",
+  "6h",
+  "24h",
+  "7d",
+] as const);
 
 const rangeButtonClass = (active: boolean) =>
   `min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium ${
