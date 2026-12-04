@@ -1,3 +1,4 @@
+import { sensorLabel } from "@/features/charts/operator-names";
 import { LIVE_SELECTION_LIMIT, liveChannelKey } from "@/features/live/live-telemetry";
 import { normalizeTelemetryMetric } from "@/lib/telemetry/temperature-channel";
 import type { TelemetrySample } from "@/lib/telemetry/types";
@@ -75,7 +76,8 @@ export function cabinetComparisonSeries(
       }
       for (const sample of temperatureCatalog) {
         if (bindingKeys.includes(liveChannelKey(sample))) {
-          const label = binding.label.trim() || sample.channel_id;
+          // #1852: a label still equal to the channel ID shows the short automatic name
+          const label = sensorLabel(binding.label, { channelId: sample.channel_id, metric: sample.metric });
           displayNames[`${sample.node_id}/${sample.channel_id}`] = `${cabinet.name} · ${label}`;
         }
       }

@@ -103,7 +103,7 @@ describe("CabinetSensorsPanel (#1954)", () => {
       />,
     );
     fireEvent.click(screen.getByRole("button", { name: "Додати датчики" }));
-    fireEvent.click(screen.getByLabelText(/Камера 2 \(106-05\)/));
+    fireEvent.click(screen.getByLabelText(/Камера 2 · 106-05/));
     fireEvent.click(screen.getByRole("button", { name: "Додати вибрані (1)" }));
     await waitFor(() => expect(onSaved).toHaveBeenCalled());
     const payload = vi.mocked(repo.replaceSensorConfiguration).mock.calls[0][3];

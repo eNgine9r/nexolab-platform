@@ -372,6 +372,8 @@ export function CabinetSensorsPanel({
                     />
                     <span>
                       {title}
+                      {" · "}
+                      <span className="font-mono text-[10px] text-slate-500">{channel.channelId}</span>
                       {conflict ? <span className="block text-[10px]">{conflict}</span> : null}
                     </span>
                   </label>
@@ -489,7 +491,10 @@ export function CabinetSensorsPanel({
               ) : (
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-slate-100" title={row.label}>
+                    <p
+                      className="truncate text-xs font-semibold text-slate-100"
+                      title={`${row.label} · ${row.channelId}`}
+                    >
                       {row.label}
                     </p>
                     <p className="text-[10px] text-slate-500">{row.metricLabel}</p>
