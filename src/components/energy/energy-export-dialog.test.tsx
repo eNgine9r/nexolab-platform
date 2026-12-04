@@ -80,6 +80,25 @@ function custom(from: string, to: string) {
   fireEvent.change(screen.getByLabelText("Завершення · Europe/Kyiv"), { target: { value: to } });
 }
 describe("Energy export dialog", () => {
+  it("captions series with screen units and says how units are written in the file (#2135)", () => {
+    const controller = model();
+    const base = controller.catalog!.items[0];
+    controller.catalog!.items.push({
+      ...base,
+      channel_id: "200-power-factor",
+      metric: "electrical.power_factor",
+      parameter_name: "Коефіцієнт потужності",
+      unit: "ratio",
+    });
+    render(<EnergyExportDialog model={controller} defaults={defaults} onClose={vi.fn()} />);
+
+    expect(screen.getAllByText(/^Напруга, В/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Напруга · V/)).not.toBeInTheDocument();
+    // the power factor has no unit; the old «PF» code is gone
+    expect(screen.getByText(/^Коефіцієнт потужності/)).not.toHaveTextContent(/PF|ratio/);
+    expect(screen.getByTestId("energy-export-units-note")).toHaveTextContent("W, kWh, V, A, Hz");
+  });
+
   it("keeps scoped meters and legacy history separate in the export selection", async () => {
     const controller = model();
     const base = controller.catalog!.items[1];
