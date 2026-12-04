@@ -98,8 +98,8 @@ function statusPresentation(status: LiveDashboardTelemetryStatus): {
 } {
   if (status === "live") {
     return {
-      label: "Live",
-      detail: "Selected-series WebSocket і persisted snapshots синхронізовані.",
+      label: "Онлайн",
+      detail: "Значення вибраних датчиків надходять і збережені.",
       classes: "border-emerald-300/20 bg-emerald-400/[0.07] text-emerald-100",
       icon: Radio,
     };
@@ -107,14 +107,14 @@ function statusPresentation(status: LiveDashboardTelemetryStatus): {
   if (status === "connecting") {
     return {
       label: "Підключення",
-      detail: "Завантажуються тільки вибрані latest/history series.",
+      detail: "Завантажуються лише вибрані датчики та їхня історія.",
       classes: "border-cyan-300/20 bg-cyan-400/[0.07] text-cyan-100",
       icon: Signal,
     };
   }
   if (status === "reconnecting") {
     return {
-      label: "Reconnecting",
+      label: "Відновлення зв’язку",
       detail: "Останні значення збережено, але нові події тимчасово не підтверджені.",
       classes: "border-amber-300/20 bg-amber-400/[0.07] text-amber-100",
       icon: RefreshCw,
@@ -123,22 +123,22 @@ function statusPresentation(status: LiveDashboardTelemetryStatus): {
   if (status === "stale") {
     return {
       label: "Застарілі дані",
-      detail: "Значення залишаються видимими, але не позначаються як live.",
+      detail: "Значення видно, але вони не позначаються як актуальні.",
       classes: "border-amber-300/20 bg-amber-400/[0.07] text-amber-100",
       icon: Clock3,
     };
   }
   if (status === "offline") {
     return {
-      label: "Offline",
-      detail: "Persisted values збережено. Live delivery зараз недоступна.",
+      label: "Немає зв’язку",
+      detail: "Збережені значення видно. Нові значення зараз не надходять.",
       classes: "border-slate-300/15 bg-slate-400/[0.06] text-slate-200",
       icon: WifiOff,
     };
   }
   return {
-    label: status === "forbidden" ? "Доступ заборонено" : "Помилка live delivery",
-    detail: "Перевірте локальний API, авторизацію та WebSocket path.",
+    label: status === "forbidden" ? "Доступ заборонено" : "Помилка отримання даних",
+    detail: "Перевірте зв’язок із сервером моніторингу та вхід у систему.",
     classes: "border-red-300/20 bg-red-400/[0.07] text-red-100",
     icon: AlertTriangle,
   };
@@ -148,16 +148,16 @@ function seriesState(
   series: LiveDashboardTelemetryModel["series"][number],
   cadence: CadenceObservations | undefined,
 ): string {
-  if (!series.latest) return "Немає persisted sample";
+  if (!series.latest) return "Ще немає вимірювань";
   if (savedDashboardDisplaySample(series.item, series.latest)?.operatorDerived) {
     return "Попередня оцінка °C ×0,01 · датчик на дисплеї не підтверджено";
   }
   const freshness = liveFreshnessFor(series.latest, dashboardItemIdentity(series.item), cadence);
   const state = liveTelemetryState(series.latest, undefined, freshness.staleAfterMs);
-  if (state === "live") return "Live";
-  if (state === "stale") return "Застарілі";
+  if (state === "live") return "Актуально";
+  if (state === "stale") return "Застаріло";
   if (state === "sensor_error") return "Помилка датчика";
-  if (state === "communication_error") return "Помилка зв’язку";
+  if (state === "communication_error") return "Немає зв’язку";
   return "Невідомий стан";
 }
 
@@ -506,11 +506,11 @@ export function DashboardLiveView({
               </span>
             </div>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-400">
-              {dashboard.description ?? "Збережений channel-scoped operator workspace."}
+              {dashboard.description ?? "Збережений набір датчиків оператора."}
             </p>
             <p className="mt-2 text-xs text-slate-500">
-              {dashboard.items.length} series · {dashboard.time_window} · display refresh{" "}
-              {dashboard.refresh_seconds} с · latest{" "}
+              {dashboard.items.length} датчиків · {dashboard.time_window} · оновлення екрана{" "}
+              {dashboard.refresh_seconds} с · останнє вимірювання{" "}
               {formatTimestamp(telemetry.lastCapturedAt, displayTimeZone)}
             </p>
           </div>
@@ -565,7 +565,7 @@ export function DashboardLiveView({
           <div>
             <Gauge className="mx-auto h-8 w-8 text-slate-500" aria-hidden="true" />
             <h2 className="mt-3 text-lg font-semibold text-white">Dashboard не містить каналів</h2>
-            <p className="mt-2 text-sm text-slate-500">Редагування потрібне до запуску live view.</p>
+            <p className="mt-2 text-sm text-slate-500">Додайте датчики в редакторі, щоб бачити значення.</p>
           </div>
         </div>
       ) : null}
@@ -621,10 +621,10 @@ export function DashboardLiveView({
             <div>
               <div className="flex items-center gap-2">
                 <CalendarRange className="h-4 w-4 text-cyan-300" aria-hidden="true" />
-                <h2 className="text-sm font-semibold text-white">Persisted history</h2>
+                <h2 className="text-sm font-semibold text-white">Історія вимірювань</h2>
               </div>
               <p className="mt-1 text-xs text-slate-500">
-                Діапазон графіка та CSV не змінює фізичний polling або збережене визначення Dashboard.
+                Діапазон графіка та CSV не змінює опитування приладів і збережений Dashboard.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -854,10 +854,8 @@ export function DashboardLiveView({
 
       <section className="overflow-hidden rounded-3xl border border-white/[0.08] bg-[#091a31]/90">
         <div className="border-b border-white/[0.07] px-5 py-4">
-          <h2 className="text-lg font-semibold text-white">Latest selected channels</h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Кожен рядок відповідає збереженому item; універсальний inventory не запитується.
-          </p>
+          <h2 className="text-lg font-semibold text-white">Останні значення датчиків</h2>
+          <p className="mt-1 text-xs text-slate-500">Один рядок — один датчик цього Dashboard.</p>
         </div>
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
