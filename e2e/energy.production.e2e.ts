@@ -611,7 +611,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     const chart = page.getByTestId("energy-history-chart");
     const plot = chart.getByRole("application", { name: "Інтерактивний графік вимірювань" });
     await expect(plot).toBeVisible();
-    await expect(chart.getByText("W · Збережена історія", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вт · Збережена історія", { exact: true })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Показник" })).toHaveCount(0);
     // #1927: one edge read plus at most 6 continuity checkpoints per node, shared by all five meter cards
     await expect.poll(() => cumulativeHistoryReads(requests)).toBeGreaterThanOrEqual(1);
@@ -645,7 +645,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       "W1 · Струм",
       "SDM120M · Напруга",
     ]);
-    await expect(chart.getByText("W / V / A · Збережена історія", { exact: true })).toBeVisible();
+    await expect(chart.getByText("Вт / В / А · Збережена історія", { exact: true })).toBeVisible();
     await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Осей 3");
     await plot.focus();
     await plot.press("End");
