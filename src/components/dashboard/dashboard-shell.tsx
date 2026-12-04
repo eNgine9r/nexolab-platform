@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowUpRight, ChevronRight, Settings2 } from "lucide-react";
 
 import { readCameraInventory } from "@/features/cameras/domain";
@@ -16,7 +16,8 @@ import { AlarmsPanel } from "./alarms-panel";
 import { KpiCard } from "./kpi-card";
 import { LabMap } from "./lab-map";
 import { LiveInventoryPanel } from "./live-inventory-panel";
-import { useCommissionedNames } from "@/features/charts/use-commissioned-names";
+import { operatorDisplayNames } from "@/features/charts/operator-names";
+import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { NodesPanel } from "./nodes-panel";
 import { OverviewSecondaryWorkspace } from "./overview-secondary-workspace";
 import { OverviewWorkspaceLayout } from "./overview-workspace-layout";
@@ -79,7 +80,8 @@ export function DashboardShell() {
       visibleChannelIds: temperatureVisibility.visibleChannelIds,
     }),
   });
-  const commissionedNames = useCommissionedNames(organizationId, security.mode === "live" && securityReady);
+  // #1852: one naming system on the Overview (tiles, chart legend, alerts and inventory)
+  const nameSources = useOperatorNameSources(organizationId, security.mode === "live" && securityReady);
   const sessionCounts = useActiveSessionCounts({
     enabled: security.mode === "live" && securityReady,
     organizationId,
@@ -92,6 +94,14 @@ export function DashboardShell() {
             : item,
         )
       : telemetry.kpis;
+
+  // #1852: computed before any early return (rules of hooks)
+  const viewSamples = telemetry.view?.samples;
+  const channelNames = useMemo(
+    () => operatorDisplayNames([...(viewSamples ?? []), ...telemetry.temperatures], nameSources),
+    [nameSources, telemetry.temperatures, viewSamples],
+  );
+  const equipmentNames = nameSources.equipmentNames ?? {};
 
   if (
     security.mode === "live" &&
@@ -261,7 +271,7 @@ export function DashboardShell() {
                       monitored.channelIds.length > 0 &&
                       temperatureVisibility.visibleChannelIds.length === 0
                     }
-                    channelNames={commissionedNames.displayNames}
+                    channelNames={channelNames}
                   />
                 </Panel>
               }
@@ -280,8 +290,8 @@ export function DashboardShell() {
                       mode={telemetry.mode}
                       organizationId={organizationId}
                       samples={liveSamples}
-                      equipmentNames={commissionedNames.equipmentNames}
-                      channelNames={commissionedNames.displayNames}
+                      equipmentNames={equipmentNames}
+                      channelNames={channelNames}
                     />
                   </Panel>
                 ) : null
@@ -302,7 +312,7 @@ export function DashboardShell() {
                         samples={liveSamples}
                         status={telemetry.status}
                         freshSamples={telemetry.view?.freshSamples}
-                        equipmentNames={commissionedNames.equipmentNames}
+                        equipmentNames={equipmentNames}
                       />
                     ) : (
                       <NodesPanel />

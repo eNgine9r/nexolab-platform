@@ -407,7 +407,7 @@ test("Overview temperature history applies a fixed custom period against real Po
     await expect(host).toHaveAttribute("data-chart-x-domain-to-ms", String(toMs));
     await expect.poll(() => panel.locator("canvas").count()).toBeGreaterThan(0);
     await expect(panel.getByTestId("chart-accessible-summary")).toContainText("Стан Фіксований період");
-    await expect(panel).toContainText("106-03");
+    await expect(panel).toContainText("Датчик 3"); // #1852: short sensor name for input 106-03
     await expect(panel).not.toContainText("Актуально");
 
     await test.step("a later live sample does not extend the fixed window", async () => {

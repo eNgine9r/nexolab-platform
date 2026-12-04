@@ -143,9 +143,10 @@ it("finds authorized channel names and shows them in the selected chart context"
   const chart = screen.getByTestId("live-selected-context");
   expect(await within(chart).findByText(/Подача повітря/)).toBeVisible();
   // #1852: the commissioned equipment name leads; the technical IDs stay in the tooltip
-  expect(within(chart).getByText(/XR75 камера 106 · Подача повітря/)).toBeVisible();
+  // #1852: the chip is the sensor name with its unit; device and technical IDs stay in the tooltip
+  expect(within(chart).getByText(/Подача повітря · °C/)).toBeVisible();
   expect(within(chart).queryByText(/K106 ·/)).not.toBeInTheDocument();
-  expect(within(chart).getByTitle("Технічний ID обладнання: K106 · Технічний канал: 106-03")).toBeVisible();
+  expect(within(chart).getByTitle("XR75 камера 106 · K106 · 106-03 · temperature.probe")).toBeVisible();
 
   const search = screen.getByPlaceholderText("Назва датчика, прилад або технічний ID");
   fireEvent.change(search, { target: { value: "подача" } });
@@ -330,7 +331,7 @@ describe("responsive Live inventory", () => {
     const telemetry = model();
     render(<LiveTelemetryExplorer telemetry={telemetry} />);
     const row = screen.getByTestId("live-channel-row");
-    const checkbox = within(row).getByRole("checkbox", { name: /Порівнювати K106 106-03/ });
+    const checkbox = within(row).getByRole("checkbox", { name: /^Порівнювати / });
     expect(within(row).getAllByRole("checkbox")).toHaveLength(1);
     expect(row.querySelector("details")).not.toHaveAttribute("open");
     expect(within(row).getByText("Деталі каналу")).toBeVisible();
