@@ -4,6 +4,7 @@ import {
   energyMeterSupportsMetric,
   type EnergyMetricId,
 } from "./energy-telemetry";
+import { axisUnitLabel, valueUnitLabel } from "@/features/charts/units";
 import { energyMeterIdentity, type CommissionedEnergyMeter } from "./energy-commissioned-meters";
 
 export interface EnergySeriesSelection {
@@ -56,7 +57,15 @@ export function energySeriesForMeters(
   );
 }
 
+/** Axis caption of a quantity: its screen unit, or «cos φ» for the power factor (#2121). */
 export function energySeriesDisplayUnit(metric: EnergyMetricId): string {
-  const unit = ENERGY_METRICS.find((item) => item.id === metric)?.expectedUnit ?? "";
-  return unit === "degC" ? "°C" : unit === "ratio" ? "PF" : unit;
+  return axisUnitLabel(ENERGY_METRICS.find((item) => item.id === metric)?.expectedUnit ?? "");
+}
+
+/** A quantity in words with its unit («Напруга, В»); a dimensionless one keeps only its name. */
+export function energyMetricCaption(metric: EnergyMetricId): string {
+  const definition = ENERGY_METRICS.find((item) => item.id === metric);
+  if (!definition) return metric;
+  const unit = valueUnitLabel(definition.expectedUnit);
+  return unit ? `${definition.label}, ${unit}` : definition.label;
 }

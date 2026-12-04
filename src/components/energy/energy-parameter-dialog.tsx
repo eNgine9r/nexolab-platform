@@ -2,8 +2,9 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { displayUnit } from "@/features/charts/units";
 import {
-  energySeriesDisplayUnit,
+  energyMetricCaption,
   energySeriesSelectionKey,
   normalizeEnergySeriesSelection,
   type EnergySeriesSelection,
@@ -68,7 +69,13 @@ export function EnergyParameterDialog({
         });
         if (selectedOnly && !selectedKeys.has(key)) return false;
         if (!normalizedSearch || matchesMeter) return true;
-        return [metric.label, metric.shortLabel, metric.id, metric.expectedUnit]
+        return [
+          metric.label,
+          metric.shortLabel,
+          metric.id,
+          metric.expectedUnit,
+          displayUnit(metric.expectedUnit),
+        ]
           .join(" ")
           .toLocaleLowerCase("uk-UA")
           .includes(normalizedSearch);
@@ -195,7 +202,7 @@ export function EnergyParameterDialog({
                         className="h-4 w-4 shrink-0 accent-cyan-400"
                       />
                       <span className="min-w-0">
-                        {metric.label} · {energySeriesDisplayUnit(metric.id)}
+                        {energyMetricCaption(metric.id)}
                         {!supported ? (
                           <span id={descriptionId} className="mt-1 block text-[11px] leading-4">
                             Не підтримується цим лічильником

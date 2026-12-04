@@ -1,3 +1,4 @@
+import { valueWithUnit } from "@/features/charts/units";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import type { CommissionedEnergyMeter } from "@/features/energy/energy-commissioned-meters";
 import type { TelemetrySample } from "@/lib/telemetry/types";
@@ -263,8 +264,8 @@ export function formatEnergyValue(sample: TelemetrySample | null): string {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   }).format(sample.value);
-  const unit = canonicalUnit(sample.unit) === "degc" ? "°C" : sample.unit;
-  return canonicalUnit(unit) === "ratio" ? value : `${value} ${unit}`;
+  // #2121: the screen unit («Вт», «кВт·год»); the power factor is a bare number
+  return valueWithUnit(value, definition?.expectedUnit ?? sample.unit);
 }
 
 export function formatCapturedAt(sample: TelemetrySample | null, displayTimeZone = "UTC"): string {

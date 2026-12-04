@@ -619,7 +619,7 @@ export function RefrigerationControllerHistory({
       />
       <RefrigerationControllerChart
         title="Швидкість компресора"
-        context="Embraco Sync · rpm"
+        context="Embraco Sync · об/хв"
         rangeLabel={chartRangeLabel}
         scene={annotatedCompressorScene}
         afterPlot={temperatureScene.series.length ? undefined : timelineLanes}

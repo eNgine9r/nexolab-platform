@@ -557,7 +557,7 @@ test("Energy comparison history applies a fixed custom period against real Postg
       created.push(liveEventId);
       publishLiveSample(energyPoint, liveEventId, 777);
       // The live sample really reached the page: the W1 meter card shows it.
-      await expect(page.getByText("777 W", { exact: true }).first()).toBeVisible();
+      await expect(page.getByText("777 Вт", { exact: true }).first()).toBeVisible();
       await page.waitForTimeout(1_500);
       await expect(host).toHaveAttribute("data-chart-x-domain-from-ms", String(fromMs));
       await expect(host).toHaveAttribute("data-chart-x-domain-to-ms", String(toMs));
