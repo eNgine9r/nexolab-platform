@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+
+import { instrumentLiveLink } from "@/features/equipment/instrument-live-link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   createCommissioningIdempotencyKey,
@@ -435,12 +437,27 @@ export function QuickDeviceSetup(props: Props) {
                   : "Повторити перевірку"}
           </button>
         ) : (
-          <Link
-            href="/equipment?section=connections"
-            className="rounded-xl bg-cyan-300 px-6 py-3 text-sm font-semibold text-slate-950"
-          >
-            Відкрити прилади
-          </Link>
+          <>
+            {/* #1923: the shortest path from connecting an instrument to seeing its readings */}
+            {saved && instrumentLiveLink(saved) ? (
+              <Link
+                href={instrumentLiveLink(saved)!}
+                className="rounded-xl bg-cyan-300 px-6 py-3 text-sm font-semibold text-slate-950"
+              >
+                Показати показники
+              </Link>
+            ) : null}
+            <Link
+              href="/equipment?section=connections"
+              className={
+                saved && instrumentLiveLink(saved)
+                  ? "rounded-xl border border-cyan-300/30 px-6 py-3 text-sm text-cyan-200"
+                  : "rounded-xl bg-cyan-300 px-6 py-3 text-sm font-semibold text-slate-950"
+              }
+            >
+              Відкрити прилади
+            </Link>
+          </>
         )}
         {done || correctable ? (
           <button
