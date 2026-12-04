@@ -9,6 +9,7 @@ import {
   buildAlertTelemetrySelectionModel,
   commitAlertTelemetryScope,
 } from "@/lib/alerts/telemetry-selection";
+import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 import { useLiveDashboardInventory } from "@/hooks/use-live-dashboard-inventory";
 
@@ -23,6 +24,8 @@ export function AlertsTelemetryScope() {
     organizationId,
   });
   const model = useMemo(() => buildAlertTelemetrySelectionModel(inventory.items), [inventory.items]);
+  // #1852: the same operator names as the live terminal and Overview
+  const nameSources = useOperatorNameSources(organizationId, security.mode === "live" && securityReady);
   const [telemetryPoints, setTelemetryPoints] = useState<string[] | undefined>(undefined);
   const [committedSelection, setCommittedSelection] = useState<string[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -131,5 +134,11 @@ export function AlertsTelemetryScope() {
     </section>
   );
 
-  return <AlertsWorkspace telemetryPoints={telemetryPoints} telemetrySelector={selector} />;
+  return (
+    <AlertsWorkspace
+      telemetryPoints={telemetryPoints}
+      telemetrySelector={selector}
+      nameSources={nameSources}
+    />
+  );
 }
