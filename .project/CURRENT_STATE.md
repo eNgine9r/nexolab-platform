@@ -1,3 +1,28 @@
+## 2026-12-04 (3) — UI redesign: pass 1 merged, pass 2 (units and energy) in CI
+
+- **Pass 1 «Огляд → вітрина → графік датчика за 24 години» is merged:**
+  - #2113 / PR #2114 (`8d14b445`): the Overview lists sensors as rows grouped by cabinet; one action opens the 24-hour history of a sensor; «Назад до Огляду» returns.
+  - #2113 / PR #2118 (`c3270a13`): «Потребує уваги» names sensor deviations with cabinet, reason and last valid reading; the healthy status is one line beside the list.
+  - #2119 / PR #2120 (`faee8d1f`): the cabinet's «Графіки» has a compact header, so the plot is in the first window after the navigation.
+  - CI fix PR #2116: `opentelemetry-api` is bounded below 1.46 in both FastAPI images.
+- **Measured on the CI acceptance stack** (bench data with two sensor rows, not the Raspberry Pi):
+
+  | Measurement                                                | Before                 | After  |
+  | ---------------------------------------------------------- | ---------------------- | ------ |
+  | Actions to a sensor's 24-hour history, PC                  | 4                      | 1      |
+  | Actions to a sensor's 24-hour history, phone               | 5                      | 1      |
+  | Overview plot visible at 1366 × 768                        | 0 px                   | 282 px |
+  | Cabinet «Графіки» plot visible after the navigation, PC    | below the first window | 280 px |
+  | Cabinet «Графіки» plot visible after the navigation, phone | below the first window | 96 px  |
+
+- **Pass 2 has started:**
+  - #2121 / PR #2122 (in CI): one unit vocabulary on screen. Charts and `/energy` say «Вт», «В», «А», «кВт·год» like the session panels already did; the power factor is a bare number with a «cos φ» axis. CSV/XLSX files and API contracts keep the machine codes.
+  - #2123 / PR #2124 (in CI, stacked on #2122): `/energy` shows meters as compact rows with one consumption period for all of them; the comparison chart starts in the first window; the developer counters are removed.
+- **Evidence PR #2115** stays unmerged by design.
+- **Production is unchanged:** `:443` on `3ac0322f`, LAN on `c3420ffc`. The consolidated frontend release waits for the owner approval `owner-approve-images-20261204-b.sh` (space for the LAN prepare step).
+- **Not verified yet:** Raspberry Pi, offline (WAN blocked), a laboratory technician's walk-through, and the eight-sensor first-window case (the bench has two rows).
+- **Next:** merge #2122 and #2124; then the energy period and export package, contextual charts (#1804, #1638), pass 3 (alerts, registry, scheme: #1853, #1923, #1963, #1918) and the end-to-end acceptance A1–A11.
+
 ## 2026-12-04 (2) — UI redesign brief: Product Owner authorisation, first Work Package in CI (#2113)
 
 - **Authorisation (Product Owner, 2026-12-04):** the whole UI/UX redesign brief is executed autonomously under `AGENTS.md`.
