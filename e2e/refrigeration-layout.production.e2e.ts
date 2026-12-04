@@ -1737,6 +1737,7 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(meters.getByText("SDM120M · адреса 1 (e2e0)").first()).toBeVisible({ timeout: 30_000 });
   publishMeterMeasurement("electrical.power.active", 118.4, "W");
   await expect(meters.getByText("✓ 118 Вт")).toBeVisible({ timeout: 30_000 });
+  page.once("dialog", (dialog) => void dialog.accept()); // #2100: unlinking asks for confirmation
   await meters.getByRole("button", { name: /^Відв’язати / }).click();
   await expect(meters.getByText("До вітрини не прив’язано жодного лічильника.")).toBeVisible({
     timeout: 30_000,
