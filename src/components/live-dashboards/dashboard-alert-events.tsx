@@ -6,6 +6,7 @@ import { alertEventTypeLabel } from "@/features/charts/alert-events";
 import type { ChartEventMarker } from "@/features/charts/domain";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import type { DashboardAlertEventsStatus } from "@/features/live-dashboards/use-dashboard-alert-events";
+import { alertStateLabel } from "@/lib/alerts/labels";
 
 const MAX_ROWS = 50;
 
@@ -13,13 +14,6 @@ const SEVERITY_TEXT: Record<NonNullable<ChartEventMarker["severity"]>, string> =
   alarm: "Аварія",
   warning: "Попередження",
   info: "Інформація",
-};
-
-const STATE_TEXT: Record<string, string> = {
-  active: "Активна",
-  acknowledged: "Підтверджена",
-  resolved: "Відновлена",
-  closed: "Закрита",
 };
 
 export function DashboardAlertEvents({
@@ -96,9 +90,7 @@ export function DashboardAlertEvents({
                     {[event.source.equipmentId, event.source.channelId].filter(Boolean).join(" · ") || "—"}
                   </td>
                   <td className="px-5 py-3">{event.severity ? SEVERITY_TEXT[event.severity] : "—"}</td>
-                  <td className="px-5 py-3">
-                    {event.status ? (STATE_TEXT[event.status] ?? event.status) : "—"}
-                  </td>
+                  <td className="px-5 py-3">{event.status ? alertStateLabel(event.status) : "—"}</td>
                   <td className="px-5 py-3 text-xs text-slate-500">
                     {event.source.entityType} · {event.source.entityId}
                   </td>

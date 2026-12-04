@@ -1,5 +1,6 @@
 "use client";
 
+import { measurementQualityLabel } from "@/lib/telemetry/quality-labels";
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, Gauge, RadioTower, Snowflake, Thermometer } from "lucide-react";
@@ -176,7 +177,7 @@ function KpiCard({
     (sample?.quality === "unknown"
       ? "Масштаб не підтверджено"
       : sample
-        ? qualityLabel(sample.quality)
+        ? measurementQualityLabel(sample.quality)
         : "Немає даних");
   return (
     <article className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-4">
@@ -212,15 +213,6 @@ function PanelMessage({ title, text, error = false }: { title: string; text: str
       <p className="mt-2 text-xs text-slate-500">{text}</p>
     </section>
   );
-}
-
-// #2023: operator wording for the measurement quality under a controller value. Quality only — it never claims
-// that a value is current; freshness is shown by the controller connection status.
-function qualityLabel(quality: string): string {
-  if (quality === "valid") return "Коректне вимірювання";
-  if (quality === "communication_error") return "Немає зв’язку";
-  if (quality === "sensor_error") return "Помилка датчика";
-  return "Немає даних";
 }
 
 /**
