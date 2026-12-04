@@ -1,3 +1,4 @@
+import { autoDeviceName } from "@/features/charts/operator-names";
 import type { CommissioningSession } from "@/features/equipment/commissioning-repository";
 
 /** An inventory identity, never an alias for a legacy Unit-only meter. */
@@ -46,7 +47,8 @@ export function commissionedEnergyMeters(
       equipmentId,
       family: "sdm120",
       modelLabel: "Eastron · SDM120M",
-      label: session.displayName?.trim() || `SDM120M · ${busId} · Unit ${unitId}`,
+      // #1852: the commissioned name, otherwise the short automatic device name («Електролічильник 1»)
+      label: session.displayName?.trim() || autoDeviceName(equipmentId),
     };
     candidates.set(key, [...(candidates.get(key) ?? []), meter]);
   }
