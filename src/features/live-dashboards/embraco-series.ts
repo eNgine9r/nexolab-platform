@@ -33,9 +33,18 @@ const OPERATOR_EMBRACO_SERIES = {
 
 type OperatorSeriesChannel = keyof typeof OPERATOR_EMBRACO_SERIES;
 
-function configuredOperatorSeries(item: LiveDashboardItem) {
+/** The fields that identify a saved or draft series (a draft item has no id, position or registry row yet). */
+type SeriesItemIdentity = {
+  channel_ref_id?: string | null;
+  node_id?: string | null;
+  equipment_id?: string | null;
+  channel_id: string;
+  metric: string;
+};
+
+function configuredOperatorSeries(item: SeriesItemIdentity) {
   if (
-    item.channel_ref_id !== null ||
+    (item.channel_ref_id ?? null) !== null ||
     item.node_id !== "edge-01" ||
     item.equipment_id !== "EMBRACO-2" ||
     !Object.hasOwn(OPERATOR_EMBRACO_SERIES, item.channel_id)
@@ -47,7 +56,7 @@ function configuredOperatorSeries(item: LiveDashboardItem) {
 }
 
 /** #1852: the operator's short name of one saved series (no technical channel ID in the label). */
-export function savedDashboardSeriesLabel(item: LiveDashboardItem): string {
+export function savedDashboardSeriesLabel(item: SeriesItemIdentity): string {
   return (
     configuredOperatorSeries(item)?.name ??
     autoChannelName({ channelId: item.channel_id, metric: item.metric })
@@ -55,7 +64,9 @@ export function savedDashboardSeriesLabel(item: LiveDashboardItem): string {
 }
 
 /** #1852: the technical identity of a saved series, for tooltips and details only. */
-export function savedDashboardSeriesTechnical(item: LiveDashboardItem): string {
+export function savedDashboardSeriesTechnical(
+  item: Pick<LiveDashboardItem, "equipment_id" | "channel_id" | "metric">,
+): string {
   return [item.equipment_id, item.channel_id, item.metric].filter(Boolean).join(" · ");
 }
 
