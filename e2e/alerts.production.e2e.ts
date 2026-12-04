@@ -416,6 +416,27 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
     writeFileSync("test-results-alerts/issue-2128-first-window.json", JSON.stringify(firstWindow, null, 2));
     await page.setViewportSize({ width: 1440, height: 1000 });
 
+    // #2130: one action from the alert to the chart of its sensor at the time of the event. The alert has just
+    // started, so the rolling «1 година» contains it and keeps following new data.
+    const historyHref = await page.getByTestId("alert-history-link").getAttribute("href");
+    expect(historyHref).toContain("/live?workspace=explorer&range=1h");
+    expect(historyHref).toContain(
+      `compare=${encodeURIComponent("edge-01|K106|106-03|temperature.probe|degC")}`,
+    );
+    const chartPage = await page.context().newPage();
+    try {
+      await chartPage.goto(historyHref!, { waitUntil: "domcontentloaded" });
+      await expect(chartPage.getByRole("button", { name: "1 година", exact: true })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+        { timeout: 60_000 },
+      );
+      await expect(chartPage.getByTestId("chart-series-legend-row")).toHaveCount(1, { timeout: 60_000 });
+      await chartPage.screenshot({ path: "test-results-alerts/issue-2130-alert-chart.png" });
+    } finally {
+      await chartPage.close();
+    }
+
     await page
       .getByPlaceholder("Що перевірено оператором…")
       .fill("Operator inspected K106 and confirmed the excursion");
