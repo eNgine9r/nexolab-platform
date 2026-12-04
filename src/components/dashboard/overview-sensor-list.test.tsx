@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { overviewSensorGroups } from "@/features/dashboard/overview-sensor-rows";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-import { OverviewSensorList, OverviewSensorSummary } from "./overview-sensor-list";
+import { OverviewDeviations, OverviewSensorList, OverviewSensorSummary } from "./overview-sensor-list";
 
 const NOW = Date.parse("2026-12-04T14:41:00Z");
 
@@ -88,5 +88,32 @@ describe("#2113 Overview sensor list", () => {
     fireEvent.change(search, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: /Показати всі датчики · ще 2/ }));
     expect(screen.getAllByTestId("overview-sensor-row")).toHaveLength(10);
+  });
+
+  it("names each deviation with its cabinet, reason and last valid reading, and links to the history", () => {
+    const groups = overviewSensorGroups(
+      [sample("106-01", 3.8), sample("106-02", null), sample("107-01", 9.4, { alarm: "high" })],
+      NOW,
+      {
+        cabinets: { "edge-01/106-02": { id: "cab-a", name: "Вітрина А" } },
+        sources: { userNames: { "edge-01/106-02": "Повітря на виході" } },
+        lastValidFor: (key) => (key.includes("106-02") ? { value: 3.8, atMs: NOW - 9 * 60_000 } : null),
+      },
+    );
+    render(<OverviewDeviations groups={groups} now={NOW} timeZone="UTC" />);
+    const items = screen.getAllByTestId("overview-deviation");
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent("Вітрина А · Повітря на виході");
+    expect(items[0]).toHaveTextContent("Помилка датчика");
+    expect(items[0]).toHaveTextContent("останній достовірний вимір 3,8 °C о 14:32");
+    expect(items[0].getAttribute("href")).toContain("/refrigeration/cab-a?tab=graphs&range=24h");
+    // a reading outside its limit keeps its value next to the reason
+    expect(items[1]).toHaveTextContent("Вище межі · 9,4 °C");
+  });
+
+  it("shows nothing when every sensor is fine", () => {
+    const groups = overviewSensorGroups([sample("106-01", 3.8)], NOW);
+    const { container } = render(<OverviewDeviations groups={groups} now={NOW} timeZone="UTC" />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

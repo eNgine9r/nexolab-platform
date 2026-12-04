@@ -49,7 +49,10 @@ import type {
 } from "@/hooks/use-dashboard-telemetry";
 import type { Xjp60dTargetDiagnostic } from "@/hooks/use-xjp60d-sensor-management";
 import type { DashboardTelemetryStatus } from "@/lib/telemetry/dashboard-state";
-import { overviewSensorGroups } from "@/features/dashboard/overview-sensor-rows";
+import {
+  useOverviewSensorGroups,
+  type OverviewSensorGroupsState,
+} from "@/components/dashboard/use-overview-sensor-groups";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 const ranges: Array<{ value: DashboardHistoryPreset; label: string }> = historyPeriodOptions([
@@ -353,7 +356,6 @@ function HistoryChart({
 
 function LiveTemperatureGrid({
   status,
-  samples,
   historySamples,
   historyStore = null,
   historyVersion = 0,
@@ -367,10 +369,9 @@ function LiveTemperatureGrid({
   targetDiagnostics,
   allMonitoredChannelsHidden,
   channelNames,
-  nameSources,
+  sensorGroups,
 }: {
   status: DashboardTelemetryStatus;
-  samples: TelemetrySample[];
   historySamples: TelemetrySample[];
   historyStore?: OverviewHistoryStore | null;
   historyVersion?: number;
@@ -384,35 +385,11 @@ function LiveTemperatureGrid({
   targetDiagnostics: Xjp60dTargetDiagnostic[];
   allMonitoredChannelsHidden: boolean;
   channelNames?: Readonly<Record<string, string>>;
-  nameSources?: OperatorNameSources;
+  /** #2113: the rows, computed once by the page (or by the standalone wrapper below). */
+  sensorGroups: OverviewSensorGroupsState;
 }) {
   const displayTimeZone = useDisplayTimeZone();
-  // #2017: an advancing clock, so a channel leaves the list when it crosses the 24 h cutoff without a reload
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    // #2097: often enough for a row to turn «Застаріло» soon after its freshness threshold passes
-    const tick = window.setInterval(() => setNow(Date.now()), 10_000);
-    return () => window.clearInterval(tick);
-  }, []);
-  // #2113: rows grouped by cabinet; a failed poll shows the newest valid reading of the loaded history
-  const groups = useMemo(
-    () =>
-      overviewSensorGroups(samples, now, {
-        // without the name sources (tests, a session view) the legend names are the operator's names
-        sources: nameSources ?? { userNames: channelNames },
-        cabinets: nameSources?.cabinets,
-        lastValidFor: (key) => {
-          const columns = historyStore?.columns[key];
-          const last = columns ? columns.validTimestamps.length - 1 : -1;
-          return columns && last >= 0
-            ? { value: columns.validValues[last], atMs: columns.validTimestamps[last] }
-            : null;
-        },
-      }),
-    // historyVersion: the store is mutated in place by live samples.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [channelNames, historyStore, historyVersion, nameSources, now, samples],
-  );
+  const { groups, now } = sensorGroups;
   const visibleChannels = new Set(groups.flatMap((group) => group.rows.map((row) => row.channelId)));
   const pending = targetDiagnostics
     .filter((item) => item.state === "initializing" && !visibleChannels.has(item.channel_id))
@@ -507,6 +484,24 @@ function LiveTemperatureGrid({
   );
 }
 
+type LiveGridProps = Parameters<typeof LiveTemperatureGrid>[0];
+
+/** Used without a page around it (tests, embedded views): computes the rows itself. */
+function StandaloneLiveTemperatureGrid({
+  samples,
+  nameSources,
+  ...grid
+}: Omit<LiveGridProps, "sensorGroups"> & { samples: TelemetrySample[]; nameSources?: OperatorNameSources }) {
+  const sensorGroups = useOverviewSensorGroups({
+    samples,
+    nameSources,
+    channelNames: grid.channelNames,
+    historyStore: grid.historyStore,
+    historyVersion: grid.historyVersion,
+  });
+  return <LiveTemperatureGrid {...grid} sensorGroups={sensorGroups} />;
+}
+
 export function TemperatureChart({
   mode = "demo",
   status = "demo",
@@ -525,6 +520,7 @@ export function TemperatureChart({
   allMonitoredChannelsHidden = false,
   channelNames,
   nameSources,
+  sensorGroups,
 }: {
   mode?: "demo" | "live";
   status?: DashboardTelemetryStatus;
@@ -543,29 +539,32 @@ export function TemperatureChart({
   allMonitoredChannelsHidden?: boolean;
   /** Operator names of channels keyed `node/channel` (commissioned names). */
   channelNames?: Readonly<Record<string, string>>;
-  /** #2113: name sources and cabinet membership for the sensor list. */
+  /** #2113: name sources and cabinet membership for the sensor list (used when `sensorGroups` is not given). */
   nameSources?: OperatorNameSources;
+  /** #2113: the rows already computed by the page, shared with its summary and «Потребує уваги». */
+  sensorGroups?: OverviewSensorGroupsState;
 }) {
   if (mode === "live") {
-    return (
-      <LiveTemperatureGrid
-        status={status}
-        samples={samples}
-        historySamples={historySamples}
-        historyStore={historyStore}
-        historyVersion={historyVersion}
-        historyRange={historyRange}
-        historyStatus={historyStatus}
-        historyWindow={historyWindow}
-        historyError={historyError}
-        onHistoryRangeChange={onHistoryRangeChange}
-        onHistoryCustomRange={onHistoryCustomRange}
-        onHistoryRetry={onHistoryRetry}
-        targetDiagnostics={targetDiagnostics}
-        allMonitoredChannelsHidden={allMonitoredChannelsHidden}
-        channelNames={channelNames}
-        nameSources={nameSources}
-      />
+    const grid = {
+      status,
+      historySamples,
+      historyStore,
+      historyVersion,
+      historyRange,
+      historyStatus,
+      historyWindow,
+      historyError,
+      onHistoryRangeChange,
+      onHistoryCustomRange,
+      onHistoryRetry,
+      targetDiagnostics,
+      allMonitoredChannelsHidden,
+      channelNames,
+    };
+    return sensorGroups ? (
+      <LiveTemperatureGrid {...grid} sensorGroups={sensorGroups} />
+    ) : (
+      <StandaloneLiveTemperatureGrid {...grid} samples={samples} nameSources={nameSources} />
     );
   }
 

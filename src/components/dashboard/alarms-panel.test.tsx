@@ -59,6 +59,16 @@ describe("AlarmsPanel", () => {
     expect(screen.queryByRole("button", { name: "Повторити" })).not.toBeInTheDocument();
   });
 
+  it("points at the sensor deviations listed above it instead of claiming all is quiet (#2113)", () => {
+    mocks.useAlerts.mockReturnValue(readModel({ value: [], status: "ready" }));
+
+    render(<AlarmsPanel mode="live" organizationId="org-a" sensorDeviations={1} />);
+
+    expect(screen.getByText("У журналі тривог відкритих подій немає")).toBeVisible();
+    expect(screen.getByText(/Відхилення датчиків показано вище/)).toBeVisible();
+    expect(screen.queryByText("Відкритих подій немає")).not.toBeInTheDocument();
+  });
+
   it("does not show a green all-clear when refreshing a cached empty journal fails", () => {
     mocks.useAlerts.mockReturnValue(
       readModel({ value: [], error: new Error("Alerts API unavailable"), status: "error" }),

@@ -9,6 +9,7 @@ import { readCameraInventory } from "@/features/cameras/domain";
 import { hasPermission } from "@/features/security/security-session";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 import { useDashboardTelemetry } from "@/hooks/use-dashboard-telemetry";
+import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 import { useXjp60dSensorManagement } from "@/hooks/use-xjp60d-sensor-management";
 import { useMonitoredTemperatureChannels } from "@/hooks/use-monitored-temperature-channels";
 
@@ -16,7 +17,8 @@ import { AlarmsPanel } from "./alarms-panel";
 import { KpiCard } from "./kpi-card";
 import { LabMap } from "./lab-map";
 import { LiveInventoryPanel } from "./live-inventory-panel";
-import { LiveOverviewSensorSummary } from "./overview-sensor-list";
+import { OverviewDeviations, OverviewSensorSummary } from "./overview-sensor-list";
+import { useOverviewSensorGroups } from "./use-overview-sensor-groups";
 import { operatorDisplayNames } from "@/features/charts/operator-names";
 import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { NodesPanel } from "./nodes-panel";
@@ -103,6 +105,15 @@ export function DashboardShell() {
     [nameSources, telemetry.temperatures, viewSamples],
   );
   const equipmentNames = nameSources.equipmentNames ?? {};
+  // #2113: one set of sensor rows for the list, the summary in its header and «Потребує уваги»
+  const sensorGroups = useOverviewSensorGroups({
+    samples: telemetry.temperatures,
+    nameSources,
+    channelNames,
+    historyStore: telemetry.historyStore,
+    historyVersion: telemetry.historyVersion,
+  });
+  const displayTimeZone = useDisplayTimeZone();
 
   if (
     security.mode === "live" &&
@@ -179,10 +190,7 @@ export function DashboardShell() {
                   action={
                     telemetry.mode === "live" ? (
                       <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                        <LiveOverviewSensorSummary
-                          samples={telemetry.temperatures}
-                          nameSources={nameSources}
-                        />
+                        <OverviewSensorSummary groups={sensorGroups.groups} />
                         <button
                           type="button"
                           onClick={() => setTemperatureVisibilityOpen(true)}
@@ -236,7 +244,7 @@ export function DashboardShell() {
                       temperatureVisibility.visibleChannelIds.length === 0
                     }
                     channelNames={channelNames}
-                    nameSources={nameSources}
+                    sensorGroups={sensorGroups}
                   />
                 </Panel>
               }
@@ -251,12 +259,28 @@ export function DashboardShell() {
                     }
                     className="min-w-0"
                   >
+                    {/* #2113: deviations of the measurements first, then the events of the alert journal */}
+                    {telemetry.mode === "live" ? (
+                      <OverviewDeviations
+                        groups={sensorGroups.groups}
+                        now={sensorGroups.now}
+                        timeZone={displayTimeZone}
+                      />
+                    ) : null}
                     <AlarmsPanel
                       mode={telemetry.mode}
                       organizationId={organizationId}
                       samples={liveSamples}
                       equipmentNames={equipmentNames}
                       channelNames={channelNames}
+                      sensorDeviations={
+                        telemetry.mode === "live"
+                          ? sensorGroups.groups.reduce(
+                              (count, group) => count + group.rows.filter((row) => row.problem).length,
+                              0,
+                            )
+                          : 0
+                      }
                     />
                   </Panel>
                 ) : null
