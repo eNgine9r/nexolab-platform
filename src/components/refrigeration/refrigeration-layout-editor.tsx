@@ -484,7 +484,7 @@ export function RefrigerationLayoutEditor({
       if (result.error.code === "LAYOUT_VERSION_CONFLICT") {
         setVersionConflict(result.error);
       } else {
-        setRepositoryError(repositoryErrorMessage(result.error));
+        setRepositoryError(saveFailureMessage(result.error));
       }
       setRepositoryState("ready");
       return;
@@ -949,6 +949,22 @@ function formatRecoveryTimestamp(value: string, displayTimeZone: string): string
   } catch {
     return value;
   }
+}
+
+/**
+ * #2145: an unreachable or failing server is not a mistake in the scheme. The operator is told what happened,
+ * that the positions are still on the screen, and that saving can be repeated.
+ */
+function saveFailureMessage(error: LayoutRepositoryError): string {
+  if (
+    error.code === "LAYOUT_VALIDATION_FAILED" &&
+    error.issues.length > 0 &&
+    error.issues.every((issue) => issue.code === "REQUEST_FAILED")
+  ) {
+    const reason = error.issues.map((issue) => issue.message).join(" ");
+    return `Схему не збережено. ${reason} Ваші зміни залишилися на екрані — повторіть збереження.`;
+  }
+  return repositoryErrorMessage(error);
 }
 
 function repositoryErrorMessage(error: LayoutRepositoryError): string {

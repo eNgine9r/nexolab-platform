@@ -430,7 +430,7 @@ function mapHttpError(equipmentId: string, payload: unknown, status: number): La
     equipmentId,
     issues: (detail?.issues?.length
       ? detail.issues
-      : [detail?.message ?? `Layout API request failed with HTTP ${status}.`]
+      : [detail?.message ?? `Сервер схем обладнання відповів помилкою (HTTP ${status}).`]
     ).map((message) => ({
       code: status >= 500 ? "REQUEST_FAILED" : "SERVER_VALIDATION",
       message,
