@@ -5,6 +5,7 @@ import { AlertTriangle, Pencil, Plus, Replace, Trash2, Undo2, X } from "lucide-r
 
 import { RefrigerationIconButton } from "@/components/refrigeration/refrigeration-icon-button";
 import type { RefrigerationEquipment, SensorSide } from "@/data/refrigeration";
+import { autoChannelName, metricLabel, unitLabel } from "@/features/charts/operator-names";
 import type { AvailableSensor } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { isInactiveLegacyChannel } from "@/features/refrigeration/sensor-picker";
 import {
@@ -391,8 +392,12 @@ function SensorPlacementManagerSession({
                   </button>
                 </div>
               )}
-              <p className="mt-1 truncate text-[9px] text-blue-200/55">
-                Канал {selectedSensor.id} · {selectedSensor.metric} · {selectedSensor.unit}
+              <p
+                className="mt-1 truncate text-[9px] text-blue-200/55"
+                title={`${selectedSensor.id} · ${selectedSensor.metric}`}
+              >
+                {metricLabel(selectedSensor.metric)} · {unitLabel(selectedSensor.unit)} · канал{" "}
+                {selectedSensor.id}
               </p>
             </div>
             <RefrigerationIconButton
@@ -510,7 +515,7 @@ function SensorPlacementManagerSession({
 function quickChannelLabel(channel: AvailableSensor): string {
   if (channel.displayName) return channel.displayName;
   if (channel.inputNumber) return `Вхід ${channel.inputNumber}`;
-  return channel.inventoryNumber ? `№ ${channel.inventoryNumber}` : channel.channelId;
+  return channel.inventoryNumber ? `№ ${channel.inventoryNumber}` : autoChannelName(channel);
 }
 
 function QuickSensorPicker({
@@ -565,7 +570,7 @@ function QuickSensorPicker({
         const status = channelTelemetryLabel(channel, now);
         const description = channel.controllerLabel
           ? status === CHANNEL_TELEMETRY_LABELS.live
-            ? `${channel.latestValue} °C`
+            ? `${channel.latestValue === null ? "—" : channel.latestValue.toFixed(1)} ${unitLabel(channel.unit)}`
             : status === CHANNEL_TELEMETRY_LABELS.stale ||
                 (channel.latestValue === null && status === CHANNEL_TELEMETRY_LABELS.noData)
               ? "Немає свіжих даних"

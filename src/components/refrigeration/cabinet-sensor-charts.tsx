@@ -16,6 +16,7 @@ import {
   cabinetSeriesBounds,
   cabinetSeriesKeys,
 } from "@/features/refrigeration/cabinet-series";
+import { sensorLabel } from "@/features/charts/operator-names";
 import type { SensorBinding } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { useLiveTelemetry } from "@/hooks/use-live-telemetry";
 
@@ -73,7 +74,8 @@ export function CabinetSensorCharts({
     () =>
       Object.fromEntries(
         openBindings
-          .filter((binding) => binding.label.trim())
+          // #1852: a label still equal to the channel ID is not a name; the chart's short automatic name is used
+          .filter((binding) => binding.label.trim() && binding.label.trim() !== binding.channelId)
           .map((binding) => [`${binding.nodeId}/${binding.channelId}`, binding.label.trim()]),
       ),
     [openBindings],
@@ -103,6 +105,7 @@ export function CabinetSensorCharts({
     );
   }
 
+  // #1852: the stored label; a label still equal to the channel ID is resolved with the series' own metric
   const exportLabels = new Map(
     openBindings.map((binding) => [`${binding.nodeId}|${binding.channelId}`, binding.label]),
   );
@@ -127,7 +130,10 @@ export function CabinetSensorCharts({
           historyWindow={telemetry.historyWindow}
           visibleDomain={visibleDomain}
           labelFor={(identity) =>
-            exportLabels.get(`${identity.node_id}|${identity.channel_id}`) ?? identity.channel_id
+            sensorLabel(exportLabels.get(`${identity.node_id}|${identity.channel_id}`), {
+              channelId: identity.channel_id,
+              metric: identity.metric,
+            })
           }
           bounds={bounds}
           fileName={cabinetName}

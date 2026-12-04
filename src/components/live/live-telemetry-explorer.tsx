@@ -129,7 +129,7 @@ function rangeDuration(range: CanonicalChartTimeRangeId): number | null {
 }
 
 function stateCopy(state: LiveTelemetryState): string {
-  if (state === "live") return "Live";
+  if (state === "live") return "Актуально";
   if (state === "stale") return "Застарілі дані";
   if (state === "sensor_error") return "Помилка датчика";
   if (state === "communication_error") return "Помилка зв’язку";
