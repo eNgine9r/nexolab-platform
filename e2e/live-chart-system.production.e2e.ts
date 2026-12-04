@@ -348,7 +348,19 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     const inspector = page.getByTestId("chart-inspector").first();
     await expect(inspector).toContainText("Найближче виміряне значення для кожної видимої серії");
     await expect(inspector.getByRole("row")).toHaveCount(9);
-    for (const channelId of fixture.channels) await expect(inspector).toContainText(channelId);
+    // #1852: operator names (issue400-temp-1…6 → «Датчик 1…6», issue400-voltage-1…2 → «Напруга 1…2»)
+    for (const name of [
+      "Датчик 1",
+      "Датчик 2",
+      "Датчик 3",
+      "Датчик 4",
+      "Датчик 5",
+      "Датчик 6",
+      "Напруга 1",
+      "Напруга 2",
+    ]) {
+      await expect(inspector).toContainText(name);
+    }
     await expect(inspector).toContainText(/\d+\.\d{2} °C/);
     await expect(inspector).toContainText(/\d+\.\d{2} V/);
 

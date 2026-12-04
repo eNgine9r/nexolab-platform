@@ -97,7 +97,7 @@ describe("TemperatureChart live discovery", () => {
     );
     const grid = screen.getByTestId("overview-live-value-grid");
     expect(within(grid).getByText("Верхня полиця")).toHaveAttribute("title", "126-01");
-    expect(within(grid).queryByTitle("126-01")).not.toBeInTheDocument();
+    expect(within(grid).queryByText("126-01")).not.toBeInTheDocument();
   });
 
   it("renders a proven sensor error instead of hiding the channel", () => {
