@@ -477,16 +477,10 @@ class PostgresSensorConfigurationRepository:
                     bindings_changed = False
                     for slot_key, binding in current_by_slot.items():
                         desired = desired_by_slot.get(slot_key)
-                        if desired is not None and _same_placement(
+                        if desired is not None and _binding_matches(
                             binding,
                             desired,
                         ):
-                            # #2089: a new name is a presentation change; the binding (and so the
-                            # start of the cabinet's history for this sensor) stays the same.
-                            if binding.label != desired.label:
-                                binding.label = desired.label
-                                binding.version += 1
-                                bindings_changed = True
                             active.append(binding)
                             continue
                         binding.unbound_by = actor_id.strip()
@@ -495,7 +489,7 @@ class PostgresSensorConfigurationRepository:
                         bindings_changed = True
                     for desired in payload.bindings:
                         current_binding = current_by_slot.get(desired.slot_key)
-                        if current_binding is not None and _same_placement(
+                        if current_binding is not None and _binding_matches(
                             current_binding,
                             desired,
                         ):
@@ -901,13 +895,13 @@ class PostgresSensorConfigurationRepository:
             )
 
 
-def _same_placement(
+def _binding_matches(
     binding: EquipmentSensorBinding,
     desired: SensorBindingConfigurationItem,
 ) -> bool:
-    """The same sensor in the same place; the label may differ (renamed in place)."""
     return (
         binding.channel_id == desired.channel_id
+        and binding.label == desired.label
         and binding.side == desired.side
         and binding.shelf == desired.shelf
         and binding.position == desired.position
