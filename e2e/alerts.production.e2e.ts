@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
 
 import { expect, request, test, type APIRequestContext, type Page } from "@playwright/test";
 
@@ -341,11 +342,18 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
     await page.setViewportSize({ width: 360, height: 800 });
     await page.goto("/alerts", { waitUntil: "networkidle" });
     await expect(page.getByTestId("alerts-workspace")).toBeVisible();
+    // #2128: the list comes first; the sensor filter is one line until it is opened
+    const sensorFilter = page.getByTestId("alerts-sensor-filter");
+    await expect(sensorFilter.locator("summary")).toContainText("усі датчики");
+    expect(await sensorFilter.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(false);
+    await expect(page.getByTestId("alert-reason")).toHaveText("Температура 9,4 °C — вище межі 8 °C");
+    await sensorFilter.locator("summary").click();
     await expect(page.getByTestId("alerts-telemetry-scope")).toBeVisible();
     await expect.poll(() => inventoryFixtureHits).toBeGreaterThan(0);
     // #1852: the heading is the operator name; the technical identity stays in the detail
     await expect(page.getByTestId("alert-technical-id")).toContainText("K106 · 106-03");
-    await expect(page.getByTestId("alert-detail").getByText("9,4 degC")).toBeVisible();
+    await expect(page.getByTestId("alert-detail").getByText("9,4 °C", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("alert-detail")).not.toContainText("degC");
     expect(page.url()).not.toContain(managerAToken);
 
     const selectionCount = page.getByTestId("telemetry-selection-count");
@@ -375,13 +383,38 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
     expect(scopedUrl.searchParams.getAll("telemetry_point")).toEqual([
       "edge-01|K106|106-03|temperature.probe|degC",
     ]);
-    await expect(page.getByText("Підтверджено 1 точок: серверний feed звужено.")).toBeVisible();
+    await expect(page.getByText("Показано тривоги вибраних датчиків: 1.")).toBeVisible();
+    await expect(sensorFilter.locator("summary")).toContainText("обрано датчиків: 1");
     // #1852: the heading is the operator name; the technical identity stays in the detail
     await expect(page.getByTestId("alert-technical-id")).toContainText("K106 · 106-03");
 
     await expectNoDocumentOverflow(page, 360);
     await expectNoDocumentOverflow(page, 1440);
     await expectNoDocumentOverflow(page, 1920);
+
+    // #2128 (UI redesign, pass 3): with the filter closed the first alert row is in the first window
+    await sensorFilter.locator("summary").click();
+    expect(await sensorFilter.evaluate((element) => (element as HTMLDetailsElement).open)).toBe(false);
+    const firstWindow: Record<string, { viewport: string; firstRowTopPx: number; firstRowBottomPx: number }> =
+      {};
+    for (const [device, width, height] of [
+      ["pc", 1366, 768],
+      ["phone", 390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      const rowBox = await page.getByTestId(`alert-row-${alert.id}`).boundingBox();
+      firstWindow[device] = {
+        viewport: `${width}x${height}`,
+        firstRowTopPx: rowBox ? Math.round(rowBox.y) : -1,
+        firstRowBottomPx: rowBox ? Math.round(rowBox.y + rowBox.height) : -1,
+      };
+      expect(rowBox).not.toBeNull();
+      expect(firstWindow[device].firstRowBottomPx).toBeLessThanOrEqual(height);
+      await page.screenshot({ path: `test-results-alerts/issue-2128-alerts-${device}.png` });
+    }
+    writeFileSync("test-results-alerts/issue-2128-first-window.json", JSON.stringify(firstWindow, null, 2));
+    await page.setViewportSize({ width: 1440, height: 1000 });
 
     await page
       .getByPlaceholder("Що перевірено оператором…")
@@ -407,7 +440,7 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
 
     await expect(page.getByTestId("close-alert")).toBeVisible({ timeout: 20_000 });
     await page
-      .getByPlaceholder("Чому alert можна контрольовано закрити…")
+      .getByPlaceholder("Чому тривогу можна закрити…")
       .fill("Stable clear condition verified against the configured hysteresis");
     let closeIdempotencyKey: string | null = null;
     page.on("request", (requestDetails) => {

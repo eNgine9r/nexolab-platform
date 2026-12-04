@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChevronDown, RefreshCw, SlidersHorizontal } from "lucide-react";
 
 import { SecurityGate } from "@/components/dashboard/security-gate";
 import { TelemetryPointSelector } from "@/components/telemetry-selection/telemetry-point-selector";
@@ -49,89 +49,99 @@ export function AlertsTelemetryScope() {
     );
   }
 
+  // #2128: the list of alerts comes first; the sensor filter is one line until the operator opens it
   const selector = (
-    <section className="panel p-4 sm:p-5" data-testid="alerts-telemetry-scope">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <p className="text-[9px] font-semibold tracking-[0.14em] text-cyan-300 uppercase">
-            Фільтр датчиків
-          </p>
-          <h2 className="mt-1 text-base font-semibold text-white">Точки телеметрії для стрічки тривог</h2>
-          <p className="mt-1 max-w-3xl text-[11px] leading-5 text-slate-500">
-            Показує тривоги лише вибраних датчиків. Правила тривог і опитування приладів не змінюються.
-          </p>
-        </div>
-        <button type="button" className="secondary-button" onClick={inventory.retry}>
-          <RefreshCw className={`h-4 w-4 ${inventory.status === "loading" ? "animate-spin" : ""}`} />
-          Оновити список каналів
-        </button>
-      </div>
-
-      {notice ? (
-        <p
-          className="mt-3 rounded-xl border border-cyan-300/10 bg-cyan-400/[0.05] px-3 py-2 text-[10px] text-cyan-100"
-          role="status"
-        >
-          {notice}
-        </p>
-      ) : null}
-
-      {inventory.status === "loading" || inventory.status === "idle" ? (
-        <div className="mt-4 grid min-h-28 place-items-center rounded-2xl border border-white/[0.06] bg-white/[0.02] text-[11px] text-slate-500">
-          <span className="inline-flex items-center gap-2">
-            <RefreshCw className="h-4 w-4 animate-spin text-cyan-300" />
-            Завантаження списку каналів…
+    <details className="panel group" data-testid="alerts-sensor-filter">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2 text-sm text-slate-200 [&::-webkit-details-marker]:hidden">
+        <span className="flex min-w-0 items-center gap-2">
+          <SlidersHorizontal className="h-4 w-4 shrink-0 text-cyan-300" aria-hidden="true" />
+          Фільтр за датчиками
+          <span className="text-xs text-slate-400">
+            · {telemetryPoints === undefined ? "усі датчики" : `обрано датчиків: ${telemetryPoints.length}`}
           </span>
-        </div>
-      ) : null}
-
-      {inventory.status === "error" ? (
-        <div
-          className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-300/15 bg-amber-400/[0.05] p-4 text-[10px] text-amber-100"
-          role="alert"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 transition group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <section className="border-t border-white/[0.055] p-4" data-testid="alerts-telemetry-scope">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <p className="font-semibold">Список каналів недоступний.</p>
-            <p className="mt-1 text-amber-100/70">
-              {inventory.error?.message ?? "Вибір каналів тимчасово недоступний."} Поточний набір каналів
-              стрічки автоматично не розширюється.
+            <h2 className="text-sm font-semibold text-white">Тривоги яких датчиків показувати</h2>
+            <p className="mt-1 max-w-3xl text-xs leading-5 text-slate-400">
+              Показує тривоги лише вибраних датчиків. Правила тривог і опитування приладів не змінюються.
             </p>
           </div>
+          <button type="button" className="secondary-button" onClick={inventory.retry}>
+            <RefreshCw className={`h-4 w-4 ${inventory.status === "loading" ? "animate-spin" : ""}`} />
+            Оновити список датчиків
+          </button>
         </div>
-      ) : null}
 
-      {inventory.status === "ready" && model.hierarchy.leafCount === 0 ? (
-        <div className="mt-4 rounded-2xl border border-dashed border-white/[0.08] p-4 text-center text-[11px] text-slate-500">
-          Немає доступних каналів. Стрічка тривог показує поточний набір каналів.
-        </div>
-      ) : null}
+        {notice ? (
+          <p
+            className="mt-3 rounded-xl border border-cyan-300/10 bg-cyan-400/[0.05] px-3 py-2 text-xs text-cyan-100"
+            role="status"
+          >
+            {notice}
+          </p>
+        ) : null}
 
-      {inventory.status === "ready" && model.hierarchy.leafCount > 0 ? (
-        <div className="mt-4">
-          <TelemetryPointSelector
-            hierarchy={model.hierarchy}
-            value={selectorValue}
-            title="Точки тривог"
-            onConfirm={(selected) => {
-              const result = commitAlertTelemetryScope(model.hierarchy, selected);
-              if (!result.ok) {
-                setNotice(result.message);
-                return;
-              }
-              setTelemetryPoints(result.telemetryPoints);
-              setCommittedSelection(result.selectedKeys);
-              setNotice(
-                result.telemetryPoints === undefined
-                  ? "Підтверджено всі доступні точки: серверний feed не звужується."
-                  : `Підтверджено ${result.telemetryPoints.length} точок: серверний feed звужено.`,
-              );
-            }}
-            onCancel={() => setNotice("Непідтверджені зміни селектора скасовано.")}
-          />
-        </div>
-      ) : null}
-    </section>
+        {inventory.status === "loading" || inventory.status === "idle" ? (
+          <div className="mt-4 grid min-h-28 place-items-center rounded-2xl border border-white/[0.06] bg-white/[0.02] text-xs text-slate-400">
+            <span className="inline-flex items-center gap-2">
+              <RefreshCw className="h-4 w-4 animate-spin text-cyan-300" />
+              Завантаження списку датчиків…
+            </span>
+          </div>
+        ) : null}
+
+        {inventory.status === "error" ? (
+          <div
+            className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-300/15 bg-amber-400/[0.05] p-4 text-xs text-amber-100"
+            role="alert"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-semibold">Список датчиків недоступний.</p>
+              <p className="mt-1 text-amber-100/70">
+                {inventory.error?.message ?? "Вибір датчиків тимчасово недоступний."} Перелік тривог показує
+                попередній вибір датчиків.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {inventory.status === "ready" && model.hierarchy.leafCount === 0 ? (
+          <div className="mt-4 rounded-2xl border border-dashed border-white/[0.08] p-4 text-center text-xs text-slate-400">
+            Немає доступних датчиків. Перелік тривог показує попередній вибір.
+          </div>
+        ) : null}
+
+        {inventory.status === "ready" && model.hierarchy.leafCount > 0 ? (
+          <div className="mt-4">
+            <TelemetryPointSelector
+              hierarchy={model.hierarchy}
+              value={selectorValue}
+              title="Датчики"
+              onConfirm={(selected) => {
+                const result = commitAlertTelemetryScope(model.hierarchy, selected);
+                if (!result.ok) {
+                  setNotice(result.message);
+                  return;
+                }
+                setTelemetryPoints(result.telemetryPoints);
+                setCommittedSelection(result.selectedKeys);
+                setNotice(
+                  result.telemetryPoints === undefined
+                    ? "Показано тривоги всіх датчиків."
+                    : `Показано тривоги вибраних датчиків: ${result.telemetryPoints.length}.`,
+                );
+              }}
+              onCancel={() => setNotice("Зміни вибору скасовано.")}
+            />
+          </div>
+        ) : null}
+      </section>
+    </details>
   );
 
   return (
