@@ -13,7 +13,7 @@ import {
 } from "@/features/charts/domain";
 import { EChartsRendererAdapter } from "@/features/charts/echarts-adapter";
 import { inspectChartAtTimestamp } from "@/features/charts/inspection";
-import { displayUnit, partitionChartSeriesByAxisBudget } from "@/features/charts/units";
+import { partitionChartSeriesByAxisBudget, valueUnitLabel } from "@/features/charts/units";
 import { DashboardAlertEvents } from "@/components/live-dashboards/dashboard-alert-events";
 import { applyAlertAnnotations } from "@/features/charts/alert-events";
 import { flipExpiredSeries } from "@/features/charts/series-freshness";
@@ -153,7 +153,7 @@ export function EnergyHistoryChart({
           seriesKey: chartSeriesKey(series.identity),
           color: series.colorToken,
           name: series.name,
-          unit: displayUnit(series.identity.nativeUnit),
+          unit: valueUnitLabel(series.identity.nativeUnit),
           statistics:
             telemetry.intervalStatistics?.(
               energySeriesStatisticsKey(series.identity),

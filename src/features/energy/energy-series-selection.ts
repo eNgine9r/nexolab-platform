@@ -4,7 +4,7 @@ import {
   energyMeterSupportsMetric,
   type EnergyMetricId,
 } from "./energy-telemetry";
-import { axisUnitLabel, displayUnit } from "@/features/charts/units";
+import { axisUnitLabel, valueUnitLabel } from "@/features/charts/units";
 import { energyMeterIdentity, type CommissionedEnergyMeter } from "./energy-commissioned-meters";
 
 export interface EnergySeriesSelection {
@@ -66,6 +66,6 @@ export function energySeriesDisplayUnit(metric: EnergyMetricId): string {
 export function energyMetricCaption(metric: EnergyMetricId): string {
   const definition = ENERGY_METRICS.find((item) => item.id === metric);
   if (!definition) return metric;
-  const unit = displayUnit(definition.expectedUnit);
+  const unit = valueUnitLabel(definition.expectedUnit);
   return unit ? `${definition.label}, ${unit}` : definition.label;
 }

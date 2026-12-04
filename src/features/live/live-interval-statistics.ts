@@ -1,7 +1,7 @@
 import { chartSeriesKey } from "@/features/charts/domain";
 import type { ChartRendererScene } from "@/features/charts/renderer-adapter";
 import type { IntervalStatistics } from "@/features/charts/interval-statistics";
-import { displayUnit } from "@/features/charts/units";
+import { valueUnitLabel } from "@/features/charts/units";
 import { liveChannelKey } from "@/features/live/live-telemetry";
 import { liveSampleChartIdentity } from "@/features/live/live-chart";
 import type { TelemetrySample } from "@/lib/telemetry/types";
@@ -39,7 +39,7 @@ export function buildLiveStatisticsRows(
           seriesKey: key,
           color: series.colorToken,
           name: series.name,
-          unit: displayUnit(series.identity.nativeUnit),
+          unit: valueUnitLabel(series.identity.nativeUnit),
           statistics: provider && channelKey ? provider(channelKey, domain.fromMs, domain.toMs) : null,
         },
       ];

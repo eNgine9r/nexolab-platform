@@ -91,27 +91,29 @@ const DISPLAY_UNITS: Readonly<Record<string, string>> = {
   rpm: "об/хв",
   bitfield: "біти",
   percent: "%",
-  // the power factor is a bare number
-  ratio: "",
-  PF: "",
 };
 
-/** A dimensionless series has no unit, so its axis is captioned with the sign of the quantity. */
+/** The power factor has no unit: its value is a bare number and its axis is captioned with the sign. */
 const DIMENSIONLESS_AXIS_LABELS: Readonly<Record<string, string>> = { ratio: "cos φ", PF: "cos φ" };
 
-/** Presentation label for a telemetry unit code (identity and data are never changed). */
+/** Presentation label for a telemetry unit code (identity and data are never changed). Never empty. */
 export function displayUnit(nativeUnit: string): string {
   return DISPLAY_UNITS[nativeUnit] ?? nativeUnit;
 }
 
+/** The unit printed after a value: empty for a dimensionless quantity, so no «ratio» follows the number. */
+export function valueUnitLabel(nativeUnit: string): string {
+  return nativeUnit in DIMENSIONLESS_AXIS_LABELS ? "" : displayUnit(nativeUnit);
+}
+
 /** Caption of a value axis: the unit, or «cos φ» for the power factor. */
 export function axisUnitLabel(nativeUnit: string): string {
-  return displayUnit(nativeUnit) || (DIMENSIONLESS_AXIS_LABELS[nativeUnit] ?? "");
+  return DIMENSIONLESS_AXIS_LABELS[nativeUnit] ?? displayUnit(nativeUnit);
 }
 
 /** A formatted value with its unit; a dimensionless value stays a bare number. */
 export function valueWithUnit(value: string, nativeUnit: string): string {
-  const unit = displayUnit(nativeUnit);
+  const unit = valueUnitLabel(nativeUnit);
   return unit ? `${value} ${unit}` : value;
 }
 
