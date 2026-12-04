@@ -1,7 +1,7 @@
 import { chartSeriesKey } from "@/features/charts/domain";
 import type { IntervalStatistics } from "@/features/charts/interval-statistics";
 import { buildRawStatisticsRows, type RawStatisticsRow } from "@/features/charts/raw-sample-statistics";
-import { displayUnit } from "@/features/charts/units";
+import { valueUnitLabel } from "@/features/charts/units";
 import { overviewColumnsKey } from "@/features/dashboard/overview-history";
 import { overviewChartIdentity, type OverviewChartGroup } from "@/features/dashboard/overview-chart";
 import { isTemperatureProbeSample } from "@/lib/telemetry/temperature-channel";
@@ -46,7 +46,7 @@ export function overviewColumnStatisticsRows(
         seriesKey: chartSeriesKey(entry.identity),
         color: entry.colorToken,
         name: entry.name,
-        unit: displayUnit(entry.identity.nativeUnit),
+        unit: valueUnitLabel(entry.identity.nativeUnit),
         statistics: statisticsFor(overviewColumnsKey(entry.identity), domain.fromMs, domain.toMs),
       })),
   );

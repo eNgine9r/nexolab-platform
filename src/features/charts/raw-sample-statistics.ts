@@ -12,7 +12,7 @@ import {
   type IntervalSampleColumns,
   type IntervalStatistics,
 } from "./interval-statistics";
-import { displayUnit } from "./units";
+import { valueUnitLabel } from "./units";
 
 export interface RawStatisticsRow {
   seriesKey: string;
@@ -55,7 +55,7 @@ export function buildRawStatisticsRows(
         seriesKey: chartSeriesKey(entry.identity),
         color: entry.colorToken,
         name: entry.name,
-        unit: displayUnit(entry.identity.nativeUnit),
+        unit: valueUnitLabel(entry.identity.nativeUnit),
         statistics:
           samples.length === 0
             ? null

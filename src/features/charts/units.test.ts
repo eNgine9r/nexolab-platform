@@ -9,6 +9,7 @@ import {
   displayUnit,
   groupCompatibleChartUnits,
   partitionChartSeriesByAxisBudget,
+  valueUnitLabel,
   valueWithUnit,
 } from "./units";
 
@@ -62,6 +63,10 @@ describe("screen unit vocabulary (#2121)", () => {
     expect(valueWithUnit("230.1", "V")).toBe("230.1 В");
     expect(axisUnitLabel("ratio")).toBe("cos φ");
     expect(axisUnitLabel("V")).toBe("В");
+    expect(valueUnitLabel("ratio")).toBe("");
+    expect(valueUnitLabel("kWh")).toBe("кВт·год");
+    // a generic «name · unit» caption never gets an empty unit and a dangling separator
+    expect(displayUnit("ratio")).toBe("ratio");
   });
 
   it("does not change axis grouping: the identity keeps the machine code", () => {
