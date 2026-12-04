@@ -91,6 +91,21 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     expect(autoChannelName({ channelId: "e", metric: "energy.import" })).toBe("Споживання енергії");
     expect(autoDeviceName("EMBRACO-2")).toBe("Контролер Embraco 2");
     expect(metricLabel("power_factor")).toBe("Коефіцієнт потужності");
+    // #2099 review: the two Embraco temperatures stay distinguishable without a commissioned name
+    const cabinet = {
+      nodeId: "kk1",
+      equipmentId: "EMBRACO-2",
+      channelId: "2-cabinet-temperature",
+      metric: "temperature.cabinet",
+    };
+    const evaporator = {
+      ...cabinet,
+      channelId: "2-evaporator-temperature",
+      metric: "temperature.evaporator",
+    };
+    expect(seriesOperatorName(cabinet).name).toBe("Температура вітрини");
+    expect(seriesOperatorName(evaporator).name).toBe("Температура випарника");
+    expect(metricLabel("temperature.probe")).toBe("Температура");
     expect(unitLabel("degC")).toBe("°C");
     expect(unitLabel("W")).toBe("Вт");
     expect(unitLabel("rpm")).toBe("об/хв");

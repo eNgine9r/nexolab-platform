@@ -82,6 +82,22 @@ export type SeriesOperatorName = {
   technical: string;
 };
 
+// #2099 review: the kind of temperature comes from the device's own metric key (never from a guessed position)
+const TEMPERATURE_KINDS: readonly [RegExp, string][] = [
+  [/evaporator/i, "Температура випарника"],
+  [/condenser/i, "Температура конденсатора"],
+  [/cabinet/i, "Температура вітрини"],
+  [/ambient/i, "Температура навколишнього повітря"],
+  [/\bair\b|[._]air$/i, "Температура повітря"],
+  [/product/i, "Температура продукту"],
+  [/inlet|supply/i, "Температура входу"],
+  [/outlet|return/i, "Температура виходу"],
+  [/internal/i, "Внутрішня температура"],
+  [/door/i, "Температура дверей"],
+  [/auxiliary/i, "Додаткова температура"],
+  [/secondary/i, "Друга температура"],
+];
+
 const METRIC_LABELS: readonly [RegExp, string][] = [
   [/temperature|temp\b|probe/i, "Температура"],
   [/humidity/i, "Вологість"],
@@ -98,6 +114,10 @@ const METRIC_LABELS: readonly [RegExp, string][] = [
 /** Operator name of a metric key (`temperature.probe` → «Температура»); an unknown key stays as is. */
 export function metricLabel(metric: string): string {
   if (/power_factor/i.test(metric)) return "Коефіцієнт потужності";
+  if (/temperature/i.test(metric)) {
+    const kind = TEMPERATURE_KINDS.find(([pattern]) => pattern.test(metric.replace(/^temperature/i, "")));
+    if (kind) return kind[1];
+  }
   return METRIC_LABELS.find(([pattern]) => pattern.test(metric))?.[1] ?? metric;
 }
 
