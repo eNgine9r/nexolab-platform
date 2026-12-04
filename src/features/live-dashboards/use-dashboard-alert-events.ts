@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { useEffect, useState } from "react";
 
 import { createAlertApiClient } from "@/lib/alerts/api-client";
@@ -83,11 +84,12 @@ export function useDashboardAlertEvents({
     };
 
     void load(true);
-    const timer = globalThis.setInterval(() => void load(false), REFRESH_MS);
+    // #1804: never overlapping and paused in a hidden tab
+    const stopPolling = startVisiblePolling(() => load(false), REFRESH_MS);
     return () => {
       disposed = true;
       controller.abort();
-      globalThis.clearInterval(timer);
+      stopPolling();
     };
   }, [enabled, rangeKey]);
 
