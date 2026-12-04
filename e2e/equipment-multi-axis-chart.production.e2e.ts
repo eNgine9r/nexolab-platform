@@ -6,6 +6,7 @@ import path from "node:path";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
 import { captureCompactLegend } from "./chart-legend-evidence";
+import { displayUnit } from "../src/features/charts/units";
 
 import { installOpenSocketEvidence } from "./websocket-open-evidence";
 
@@ -238,7 +239,7 @@ test("one equipment renders V/A/W on one synchronized multi-axis canvas", async 
     await expect(summary).toHaveCount(1);
     await expect(summary).toContainText("Видимих серій 3");
     await expect(summary).toContainText("Осей 3");
-    for (const unit of ["V", "A", "W"]) await expect(summary).toContainText(unit);
+    await expect(summary).toContainText("Одиниці Вт, А, В.");
 
     const rendererHost = page.getByTestId("chart-renderer-host");
     await expect(rendererHost).toHaveCount(1);
@@ -252,7 +253,8 @@ test("one equipment renders V/A/W on one synchronized multi-axis canvas", async 
     await expect(inspector.getByRole("row")).toHaveCount(CHANNELS.length + 1);
     for (const channel of CHANNELS) {
       await expect(inspector).toContainText(channel.label); // #1852: operator names, not channel IDs
-      await expect(inspector).toContainText(channel.unit);
+      // #2121: the screen says «В», «А», «Вт»; the stored unit code is unchanged
+      await expect(inspector).toContainText(displayUnit(channel.unit));
     }
 
     await captureCompactLegend(page, page.locator("body"), evidenceDirectory, "live-multi-axis-desktop");

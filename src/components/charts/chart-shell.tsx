@@ -6,7 +6,7 @@ import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 import { chartSeriesKey, type ChartCursorInspection, type ChartSeries } from "@/features/charts/domain";
 import { formatChartExactTimestamp, formatChartValue } from "@/features/charts/format";
 import { assessHistoryCoverage } from "@/features/charts/history-coverage";
-import { buildChartYAxisModel, displayUnit } from "@/features/charts/units";
+import { axisUnitLabel, buildChartYAxisModel, valueWithUnit } from "@/features/charts/units";
 import {
   DEFAULT_CHART_Y_SCALE,
   type ChartManualYBounds,
@@ -185,7 +185,7 @@ export function ChartShell({
       },
     }));
   };
-  const units = [...new Set(visibleAxes.map((axis) => displayUnit(axis.nativeUnit)))].join(", ");
+  const units = [...new Set(visibleAxes.map((axis) => axisUnitLabel(axis.nativeUnit)))].join(", ");
   const continuityBreaks = visibleSeries.reduce(
     (total, item) => total + item.segments.filter((segment) => segment.precedingBreak).length,
     0,
@@ -303,7 +303,7 @@ export function ChartShell({
       </div>
       {yScale.mode === "manual"
         ? visibleAxes.map((axis) => {
-            const unit = displayUnit(axis.nativeUnit);
+            const unit = axisUnitLabel(axis.nativeUnit);
             const manual = yScale.manual?.[axis.id];
             return (
               <div
@@ -491,7 +491,10 @@ export function ChartShell({
                     const point = inspected?.point ?? null;
                     const sampleTimestamp = point ? timestampFormatter(point.timestampMs) : "—";
                     const value = point
-                      ? `${formatChartValue(point.value, item.displayPrecision)} ${displayUnit(item.identity.nativeUnit)}`
+                      ? valueWithUnit(
+                          formatChartValue(point.value, item.displayPrecision),
+                          item.identity.nativeUnit,
+                        )
                       : "—";
                     return (
                       <tr key={key} className="border-t border-white/[0.05]">
