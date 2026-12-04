@@ -1,3 +1,9 @@
+import {
+  autoChannelName,
+  uniqueSeriesNames,
+  type OperatorNameSources,
+  type SeriesIdentity,
+} from "@/features/charts/operator-names";
 import { operatorEmbracoCelsius } from "@/features/refrigeration/embraco-operator-scale";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
@@ -40,8 +46,45 @@ function configuredOperatorSeries(item: LiveDashboardItem) {
   return config.metric === item.metric ? config : null;
 }
 
+/** #1852: the operator's short name of one saved series (no technical channel ID in the label). */
 export function savedDashboardSeriesLabel(item: LiveDashboardItem): string {
-  return configuredOperatorSeries(item)?.name ?? `${item.channel_id} · ${item.metric}`;
+  return (
+    configuredOperatorSeries(item)?.name ??
+    autoChannelName({ channelId: item.channel_id, metric: item.metric })
+  );
+}
+
+/** #1852: the technical identity of a saved series, for tooltips and details only. */
+export function savedDashboardSeriesTechnical(item: LiveDashboardItem): string {
+  return [item.equipment_id, item.channel_id, item.metric].filter(Boolean).join(" · ");
+}
+
+/**
+ * #1852: one name per saved series shown together — the user's cabinet name, then the commissioned name, then the
+ * automatic short name; equal names get the device (then channel, then node) as a qualifier. Keyed by item id.
+ */
+export function savedDashboardSeriesNames(
+  items: readonly LiveDashboardItem[],
+  sources: OperatorNameSources = {},
+): Map<string, string> {
+  const names = new Map<string, string>();
+  const entries: { key: string; identity: SeriesIdentity }[] = [];
+  for (const item of items) {
+    const configured = configuredOperatorSeries(item);
+    if (configured) names.set(item.id, configured.name);
+    else
+      entries.push({
+        key: item.id,
+        identity: {
+          nodeId: item.node_id ?? "",
+          equipmentId: item.equipment_id ?? "",
+          channelId: item.channel_id,
+          metric: item.metric,
+        },
+      });
+  }
+  for (const [key, name] of uniqueSeriesNames(entries, sources)) names.set(key, name.label);
+  return names;
 }
 
 /** Keep existing channel-cell identity for non-Embraco saved dashboards. */

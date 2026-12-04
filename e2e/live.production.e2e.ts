@@ -694,7 +694,14 @@ test("persisted Saved Dashboard uses canonical charts without renderer leaks or 
     const surface = panel.getByTestId("chart-renderer-surface");
     await expect.poll(() => surface.locator("canvas").count()).toBeGreaterThan(0);
     await expect(surface.locator("svg")).toHaveCount(0);
-    for (const channelId of fixture.plottedChannels) await expect(panel).toContainText(channelId);
+    // #1852: the legend shows operator names; the technical channel stays in the series identity
+    for (const channelId of fixture.plottedChannels) {
+      await expect(
+        panel.locator(
+          `[data-testid="chart-series-legend-row"][data-series-key*="|${channelId.length}:${channelId}|"]`,
+        ),
+      ).toHaveCount(1);
+    }
     await expect(page.getByTestId("saved-dashboard-value-card")).toHaveCount(1);
     await expect(page.getByTestId("saved-dashboard-gauge-card")).toHaveCount(1);
     await expect(page.getByTestId("saved-dashboard-gauge-card")).toContainText("Поточне значення");

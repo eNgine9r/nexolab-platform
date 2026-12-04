@@ -7,6 +7,8 @@ import {
   savedDashboardChannelLabel,
   savedDashboardDisplaySample,
   savedDashboardSeriesLabel,
+  savedDashboardSeriesNames,
+  savedDashboardSeriesTechnical,
   savedDashboardSeriesUnit,
 } from "./embraco-series";
 import type { LiveDashboardItem } from "./types";
@@ -98,8 +100,9 @@ describe("operator Embraco saved dashboard display", () => {
   });
 
   it("rejects forged scope, noncommissioned channels, missing raw and communication errors", () => {
-    expect(savedDashboardSeriesLabel({ ...cabinet, channel_id: "2-evaporator-2-temperature" })).toContain(
-      "2-evaporator-2-temperature",
+    // #1852: a noncommissioned channel gets the automatic short name, never the Embraco operator name
+    expect(savedDashboardSeriesLabel({ ...cabinet, channel_id: "2-evaporator-2-temperature" })).not.toBe(
+      "Датчик відтайки",
     );
     for (const candidate of [
       { ...cabinet, node_id: "other-node" },
@@ -115,5 +118,47 @@ describe("operator Embraco saved dashboard display", () => {
     expect(savedDashboardDisplaySample(cabinet, { ...sample, quality: "communication_error" })).toBeNull();
     expect(savedDashboardDisplaySample(cabinet, { ...sample, raw_value: 65536 })).toBeNull();
     expect(savedDashboardDisplaySample(cabinet, { ...sample, source: "different" })).toBeNull();
+  });
+});
+
+describe("#1852 saved dashboard operator names", () => {
+  const item = (id: string, channel: string, equipment: string, metric = "temperature.probe") => ({
+    id,
+    position: 0,
+    channel_ref_id: null,
+    node_id: "edge-01",
+    equipment_id: equipment,
+    channel_id: channel,
+    metric,
+    native_unit: "degC",
+    visualization: "line" as const,
+    color: null,
+    display_unit: null,
+  });
+
+  it("names series by user, then commissioned, then automatic name and keeps technical IDs out of labels", () => {
+    const names = savedDashboardSeriesNames(
+      [item("a", "106-03", "K106"), item("b", "106-04", "K106"), item("c", "107-S06", "XJP60D-7")],
+      {
+        userNames: { "edge-01/106-03": "Верхня полиця" },
+        commissionedNames: { "edge-01/106-04": "Нижня полиця" },
+      },
+    );
+    expect(names.get("a")).toBe("Верхня полиця");
+    expect(names.get("b")).toBe("Нижня полиця");
+    expect(names.get("c")).toBe("Датчик 6");
+    for (const label of names.values()) expect(label).not.toMatch(/106-0|107-S06/);
+  });
+
+  it("adds the device only when equal names would otherwise collide", () => {
+    const names = savedDashboardSeriesNames([item("a", "1-S06", "XJP60D-1"), item("b", "2-S06", "XJP60D-2")]);
+    expect(names.get("a")).not.toBe(names.get("b"));
+    expect(names.get("a")).toMatch(/^Датчик 6 · /);
+  });
+
+  it("keeps the technical identity for tooltips", () => {
+    expect(savedDashboardSeriesTechnical(item("a", "106-03", "K106"))).toBe(
+      "K106 · 106-03 · temperature.probe",
+    );
   });
 });

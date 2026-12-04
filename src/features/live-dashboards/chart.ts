@@ -63,6 +63,8 @@ export interface SavedDashboardChartBuildOptions {
   pointsPerSeries?: number;
   /** #1844: points per series of zoomed viewport detail (see useViewportPointBudget). */
   detailPointsPerSeries?: number;
+  /** #1852: operator names keyed by item id (see savedDashboardSeriesNames); defaults to the short auto name. */
+  seriesNames?: ReadonlyMap<string, string>;
   /**
    * Canonical alert history (#1647). Only alerts matching a plotted series produce markers,
    * alarm regions and threshold lines; telemetry-sample alarm context never does.
@@ -208,6 +210,7 @@ function buildSeries(
     SavedDashboardChartBuildOptions,
     "cadenceObservations" | "now" | "pointsPerSeries" | "detailPointsPerSeries"
   > | null = null,
+  name: string = savedDashboardSeriesLabel(source.item),
 ): ChartSeries {
   const identity = savedDashboardChartIdentity(dashboardId, source);
   const key = chartSeriesKey(identity);
@@ -246,7 +249,7 @@ function buildSeries(
 
   return {
     identity,
-    name: savedDashboardSeriesLabel(source.item),
+    name,
     colorToken: source.item.color ?? token.color,
     dashStyle: token.dashStyle,
     markerShape: token.markerShape,
@@ -318,6 +321,7 @@ export function buildSavedDashboardChartGroups(
         options.detailPointsPerSeries !== undefined
         ? options
         : null,
+      options.seriesNames?.get(source.item.id),
     ),
   );
   if (chartSeries.length === 0) return [];
