@@ -10,6 +10,7 @@ import { AlertTriangle, BellRing, CheckCircle2, Info, LoaderCircle, RefreshCw, T
 
 import { alarms } from "@/data/dashboard";
 import { useOverviewAlertsReadModel } from "@/features/overview/use-overview-alerts-read-model";
+import { autoChannelName, autoDeviceName } from "@/features/charts/operator-names";
 import { displayUnit } from "@/features/charts/units";
 // #2036/#1845: operator wording of the alert state (never the raw API value), shared with the alerts page
 import { ALERT_STATE_LABELS } from "@/lib/alerts/labels";
@@ -190,9 +191,13 @@ export function AlarmsPanel({
                   <h3 className={`text-xs font-semibold ${style.icon}`}>{alertTitle(alert)}</h3>
                   <span className={`shrink-0 text-xs font-semibold ${style.value}`}>{alertValue(alert)}</span>
                 </div>
-                <p className="mt-1 truncate text-[11px] text-slate-400">
-                  {equipmentNames?.[alert.equipment_id] ?? alert.equipment_id} ·{" "}
-                  {channelNames?.[`${alert.node_id}/${alert.channel_id}`] ?? alert.channel_id}
+                <p
+                  className="mt-1 truncate text-[11px] text-slate-400"
+                  title={`${alert.equipment_id} · ${alert.channel_id} · ${alert.metric}`}
+                >
+                  {equipmentNames?.[alert.equipment_id] ?? autoDeviceName(alert.equipment_id)} ·{" "}
+                  {channelNames?.[`${alert.node_id}/${alert.channel_id}`] ??
+                    autoChannelName({ channelId: alert.channel_id, metric: alert.metric })}
                 </p>
                 <p className="mt-1.5 flex items-center gap-1 text-[11px] text-slate-400">
                   <Timer className="h-3 w-3" />

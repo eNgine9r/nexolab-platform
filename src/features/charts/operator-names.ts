@@ -284,12 +284,15 @@ export function uniqueSeriesNames<K>(
 ): Map<K, SeriesOperatorName & { label: string }> {
   const resolved = entries.map((entry) => ({ entry, name: seriesOperatorName(entry.identity, sources) }));
   const labels = resolved.map((item) => item.name.name);
-  // #2099 review: qualifiers in order — device, channel, node — and a qualifier is added to a group of equal names
+  // #2099/#2107 review: qualifiers in order — device, metric, channel, node — and a qualifier is added to a group of equal names
   // only when it tells them apart
   const qualifiers: ((index: number) => string)[] = [
     (index) => resolved[index].name.device,
+    // #2107 review: several metrics of one named channel are told apart by the metric
+    (index) => metricLabel(resolved[index].entry.identity.metric),
     (index) => resolved[index].entry.identity.channelId,
     (index) => resolved[index].entry.identity.nodeId,
+    (index) => resolved[index].entry.identity.metric,
   ];
   for (const qualifier of qualifiers) {
     const groups = new Map<string, number[]>();

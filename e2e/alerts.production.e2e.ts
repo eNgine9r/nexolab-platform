@@ -343,7 +343,8 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
     await expect(page.getByTestId("alerts-workspace")).toBeVisible();
     await expect(page.getByTestId("alerts-telemetry-scope")).toBeVisible();
     await expect.poll(() => inventoryFixtureHits).toBeGreaterThan(0);
-    await expect(page.getByText("K106 / 106-03")).toBeVisible();
+    // #1852: the heading is the operator name; the technical identity stays in the detail
+    await expect(page.getByTestId("alert-technical-id")).toContainText("K106 · 106-03");
     await expect(page.getByTestId("alert-detail").getByText("9,4 degC")).toBeVisible();
     expect(page.url()).not.toContain(managerAToken);
 
@@ -375,7 +376,8 @@ test("production alerts enforce deterministic lifecycle on Next.js, FastAPI, Pos
       "edge-01|K106|106-03|temperature.probe|degC",
     ]);
     await expect(page.getByText("Підтверджено 1 точок: серверний feed звужено.")).toBeVisible();
-    await expect(page.getByText("K106 / 106-03")).toBeVisible();
+    // #1852: the heading is the operator name; the technical identity stays in the detail
+    await expect(page.getByTestId("alert-technical-id")).toContainText("K106 · 106-03");
 
     await expectNoDocumentOverflow(page, 360);
     await expectNoDocumentOverflow(page, 1440);

@@ -118,6 +118,19 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     expect(unitLabel("rpm")).toBe("об/хв");
   });
 
+  it("tells several metrics of one named channel apart by the metric (#2107 review)", () => {
+    const sources = { userNames: { "kk1/rs485-sdm120:1-S06": "Камера 1" } };
+    const named = uniqueSeriesNames(
+      [
+        { key: "t", identity: probe },
+        { key: "h", identity: { ...probe, metric: "humidity" } },
+      ],
+      sources,
+    );
+    expect(named.get("t")?.label).toBe("Камера 1 · Температура");
+    expect(named.get("h")?.label).toBe("Камера 1 · Вологість");
+  });
+
   it("tells equal names apart with the device, then the channel", () => {
     const other = { ...probe, equipmentId: "XJP60D-S:rs485:7", channelId: "rs485:7-S06" };
     const named = uniqueSeriesNames([

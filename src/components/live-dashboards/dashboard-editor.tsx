@@ -27,6 +27,11 @@ import {
   type LiveDashboardDraft,
   type LiveDashboardValidation,
 } from "@/features/live-dashboards/types";
+import { metricLabel, unitLabel } from "@/features/charts/operator-names";
+import {
+  savedDashboardSeriesLabel,
+  savedDashboardSeriesTechnical,
+} from "@/features/live-dashboards/embraco-series";
 import type { LiveDashboardConflict } from "@/hooks/use-live-dashboard-library";
 import type { LiveDashboardInventoryModel } from "@/hooks/use-live-dashboard-inventory";
 
@@ -261,11 +266,16 @@ export function DashboardEditor({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-sm font-medium [overflow-wrap:anywhere] break-words text-slate-100">
-                        {available?.channel_name ?? item.channel_id}
+                      <p
+                        className="text-sm font-medium [overflow-wrap:anywhere] break-words text-slate-100"
+                        title={savedDashboardSeriesTechnical(item)}
+                      >
+                        {available?.channel_name ?? savedDashboardSeriesLabel(item)}
                       </p>
                       <p className="mt-1 text-xs break-words text-slate-400">
-                        {[item.metric, item.native_unit].filter(Boolean).join(" · ")}
+                        {[metricLabel(item.metric), item.native_unit ? unitLabel(item.native_unit) : ""]
+                          .filter(Boolean)
+                          .join(" · ")}
                       </p>
                       <p className={`mt-1 text-[11px] ${available ? "text-emerald-300" : "text-amber-300"}`}>
                         {available ? "Доступний" : "Потребує серверної перевірки"}

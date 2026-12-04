@@ -21,6 +21,7 @@ import type {
   LiveDashboardDraft,
   LiveDashboardWorkspaceMode,
 } from "@/features/live-dashboards/types";
+import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { useLiveDashboardInventory } from "@/hooks/use-live-dashboard-inventory";
 import { type LiveDashboardConflict, useLiveDashboardLibrary } from "@/hooks/use-live-dashboard-library";
 import { useLiveDashboardTelemetry } from "@/hooks/use-live-dashboard-telemetry";
@@ -58,6 +59,8 @@ export function LiveDashboardWorkspace({
   const [notice, setNotice] = useState<string | null>(null);
   const [operationError, setOperationError] = useState<Error | null>(null);
   const library = useLiveDashboardLibrary({ enabled: true, organizationId });
+  // #1852: the same operator names as the live terminal and Overview
+  const nameSources = useOperatorNameSources(organizationId);
   const inventory = useLiveDashboardInventory({
     enabled: mode === "editor",
     includeObserved: true,
@@ -327,6 +330,7 @@ export function LiveDashboardWorkspace({
           onBack={returnToLibrary}
           onEdit={() => void editDashboard(activeDashboard)}
           onSaveView={saveAnalysisView}
+          nameSources={nameSources}
         />
       ) : null}
     </div>

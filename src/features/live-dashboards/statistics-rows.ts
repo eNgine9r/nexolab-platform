@@ -1,10 +1,7 @@
 import { chartSeriesKey } from "@/features/charts";
 import type { IntervalStatistics } from "@/features/charts/interval-statistics";
 import { savedDashboardChartIdentity, type SavedDashboardChartGroup } from "@/features/live-dashboards/chart";
-import {
-  savedDashboardSeriesLabel,
-  savedDashboardSeriesUnit,
-} from "@/features/live-dashboards/embraco-series";
+import { savedDashboardSeriesUnit } from "@/features/live-dashboards/embraco-series";
 import { dashboardItemIdentity } from "@/features/live-dashboards/model";
 import type { LiveDashboardSeries } from "@/features/live-dashboards/types";
 
@@ -46,7 +43,7 @@ export function buildDashboardStatisticsRows(
         {
           seriesKey: key,
           color: chartSeries.colorToken,
-          name: savedDashboardSeriesLabel(source.item),
+          name: chartSeries.name,
           unit: savedDashboardSeriesUnit(source.item),
           statistics: provider
             ? provider(dashboardItemIdentity(source.item), domain.fromMs, domain.toMs)

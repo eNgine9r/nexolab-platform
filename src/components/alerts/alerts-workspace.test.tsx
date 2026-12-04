@@ -106,3 +106,25 @@ describe("#2092 the reason and the history belong to the selected alert", () => 
     expect(screen.getByPlaceholderText("Що перевірено оператором…")).toHaveValue("");
   });
 });
+
+describe("#1852 alerts use the operator's sensor names", () => {
+  it("shows the user's sensor name and keeps the technical identity in the detail", async () => {
+    mock.pages = [[alert("a1", "106-03")]];
+    mock.transitions = { a1: [] };
+
+    render(<AlertsWorkspace nameSources={{ userNames: { "edge-01/106-03": "Верхня полиця" } }} />);
+
+    expect((await screen.findAllByText("K106 · Верхня полиця")).length).toBeGreaterThan(0);
+    expect(screen.getByTestId("alert-technical-id")).toHaveTextContent("K106 · 106-03 · temperature.probe");
+    expect(screen.queryByText("K106 / 106-03")).not.toBeInTheDocument();
+  });
+
+  it("falls back to the short automatic sensor name", async () => {
+    mock.pages = [[alert("a1", "106-03")]];
+    mock.transitions = { a1: [] };
+
+    render(<AlertsWorkspace />);
+
+    expect((await screen.findAllByText("K106 · Датчик 3")).length).toBeGreaterThan(0);
+  });
+});

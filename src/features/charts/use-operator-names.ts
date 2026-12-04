@@ -38,6 +38,11 @@ export function cabinetUserNames(bindings: readonly SensorBinding[]): Record<str
   return Object.fromEntries([...newest].map(([key, value]) => [key, value.label]));
 }
 
+function sameNames(left: Record<string, string>, right: Record<string, string>): boolean {
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((key) => left[key] === right[key]);
+}
+
 /**
  * #1852: the name sources for every page — the names users gave sensors in their cabinets, then the commissioned
  * channel names and device names. Cabinet bindings come from the same cached repositories as the refrigeration
@@ -92,7 +97,14 @@ export function useOperatorNameSources(
           );
           for (const result of batch) if (result.status === "fulfilled") bindings.push(...result.value);
         }
-        if (active) setUserState({ organizationId, names: cabinetUserNames(bindings) });
+        const names = cabinetUserNames(bindings);
+        // an unchanged refresh keeps the same object, so charts built from the names are not rebuilt every minute
+        if (active)
+          setUserState((previous) =>
+            previous && previous.organizationId === organizationId && sameNames(previous.names, names)
+              ? previous
+              : { organizationId, names },
+          );
       } catch {
         // keep the previous names (or the automatic ones); never invent labels
       }

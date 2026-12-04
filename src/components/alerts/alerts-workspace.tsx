@@ -18,6 +18,7 @@ import {
   WifiOff,
 } from "lucide-react";
 
+import { metricLabel, seriesOperatorName, type OperatorNameSources } from "@/features/charts/operator-names";
 import { invalidateOverviewAlertsReadModel } from "@/features/overview/use-overview-alerts-read-model";
 import {
   createAlertApiClient,
@@ -92,12 +93,30 @@ function durationLabel(alert: AlertInstance, now: number): string {
   return `${remainder} с`;
 }
 
+/** #1852: the operator's sensor and device names of an alert; technical IDs stay in the tooltip. */
+function alertSource(alert: AlertInstance, sources: OperatorNameSources | undefined) {
+  const named = seriesOperatorName(
+    {
+      nodeId: alert.node_id,
+      equipmentId: alert.equipment_id,
+      channelId: alert.channel_id,
+      metric: alert.metric,
+    },
+    sources,
+  );
+  // the same order as the Overview alarms panel (#2036): device, then sensor
+  return { label: `${named.device} · ${named.name}`, technical: named.technical };
+}
+
 export function AlertsWorkspace({
   telemetryPoints,
   telemetrySelector,
+  nameSources,
 }: {
   telemetryPoints?: readonly string[];
   telemetrySelector?: ReactNode;
+  /** #1852: user and commissioned names; without them the automatic short names are shown. */
+  nameSources?: OperatorNameSources;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const [alerts, setAlerts] = useState<AlertInstance[]>([]);
@@ -208,11 +227,19 @@ export function AlertsWorkspace({
     const normalized = query.trim().toLocaleLowerCase("uk-UA");
     if (!normalized) return alerts;
     return alerts.filter((alert) =>
-      [alert.node_id, alert.equipment_id, alert.channel_id, alert.metric, alert.session_id]
+      [
+        alertSource(alert, nameSources).label,
+        metricLabel(alert.metric),
+        alert.node_id,
+        alert.equipment_id,
+        alert.channel_id,
+        alert.metric,
+        alert.session_id,
+      ]
         .filter(Boolean)
         .some((value) => value?.toLocaleLowerCase("uk-UA").includes(normalized)),
     );
-  }, [alerts, query]);
+  }, [alerts, nameSources, query]);
 
   const stale = lastSuccessfulAt !== null && now - lastSuccessfulAt > 15_000;
 
@@ -403,10 +430,13 @@ export function AlertsWorkspace({
                           {STATE_LABELS[alert.state]}
                         </span>
                       </div>
-                      <h2 className="mt-3 truncate text-sm font-semibold text-white">
-                        {alert.equipment_id} · {alert.channel_id}
+                      <h2
+                        className="mt-3 truncate text-sm font-semibold text-white"
+                        title={alertSource(alert, nameSources).technical}
+                      >
+                        {alertSource(alert, nameSources).label}
                       </h2>
-                      <p className="mt-1 truncate font-mono text-[9px] text-cyan-300">{alert.metric}</p>
+                      <p className="mt-1 truncate text-[9px] text-cyan-300">{metricLabel(alert.metric)}</p>
                     </div>
                     <Siren className="h-5 w-5 shrink-0 text-red-300" />
                   </div>
@@ -449,9 +479,12 @@ export function AlertsWorkspace({
                       </span>
                     </div>
                     <h2 className="mt-3 text-xl font-semibold text-white">
-                      {selected.equipment_id} / {selected.channel_id}
+                      {alertSource(selected, nameSources).label}
                     </h2>
-                    <p className="mt-1 font-mono text-[10px] text-cyan-300">{selected.metric}</p>
+                    <p className="mt-1 text-[10px] text-cyan-300">{metricLabel(selected.metric)}</p>
+                    <p className="mt-1 font-mono text-[10px] text-slate-500" data-testid="alert-technical-id">
+                      {alertSource(selected, nameSources).technical}
+                    </p>
                   </div>
                   <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] px-4 py-3 text-right">
                     <p className="text-[8px] tracking-[0.12em] text-slate-600 uppercase">Тривалість</p>
