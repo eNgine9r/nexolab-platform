@@ -106,6 +106,7 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     expect(seriesOperatorName(cabinet).name).toBe("Температура вітрини");
     expect(seriesOperatorName(evaporator).name).toBe("Температура випарника");
     expect(metricLabel("temperature.probe")).toBe("Температура");
+    expect(metricLabel("temperature.evaporator_2")).toBe("Температура випарника 2");
     expect(unitLabel("degC")).toBe("°C");
     expect(unitLabel("W")).toBe("Вт");
     expect(unitLabel("rpm")).toBe("об/хв");

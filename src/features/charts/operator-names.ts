@@ -115,8 +115,11 @@ const METRIC_LABELS: readonly [RegExp, string][] = [
 export function metricLabel(metric: string): string {
   if (/power_factor/i.test(metric)) return "Коефіцієнт потужності";
   if (/temperature/i.test(metric)) {
-    const kind = TEMPERATURE_KINDS.find(([pattern]) => pattern.test(metric.replace(/^temperature/i, "")));
-    if (kind) return kind[1];
+    const subtype = metric.replace(/^temperature/i, "");
+    const kind = TEMPERATURE_KINDS.find(([pattern]) => pattern.test(subtype));
+    // a numbered subtype stays distinguishable (temperature.evaporator_2 → «Температура випарника 2»)
+    const number = /(\d+)/.exec(subtype)?.[1];
+    if (kind) return number ? `${kind[1]} ${number}` : kind[1];
   }
   return METRIC_LABELS.find(([pattern]) => pattern.test(metric))?.[1] ?? metric;
 }
