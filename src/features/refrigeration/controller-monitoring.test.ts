@@ -7,6 +7,7 @@ import {
   EMBRACO_HISTORY_METRICS,
   EMBRACO_METRICS,
   buildEmbracoSnapshot,
+  isControllerOnline,
   loadEmbracoHistory,
   resolveRefrigerationHistoryRange,
 } from "./controller-monitoring";
@@ -127,5 +128,14 @@ describe("Embraco history binding time boundary", () => {
     });
     expect(history).not.toHaveBeenCalled();
     expect(result.get(EMBRACO_METRICS.cabinet)).toEqual([]);
+  });
+});
+
+describe("#2097 «на зв’язку» follows the clock", () => {
+  it("turns off when the newest valid reading is older than two minutes", () => {
+    const seen = "2026-12-04T10:00:00Z";
+    expect(isControllerOnline(seen, Date.parse("2026-12-04T10:01:59Z"))).toBe(true);
+    expect(isControllerOnline(seen, Date.parse("2026-12-04T10:02:01Z"))).toBe(false);
+    expect(isControllerOnline(null, Date.parse(seen))).toBe(false);
   });
 });
