@@ -839,6 +839,7 @@ test("renders and navigates the authenticated Equipment and metrology registry",
           });
           await engineerPage.getByRole("link", { name: /Embraco Sync/ }).click();
           await expect(engineerPage).toHaveURL(persistedDraftUrl);
+          engineerPage.once("dialog", (dialog) => void dialog.accept());
           await engineerPage.getByRole("button", { name: "Скасувати чернетку" }).click();
           await expect(engineerPage.getByText(/Чернетку скасовано/)).toBeVisible();
 

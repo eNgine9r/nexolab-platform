@@ -62,7 +62,9 @@ describe("CabinetEnergyMeters (#1994)", () => {
     );
     expect(await screen.findByText("✓ 118 Вт")).toBeInTheDocument();
     expect(screen.getByText(/56,31 кВт·год/)).toBeInTheDocument();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     fireEvent.click(screen.getByRole("button", { name: "Відв’язати Лічильник вітрини" }));
+    expect(confirm).toHaveBeenCalled();
     await waitFor(() => expect(repository.unbind).toHaveBeenCalledWith("cab", "link-1"));
     expect(await screen.findByText("До вітрини не прив’язано жодного лічильника.")).toBeInTheDocument();
   });

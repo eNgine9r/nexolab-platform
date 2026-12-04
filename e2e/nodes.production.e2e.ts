@@ -399,6 +399,7 @@ test("multi-node registry persists MQTT health, retained LWT status, RBAC and is
     await expect(managerPage.getByTestId("node-operational-state")).toContainText("12 events");
     await expect(managerPage.getByTestId("node-degraded-reason")).toContainText("offline queue backlog");
 
+    managerPage.once("dialog", (dialog) => void dialog.accept());
     await managerPage.getByTestId("rotate-node-credential").click();
     await expect(managerPage.getByTestId("one-time-node-secret")).toContainText("generation 2");
     const rotatedSecret = await managerPage.getByTestId("one-time-node-secret").locator("code").innerText();
