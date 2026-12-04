@@ -308,6 +308,31 @@ export function RefrigerationDetailScreen({
     };
   }, [account, runtime]);
 
+  // #2089: the Графіки tab needs closed bindings too, so a renamed or re-placed sensor keeps its earlier readings
+  const [bindingHistory, setBindingHistory] = useState<{
+    source: readonly SensorBinding[];
+    items: SensorBinding[];
+  } | null>(null);
+  useEffect(() => {
+    const lifecycle = runtime.lifecycleRepository;
+    if (activeTab !== "graphs" || !lifecycle || !bindings.length) return;
+    let active = true;
+    const source = bindings;
+    void lifecycle.listBindings(equipmentRecord.id, true).then(
+      (items) => {
+        if (active) setBindingHistory({ source, items });
+      },
+      () => {
+        // without the history the open bindings are used, as before
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [activeTab, bindings, equipmentRecord.id, runtime.lifecycleRepository]);
+  const chartBindings =
+    bindingHistory && bindingHistory.source === bindings ? bindingHistory.items : bindings;
+
   const refreshChannelSamples = useCallback(async () => {
     const structural = runtime.structuralSnapshotRepository;
     const lifecycle = runtime.lifecycleRepository;
@@ -693,7 +718,7 @@ export function RefrigerationDetailScreen({
                     #2041: the controller's own history (states, relays, alarms) lives on the Контролер tab. */}
                 <CabinetSensorCharts
                   organizationId={organizationId}
-                  bindings={bindings}
+                  bindings={chartBindings}
                   cabinetName={equipmentRecord.name}
                   equipmentId={equipmentRecord.id}
                 />
