@@ -28,6 +28,8 @@ export interface CabinetSensorRow {
   value: number | null;
   unit: string;
   capturedAt: string | null;
+  /** When the sensor was placed on this cabinet (a just-added sensor is not silent). */
+  boundAt: string | null;
   state: CabinetSensorState;
 }
 
@@ -73,6 +75,7 @@ export function cabinetSensorRows(
         value: state === "live" ? (channel?.latestValue ?? null) : null,
         unit: unitLabel(channel?.unit ?? ""),
         capturedAt: channel?.capturedAt ?? null,
+        boundAt: binding.boundAt,
         state,
       };
     })
@@ -173,7 +176,10 @@ export const CABINET_SENSOR_SILENT_AFTER_MS = 24 * 60 * 60 * 1000;
 export function silentCabinetSensors(rows: readonly CabinetSensorRow[], now: number): CabinetSensorRow[] {
   return rows.filter((row) => {
     if (row.state === "live") return false;
-    const capturedAt = row.capturedAt ? Date.parse(row.capturedAt) : Number.NaN;
-    return !Number.isFinite(capturedAt) || now - capturedAt > CABINET_SENSOR_SILENT_AFTER_MS;
+    // a sensor added less than a day ago is never offered for removal as silent for a day
+    const times = [row.capturedAt, row.boundAt]
+      .map((value) => (value ? Date.parse(value) : Number.NaN))
+      .filter(Number.isFinite);
+    return times.length === 0 || now - Math.max(...times) > CABINET_SENSOR_SILENT_AFTER_MS;
   });
 }

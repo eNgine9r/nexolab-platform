@@ -41,7 +41,7 @@ function binding(channelId: string, label: string, slotKey = "front-01"): Sensor
     position: 1,
     version: 1,
     boundBy: "operator",
-    boundAt: "2026-11-30T08:00:00Z",
+    boundAt: "2026-11-01T08:00:00Z",
     unboundBy: null,
     unboundAt: null,
   };
@@ -75,6 +75,16 @@ describe("cabinet sensors (#1954)", () => {
     expect(options.map((option) => [option.title, option.conflict === null])).toEqual([
       ["Датчик 6", false],
       ["Камера 2", true],
+    ]);
+  });
+
+  it("never offers a sensor added less than a day ago for removal as silent (audit 2026-12-04)", () => {
+    const justAdded = { ...binding("106-09", "Нова полиця"), boundAt: new Date(NOW - 60_000).toISOString() };
+    const rows = cabinetSensorRows([justAdded], [], NOW);
+    expect(rows[0].state).toBe("no_data");
+    expect(silentCabinetSensors(rows, NOW)).toEqual([]);
+    expect(silentCabinetSensors(rows, NOW + 25 * 60 * 60 * 1000).map((row) => row.channelId)).toEqual([
+      "106-09",
     ]);
   });
 
