@@ -330,8 +330,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     await expect(summary).toContainText("Період Наживо");
     await expect(summary).toContainText("Видимих серій 8");
     await expect(summary).toContainText("Осей 2");
-    await expect(summary).toContainText("°C");
-    await expect(summary).toContainText("V");
+    await expect(summary).toContainText("Одиниці °C, В.");
     await expect(summary).toContainText("Розривів безперервності 1");
     await expect(page.getByText(/Alarm context/)).toHaveCount(0);
 
