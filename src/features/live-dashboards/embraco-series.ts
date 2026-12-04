@@ -62,26 +62,36 @@ export function savedDashboardSeriesTechnical(item: LiveDashboardItem): string {
 /**
  * #1852: one name per saved series shown together — the user's cabinet name, then the commissioned name, then the
  * automatic short name; equal names get the device (then channel, then node) as a qualifier. Keyed by item id.
+ *
+ * #2107 review: a registered item (`channel_ref_id`) is stored without node and equipment, so they are taken from
+ * the series' own telemetry; without them no user or commissioned name could be found.
  */
 export function savedDashboardSeriesNames(
-  items: readonly LiveDashboardItem[],
+  series: readonly {
+    item: LiveDashboardItem;
+    latest?: Pick<TelemetrySample, "node_id" | "equipment_id"> | null;
+    history?: readonly Pick<TelemetrySample, "node_id" | "equipment_id">[];
+  }[],
   sources: OperatorNameSources = {},
 ): Map<string, string> {
   const names = new Map<string, string>();
   const entries: { key: string; identity: SeriesIdentity }[] = [];
-  for (const item of items) {
+  for (const { item, latest, history } of series) {
     const configured = configuredOperatorSeries(item);
-    if (configured) names.set(item.id, configured.name);
-    else
-      entries.push({
-        key: item.id,
-        identity: {
-          nodeId: item.node_id ?? "",
-          equipmentId: item.equipment_id ?? "",
-          channelId: item.channel_id,
-          metric: item.metric,
-        },
-      });
+    if (configured) {
+      names.set(item.id, configured.name);
+      continue;
+    }
+    const observed = latest ?? history?.[0] ?? null;
+    entries.push({
+      key: item.id,
+      identity: {
+        nodeId: item.node_id ?? observed?.node_id ?? "",
+        equipmentId: item.equipment_id ?? observed?.equipment_id ?? "",
+        channelId: item.channel_id,
+        metric: item.metric,
+      },
+    });
   }
   for (const [key, name] of uniqueSeriesNames(entries, sources)) names.set(key, name.label);
   return names;

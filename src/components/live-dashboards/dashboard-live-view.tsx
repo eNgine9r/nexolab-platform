@@ -228,9 +228,14 @@ export function DashboardLiveView({
     enabled: dashboard.items.length > 0,
     rangeKey: `${dashboard.id}:${telemetry.historyRange.kind}:${telemetry.historyRange.from}:${telemetry.historyRange.to}`,
   });
+  // #2107 review: the series carry the observed node and equipment of registered items
   const seriesNames = useMemo(
-    () => savedDashboardSeriesNames(dashboard.items, nameSources),
-    [dashboard.items, nameSources],
+    () =>
+      savedDashboardSeriesNames(
+        telemetry.series.length > 0 ? telemetry.series : dashboard.items.map((item) => ({ item })),
+        nameSources,
+      ),
+    [dashboard.items, nameSources, telemetry.series],
   );
   const builtChartGroups = useMemo(
     () =>

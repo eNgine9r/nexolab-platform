@@ -138,7 +138,11 @@ describe("#1852 saved dashboard operator names", () => {
 
   it("names series by user, then commissioned, then automatic name and keeps technical IDs out of labels", () => {
     const names = savedDashboardSeriesNames(
-      [item("a", "106-03", "K106"), item("b", "106-04", "K106"), item("c", "107-S06", "XJP60D-7")],
+      [item("a", "106-03", "K106"), item("b", "106-04", "K106"), item("c", "107-S06", "XJP60D-7")].map(
+        (entry) => ({
+          item: entry,
+        }),
+      ),
       {
         userNames: { "edge-01/106-03": "Верхня полиця" },
         commissionedNames: { "edge-01/106-04": "Нижня полиця" },
@@ -151,9 +155,25 @@ describe("#1852 saved dashboard operator names", () => {
   });
 
   it("adds the device only when equal names would otherwise collide", () => {
-    const names = savedDashboardSeriesNames([item("a", "1-S06", "XJP60D-1"), item("b", "2-S06", "XJP60D-2")]);
+    const names = savedDashboardSeriesNames(
+      [item("a", "1-S06", "XJP60D-1"), item("b", "2-S06", "XJP60D-2")].map((entry) => ({ item: entry })),
+    );
     expect(names.get("a")).not.toBe(names.get("b"));
     expect(names.get("a")).toMatch(/^Датчик 6 · /);
+  });
+
+  it("finds the user's name of a registered item through its telemetry (#2107 review)", () => {
+    const registered = {
+      ...item("r", "106-03", "K106"),
+      channel_ref_id: "registry-row",
+      node_id: null,
+      equipment_id: null,
+    };
+    const names = savedDashboardSeriesNames(
+      [{ item: registered, latest: { node_id: "edge-01", equipment_id: "K106" } }],
+      { userNames: { "edge-01/106-03": "Верхня полиця" } },
+    );
+    expect(names.get("r")).toBe("Верхня полиця");
   });
 
   it("keeps the technical identity for tooltips", () => {
