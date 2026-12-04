@@ -32,7 +32,13 @@ export function useCommissionedNames(
   const [state, setState] = useState<{ organizationId: string; names: CommissionedNames } | null>(null);
   useEffect(() => {
     if (!enabled || !organizationId) return;
-    const runtime = getTelemetryRuntimeConfig();
+    let runtime: ReturnType<typeof getTelemetryRuntimeConfig>;
+    try {
+      runtime = getTelemetryRuntimeConfig();
+    } catch {
+      // #2109: an incomplete runtime configuration keeps the automatic names; it never breaks the page
+      return;
+    }
     if (runtime.mode !== "live" || !runtime.apiBaseUrl) return;
     const controller = new AbortController();
     const repository = new HttpChannelNameRepository(

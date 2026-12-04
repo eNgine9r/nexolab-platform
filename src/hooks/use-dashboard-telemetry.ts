@@ -61,6 +61,8 @@ import type {
 } from "@/lib/telemetry/types";
 
 const CLOCK_TICK_MS = 5_000;
+/** #1804: WebSocket samples are applied together; 250 ms keeps the page live while avoiding one render per sample. */
+const LIVE_SAMPLE_FLUSH_MS = 250;
 const STALE_AFTER_MS = 30_000;
 const DEFAULT_SCOPE = "__default_organization__";
 const HISTORY_HOURS = { "1h": 1, "6h": 6, "24h": 24, "7d": 7 * 24 } as const;
@@ -372,6 +374,22 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
       setClock(Date.now());
     };
 
+    // #1804 (WP F): WebSocket samples are applied together every LIVE_SAMPLE_FLUSH_MS instead of one Overview
+    // render per sample; newest captured_at still wins inside the merged batch.
+    let pendingLive: TelemetrySample[] = [];
+    let liveFlushTimer: ReturnType<typeof setTimeout> | null = null;
+    const enqueueLive = (sample: TelemetrySample) => {
+      if (disposed) return;
+      pendingLive.push(sample);
+      if (liveFlushTimer !== null) return;
+      liveFlushTimer = globalThis.setTimeout(() => {
+        liveFlushTimer = null;
+        const batch = pendingLive;
+        pendingLive = [];
+        if (batch.length > 0) commit(batch);
+      }, LIVE_SAMPLE_FLUSH_MS);
+    };
+
     const observeReconnect = createReconnectBackfillObserver(() => {
       if (!disposed) setHistoryGeneration((value) => value + 1);
     });
@@ -379,7 +397,7 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
       subscription = adapter.subscribe(
         {},
         {
-          onSample: (sample) => commit([sample]),
+          onSample: enqueueLive,
           onStateChange: (state) => {
             if (disposed) return;
             setConnectionState(state);
@@ -412,6 +430,8 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
     return () => {
       disposed = true;
       controller.abort();
+      if (liveFlushTimer !== null) globalThis.clearTimeout(liveFlushTimer);
+      pendingLive = [];
       subscription?.close();
     };
   }, [commitHistoryTail, enabled, generation, runtime.config, scopeKey, selectedOrganizationId]);

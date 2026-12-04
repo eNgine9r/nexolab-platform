@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -12,7 +13,8 @@ import type { DashboardKpiValue } from "@/lib/telemetry/dashboard-state";
 import { SESSION_STATE_LABELS } from "@/lib/sessions/view-model";
 
 /** One query for the Overview list and its KPI: the read-model cache serves both from one request. */
-export const OVERVIEW_SESSION_QUERY = { nodeId: "edge-01", limit: 50 } as const;
+// #2094: sessions of every node of the organization, not only edge-01
+export const OVERVIEW_SESSION_QUERY = { limit: 50 } as const;
 
 export interface ActiveSessionCounts {
   running: number;
@@ -34,21 +36,20 @@ export function useActiveSessionCounts({
   enabled: boolean;
   organizationId: string | null;
 }): { counts: ActiveSessionCounts | null; failed: boolean } {
-  const nodeId = OVERVIEW_SESSION_QUERY.nodeId;
   const running = useSessionListReadModel({
     enabled,
     organizationId,
-    query: { nodeId, state: "running", limit: COUNT_QUERY_LIMIT },
+    query: { state: "running", limit: COUNT_QUERY_LIMIT },
   });
   const paused = useSessionListReadModel({
     enabled,
     organizationId,
-    query: { nodeId, state: "paused", limit: COUNT_QUERY_LIMIT },
+    query: { state: "paused", limit: COUNT_QUERY_LIMIT },
   });
   const ready = useSessionListReadModel({
     enabled,
     organizationId,
-    query: { nodeId, state: "ready", limit: COUNT_QUERY_LIMIT },
+    query: { state: "ready", limit: COUNT_QUERY_LIMIT },
   });
   // #1845 review: refresh (and recover after a failure) with the list's 10 s cadence, so sessions
   // started or finished elsewhere reach the KPI while Overview stays open.
@@ -57,12 +58,12 @@ export function useActiveSessionCounts({
   const refreshReady = ready.retry;
   useEffect(() => {
     if (!enabled) return;
-    const timer = window.setInterval(() => {
+    // #1804: paused in a hidden tab
+    return startVisiblePolling(() => {
       refreshRunning();
       refreshPaused();
       refreshReady();
     }, SESSION_REFRESH_MS);
-    return () => window.clearInterval(timer);
   }, [enabled, refreshPaused, refreshReady, refreshRunning]);
   const failed = running.error !== null || paused.error !== null || ready.error !== null;
   if (!running.value || !paused.value || !ready.value) return { counts: null, failed };
@@ -123,8 +124,7 @@ export function SessionsPanel({ organizationId }: { organizationId: string | nul
   );
 
   useEffect(() => {
-    const timer = window.setInterval(sessionsModel.retry, SESSION_REFRESH_MS);
-    return () => window.clearInterval(timer);
+    return startVisiblePolling(sessionsModel.retry, SESSION_REFRESH_MS);
   }, [sessionsModel.retry]);
 
   if (sessionsModel.status === "loading" && sessionsModel.value === null) {

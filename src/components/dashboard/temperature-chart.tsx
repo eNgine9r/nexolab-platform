@@ -1,5 +1,7 @@
 "use client";
 
+import { autoChannelName } from "@/features/charts/operator-names";
+import { historyPeriodOptions } from "@/features/charts/time-ranges";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ChevronDown, ChevronUp, LoaderCircle, RotateCcw, Thermometer } from "lucide-react";
 
@@ -46,17 +48,17 @@ import type {
 } from "@/hooks/use-dashboard-telemetry";
 import type { Xjp60dTargetDiagnostic } from "@/hooks/use-xjp60d-sensor-management";
 import type { DashboardTelemetryStatus } from "@/lib/telemetry/dashboard-state";
-import { overviewQualityLabel, overviewTileSamples } from "@/features/dashboard/overview-tiles";
+import { overviewTileState, overviewTileSamples } from "@/features/dashboard/overview-tiles";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 const COMPACT_SENSOR_LIMIT = 8;
 
-const ranges: Array<{ value: DashboardHistoryPreset; label: string }> = [
-  { value: "1h", label: "1 година" },
-  { value: "6h", label: "6 годин" },
-  { value: "24h", label: "24 години" },
-  { value: "7d", label: "7 днів" },
-];
+const ranges: Array<{ value: DashboardHistoryPreset; label: string }> = historyPeriodOptions([
+  "1h",
+  "6h",
+  "24h",
+  "7d",
+] as const);
 
 const rangeButtonClass = (active: boolean) =>
   `min-h-9 rounded-lg px-3 py-1.5 text-xs font-medium ${
@@ -390,11 +392,14 @@ function LiveTemperatureGrid({
 }) {
   // #2023/#2031: the operator's sensor name on a tile; the technical channel id stays in its tooltip
   const tileName = (nodeId: string | undefined, channelId: string) =>
-    (nodeId ? channelNames?.[`${nodeId}/${channelId}`] : undefined) ?? channelId;
+    (nodeId ? channelNames?.[`${nodeId}/${channelId}`] : undefined) ??
+    // #1852: a short automatic name, never the raw channel ID
+    autoChannelName({ channelId, metric: "temperature" });
   // #2017: an advancing clock, so a channel leaves the grid when it crosses the 24 h cutoff without a reload
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const tick = window.setInterval(() => setNow(Date.now()), 60_000);
+    // #2097: often enough for a tile to turn «Застаріло» soon after its freshness threshold passes
+    const tick = window.setInterval(() => setNow(Date.now()), 10_000);
     return () => window.clearInterval(tick);
   }, []);
   const visible = overviewTileSamples(samples, now).sort((left, right) =>
@@ -478,7 +483,9 @@ function LiveTemperatureGrid({
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex min-w-0 items-center gap-2">
                         <span className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-cyan-300" />
-                        <p className="truncate text-xs font-semibold text-white">{tile.channelId}</p>
+                        <p className="truncate text-xs font-semibold text-white" title={tile.channelId}>
+                          {tileName(undefined, tile.channelId)}
+                        </p>
                       </div>
                       <LoaderCircle className="h-3 w-3 shrink-0 animate-spin text-cyan-300" />
                     </div>
@@ -490,7 +497,8 @@ function LiveTemperatureGrid({
 
               const sample = tile.sample;
               const token = CHART_SERIES_TOKENS[tile.visualIndex % CHART_SERIES_TOKENS.length];
-              const problem = sample.quality !== "valid" || sample.alarm !== null;
+              const tileState = overviewTileState(sample, now);
+              const problem = tileState.problem;
               return (
                 <article
                   key={tile.key}
@@ -513,9 +521,17 @@ function LiveTemperatureGrid({
                       <AlertTriangle className="h-3 w-3 shrink-0 text-red-300" aria-label="Проблема каналу" />
                     ) : null}
                   </div>
-                  <p className="mt-1.5 truncate text-base font-semibold text-white">{formatValue(sample)}</p>
-                  <p className={`mt-0.5 truncate text-[11px] ${problem ? "text-red-300" : "text-slate-400"}`}>
-                    {overviewQualityLabel(sample.quality)}
+                  <p
+                    className={`mt-1.5 truncate text-base font-semibold ${tileState.current ? "text-white" : "text-slate-500"}`}
+                  >
+                    {formatValue(sample)}
+                  </p>
+                  <p
+                    className={`mt-0.5 truncate text-[11px] ${
+                      problem ? "text-red-300" : tileState.stale ? "text-amber-200" : "text-slate-400"
+                    }`}
+                  >
+                    {tileState.label}
                   </p>
                 </article>
               );

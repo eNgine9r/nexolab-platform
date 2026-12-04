@@ -5,7 +5,7 @@ import { fromZonedInputValue, toZonedInputValue } from "@/features/display-time/
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Activity,
@@ -32,11 +32,17 @@ import { annotateChartGroups } from "@/features/charts/alert-events";
 import { useDashboardAlertEvents } from "@/features/live-dashboards/use-dashboard-alert-events";
 import { LiveChannelPicker } from "@/components/live/live-channel-picker";
 import { LiveChartPanel } from "@/components/live/live-chart-panel";
-import { operatorName, technicalDetail } from "@/features/charts/operator-names";
-import { useCommissionedNames } from "@/features/charts/use-commissioned-names";
+import {
+  autoDeviceName,
+  metricLabel,
+  operatorDisplayNames,
+  seriesOperatorName,
+  uniqueDeviceNames,
+  unitLabel,
+} from "@/features/charts/operator-names";
+import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
 import { buildLiveStatisticsRows } from "@/features/live/live-interval-statistics";
-import { displayUnit } from "@/features/charts/units";
 import {
   CANONICAL_CHART_TIME_RANGES,
   chartSeriesKey,
@@ -64,6 +70,18 @@ import { describeHistoryLoadError } from "@/lib/telemetry/history";
 import { mergeViewportDetail } from "@/features/live/live-aggregate-history";
 
 const QUALITY_VALUES: TelemetryQuality[] = ["valid", "sensor_error", "communication_error", "unknown"];
+const QUALITY_FILTER_LABELS: Readonly<Record<string, string>> = {
+  valid: "Норма",
+  sensor_error: "Помилка датчика",
+  communication_error: "Помилка зв’язку",
+  unknown: "Невідомо",
+};
+const ALARM_FILTER_LABELS: Readonly<Record<string, string>> = {
+  active: "Є тривога",
+  none: "Без тривоги",
+  low: "Нижче межі",
+  high: "Вище межі",
+};
 const ALARM_VALUES: LiveAlarmFilter[] = ["all", "active", "none", "low", "high"];
 const CUSTOM_MAX_MS = 7 * 24 * 60 * 60_000;
 
@@ -111,7 +129,7 @@ function rangeDuration(range: CanonicalChartTimeRangeId): number | null {
 }
 
 function stateCopy(state: LiveTelemetryState): string {
-  if (state === "live") return "Live";
+  if (state === "live") return "Актуально";
   if (state === "stale") return "Застарілі дані";
   if (state === "sensor_error") return "Помилка датчика";
   if (state === "communication_error") return "Помилка зв’язку";
@@ -128,6 +146,8 @@ function stateClasses(state: LiveTelemetryState): string {
 }
 
 function formatValue(sample: TelemetrySample): string {
+  // #2097: a reading flagged as a sensor or communication error is not a measurement
+  if (sample.quality === "sensor_error" || sample.quality === "communication_error") return "—";
   if (sample.value === null || !Number.isFinite(sample.value)) return "—";
   if (sample.source === "waveshare-analog-input-8ch-b-v3" && ["uA", "mV"].includes(sample.unit)) {
     const unit = sample.unit === "uA" ? "мА" : "В";
@@ -135,7 +155,7 @@ function formatValue(sample: TelemetrySample): string {
   }
   const absolute = Math.abs(sample.value);
   const digits = absolute >= 100 ? 0 : absolute >= 10 ? 1 : 2;
-  return `${new Intl.NumberFormat("uk-UA", { maximumFractionDigits: digits }).format(sample.value)} ${displayUnit(sample.unit)}`;
+  return `${new Intl.NumberFormat("uk-UA", { maximumFractionDigits: digits }).format(sample.value)} ${unitLabel(sample.unit)}`;
 }
 
 function analogInputMode(sample: TelemetrySample): string | null {
@@ -224,11 +244,14 @@ function FilterSelect({
   value,
   values,
   onChange,
+  labelFor,
 }: {
   label: string;
   value: string;
   values: readonly string[];
   onChange: (value: string) => void;
+  /** #1852: operator wording for an option; the value (identity) stays the technical one. */
+  labelFor?: (value: string) => string;
 }) {
   return (
     <label className="grid gap-1.5 text-xs font-medium text-slate-400">
@@ -241,7 +264,7 @@ function FilterSelect({
         <option value="all">Усі</option>
         {values.map((item) => (
           <option key={item} value={item}>
-            {item}
+            {labelFor ? labelFor(item) : item}
           </option>
         ))}
       </select>
@@ -336,17 +359,39 @@ export function LiveTelemetryExplorer({
   const [liveFollow, setLiveFollow] = useState(range === "live");
   const lastUrlRef = useRef("");
   const channelSearchRef = useRef<HTMLInputElement>(null);
-  const { displayNames: defaultDisplayNames, equipmentNames } = useCommissionedNames(organizationId);
-  const commissionedNames = useMemo(
-    () => (seriesDisplayNames ? { ...defaultDisplayNames, ...seriesDisplayNames } : defaultDisplayNames),
-    [defaultDisplayNames, seriesDisplayNames],
+  // #1852: one naming system — the user's cabinet names, commissioned names, then short automatic names
+  const nameSources = useOperatorNameSources(organizationId);
+  const commissionedNames = useMemo(() => {
+    const names = operatorDisplayNames(telemetry.samples, nameSources);
+    return seriesDisplayNames ? { ...names, ...seriesDisplayNames } : names;
+  }, [nameSources, seriesDisplayNames, telemetry.samples]);
+  const deviceName = useCallback(
+    (equipmentId: string) => nameSources.equipmentNames?.[equipmentId]?.trim() || autoDeviceName(equipmentId),
+    [nameSources.equipmentNames],
   );
+  const channelOptionNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const sample of telemetry.samples) {
+      if (!names.has(sample.channel_id)) {
+        names.set(
+          sample.channel_id,
+          commissionedNames[sample.node_id + "/" + sample.channel_id] ?? sample.channel_id,
+        );
+      }
+    }
+    return names;
+  }, [commissionedNames, telemetry.samples]);
 
   const filtered = useMemo(
-    () => filterLiveTelemetry(telemetry.samples, filters, commissionedNames),
-    [commissionedNames, filters, telemetry.samples],
+    () => filterLiveTelemetry(telemetry.samples, filters, commissionedNames, nameSources.equipmentNames),
+    [commissionedNames, filters, nameSources.equipmentNames, telemetry.samples],
   );
   const options = useMemo(() => liveTelemetryFilterOptions(telemetry.samples), [telemetry.samples]);
+  // #2099 review: equal device names in the filter are told apart by address
+  const deviceOptionNames = useMemo(
+    () => uniqueDeviceNames(options.equipmentIds, nameSources),
+    [nameSources, options.equipmentIds],
+  );
   const scope = useMemo(() => (selectableKeys ? new Set(selectableKeys) : null), [selectableKeys]);
   const scopedSamples = useMemo(
     () => (scope ? telemetry.samples.filter((sample) => scope.has(liveChannelKey(sample))) : []),
@@ -711,21 +756,21 @@ export function LiveTelemetryExplorer({
             ) : (
               <>
                 {selected.slice(0, 6).map((sample) => {
-                  const equipment = operatorName({
-                    commissionedName: equipmentNames[sample.equipment_id],
-                    technicalId: sample.equipment_id,
-                  });
-                  const channel = operatorName({
-                    commissionedName: commissionedNames[sample.node_id + "/" + sample.channel_id],
-                    technicalId: sample.channel_id,
-                  });
+                  const name =
+                    commissionedNames[sample.node_id + "/" + sample.channel_id] ??
+                    seriesOperatorName({
+                      nodeId: sample.node_id,
+                      equipmentId: sample.equipment_id,
+                      channelId: sample.channel_id,
+                      metric: sample.metric,
+                    }).name;
                   return (
                     <span
                       key={liveChannelKey(sample)}
                       className="max-w-full rounded-lg border border-white/[0.08] bg-[#06142a]/70 px-2.5 py-1 text-xs text-slate-300"
-                      title={`${technicalDetail(equipment, "equipment")} · ${technicalDetail(channel, "channel")}`}
+                      title={`${deviceName(sample.equipment_id)} · ${sample.equipment_id} · ${sample.channel_id} · ${sample.metric}`}
                     >
-                      {equipment.label} · {channel.label} · {sample.metric} · {displayUnit(sample.unit)}
+                      {name} · {unitLabel(sample.unit)}
                     </span>
                   );
                 })}
@@ -887,7 +932,7 @@ export function LiveTelemetryExplorer({
               <LiveChartPanel
                 key={group.id}
                 group={group}
-                equipmentName={combinedChartTitle ?? equipmentNames[group.equipmentId]}
+                equipmentName={combinedChartTitle ?? deviceName(group.equipmentId)}
                 rangeLabel={rangeLabel}
                 sharedCursorMs={sharedCursorMs}
                 resetDomain={resetDomain}
@@ -1059,30 +1104,35 @@ export function LiveTelemetryExplorer({
               value={filters.equipmentId}
               values={options.equipmentIds}
               onChange={(equipmentId) => updateFilters({ equipmentId })}
+              labelFor={(equipmentId) => deviceOptionNames.get(equipmentId) ?? deviceName(equipmentId)}
             />
             <FilterSelect
-              label="Канал"
+              label="Датчик"
               value={filters.channelId}
               values={options.channelIds}
               onChange={(channelId) => updateFilters({ channelId })}
+              labelFor={(channelId) => channelOptionNames.get(channelId) ?? channelId}
             />
             <FilterSelect
               label="Показник"
               value={filters.metric}
               values={options.metrics}
               onChange={(metric) => updateFilters({ metric })}
+              labelFor={metricLabel}
             />
             <FilterSelect
               label="Якість"
               value={filters.quality}
               values={QUALITY_VALUES}
               onChange={(quality) => updateFilters({ quality: quality as "all" | TelemetryQuality })}
+              labelFor={(quality) => QUALITY_FILTER_LABELS[quality] ?? quality}
             />
             <FilterSelect
               label="Тривога"
               value={filters.alarm}
               values={["active", "none", "low", "high"]}
               onChange={(alarm) => updateFilters({ alarm: alarm as LiveAlarmFilter })}
+              labelFor={(alarm) => ALARM_FILTER_LABELS[alarm] ?? alarm}
             />
           </div>
         </section>
@@ -1181,9 +1231,6 @@ export function LiveTelemetryExplorer({
                       Порівняти
                     </th>
                     <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                      Вузол
-                    </th>
-                    <th scope="col" className="hidden px-3 py-3 lg:table-cell">
                       Обладнання
                     </th>
                     <th scope="col" className="hidden px-3 py-3 lg:table-cell">
@@ -1212,7 +1259,15 @@ export function LiveTelemetryExplorer({
                 <tbody role="rowgroup" className="block divide-y divide-white/[0.055] lg:table-row-group">
                   {filtered.map((sample) => {
                     const key = liveChannelKey(sample);
-                    const friendlyName = commissionedNames[sample.node_id + "/" + sample.channel_id];
+                    const sensorName =
+                      commissionedNames[sample.node_id + "/" + sample.channel_id] ??
+                      seriesOperatorName({
+                        nodeId: sample.node_id,
+                        equipmentId: sample.equipment_id,
+                        channelId: sample.channel_id,
+                        metric: sample.metric,
+                      }).name;
+                    const device = deviceName(sample.equipment_id);
                     const selectedNow = telemetry.selectedKeys.includes(key);
                     const freshness = liveFreshnessFor(sample, key, telemetry.cadenceObservations);
                     const state = liveTelemetryState(sample, undefined, freshness.staleAfterMs);
@@ -1231,7 +1286,7 @@ export function LiveTelemetryExplorer({
                             <input
                               type="checkbox"
                               checked={selectedNow}
-                              aria-label={`Порівнювати ${sample.equipment_id} ${sample.channel_id} ${sample.metric}`}
+                              aria-label={`Порівнювати ${sensorName} · ${device}`}
                               onChange={() => {
                                 const result = toggleLiveSelection(
                                   telemetry.selectedKeys,
@@ -1254,29 +1309,33 @@ export function LiveTelemetryExplorer({
                             />
                           </label>
                         </td>
-                        <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                          {sample.node_id}
+                        <td
+                          role="cell"
+                          className="hidden px-3 py-3 text-xs lg:table-cell"
+                          title={`${sample.node_id} · ${sample.equipment_id}`}
+                        >
+                          {device}
                         </td>
-                        <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                          {sample.equipment_id}
+                        <td
+                          role="cell"
+                          className="hidden px-3 py-3 text-xs lg:table-cell"
+                          title={sample.channel_id}
+                        >
+                          {sensorName}
                         </td>
-                        <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                          {friendlyName ?? sample.channel_id}
-                          {friendlyName ? (
-                            <span className="mt-1 block font-mono text-[10px] text-slate-500">
-                              {sample.channel_id}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                          {sample.metric}
+                        <td
+                          role="cell"
+                          className="hidden px-3 py-3 text-xs lg:table-cell"
+                          title={sample.metric}
+                        >
+                          {metricLabel(sample.metric)}
                         </td>
                         <td
                           role="cell"
                           className="col-start-2 row-start-1 min-w-0 font-medium text-white lg:px-3 lg:py-3"
                         >
                           <span className="mb-1 block text-xs [overflow-wrap:anywhere] text-slate-300 lg:hidden">
-                            {sample.equipment_id} · {friendlyName ?? sample.channel_id} · {sample.metric}
+                            {sensorName} · {device}
                           </span>
                           <span className="[overflow-wrap:anywhere]">{formatValue(sample)}</span>
                           {analogInputMode(sample) ? (

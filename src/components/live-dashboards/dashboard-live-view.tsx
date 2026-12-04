@@ -30,6 +30,7 @@ import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashbo
 import { useDashboardAlertEvents } from "@/features/live-dashboards/use-dashboard-alert-events";
 import { buildDashboardStatisticsRows } from "@/features/live-dashboards/statistics-rows";
 import { chartSeriesKey, type ChartXDomain } from "@/features/charts/domain";
+import { metricLabel, type OperatorNameSources } from "@/features/charts/operator-names";
 import {
   captureViewSettings,
   rangeMatches,
@@ -44,9 +45,10 @@ import {
 } from "@/features/live-dashboards/chart";
 import {
   isOperatorEmbracoTemperature,
-  savedDashboardChannelLabel,
   savedDashboardDisplaySample,
   savedDashboardSeriesLabel,
+  savedDashboardSeriesNames,
+  savedDashboardSeriesTechnical,
 } from "@/features/live-dashboards/embraco-series";
 import {
   LIVE_DASHBOARD_HISTORY_PRESETS,
@@ -170,6 +172,7 @@ export function DashboardLiveView({
   onBack,
   onEdit,
   onSaveView,
+  nameSources,
 }: {
   dashboard: LiveDashboard;
   telemetry: LiveDashboardTelemetryModel;
@@ -183,6 +186,8 @@ export function DashboardLiveView({
   onEdit: () => void;
   /** Persists (or with null clears) the saved analysis view of this dashboard (#1666). */
   onSaveView?: (settings: LiveDashboardViewSettings | null) => Promise<void>;
+  /** #1852: user and commissioned names; without them the automatic short names are shown. */
+  nameSources?: OperatorNameSources;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const status = statusPresentation(telemetry.status);
@@ -223,6 +228,15 @@ export function DashboardLiveView({
     enabled: dashboard.items.length > 0,
     rangeKey: `${dashboard.id}:${telemetry.historyRange.kind}:${telemetry.historyRange.from}:${telemetry.historyRange.to}`,
   });
+  // #2107 review: the series carry the observed node and equipment of registered items
+  const seriesNames = useMemo(
+    () =>
+      savedDashboardSeriesNames(
+        telemetry.series.length > 0 ? telemetry.series : dashboard.items.map((item) => ({ item })),
+        nameSources,
+      ),
+    [dashboard.items, nameSources, telemetry.series],
+  );
   const builtChartGroups = useMemo(
     () =>
       buildSavedDashboardChartGroups({
@@ -236,9 +250,11 @@ export function DashboardLiveView({
         alerts: alertEvents.alerts,
         pointsPerSeries: densityResolution.perSeries,
         detailPointsPerSeries,
+        seriesNames,
       }),
     [
       dashboard.id,
+      seriesNames,
       effectiveDomain,
       hiddenSeriesKeys,
       soloSeriesKey,
@@ -574,9 +590,9 @@ export function DashboardLiveView({
               </div>
               <h2
                 className="mt-3 truncate text-sm font-medium text-slate-300"
-                title={`${item.item.channel_id} ${item.item.metric}`}
+                title={savedDashboardSeriesTechnical(item.item)}
               >
-                {savedDashboardSeriesLabel(item.item)}
+                {seriesNames.get(item.item.id) ?? savedDashboardSeriesLabel(item.item)}
               </h2>
               <p className="mt-3 text-3xl font-semibold tracking-tight text-white">{formatValue(item)}</p>
               <p className="mt-3 text-xs text-slate-500">
@@ -847,20 +863,25 @@ export function DashboardLiveView({
           <table className="min-w-full text-left text-sm">
             <thead className="bg-[#06142a]/70 text-xs tracking-[0.08em] text-slate-500 uppercase">
               <tr>
-                <th className="px-5 py-3 font-medium">Канал</th>
+                <th className="px-5 py-3 font-medium">Датчик</th>
                 <th className="px-5 py-3 font-medium">Показник</th>
                 <th className="px-5 py-3 font-medium">Значення</th>
                 <th className="px-5 py-3 font-medium">Стан</th>
-                <th className="px-5 py-3 font-medium">Captured at</th>
+                <th className="px-5 py-3 font-medium">Час вимірювання</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/[0.06]">
               {telemetry.series.map((item) => (
                 <tr key={item.item.id} className="text-slate-300">
-                  <td className="px-5 py-3 font-medium text-slate-100">
-                    {savedDashboardChannelLabel(item.item)}
+                  <td
+                    className="px-5 py-3 font-medium text-slate-100"
+                    title={savedDashboardSeriesTechnical(item.item)}
+                  >
+                    {seriesNames.get(item.item.id) ?? savedDashboardSeriesLabel(item.item)}
                   </td>
-                  <td className="px-5 py-3">{item.item.metric}</td>
+                  <td className="px-5 py-3" title={item.item.metric}>
+                    {metricLabel(item.item.metric)}
+                  </td>
                   <td className="px-5 py-3 font-semibold text-white">{formatValue(item)}</td>
                   <td className="px-5 py-3">{seriesState(item, telemetry.cadenceObservations)}</td>
                   <td className="px-5 py-3 text-slate-500">

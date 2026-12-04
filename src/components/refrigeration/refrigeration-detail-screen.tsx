@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
@@ -16,6 +17,7 @@ import { RefrigerationControllerHistory } from "@/components/refrigeration/refri
 import { RefrigerationControllerOverview } from "@/components/refrigeration/refrigeration-controller-overview";
 import { CabinetEnergyMeters } from "@/components/refrigeration/cabinet-energy-meters";
 import { CabinetSensorCharts } from "@/components/refrigeration/cabinet-sensor-charts";
+import { autoChannelName, sensorLabel } from "@/features/charts/operator-names";
 import { CabinetSensorsPanel } from "@/components/refrigeration/cabinet-sensors-panel";
 import { RefrigerationThermodynamicsOverview } from "@/components/refrigeration/refrigeration-thermodynamics-overview";
 import type { LayoutEditorMode } from "@/components/refrigeration/refrigeration-layout-editor";
@@ -102,8 +104,14 @@ function buildBindingSensors(
     const [x, y] = defaultCoordinates(binding.side, binding.shelf, binding.position);
     return {
       id: binding.channelId,
-      label: binding.label,
-      name: `${telemetry?.metric ?? "Канал"} · ${binding.channelId}`,
+      // #1852: scheme markers show the operator's name; the channel ID stays the identity. Without a reading the
+      // metric is unknown, so no automatic name is guessed.
+      label: telemetry
+        ? sensorLabel(binding.label, { channelId: binding.channelId, metric: telemetry.metric })
+        : binding.label,
+      name: telemetry
+        ? autoChannelName({ channelId: binding.channelId, metric: telemetry.metric })
+        : binding.channelId,
       side: binding.side,
       shelf: binding.shelf,
       position: binding.position,
@@ -308,6 +316,31 @@ export function RefrigerationDetailScreen({
     };
   }, [account, runtime]);
 
+  // #2089: the Графіки tab needs closed bindings too, so a renamed or re-placed sensor keeps its earlier readings
+  const [bindingHistory, setBindingHistory] = useState<{
+    source: readonly SensorBinding[];
+    items: SensorBinding[];
+  } | null>(null);
+  useEffect(() => {
+    const lifecycle = runtime.lifecycleRepository;
+    if (activeTab !== "graphs" || !lifecycle || !bindings.length) return;
+    let active = true;
+    const source = bindings;
+    void lifecycle.listBindings(equipmentRecord.id, true).then(
+      (items) => {
+        if (active) setBindingHistory({ source, items });
+      },
+      () => {
+        // without the history the open bindings are used, as before
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [activeTab, bindings, equipmentRecord.id, runtime.lifecycleRepository]);
+  const chartBindings =
+    bindingHistory && bindingHistory.source === bindings ? bindingHistory.items : bindings;
+
   const refreshChannelSamples = useCallback(async () => {
     const structural = runtime.structuralSnapshotRepository;
     const lifecycle = runtime.lifecycleRepository;
@@ -352,8 +385,8 @@ export function RefrigerationDetailScreen({
   useEffect(() => {
     // #1954: the sensors on Огляд show current readings, so they refresh there for any channel kind
     if (!bindings.length || (activeTab === "scheme" ? !hasSectionChannels : activeTab !== "overview")) return;
-    const refresh = window.setInterval(() => void refreshChannelSamples(), 10_000);
-    return () => window.clearInterval(refresh);
+    // #1804: never overlapping and paused in a hidden tab
+    return startVisiblePolling(refreshChannelSamples, 10_000);
   }, [activeTab, bindings.length, hasSectionChannels, refreshChannelSamples]);
 
   useEffect(() => {
@@ -693,7 +726,7 @@ export function RefrigerationDetailScreen({
                     #2041: the controller's own history (states, relays, alarms) lives on the Контролер tab. */}
                 <CabinetSensorCharts
                   organizationId={organizationId}
-                  bindings={bindings}
+                  bindings={chartBindings}
                   cabinetName={equipmentRecord.name}
                   equipmentId={equipmentRecord.id}
                 />

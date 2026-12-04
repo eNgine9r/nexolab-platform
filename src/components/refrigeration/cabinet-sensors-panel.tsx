@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -119,8 +120,8 @@ export function CabinetSensorsPanel({
 
   useEffect(() => {
     if (!picking || !onRefreshChannels) return;
-    const refresh = window.setInterval(() => void onRefreshChannels(), PICKER_REFRESH_MS);
-    return () => window.clearInterval(refresh);
+    // #1804: never overlapping and paused in a hidden tab
+    return startVisiblePolling(onRefreshChannels, PICKER_REFRESH_MS);
   }, [onRefreshChannels, picking]);
 
   const rows = cabinetSensorRows(bindings, channels, now);
@@ -371,6 +372,8 @@ export function CabinetSensorsPanel({
                     />
                     <span>
                       {title}
+                      {" · "}
+                      <span className="font-mono text-[10px] text-slate-500">{channel.channelId}</span>
                       {conflict ? <span className="block text-[10px]">{conflict}</span> : null}
                     </span>
                   </label>
@@ -488,7 +491,10 @@ export function CabinetSensorsPanel({
               ) : (
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-slate-100" title={row.label}>
+                    <p
+                      className="truncate text-xs font-semibold text-slate-100"
+                      title={`${row.label} · ${row.channelId}`}
+                    >
                       {row.label}
                     </p>
                     <p className="text-[10px] text-slate-500">{row.metricLabel}</p>

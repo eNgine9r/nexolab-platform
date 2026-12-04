@@ -91,7 +91,9 @@ describe("AlarmsPanel", () => {
 
     render(<AlarmsPanel mode="live" organizationId="org-a" />);
 
-    expect(screen.getByText("chamber-1 · channel-1")).toBeVisible();
+    // #1852: without commissioned names the short automatic sensor name is shown, the ID stays in the tooltip
+    expect(screen.getByText("chamber-1 · Датчик 1")).toBeVisible();
+    expect(screen.getByTitle("chamber-1 · channel-1 · temperature")).toBeVisible();
     expect(screen.getByText("Оновлення не вдалося; показано останні отримані дані.")).toBeVisible();
   });
 
@@ -105,7 +107,7 @@ describe("AlarmsPanel", () => {
       />,
     );
     expect(screen.getByText("Вітрина біля входу · Верхня полиця")).toBeVisible();
-    expect(screen.getByText(/· (Активна|Підтверджена|Відновлено|Закрита)$/)).toBeVisible();
+    expect(screen.getByText(/· (Активна|Підтверджена|Відновлена|Закрита)$/)).toBeVisible();
   });
 });
 

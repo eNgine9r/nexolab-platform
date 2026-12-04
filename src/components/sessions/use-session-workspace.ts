@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { loadSessionHistory } from "@/components/sessions/session-history-loader";
@@ -71,6 +72,16 @@ export interface SessionWorkspaceModel {
     plannedDurationMinutes: number;
   }) => Promise<void>;
   addNote: (body: string) => Promise<void>;
+}
+
+/** FNV-1a 32-bit of the note text: header-safe ASCII, bounded length (#2094 review). */
+export function noteFingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (const char of text) {
+    hash ^= char.codePointAt(0) ?? 0;
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
 }
 
 export function useSessionWorkspace(
@@ -161,14 +172,16 @@ export function useSessionWorkspace(
     // #1931: a completed, cancelled or archived session no longer changes; polling 7 endpoints every 5 s
     // only loads the Pi. A user action (refresh, a lifecycle change) still reloads it. The 1 s clock keeps
     // running so the freshness of the last samples still ages and nothing stale stays shown as live.
-    const poller = window.setInterval(() => {
-      if (!terminal.current) void load(controller.signal);
-    }, POLL_INTERVAL_MS);
+    // #1804: never overlapping and paused in a hidden tab
+    const stopPolling = startVisiblePolling(
+      () => (terminal.current ? undefined : load(controller.signal)),
+      POLL_INTERVAL_MS,
+    );
     const ticker = window.setInterval(() => setClock(Date.now()), 1_000);
     return () => {
       controller.abort();
       window.clearTimeout(initialLoad);
-      window.clearInterval(poller);
+      stopPolling();
       window.clearInterval(ticker);
     };
   }, [generation, load]);
@@ -186,7 +199,7 @@ export function useSessionWorkspace(
         invalidateSessionListReadModels(organizationId);
         refresh();
       } catch (nextError) {
-        setError(nextError instanceof Error ? nextError : new Error("Session operation failed."));
+        setError(nextError instanceof Error ? nextError : new Error("Не вдалося виконати дію із сесією."));
         throw nextError;
       } finally {
         release?.();
@@ -233,7 +246,9 @@ export function useSessionWorkspace(
     async (body: string) => {
       const normalized = body.trim();
       if (!normalized) return;
-      await runMutation(`note-${Date.now()}`, async (key) => {
+      // #2094: one idempotency key per note text until it is saved, so a retry never stores it twice. The scope
+      // goes into the Idempotency-Key header, so it carries a short hash of the text, never the text itself.
+      await runMutation(`note-${noteFingerprint(normalized)}`, async (key) => {
         const client = createSessionApiClient({ organizationId });
         await client.addNote(
           sessionId,

@@ -98,10 +98,8 @@ test("Live Data Retry restarts one terminal shared WebSocket transport", async (
   });
 
   const page = await context.newPage();
-  const inventoryChannel = page.getByTestId("live-inventory-panel").getByRole("cell", {
-    name: "106-03",
-    exact: true,
-  });
+  // #1852: the cell shows the sensor name; the technical channel ID is its tooltip
+  const inventoryChannel = page.getByTestId("live-inventory-panel").locator('td[title="106-03"]');
   const retryButton = page.getByRole("button", { name: "Повторити", exact: true });
 
   try {

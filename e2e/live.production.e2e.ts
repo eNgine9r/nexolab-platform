@@ -597,9 +597,8 @@ test("opens a persisted selected-series dashboard after service restart without 
       .getByRole("button", { name: "Відкрити" })
       .click();
     await expect(page.getByRole("heading", { name: fixture.dashboardName, exact: true })).toBeVisible();
-    const selectedChannelRow = page
-      .getByRole("row")
-      .filter({ has: page.getByRole("cell", { name: "106-03", exact: true }) });
+    // #1852: the cell shows the operator name; the technical channel is in its tooltip
+    const selectedChannelRow = page.getByRole("row").filter({ has: page.locator('td[title*="106-03"]') });
     await expect(selectedChannelRow).toBeVisible();
     await expect(selectedChannelRow).toContainText(/-?\d+(?:[,.]\d+)?\s(?:°C|degC)/);
     await expect.poll(() => sockets.maximum).toBe(1);
@@ -694,7 +693,14 @@ test("persisted Saved Dashboard uses canonical charts without renderer leaks or 
     const surface = panel.getByTestId("chart-renderer-surface");
     await expect.poll(() => surface.locator("canvas").count()).toBeGreaterThan(0);
     await expect(surface.locator("svg")).toHaveCount(0);
-    for (const channelId of fixture.plottedChannels) await expect(panel).toContainText(channelId);
+    // #1852: the legend shows operator names; the technical channel stays in the series identity
+    for (const channelId of fixture.plottedChannels) {
+      await expect(
+        panel.locator(
+          `[data-testid="chart-series-legend-row"][data-series-key*="|${channelId.length}:${channelId}|"]`,
+        ),
+      ).toHaveCount(1);
+    }
     await expect(page.getByTestId("saved-dashboard-value-card")).toHaveCount(1);
     await expect(page.getByTestId("saved-dashboard-gauge-card")).toHaveCount(1);
     await expect(page.getByTestId("saved-dashboard-gauge-card")).toContainText("Поточне значення");

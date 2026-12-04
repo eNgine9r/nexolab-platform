@@ -1,3 +1,23 @@
+## 2026-12-04 — Owner package: space for the LAN release 3ac0322f (audit 2026-12-04)
+
+- Run as `nexolab`: `bash ~nexolab-dev/owner-outbox/owner-package-release-space-20261204.sh` (`2589915c70c1f22235e38473586af773fe43475f4d07359f7a1d34c38b171ee0`).
+- Steps:
+  1. HTTPS copy `206c841f`: report, then apply. It is removed only if it is not live, not in the rollback stack and not referenced.
+  2. Archived Stage 2 workspace `e3aaa362`: evidence preserved, then approval of `storage.remove-workspaces` with manifest `22c87f33…`.
+  3. Superseded image `e3aaa362`: approval of `storage.remove-images` with manifest `69e25193…` (rollback 0, not protected, no container).
+- The agent then removes the approved items through the broker and runs `deploy.lan-frontend` (prepare, execute).
+- `:443` already runs `3ac0322f`. The LAN runs `c3420ffc` until then; nothing is degraded.
+
+## 2026-12-04 — Vulnerability exceptions: libssl3t64 3.5.10 in the telemetry-service image (Product Owner decision, #1692)
+
+- Debian now ships `libssl3t64 3.5.10-1~deb13u1`, but CVE-2026-107494 and CVE-2026-124709 still list no fixed version.
+- The exceptions pin `3.5.9-1~deb13u1`, so the Container Supply Chain policy blocks the telemetry-service image: "2 unapproved HIGH vulnerabilities", run 47284364747.
+- Re-pinning the exact installed version is a new risk acceptance and is not self-approvable. No exception was changed and no check was bypassed.
+- Effect: backend-touching PRs (#2096, the rename-in-place fix) cannot pass the Merge Gate. Frontend PRs are unaffected.
+- Owner options:
+  - approve the exact `3.5.10-1~deb13u1` tuples (exposure unchanged: no QUIC, no UDP; `docs/security/cve-2026-124709-assessment.md`);
+  - or wait for a Debian fix.
+
 ## 2026-12-03 — Claude Code Channels blocked by organization policy (external dependency, #2045)
 
 - The claude.ai Team organization needs the Owner setting `channelsEnabled`; the Product Owner has no organization admin access. It is not bypassed, and other work continues. Two-way work from the phone uses the official Remote Control (in use for this session); Telegram keeps the notifications and the Control Center Mini App.

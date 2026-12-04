@@ -1,3 +1,4 @@
+import { autoChannelName, autoDeviceName, metricLabel } from "@/features/charts/operator-names";
 import { DEFAULT_LIVE_STALE_AFTER_MS, resolveLiveFreshness } from "@/features/live/freshness";
 import type { TelemetryAlarm, TelemetryQuality, TelemetrySample } from "@/lib/telemetry/types";
 
@@ -123,6 +124,8 @@ export function filterLiveTelemetry(
   samples: readonly TelemetrySample[],
   filters: LiveTelemetryFilters,
   displayNames: Readonly<Record<string, string>> = {},
+  /** #2099 review: the device names shown in the table (commissioned names) are searchable too. */
+  equipmentNames: Readonly<Record<string, string>> = {},
 ): TelemetrySample[] {
   const search = text(filters.search);
 
@@ -144,6 +147,10 @@ export function filterLiveTelemetry(
       sample.equipment_id,
       sample.channel_id,
       displayNames[sample.node_id + "/" + sample.channel_id] ?? "",
+      // #2099 review: the names the operator sees are searchable too
+      autoChannelName({ channelId: sample.channel_id, metric: sample.metric }),
+      equipmentNames[sample.equipment_id] ?? autoDeviceName(sample.equipment_id),
+      metricLabel(sample.metric),
       sample.metric,
       sample.source,
       sample.unit,

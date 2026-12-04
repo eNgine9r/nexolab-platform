@@ -47,7 +47,7 @@
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
     "frontend_build_id": "Dq1nFrHbUe0hDQB-ugeio",
-    "frontend_release": "stage2 dashboard c3420ffc build Dq1nFrHbUe0hDQB-ugeio (LAN, :8443, :8444) and protected external UI c3420ffc build wj21UMHQE48_JnawRtmWi (:443/:3105), deployed 2026-12-03 ~10:00 UTC",
+    "frontend_release": "stage2 dashboard c3420ffc build Dq1nFrHbUe0hDQB-ugeio (LAN, :8443, :8444); protected external UI 3ac0322f build itY9N5vVN13BEyDityWd- (:443/:3105), deployed 2026-12-04 ~15:40 UTC (receipt 755)",
     "frontend_rollback_release": "206c841fccb26de214bd7b5285f9d1f0d1abb0b4 (LAN build hgeiwzHgPWducGoFcaQ09, :443 build MlLuEVPwYg-Fu0_JfIjJN)",
     "frontend_runtime_evidence": "Operator Broker receipts 747/748 (:443 HTTPS_FRONTEND_GREEN) and 745/746 (LAN STAGE2_FRONTEND_GREEN), 2026-12-03",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
@@ -70,8 +70,9 @@
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
     "frontend_source_sha": "c3420ffc309a92be5902be347f5e3465b1d4c10d",
-    "frontend_https_build_id": "wj21UMHQE48_JnawRtmWi",
-    "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)"
+    "frontend_https_build_id": "itY9N5vVN13BEyDityWd-",
+    "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
+    "frontend_https_source_sha": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58"
   },
   "selection": {
     "active_work_package": {

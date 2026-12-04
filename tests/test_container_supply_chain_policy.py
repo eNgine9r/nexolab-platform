@@ -14,7 +14,6 @@ OPENSSL_QUIC_CVE = "CVE-2026-124709"
 # Product Owner approved 2026-11-25 (#1743), exact entries pinned by a dedicated test below.
 OPENSSL_QUIC_RETIRE_CVE = "CVE-2026-107494"
 OPENSSL_QUIC_CVES = {OPENSSL_QUIC_CVE, OPENSSL_QUIC_RETIRE_CVE}
-OPENSSL_QUIC_EXPIRY = "2026-12-15"
 # #1978: libudev1 left the telemetry image with apt; its reviewed tuple was removed
 RETAINED_TELEMETRY_EXCEPTIONS = 14
 
@@ -698,62 +697,16 @@ def test_current_approval_is_bound_to_eighteen_reviewed_telemetry_versions() -> 
         MODULE.validate_exceptions(path, date(2026, 12, 9))
 
 
-def test_openssl_quic_exceptions_are_the_three_exact_approved_entries(tmp_path: Path) -> None:
+def test_openssl_quic_exceptions_are_retired_after_the_debian_fix() -> None:
+    """#1692/#1743: Debian fixed CVE-2026-124709 and CVE-2026-107494 in libssl3t64 3.5.10-1~deb13u1
+    (DSA-6682-1). The images now carry that build (telemetry-service by apt upgrade, the distroless images by
+    the libssl overlay), so the approved 3.5.9 exceptions are removed as the approval required — none may
+    remain or be re-pinned."""
     path = ROOT / "security/vulnerability-exceptions.json"
     entries = [
         item
         for item in json.loads(path.read_text())["exceptions"]
-        if item["vulnerability"] == OPENSSL_QUIC_CVE
+        if item["vulnerability"] in {OPENSSL_QUIC_CVE, OPENSSL_QUIC_RETIRE_CVE} or item["package"] == "libssl3t64"
     ]
-    assert sorted(
-        (item["image_id"], item["package"], item["installed_version"]) for item in entries
-    ) == [
-        # Re-pinned 2026-11-23 by Product Owner approval (assessment section 10).
-        ("device-agent", "libssl3t64", "3.5.9-1~deb13u1"),
-        ("telegram-gateway", "libssl3t64", "3.5.9-1~deb13u1"),
-        ("telemetry-service", "libssl3t64", "3.5.9-1~deb13u1"),
-    ]
-    assert {item["owner"] for item in entries} == {"platform-security"}
-    assert all(item["expires_on"] == OPENSSL_QUIC_EXPIRY for item in entries)
-    assert all("*" not in value for item in entries for value in item.values())
-    for item in entries:
-        reason = item["reason"]
-        assert "Product Owner approved" in reason and "#1692" in reason
-        assert "severity becomes Critical" in reason or "severity becomes Critical." in reason
-        assert "linux/amd64 and linux/arm64" in reason
-    # The approval ends 2026-12-15: after that the policy must reject the entries.
-    only = tmp_path / "only-openssl-quic.json"
-    only.write_text(json.dumps({"schema_version": 1, "exceptions": entries}), encoding="utf-8")
-    MODULE.validate_exceptions(only, date(2026, 12, 14))
-    with pytest.raises(ValidationFailure, match="expired"):
-        MODULE.validate_exceptions(only, date(2026, 12, 16))
-
-
-def test_openssl_quic_retire_exceptions_are_the_three_exact_approved_entries(tmp_path: Path) -> None:
-    """CVE-2026-107494: Product Owner approval 2026-11-25, no automatic extension (#1743)."""
-    path = ROOT / "security/vulnerability-exceptions.json"
-    entries = [
-        item
-        for item in json.loads(path.read_text())["exceptions"]
-        if item["vulnerability"] == OPENSSL_QUIC_RETIRE_CVE
-    ]
-    assert sorted((item["image_id"], item["package"], item["installed_version"]) for item in entries) == [
-        ("device-agent", "libssl3t64", "3.5.9-1~deb13u1"),
-        ("telegram-gateway", "libssl3t64", "3.5.9-1~deb13u1"),
-        ("telemetry-service", "libssl3t64", "3.5.9-1~deb13u1"),
-    ]
-    assert {item["owner"] for item in entries} == {"platform-security"}
-    assert {item["expires_on"] for item in entries} == {"2026-12-15"}
-    assert all("*" not in value for item in entries for value in item.values())
-    for item in entries:
-        reason = item["reason"]
-        assert "Product Owner approved this exact finding on 2026-11-25" in reason and "#1743" in reason
-        assert "NO automatic extension" in reason
-        assert "45589190384" in reason and "linux/amd64 and linux/arm64" in reason
-        assert "no UDP" in reason and "severity becomes Critical" in reason
-    only = tmp_path / "only-openssl-quic-retire.json"
-    only.write_text(json.dumps({"schema_version": 1, "exceptions": entries}), encoding="utf-8")
-    MODULE.validate_exceptions(only, date(2026, 12, 15))
-    with pytest.raises(ValidationFailure, match="expired"):
-        MODULE.validate_exceptions(only, date(2026, 12, 16))
+    assert entries == []
 

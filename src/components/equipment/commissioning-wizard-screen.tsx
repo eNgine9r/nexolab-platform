@@ -775,7 +775,14 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                         <button
                           type="button"
                           disabled={busy || preflightBusy || addressSearchBusy}
-                          onClick={() => void cancel()}
+                          onClick={() => {
+                            // #2100: the draft stays only for audit after cancelling
+                            if (
+                              !window.confirm("Скасувати чернетку підключення? Продовжити її буде неможливо.")
+                            )
+                              return;
+                            void cancel();
+                          }}
                           className="rounded-xl border border-rose-400/20 px-4 py-2 text-xs text-rose-200 hover:bg-rose-400/[0.07] disabled:opacity-50"
                         >
                           Скасувати чернетку

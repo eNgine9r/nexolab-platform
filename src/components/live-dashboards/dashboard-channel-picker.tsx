@@ -3,6 +3,7 @@
 import { Check, Plus, RefreshCw, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { metricLabel, unitLabel } from "@/features/charts/operator-names";
 import { dashboardItemIdentity } from "@/features/live-dashboards/model";
 import { LIVE_DASHBOARD_MAX_ITEMS, type LiveDashboardInventoryItem } from "@/features/live-dashboards/types";
 import type { LiveDashboardInventoryModel } from "@/hooks/use-live-dashboard-inventory";
@@ -186,8 +187,11 @@ export function DashboardChannelPicker({
                       <span className="min-w-0 flex-1 text-sm font-medium break-all text-slate-100">
                         {item.channel_name}
                       </span>
-                      <span className="max-w-[40%] shrink-0 text-right text-xs break-words text-slate-400">
-                        {item.metric} {item.native_unit && `· ${item.native_unit}`}
+                      <span
+                        className="max-w-[40%] shrink-0 text-right text-xs break-words text-slate-400"
+                        title={`${item.equipment_id} · ${item.channel_id} · ${item.metric}`}
+                      >
+                        {metricLabel(item.metric)} {item.native_unit && `· ${unitLabel(item.native_unit)}`}
                         {item.latest === null ? <span className="block">Без вимірювань</span> : null}
                       </span>
                     </button>
