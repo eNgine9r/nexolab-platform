@@ -315,8 +315,13 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     for (let index = 0; index < 8; index += 1) await compare.nth(index).check();
 
     await expect(page.getByText("8 / 24", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("live-selected-context")).toContainText(fixture.equipmentId);
-    await expect(page.getByTestId("live-selected-context")).toContainText(fixture.channels[0]);
+    // #1852: chips show operator names; the technical identity is in each chip's tooltip
+    await expect(
+      page.getByTestId("live-selected-context").locator(`[title*="${fixture.equipmentId}"]`).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("live-selected-context").locator(`[title*="${fixture.channels[0]}"]`).first(),
+    ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: `Обладнання ${fixture.equipmentId}`, exact: true }),
     ).toBeVisible();
@@ -802,13 +807,13 @@ for (const width of [390, 1280]) {
       await expect(page.getByLabel("Часові позначки")).toBeVisible();
       await navigate("Графіки");
       const selectedContext = page.getByTestId("live-selected-context");
-      await expect(selectedContext).toContainText(fixture.equipmentId);
+      await expect(selectedContext.locator(`[title*="${fixture.equipmentId}"]`).first()).toBeVisible();
       await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);
       await assertNoPageOverflow(page);
 
       await page.evaluate(() => window.history.replaceState(null, "", "/live"));
       await page.reload({ waitUntil: "domcontentloaded" });
-      await expect(selectedContext).toContainText(fixture.equipmentId);
+      await expect(selectedContext.locator(`[title*="${fixture.equipmentId}"]`).first()).toBeVisible();
       await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);
 
       await page.getByRole("textbox", { name: "Пошук", exact: true }).fill(fixture.equipmentId);
@@ -819,7 +824,7 @@ for (const width of [390, 1280]) {
       await expect.poll(readPreference).toEqual({ version: 1, keys: [] });
 
       await page.goto(`/live?compare=${encodeURIComponent(selected[0]!)}&range=1h`);
-      await expect(selectedContext).toContainText(fixture.equipmentId);
+      await expect(selectedContext.locator(`[title*="${fixture.equipmentId}"]`).first()).toBeVisible();
       await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);
       await assertNoPageOverflow(page);
       expect(runtime.acquisitionMutations).toEqual([]);
@@ -876,7 +881,9 @@ test("Live preserves explicit comparison during inventory outage and reload", as
 
     await page.unroute("**/api/v1/telemetry/latest**");
     await page.getByRole("button", { name: "Повторити", exact: true }).click();
-    await expect(page.getByTestId("live-selected-context")).toContainText(fixture.equipmentId);
+    await expect(
+      page.getByTestId("live-selected-context").locator(`[title*="${fixture.equipmentId}"]`).first(),
+    ).toBeVisible();
     await expect.poll(readPreference).toEqual({ version: 1, keys: [explicit] });
     await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual([explicit]);
     expect(runtime.acquisitionMutations).toEqual([]);

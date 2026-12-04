@@ -28,12 +28,20 @@ type MeterChannel = {
   metric: string;
   unit: "V" | "A" | "W";
   baseValue: number;
+  /** #1852: the operator name the chart shows for this quantity. */
+  label: string;
 };
 
 const CHANNELS: readonly MeterChannel[] = [
-  { channelId: "meter-voltage", metric: "electrical.voltage", unit: "V", baseValue: 230.4 },
-  { channelId: "meter-current", metric: "electrical.current", unit: "A", baseValue: 2.4 },
-  { channelId: "meter-power", metric: "electrical.active_power", unit: "W", baseValue: 548.2 },
+  { channelId: "meter-voltage", metric: "electrical.voltage", unit: "V", baseValue: 230.4, label: "Напруга" },
+  { channelId: "meter-current", metric: "electrical.current", unit: "A", baseValue: 2.4, label: "Струм" },
+  {
+    channelId: "meter-power",
+    metric: "electrical.active_power",
+    unit: "W",
+    baseValue: 548.2,
+    label: "Потужність",
+  },
 ];
 
 function requiredEnvironment(name: string): string {
@@ -243,7 +251,7 @@ test("one equipment renders V/A/W on one synchronized multi-axis canvas", async 
     await expect(inspector).toContainText("Найближче виміряне значення для кожної видимої серії");
     await expect(inspector.getByRole("row")).toHaveCount(CHANNELS.length + 1);
     for (const channel of CHANNELS) {
-      await expect(inspector).toContainText(channel.channelId);
+      await expect(inspector).toContainText(channel.label); // #1852: operator names, not channel IDs
       await expect(inspector).toContainText(channel.unit);
     }
 

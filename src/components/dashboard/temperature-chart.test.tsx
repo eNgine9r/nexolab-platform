@@ -62,7 +62,7 @@ describe("TemperatureChart live discovery", () => {
       />,
     );
 
-    expect(screen.getByText("126-04")).toBeInTheDocument();
+    expect(screen.getByTitle("126-04")).toBeInTheDocument();
     expect(screen.getByText("Ініціалізація")).toBeInTheDocument();
     expect(screen.queryByText("Немає активних температурних каналів.")).not.toBeInTheDocument();
   });
@@ -97,13 +97,13 @@ describe("TemperatureChart live discovery", () => {
     );
     const grid = screen.getByTestId("overview-live-value-grid");
     expect(within(grid).getByText("Верхня полиця")).toHaveAttribute("title", "126-01");
-    expect(within(grid).queryByText("126-01")).not.toBeInTheDocument();
+    expect(within(grid).queryByTitle("126-01")).not.toBeInTheDocument();
   });
 
   it("renders a proven sensor error instead of hiding the channel", () => {
     render(<TemperatureChart mode="live" status="live" samples={[sample("126-01", null, "sensor_error")]} />);
 
-    expect(screen.getByText("126-01")).toBeInTheDocument();
+    expect(screen.getByTitle("126-01")).toBeInTheDocument();
     expect(
       within(screen.getByTestId("overview-live-value-grid")).getByText("Помилка датчика"),
     ).toBeInTheDocument();
@@ -127,8 +127,8 @@ describe("TemperatureChart live discovery", () => {
         />,
       );
     });
-    expect(screen.getByText("rs485-sdm120:1-S01")).toBeInTheDocument();
-    expect(screen.getByText("rs485-sdm120:7-S02")).toBeInTheDocument();
+    expect(screen.getByTitle("rs485-sdm120:1-S01")).toBeInTheDocument();
+    expect(screen.getByTitle("rs485-sdm120:7-S02")).toBeInTheDocument();
     expect(screen.getByText("4,5 °C")).toBeInTheDocument();
     expect(screen.getByTestId("overview-chart-panel")).toBeVisible();
   });
@@ -153,12 +153,12 @@ describe("TemperatureChart live discovery", () => {
       />,
     );
 
-    expect(screen.getByText("106-03")).toBeInTheDocument();
-    expect(screen.getByText("110-06")).toBeInTheDocument();
-    expect(screen.getByText("126-04")).toBeInTheDocument();
+    expect(screen.getByTitle("106-03")).toBeInTheDocument();
+    expect(screen.getByTitle("110-06")).toBeInTheDocument();
+    expect(screen.getByTitle("126-04")).toBeInTheDocument();
     expect(screen.getByText("4,5 °C")).toBeInTheDocument();
     expect(screen.getByText("6,5 °C")).toBeInTheDocument();
-    expect(screen.getByText("101-01")).toBeInTheDocument();
+    expect(screen.getByTitle("101-01")).toBeInTheDocument();
     expect(
       within(screen.getByTestId("overview-live-value-grid")).getByText("Помилка датчика"),
     ).toBeInTheDocument();
@@ -197,21 +197,21 @@ describe("TemperatureChart live discovery", () => {
     });
 
     expect(screen.getByText("Поточні значення")).toBeInTheDocument();
-    expect(screen.getByText("101-01")).toBeInTheDocument();
-    expect(screen.getByText("102-04")).toBeInTheDocument();
+    expect(screen.getByTitle("101-01")).toBeInTheDocument();
+    expect(screen.getByTitle("102-04")).toBeInTheDocument();
     expect(
       within(screen.getByTestId("overview-live-value-grid")).getByText("Помилка датчика"),
     ).toBeInTheDocument();
-    expect(screen.queryByText("102-02")).not.toBeInTheDocument();
-    expect(screen.queryByText("102-03")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("102-02")).not.toBeInTheDocument();
+    expect(screen.queryByTitle("102-03")).not.toBeInTheDocument();
 
     const expand = screen.getByRole("button", { name: /\+ 2 датчиків · Показати всі/ });
     expect(expand).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(expand);
 
-    expect(screen.getByText("102-02")).toBeInTheDocument();
-    expect(screen.getByText("102-03")).toBeInTheDocument();
-    expect(screen.getByText("102-04")).toBeInTheDocument();
+    expect(screen.getByTitle("102-02")).toBeInTheDocument();
+    expect(screen.getByTitle("102-03")).toBeInTheDocument();
+    expect(screen.getByTitle("102-04")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Згорнути" })).toHaveAttribute("aria-expanded", "true");
   });
 });
