@@ -35,7 +35,13 @@ import {
   type WorkspaceConnectionState,
 } from "@/lib/sessions/view-model";
 
-import { autoDeviceName, seriesOperatorName, unitLabel } from "@/features/charts/operator-names";
+import {
+  autoDeviceName,
+  seriesOperatorName,
+  uniqueSeriesNames,
+  unitLabel,
+  type OperatorNameSources,
+} from "@/features/charts/operator-names";
 import { overviewQualityLabel } from "@/features/dashboard/overview-tiles";
 import { SessionTemperatureHistory } from "./session-temperature-history";
 import type { TelemetrySample } from "@/lib/telemetry/types";
@@ -151,10 +157,29 @@ function toChartSample(sample: AttributedTelemetrySample): TelemetrySample {
   };
 }
 
-export function TemperatureAndChart({ data }: { data: SessionWorkspaceData }) {
+export function TemperatureAndChart({
+  data,
+  nameSources,
+}: {
+  data: SessionWorkspaceData;
+  nameSources?: OperatorNameSources;
+}) {
   const displayTimeZone = useDisplayTimeZone();
   // #1939: the session's own temperature channels and their history, never a fixed pair
   const temperatures = selectTemperatureSamples(data.latest, data.configuration.bindings);
+  // #1852: one name per card — user, commissioned or automatic — with the device only when names collide
+  const names = uniqueSeriesNames(
+    temperatures.map(({ binding, channelId }) => ({
+      key: `${binding.node_id}/${channelId}/${binding.metric}`,
+      identity: {
+        nodeId: binding.node_id,
+        equipmentId: binding.equipment_id,
+        channelId,
+        metric: binding.metric,
+      },
+    })),
+    nameSources,
+  );
   const history = data.history.filter((sample) => sample.metric.startsWith("temperature"));
   // Session attribution uses a richer quality taxonomy; only "valid" is a plottable measurement.
   const chartHistory = history.map(toChartSample);
@@ -166,17 +191,17 @@ export function TemperatureAndChart({ data }: { data: SessionWorkspaceData }) {
           <div className="panel p-5 text-sm text-slate-400">До сесії не прив’язано датчиків температури.</div>
         ) : null}
         {temperatures.map(({ binding, channelId, sample }) => {
-          const name = seriesOperatorName({
-            nodeId: binding.node_id,
-            equipmentId: binding.equipment_id,
-            channelId,
-            metric: binding.metric,
-          });
+          const key = `${binding.node_id}/${channelId}/${binding.metric}`;
+          const own = seriesOperatorName(
+            { nodeId: binding.node_id, equipmentId: binding.equipment_id, channelId, metric: binding.metric },
+            nameSources,
+          );
+          const name = names.get(key) ?? { ...own, label: own.name };
           return (
-            <div key={`${binding.node_id}/${channelId}/${binding.metric}`} className="panel p-5">
+            <div key={key} className="panel p-5">
               <div className="flex items-center justify-between">
                 <div title={name.technical}>
-                  <p className="text-xs font-semibold text-cyan-200">{name.name}</p>
+                  <p className="text-xs font-semibold text-cyan-200">{name.label}</p>
                   <p className="mt-1 text-[10px] text-slate-500">{name.device}</p>
                 </div>
                 <QualityIcon sample={sample} />

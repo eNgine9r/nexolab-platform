@@ -4,6 +4,7 @@ import { AlertTriangle, Archive, CheckCircle2, Pause, Play, RefreshCw, Square } 
 import { useState } from "react";
 
 import { usePlatformAccount } from "@/components/dashboard/platform-account-boundary";
+import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { hasPermission } from "@/features/security/security-session";
 import type { SessionAction } from "@/lib/sessions/types";
 import { ACTIONS_BY_STATE, SESSION_ACTION_LABELS } from "@/lib/sessions/view-model";
@@ -35,6 +36,8 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
     account?.beginOperation,
     canReadAudit,
   );
+  // #1852: the operator's sensor names (cabinet and commissioned names), the same as on every other page
+  const nameSources = useOperatorNameSources(account?.security.membership?.organizationId);
   const [pendingAction, setPendingAction] = useState<SessionAction | null>(null);
   const [reason, setReason] = useState("");
 
@@ -156,12 +159,14 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
         </div>
       )}
 
-      <TemperatureAndChart data={data} />
+      <TemperatureAndChart data={data} nameSources={nameSources} />
       <SessionStatisticsPanel
         sessionId={sessionId}
         organizationId={account?.security.membership?.organizationId}
         sessionState={data.session.state}
         stages={data.stages}
+        bindings={data.configuration.bindings}
+        nameSources={nameSources}
       />
       <EnergyGrid samples={data.latest} bindings={data.configuration.bindings} />
       <StageTimeline
