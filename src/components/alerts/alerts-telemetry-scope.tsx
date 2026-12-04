@@ -51,12 +51,11 @@ export function AlertsTelemetryScope() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="text-[9px] font-semibold tracking-[0.14em] text-cyan-300 uppercase">
-            Telemetry scope
+            Фільтр датчиків
           </p>
           <h2 className="mt-1 text-base font-semibold text-white">Точки телеметрії для стрічки тривог</h2>
           <p className="mt-1 max-w-3xl text-[11px] leading-5 text-slate-500">
-            Вибір звужує production feed на сервері до pagination. Він не змінює правила тривог, polling або
-            Modbus.
+            Показує тривоги лише вибраних датчиків. Правила тривог і опитування приладів не змінюються.
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={inventory.retry}>
