@@ -123,6 +123,14 @@ button {
   transition: 160ms ease;
 }
 
+/*
+ * #2132: a field with a leading icon. `.form-input` is not in a cascade layer, so its padding wins over the
+ * Tailwind utility `pl-10` and the icon lay over the text.
+ */
+.form-input.pl-10 {
+  padding-left: 2.5rem;
+}
+
 .form-input:focus {
   border-color: rgba(0, 119, 255, 0.55);
   box-shadow: 0 0 0 3px rgba(0, 119, 255, 0.08);

@@ -156,8 +156,8 @@ describe("EnergyWorkspace comparison selection", () => {
       screen.getByRole("button", { name: `Додати лічильник Meter 1 · ${meters[0].busId} з порівняння` }),
     ).toBeVisible();
     const table = screen.getByRole("columnheader", { name: "Meter 1" }).closest("table")!;
-    expect(within(table).getByText("225,0 V")).toBeVisible();
-    expect(within(table).getByText("226,0 V")).toBeVisible();
+    expect(within(table).getByText("225,0 В")).toBeVisible();
+    expect(within(table).getByText("226,0 В")).toBeVisible();
     fireEvent.click(
       screen.getByRole("button", { name: `Додати лічильник Meter 1 · ${meters[0].busId} з порівняння` }),
     );
@@ -206,10 +206,12 @@ describe("EnergyWorkspace comparison selection", () => {
     expect(toggle(second.label)).toBeDisabled();
     expect(toggle(first.label, false)).toHaveAttribute("aria-pressed", "false");
     expect(screen.getByText(/1 вибрано/)).toBeVisible();
-    expect(screen.getByLabelText("Вибрані параметри графіка")).toHaveTextContent("U, V");
+    expect(screen.getByLabelText("Вибрані параметри графіка")).toHaveTextContent("Напруга, В");
     expect(screen.queryByRole("combobox", { name: "Показник" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "7 днів" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getAllByText("Споживання", { exact: true })).toHaveLength(ENERGY_METERS.length);
+    // #2123: every meter has its consumption figure, and the page has one period for all of them
+    expect(screen.getAllByTestId("energy-consumption-value")).toHaveLength(ENERGY_METERS.length);
+    expect(screen.getAllByTestId("energy-consumption-period")).toHaveLength(1);
     expect(telemetry.setSelectedMetric).not.toHaveBeenCalled();
     expect(telemetry.setHistoryRange).not.toHaveBeenCalled();
     expect(telemetry.retry).not.toHaveBeenCalled();

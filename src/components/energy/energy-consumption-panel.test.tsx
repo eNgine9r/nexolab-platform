@@ -1,7 +1,13 @@
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { EnergyConsumptionPanel } from "./energy-consumption-panel";
+import {
+  defaultEnergyConsumptionPeriod,
+  EnergyConsumptionPeriodSelect,
+  EnergyConsumptionValue,
+} from "./energy-consumption-panel";
+import type { EnergyConsumptionResult } from "@/features/energy/energy-consumption";
 import type { EnergyConsumptionLoader } from "@/features/energy/use-energy-consumption";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
@@ -21,44 +27,57 @@ const cumulative: TelemetrySample = {
   raw_status: null,
 };
 
-describe("EnergyConsumptionPanel", () => {
-  it("shows derived consumption and lets the operator select an independent preset", async () => {
-    const load = vi.fn().mockResolvedValue({
-      status: "ready",
-      valueKwh: 2.5,
-      startSample: cumulative,
-      endSample: cumulative,
-      message: null,
-    });
-    const loader: EnergyConsumptionLoader = { enabled: true, load };
+function result(overrides: Partial<EnergyConsumptionResult>): EnergyConsumptionResult {
+  return {
+    status: "ready",
+    valueKwh: 1,
+    startSample: cumulative,
+    endSample: cumulative,
+    message: null,
+    ...overrides,
+  };
+}
 
-    render(<EnergyConsumptionPanel unitId={200} currentCumulative={cumulative} loader={loader} />);
+/** The page: one period selector and a consumption figure for each of two meters. */
+function TwoMeters({ loader }: { loader: EnergyConsumptionLoader }) {
+  const [period, setPeriod] = useState(() => defaultEnergyConsumptionPeriod());
+  return (
+    <>
+      <EnergyConsumptionPeriodSelect period={period} onChange={setPeriod} />
+      <EnergyConsumptionValue unitId={200} currentCumulative={cumulative} loader={loader} period={period} />
+      <EnergyConsumptionValue unitId={201} currentCumulative={null} loader={loader} period={period} />
+    </>
+  );
+}
 
-    expect(await screen.findByText("2,50 kWh")).toBeInTheDocument();
-    expect(screen.getByText("Споживання")).toBeInTheDocument();
+describe("energy consumption for one page period (#2123)", () => {
+  it("shows the consumption of every meter and recalculates all of them for a new period", async () => {
+    const load = vi.fn().mockResolvedValue(result({ valueKwh: 2.5 }));
+    render(<TwoMeters loader={{ enabled: true, load }} />);
+
+    // the two meters settle independently, so wait for both figures
+    await waitFor(() => expect(screen.getAllByText("2,50 кВт·год")).toHaveLength(2));
+    expect(screen.getAllByTestId("energy-consumption-period")).toHaveLength(1);
+    expect(screen.getByTestId("energy-consumption-period")).toHaveTextContent(/останні 24 години/);
     expect(screen.queryByText(/Накопичена енергія/i)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("24 год"));
+    fireEvent.click(screen.getByText("останні 24 години"));
     fireEvent.click(screen.getByRole("button", { name: "Сьогодні" }));
 
-    await waitFor(() => expect(load).toHaveBeenCalledTimes(2));
-    expect(screen.getByText("Період: з 00:00 до зараз")).toBeInTheDocument();
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(4));
+    expect(screen.getByTestId("energy-consumption-period")).toHaveTextContent(/з 00:00 до зараз/);
+    // both meters are asked for the same period
+    const [first, second] = load.mock.calls.slice(-2);
+    expect(first[1].from.getTime()).toBe(second[1].from.getTime());
+    expect(new Set(load.mock.calls.slice(-2).map((call) => call[0]))).toEqual(new Set([200, 201]));
   });
 
   it("validates a custom range before applying it", async () => {
-    const load = vi.fn().mockResolvedValue({
-      status: "ready",
-      valueKwh: 1,
-      startSample: cumulative,
-      endSample: cumulative,
-      message: null,
-    });
-    const loader: EnergyConsumptionLoader = { enabled: true, load };
+    const load = vi.fn().mockResolvedValue(result({ valueKwh: 1 }));
+    render(<TwoMeters loader={{ enabled: true, load }} />);
+    await waitFor(() => expect(screen.getAllByText("1,00 кВт·год")).toHaveLength(2));
 
-    render(<EnergyConsumptionPanel unitId={200} currentCumulative={cumulative} loader={loader} />);
-    await screen.findByText("1,00 kWh");
-
-    fireEvent.click(screen.getByText("24 год"));
+    fireEvent.click(screen.getByText("останні 24 години"));
     fireEvent.click(screen.getByRole("button", { name: "Власний період…" }));
 
     const from = screen.getByLabelText("Від");
@@ -70,6 +89,41 @@ describe("EnergyConsumptionPanel", () => {
     expect(
       screen.getByText("Вкажіть коректний початок і кінець: початок має бути раніше завершення."),
     ).toBeInTheDocument();
-    expect(load).toHaveBeenCalledTimes(1);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the reason instead of a number when the period has no confirmed readings", async () => {
+    const load = vi.fn().mockResolvedValue(result({ status: "unavailable", valueKwh: null }));
+    render(<TwoMeters loader={{ enabled: true, load }} />);
+
+    await waitFor(() =>
+      expect(screen.getAllByText("Недостатньо підтверджених даних для вибраного періоду.")).toHaveLength(2),
+    );
+    expect(screen.queryByText(/кВт·год/)).not.toBeInTheDocument();
+    for (const value of screen.getAllByTestId("energy-consumption-value")) {
+      expect(value).toHaveAttribute("data-state", "unavailable");
+      expect(value).toHaveTextContent("—");
+    }
+  });
+
+  it("names a counter reset or replacement instead of showing a number", async () => {
+    const load = vi
+      .fn()
+      .mockResolvedValue(
+        result({ status: "discontinuity", valueKwh: null, message: "Показ лічильника зменшився у періоді." }),
+      );
+    render(<TwoMeters loader={{ enabled: true, load }} />);
+
+    await waitFor(() => expect(screen.getAllByText("Показ лічильника зменшився у періоді.")).toHaveLength(2));
+    expect(screen.queryByText(/кВт·год/)).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("energy-consumption-value")[0]).toHaveAttribute(
+      "data-state",
+      "discontinuity",
+    );
+  });
+
+  it("does not invent a figure without the local server", () => {
+    render(<TwoMeters loader={{ enabled: false, load: vi.fn() }} />);
+    expect(screen.getAllByText("Споживання недоступне: немає зв’язку з локальним сервером.")).toHaveLength(2);
   });
 });

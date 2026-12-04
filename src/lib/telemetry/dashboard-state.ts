@@ -226,7 +226,7 @@ export function buildLiveDashboardKpis(view: DashboardTelemetryView): DashboardK
     },
     {
       label: "Поточне споживання",
-      value: powers.length ? `${number(totalPower, 2)} kW` : "—",
+      value: powers.length ? `${number(totalPower, 2)} кВт` : "—",
       detail: powers.length ? "LE-01MP 200–203" : "Немає актуальних даних активної потужності",
       trend: "сума валідних лічильників",
       tone: powers.length ? "amber" : "red",

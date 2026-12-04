@@ -116,6 +116,10 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
     expect(unitLabel("degC")).toBe("°C");
     expect(unitLabel("W")).toBe("Вт");
     expect(unitLabel("rpm")).toBe("об/хв");
+    // #2121: one table with the charts; a name says «%» for humidity
+    expect(unitLabel("var")).toBe("вар");
+    expect(unitLabel("%RH")).toBe("%");
+    expect(unitLabel("C")).toBe("°C");
   });
 
   it("tells several metrics of one named channel apart by the metric (#2107 review)", () => {

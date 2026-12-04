@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
@@ -591,17 +591,22 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(page.getByRole("heading", { name: "W3" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "W4" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "SDM120M" })).toBeVisible();
-    await expect(page.getByText("Eastron · SDM120M", { exact: true })).toBeVisible();
-    await expect(page.getByText("227,8 V", { exact: true }).first()).toBeVisible();
+    // #2123: in the one-line row the model and address are in the tooltip of the meter
+    await expect(
+      page.getByRole("button", { name: "Виключити лічильник SDM120M з порівняння" }),
+    ).toHaveAttribute("title", "Eastron · SDM120M · адреса 1");
+    await expect(page.getByText("227,8 В", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Не підтримується", { exact: true })).toHaveCount(1);
-    await expect(page.getByText("720 W", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("230,1 V", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("720 Вт", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("230,1 В", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("0,955", { exact: true }).first()).toBeVisible();
 
-    await expect(page.getByText("Споживання", { exact: true })).toHaveCount(5);
-    await expect(page.locator("summary").filter({ hasText: /^24 год$/ })).toHaveCount(5);
-    await expect(page.getByText("5,00 kWh", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Період: останні 24 години", { exact: true }).first()).toBeVisible();
+    // #2123: a consumption figure for each meter and one period for all of them
+    await expect(page.getByTestId("energy-consumption-value")).toHaveCount(5);
+    const consumptionPeriod = page.getByTestId("energy-consumption-period");
+    await expect(consumptionPeriod).toHaveCount(1);
+    await expect(consumptionPeriod.locator("summary")).toContainText("останні 24 години");
+    await expect(page.getByText("5,00 кВт·год", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/Накопичена енергія/i)).toHaveCount(0);
     await expect(page.getByText(/загальний лічильник/i)).toHaveCount(0);
 
@@ -611,7 +616,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     const chart = page.getByTestId("energy-history-chart");
     const plot = chart.getByRole("application", { name: "Інтерактивний графік вимірювань" });
     await expect(plot).toBeVisible();
-    await expect(chart.getByText("W · Збережена історія", { exact: true })).toBeVisible();
+    await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Одиниці Вт.");
     await expect(page.getByRole("combobox", { name: "Показник" })).toHaveCount(0);
     // #1927: one edge read plus at most 6 continuity checkpoints per node, shared by all five meter cards
     await expect.poll(() => cumulativeHistoryReads(requests)).toBeGreaterThanOrEqual(1);
@@ -628,10 +633,11 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
 
     await plot.focus();
     await plot.press("Home");
-    await expect(chart.getByTestId("chart-inspector")).toContainText(
-      "W1 · Активна потужність · LE01MP-200 · 200-active-power",
-    );
-    await expect(chart.getByTestId("chart-inspector")).toContainText("615 W");
+    // #2126: the read-out names the meter and the quantity, without equipment or channel IDs
+    await expect(chart.getByTestId("chart-inspector")).toContainText("W1 · Активна потужність");
+    await expect(chart.getByTestId("chart-inspector")).not.toContainText("200-active-power");
+    await expect(chart.getByLabel("Легенда графіка")).not.toContainText("LE01MP-200");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("615 Вт");
     await plot.press("End");
 
     const range7d = page.getByRole("button", { name: "7 днів" });
@@ -645,12 +651,12 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       "W1 · Струм",
       "SDM120M · Напруга",
     ]);
-    await expect(chart.getByText("W / V / A · Збережена історія", { exact: true })).toBeVisible();
+    await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Одиниці Вт, А, В.");
     await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Осей 3");
     await plot.focus();
     await plot.press("End");
-    await expect(chart.getByTestId("chart-inspector")).toContainText("230.1 V");
-    await expect(chart.getByTestId("chart-inspector")).toContainText("3.1 A");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("230.1 В");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("3.1 А");
     await expect(chart.getByText(/Напруга/).first()).toBeVisible();
 
     await captureCompactLegend(page, chart, evidenceDirectory, "energy-desktop");
@@ -696,7 +702,7 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       unit: "kWh",
       rawValue: 1_374_523,
     });
-    await expect(page.getByText("5,12 kWh", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("5,12 кВт·год", { exact: true }).first()).toBeVisible();
     // a new cumulative event refreshes the cards from the cached boundary and checkpoint readings
     await expect.poll(() => cumulativeHistoryReads(requests)).toBe(settledReads);
 
@@ -704,6 +710,48 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       path: path.join(evidenceDirectory, "authenticated-energy-monitoring.png"),
       fullPage: true,
     });
+
+    // #2123 (UI redesign, pass 2): the meters and the start of the comparison chart are in the first window.
+    // Bench data: five meters, one power series each.
+    const firstWindow: Record<
+      string,
+      { viewport: string; meterRows: number; metersBottomPx: number; visiblePlotPx: number }
+    > = {};
+    for (const [device, width, height] of [
+      ["pc", 1366, 768],
+      ["phone", 390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      // the navigation drawer animates when the width crosses its breakpoint; measure the settled layout
+      await page.waitForTimeout(700);
+      const rows = page.getByTestId("energy-meter-row");
+      await expect(rows).toHaveCount(5);
+      const host = chart.getByTestId("chart-renderer-host").first();
+      await expect(host).toBeVisible();
+      const lastRowBox = await rows.last().boundingBox();
+      const plotBox = await host.boundingBox();
+      firstWindow[device] = {
+        viewport: `${width}x${height}`,
+        meterRows: await rows.count(),
+        metersBottomPx: lastRowBox ? Math.round(lastRowBox.y + lastRowBox.height) : -1,
+        visiblePlotPx: plotBox
+          ? Math.max(0, Math.round(Math.min(height, plotBox.y + plotBox.height) - plotBox.y))
+          : 0,
+      };
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({ path: path.join(evidenceDirectory, `issue-2123-energy-${device}.png`) });
+    }
+    writeFileSync(
+      path.join(evidenceDirectory, "issue-2123-first-window.json"),
+      JSON.stringify(firstWindow, null, 2),
+    );
+    expect(firstWindow.pc.metersBottomPx).toBeLessThanOrEqual(768);
+    expect(firstWindow.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
   } finally {
     await context.close();
   }
@@ -768,7 +816,7 @@ test("energy comparison explains the final meter and supports keyboard-only sele
           elements.every((element) => element.scrollWidth <= element.clientWidth),
         ),
       ).toBe(true);
-      await expect(page.getByLabel("Вибрані параметри графіка")).toContainText("U, V");
+      await expect(page.getByLabel("Вибрані параметри графіка")).toContainText("Напруга, В");
       await expect(page.getByRole("button", { name: "7 днів" })).toHaveAttribute("aria-pressed", "true");
     }
     expect(acquisitionServiceCounters(await readAcquisitionMetrics())).toEqual(

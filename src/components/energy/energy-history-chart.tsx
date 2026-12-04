@@ -13,7 +13,7 @@ import {
 } from "@/features/charts/domain";
 import { EChartsRendererAdapter } from "@/features/charts/echarts-adapter";
 import { inspectChartAtTimestamp } from "@/features/charts/inspection";
-import { displayUnit, partitionChartSeriesByAxisBudget } from "@/features/charts/units";
+import { partitionChartSeriesByAxisBudget, valueUnitLabel } from "@/features/charts/units";
 import { DashboardAlertEvents } from "@/components/live-dashboards/dashboard-alert-events";
 import { applyAlertAnnotations } from "@/features/charts/alert-events";
 import { flipExpiredSeries } from "@/features/charts/series-freshness";
@@ -56,6 +56,7 @@ export function EnergyHistoryChart({
   meters,
   selectedPairs,
   visibilityRevision = 0,
+  compact = false,
 }: {
   telemetry: EnergyTelemetryModel;
   selectedUnitIds: readonly number[];
@@ -63,6 +64,8 @@ export function EnergyHistoryChart({
   meters?: readonly CommissionedEnergyMeter[];
   selectedPairs?: readonly EnergySeriesSelection[];
   visibilityRevision?: number;
+  /** #2123: the page already names the chart and its period, so the plot starts sooner. */
+  compact?: boolean;
 }) {
   const [sharedCursorMs, setSharedCursorMs] = useState<number | null>(null);
   const [viewportDomain, setViewportDomain] = useState<ChartXDomain | null>(null);
@@ -150,7 +153,7 @@ export function EnergyHistoryChart({
           seriesKey: chartSeriesKey(series.identity),
           color: series.colorToken,
           name: series.name,
-          unit: displayUnit(series.identity.nativeUnit),
+          unit: valueUnitLabel(series.identity.nativeUnit),
           statistics:
             telemetry.intervalStatistics?.(
               energySeriesStatisticsKey(series.identity),
@@ -229,6 +232,7 @@ export function EnergyHistoryChart({
           range={rangeLabel}
           panelIndex={index}
           panelCount={panels.length}
+          compact={compact}
           inspection={inspection}
           sharedCursorMs={sharedCursorMs}
           resetRevision={resetRevision}
@@ -291,6 +295,7 @@ function EnergyChartPanel({
   range,
   panelIndex,
   panelCount,
+  compact,
   inspection,
   sharedCursorMs,
   resetRevision,
@@ -308,6 +313,7 @@ function EnergyChartPanel({
   range: string;
   panelIndex: number;
   panelCount: number;
+  compact: boolean;
   inspection: ChartCursorInspection | null;
   sharedCursorMs: number | null;
   resetRevision: number;
@@ -339,6 +345,7 @@ function EnergyChartPanel({
       onExportImage={() => void downloadChartPng(adapter, title)}
       context={`${units || "Параметри"} · Збережена історія`}
       selectedRange={range}
+      compact={compact}
       series={series}
       requestedWindow={interactionDomain}
       inspection={inspection}
