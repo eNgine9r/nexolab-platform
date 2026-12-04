@@ -240,15 +240,18 @@ export function AlertsWorkspace({
           ? await client.acknowledge(selected.id, reason, createAlertIdempotencyKey(`ack:${selected.id}`))
           : await client.close(selected.id, reason, createAlertIdempotencyKey(`close:${selected.id}`));
       setAlerts((items) => items.map((item) => (item.id === response.alert.id ? response.alert : item)));
-      setTransitionsFor((current) => ({
-        alertId: response.alert.id,
-        items: [
-          response.transition,
-          ...(current.alertId === response.alert.id ? current.items : []).filter(
-            (item) => item.id !== response.transition.id,
-          ),
-        ],
-      }));
+      // #2093 review: the operator may have opened another alert while this action ran; its history stays
+      setTransitionsFor((current) =>
+        current.alertId === response.alert.id
+          ? {
+              alertId: current.alertId,
+              items: [
+                response.transition,
+                ...current.items.filter((item) => item.id !== response.transition.id),
+              ],
+            }
+          : current,
+      );
       setReasonDraft({ alertId: null, text: "" });
       setLastSuccessfulAt(Date.now());
       invalidateOverviewAlertsReadModel();
