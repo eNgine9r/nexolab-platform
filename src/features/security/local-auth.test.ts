@@ -561,3 +561,12 @@ it("adopts the peer session without reverting organization and ignores stale pee
     window.removeEventListener(SECURITY_CREDENTIALS_INVALIDATED_EVENT, invalidated);
   }
 });
+
+describe("#2102 one credential provider per API and organization", () => {
+  it("returns the same provider, so the telemetry client shares one WebSocket", () => {
+    const first = createLocalCredentialProvider(API_BASE_URL, ORGANIZATION_ID);
+    expect(createLocalCredentialProvider(API_BASE_URL, ORGANIZATION_ID)).toBe(first);
+    expect(createLocalCredentialProvider(`${API_BASE_URL}/`, ORGANIZATION_ID)).toBe(first);
+    expect(createLocalCredentialProvider(API_BASE_URL, "other-organization")).not.toBe(first);
+  });
+});
