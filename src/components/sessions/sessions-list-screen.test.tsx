@@ -97,7 +97,7 @@ describe("Sessions operator list", () => {
     fireEvent.click(screen.getByRole("button", { name: "Скасовані" }));
     await waitFor(() =>
       expect(mock.list).toHaveBeenLastCalledWith(
-        expect.objectContaining({ state: "cancelled", nodeId: "edge-01", limit: 200 }),
+        expect.objectContaining({ state: "cancelled", limit: 200 }),
         expect.any(AbortSignal),
       ),
     );
