@@ -109,6 +109,7 @@ const METRIC_LABELS: readonly [RegExp, string][] = [
   [/power_factor|pf\b/i, "Коефіцієнт потужності"],
   [/pressure/i, "Тиск"],
   [/compressor.*speed|rpm/i, "Швидкість компресора"],
+  [/analog/i, "Аналоговий вхід"],
 ];
 
 /** Operator name of a metric key (`temperature.probe` → «Температура»); an unknown key stays as is. */
@@ -179,9 +180,10 @@ export function autoChannelName(identity: Pick<SeriesIdentity, "channelId" | "me
   const section = /-S0*(\d+)$/i.exec(identity.channelId);
   if (section) return `Датчик ${section[1]}`;
   const quantity = metricLabel(identity.metric);
+  // #2099 review: a numbered input keeps its number for any quantity («Аналоговий вхід 3»)
   const input = /[-_.:]0*(\d+)$/.exec(identity.channelId);
-  if (quantity === "Температура" && input) return `Датчик ${input[1]}`;
-  return quantity;
+  if (!input) return quantity;
+  return quantity === "Температура" ? `Датчик ${input[1]}` : `${quantity} ${input[1]}`;
 }
 
 export function seriesNameKey(identity: Pick<SeriesIdentity, "nodeId" | "channelId">): string {
@@ -216,31 +218,26 @@ export function uniqueSeriesNames<K>(
   sources: OperatorNameSources = {},
 ): Map<K, SeriesOperatorName & { label: string }> {
   const resolved = entries.map((entry) => ({ entry, name: seriesOperatorName(entry.identity, sources) }));
-  const count = (labels: readonly string[]) => {
-    const counts = new Map<string, number>();
-    for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1);
-    return counts;
-  };
-  const first = count(resolved.map((item) => item.name.name));
-  const second = resolved.map((item) =>
-    (first.get(item.name.name) ?? 0) > 1 ? `${item.name.name} · ${item.name.device}` : item.name.name,
-  );
-  const secondCounts = count(second);
-  const third = resolved.map((item, index) =>
-    (secondCounts.get(second[index]) ?? 0) > 1
-      ? `${second[index]} · ${item.entry.identity.channelId}`
-      : second[index],
-  );
-  // #2099 review: the same device and channel on two nodes is told apart by the node as a last resort
-  const thirdCounts = count(third);
+  const labels = resolved.map((item) => item.name.name);
+  // #2099 review: qualifiers in order — device, channel, node — and a qualifier is added to a group of equal names
+  // only when it tells them apart
+  const qualifiers: ((index: number) => string)[] = [
+    (index) => resolved[index].name.device,
+    (index) => resolved[index].entry.identity.channelId,
+    (index) => resolved[index].entry.identity.nodeId,
+  ];
+  for (const qualifier of qualifiers) {
+    const groups = new Map<string, number[]>();
+    labels.forEach((label, index) => groups.set(label, [...(groups.get(label) ?? []), index]));
+    for (const members of groups.values()) {
+      if (members.length < 2) continue;
+      const values = new Set(members.map(qualifier));
+      if (values.size < 2) continue;
+      for (const index of members) labels[index] = `${labels[index]} · ${qualifier(index)}`;
+    }
+  }
   const result = new Map<K, SeriesOperatorName & { label: string }>();
-  resolved.forEach((item, index) => {
-    const label =
-      (thirdCounts.get(third[index]) ?? 0) > 1
-        ? `${third[index]} · ${item.entry.identity.nodeId}`
-        : third[index];
-    result.set(item.entry.key, { ...item.name, label });
-  });
+  resolved.forEach((item, index) => result.set(item.entry.key, { ...item.name, label: labels[index] }));
   return result;
 }
 
@@ -273,5 +270,28 @@ export function operatorDisplayNames(
     [...uniqueSeriesNames(entries, sources)]
       .filter(([, name]) => name.source !== "auto" || /^Датчик \d+$/.test(name.name))
       .map(([key, name]) => [key, name.label]),
+  );
+}
+
+/** Device names for a list of equipment IDs (filters, pickers): equal names get the address, then the ID. */
+export function uniqueDeviceNames(
+  equipmentIds: readonly string[],
+  sources: OperatorNameSources = {},
+): Map<string, string> {
+  const base = equipmentIds.map((id) => clean(sources.equipmentNames?.[id]) ?? autoDeviceName(id));
+  const counts = new Map<string, number>();
+  for (const label of base) counts.set(label, (counts.get(label) ?? 0) + 1);
+  const second = base.map((label, index) => {
+    if ((counts.get(label) ?? 0) < 2) return label;
+    const address = lastNumber(equipmentIds[index]);
+    return address ? `${label} · адреса ${address}` : label;
+  });
+  const secondCounts = new Map<string, number>();
+  for (const label of second) secondCounts.set(label, (secondCounts.get(label) ?? 0) + 1);
+  return new Map(
+    equipmentIds.map((id, index) => [
+      id,
+      (secondCounts.get(second[index]) ?? 0) > 1 ? `${second[index]} · ${id}` : second[index],
+    ]),
   );
 }

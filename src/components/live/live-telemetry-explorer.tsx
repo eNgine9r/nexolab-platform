@@ -37,6 +37,7 @@ import {
   metricLabel,
   operatorDisplayNames,
   seriesOperatorName,
+  uniqueDeviceNames,
   unitLabel,
 } from "@/features/charts/operator-names";
 import { useOperatorNameSources } from "@/features/charts/use-operator-names";
@@ -384,6 +385,11 @@ export function LiveTelemetryExplorer({
     [commissionedNames, filters, telemetry.samples],
   );
   const options = useMemo(() => liveTelemetryFilterOptions(telemetry.samples), [telemetry.samples]);
+  // #2099 review: equal device names in the filter are told apart by address
+  const deviceOptionNames = useMemo(
+    () => uniqueDeviceNames(options.equipmentIds, nameSources),
+    [nameSources, options.equipmentIds],
+  );
   const scope = useMemo(() => (selectableKeys ? new Set(selectableKeys) : null), [selectableKeys]);
   const scopedSamples = useMemo(
     () => (scope ? telemetry.samples.filter((sample) => scope.has(liveChannelKey(sample))) : []),
@@ -1096,7 +1102,7 @@ export function LiveTelemetryExplorer({
               value={filters.equipmentId}
               values={options.equipmentIds}
               onChange={(equipmentId) => updateFilters({ equipmentId })}
-              labelFor={deviceName}
+              labelFor={(equipmentId) => deviceOptionNames.get(equipmentId) ?? deviceName(equipmentId)}
             />
             <FilterSelect
               label="Датчик"

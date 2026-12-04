@@ -94,7 +94,7 @@ describe("Overview canonical chart mapping", () => {
     });
     const names = groups.flatMap((group) => group.scene.series.map((series) => series.name)).sort();
     // #1852: short names; the same channel on two nodes is told apart by device and node
-    expect(names).toEqual(["Датчик 3 · K104 · edge-01", "Датчик 3 · K104 · edge-02", "Датчик 4"]);
+    expect(names).toEqual(["Датчик 3 · edge-01", "Датчик 3 · edge-02", "Датчик 4"]);
   });
 
   it("names a series like its Overview tile when the operator named the sensor (#2036)", () => {
@@ -108,7 +108,7 @@ describe("Overview canonical chart mapping", () => {
       displayNames: { "edge-01/104-03": "Верхня полиця" },
     });
     const names = groups.flatMap((group) => group.scene.series.map((series) => series.name)).sort();
-    expect(names).toEqual(["Верхня полиця", "Датчик 3 · K104 · edge-02"]);
+    expect(names).toEqual(["Верхня полиця", "Датчик 3"]);
   });
 
   it("deduplicates the same event when history and the latest tail overlap", () => {

@@ -8,6 +8,7 @@ import {
   operatorName,
   seriesOperatorName,
   technicalDetail,
+  uniqueDeviceNames,
   uniqueSeriesNames,
   unitLabel,
 } from "./operator-names";
@@ -120,8 +121,9 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
       { key: "c", identity: { ...probe, channelId: "rs485-sdm120:1-S01" } },
     ]);
     expect(named.get("c")?.label).toBe("Датчик 1");
-    expect(named.get("a")?.label).toBe("Датчик 6 · XJP60D · rs485-sdm120:1-S06");
-    expect(named.get("b")?.label).toBe("Датчик 6 · XJP60D · rs485:7-S06");
+    // same device name, so the channel tells them apart
+    expect(named.get("a")?.label).toBe("Датчик 6 · rs485-sdm120:1-S06");
+    expect(named.get("b")?.label).toBe("Датчик 6 · rs485:7-S06");
     const devices = uniqueSeriesNames(
       [
         { key: "a", identity: probe },
@@ -135,7 +137,12 @@ describe("one naming system (#1852, audit 2026-12-04)", () => {
       { key: "a", identity: { ...probe, nodeId: "edge-01" } },
       { key: "b", identity: { ...probe, nodeId: "edge-02" } },
     ]);
-    expect(nodes.get("a")?.label).toBe("Датчик 6 · XJP60D · rs485-sdm120:1-S06 · edge-01");
-    expect(nodes.get("b")?.label).toBe("Датчик 6 · XJP60D · rs485-sdm120:1-S06 · edge-02");
+    expect(nodes.get("a")?.label).toBe("Датчик 6 · edge-01");
+    expect(nodes.get("b")?.label).toBe("Датчик 6 · edge-02");
+    // analog inputs of one device keep their numbers
+    expect(autoChannelName({ channelId: "1-ai-3", metric: "analog.input" })).toBe("Аналоговий вхід 3");
+    // equal device names get the address
+    const devices2 = uniqueDeviceNames(["XJP60D-S:rs485-sdm120:1", "XJP60D-S:rs485-sdm120:7", "EMBRACO-2"]);
+    expect([...devices2.values()]).toEqual(["XJP60D · адреса 1", "XJP60D · адреса 7", "Контролер Embraco 2"]);
   });
 });
