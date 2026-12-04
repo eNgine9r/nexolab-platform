@@ -35,6 +35,8 @@ import {
   type WorkspaceConnectionState,
 } from "@/lib/sessions/view-model";
 
+import { autoDeviceName, seriesOperatorName, unitLabel } from "@/features/charts/operator-names";
+import { overviewQualityLabel } from "@/features/dashboard/overview-tiles";
 import { SessionTemperatureHistory } from "./session-temperature-history";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 import type { SessionWorkspaceData } from "./use-session-workspace";
@@ -151,34 +153,46 @@ function toChartSample(sample: AttributedTelemetrySample): TelemetrySample {
 
 export function TemperatureAndChart({ data }: { data: SessionWorkspaceData }) {
   const displayTimeZone = useDisplayTimeZone();
-  const temperatures = selectTemperatureSamples(data.latest);
-  const history = data.history.filter((sample) => sample.metric === "temperature.probe");
+  // #1939: the session's own temperature channels and their history, never a fixed pair
+  const temperatures = selectTemperatureSamples(data.latest, data.configuration.bindings);
+  const history = data.history.filter((sample) => sample.metric.startsWith("temperature"));
   // Session attribution uses a richer quality taxonomy; only "valid" is a plottable measurement.
   const chartHistory = history.map(toChartSample);
 
   return (
     <section className="grid gap-4 xl:grid-cols-[340px_minmax(0,1fr)]">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-        {temperatures.map(({ channelId, sample }) => (
-          <div key={channelId} className="panel p-5">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-mono text-[10px] text-cyan-300">{channelId}</p>
-                <p className="mt-1 text-[9px] text-slate-600">K106 · temperature.probe</p>
+        {temperatures.length === 0 ? (
+          <div className="panel p-5 text-sm text-slate-400">До сесії не прив’язано датчиків температури.</div>
+        ) : null}
+        {temperatures.map(({ binding, channelId, sample }) => {
+          const name = seriesOperatorName({
+            nodeId: binding.node_id,
+            equipmentId: binding.equipment_id,
+            channelId,
+            metric: binding.metric,
+          });
+          return (
+            <div key={`${binding.node_id}/${channelId}/${binding.metric}`} className="panel p-5">
+              <div className="flex items-center justify-between">
+                <div title={name.technical}>
+                  <p className="text-xs font-semibold text-cyan-200">{name.name}</p>
+                  <p className="mt-1 text-[10px] text-slate-500">{name.device}</p>
+                </div>
+                <QualityIcon sample={sample} />
               </div>
-              <QualityIcon sample={sample} />
+              <p className="mt-5 text-4xl font-semibold tracking-tight text-white">
+                {sample?.value?.toFixed(1) ?? "—"}
+                <span className="ml-2 text-base font-medium text-slate-500">°C</span>
+              </p>
+              <p className="mt-3 text-[9px] text-slate-500">
+                {sample
+                  ? `${overviewQualityLabel(sample.quality as TelemetrySample["quality"])} · ${formatTime(sample.captured_at, displayTimeZone)}`
+                  : "Немає даних, прив’язаних до сесії"}
+              </p>
             </div>
-            <p className="mt-5 text-4xl font-semibold tracking-tight text-white">
-              {sample?.value?.toFixed(1) ?? "—"}
-              <span className="ml-2 text-base font-medium text-slate-500">°C</span>
-            </p>
-            <p className="mt-3 text-[9px] text-slate-500">
-              {sample
-                ? `${sample.quality} · ${formatTime(sample.captured_at, displayTimeZone)}`
-                : "Немає даних, прив’язаних до сесії"}
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </div>
       <div className="panel p-5 sm:p-6">
         <div className="flex items-start justify-between gap-3">
@@ -186,10 +200,10 @@ export function TemperatureAndChart({ data }: { data: SessionWorkspaceData }) {
             <p className="text-[9px] font-semibold tracking-[0.16em] text-cyan-300 uppercase">
               Історія вимірювань
             </p>
-            <h2 className="mt-2 text-sm font-semibold text-white">Температурний тренд · останні 24 години</h2>
+            <h2 className="mt-2 text-sm font-semibold text-white">Температура за період сесії</h2>
           </div>
           <span className="rounded-full border border-white/[0.06] px-2.5 py-1 text-[8px] text-slate-500">
-            Alarm markers: {history.filter((item) => item.alarm).length}
+            Позначок тривог: {history.filter((item) => item.alarm).length}
           </span>
         </div>
         {data.historyTruncated ? (
@@ -207,28 +221,40 @@ export function TemperatureAndChart({ data }: { data: SessionWorkspaceData }) {
   );
 }
 
-export function EnergyGrid({ samples }: { samples: AttributedTelemetrySample[] }) {
-  const units = selectEnergyUnits(samples);
+export function EnergyGrid({
+  samples,
+  bindings,
+}: {
+  samples: AttributedTelemetrySample[];
+  bindings: SessionWorkspaceData["configuration"]["bindings"];
+}) {
+  // #1939: the session's own meters (its active electrical bindings)
+  const units = selectEnergyUnits(samples, bindings);
+  if (units.length === 0) return null;
   return (
     <section className="panel">
       <div className="border-b border-white/[0.055] p-5">
-        <p className="text-[9px] font-semibold tracking-[0.16em] text-cyan-300 uppercase">LE-01MP</p>
-        <h2 className="mt-2 text-sm font-semibold text-white">Енергетичні параметри 200–203</h2>
+        <p className="text-[9px] font-semibold tracking-[0.16em] text-cyan-300 uppercase">Енергомоніторинг</p>
+        <h2 className="mt-2 text-sm font-semibold text-white">Електролічильники сесії</h2>
       </div>
       <div className="grid gap-px bg-white/[0.045] md:grid-cols-2 xl:grid-cols-4">
         {units.map((unit) => (
           <article key={unit.equipmentId} className="bg-[#0a1f3d] p-5">
             <div className="flex items-center justify-between">
-              <p className="font-mono text-[10px] text-cyan-300">{unit.equipmentId}</p>
-              <span className="text-[8px] text-slate-500">Якість: {unit.quality}</span>
+              <p className="text-xs font-semibold text-cyan-200" title={unit.equipmentId}>
+                {autoDeviceName(unit.equipmentId)}
+              </p>
+              <span className="text-[8px] text-slate-500">
+                {overviewQualityLabel(unit.quality as TelemetrySample["quality"])}
+              </span>
             </div>
             <p className="mt-4 text-2xl font-semibold text-white">
-              {number(unit.activePower)} <span className="text-[10px] text-slate-500">W</span>
+              {number(unit.activePower)} <span className="text-[10px] text-slate-500">{unitLabel("W")}</span>
             </p>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-[9px]">
-              <MetricTerm label="Напруга" value={`${number(unit.voltage)} V`} />
-              <MetricTerm label="Струм" value={`${number(unit.current)} A`} />
-              <MetricTerm label="Частота" value={`${number(unit.frequency)} Hz`} />
+              <MetricTerm label="Напруга" value={`${number(unit.voltage)} ${unitLabel("V")}`} />
+              <MetricTerm label="Струм" value={`${number(unit.current)} ${unitLabel("A")}`} />
+              <MetricTerm label="Частота" value={`${number(unit.frequency)} ${unitLabel("Hz")}`} />
               <MetricTerm label="Коефіцієнт потужності" value={number(unit.powerFactor)} />
             </dl>
           </article>
@@ -444,7 +470,7 @@ export function ConfigurationEvidence({ data }: { data: SessionWorkspaceData }) 
         <Info
           label="Прив’язки"
           // #1937: a re-added channel keeps its earlier interval as a separate released row; count open ones
-          value={`${data.configuration.bindings.filter((binding) => binding.released_at === null).length} / 34`}
+          value={String(data.configuration.bindings.filter((binding) => binding.released_at === null).length)}
         />
         <Info
           label="Обмеження"

@@ -1,4 +1,10 @@
-import type { AttributedTelemetrySample, LaboratorySession, SessionAction, SessionState } from "./types";
+import type {
+  AttributedTelemetrySample,
+  LaboratorySession,
+  SessionAction,
+  SessionState,
+  SessionBinding,
+} from "./types";
 
 export const SESSION_STATE_LABELS: Record<SessionState, string> = {
   draft: "Чернетка",
@@ -88,18 +94,49 @@ export interface EnergyUnitView {
   quality: string;
 }
 
-export function selectTemperatureSamples(samples: readonly AttributedTelemetrySample[]) {
-  return ["106-03", "106-04"].map((channelId) => {
-    const sample = samples.find(
-      (item) => item.channel_id === channelId && item.metric === "temperature.probe",
-    );
-    return { channelId, sample: sample ?? null };
-  });
+type BindingIdentity = Pick<
+  SessionBinding,
+  "node_id" | "equipment_id" | "channel_id" | "metric" | "released_at"
+>;
+
+const isTemperature = (metric: string) => metric.startsWith("temperature");
+const isElectrical = (metric: string) => metric.startsWith("electrical.");
+
+/**
+ * #1939 (audit 2026-12-04): the session's own temperature channels (its active bindings), not a fixed pair. Each card
+ * carries the binding identity and its newest attributed sample, or null when the channel has not reported yet.
+ */
+export function selectTemperatureSamples(
+  samples: readonly AttributedTelemetrySample[],
+  bindings: readonly BindingIdentity[],
+) {
+  return bindings
+    .filter((binding) => binding.released_at === null && isTemperature(binding.metric))
+    .map((binding) => {
+      const sample = samples.find(
+        (item) =>
+          item.node_id === binding.node_id &&
+          item.equipment_id === binding.equipment_id &&
+          item.channel_id === binding.channel_id &&
+          item.metric === binding.metric,
+      );
+      return { binding, channelId: binding.channel_id, sample: sample ?? null };
+    });
 }
 
-export function selectEnergyUnits(samples: readonly AttributedTelemetrySample[]): EnergyUnitView[] {
-  return [200, 201, 202, 203].map((unitId) => {
-    const equipmentId = `LE01MP-${unitId}`;
+/** #1939: the session's own energy meters — every device with an active electrical binding. */
+export function selectEnergyUnits(
+  samples: readonly AttributedTelemetrySample[],
+  bindings: readonly BindingIdentity[],
+): EnergyUnitView[] {
+  const devices = [
+    ...new Set(
+      bindings
+        .filter((binding) => binding.released_at === null && isElectrical(binding.metric))
+        .map((binding) => binding.equipment_id),
+    ),
+  ];
+  return devices.map((equipmentId) => {
     const unitSamples = samples.filter((sample) => sample.equipment_id === equipmentId);
     const value = (metric: string) => unitSamples.find((sample) => sample.metric === metric)?.value ?? null;
     const quality = unitSamples.find((sample) => sample.quality !== "valid")?.quality ?? "valid";

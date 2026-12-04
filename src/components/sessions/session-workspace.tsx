@@ -163,7 +163,7 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
         sessionState={data.session.state}
         stages={data.stages}
       />
-      <EnergyGrid samples={data.latest} />
+      <EnergyGrid samples={data.latest} bindings={data.configuration.bindings} />
       <StageTimeline
         stages={data.stages}
         currentStageId={data.session.current_stage_id}
