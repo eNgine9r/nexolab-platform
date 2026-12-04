@@ -1881,7 +1881,8 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
 
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
-  const rowLink = historyRow().getByRole("link");
+  // a row holds two links: the cabinet and the sensor's 24-hour history
+  const rowLink = historyRow().getByRole("link", { name: /графік за 24 години/ });
   await expect(rowLink).toBeVisible({ timeout: 60_000 });
   await rowLink.focus();
   await expect(rowLink).toBeFocused();
