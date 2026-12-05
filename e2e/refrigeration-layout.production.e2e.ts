@@ -1960,7 +1960,8 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(staleRow).toContainText(/Застаріло · \d+ (хв|год) тому/);
   await expect(staleRow).toContainText(/6[,.]2 °C/);
   await expect(page.getByTestId("overview-sensor-group").first()).toContainText(second);
-  await expect(page.getByTestId("overview-sensor-summary")).toContainText(
+  // the summary exists twice (panel header on a wide screen, above the list on a phone); one is shown
+  await expect(page.getByTestId("overview-sensor-summary").filter({ visible: true })).toContainText(
     /без достовірного виміру: 1 · застарілих: 1/,
   );
   // all of it without scrolling: the failed row, the stale row and the «Потребує уваги» card
