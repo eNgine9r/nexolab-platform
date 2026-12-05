@@ -1636,7 +1636,8 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
     publishPilotMeasurement(channelId, value);
   }
   await expect(panel.getByText("Актуально").first()).toBeVisible({ timeout: 30_000 });
-  await expect(panel.getByText("5.1")).toBeVisible({ timeout: 30_000 });
+  // #2155: with its unit — «5.1» alone also matches a date such as «05.12.26» in the measurement time
+  await expect(panel.getByText("5.1°C")).toBeVisible({ timeout: 30_000 });
 
   // 5. Charts of the cabinet sensors in the shared chart system, and the CSV export
   await page.getByRole("button", { name: "Графіки", exact: true }).click();
