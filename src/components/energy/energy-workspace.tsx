@@ -959,7 +959,18 @@ export function EnergyWorkspace({
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-red-300" />
           <div>
             <p className="text-sm font-medium text-red-100">Немає зв’язку з даними лічильників</p>
-            <p className="mt-1 text-xs leading-5 text-red-100/80">{telemetry.error.message}</p>
+            {/* #2158: operator words first; the client's own message is English and technical */}
+            <p className="mt-1 text-xs leading-5 text-red-100/80">
+              Нові покази не надходять. Останні отримані значення залишаються на екрані й не вважаються
+              актуальними.
+            </p>
+            <details
+              className="mt-1 text-[11px] leading-4 text-red-100/70"
+              data-testid="energy-error-technical"
+            >
+              <summary className="cursor-pointer">Технічні дані</summary>
+              <p className="mt-0.5 break-words">{telemetry.error.message}</p>
+            </details>
           </div>
         </section>
       ) : null}
