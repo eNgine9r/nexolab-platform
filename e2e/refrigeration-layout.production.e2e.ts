@@ -1604,6 +1604,10 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
 
   // 3. Rename: the label changes, the channel (and its measurement history) stays
   const original = bindings.items.find((item) => item.channel_id === pilotChannels.upper)!;
+  // acceptance A4 (#2150): one measurement taken in this cabinet under the old name; it must stay with the sensor
+  const beforeRename = 4.4;
+  publishPilotMeasurement(pilotChannels.upper, beforeRename);
+  await expect(panel.getByText(String(beforeRename))).toBeVisible({ timeout: 30_000 });
   await panel.getByRole("button", { name: `Перейменувати ${original.label}` }).click();
   await panel.getByRole("textbox", { name: `Нова назва датчика ${original.label}` }).fill("Верхня полиця");
   await panel.getByRole("button", { name: "Зберегти", exact: true }).click();
@@ -1645,6 +1649,11 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
     1,
     { timeout: 60_000 },
   );
+  // acceptance A4 (#2150): the series of the renamed sensor still starts with the measurement taken before the
+  // rename — it is the minimum of the interval statistics, which are computed from the stored measurements
+  const renamedStatistics = page.getByTestId("dashboard-statistics-row").filter({ hasText: "Верхня полиця" });
+  await expect(renamedStatistics).toHaveCount(1, { timeout: 60_000 });
+  await expect(renamedStatistics.locator("td").first()).toContainText(/4[.,]4/, { timeout: 60_000 });
   const downloadPromise = page.waitForEvent("download");
   await exportButton.click();
   const download = await downloadPromise;
@@ -1656,6 +1665,9 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   // rows measured after the binding, for both sensors, under the operator's name for the renamed one
   expect(csv).toMatch(new RegExp(`;Верхня полиця;${pilotChannels.upper};temperature\\.probe;5,1;degC;valid`));
   expect(csv).toMatch(new RegExp(`;${pilotChannels.lower};temperature\\.probe;6,2;degC;valid`));
+  // acceptance A4 (#2150): the row measured before the rename is in the file under the new name, not the old one
+  expect(csv).toMatch(new RegExp(`;Верхня полиця;${pilotChannels.upper};temperature\\.probe;4,4;degC;valid`));
+  expect(csv).not.toContain(`;${original.label};${pilotChannels.upper};`);
 
   // charts redraw after a resize (ResizeObserver), so the layout is checked once it has settled, as on Live
   for (const width of [360, 1440]) {
