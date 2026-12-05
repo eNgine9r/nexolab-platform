@@ -314,6 +314,74 @@ describe("RefrigerationLayoutEditor", () => {
     expect(stored).toMatchObject({ ok: true, value: { version: 2 } });
   });
 
+  it("#2145 names a failed connection, keeps the moved sensor and saves it on the next attempt", async () => {
+    const equipment = referenceEquipment();
+    const repository = createRepository(equipment);
+    // the first save cannot reach the server; the next one goes through
+    const saveDraft = vi.spyOn(repository, "saveDraft").mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: "LAYOUT_VALIDATION_FAILED",
+        equipmentId: equipment.id,
+        issues: [{ code: "REQUEST_FAILED", message: "Не вдалося з’єднатися із сервером схем обладнання." }],
+      },
+    });
+    render(<EditorHarness repository={repository} />);
+    await waitForRepositoryReady();
+
+    fireEvent.click(screen.getByRole("button", { name: "Редагувати схему" }));
+    fireEvent.keyDown(marker("01F"), { key: "ArrowRight", shiftKey: true });
+    const movedX = marker("01F").getAttribute("data-x");
+    const movedY = marker("01F").getAttribute("data-y");
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+
+    // the reason is the connection, not the operator's scheme; the work is still there
+    const failure = await screen.findByText(/Схему не збережено\./);
+    expect(failure).toHaveTextContent("Не вдалося з’єднатися із сервером схем обладнання.");
+    expect(failure).toHaveTextContent("Ваші зміни залишилися на екрані — повторіть збереження.");
+    expect(screen.queryByText(/не пройшла перевірку/)).not.toBeInTheDocument();
+    expect(screen.getByText("Режим редагування")).toBeInTheDocument();
+    expect(screen.getByText("Незбережені зміни")).toBeInTheDocument();
+    expect(marker("01F")).toHaveAttribute("data-x", movedX);
+
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+
+    expect(await screen.findByText("Чернетку схеми збережено · версія 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Схему не збережено/)).not.toBeInTheDocument();
+    expect(saveDraft).toHaveBeenCalledTimes(2);
+    // reopening shows exactly the saved position
+    const stored = await repository.getDraft(equipment.id);
+    if (!stored.ok) throw new Error("the saved draft must be readable");
+    const sensorId =
+      equipment.sensors.find((sensor) => sensor.label === "01F")?.id ?? equipment.sensors[0].id;
+    const saved = stored.value.placements.find((placement) => placement.sensorId === sensorId);
+    expect(saved?.x).toBeCloseTo(Number(movedX), 3);
+    expect(saved?.y).toBeCloseTo(Number(movedY), 3);
+  });
+
+  it("keeps the validation wording for a real validation failure", async () => {
+    const equipment = referenceEquipment();
+    const repository = createRepository(equipment);
+    vi.spyOn(repository, "saveDraft").mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: "LAYOUT_VALIDATION_FAILED",
+        equipmentId: equipment.id,
+        issues: [{ code: "INVALID_COORDINATE", message: "Датчик 01F поза межами фото." }],
+      },
+    });
+    render(<EditorHarness repository={repository} />);
+    await waitForRepositoryReady();
+
+    fireEvent.click(screen.getByRole("button", { name: "Редагувати схему" }));
+    fireEvent.keyDown(marker("01F"), { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+
+    expect(
+      await screen.findByText("Схема не пройшла перевірку: Датчик 01F поза межами фото."),
+    ).toBeInTheDocument();
+  });
+
   it("preserves local changes when a stale draft save returns a version conflict", async () => {
     const equipment = referenceEquipment();
     const repository = createRepository(equipment);
