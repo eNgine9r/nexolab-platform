@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-05T00:30:00Z",
+  "timestamp": "2026-12-05T04:30:00Z",
   "actor": "claude",
-  "event": "UI redesign pass 2 (units, energy first window, energy series names) and the first two alert packages of pass 3 merged: #2122, #2124, #2127, #2129, #2131; search icon fix #2133.",
+  "event": "UI redesign: export dialog units (#2136), acceptance matrix A1–A11 with gap closures (#2138, #2140, #2142, #2146) and stream status copy (#2144) merged.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5668,9 +5668,50 @@
         "review": "Codex findings on #2127 (legend search by technical ID) and #2131 (period precision, repeated autumn hour) fixed and resolved before merge",
         "status": "merged_closed_green"
       }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T04:30:00Z",
+      "kind": "ui_redesign_acceptance_packages_merged",
+      "data": {
+        "parent_issue": 1950,
+        "merged": [
+          {
+            "issue": 2135,
+            "pull_request": 2136,
+            "merge_sha": "cae81ab0416dfb559b90f3f15759dc6053133da2"
+          },
+          {
+            "issue": 2137,
+            "pull_request": 2138,
+            "merge_sha": "1bc83ea33cc91e35ff0176c6194142a35caa211a"
+          },
+          {
+            "issue": 2139,
+            "pull_request": 2140,
+            "merge_sha": "b3080d8ca79e564ee170b6308888355b1a81c923"
+          },
+          {
+            "issue": 2141,
+            "pull_request": 2142,
+            "merge_sha": "c0263d71f9e7c05db6e4b1c65f758d5b81c5e94c"
+          },
+          {
+            "issue": 2143,
+            "pull_request": 2144,
+            "merge_sha": "294c4ba9a81a8f96820340f1c6336b60622a679f"
+          },
+          {
+            "issue": 2145,
+            "pull_request": 2146,
+            "merge_sha": "214d1e565525c9b0a02f4ad36b4e729dd13db13b"
+          }
+        ],
+        "status": "merged_closed_green"
+      }
     }
   ],
-  "next_action": "Pass 3: scheme of a cabinet (#1918: unsaved-edits guard on in-app navigation, placing a sensor by keyboard or touch — acceptance A10), then the end-to-end acceptance A1–A11; consolidated frontend release (LAN and :443) after the owner image approval; Raspberry Pi, offline and technician walk-through evidence.",
+  "next_action": "Remaining acceptance gaps in docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md (A10 touch placement, A4 both sides of a rename, A9 browser e2e, A1/A3, A8, A5); A6 without WAN is a site check; consolidated frontend release (LAN and :443) after the owner image approval; Raspberry Pi, offline and technician walk-through evidence.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -5823,7 +5864,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-05T00:30:00Z",
+    "updated_at": "2026-12-05T04:30:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -5880,6 +5921,11 @@
           "issue": 2126,
           "pull_request": 2127,
           "content": "/energy chart series named by meter and quantity; technical IDs in tooltips and still searchable in the legend"
+        },
+        {
+          "issue": 2135,
+          "pull_request": 2136,
+          "content": "energy export dialog: series captioned with screen units and a note that the file writes units in Latin codes"
         }
       ],
       "measured_on_ci_bench": {
@@ -5895,7 +5941,6 @@
         }
       },
       "open_in_this_pass": [
-        "period and units next to export (export dialog still shows machine unit codes)",
         "one period for the chart and the consumption figure",
         "contextual chart items of #1804/#1638 not covered by the redesign packages"
       ]
@@ -5917,6 +5962,16 @@
           "issue": 2132,
           "pull_request": 2133,
           "content": "search icon no longer lies over the text in the search fields of Alerts, Sessions and Reports"
+        },
+        {
+          "issue": 2145,
+          "pull_request": 2146,
+          "content": "scheme editor: a failed save names the connection failure, keeps the work and can be repeated"
+        },
+        {
+          "issue": 2143,
+          "pull_request": 2144,
+          "content": "stream status on «Графіки» in operator words instead of «live» and «Telemetry Service»"
         }
       ],
       "measured_on_ci_bench": {
@@ -5942,6 +5997,49 @@
       "a laboratory technician's walk-through",
       "the eight-sensor first-window case (the CI bench has two sensor rows)",
       "real meters and real alerts (bench data only)"
-    ]
+    ],
+    "acceptance_a1_a11": {
+      "document": "docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md",
+      "work_packages": [
+        {
+          "issue": 2137,
+          "pull_request": 2138,
+          "content": "evidence matrix; A11 reorder test and stored reason; A4 legend name after a rename"
+        },
+        {
+          "issue": 2139,
+          "pull_request": 2140,
+          "content": "A9: a failed save in the quick instrument form keeps the input and cannot duplicate"
+        },
+        {
+          "issue": 2141,
+          "pull_request": 2142,
+          "content": "A7: Overview → sensor history → back by keyboard and at 320/360 px; no product defect found"
+        },
+        {
+          "issue": 2145,
+          "pull_request": 2146,
+          "content": "A10: failed save of the scheme and retry; exact saved position"
+        }
+      ],
+      "bench_evidence": {
+        "yes": [
+          "A2",
+          "A5",
+          "A7",
+          "A11"
+        ],
+        "partly": [
+          "A1",
+          "A3",
+          "A4",
+          "A6",
+          "A8",
+          "A9",
+          "A10"
+        ]
+      },
+      "site_only": "A6 without WAN, and every scenario on the Raspberry Pi and with a laboratory technician, are not verified"
+    }
   }
 }

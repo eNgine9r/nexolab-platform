@@ -1,3 +1,20 @@
+## 2026-12-05 (2) — UI redesign: acceptance A1–A11 mapped, first gaps closed
+
+- **Acceptance matrix:** `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md` lists, for each scenario A1–A11, the tests that give evidence on the CI bench, what no test asserts, and what is unverified outside CI (#2137 / PR #2138).
+  - Bench evidence is complete for A2, A5, A7 and A11, and partial for A1, A3, A4, A6, A8, A9 and A10.
+  - A6 without WAN is a site check. No scenario is verified on the Raspberry Pi or with a laboratory technician.
+- **Gaps closed with tests:**
+  - A11 (PR #2138): a refresh reorders the rows while the chosen alert stays; the choice, the typed reason and the acknowledgement stay with it.
+  - A4 (PR #2138): the new name in the chart legend after a rename.
+  - A9 (#2139 / PR #2140): a failed save in the quick instrument form keeps the input, the retry cannot create a second record, the readings open.
+  - A7 (#2141 / PR #2142): Overview → sensor history → back by keyboard on a PC and at 320 and 360 px. No product defect was found.
+- **Defects found and fixed on the way:**
+  - #2145 / PR #2146: the scheme editor reported a connection failure on save as «Схема не пройшла перевірку». It now names the reason, says the changes are kept, and the save can be repeated.
+  - #2143 / PR #2144: the stream status on «Графіки» said «live» and «Telemetry Service».
+  - #2135 / PR #2136: the energy export dialog showed machine unit codes; it now uses screen units and says how units are written in the file.
+- **Production is unchanged:** `:443` on `3ac0322f`, LAN on `c3420ffc`. The consolidated frontend release waits for the owner approval `owner-approve-images-20261204-b.sh`.
+- **Next:** the remaining gaps in the order given in the acceptance document (A10 touch placement, A4 both sides of a rename, A9 browser e2e, A1/A3, A8, A5).
+
 ## 2026-12-05 — UI redesign: pass 2 merged, alerts of pass 3 merged
 
 - **Pass 2 (contextual charts and energy) is merged:**

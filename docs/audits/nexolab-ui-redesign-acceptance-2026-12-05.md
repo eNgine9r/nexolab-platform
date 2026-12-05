@@ -20,11 +20,11 @@ For each acceptance scenario it lists the automated tests that give evidence, th
 | A4 Rename a bound channel                        | partly         | both sides of the rename moment on the chart and in the file  |
 | A5 Viewer and engineer rights                    | yes            | a user change inside one organization                         |
 | A6 No WAN, API loss, sensor error, partial reply | partly         | no WAN; partial telemetry reply; Overview without the API     |
-| A7 Phone and keyboard walk of A2                 | partly         | the path by keyboard; 320 and 360 px                          |
+| A7 Phone and keyboard walk of A2                 | yes            | after closing a selector; a real phone                        |
 | A8 Energy export                                 | partly         | confidence for an incomplete period                           |
-| A9 Standalone instrument, failed save, retry     | partly         | a failed save request; e2e of the quick form                  |
-| A10 Sensor on the scheme                         | partly         | touch placement; retry after a save error                     |
-| A11 Acknowledgement during a reordering refresh  | yes            | — (closed by this Work Package)                               |
+| A9 Standalone instrument, failed save, retry     | partly         | a browser e2e of the quick form on an isolated bench          |
+| A10 Sensor on the scheme                         | partly         | placement by touch; leaving with unsaved work in e2e          |
+| A11 Acknowledgement during a reordering refresh  | yes            | —                                                             |
 
 ## Scenarios
 
@@ -100,7 +100,9 @@ Evidence:
 - the pilot e2e: the path by touch-size viewport 390 × 844 and no horizontal page scroll on the Overview and on the cabinet's «Графіки» (360 and 1440 px).
 - `e2e/authenticated-dashboard.production.e2e.ts`, «Overview visibility dialog contains keyboard focus and restores its opener» (320, 390 and 1280 px).
 
-Not covered: the Overview → history → «Назад» path by keyboard, also after closing a selector; 320 and 360 px on this path; «no cut-off main action».
+- the pilot e2e, step «8b. Acceptance A7» (#2142): on a PC the path is walked by keyboard only — Enter on the focused sensor link, a period chosen with Enter and restored with Space, Enter on «Назад до Огляду»; at 320 and 360 px the path is walked by pointer, neither screen scrolls sideways, and the sensor row and the chosen period are whole controls on the screen.
+
+Not covered: the path by keyboard after closing a selector; a real phone and a screen reader.
 
 ### A8. Two meters, different quantities, an interval, the available export
 
@@ -118,7 +120,9 @@ Evidence:
 
 - `src/components/equipment/quick-device-setup.test.tsx`, «adds a named standalone instrument without creating a refrigeration passport», «keeps a failed read honest and reuses the saved records on retry», «#1923 lets the operator correct the address after a failed check and updates the same record».
 
-Not covered: a failed **save request** (the tests fail the device check); an e2e of the quick form; exactly one record on the server; the readings, or «waiting for the first measurement», opening after success.
+- the same file, «acceptance A9: a failed save keeps the input, the retry cannot create a second record, readings open» (#2140): the reason is shown, the name and the address stay editable, the retry uses the same idempotency key, «Показати показники» leads to «Графіки» of the instrument.
+
+Not covered: a browser e2e of the quick form on an isolated bench; exactly one record checked on the server; «waiting for the first measurement» after success.
 
 ### A10. A sensor on the scheme by touch or keyboard; leaving, saving after an error, reopening
 
@@ -128,7 +132,9 @@ Evidence:
 - `src/components/refrigeration/refrigeration-layout-editor.test.tsx`, «supports keyboard movement, undo, redo and cancel» and «preserves local changes when a stale draft save returns a version conflict».
 - `src/features/navigation/unsaved-changes.test.tsx`, «asks while an editor is dirty and forgets it after save or unmount».
 
-Not covered: placement by touch; a successful retry after a network or server error on save (the conflict is covered); leaving with unsaved work in e2e; the exact saved coordinates after reopening (the marker is checked to be visible).
+- `src/components/refrigeration/refrigeration-layout-editor.test.tsx`, «#2145 names a failed connection, keeps the moved sensor and saves it on the next attempt» (#2146): the failure is named as a connection failure, the editor stays in edit mode with the moved position, the next save succeeds and the stored draft has exactly that position.
+
+Not covered: placement by touch in a browser test; leaving with unsaved work in e2e.
 
 ### A11. A reason typed while a refresh reorders the rows
 
@@ -143,13 +149,21 @@ Not covered: nothing known.
 ## Gaps in the order they should be closed
 
 1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked; together with the Overview without the API and a partial telemetry reply as tests.
-2. **A7, keyboard.** The Overview → history → «Назад» path by keyboard, and the same path at 320 and 360 px.
-3. **A9.** A failed save request in the quick form and an e2e of adding a standalone instrument to its readings.
-4. **A10.** Touch placement and a retry after a failed save of the scheme; exact coordinates after reopening.
-5. **A4.** Measurements from both sides of the rename on the chart and in the file.
-6. **A1, A3.** A stale channel together with a deviation in e2e; zero and negative readings in the chart e2e; focus when a new reading arrives.
-7. **A8.** The confidence level of an incomplete export period.
-8. **A5.** A user change inside one organization.
+2. **A10.** Placement by touch in a browser test; leaving with unsaved work in e2e.
+3. **A4.** Measurements from both sides of the rename on the chart and in the file.
+4. **A9.** A browser e2e of adding a standalone instrument to its readings on an isolated bench.
+5. **A1, A3.** A stale channel together with a deviation in e2e; zero and negative readings in the chart e2e; focus when a new reading arrives.
+6. **A8.** The confidence level of an incomplete export period.
+7. **A5.** A user change inside one organization.
+
+## Closed since the first version of this document
+
+- **A11** (#2138): a refresh that reorders the rows; the reason stored on the transition.
+- **A4, legend** (#2138): the new name in the chart legend after a rename.
+- **A9, failed save** (#2140): the quick form keeps the input and cannot create a second record.
+- **A7** (#2142): the path by keyboard and at 320 and 360 px. No product defect was found.
+- **A10, failed save** (#2146): the scheme editor named a connection failure as a failed validation; it now names the reason, keeps the work and the save can be repeated.
+- Found on the way: the stream status on «Графіки» said «live» and «Telemetry Service» (#2144).
 
 ## Not verified outside CI
 
