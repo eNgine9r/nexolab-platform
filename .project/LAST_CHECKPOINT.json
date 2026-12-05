@@ -6140,6 +6140,12 @@
       "cabinet_plot_px_before": 96,
       "cabinet_plot_px_after": 229,
       "data": "CI bench"
+    },
+    "pass_2_energy_period_decision": {
+      "decided_at": "2026-12-05",
+      "decided_by": "agent under the Product Owner authorisation of 2026-12-04; the Product Owner can overrule",
+      "decision": "/energy keeps a consumption period (calendar periods) and a chart period (rolling window) as two controls",
+      "reason": "one control would drop calendar periods or make the chart load a month of raw history"
     }
   }
 }

@@ -17,7 +17,8 @@
 - **CI repair (#2155 / PR #2156):** the pilot browser test looked for the reading «5.1» by substring and matched the date «05.12.26», so «Refrigeration Browser Acceptance» failed for every pull request on 5 December. The reading is found with its unit. The pilot also has its own time limit (it ran about 160 s under the file's 180 s limit).
 - **Still open from the matrix:** A6 with the WAN blocked (site check after the release); A9 browser e2e (needs a simulated device and Device Agent on a bench; the real ones stay inactive until DR #1428); a partial telemetry reply; focus on a new reading; the export period taken from the screen; a user change inside one organization; the browser Back button with unsaved work.
 - **Production is unchanged:** `:443` on `3ac0322f`, LAN on `c3420ffc`. The consolidated frontend release still waits for the owner approval `owner-approve-images-20261204-b.sh` (22 GiB free; the LAN prepare step needs 23.67 GiB).
-- **Next:** the consolidated release when the approval arrives, then the site checks; in the repository — one period for the energy chart and the consumption figure (pass 2), and the registry items of pass 3.
+- **Design decision, pass 2 (agent, under the Product Owner authorisation of 2026-12-04):** `/energy` keeps two period controls. The consumption figure answers calendar questions («Сьогодні», «Вчора», «Цей місяць», 30 days); the comparison chart shows how a quantity behaved over a rolling window (1 hour to 7 days). One shared control would either drop the calendar periods or make the chart load a month of raw history. Each control names its own period next to the figures it drives (#2124). The Product Owner can overrule this.
+- **Next:** the consolidated release when the approval arrives, then the site checks; in the repository — the registry items of pass 3 (#1923, #1963, #1918) and the gaps listed above.
 
 ## 2026-12-05 (2) — UI redesign: acceptance A1–A11 mapped, first gaps closed
 
