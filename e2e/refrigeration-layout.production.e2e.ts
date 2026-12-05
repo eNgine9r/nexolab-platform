@@ -1565,6 +1565,9 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   page,
   request,
 }) => {
+  // one scenario of nine steps on a shared stack: it ran about 160 s under the file's 180 s limit, and every
+  // acceptance check added to it since needs its own room. The limit is this test's own; the others keep theirs.
+  test.setTimeout(360_000);
   mkdirSync(evidenceDirectory, { recursive: true });
   const chamber = await resolveClimateChamber(request);
   const name = `Пілотна вітрина ${Date.now()}`;
