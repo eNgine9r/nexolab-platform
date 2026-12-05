@@ -786,7 +786,7 @@ export function LiveTelemetryExplorer({
             role="group"
             aria-label="Період графіка"
             data-testid="live-period-row"
-            className={`flex items-center text-xs max-sm:w-full max-sm:overflow-x-auto max-sm:p-0.5 max-sm:[scrollbar-width:thin] sm:flex-wrap ${embedded ? "gap-1" : "gap-2"}`}
+            className={`flex items-center text-xs max-sm:w-full max-sm:overflow-x-auto max-sm:p-0.5 sm:flex-wrap ${embedded ? "gap-1" : "gap-2"}`}
           >
             {CANONICAL_CHART_TIME_RANGES.map((item) => (
               <button
