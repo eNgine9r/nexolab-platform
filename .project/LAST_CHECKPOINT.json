@@ -6144,7 +6144,7 @@
     "pass_2_energy_one_page_period": {
       "issue": 1927,
       "state": "open: one consumption period for all meters is merged (#2124); the chart keeps its own period",
-      "blocked_part": "a chart period longer than 7 days needs server-side aggregation, in the backend release gated by DR #1428",
+      "blocked_part": "the chart is limited to 7 days; a month on the chart needs aggregated history, and its availability on the installed server was not checked",
       "next": "totals row across meters (frontend only)"
     }
   }
