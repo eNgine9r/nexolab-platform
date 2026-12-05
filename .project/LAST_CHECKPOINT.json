@@ -5762,6 +5762,28 @@
         "production_changed": false,
         "release_blocker": "owner approval owner-approve-images-20261204-b.sh not present; 22 GiB free"
       }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T06:10:00Z",
+      "kind": "ui_redesign_energy_total_and_scheme_wording_merged",
+      "data": {
+        "parent_issue": 1950,
+        "main": "7c63f22a3cec623c66054e0da2df59caf98da9ba",
+        "merged": [
+          {
+            "issue": 2167,
+            "pull_request": 2168,
+            "merge_sha": "0b06ddad6929025de43afb57d374626cdaecdc1d"
+          },
+          {
+            "issue": 2165,
+            "pull_request": 2166,
+            "merge_sha": "7c63f22a3cec623c66054e0da2df59caf98da9ba"
+          }
+        ],
+        "production_changed": false
+      }
     }
   ],
   "next_action": "Remaining acceptance gaps in docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md (A10 touch placement, A4 both sides of a rename, A9 browser e2e, A1/A3, A8, A5); A6 without WAN is a site check; consolidated frontend release (LAN and :443) after the owner image approval; Raspberry Pi, offline and technician walk-through evidence.",
@@ -5917,7 +5939,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-05T05:05:00Z",
+    "updated_at": "2026-12-05T06:10:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -6145,7 +6167,17 @@
       "issue": 1927,
       "state": "open: one consumption period for all meters is merged (#2124); the chart keeps its own period",
       "blocked_part": "the chart is limited to 7 days; a month on the chart needs aggregated history, and its availability on the installed server was not checked",
-      "next": "totals row across meters (frontend only)"
+      "next": "one page period for the consumption figure and the chart"
+    },
+    "pass_2_energy_total": {
+      "issue": 2165,
+      "pull_request": 2166,
+      "rule": "a number only when every meter has a confirmed figure for the same stretch of time (5 minutes tolerance at both edges)",
+      "bench": "27,13 кВт·год for five meters; chart first window 213 px at 1366x768"
+    },
+    "pass_3_scheme_validation_wording": {
+      "issue": 2167,
+      "pull_request": 2168
     }
   }
 }

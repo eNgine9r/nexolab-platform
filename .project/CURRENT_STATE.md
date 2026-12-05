@@ -1,3 +1,11 @@
+## 2026-12-05 (4) — UI redesign: energy total and scheme validation wording merged
+
+- **`/energy` total (#2165 / PR #2166, from the energy audit #1927):** a «Разом» row under two or more meters adds their consumption for the page period. It is a number only when every meter has a confirmed figure for the same stretch of time; otherwise it shows «—» with the reason («є дані для 4 із 5» or «різні проміжки часу»). On the CI bench it reads 27,13 кВт·год for five meters; the comparison chart keeps 213 px of the first window at 1366×768 (was 243 px, the test requires 200).
+- **Scheme validation wording (#2167 / PR #2168, from the layout audit #1918):** a failed check on save or publish no longer shows the validator's English sentences; each issue has a Ukrainian sentence chosen by its code.
+- **Recorded, not investigated:** on the bench screenshot of `/energy` the header says «Онлайн» while every meter row says «Застарілі дані» (comment on #1927).
+- **Production is unchanged:** `:443` on `3ac0322f`, LAN on `c3420ffc`. The consolidated frontend release still waits for the owner approval `owner-approve-images-20261204-b.sh` (22 GiB free; the LAN prepare step needs 23.67 GiB).
+- **Next:** the consolidated release when the approval arrives, then the site checks. In the repository: the remaining items of #1918 (conflict dialog, publish confirmation), #1923 and #1963, and the gaps listed in the acceptance matrix.
+
 ## 2026-12-05 (3) — UI redesign: second round of acceptance gaps closed (A1, A3, A4, A6, A8, A10)
 
 - **Bench evidence is now complete for A1, A2, A4, A5, A7, A10 and A11, and partial for A3, A6, A8 and A9.** The matrix `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md` lists each test and what stays uncovered. No scenario is verified on the Raspberry Pi, with the WAN blocked, or by a laboratory technician.
