@@ -2330,3 +2330,103 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
     );
   });
 });
+
+test("acceptance A6: the Overview names a lost connection, keeps the last readings and recovers (#2158)", async ({
+  context,
+  page,
+}) => {
+  // the page gives up on the stream after its reconnect attempts, and a reading turns stale by its own contract;
+  // both are waited for in real time
+  test.setTimeout(360_000);
+  mkdirSync(evidenceDirectory, { recursive: true });
+  // the pilot left two cabinets with one sensor each; this test brings both to a known state itself
+  const rowOf = (channelId: string) =>
+    page.locator(`[data-testid="overview-sensor-row"][data-series-key*="${channelId}"]`);
+  const upper = rowOf(pilotChannels.upper);
+  const lower = rowOf(pilotChannels.lower);
+  const status = page.getByRole("region", { name: "Стан вимірювань наживо" });
+
+  let outage = false;
+  type StreamRoute = import("@playwright/test").WebSocketRoute;
+  const stream: { client: StreamRoute | null; server: StreamRoute | null } = { client: null, server: null };
+  await context.routeWebSocket(/\/api\/v1\/telemetry\/live(?:\?|$)/, async (socket) => {
+    if (outage) {
+      await socket.close({ code: 1012, reason: "acceptance-a6-outage" });
+      return;
+    }
+    stream.client = socket;
+    stream.server = socket.connectToServer();
+  });
+  await context.route(
+    (url) => url.href.startsWith(`${apiBaseUrl}/api/`),
+    (route) => (outage ? route.abort("connectionrefused") : route.fallback()),
+  );
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+  await expect(lower).toBeVisible({ timeout: 60_000 });
+
+  // 1. Recovery after a sensor error: the next valid reading replaces «Помилка датчика» and its card.
+  publishPilotMeasurement(pilotChannels.upper, 5.4, "sensor_error");
+  await expect(upper).toHaveAttribute("data-state", "sensor_error", { timeout: 30_000 });
+  await expect(upper).toContainText("Помилка датчика");
+  const upperDeviation = page
+    .getByTestId("overview-deviation")
+    .and(page.locator(`[data-series-key*="${pilotChannels.upper}"]`));
+  await expect(upperDeviation).toHaveCount(1);
+  publishPilotMeasurement(pilotChannels.upper, 5.5);
+  await expect(upper).toHaveAttribute("data-state", "current", { timeout: 30_000 });
+  await expect(upper).toContainText(/5[,.]5 °C/);
+  await expect(upper).not.toContainText("Помилка датчика");
+  await expect(upperDeviation).toHaveCount(0);
+
+  publishPilotMeasurement(pilotChannels.lower, 6.5);
+  await expect(lower).toHaveAttribute("data-state", "current", { timeout: 30_000 });
+  await expect(lower).toContainText(/6[,.]5 °C/);
+  await expect(status).toContainText("Наживо", { timeout: 30_000 });
+
+  // 2. The API is lost: the stream closes and every request to the server fails.
+  outage = true;
+  await Promise.all([
+    stream.server?.close({ code: 1012, reason: "acceptance-a6-outage" }),
+    stream.client?.close({ code: 1012, reason: "acceptance-a6-outage" }),
+  ]);
+  await expect(status).toContainText("Немає з’єднання", { timeout: 60_000 });
+  // the state is explained in operator words; the client's own message is not in front of the operator
+  await expect(status).toContainText(
+    "Сервер вимірювань тривалий час недоступний; останні значення збережено",
+  );
+  await expect(status.getByText(/Telemetry|WebSocket|Failed to/)).toBeHidden();
+  await expect(status.getByRole("button", { name: "Повторити", exact: true })).toBeVisible();
+  // nothing keeps spinning once the page has given up
+  await expect(status.locator(".animate-spin")).toHaveCount(0);
+  // the last readings stay and are named stale with their age; no reading turns into a zero, nothing says «Норма»
+  await expect(lower).toHaveAttribute("data-state", "stale", { timeout: 120_000 });
+  await expect(lower).toContainText(/Застаріло · \d+ (хв|год) тому/);
+  await expect(lower).toContainText(/6[,.]5 °C/);
+  await expect(upper).toContainText(/5[,.]5 °C/);
+  const readings = (await page.getByTestId("overview-sensor-row").allInnerTexts()).join("\n");
+  expect(readings).not.toMatch(/(^|\s)0(?:[,.]0+)? °C/);
+  await expect(page.getByTestId("overview-live-value-grid").getByText("Норма", { exact: true })).toHaveCount(
+    0,
+  );
+  // the alerts card names the same outage in operator words, not with the client's own message
+  await expect(page.getByText("Немає зв’язку із сервером тривог. Список не оновлюється.")).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/Alerts API|request failed/)).toHaveCount(0);
+  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2158-overview-outage-pc.png") });
+
+  // 3. The server is back: one «Повторити» reconnects, and a new measurement makes the row current again.
+  outage = false;
+  await status.getByRole("button", { name: "Повторити", exact: true }).click();
+  await expect(status).not.toContainText("Немає з’єднання", { timeout: 30_000 });
+  await expect(async () => {
+    publishPilotMeasurement(pilotChannels.lower, 6.7);
+    await expect(lower).toContainText(/6[,.]7 °C/, { timeout: 10_000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(lower).toHaveAttribute("data-state", "current");
+  await expect(status).toContainText("Наживо", { timeout: 30_000 });
+  await expect(status.getByTestId("telemetry-status-technical")).toHaveCount(0);
+  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2158-overview-recovered-pc.png") });
+});

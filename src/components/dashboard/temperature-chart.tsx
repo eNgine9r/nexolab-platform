@@ -307,7 +307,8 @@ function HistoryChart({
         </p>
       ) : status === "error" ? (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300/15 p-3 text-xs text-amber-100">
-          <span>{error?.message ?? "Не вдалося завантажити історію."}</span>
+          {/* #2158: operator words on the screen; the client's own (English) message stays in the tooltip */}
+          <span title={error?.message}>Не вдалося завантажити історію. Повторіть спробу.</span>
           <button
             type="button"
             onClick={onRetry}

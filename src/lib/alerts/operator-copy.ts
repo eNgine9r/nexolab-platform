@@ -52,3 +52,28 @@ export function alertActorLabel(transition: Pick<AlertTransition, "actor_id" | "
     transition.actor_id === "nexolab-alert-engine";
   return automatic ? "автоматично" : transition.actor_id;
 }
+
+/**
+ * #2158 (acceptance A6): why the list of alerts did not load, in operator words. The client's own messages are
+ * English and technical («Alerts API request failed.»); they stay available as `technical` for a tooltip.
+ * A reason the server itself gave (for example a refused permission) is already written for the reader and is kept.
+ */
+export function alertLoadFailureText(error: Error): { text: string; technical: string | null } {
+  const code = (error as { code?: unknown }).code;
+  const status = (error as { status?: unknown }).status;
+  const technical = error.message || null;
+  if (code === "network") {
+    return { text: "Немає зв’язку із сервером тривог. Список не оновлюється.", technical };
+  }
+  if (code === "timeout") return { text: "Сервер тривог не відповів вчасно.", technical };
+  if (code === "aborted") return { text: "Запит до сервера тривог перервано.", technical };
+  if (code === "contract") return { text: "Сервер тривог відповів у неочікуваному форматі.", technical };
+  if (typeof status === "number") {
+    // the client's fallback when the server gave no reason of its own
+    if (error.message === `Alerts API returned HTTP ${status}.`) {
+      return { text: `Сервер тривог відповів помилкою (HTTP ${status}).`, technical };
+    }
+    return { text: error.message, technical: null };
+  }
+  return { text: "Не вдалося отримати тривоги.", technical };
+}

@@ -69,6 +69,20 @@ describe("AlarmsPanel", () => {
     expect(screen.queryByText("Відкритих подій немає")).not.toBeInTheDocument();
   });
 
+  it("#2158 names a lost connection to the alerts server in operator words", () => {
+    const failure = Object.assign(new Error("Alerts API request failed."), { code: "network" });
+    mocks.useAlerts.mockReturnValue(readModel({ value: null, error: failure, status: "error" }));
+
+    render(<AlarmsPanel mode="live" organizationId="org-a" />);
+
+    expect(screen.getByText("Сервіс тривог недоступний")).toBeVisible();
+    const explanation = screen.getByText("Немає зв’язку із сервером тривог. Список не оновлюється.");
+    expect(explanation).toBeVisible();
+    expect(explanation).toHaveAttribute("title", "Alerts API request failed.");
+    expect(screen.queryByText("Alerts API request failed.")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Повторити" })).toBeVisible();
+  });
+
   it("does not show a green all-clear when refreshing a cached empty journal fails", () => {
     mocks.useAlerts.mockReturnValue(
       readModel({ value: [], error: new Error("Alerts API unavailable"), status: "error" }),

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { alertActorLabel, alertReasonText, alertTransitionLabel, alertValueText } from "./operator-copy";
+import {
+  alertActorLabel,
+  alertLoadFailureText,
+  alertReasonText,
+  alertTransitionLabel,
+  alertValueText,
+} from "./operator-copy";
+import { AlertClientError } from "./runtime-config";
 
 const base = { metric: "temperature.probe", context: { unit: "degC" } };
 
@@ -46,5 +53,46 @@ describe("operator words for alerts (#2128)", () => {
     expect(alertActorLabel({ actor_id: "nexolab-alert-engine", actor_source: "system" })).toBe("автоматично");
     expect(alertActorLabel({ actor_id: "system", actor_source: "rule" })).toBe("автоматично");
     expect(alertActorLabel({ actor_id: "ivan.petrenko", actor_source: "dashboard" })).toBe("ivan.petrenko");
+  });
+});
+
+describe("why alerts did not load, in operator words (#2158)", () => {
+  it("names a lost connection and keeps the client's message for the tooltip", () => {
+    expect(
+      alertLoadFailureText(new AlertClientError("Alerts API request failed.", undefined, "network")),
+    ).toEqual({
+      text: "Немає зв’язку із сервером тривог. Список не оновлюється.",
+      technical: "Alerts API request failed.",
+    });
+  });
+
+  it("names a timeout, an invalid reply and a bare HTTP error", () => {
+    expect(
+      alertLoadFailureText(new AlertClientError("Alerts request exceeded 8000 ms.", undefined, "timeout"))
+        .text,
+    ).toBe("Сервер тривог не відповів вчасно.");
+    expect(
+      alertLoadFailureText(new AlertClientError("Alerts API returned invalid JSON.", 200, "contract")).text,
+    ).toBe("Сервер тривог відповів у неочікуваному форматі.");
+    expect(alertLoadFailureText(new AlertClientError("Alerts API returned HTTP 503.", 503))).toEqual({
+      text: "Сервер тривог відповів помилкою (HTTP 503).",
+      technical: "Alerts API returned HTTP 503.",
+    });
+  });
+
+  it("keeps a reason the server wrote for the reader", () => {
+    expect(
+      alertLoadFailureText(new AlertClientError("Немає доступу до тривог організації.", 403, "forbidden")),
+    ).toEqual({
+      text: "Немає доступу до тривог організації.",
+      technical: null,
+    });
+  });
+
+  it("does not show an unknown error's own text as the explanation", () => {
+    expect(alertLoadFailureText(new Error("Alerts API unavailable"))).toEqual({
+      text: "Не вдалося отримати тривоги.",
+      technical: "Alerts API unavailable",
+    });
   });
 });

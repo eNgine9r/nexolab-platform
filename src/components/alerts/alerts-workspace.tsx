@@ -31,6 +31,7 @@ import { alertHistoryLink } from "@/lib/alerts/history-link";
 import { ALERT_SEVERITY_LABELS, ALERT_STATE_LABELS } from "@/lib/alerts/labels";
 import {
   alertActorLabel,
+  alertLoadFailureText,
   alertReasonText,
   alertTransitionLabel,
   alertValueText,
@@ -391,7 +392,13 @@ export function AlertsWorkspace({
               <AlertTriangle className="mt-0.5 h-5 w-5 text-amber-300" />
               <div>
                 <h2 className="text-sm font-semibold text-white">Сервіс тривог недоступний</h2>
-                <p className="mt-1 text-xs leading-5 text-slate-400">{error.message}</p>
+                {/* #2158: operator words; the client's own (English) message stays in the tooltip */}
+                <p
+                  className="mt-1 text-xs leading-5 text-slate-400"
+                  title={alertLoadFailureText(error).technical ?? undefined}
+                >
+                  {alertLoadFailureText(error).text}
+                </p>
                 <button className="secondary-button mt-3" onClick={refresh}>
                   Повторити
                 </button>
