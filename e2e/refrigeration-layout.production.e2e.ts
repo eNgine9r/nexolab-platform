@@ -2128,8 +2128,12 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
       await expect(editor(page).getByText("Незбережені зміни")).toBeVisible();
     };
 
+    // a tap becomes a click a moment after the finger lifts, so the question is awaited, not read at once
+    const expectQuestions = (count: number) =>
+      expect.poll(() => questions).toEqual(Array.from({ length: count }, () => unsavedQuestion));
+
     await page.getByRole("button", { name: "Графіки", exact: true }).tap();
-    expect(questions).toEqual([unsavedQuestion]);
+    await expectQuestions(1);
     await expectWorkKept();
 
     await page.getByRole("button", { name: "Відкрити меню" }).tap();
@@ -2138,7 +2142,7 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
       .getByRole("navigation", { name: "Головна навігація" })
       .getByRole("link", { name: "Огляд", exact: true })
       .tap();
-    expect(questions).toEqual([unsavedQuestion, unsavedQuestion]);
+    await expectQuestions(2);
     await page.locator("aside").getByRole("button", { name: "Закрити меню" }).tap();
     await page.waitForTimeout(700);
     await expectWorkKept();
@@ -2148,7 +2152,7 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
     const topBarExitCount = await topBarExits.count();
     if (topBarExitCount > 0) {
       await topBarExits.first().tap();
-      expect(questions).toHaveLength(3);
+      await expectQuestions(3);
       await expectWorkKept();
     }
     page.off("dialog", refuse);
