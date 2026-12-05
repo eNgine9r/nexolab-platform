@@ -85,6 +85,12 @@ export function CameraScopedLayoutEditor({
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
+  // #2170: a refused save (another operator saved first) with the current versions the server reported
+  const [conflict, setConflict] = useState<{
+    equipmentVersion: number;
+    draftVersion: number;
+    reportedVersion: number | null;
+  } | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const channelsRef = useRef(channels);
@@ -179,7 +185,7 @@ export function CameraScopedLayoutEditor({
     }
   };
 
-  const save = async () => {
+  const save = async (overwrite = false) => {
     if (!draft || state === "saving") return;
     if (visibleConfiguration.some((sensor) => !sensor.label.trim())) {
       setError("Кожен датчик повинен мати непорожній підпис маркера.");
@@ -188,37 +194,73 @@ export function CameraScopedLayoutEditor({
     setState("saving");
     setError(null);
     setNotice(null);
+    // #2170: saving over another operator's change uses the versions the server reported in its refusals. One
+    // refusal names one current version (the equipment's, then the scheme's), so that save may take three tries.
+    let expected = {
+      equipment: (overwrite ? conflict?.equipmentVersion : undefined) ?? equipment.version,
+      draft: (overwrite ? conflict?.draftVersion : undefined) ?? draft.version,
+    };
+    const attempts = overwrite ? 3 : 1;
     try {
-      const result = await lifecycleRepository.replaceSensorConfiguration(
-        equipment.id,
-        equipment.version,
-        draft.version,
-        configurationPayload(visibleConfiguration),
-      );
-      const next = buildStagedSensorConfiguration(result.bindings, channels, result.draft.placements);
-      setDraft(result.draft);
-      setPersisted(next);
-      setConfiguration(next);
-      setEditingSensorId(null);
-      setPendingChannelId(null);
-      onEquipmentChange(result.equipment);
-      onDraftChange(result.draft);
-      onModeChange("view");
-      setNotice(`Конфігурацію ${next.length} датчиків збережено.`);
-    } catch (cause) {
-      const typed = cause as Error & { code?: string; actualVersion?: number };
-      if (typed.code === "equipment_version_conflict" || typed.code === "layout_version_conflict") {
-        setError(
-          `Конфігурацію змінив інший оператор${
-            typed.actualVersion ? ` · актуальна версія ${typed.actualVersion}` : ""
-          }. Оновіть сторінку та повторіть дію.`,
-        );
-      } else {
-        setError(cause instanceof Error ? cause.message : "Конфігурацію датчиків не збережено.");
+      for (let attempt = 1; ; attempt += 1) {
+        try {
+          const result = await lifecycleRepository.replaceSensorConfiguration(
+            equipment.id,
+            expected.equipment,
+            expected.draft,
+            configurationPayload(visibleConfiguration),
+          );
+          const next = buildStagedSensorConfiguration(result.bindings, channels, result.draft.placements);
+          setDraft(result.draft);
+          setPersisted(next);
+          setConfiguration(next);
+          setEditingSensorId(null);
+          setPendingChannelId(null);
+          setConflict(null);
+          onEquipmentChange(result.equipment);
+          onDraftChange(result.draft);
+          onModeChange("view");
+          setNotice(`Конфігурацію ${next.length} датчиків збережено.`);
+          return;
+        } catch (cause) {
+          const typed = cause as Error & { code?: string; actualVersion?: number };
+          if (typed.code !== "equipment_version_conflict" && typed.code !== "layout_version_conflict") {
+            throw cause;
+          }
+          const actual = typeof typed.actualVersion === "number" ? typed.actualVersion : null;
+          if (actual !== null) {
+            expected =
+              typed.code === "equipment_version_conflict"
+                ? { ...expected, equipment: actual }
+                : { ...expected, draft: actual };
+          }
+          if (actual === null || attempt >= attempts) {
+            // nothing was written; the staged work stays on the screen until the operator chooses
+            setConflict({
+              equipmentVersion: expected.equipment,
+              draftVersion: expected.draft,
+              reportedVersion: actual,
+            });
+            return;
+          }
+        }
       }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Конфігурацію датчиків не збережено.");
     } finally {
       setState("ready");
     }
+  };
+
+  const saveOverOtherChange = () => {
+    if (
+      !window.confirm(
+        "Зберегти ваші зміни поверх змін іншого оператора? Його зміни датчиків цієї схеми буде замінено вашою конфігурацією.",
+      )
+    ) {
+      return;
+    }
+    void save(true);
   };
 
   const cancel = () => {
@@ -234,6 +276,7 @@ export function CameraScopedLayoutEditor({
     setPendingChannelId(null);
     setError(null);
     setNotice(null);
+    setConflict(null);
     onModeChange("view");
   };
 
@@ -449,6 +492,37 @@ export function CameraScopedLayoutEditor({
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             {error}
           </p>
+        ) : null}
+
+        {conflict ? (
+          <div
+            role="alert"
+            data-testid="layout-version-conflict"
+            className="mb-2 rounded-xl border border-amber-400/25 bg-amber-500/10 px-3 py-2 text-xs text-amber-100"
+          >
+            <p className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Конфігурацію змінив інший оператор
+                {conflict.reportedVersion !== null ? ` · актуальна версія ${conflict.reportedVersion}` : ""}.
+                Ваші зміни залишилися на екрані й ще не збережені.
+              </span>
+            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <button
+                type="button"
+                className="secondary-button"
+                disabled={state === "saving"}
+                onClick={saveOverOtherChange}
+              >
+                Зберегти мої зміни поверх
+              </button>
+              <span className="text-[11px] leading-4 text-amber-100/80">
+                Щоб побачити зміни іншого оператора, оновіть сторінку — тоді ваші незбережені зміни буде
+                втрачено.
+              </span>
+            </div>
+          </div>
         ) : null}
 
         {notice ? (
