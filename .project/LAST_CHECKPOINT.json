@@ -5784,6 +5784,23 @@
         ],
         "production_changed": false
       }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T07:00:00Z",
+      "kind": "ui_redesign_scheme_conflict_merged",
+      "data": {
+        "parent_issue": 1950,
+        "main": "443e3f6d4a872bb45252e457930391723ef1c821",
+        "merged": [
+          {
+            "issue": 2170,
+            "pull_request": 2171,
+            "merge_sha": "443e3f6d4a872bb45252e457930391723ef1c821"
+          }
+        ],
+        "production_changed": false
+      }
     }
   ],
   "next_action": "Remaining acceptance gaps in docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md (A10 touch placement, A4 both sides of a rename, A9 browser e2e, A1/A3, A8, A5); A6 without WAN is a site check; consolidated frontend release (LAN and :443) after the owner image approval; Raspberry Pi, offline and technician walk-through evidence.",
@@ -5939,7 +5956,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-05T06:10:00Z",
+    "updated_at": "2026-12-05T07:00:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -6178,6 +6195,11 @@
     "pass_3_scheme_validation_wording": {
       "issue": 2167,
       "pull_request": 2168
+    },
+    "pass_3_scheme_version_conflict": {
+      "issue": 2170,
+      "pull_request": 2171,
+      "evidence": "component tests with a mocked server; not tried with two operators on a real installation"
     }
   }
 }
