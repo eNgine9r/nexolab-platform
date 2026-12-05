@@ -1,9 +1,17 @@
 import { beginAccountOperation } from "@/features/security/account-operations";
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { UNSAVED_CHANGES_MESSAGE, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 import type { SecuritySession } from "@/features/security/security-session";
 import { Topbar } from "./topbar";
+
+function UnsavedEditor() {
+  useUnsavedChanges(true);
+  return null;
+}
+
+afterEach(() => vi.restoreAllMocks());
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: ReactNode; href: string }) => (
@@ -78,6 +86,73 @@ describe("Topbar operator actions", () => {
     expect(signOut).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Відкрити меню" }));
     expect(menu).toHaveBeenCalledTimes(1);
+  });
+
+  it("#2148 asks before any top bar exit drops unsaved editor work, and stays when refused", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const select = vi.fn();
+    const signOut = vi.fn();
+    const createSession = vi.fn();
+    const view = render(
+      <>
+        <UnsavedEditor />
+        <Topbar
+          title="Вітрина 1"
+          onMenuOpen={vi.fn()}
+          showAlerts
+          securitySession={session}
+          selectedMembership={session.memberships[0]}
+          onOrganizationChange={select}
+          onSignOut={signOut}
+        />
+      </>,
+    );
+
+    // fireEvent.click returns false when the handler cancelled the navigation
+    expect(fireEvent.click(screen.getByRole("link", { name: "Відкрити тривоги" }))).toBe(false);
+    expect(fireEvent.click(screen.getByRole("link", { name: "Нова сесія" }))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Вийти з NEXOLAB" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Організація" }), { target: { value: "org-2" } });
+    expect(confirm).toHaveBeenCalledTimes(4);
+    expect(confirm).toHaveBeenLastCalledWith(UNSAVED_CHANGES_MESSAGE);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(select).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox", { name: "Організація" })).toHaveValue("org-1");
+
+    view.rerender(
+      <>
+        <UnsavedEditor />
+        <Topbar title="Вітрина 1" onMenuOpen={vi.fn()} onCreateSession={createSession} />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Нова сесія" }));
+    expect(createSession).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Нова сесія" }));
+    expect(createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("#2148 does not ask when nothing is unsaved", () => {
+    const confirm = vi.spyOn(window, "confirm");
+    const signOut = vi.fn();
+    let linkCancelled: boolean | null = null;
+    render(
+      // the wrapper records the link's own decision, then stops jsdom from attempting a real navigation
+      <div
+        onClick={(event) => {
+          linkCancelled = event.isDefaultPrevented();
+          event.preventDefault();
+        }}
+      >
+        <Topbar title="Огляд" onMenuOpen={vi.fn()} showAlerts onSignOut={signOut} />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Відкрити тривоги" }));
+    expect(linkCancelled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Вийти з NEXOLAB" }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it("shows the alerts link only when the selected membership grants alerts.read", () => {
