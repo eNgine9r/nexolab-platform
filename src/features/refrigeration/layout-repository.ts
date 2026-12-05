@@ -317,6 +317,38 @@ export class InMemoryRefrigerationLayoutRepository implements RefrigerationLayou
   }
 }
 
+/**
+ * #2167 (#1918): a validation issue in operator words. `issue.message` is the validator's own English sentence
+ * and stays in the data for logs; the screen shows this text. A reason the server wrote (`SERVER_VALIDATION`,
+ * `REQUEST_FAILED`) is kept as it is.
+ */
+export function layoutIssueText(issue: { code?: string; message: string; sensorId?: string }): string {
+  const sensor = issue.sensorId ? `Датчик ${issue.sensorId}` : "Датчик";
+  switch (issue.code) {
+    case "IMAGE_REQUIRED":
+      return "Додайте фото обладнання: без фото схему не можна опублікувати.";
+    case "PLACEMENTS_REQUIRED":
+      return "Розмістіть на схемі хоча б один датчик.";
+    case "INVALID_SENSOR_ID":
+      return "Одна з позначок не прив’язана до датчика.";
+    case "DUPLICATE_SENSOR":
+      return `${sensor} розміщено більше одного разу.`;
+    case "INVALID_COORDINATE":
+      return `${sensor} поза межами фото.`;
+    case "INVALID_RESPONSE":
+      return "Сервер схем відповів у неочікуваному форматі.";
+    default:
+      return issue.message;
+  }
+}
+
+/** All issues of one failed check as one sentence run for the screen. */
+export function layoutIssuesText(
+  issues: readonly { code?: string; message: string; sensorId?: string }[],
+): string {
+  return issues.map(layoutIssueText).join(" ");
+}
+
 export function validatePlacements(
   placements: readonly LayoutPlacement[],
   requireImage: boolean,

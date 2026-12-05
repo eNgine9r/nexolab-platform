@@ -53,6 +53,7 @@ import {
 import {
   createLayoutDraft,
   InMemoryRefrigerationLayoutRepository,
+  layoutIssuesText,
   type LayoutRepositoryError,
   type RefrigerationLayoutRepository,
 } from "@/features/refrigeration/layout-repository";
@@ -970,7 +971,7 @@ function saveFailureMessage(error: LayoutRepositoryError): string {
 function repositoryErrorMessage(error: LayoutRepositoryError): string {
   if (error.code === "LAYOUT_NOT_FOUND") return "Чернетку схеми не знайдено.";
   if (error.code === "LAYOUT_VALIDATION_FAILED") {
-    return `Схема не пройшла перевірку: ${error.issues.map((issue) => issue.message).join(" ")}`;
+    return `Схема не пройшла перевірку: ${layoutIssuesText(error.issues)}`;
   }
   if (error.code === "LAYOUT_REVISION_NOT_FOUND") {
     return "Вибрану ревізію схеми не знайдено.";

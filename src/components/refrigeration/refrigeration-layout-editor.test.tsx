@@ -367,7 +367,15 @@ describe("RefrigerationLayoutEditor", () => {
       error: {
         code: "LAYOUT_VALIDATION_FAILED",
         equipmentId: equipment.id,
-        issues: [{ code: "INVALID_COORDINATE", message: "Датчик 01F поза межами фото." }],
+        // the validator's own sentence stays in the data; the screen shows operator words (#2167)
+        issues: [
+          {
+            code: "INVALID_COORDINATE",
+            message: "Sensor 01F has coordinates outside the normalized range.",
+            sensorId: "01F",
+          },
+          { code: "PLACEMENTS_REQUIRED", message: "A layout must contain at least one sensor placement." },
+        ],
       },
     });
     render(<EditorHarness repository={repository} />);
@@ -378,8 +386,11 @@ describe("RefrigerationLayoutEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
 
     expect(
-      await screen.findByText("Схема не пройшла перевірку: Датчик 01F поза межами фото."),
+      await screen.findByText(
+        "Схема не пройшла перевірку: Датчик 01F поза межами фото. Розмістіть на схемі хоча б один датчик.",
+      ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/outside the normalized range|must contain/)).not.toBeInTheDocument();
   });
 
   it("preserves local changes when a stale draft save returns a version conflict", async () => {
