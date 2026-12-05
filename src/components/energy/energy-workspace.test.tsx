@@ -47,7 +47,7 @@ afterEach(() => {
 function setup(
   overrides: Partial<EnergyTelemetryModel> = {},
   meters: readonly CommissionedEnergyMeter[] = [],
-  options: { includeLegacy?: boolean; nodeId?: string } = {},
+  options: { includeLegacy?: boolean; nodeId?: string; consumption?: EnergyConsumptionLoader } = {},
 ) {
   const telemetry: EnergyTelemetryModel = {
     mode: "live",
@@ -73,8 +73,10 @@ function setup(
     retry: vi.fn(),
     ...overrides,
   };
-  const consumption: EnergyConsumptionLoader = { enabled: false, load: vi.fn() };
-  render(<EnergyWorkspace telemetry={telemetry} consumption={consumption} meters={meters} {...options} />);
+  const { consumption = { enabled: false, load: vi.fn() }, ...workspaceOptions } = options;
+  render(
+    <EnergyWorkspace telemetry={telemetry} consumption={consumption} meters={meters} {...workspaceOptions} />,
+  );
   return { telemetry, consumption };
 }
 
@@ -386,5 +388,68 @@ describe("Energy custom history period (#1683)", () => {
     expect(screen.getByTestId("energy-custom-range-notice")).toHaveTextContent(
       "Фіксований період: нові вимірювання не додаються",
     );
+  });
+});
+
+describe("EnergyWorkspace total consumption (#2165)", () => {
+  const figure = (valueKwh: number) => ({
+    status: "ready" as const,
+    valueKwh,
+    startSample: null,
+    endSample: null,
+    message: null,
+  });
+
+  it("adds the figures of all meters for the page period", async () => {
+    const load = vi.fn<EnergyConsumptionLoader["load"]>().mockResolvedValue(figure(1.25));
+    setup({}, [], { consumption: { enabled: true, load } });
+
+    const total = screen.getByTestId("energy-meter-total");
+    expect(total).toHaveTextContent(`Разом · лічильників: ${ENERGY_METERS.length}`);
+    expect(total).toHaveAttribute("data-state", "loading");
+    await waitFor(() => expect(total).toHaveAttribute("data-state", "complete"), { timeout: 5000 });
+    const expected = new Intl.NumberFormat("uk-UA", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(1.25 * ENERGY_METERS.length);
+    expect(total).toHaveTextContent(`${expected} кВт·год`);
+    expect(load).toHaveBeenCalledTimes(ENERGY_METERS.length);
+  });
+
+  it("shows no sum when one meter has a counter discontinuity, and says for how many a figure exists", async () => {
+    const broken = ENERGY_METERS[0].unitId;
+    const load = vi
+      .fn<EnergyConsumptionLoader["load"]>()
+      .mockImplementation(async (selection) =>
+        selection === broken
+          ? { status: "discontinuity", valueKwh: null, startSample: null, endSample: null, message: null }
+          : figure(2),
+      );
+    setup({}, [], { consumption: { enabled: true, load } });
+
+    const total = screen.getByTestId("energy-meter-total");
+    await waitFor(() => expect(total).toHaveAttribute("data-state", "incomplete"), { timeout: 5000 });
+    expect(total).toHaveTextContent(`є дані для ${ENERGY_METERS.length - 1} із ${ENERGY_METERS.length}`);
+    expect(total).not.toHaveTextContent("кВт·год");
+    expect(
+      within(total)
+        .getByText(/є дані для/)
+        .closest("p"),
+    ).toHaveAttribute("title", "Суму не показано: споживання за цей період відоме не для всіх лічильників.");
+  });
+
+  it("has no total row for a single meter", () => {
+    const meter: CommissionedEnergyMeter = {
+      nodeId: "edge-02",
+      busId: "commissioning-0123456789abcdef",
+      unitId: 1,
+      equipmentId: "SDM120M:commissioning-0123456789abcdef:1",
+      label: "Remote meter",
+      modelLabel: "SDM",
+      family: "sdm120",
+    };
+    setup({}, [meter], { includeLegacy: false, nodeId: "edge-02" });
+
+    expect(screen.queryByTestId("energy-meter-total")).not.toBeInTheDocument();
   });
 });
