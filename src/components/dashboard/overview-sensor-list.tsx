@@ -146,25 +146,26 @@ export function OverviewSensorSummary({ groups }: { groups: readonly OverviewSen
   const summary = overviewSensorSummary(groups);
   if (summary.total === 0) return null;
   return (
+    // #2152: the count follows its label («Датчиків: 2»), so the wording is right for any number
     <p className="text-xs text-slate-400" data-testid="overview-sensor-summary">
-      <span className="font-semibold text-slate-100">{summary.total}</span> датчиків ·{" "}
-      <span className="font-semibold text-slate-100">{summary.current}</span> актуальних
+      Датчиків: <span className="font-semibold text-slate-100">{summary.total}</span> · актуальних:{" "}
+      <span className="font-semibold text-slate-100">{summary.current}</span>
       {summary.failed > 0 ? (
         <>
           {" "}
-          · <span className="font-semibold text-red-200">{summary.failed}</span> без достовірного виміру
+          · без достовірного виміру: <span className="font-semibold text-red-200">{summary.failed}</span>
         </>
       ) : null}
       {summary.stale > 0 ? (
         <>
           {" "}
-          · <span className="font-semibold text-amber-100">{summary.stale}</span> застарілих
+          · застарілих: <span className="font-semibold text-amber-100">{summary.stale}</span>
         </>
       ) : null}
       {summary.alarms > 0 ? (
         <>
           {" "}
-          · <span className="font-semibold text-red-200">{summary.alarms}</span> поза межею
+          · поза межею: <span className="font-semibold text-red-200">{summary.alarms}</span>
         </>
       ) : null}
     </p>
