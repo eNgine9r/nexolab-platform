@@ -246,6 +246,13 @@ test("energy export preserves original PostgreSQL observations, XLSX aggregation
     });
     await expect(dialog.getByLabel("Стан експорту").locator("dd").nth(0)).toHaveText("18");
     await expect(dialog.getByLabel("Стан експорту").locator("dd").nth(1)).toHaveText("7");
+    // acceptance A8 (#2154): the preview names the first and the last measurement the service found; this period
+    // is covered up to both ends, so no part of it is reported as missing
+    const coverage = dialog.getByTestId("energy-export-coverage");
+    await expect(coverage).toContainText(
+      /Перше вимірювання у періоді — \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} GMT\+0[23]:00/,
+    );
+    await expect(coverage).toHaveAttribute("data-complete", "true");
     expect(
       await dialog
         .getByRole("option", { name: /10 секунд/ })
