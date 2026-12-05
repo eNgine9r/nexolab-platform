@@ -1,3 +1,25 @@
+## 2026-12-05 (3) — UI redesign: second round of acceptance gaps closed (A1, A3, A4, A6, A8, A10)
+
+- **Bench evidence is now complete for A1, A2, A4, A5, A7, A10 and A11, and partial for A3, A6, A8 and A9.** The matrix `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md` lists each test and what stays uncovered. No scenario is verified on the Raspberry Pi, with the WAN blocked, or by a laboratory technician.
+- **Gaps closed with browser tests:**
+  - A10 (#2148 / PR #2149): a sensor is placed and dragged by touch at 360 px; leaving with unsaved work is refused through a tab, the menu and the top bar; the stored position equals the dragged one after a reload.
+  - A4 (#2150 / PR #2151): a measurement taken before a rename stays with the sensor in the statistics and the CSV.
+  - A1 (#2152 / PR #2153): a deviation and a stale channel together inside the first window at 1366×768 and 390×844.
+  - A8 (#2154 / PR #2157): the energy export preview names the first and the last measurement and the part of the period without measurements.
+  - A3 (#2162 / PR #2163): a measured zero and a negative reading in the cabinet panel, the statistics and the CSV. No product defect was found.
+  - A6 (#2158 / PR #2161): the Overview during a lost connection (named state, retry, no spinner, kept readings marked stale, no zero) and after recovery; a sensor error that clears.
+- **Product defects found by these tests and fixed:**
+  - Phone, scheme editor: after a sensor was chosen the photo was entirely below the screen (0 px reachable, now 638 px on the bench); the header tools cut the cabinet's name to five letters (PR #2149).
+  - The top bar (alerts bell, «Нова сесія», sign-out, organization switch) left the scheme editor without asking about unsaved work (PR #2149).
+  - During a lost connection the Overview status line, the alerts card, «Енергомоніторинг» and the Overview history showed the client's English message; each now explains the state in operator words, with the technical message under «Технічні дані» or in the tooltip (PR #2161).
+  - The Overview summary used wrong word forms («2 датчиків»); it reads «Датчиків: 2 · застарілих: 1» (PR #2153).
+- **Phone chart (#2159 / PR #2160):** below 640 px the chart periods are one row that scrolls sideways and the comparison link shares a row with the export button. The cabinet's plot in the first window at 390×844 grew from 96 px to 229 px on the bench.
+- **CI repair (#2155 / PR #2156):** the pilot browser test looked for the reading «5.1» by substring and matched the date «05.12.26», so «Refrigeration Browser Acceptance» failed for every pull request on 5 December. The reading is found with its unit. The pilot also has its own time limit (it ran about 160 s under the file's 180 s limit).
+- **Still open from the matrix:** A6 with the WAN blocked (site check after the release); A9 browser e2e (needs a simulated device and Device Agent on a bench; the real ones stay inactive until DR #1428); a partial telemetry reply; focus on a new reading; the export period taken from the screen; a user change inside one organization; the browser Back button with unsaved work.
+- **Production is unchanged:** `:443` on `3ac0322f`, LAN on `c3420ffc`. The consolidated frontend release still waits for the owner approval `owner-approve-images-20261204-b.sh` (22 GiB free; the LAN prepare step needs 23.67 GiB).
+- **`/energy` periods, state of #1927 «one page period»:** the consumption period is one for all meters (#2124); the comparison chart still has its own period. They are not merged yet: the consumption figure offers calendar periods up to a month, while the chart is limited to 7 days. A month on the chart needs aggregated history; whether the installed server provides it was not checked (no production access from the development host). This is an open item of #1927, not a decision against it. The totals row across meters from the same audit is frontend-only and is the next Work Package.
+- **Next:** the consolidated release when the approval arrives, then the site checks; in the repository — the registry items of pass 3 (#1923, #1963, #1918) and the gaps listed above.
+
 ## 2026-12-05 (2) — UI redesign: acceptance A1–A11 mapped, first gaps closed
 
 - **Acceptance matrix:** `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md` lists, for each scenario A1–A11, the tests that give evidence on the CI bench, what no test asserts, and what is unverified outside CI (#2137 / PR #2138).

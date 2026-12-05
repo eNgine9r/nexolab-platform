@@ -1,6 +1,6 @@
 # NEXOLAB UI redesign: acceptance A1–A11, evidence and gaps (2026-12-05)
 
-Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8.
+Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing (see «Closed since the first version of this document»).
 
 ## What this document is
 
@@ -8,23 +8,23 @@ For each acceptance scenario it lists the automated tests that give evidence, th
 
 - **Bench** means the CI acceptance stacks with test data. It is not the Raspberry Pi and not the laboratory.
 - **No scenario is verified on the Raspberry Pi, with the WAN blocked, or by a laboratory technician.** Those checks need the release on the site and the owner; they are listed at the end.
-- A test is cited only when its assertions were read. Titles are quoted from the test files at `main` `26b32486`.
+- A test is cited only when its assertions were read. Titles are quoted from the test files at `main` `26b32486` (first version) and `3840f728` (second round).
 
 ## Summary
 
-| Scenario                                         | Bench evidence | Largest part without a test                                   |
-| ------------------------------------------------ | -------------- | ------------------------------------------------------------- |
-| A1 Overview: deviation and stale channel         | partly         | deviation and stale channel together; first window on a phone |
-| A2 Overview → 24-hour history                    | yes            | opening from the «Потребує уваги» card (target only)          |
-| A3 «Графіки» with 8 series                       | partly         | zero and negative readings in e2e; focus on a new reading     |
-| A4 Rename a bound channel                        | partly         | both sides of the rename moment on the chart and in the file  |
-| A5 Viewer and engineer rights                    | yes            | a user change inside one organization                         |
-| A6 No WAN, API loss, sensor error, partial reply | partly         | no WAN; partial telemetry reply; Overview without the API     |
-| A7 Phone and keyboard walk of A2                 | yes            | after closing a selector; a real phone                        |
-| A8 Energy export                                 | partly         | confidence for an incomplete period                           |
-| A9 Standalone instrument, failed save, retry     | partly         | a browser e2e of the quick form on an isolated bench          |
-| A10 Sensor on the scheme                         | partly         | placement by touch; leaving with unsaved work in e2e          |
-| A11 Acknowledgement during a reordering refresh  | yes            | —                                                             |
+| Scenario                                         | Bench evidence | Largest part without a test                               |
+| ------------------------------------------------ | -------------- | --------------------------------------------------------- |
+| A1 Overview: deviation and stale channel         | yes            | eight sensors in the first window (the bench has two)     |
+| A2 Overview → 24-hour history                    | yes            | opening from the «Потребує уваги» card (target only)      |
+| A3 «Графіки» with 8 series                       | partly         | focus on a new reading; the gap in the rendered picture   |
+| A4 Rename a bound channel                        | yes            | two objects with one name told apart in the browser       |
+| A5 Viewer and engineer rights                    | yes            | a user change inside one organization                     |
+| A6 No WAN, API loss, sensor error, partial reply | partly         | no WAN (site check); a partial telemetry reply            |
+| A7 Phone and keyboard walk of A2                 | yes            | after closing a selector; a real phone                    |
+| A8 Energy export                                 | partly         | the export interval taken from the interval on the screen |
+| A9 Standalone instrument, failed save, retry     | partly         | a browser e2e (needs a simulated device on the bench)     |
+| A10 Sensor on the scheme                         | yes            | the browser Back button; a real phone                     |
+| A11 Acknowledgement during a reordering refresh  | yes            | —                                                         |
 
 ## Scenarios
 
@@ -36,10 +36,9 @@ Evidence:
 - `src/features/dashboard/overview-sensor-rows.test.ts`, «puts the cabinet with a deviation first and never shows a failed poll as a number» and «names freshness and the alarm separately, and both when both apply».
 - `src/components/dashboard/overview-sensor-list.test.tsx`, «names each deviation with its cabinet, reason and last valid reading, and links to the history».
 
-Not covered:
+- the pilot e2e, step 9 (#2153): the cabinet that needs attention is the first group; the other cabinet's sensor is «Застаріло · N хв тому» and keeps its last reading; the failed row, the stale row and the «Потребує уваги» card end inside the first window at 1366 × 768 without scrolling, and both rows end inside it at 390 × 844.
 
-- a deviation and a stale channel on the screen at the same time in e2e («Застаріло» is checked in unit tests only);
-- that the problem cabinet, its reason and freshness are inside the first window (the window is measured, not asserted), and anything for the phone.
+Not covered: eight sensors in the first window (the bench has two rows); the 5-second reading target (a person is needed).
 
 ### A2. From the Overview to the 24-hour history of the flagged sensor
 
@@ -60,7 +59,9 @@ Evidence:
 - `src/components/charts/chart-renderer-host.test.tsx`, «supports deterministic keyboard inspection over real visible chart points».
 - `src/components/charts/chart-shell.test.tsx`, «appears only while a series is hidden and restores every series through one callback».
 
-Not covered: zero and negative readings in the chart e2e (the fixture is positive); arrow-key cursor steps and keyboard zoom; «a new reading does not move focus»; the gap in the rendered picture (it is asserted in the segment model and the adapter).
+- the pilot e2e (#2163): −2.5 °C and a measured 0 °C are readings in the cabinet's sensor panel («-2.5°C», «0.0°C», never «—»), −2,5 is the minimum of the sensor's «Статистика інтервалу» row, and both rows are numbers in the exported CSV.
+
+Not covered: arrow-key cursor steps and keyboard zoom; «a new reading does not move focus»; the gap and the zero in the rendered picture (canvas pixels are not inspected; the gap is asserted in the segment model and the adapter).
 
 ### A4. Rename a bound channel that has earlier history
 
@@ -69,7 +70,9 @@ Evidence:
 - the pilot e2e: the new name in the cabinet panel, «Історія вимірювань збережена.», the same `channel_id`, history still returned by the API, the new name in the CSV rows, and — added by this Work Package — the new name in the chart legend of the cabinet.
 - `src/features/charts/operator-names.test.ts`, «prefers the user's name, then the commissioned name» and «tells equal names apart with the device, then the channel».
 
-Not covered: measurements from before the rename on the chart and in the file (history is counted through the API; the CSV check reads rows after the rename); two objects with one name told apart in the browser.
+- the pilot e2e (#2151): one measurement is taken after the sensor joins the cabinet and before the rename; after the rename it is the minimum of the renamed sensor's «Статистика інтервалу» row and a CSV row under the new name, and no row of that channel carries the old name.
+
+Not covered: two objects with one name told apart in the browser; the drawn curve itself.
 
 ### A5. A duty operator reads; an engineer has a separately granted edit right
 
@@ -91,7 +94,10 @@ Evidence:
 - the pilot e2e: the sensor error on the Overview.
 - `e2e/equipment-registry.production.e2e.ts`: an injected HTTP 503 shows «Частина реєстру обладнання недоступна» (a partial reply of the registry).
 
-Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check); a partial telemetry reply; the Overview when the API is lost; an endless spinner or a false zero during an outage; recovery after a sensor error.
+- `e2e/refrigeration-layout.production.e2e.ts`, «acceptance A6: the Overview names a lost connection, keeps the last readings and recovers» (#2161): the stream is closed and every request to the server fails. The status line reads «Немає з’єднання» with its Ukrainian explanation and «Повторити», nothing keeps spinning, the last readings stay and turn «Застаріло» with their age, none becomes a zero, nothing says «Норма», the alerts card names the outage. After the server is back one retry reconnects and a new measurement makes the row current. The same test shows a sensor error clearing with the next valid reading.
+- `src/components/dashboard/telemetry-status-bar.test.tsx` and `src/lib/alerts/operator-copy.test.ts` (#2161): the explanation of each state in operator words; the client's own message under «Технічні дані» or in the tooltip.
+
+Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check); a partial telemetry reply (some channels answered, others not).
 
 ### A7. The A2 path on a phone, and by keyboard on a PC
 
@@ -112,7 +118,10 @@ Evidence:
 - `src/features/energy/energy-export-time.test.ts`, «formats Kyiv independently of browser timezone with visible offset».
 - on the page (#2122, #2124, #2127): meter, quantity and unit in the rows, the legend and the read-out.
 
-Not covered: the confidence level for an incomplete period; that the export interval equals the interval on the screen (the test types its own period). The export dialog's units are handled in #2135.
+- `src/features/energy/energy-export-coverage.test.ts` and `src/components/energy/energy-export-dialog.test.tsx` (#2157): the preview names the first and the last measurement of the period, and the start or the end of the period that has no measurements (more than ten minutes), before the file is made; a period that ends in the future is judged up to the moment the data were frozen.
+- `e2e/energy.production.e2e.ts` (#2157): the preview of a covered period on the real export service.
+
+Not covered: that the export interval equals the interval on the screen (the test types its own period); gaps inside the period are marked in the file, not in the preview.
 
 ### A9. A standalone instrument without a cabinet; a failed save and a retry
 
@@ -122,7 +131,7 @@ Evidence:
 
 - the same file, «acceptance A9: a failed save keeps the input, the retry cannot create a second record, readings open» (#2140): the reason is shown, the name and the address stay editable, the retry uses the same idempotency key, «Показати показники» leads to «Графіки» of the instrument.
 
-Not covered: a browser e2e of the quick form on an isolated bench; exactly one record checked on the server; «waiting for the first measurement» after success.
+Not covered: a browser e2e of the quick form; exactly one record checked on the server; «waiting for the first measurement» after success. The form reads the device and activates it, so a browser test needs a simulated device and Device Agent on the bench; no acceptance stack has one, and the real ones stay inactive until DR #1428.
 
 ### A10. A sensor on the scheme by touch or keyboard; leaving, saving after an error, reopening
 
@@ -134,7 +143,10 @@ Evidence:
 
 - `src/components/refrigeration/refrigeration-layout-editor.test.tsx`, «#2145 names a failed connection, keeps the moved sensor and saves it on the next attempt» (#2146): the failure is named as a connection failure, the editor stays in edit mode with the moved position, the next save succeeds and the stored draft has exactly that position.
 
-Not covered: placement by touch in a browser test; leaving with unsaved work in e2e.
+- `e2e/refrigeration-layout.production.e2e.ts`, «places and moves a sensor by touch, keeps unsaved work when leaving is refused, saves and reopens» (#2149): a 360 × 800 touch context in which every pointer action is a touch. A sensor is chosen, the photo is tapped, the marker is dragged with a finger; leaving is refused through a cabinet tab, the navigation menu and the top bar; the scheme is saved and, after a reload, the stored position equals the dragged one.
+- `src/components/dashboard/topbar.test.tsx` (#2149): the alerts bell, «Нова сесія», sign-out and the organization switch ask about unsaved work and stay when refused.
+
+Not covered: the browser Back button (no in-app guard for history navigation); touches closer than about half a second apart (the test paces them; two unpaced runs lost the click that followed the drag); a real phone and a real photo.
 
 ### A11. A reason typed while a refresh reorders the rows
 
@@ -148,13 +160,13 @@ Not covered: nothing known.
 
 ## Gaps in the order they should be closed
 
-1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked; together with the Overview without the API and a partial telemetry reply as tests.
-2. **A10.** Placement by touch in a browser test; leaving with unsaved work in e2e.
-3. **A4.** Measurements from both sides of the rename on the chart and in the file.
-4. **A9.** A browser e2e of adding a standalone instrument to its readings on an isolated bench.
-5. **A1, A3.** A stale channel together with a deviation in e2e; zero and negative readings in the chart e2e; focus when a new reading arrives.
-6. **A8.** The confidence level of an incomplete export period.
-7. **A5.** A user change inside one organization.
+1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked, after the release.
+2. **A9.** A browser e2e of adding a standalone instrument: needs a simulated device and Device Agent on a bench (a Work Package of its own; the real ones stay inactive until DR #1428).
+3. **A6.** A partial telemetry reply: some channels answered, others not.
+4. **A3.** Focus when a new reading arrives; keyboard zoom and cursor steps.
+5. **A8.** The export period taken from the period on the screen.
+6. **A5.** A user change inside one organization.
+7. **A10.** A guard for the browser Back button with unsaved work.
 
 ## Closed since the first version of this document
 
@@ -164,6 +176,26 @@ Not covered: nothing known.
 - **A7** (#2142): the path by keyboard and at 320 and 360 px. No product defect was found.
 - **A10, failed save** (#2146): the scheme editor named a connection failure as a failed validation; it now names the reason, keeps the work and the save can be repeated.
 - Found on the way: the stream status on «Графіки» said «live» and «Telemetry Service» (#2144).
+
+Second round (2026-12-05):
+
+- **A10** (#2149): touch placement and drag in a browser test; leaving with unsaved work through a tab, the menu and the top bar.
+- **A4** (#2151): a measurement taken before the rename stays with the sensor in the statistics and the file.
+- **A1** (#2153): a deviation and a stale channel together, inside the first window on the PC and the phone.
+- **A8** (#2157): the export preview names the part of the period without measurements.
+- **A3** (#2163): a measured zero and a negative reading in the panel, the statistics and the file. No product defect was found.
+- **A6** (#2161): the Overview during a lost connection and after recovery; a sensor error that clears.
+
+Product defects found by these tests and fixed in the same Work Packages:
+
+- On a phone, after a sensor was chosen the page said «натисніть потрібну точку на фото» while the photo was entirely below the screen (0 px reachable); it now scrolls into reach (638 px on the bench) (#2149).
+- On a phone the scheme tools cut the cabinet's name to five letters; they take their own line (#2149).
+- The top bar left the scheme editor without asking about unsaved work (#2149).
+- During a lost connection the Overview status line, the alerts card, «Енергомоніторинг» and the Overview history showed the client's own English message («Telemetry WebSocket reconnect limit reached», «Alerts API request failed.»); each now explains the state in operator words (#2161).
+- The summary above the sensor list used wrong word forms («2 датчиків», «1 застарілих»); it reads «Датчиків: 2 · застарілих: 1» (#2153).
+- The energy export preview did not say which part of the period the measurements cover (#2157).
+
+Also in this round: on a phone the chart periods are one row and the cabinet's plot in the first window grew from 96 px to 229 px on the bench (#2160); the pilot test no longer depends on the calendar date (#2156) and has its own time limit.
 
 ## Not verified outside CI
 
