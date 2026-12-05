@@ -1630,6 +1630,12 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   expect(history.status()).toBe(200);
   expect(((await history.json()) as { items: unknown[] }).items.length).toBeGreaterThanOrEqual(4);
 
+  // acceptance A3 (#2162): a negative reading keeps its sign and a measured zero is a number, never «—»
+  publishPilotMeasurement(pilotChannels.lower, -2.5);
+  await expect(panel.getByText("-2.5°C", { exact: true })).toBeVisible({ timeout: 30_000 });
+  publishPilotMeasurement(pilotChannels.lower, 0);
+  await expect(panel.getByText("0.0°C", { exact: true })).toBeVisible({ timeout: 30_000 });
+
   // 4. New measurements after the sensors joined the cabinet: current readings with their state
   for (const [channelId, value] of [
     [pilotChannels.upper, 5.1],
@@ -1658,6 +1664,12 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   const renamedStatistics = page.getByTestId("dashboard-statistics-row").filter({ hasText: "Верхня полиця" });
   await expect(renamedStatistics).toHaveCount(1, { timeout: 60_000 });
   await expect(renamedStatistics.locator("td").first()).toContainText(/4[.,]4/, { timeout: 60_000 });
+  // acceptance A3 (#2162): the negative reading is the minimum of the other sensor's interval statistics
+  const otherStatistics = page
+    .getByTestId("dashboard-statistics-row")
+    .filter({ hasNotText: "Верхня полиця" });
+  await expect(otherStatistics).toHaveCount(1, { timeout: 60_000 });
+  await expect(otherStatistics.locator("td").first()).toContainText(/[-−]2[.,]5/, { timeout: 60_000 });
   const downloadPromise = page.waitForEvent("download");
   await exportButton.click();
   const download = await downloadPromise;
@@ -1672,6 +1684,9 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   // acceptance A4 (#2150): the row measured before the rename is in the file under the new name, not the old one
   expect(csv).toMatch(new RegExp(`;Верхня полиця;${pilotChannels.upper};temperature\\.probe;4,4;degC;valid`));
   expect(csv).not.toContain(`;${original.label};${pilotChannels.upper};`);
+  // acceptance A3 (#2162): the negative reading and the measured zero are numbers in the file
+  expect(csv).toMatch(new RegExp(`;${pilotChannels.lower};temperature\\.probe;-2,5;degC;valid`));
+  expect(csv).toMatch(new RegExp(`;${pilotChannels.lower};temperature\\.probe;0;degC;valid`));
 
   // charts redraw after a resize (ResizeObserver), so the layout is checked once it has settled, as on Live
   for (const width of [360, 1440]) {
