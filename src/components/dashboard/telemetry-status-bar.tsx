@@ -173,9 +173,22 @@ export function TelemetryStatusBar({
             ) : null}
           </div>
           {!compactHealthy ? (
-            <p className="mt-1 text-xs leading-4 break-words text-slate-300">
-              {error?.message ?? copy.detail}
-            </p>
+            <>
+              {/* #2158: the state is always explained in operator words. The client's own message is English and
+                  technical («Telemetry WebSocket reconnect limit reached»), so it waits under «Технічні дані». */}
+              <p className="mt-1 text-xs leading-4 break-words text-slate-300">{copy.detail}</p>
+              {error && error.message !== copy.detail ? (
+                <details
+                  className="mt-1 text-[11px] leading-4 text-slate-400"
+                  data-testid="telemetry-status-technical"
+                >
+                  <summary className="cursor-pointer rounded focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300">
+                    Технічні дані
+                  </summary>
+                  <p className="mt-0.5 break-words">{error.message}</p>
+                </details>
+              ) : null}
+            </>
           ) : null}
         </div>
       </div>
