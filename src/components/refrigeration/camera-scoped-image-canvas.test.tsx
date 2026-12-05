@@ -1,6 +1,6 @@
 import { createRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RefrigerationSensor } from "@/data/refrigeration";
 import type { AvailableSensor } from "@/features/refrigeration/equipment-lifecycle-repository";
@@ -161,5 +161,51 @@ describe("CameraScopedImageCanvas placement mode", () => {
       clientY: 350,
     });
     expect(onPlaceAtPoint).not.toHaveBeenCalled();
+  });
+});
+
+describe("CameraScopedImageCanvas brings the photo into reach for placement (#2148)", () => {
+  const originalScrollIntoView = Element.prototype.scrollIntoView;
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Element.prototype.scrollIntoView = originalScrollIntoView;
+  });
+
+  /** The photo frame at `top` with `height`; the jsdom window is 768 px tall. */
+  function photoFrameAt(top: number, height: number) {
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const frame = this.dataset.testid === "equipment-image-viewport";
+      const y = frame ? top : 0;
+      const h = frame ? height : 0;
+      return { x: 0, y, left: 0, top: y, right: 300, bottom: y + h, width: 300, height: h } as DOMRect;
+    });
+    return scrollIntoView;
+  }
+
+  it("scrolls to the photo when a sensor is chosen and the photo is below the screen", () => {
+    const scrollIntoView = photoFrameAt(900, 640);
+    renderCanvas();
+    expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "start", behavior: "smooth" });
+    expect(scrollIntoView.mock.contexts[0]).toBe(screen.getByTestId("equipment-image-viewport"));
+  });
+
+  it("scrolls when only a strip of the photo is on the screen", () => {
+    const scrollIntoView = photoFrameAt(668, 640);
+    renderCanvas();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the page where it is when enough of the photo is already on the screen", () => {
+    const scrollIntoView = photoFrameAt(400, 640);
+    renderCanvas();
+    expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  it("does not scroll while no sensor is waiting for a place", () => {
+    const scrollIntoView = photoFrameAt(900, 640);
+    renderCanvas({ pendingPlacement: null });
+    expect(scrollIntoView).not.toHaveBeenCalled();
   });
 });
