@@ -1607,7 +1607,7 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   // acceptance A4 (#2150): one measurement taken in this cabinet under the old name; it must stay with the sensor
   const beforeRename = 4.4;
   publishPilotMeasurement(pilotChannels.upper, beforeRename);
-  await expect(panel.getByText(String(beforeRename))).toBeVisible({ timeout: 30_000 });
+  await expect(panel.getByText(`${beforeRename}°C`)).toBeVisible({ timeout: 30_000 });
   await panel.getByRole("button", { name: `Перейменувати ${original.label}` }).click();
   await panel.getByRole("textbox", { name: `Нова назва датчика ${original.label}` }).fill("Верхня полиця");
   await panel.getByRole("button", { name: "Зберегти", exact: true }).click();
