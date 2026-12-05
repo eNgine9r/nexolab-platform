@@ -60,6 +60,7 @@ export function CameraScopedImageCanvas({
   const authenticatedImageUrl = useExternalAuthenticatedImage(equipmentId, image);
   const sliderId = useId();
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const photoFrameRef = useRef<HTMLDivElement>(null);
   const placementGestureRef = useRef<{
     pointerId: number;
     startX: number;
@@ -82,6 +83,20 @@ export function CameraScopedImageCanvas({
   useEffect(() => {
     if (!pendingPlacement) placementGestureRef.current = null;
   }, [pendingPlacement]);
+
+  // #2148: on a phone the sensor list sits above the photo, so right after a sensor is chosen the photo can be
+  // entirely below the screen while the page says «натисніть потрібну точку на фото». Bring the photo into reach.
+  // A screen that already shows enough of it keeps its place.
+  const pendingChannelId = mode === "edit" ? (pendingPlacement?.channelId ?? null) : null;
+  useEffect(() => {
+    const frame = photoFrameRef.current;
+    if (!pendingChannelId || !frame) return;
+    const rect = frame.getBoundingClientRect();
+    const reachable = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+    if (reachable >= Math.min(MIN_REACHABLE_PHOTO_PX, rect.height)) return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    frame.scrollIntoView?.({ block: "start", behavior: reducedMotion ? "auto" : "smooth" });
+  }, [pendingChannelId]);
 
   const pendingPlacementLabel = pendingPlacement
     ? pendingPlacement.inventoryNumber?.trim() || pendingPlacement.channelId
@@ -201,9 +216,11 @@ export function CameraScopedImageCanvas({
       </div>
 
       <div
+        ref={photoFrameRef}
         data-testid="equipment-image-viewport"
         className={clsx(
-          "relative overscroll-contain rounded-xl border border-cyan-300/[0.1] bg-[radial-gradient(circle_at_50%_10%,rgba(34,211,238,.12),transparent_42%),linear-gradient(160deg,#0a1f37,#030b15)] transition-[height] duration-300",
+          // scroll-mt: the photo stops below the sticky top bar (two lines tall on a phone)
+          "relative scroll-mt-32 overscroll-contain rounded-xl border border-cyan-300/[0.1] bg-[radial-gradient(circle_at_50%_10%,rgba(34,211,238,.12),transparent_42%),linear-gradient(160deg,#0a1f37,#030b15)] transition-[height] duration-300",
           fitContour ? "overflow-hidden" : "overflow-auto",
           fullscreen
             ? "h-[calc(100vh-64px)]"
@@ -431,6 +448,9 @@ const markerTone = {
     "border-rose-200/95 bg-rose-950/90 text-rose-50 shadow-[0_2px_14px_rgba(2,6,23,.72),0_0_20px_rgba(244,63,94,.48)]",
   "no-data": "border-slate-300/80 bg-slate-950/90 text-slate-100 shadow-[0_2px_14px_rgba(2,6,23,.72)]",
 };
+
+/** #2148: less of the photo than this on the screen is not enough to aim a sensor at it. */
+const MIN_REACHABLE_PHOTO_PX = 240;
 
 const smallButtonClass =
   "grid h-7 w-7 place-items-center rounded-lg border border-white/[0.08] text-slate-400 enabled:hover:bg-white/[0.06] enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-35";

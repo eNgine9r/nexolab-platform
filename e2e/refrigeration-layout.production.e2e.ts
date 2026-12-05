@@ -2024,6 +2024,11 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
 
     await page.goto(absoluteRoute(`/refrigeration/${equipment.id}`), { waitUntil: "domcontentloaded" });
     await openScheme(1);
+    // the scheme tools do not cut the cabinet's name at this width
+    const nameCutPx = await page
+      .getByRole("heading", { name: equipment.name })
+      .evaluate((heading) => heading.scrollWidth - heading.clientWidth);
+    expect(nameCutPx).toBeLessThanOrEqual(0);
     await editor(page).getByRole("button", { name: "Редагувати схему та датчики" }).tap();
     await expect(editor(page).getByRole("button", { name: "Зберегти всі зміни" })).toBeVisible();
 
@@ -2042,21 +2047,23 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
       editor(page).getByText(new RegExp(`${channelId}: натисніть потрібну точку на фото`)),
     ).toBeVisible();
 
-    // 2. What the operator sees at this moment, before the test scrolls anything.
+    // 2. What the operator sees at this moment: the page brings the photo into reach by itself (the sensor list
+    //    sits above it on a phone) and names the pending sensor on the photo. The test scrolls nothing.
+    await expect
+      .poll(async () => (await reachablePhoto()).height, { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(200);
+    await page.waitForTimeout(700); // the smooth scroll settles
+    await expect(stage.getByText(/натисніть на фото/)).toBeInViewport();
     const photoAfterChoice = await reachablePhoto();
     const documentOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
     );
     await page.screenshot({ path: path.join(evidenceDirectory, "issue-2148-touch-sensor-chosen-360.png") });
     expect(documentOverflow).toBeLessThanOrEqual(1);
-    expect
-      .soft(photoAfterChoice.height, "photo height reachable right after the choice")
-      .toBeGreaterThanOrEqual(200);
+    expect(photoAfterChoice.height).toBeGreaterThanOrEqual(200);
 
     // 3. Tap the photo where it is visible; the sensor lands under the finger.
-    if (photoAfterChoice.height < 120) await stage.scrollIntoViewIfNeeded();
-    const target = await reachablePhoto();
-    expect(target.height).toBeGreaterThanOrEqual(120);
+    const target = photoAfterChoice;
     const tapPoint = { x: target.left + target.width * 0.35, y: target.top + target.height * 0.5 };
     await page.touchscreen.tap(tapPoint.x, tapPoint.y);
     await expect(stage).toHaveAttribute("data-placement-mode", "idle");
