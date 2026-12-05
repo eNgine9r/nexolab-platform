@@ -12,6 +12,7 @@ import {
   type EnergyConsumptionResult,
   type EnergyConsumptionWindow,
 } from "@/features/energy/energy-consumption";
+import type { EnergyConsumptionTotalEntry } from "@/features/energy/energy-consumption-total";
 import type { EnergyConsumptionLoader } from "@/features/energy/use-energy-consumption";
 import type { CommissionedEnergyMeter } from "@/features/energy/energy-commissioned-meters";
 import type { TelemetrySample } from "@/lib/telemetry/types";
@@ -246,8 +247,11 @@ export function EnergyConsumptionValue({
   currentCumulative: TelemetrySample | null;
   loader: EnergyConsumptionLoader;
   period: EnergyConsumptionPeriod;
-  /** #2165: the figure for the page total; `null` while it is being computed. Must be a stable function. */
-  onResult?: (result: EnergyConsumptionResult | null) => void;
+  /**
+   * #2165: the figure for the page total with the stretch of time it was computed for; `null` while it is being
+   * computed. Must be a stable function.
+   */
+  onResult?: (entry: EnergyConsumptionTotalEntry | null) => void;
 }) {
   const initialNow = useMemo(() => new Date(), []);
   const { preset, customRange } = period;
@@ -328,7 +332,17 @@ export function EnergyConsumptionValue({
     return { status: "ready", result: loadState.result };
   }, [loadState, loader.enabled, requestKey, periodWindow]);
 
-  const reported = view.status === "ready" ? view.result : null;
+  const reported = useMemo<EnergyConsumptionTotalEntry | null>(
+    () =>
+      view.status === "ready"
+        ? {
+            result: view.result,
+            fromMs: periodWindow ? periodWindow.from.getTime() : Number.NaN,
+            toMs: periodWindow ? periodWindow.to.getTime() : Number.NaN,
+          }
+        : null,
+    [periodWindow, view],
+  );
   useEffect(() => {
     onResult?.(reported);
   }, [onResult, reported]);

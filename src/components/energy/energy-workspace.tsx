@@ -25,10 +25,10 @@ import {
   formatConsumption,
   type EnergyConsumptionPeriod,
 } from "@/components/energy/energy-consumption-panel";
-import type { EnergyConsumptionResult } from "@/features/energy/energy-consumption";
 import {
   energyConsumptionTotal,
   type EnergyConsumptionTotal,
+  type EnergyConsumptionTotalEntry,
 } from "@/features/energy/energy-consumption-total";
 import { EnergyParameterDialog } from "@/components/energy/energy-parameter-dialog";
 import { EnergyExportDialog } from "@/components/energy/energy-export-dialog";
@@ -191,8 +191,15 @@ function legacyConsumptionKey(unitId: number): string {
 
 /**
  * #2165 (#1927): the consumption of all meters for the page period. A number only when every meter has a confirmed
- * figure; otherwise «—» with the count of meters that have one — a partial sum is never shown as the total.
+ * figure for the same stretch of time; otherwise «—» with the reason — a partial or mixed sum is never shown as the
+ * total.
  */
+const TOTAL_REASONS = {
+  incomplete: "Суму не показано: споживання за цей період відоме не для всіх лічильників.",
+  different_periods:
+    "Суму не показано: споживання лічильників пораховано за різні проміжки часу. Вони зрівняються, коли кожен лічильник передасть новий показ.",
+} as const;
+
 function MeterTotalRow({ total }: { total: EnergyConsumptionTotal }) {
   if (total.state === "empty" || total.meters < 2) return null;
   return (
@@ -207,8 +214,8 @@ function MeterTotalRow({ total }: { total: EnergyConsumptionTotal }) {
       <p
         className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 font-semibold text-white tabular-nums xl:col-span-5 xl:justify-start"
         title={
-          total.state === "incomplete"
-            ? "Суму не показано: споживання за цей період відоме не для всіх лічильників."
+          total.state === "incomplete" || total.state === "different_periods"
+            ? TOTAL_REASONS[total.state]
             : undefined
         }
       >
@@ -217,6 +224,10 @@ function MeterTotalRow({ total }: { total: EnergyConsumptionTotal }) {
         ) : total.state === "loading" ? (
           <>
             — <span className="text-xs font-normal text-slate-400">рахується</span>
+          </>
+        ) : total.state === "different_periods" ? (
+          <>
+            — <span className="text-xs font-normal text-amber-200">різні проміжки часу</span>
           </>
         ) : (
           <>
@@ -255,13 +266,13 @@ function MeterRow({
   period: EnergyConsumptionPeriod;
   /** #2165: this meter's key in the page total. */
   consumptionKey: string;
-  onConsumption: (key: string, result: EnergyConsumptionResult | null) => void;
+  onConsumption: (key: string, entry: EnergyConsumptionTotalEntry | null) => void;
   onToggle: () => void;
   onSelectOnly: () => void;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const reportConsumption = useCallback(
-    (result: EnergyConsumptionResult | null) => onConsumption(consumptionKey, result),
+    (entry: EnergyConsumptionTotalEntry | null) => onConsumption(consumptionKey, entry),
     [consumptionKey, onConsumption],
   );
   const meter = scopedMeter ?? ENERGY_METERS.find((item) => item.unitId === unitId)!;
@@ -659,11 +670,11 @@ export function EnergyWorkspace({
   );
   // #2165: each row reports its figure for the page period; the total row adds them
   const [consumptionResults, setConsumptionResults] = useState<
-    Readonly<Record<string, EnergyConsumptionResult | null>>
+    Readonly<Record<string, EnergyConsumptionTotalEntry | null>>
   >({});
-  const reportConsumption = useCallback((key: string, result: EnergyConsumptionResult | null) => {
+  const reportConsumption = useCallback((key: string, entry: EnergyConsumptionTotalEntry | null) => {
     setConsumptionResults((current) =>
-      key in current && current[key] === result ? current : { ...current, [key]: result },
+      key in current && current[key] === entry ? current : { ...current, [key]: entry },
     );
   }, []);
   const openExport = exporter
