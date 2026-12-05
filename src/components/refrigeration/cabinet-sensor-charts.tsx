@@ -116,10 +116,13 @@ export function CabinetSensorCharts({
         {equipmentId ? (
           <Link
             href={`/refrigeration/compare?cabinet=${encodeURIComponent(equipmentId)}`}
+            // #2159: the short word on a phone lets the link share a row with the export button
+            aria-label="Порівняти з іншими вітринами"
             className="secondary-button mr-auto gap-2"
           >
             <LineChart className="h-4 w-4" />
-            Порівняти з іншими вітринами
+            <span className="sm:hidden">Порівняти</span>
+            <span className="max-sm:hidden">Порівняти з іншими вітринами</span>
           </Link>
         ) : null}
         {/* #1965: raw measurements of the selected cabinet series for the chosen period */}

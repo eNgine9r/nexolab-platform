@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Download, LoaderCircle, X } from "lucide-react";
+import { AlertTriangle, Download, LoaderCircle, X } from "lucide-react";
 import { valueUnitLabel } from "@/features/charts/units";
 import {
   ENERGY_EXPORT_STEPS,
@@ -11,6 +11,7 @@ import {
   type EnergyExportStep,
   type EnergyExportCatalogSeries,
 } from "@/features/energy/energy-export-client";
+import { energyExportCoverage } from "@/features/energy/energy-export-coverage";
 import {
   kyivInput,
   kyivLabel,
@@ -29,6 +30,43 @@ const PERIODS = [
   ["7d", "7 днів", 604800],
   ["custom", "Власний період", 0],
 ] as const;
+/**
+ * #2154 (acceptance A8): before the file is made, the preview says which part of the requested period the
+ * measurements cover — the first and the last one, and any start or end of the period that has none.
+ */
+function ExportCoverage(props: Parameters<typeof energyExportCoverage>[0]) {
+  const coverage = energyExportCoverage(props);
+  if (coverage?.kind !== "measured") return null;
+  const { missingStart, missingEnd } = coverage;
+  const incomplete = missingStart !== null || missingEnd !== null;
+  return (
+    <div
+      data-testid="energy-export-coverage"
+      data-complete={!incomplete}
+      className="space-y-1 text-[11px] leading-5"
+    >
+      <p className="text-slate-300">
+        Перше вимірювання у періоді — {kyivLabel(coverage.firstUtc)}, останнє — {kyivLabel(coverage.lastUtc)}.
+      </p>
+      {incomplete ? (
+        <p className="flex items-start gap-1.5 text-amber-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            Період заповнений не повністю.
+            {missingStart
+              ? ` Немає вимірювань на початку: з ${kyivLabel(missingStart.fromUtc)} до ${kyivLabel(missingStart.toUtc)}.`
+              : ""}
+            {missingEnd
+              ? ` Немає вимірювань наприкінці: з ${kyivLabel(missingEnd.fromUtc)} до ${kyivLabel(missingEnd.toUtc)}.`
+              : ""}{" "}
+            У файлі будуть лише наявні вимірювання.
+          </span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 const DEFAULT_ENERGY_NODE_ID = process.env.NEXT_PUBLIC_NEXOLAB_ENERGY_NODE_ID?.trim() || "edge-01";
 const EMPTY_ITEMS: EnergyExportCatalogSeries[] = [];
 const STEP_LABELS: Record<EnergyExportStep, string> = {
@@ -609,7 +647,15 @@ export function EnergyExportDialog({
                     <p className="text-xs text-amber-200">
                       У вибраному періоді даних немає. Змініть період або обладнання.
                     </p>
-                  ) : null}
+                  ) : (
+                    <ExportCoverage
+                      from={job.options.from}
+                      to={job.options.to}
+                      snapshotAt={job.preview.snapshot_at}
+                      actualFirstUtc={job.preview.actual_first_utc}
+                      actualLastUtc={job.preview.actual_last_utc}
+                    />
+                  )}
                   <p className="text-[11px] leading-5 text-slate-500">
                     Один рядок може містити кілька одночасних показників. Пропуски та некоректні записи
                     позначаються у файлі.

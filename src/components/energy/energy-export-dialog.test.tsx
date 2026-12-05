@@ -221,4 +221,91 @@ describe("Energy export dialog", () => {
     expect(screen.getByText(/Налаштування змінено/)).toBeVisible();
     expect(controller.confirm).not.toHaveBeenCalled();
   });
+
+  function previewJob(
+    controller: ReturnType<typeof model>,
+    period: { from: string; to: string },
+    measured: { first: string | null; last: string | null; events: number },
+  ): EnergyExportJob {
+    return {
+      job_id: "b".repeat(32),
+      status: "preview_ready",
+      phase: "preview",
+      created_at: "2026-12-05T09:00:00Z",
+      expires_at: "2026-12-05T10:00:00Z",
+      options: {
+        series: [controller.catalog!.items[0]],
+        ...period,
+        step_seconds: 0,
+        statistics: ["avg"],
+        format: "csv",
+      },
+      progress: { processed: measured.events, total: measured.events, unit: "source_events" },
+      preview: {
+        source_events: measured.events,
+        output_rows: measured.events,
+        estimated_bytes: 4000,
+        available_steps: [0, 60, 300],
+        actual_first_utc: measured.first,
+        actual_last_utc: measured.last,
+        snapshot_at: "2026-12-05T09:00:00Z",
+        retention_days: 365,
+        warnings: [],
+      },
+      artifact: null,
+      error: null,
+    };
+  }
+
+  it("acceptance A8 (#2154): names the part of the period that has no measurements before the file is made", () => {
+    const controller = model();
+    controller.job = previewJob(
+      controller,
+      { from: "2026-11-01T00:00:00Z", to: "2026-11-30T00:00:00Z" },
+      { first: "2026-11-12T06:15:00Z", last: "2026-11-20T10:00:00Z", events: 1200 },
+    );
+    render(<EnergyExportDialog model={controller} defaults={defaults} onClose={vi.fn()} />);
+
+    const coverage = screen.getByTestId("energy-export-coverage");
+    expect(coverage).toHaveAttribute("data-complete", "false");
+    expect(coverage).toHaveTextContent(
+      "Перше вимірювання у періоді — 2026-11-12 08:15:00 GMT+02:00, останнє — 2026-11-20 12:00:00 GMT+02:00.",
+    );
+    expect(coverage).toHaveTextContent("Період заповнений не повністю.");
+    expect(coverage).toHaveTextContent(
+      "Немає вимірювань на початку: з 2026-11-01 02:00:00 GMT+02:00 до 2026-11-12 08:15:00 GMT+02:00.",
+    );
+    expect(coverage).toHaveTextContent(
+      "Немає вимірювань наприкінці: з 2026-11-20 12:00:00 GMT+02:00 до 2026-11-30 02:00:00 GMT+02:00.",
+    );
+    expect(coverage).toHaveTextContent("У файлі будуть лише наявні вимірювання.");
+  });
+
+  it("acceptance A8 (#2154): a covered period shows only its first and last measurement", () => {
+    const controller = model();
+    controller.job = previewJob(
+      controller,
+      { from: "2026-11-01T00:00:00Z", to: "2026-11-30T00:00:00Z" },
+      { first: "2026-11-01T00:00:40Z", last: "2026-11-29T23:59:10Z", events: 40000 },
+    );
+    render(<EnergyExportDialog model={controller} defaults={defaults} onClose={vi.fn()} />);
+
+    const coverage = screen.getByTestId("energy-export-coverage");
+    expect(coverage).toHaveAttribute("data-complete", "true");
+    expect(coverage).toHaveTextContent("Перше вимірювання у періоді — 2026-11-01 02:00:40 GMT+02:00");
+    expect(coverage).not.toHaveTextContent("заповнений не повністю");
+  });
+
+  it("acceptance A8 (#2154): an empty period keeps its own message and shows no coverage line", () => {
+    const controller = model();
+    controller.job = previewJob(
+      controller,
+      { from: "2026-11-01T00:00:00Z", to: "2026-11-30T00:00:00Z" },
+      { first: null, last: null, events: 0 },
+    );
+    render(<EnergyExportDialog model={controller} defaults={defaults} onClose={vi.fn()} />);
+
+    expect(screen.getByText("У вибраному періоді даних немає. Змініть період або обладнання.")).toBeVisible();
+    expect(screen.queryByTestId("energy-export-coverage")).not.toBeInTheDocument();
+  });
 });

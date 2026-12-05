@@ -585,7 +585,11 @@ export function RefrigerationDetailScreen({
               </div>
 
               <div
-                className="ml-auto flex shrink-0 items-center gap-1.5"
+                // #2148: on a phone the scheme tools take their own line, so they do not cut the cabinet's name
+                className={clsx(
+                  "ml-auto flex shrink-0 items-center gap-1.5",
+                  activeTab === "scheme" && "max-sm:basis-full max-sm:justify-end",
+                )}
                 aria-label="Дії сторінки обладнання"
               >
                 <div

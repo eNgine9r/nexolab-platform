@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_NEXOLAB_API_BASE_URL ?? "http://127.0.0.1:18082";
 const webBaseUrl = process.env.NEXOLAB_ACCEPTANCE_WEB_URL ?? "http://127.0.0.1:13000";
@@ -1891,6 +1891,23 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
         : 0,
     };
     if (device === "pc") expect(cabinetChart.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
+    else {
+      // #2159: on a phone the periods are one row that scrolls sideways, with the chosen period inside it, and the
+      // comparison link shares a row with the export button — so the plot keeps its place in the first window
+      const chosenPeriodInsideRow = await page.getByTestId("live-period-row").evaluate((row) => {
+        const chosen = row.querySelector('[aria-pressed="true"]');
+        if (!chosen) return false;
+        const rowBox = row.getBoundingClientRect();
+        const chosenBox = chosen.getBoundingClientRect();
+        return (
+          row.getBoundingClientRect().height < 60 &&
+          chosenBox.left >= rowBox.left - 1 &&
+          chosenBox.right <= rowBox.right + 1
+        );
+      });
+      expect(chosenPeriodInsideRow).toBe(true);
+      expect(cabinetChart.phone.visiblePlotPx).toBeGreaterThanOrEqual(160);
+    }
     await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-sensor-history-${device}.png`) });
 
     await page.getByRole("link", { name: "Назад до Огляду" }).click();
@@ -1981,14 +1998,335 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(deviation).toContainText(second);
   await expect(deviation).toContainText("Помилка датчика");
   await expect(deviation).toHaveAttribute("href", new RegExp(`/refrigeration/${secondId}\\?tab=graphs`));
+  // acceptance A1 (#2152): at the same time the other cabinet's sensor is stale — its last measurement is from
+  // step 4 — and says so with its age, keeping the last reading; the cabinet that needs attention comes first
+  const staleRow = page.locator(
+    `[data-testid="overview-sensor-row"][data-series-key*="${pilotChannels.lower}"]`,
+  );
+  await expect(staleRow).toHaveAttribute("data-state", "stale", { timeout: 60_000 });
+  await expect(staleRow).toContainText(/Застаріло · \d+ (хв|год) тому/);
+  await expect(staleRow).toContainText(/6[,.]2 °C/);
+  await expect(page.getByTestId("overview-sensor-group").first()).toContainText(second);
+  // the summary exists twice (panel header on a wide screen, above the list on a phone); one is shown
+  await expect(page.getByTestId("overview-sensor-summary").filter({ visible: true })).toContainText(
+    /без достовірного виміру: 1 · застарілих: 1/,
+  );
+  // all of it without scrolling: the failed row, the stale row and the «Потребує уваги» card
+  const bottomOf = async (locator: Locator): Promise<number> => {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error("The element is not rendered");
+    return Math.round(box.y + box.height);
+  };
+  const deviationAndStale = {
+    pc: {
+      viewport: { width: 1366, height: 768 },
+      failedRowBottom: await bottomOf(failedRow),
+      staleRowBottom: await bottomOf(staleRow),
+      attentionCardBottom: await bottomOf(deviation),
+    },
+    phone: { viewport: { width: 390, height: 844 }, failedRowBottom: 0, staleRowBottom: 0 },
+  };
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(deviationAndStale.pc.failedRowBottom).toBeLessThanOrEqual(768);
+  expect(deviationAndStale.pc.staleRowBottom).toBeLessThanOrEqual(768);
+  expect(deviationAndStale.pc.attentionCardBottom).toBeLessThanOrEqual(768);
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-pc.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   // a fresh load at the phone width, so the screenshot is not taken during the responsive transition
   await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
   await expect(failedRow).toContainText("Помилка датчика", { timeout: 60_000 });
+  // acceptance A1 (#2152): the same two facts on the phone, in the first window
+  await expect(staleRow).toContainText(/Застаріло · \d+ (хв|год) тому/, { timeout: 60_000 });
+  await expect(page.getByTestId("overview-sensor-group").first()).toContainText(second);
+  deviationAndStale.phone.failedRowBottom = await bottomOf(failedRow);
+  deviationAndStale.phone.staleRowBottom = await bottomOf(staleRow);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(deviationAndStale.phone.failedRowBottom).toBeLessThanOrEqual(844);
+  expect(deviationAndStale.phone.staleRowBottom).toBeLessThanOrEqual(844);
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-phone.png") });
   writeFileSync(
     path.join(evidenceDirectory, "issue-2113-first-window.json"),
-    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow, cabinetChart }, null, 2)}\n`,
+    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow, cabinetChart, deviationAndStale }, null, 2)}\n`,
   );
+});
+
+test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 800 } });
+
+  test("places and moves a sensor by touch, keeps unsaved work when leaving is refused, saves and reopens", async ({
+    page,
+  }) => {
+    mkdirSync(evidenceDirectory, { recursive: true });
+    const chamber = await resolveClimateChamber(page.request);
+    const equipment = await createEquipmentViaApi(page.request, chamber, {
+      code: "ACCEPTANCE-TOUCH-2148",
+      name: "Вітрина дотик 2148",
+      serialNumber: "NX-TOUCH-2148",
+      totalSensors: 4,
+    });
+    // KK2 controller 103 is not used by any other test of this file; channels are exclusive between cabinets
+    const channelId = "103-01";
+    const label = "483";
+    const unsavedQuestion = "Є незбережені зміни. Залишити сторінку й відкинути їх?";
+
+    await page.addInitScript(() => {
+      const recorder = window as unknown as { nexolabPointerTypes: string[]; nexolabInput: string[] };
+      recorder.nexolabPointerTypes = [];
+      recorder.nexolabInput = [];
+      document.addEventListener(
+        "pointerup",
+        (event) => recorder.nexolabPointerTypes.push(event.pointerType),
+        true,
+      );
+      // diagnostics for a failed step: what the page received, in order
+      for (const type of ["touchstart", "touchend", "touchcancel", "pointercancel", "click"]) {
+        document.addEventListener(
+          type,
+          (event) => {
+            const target = event.target instanceof Element ? event.target : null;
+            const label =
+              target?.closest("button, a")?.textContent?.trim().slice(0, 24) ?? target?.tagName ?? "?";
+            recorder.nexolabInput.push(`${Math.round(performance.now())} ${type} ${label}`);
+            if (recorder.nexolabInput.length > 40) recorder.nexolabInput.shift();
+          },
+          true,
+        );
+      }
+    });
+    const receivedInput = () =>
+      page.evaluate(() => (window as unknown as { nexolabInput: string[] }).nexolabInput.join(" | "));
+    // a finger does not land on another control a tenth of a second after it lifted; without the pause the
+    // browser can read two quick synthetic touches as one gesture
+    const fingerMoves = () => page.waitForTimeout(450);
+
+    const openScheme = async (draftVersion: number) => {
+      await expect(page.getByRole("heading", { name: equipment.name })).toBeVisible();
+      await page.getByRole("button", { name: "Схема", exact: true }).tap();
+      await expect(editor(page).getByText(`Чернетка v${draftVersion}`, { exact: true })).toBeVisible();
+    };
+    const stage = editor(page).getByTestId("equipment-image-stage");
+    // the part of the photo a finger can reach right now: inside its frame, below the sticky top bar, on the screen
+    const reachablePhoto = () =>
+      stage.evaluate((element) => {
+        const rect = element.getBoundingClientRect();
+        const frame =
+          element.closest('[data-testid="equipment-image-viewport"]')?.getBoundingClientRect() ?? rect;
+        const barBottom =
+          document.querySelector('[data-testid="platform-topbar"]')?.getBoundingClientRect().bottom ?? 0;
+        const left = Math.max(rect.left, frame.left, 0);
+        const right = Math.min(rect.right, frame.right, window.innerWidth);
+        const top = Math.max(rect.top, frame.top, barBottom, 0);
+        const bottom = Math.min(rect.bottom, frame.bottom, window.innerHeight);
+        return {
+          left,
+          top,
+          width: Math.max(0, right - left),
+          height: Math.max(0, bottom - top),
+          stageLeft: rect.left,
+          stageTop: rect.top,
+          stageWidth: rect.width,
+          stageHeight: rect.height,
+        };
+      });
+
+    await page.goto(absoluteRoute(`/refrigeration/${equipment.id}`), { waitUntil: "domcontentloaded" });
+    await openScheme(1);
+    // the scheme tools do not cut the cabinet's name at this width
+    const nameCutPx = await page
+      .getByRole("heading", { name: equipment.name })
+      .evaluate((heading) => heading.scrollWidth - heading.clientWidth);
+    expect(nameCutPx).toBeLessThanOrEqual(0);
+    await editor(page).getByRole("button", { name: "Редагувати схему та датчики" }).tap();
+    await expect(editor(page).getByRole("button", { name: "Зберегти всі зміни" })).toBeVisible();
+
+    // 1. Choose the sensor. Typing is the on-screen keyboard; every pointer action is a tap.
+    const picker = editor(page).getByTestId("equipment-map-quick-sensor-picker");
+    if (!(await picker.isVisible())) {
+      await editor(page).getByRole("button", { name: "Додати датчик" }).tap();
+    }
+    await expect(picker).toBeVisible();
+    await picker.getByRole("searchbox", { name: "Пошук датчика" }).fill(channelId);
+    const option = picker.getByRole("button", { name: new RegExp(`канал ${channelId}$`) });
+    await expect(option).toHaveCount(1);
+    await option.tap();
+    await expect(stage).toHaveAttribute("data-placement-mode", "active");
+    await expect(
+      editor(page).getByText(new RegExp(`${channelId}: натисніть потрібну точку на фото`)),
+    ).toBeVisible();
+
+    // 2. What the operator sees at this moment: the page brings the photo into reach by itself (the sensor list
+    //    sits above it on a phone) and names the pending sensor on the photo. The test scrolls nothing.
+    await expect
+      .poll(async () => (await reachablePhoto()).height, { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(200);
+    await page.waitForTimeout(700); // the smooth scroll settles
+    await expect(stage.getByText(/натисніть на фото/)).toBeInViewport();
+    const photoAfterChoice = await reachablePhoto();
+    const documentOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2148-touch-sensor-chosen-360.png") });
+    expect(documentOverflow).toBeLessThanOrEqual(1);
+    expect(photoAfterChoice.height).toBeGreaterThanOrEqual(200);
+
+    // 3. Tap the photo where it is visible; the sensor lands under the finger.
+    const target = photoAfterChoice;
+    const tapPoint = { x: target.left + target.width * 0.35, y: target.top + target.height * 0.5 };
+    await page.touchscreen.tap(tapPoint.x, tapPoint.y);
+    await expect(stage).toHaveAttribute("data-placement-mode", "idle");
+    const marker = sensorMarker(page, label);
+    await expect(marker).toBeVisible();
+    const placed = {
+      x: Number(await marker.getAttribute("data-x")),
+      y: Number(await marker.getAttribute("data-y")),
+    };
+    expect(Math.abs(placed.x - (tapPoint.x - target.stageLeft) / target.stageWidth)).toBeLessThan(0.02);
+    expect(Math.abs(placed.y - (tapPoint.y - target.stageTop) / target.stageHeight)).toBeLessThan(0.02);
+    await expect(editor(page).getByText("Незбережені зміни")).toBeVisible();
+
+    // 4. Drag the marker with a finger (touch start, moves, end) and expect it to follow without a page scroll.
+    await fingerMoves();
+    await marker.scrollIntoViewIfNeeded();
+    const markerBox = await marker.boundingBox();
+    if (!markerBox) throw new Error("Sensor marker bounds are unavailable");
+    const stageBeforeDrag = await reachablePhoto();
+    const scrollBeforeDrag = await page.evaluate(() => window.scrollY);
+    const finger = { x: markerBox.x + markerBox.width / 2, y: markerBox.y + markerBox.height / 2 };
+    const drag = { x: 48, y: 24 };
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [finger] });
+    for (const step of [1, 2, 3, 4]) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x: finger.x + (drag.x * step) / 4, y: finger.y + (drag.y * step) / 4 }],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await touch.detach();
+    const expectedAfterDrag = {
+      x: placed.x + drag.x / stageBeforeDrag.stageWidth,
+      y: placed.y + drag.y / stageBeforeDrag.stageHeight,
+    };
+    await expect
+      .poll(async () => Math.abs(Number(await marker.getAttribute("data-x")) - expectedAfterDrag.x))
+      .toBeLessThan(0.02);
+    const moved = {
+      x: Number(await marker.getAttribute("data-x")),
+      y: Number(await marker.getAttribute("data-y")),
+    };
+    expect(Math.abs(moved.y - expectedAfterDrag.y)).toBeLessThan(0.02);
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBeforeDrag);
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2148-touch-sensor-moved-360.png") });
+
+    // 5. Leaving with unsaved work: every refused question keeps the editor and the sensor where they are.
+    const questions: string[] = [];
+    const refuse = (dialog: import("@playwright/test").Dialog) => {
+      questions.push(dialog.message());
+      void dialog.dismiss();
+    };
+    page.on("dialog", refuse);
+    const expectWorkKept = async () => {
+      await expect(page).toHaveURL(new RegExp(`/refrigeration/${equipment.id}`));
+      await expect(page.getByRole("button", { name: "Схема", exact: true })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      await expect(marker).toHaveAttribute("data-x", moved.x.toFixed(4));
+      await expect(marker).toHaveAttribute("data-y", moved.y.toFixed(4));
+      await expect(editor(page).getByText("Незбережені зміни")).toBeVisible();
+    };
+
+    // a tap becomes a click a moment after the finger lifts, so the question is awaited, not read at once
+    const expectQuestions = async (count: number) => {
+      try {
+        await expect.poll(() => questions).toEqual(Array.from({ length: count }, () => unsavedQuestion));
+      } catch (error) {
+        throw new Error(`${String(error)}\nInput the page received: ${await receivedInput()}`);
+      }
+    };
+
+    await fingerMoves();
+    await page.getByRole("button", { name: "Графіки", exact: true }).tap();
+    await expectQuestions(1);
+    await expectWorkKept();
+
+    await fingerMoves();
+    await page.getByRole("button", { name: "Відкрити меню" }).tap();
+    await page.waitForTimeout(700); // the drawer slides in
+    await page
+      .getByRole("navigation", { name: "Головна навігація" })
+      .getByRole("link", { name: "Огляд", exact: true })
+      .tap();
+    await expectQuestions(2);
+    await page.locator("aside").getByRole("button", { name: "Закрити меню" }).tap();
+    await page.waitForTimeout(700);
+    await expectWorkKept();
+
+    // the top bar of this bench has no account session, so it may offer no exits; component tests cover them all
+    const topBarExits = page.getByTestId("platform-topbar").getByRole("link");
+    const topBarExitCount = await topBarExits.count();
+    if (topBarExitCount > 0) {
+      await fingerMoves();
+      await topBarExits.first().tap();
+      await expectQuestions(3);
+      await expectWorkKept();
+    }
+    page.off("dialog", refuse);
+
+    const pointerTypes = await page.evaluate(
+      () => (window as unknown as { nexolabPointerTypes: string[] }).nexolabPointerTypes,
+    );
+    expect(pointerTypes.length).toBeGreaterThan(0);
+    expect([...new Set(pointerTypes)]).toEqual(["touch"]);
+
+    // 6. Save, reopen, and find the sensor where the finger left it.
+    expect((await readDraft(page.request, equipment.id)).placements).toEqual([]);
+    const saveResponsePromise = page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        new URL(response.url()).pathname === sensorConfigurationPath(equipment.id),
+    );
+    await editor(page).getByRole("button", { name: "Зберегти всі зміни" }).tap();
+    expect((await saveResponsePromise).status()).toBe(200);
+    await expect(editor(page).getByText("Чернетка v2", { exact: true })).toBeVisible();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await openScheme(2);
+    const reopened = sensorMarker(page, label);
+    await expect(reopened).toBeVisible();
+    expect(Math.abs(Number(await reopened.getAttribute("data-x")) - moved.x)).toBeLessThan(0.0005);
+    expect(Math.abs(Number(await reopened.getAttribute("data-y")) - moved.y)).toBeLessThan(0.0005);
+    await reopened.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2148-touch-reopened-360.png") });
+
+    const bindings = await readBindings(page.request, equipment.id);
+    const draft = await readDraft(page.request, equipment.id);
+    expect(bindings.items.map((item) => [item.channel_id, item.label])).toEqual([[channelId, label]]);
+    expect(draft.placements).toHaveLength(1);
+    expect(draft.placements[0].sensor_id).toBe(channelId);
+    expect(Math.abs(draft.placements[0].x - moved.x)).toBeLessThan(0.0005);
+    expect(Math.abs(draft.placements[0].y - moved.y)).toBeLessThan(0.0005);
+
+    writeFileSync(
+      path.join(evidenceDirectory, "issue-2148-touch-placement.json"),
+      `${JSON.stringify(
+        {
+          viewport: { width: 360, height: 800 },
+          pointerTypes: [...new Set(pointerTypes)],
+          photoReachableAfterChoicePx: {
+            width: Math.round(photoAfterChoice.width),
+            height: Math.round(photoAfterChoice.height),
+          },
+          markerTouchTargetPx: { width: Math.round(markerBox.width), height: Math.round(markerBox.height) },
+          placed,
+          moved,
+          stored: draft.placements[0],
+          leaveQuestionsRefused: questions.length,
+          topBarExitsOnThisBench: topBarExitCount,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  });
 });
