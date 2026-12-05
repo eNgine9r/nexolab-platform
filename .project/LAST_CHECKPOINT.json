@@ -6141,11 +6141,11 @@
       "cabinet_plot_px_after": 229,
       "data": "CI bench"
     },
-    "pass_2_energy_period_decision": {
-      "decided_at": "2026-12-05",
-      "decided_by": "agent under the Product Owner authorisation of 2026-12-04; the Product Owner can overrule",
-      "decision": "/energy keeps a consumption period (calendar periods) and a chart period (rolling window) as two controls",
-      "reason": "one control would drop calendar periods or make the chart load a month of raw history"
+    "pass_2_energy_one_page_period": {
+      "issue": 1927,
+      "state": "open: one consumption period for all meters is merged (#2124); the chart keeps its own period",
+      "blocked_part": "a chart period longer than 7 days needs server-side aggregation, in the backend release gated by DR #1428",
+      "next": "totals row across meters (frontend only)"
     }
   }
 }
