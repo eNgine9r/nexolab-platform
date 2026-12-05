@@ -360,6 +360,7 @@ export function LiveTelemetryExplorer({
   const [liveFollow, setLiveFollow] = useState(range === "live");
   const lastUrlRef = useRef("");
   const channelSearchRef = useRef<HTMLInputElement>(null);
+  const periodRowRef = useRef<HTMLDivElement>(null);
   // #1852: one naming system — the user's cabinet names, commissioned names, then short automatic names
   const nameSources = useOperatorNameSources(organizationId);
   const commissionedNames = useMemo(() => {
@@ -582,6 +583,19 @@ export function LiveTelemetryExplorer({
     syncUrl(next, telemetry.selectedKeys, range);
   };
 
+  // #2159: on a phone the periods are one row that scrolls sideways; the chosen one is brought into view inside
+  // that row. Only the row moves — the page stays where the operator left it.
+  useEffect(() => {
+    const row = periodRowRef.current;
+    const chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !chosen) return;
+    const rowBox = row.getBoundingClientRect();
+    const chosenBox = chosen.getBoundingClientRect();
+    if (chosenBox.left >= rowBox.left && chosenBox.right <= rowBox.right) return;
+    const left = chosenBox.left - rowBox.left + row.scrollLeft - (rowBox.width - chosenBox.width) / 2;
+    row.scrollTo?.({ left: Math.max(0, left) });
+  }, [range]);
+
   const selectRange = (nextRange: CanonicalChartTimeRangeId) => {
     if (nextRange === "custom") {
       setRange(nextRange);
@@ -765,8 +779,15 @@ export function LiveTelemetryExplorer({
               </p>
             )}
           </div>
-          {/* text-xs on the group: the global `button { font: inherit }` rule makes buttons take the parent's size */}
-          <div className={`flex flex-wrap items-center text-xs ${embedded ? "gap-1" : "gap-2"}`}>
+          {/* text-xs on the group: the global `button { font: inherit }` rule makes buttons take the parent's size.
+              #2159: below 640 px the periods are one row that scrolls sideways, so the plot keeps the height. */}
+          <div
+            ref={periodRowRef}
+            role="group"
+            aria-label="Період графіка"
+            data-testid="live-period-row"
+            className={`flex items-center text-xs max-sm:w-full max-sm:overflow-x-auto max-sm:p-0.5 max-sm:[scrollbar-width:thin] sm:flex-wrap ${embedded ? "gap-1" : "gap-2"}`}
+          >
             {CANONICAL_CHART_TIME_RANGES.map((item) => (
               <button
                 key={item.id}
@@ -774,7 +795,7 @@ export function LiveTelemetryExplorer({
                 onClick={() => selectRange(item.id)}
                 // #2113: the chosen period is announced, not only coloured
                 aria-pressed={range === item.id}
-                className={`min-h-10 rounded-xl border px-3 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-cyan-300 ${range === item.id ? "border-cyan-300/40 bg-cyan-400/10 text-cyan-100" : "border-white/10 text-slate-400 hover:text-white"}`}
+                className={`min-h-10 shrink-0 rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-cyan-300 ${range === item.id ? "border-cyan-300/40 bg-cyan-400/10 text-cyan-100" : "border-white/10 text-slate-400 hover:text-white"}`}
               >
                 {item.label}
               </button>
