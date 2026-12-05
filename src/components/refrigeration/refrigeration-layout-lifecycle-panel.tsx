@@ -15,6 +15,7 @@ import {
 
 import { RefrigerationIconButton } from "@/components/refrigeration/refrigeration-icon-button";
 import type { RefrigerationEquipment } from "@/data/refrigeration";
+import { layoutIssuesText } from "@/features/refrigeration/layout-repository";
 import type {
   PublishedLayoutRevision,
   RefrigerationLayoutDraft,
@@ -350,12 +351,15 @@ function Feedback({ tone, children }: { tone: "error" | "success"; children: Rea
   );
 }
 
-function repositoryErrorMessage(error: { code: string; issues?: Array<{ message: string }> }): string {
+function repositoryErrorMessage(error: {
+  code: string;
+  issues?: readonly { code?: string; message: string; sensorId?: string }[];
+}): string {
   if (error.code === "LAYOUT_VERSION_CONFLICT") {
     return "Схему вже змінив інший оператор. Оновіть сторінку та повторіть дію.";
   }
   if (error.code === "LAYOUT_VALIDATION_FAILED") {
-    return error.issues?.map((issue) => issue.message).join(" ") || "Схема не пройшла перевірку.";
+    return (error.issues && layoutIssuesText(error.issues)) || "Схема не пройшла перевірку.";
   }
   return "Операцію зі схемою обладнання не виконано.";
 }

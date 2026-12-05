@@ -29,6 +29,7 @@ import type {
   RefrigerationSensor,
 } from "@/data/refrigeration";
 import { createRefrigerationLayoutRuntime } from "@/features/refrigeration/layout-repository-runtime";
+import { layoutIssuesText } from "@/features/refrigeration/layout-repository";
 import type {
   LayoutRepositoryError,
   PublishedLayoutRevision,
@@ -818,7 +819,7 @@ function repositoryErrorMessage(error: LayoutRepositoryError): string {
   if (error.code === "LAYOUT_VERSION_CONFLICT") {
     return `Конфлікт версій: очікувалась v${error.expectedVersion}, сервер має v${error.actualVersion}.`;
   }
-  return error.issues.map((issue) => issue.message).join(" ");
+  return layoutIssuesText(error.issues);
 }
 
 function operationLabel(operation: ConflictOperation): string {
