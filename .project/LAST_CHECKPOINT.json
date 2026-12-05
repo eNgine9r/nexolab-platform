@@ -5709,6 +5709,59 @@
         ],
         "status": "merged_closed_green"
       }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T05:05:00Z",
+      "kind": "ui_redesign_acceptance_second_round_merged",
+      "data": {
+        "parent_issue": 1950,
+        "main": "3840f728d272869db4da3642957cfce7ca74ed0e",
+        "merged": [
+          {
+            "issue": 2148,
+            "pull_request": 2149,
+            "merge_sha": "a4d2ef82f9ff734eeb14ea0522d01341da364621"
+          },
+          {
+            "issue": 2150,
+            "pull_request": 2151,
+            "merge_sha": "bc3938bc0f033638ddbc77bf4b27045a62927be1"
+          },
+          {
+            "issue": 2152,
+            "pull_request": 2153,
+            "merge_sha": "47ee4dd593b3ee04367d2e6bd638a1f5e891c78b"
+          },
+          {
+            "issue": 2155,
+            "pull_request": 2156,
+            "merge_sha": "0a49ca1fa93178ad7bd9138c3da3b539a2046609"
+          },
+          {
+            "issue": 2154,
+            "pull_request": 2157,
+            "merge_sha": "c2b0b3fd855a54e78a2b8972151281090ab022d3"
+          },
+          {
+            "issue": 2159,
+            "pull_request": 2160,
+            "merge_sha": "311f7e1cfd96f99556a758cff0d333f8959c2694"
+          },
+          {
+            "issue": 2158,
+            "pull_request": 2161,
+            "merge_sha": "3840f728d272869db4da3642957cfce7ca74ed0e"
+          },
+          {
+            "issue": 2162,
+            "pull_request": 2163,
+            "merge_sha": "578a97a15ebe93e592b778ce51cda256a9d8505c"
+          }
+        ],
+        "production_changed": false,
+        "release_blocker": "owner approval owner-approve-images-20261204-b.sh not present; 22 GiB free"
+      }
     }
   ],
   "next_action": "Remaining acceptance gaps in docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md (A10 touch placement, A4 both sides of a rename, A9 browser e2e, A1/A3, A8, A5); A6 without WAN is a site check; consolidated frontend release (LAN and :443) after the owner image approval; Raspberry Pi, offline and technician walk-through evidence.",
@@ -5864,7 +5917,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-05T04:30:00Z",
+    "updated_at": "2026-12-05T05:05:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -6020,26 +6073,79 @@
           "issue": 2145,
           "pull_request": 2146,
           "content": "A10: failed save of the scheme and retry; exact saved position"
+        },
+        {
+          "issue": 2148,
+          "pull_request": 2149,
+          "content": "A10: touch placement and drag at 360 px, unsaved work kept when leaving is refused; phone fixes (photo into reach, cabinet name); top bar asks"
+        },
+        {
+          "issue": 2150,
+          "pull_request": 2151,
+          "content": "A4: a measurement taken before a rename stays in the statistics and the CSV"
+        },
+        {
+          "issue": 2152,
+          "pull_request": 2153,
+          "content": "A1: a deviation and a stale channel together inside the first window on PC and phone; summary wording"
+        },
+        {
+          "issue": 2154,
+          "pull_request": 2157,
+          "content": "A8: the export preview names the part of the period without measurements"
+        },
+        {
+          "issue": 2162,
+          "pull_request": 2163,
+          "content": "A3: a measured zero and a negative reading in the panel, statistics and CSV; no defect found"
+        },
+        {
+          "issue": 2158,
+          "pull_request": 2161,
+          "content": "A6: the Overview during a lost connection and after recovery; outages explained in operator words"
         }
       ],
       "bench_evidence": {
         "yes": [
+          "A1",
           "A2",
+          "A4",
           "A5",
           "A7",
+          "A10",
           "A11"
         ],
         "partly": [
-          "A1",
           "A3",
-          "A4",
           "A6",
           "A8",
-          "A9",
-          "A10"
+          "A9"
         ]
       },
-      "site_only": "A6 without WAN, and every scenario on the Raspberry Pi and with a laboratory technician, are not verified"
+      "site_only": "A6 without WAN, and every scenario on the Raspberry Pi and with a laboratory technician, are not verified",
+      "open_gaps": [
+        "A6 with the WAN blocked: site check after the release",
+        "A9 browser e2e: needs a simulated device and Device Agent on a bench",
+        "A6 partial telemetry reply",
+        "A3 focus on a new reading, keyboard zoom",
+        "A8 export period taken from the screen",
+        "A5 user change inside one organization",
+        "A10 browser Back button with unsaved work"
+      ]
+    },
+    "phone_chart_first_window": {
+      "issue": 2159,
+      "pull_request": 2160,
+      "viewport": "390x844",
+      "cabinet_plot_px_before": 96,
+      "cabinet_plot_px_after": 229,
+      "data": "CI bench"
+    },
+    "pass_2_energy_one_page_period": {
+      "issue": 1927,
+      "state": "open: one consumption period for all meters is merged (#2124); the chart keeps its own period",
+      "blocked_part": "the chart is limited to 7 days; a month on the chart needs aggregated history, and its availability on the installed server was not checked",
+      "next": "totals row across meters (frontend only)"
     }
   }
 }
