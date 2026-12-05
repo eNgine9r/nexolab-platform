@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_NEXOLAB_API_BASE_URL ?? "http://127.0.0.1:18082";
 const webBaseUrl = process.env.NEXOLAB_ACCEPTANCE_WEB_URL ?? "http://127.0.0.1:13000";
@@ -1565,6 +1565,9 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   page,
   request,
 }) => {
+  // one scenario of nine steps on a shared stack: it ran about 160 s under the file's 180 s limit, and every
+  // acceptance check added to it since needs its own room. The limit is this test's own; the others keep theirs.
+  test.setTimeout(360_000);
   mkdirSync(evidenceDirectory, { recursive: true });
   const chamber = await resolveClimateChamber(request);
   const name = `Пілотна вітрина ${Date.now()}`;
@@ -1627,6 +1630,12 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   expect(history.status()).toBe(200);
   expect(((await history.json()) as { items: unknown[] }).items.length).toBeGreaterThanOrEqual(4);
 
+  // acceptance A3 (#2162): a negative reading keeps its sign and a measured zero is a number, never «—»
+  publishPilotMeasurement(pilotChannels.lower, -2.5);
+  await expect(panel.getByText("-2.5°C", { exact: true })).toBeVisible({ timeout: 30_000 });
+  publishPilotMeasurement(pilotChannels.lower, 0);
+  await expect(panel.getByText("0.0°C", { exact: true })).toBeVisible({ timeout: 30_000 });
+
   // 4. New measurements after the sensors joined the cabinet: current readings with their state
   for (const [channelId, value] of [
     [pilotChannels.upper, 5.1],
@@ -1655,6 +1664,12 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   const renamedStatistics = page.getByTestId("dashboard-statistics-row").filter({ hasText: "Верхня полиця" });
   await expect(renamedStatistics).toHaveCount(1, { timeout: 60_000 });
   await expect(renamedStatistics.locator("td").first()).toContainText(/4[.,]4/, { timeout: 60_000 });
+  // acceptance A3 (#2162): the negative reading is the minimum of the other sensor's interval statistics
+  const otherStatistics = page
+    .getByTestId("dashboard-statistics-row")
+    .filter({ hasNotText: "Верхня полиця" });
+  await expect(otherStatistics).toHaveCount(1, { timeout: 60_000 });
+  await expect(otherStatistics.locator("td").first()).toContainText(/[-−]2[.,]5/, { timeout: 60_000 });
   const downloadPromise = page.waitForEvent("download");
   await exportButton.click();
   const download = await downloadPromise;
@@ -1669,6 +1684,9 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   // acceptance A4 (#2150): the row measured before the rename is in the file under the new name, not the old one
   expect(csv).toMatch(new RegExp(`;Верхня полиця;${pilotChannels.upper};temperature\\.probe;4,4;degC;valid`));
   expect(csv).not.toContain(`;${original.label};${pilotChannels.upper};`);
+  // acceptance A3 (#2162): the negative reading and the measured zero are numbers in the file
+  expect(csv).toMatch(new RegExp(`;${pilotChannels.lower};temperature\\.probe;-2,5;degC;valid`));
+  expect(csv).toMatch(new RegExp(`;${pilotChannels.lower};temperature\\.probe;0;degC;valid`));
 
   // charts redraw after a resize (ResizeObserver), so the layout is checked once it has settled, as on Live
   for (const width of [360, 1440]) {
@@ -1873,6 +1891,23 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
         : 0,
     };
     if (device === "pc") expect(cabinetChart.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
+    else {
+      // #2159: on a phone the periods are one row that scrolls sideways, with the chosen period inside it, and the
+      // comparison link shares a row with the export button — so the plot keeps its place in the first window
+      const chosenPeriodInsideRow = await page.getByTestId("live-period-row").evaluate((row) => {
+        const chosen = row.querySelector('[aria-pressed="true"]');
+        if (!chosen) return false;
+        const rowBox = row.getBoundingClientRect();
+        const chosenBox = chosen.getBoundingClientRect();
+        return (
+          row.getBoundingClientRect().height < 60 &&
+          chosenBox.left >= rowBox.left - 1 &&
+          chosenBox.right <= rowBox.right + 1
+        );
+      });
+      expect(chosenPeriodInsideRow).toBe(true);
+      expect(cabinetChart.phone.visiblePlotPx).toBeGreaterThanOrEqual(160);
+    }
     await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-sensor-history-${device}.png`) });
 
     await page.getByRole("link", { name: "Назад до Огляду" }).click();
@@ -1963,15 +1998,55 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(deviation).toContainText(second);
   await expect(deviation).toContainText("Помилка датчика");
   await expect(deviation).toHaveAttribute("href", new RegExp(`/refrigeration/${secondId}\\?tab=graphs`));
+  // acceptance A1 (#2152): at the same time the other cabinet's sensor is stale — its last measurement is from
+  // step 4 — and says so with its age, keeping the last reading; the cabinet that needs attention comes first
+  const staleRow = page.locator(
+    `[data-testid="overview-sensor-row"][data-series-key*="${pilotChannels.lower}"]`,
+  );
+  await expect(staleRow).toHaveAttribute("data-state", "stale", { timeout: 60_000 });
+  await expect(staleRow).toContainText(/Застаріло · \d+ (хв|год) тому/);
+  await expect(staleRow).toContainText(/6[,.]2 °C/);
+  await expect(page.getByTestId("overview-sensor-group").first()).toContainText(second);
+  // the summary exists twice (panel header on a wide screen, above the list on a phone); one is shown
+  await expect(page.getByTestId("overview-sensor-summary").filter({ visible: true })).toContainText(
+    /без достовірного виміру: 1 · застарілих: 1/,
+  );
+  // all of it without scrolling: the failed row, the stale row and the «Потребує уваги» card
+  const bottomOf = async (locator: Locator): Promise<number> => {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error("The element is not rendered");
+    return Math.round(box.y + box.height);
+  };
+  const deviationAndStale = {
+    pc: {
+      viewport: { width: 1366, height: 768 },
+      failedRowBottom: await bottomOf(failedRow),
+      staleRowBottom: await bottomOf(staleRow),
+      attentionCardBottom: await bottomOf(deviation),
+    },
+    phone: { viewport: { width: 390, height: 844 }, failedRowBottom: 0, staleRowBottom: 0 },
+  };
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(deviationAndStale.pc.failedRowBottom).toBeLessThanOrEqual(768);
+  expect(deviationAndStale.pc.staleRowBottom).toBeLessThanOrEqual(768);
+  expect(deviationAndStale.pc.attentionCardBottom).toBeLessThanOrEqual(768);
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-pc.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   // a fresh load at the phone width, so the screenshot is not taken during the responsive transition
   await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
   await expect(failedRow).toContainText("Помилка датчика", { timeout: 60_000 });
+  // acceptance A1 (#2152): the same two facts on the phone, in the first window
+  await expect(staleRow).toContainText(/Застаріло · \d+ (хв|год) тому/, { timeout: 60_000 });
+  await expect(page.getByTestId("overview-sensor-group").first()).toContainText(second);
+  deviationAndStale.phone.failedRowBottom = await bottomOf(failedRow);
+  deviationAndStale.phone.staleRowBottom = await bottomOf(staleRow);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(deviationAndStale.phone.failedRowBottom).toBeLessThanOrEqual(844);
+  expect(deviationAndStale.phone.staleRowBottom).toBeLessThanOrEqual(844);
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-phone.png") });
   writeFileSync(
     path.join(evidenceDirectory, "issue-2113-first-window.json"),
-    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow, cabinetChart }, null, 2)}\n`,
+    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow, cabinetChart, deviationAndStale }, null, 2)}\n`,
   );
 });
 
