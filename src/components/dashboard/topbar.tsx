@@ -2,7 +2,9 @@
 import { useAccountOperationPending } from "@/features/security/account-operations";
 import Link from "next/link";
 import { Bell, LogOut, Menu, Plus } from "lucide-react";
+import type { MouseEvent } from "react";
 
+import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import type { SecurityMembership, SecuritySession } from "@/features/security/security-session";
 
 interface TopbarProps {
@@ -41,6 +43,11 @@ export function Topbar({
     (pendingOperation
       ? "Операція з випробуванням триває. Зміна організації та вихід будуть доступні після завершення."
       : undefined);
+  // #2148 (#1918): every exit in the top bar asks before unsaved editor work is dropped. The bell sits next to the
+  // menu button on a phone, so one wrong tap must not lose sensor positions.
+  const keepUnsavedWork = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!confirmLeaveIfUnsaved()) event.preventDefault();
+  };
   const createClasses =
     "inline-flex h-10 shrink-0 items-center gap-2 rounded-xl bg-blue-600 px-3.5 text-[11px] font-semibold text-white transition hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300";
   const createContent = (
@@ -85,6 +92,7 @@ export function Topbar({
         {alertsVisible ? (
           <Link
             href="/alerts"
+            onClick={keepUnsavedWork}
             className="icon-button inline-grid max-lg:min-h-11 max-lg:min-w-11"
             aria-label="Відкрити тривоги"
             title="Тривоги"
@@ -94,11 +102,23 @@ export function Topbar({
         ) : null}
         {showCreateSession ? (
           onCreateSession ? (
-            <button type="button" onClick={onCreateSession} className={createClasses} aria-label="Нова сесія">
+            <button
+              type="button"
+              onClick={() => {
+                if (confirmLeaveIfUnsaved()) onCreateSession();
+              }}
+              className={createClasses}
+              aria-label="Нова сесія"
+            >
               {createContent}
             </button>
           ) : (
-            <Link href={createSessionHref} className={createClasses} aria-label="Нова сесія">
+            <Link
+              href={createSessionHref}
+              onClick={keepUnsavedWork}
+              className={createClasses}
+              aria-label="Нова сесія"
+            >
               {createContent}
             </Link>
           )
@@ -106,7 +126,9 @@ export function Topbar({
         {onSignOut ? (
           <button
             type="button"
-            onClick={onSignOut}
+            onClick={() => {
+              if (confirmLeaveIfUnsaved()) onSignOut();
+            }}
             disabled={accountActionsDisabled}
             className="icon-button inline-grid disabled:cursor-wait disabled:opacity-50 max-lg:min-h-11 max-lg:min-w-11"
             aria-label="Вийти з NEXOLAB"
@@ -136,7 +158,10 @@ export function Topbar({
                 <select
                   value={selectedMembership.organizationId}
                   disabled={accountActionsDisabled}
-                  onChange={(event) => onOrganizationChange(event.target.value)}
+                  onChange={(event) => {
+                    // the select is controlled, so a refused question leaves the current organization shown
+                    if (confirmLeaveIfUnsaved()) onOrganizationChange(event.target.value);
+                  }}
                   className="h-10 max-w-48 rounded-xl border border-white/10 bg-[#07172e] px-2 text-xs text-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:opacity-50"
                 >
                   {securitySession.memberships.map((membership) => (
