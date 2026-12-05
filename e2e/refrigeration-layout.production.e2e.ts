@@ -1983,14 +1983,34 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
     const unsavedQuestion = "Є незбережені зміни. Залишити сторінку й відкинути їх?";
 
     await page.addInitScript(() => {
-      const recorder = window as unknown as { nexolabPointerTypes: string[] };
+      const recorder = window as unknown as { nexolabPointerTypes: string[]; nexolabInput: string[] };
       recorder.nexolabPointerTypes = [];
+      recorder.nexolabInput = [];
       document.addEventListener(
         "pointerup",
         (event) => recorder.nexolabPointerTypes.push(event.pointerType),
         true,
       );
+      // diagnostics for a failed step: what the page received, in order
+      for (const type of ["touchstart", "touchend", "touchcancel", "pointercancel", "click"]) {
+        document.addEventListener(
+          type,
+          (event) => {
+            const target = event.target instanceof Element ? event.target : null;
+            const label =
+              target?.closest("button, a")?.textContent?.trim().slice(0, 24) ?? target?.tagName ?? "?";
+            recorder.nexolabInput.push(`${Math.round(performance.now())} ${type} ${label}`);
+            if (recorder.nexolabInput.length > 40) recorder.nexolabInput.shift();
+          },
+          true,
+        );
+      }
     });
+    const receivedInput = () =>
+      page.evaluate(() => (window as unknown as { nexolabInput: string[] }).nexolabInput.join(" | "));
+    // a finger does not land on another control a tenth of a second after it lifted; without the pause the
+    // browser can read two quick synthetic touches as one gesture
+    const fingerMoves = () => page.waitForTimeout(450);
 
     const openScheme = async (draftVersion: number) => {
       await expect(page.getByRole("heading", { name: equipment.name })).toBeVisible();
@@ -2078,6 +2098,7 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
     await expect(editor(page).getByText("Незбережені зміни")).toBeVisible();
 
     // 4. Drag the marker with a finger (touch start, moves, end) and expect it to follow without a page scroll.
+    await fingerMoves();
     await marker.scrollIntoViewIfNeeded();
     const markerBox = await marker.boundingBox();
     if (!markerBox) throw new Error("Sensor marker bounds are unavailable");
@@ -2129,13 +2150,20 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
     };
 
     // a tap becomes a click a moment after the finger lifts, so the question is awaited, not read at once
-    const expectQuestions = (count: number) =>
-      expect.poll(() => questions).toEqual(Array.from({ length: count }, () => unsavedQuestion));
+    const expectQuestions = async (count: number) => {
+      try {
+        await expect.poll(() => questions).toEqual(Array.from({ length: count }, () => unsavedQuestion));
+      } catch (error) {
+        throw new Error(`${String(error)}\nInput the page received: ${await receivedInput()}`);
+      }
+    };
 
+    await fingerMoves();
     await page.getByRole("button", { name: "Графіки", exact: true }).tap();
     await expectQuestions(1);
     await expectWorkKept();
 
+    await fingerMoves();
     await page.getByRole("button", { name: "Відкрити меню" }).tap();
     await page.waitForTimeout(700); // the drawer slides in
     await page
@@ -2151,6 +2179,7 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
     const topBarExits = page.getByTestId("platform-topbar").getByRole("link");
     const topBarExitCount = await topBarExits.count();
     if (topBarExitCount > 0) {
+      await fingerMoves();
       await topBarExits.first().tap();
       await expectQuestions(3);
       await expectWorkKept();
