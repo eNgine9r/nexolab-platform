@@ -722,7 +722,13 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     // Bench data: five meters, one power series each.
     const firstWindow: Record<
       string,
-      { viewport: string; meterRows: number; metersBottomPx: number; visiblePlotPx: number }
+      {
+        viewport: string;
+        meterRows: number;
+        metersBottomPx: number;
+        visiblePlotPx: number;
+        total: { state: string | null; text: string; bottomPx: number };
+      }
     > = {};
     for (const [device, width, height] of [
       ["pc", 1366, 768],
@@ -736,11 +742,25 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       await expect(rows).toHaveCount(5);
       const host = chart.getByTestId("chart-renderer-host").first();
       await expect(host).toBeVisible();
+      // #2165: the total of all meters for the page period is a number only when every meter has a figure;
+      // on this bench it settles as one of the two honest states, never stays «рахується»
+      const total = page.getByTestId("energy-meter-total");
+      await expect(total).toContainText("Разом · лічильників: 5");
+      await expect(total).toHaveAttribute("data-state", /^(complete|incomplete)$/, { timeout: 30_000 });
+      const totalState = await total.getAttribute("data-state");
+      if (totalState === "complete") await expect(total).toContainText(/\d,\d{2}\sкВт·год/);
+      else await expect(total).toContainText(/є дані для \d із 5/);
+      const totalBox = await total.boundingBox();
       const lastRowBox = await rows.last().boundingBox();
       const plotBox = await host.boundingBox();
       firstWindow[device] = {
         viewport: `${width}x${height}`,
         meterRows: await rows.count(),
+        total: {
+          state: totalState,
+          text: ((await total.textContent()) ?? "").replace(/\s+/g, " ").trim(),
+          bottomPx: totalBox ? Math.round(totalBox.y + totalBox.height) : -1,
+        },
         metersBottomPx: lastRowBox ? Math.round(lastRowBox.y + lastRowBox.height) : -1,
         visiblePlotPx: plotBox
           ? Math.max(0, Math.round(Math.min(height, plotBox.y + plotBox.height) - plotBox.y))

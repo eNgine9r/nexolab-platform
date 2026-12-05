@@ -4,7 +4,7 @@ import { historyPeriodOptions } from "@/features/charts/time-ranges";
 import { formatRelativeAge } from "@/features/display-time/relative-age";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Check,
@@ -22,8 +22,14 @@ import {
   defaultEnergyConsumptionPeriod,
   EnergyConsumptionPeriodSelect,
   EnergyConsumptionValue,
+  formatConsumption,
   type EnergyConsumptionPeriod,
 } from "@/components/energy/energy-consumption-panel";
+import type { EnergyConsumptionResult } from "@/features/energy/energy-consumption";
+import {
+  energyConsumptionTotal,
+  type EnergyConsumptionTotal,
+} from "@/features/energy/energy-consumption-total";
 import { EnergyParameterDialog } from "@/components/energy/energy-parameter-dialog";
 import { EnergyExportDialog } from "@/components/energy/energy-export-dialog";
 import type { EnergyExportController } from "@/features/energy/use-energy-export";
@@ -179,6 +185,52 @@ const METER_COLUMNS = [
   "cos φ",
 ] as const;
 
+function legacyConsumptionKey(unitId: number): string {
+  return `unit:${unitId}`;
+}
+
+/**
+ * #2165 (#1927): the consumption of all meters for the page period. A number only when every meter has a confirmed
+ * figure; otherwise «—» with the count of meters that have one — a partial sum is never shown as the total.
+ */
+function MeterTotalRow({ total }: { total: EnergyConsumptionTotal }) {
+  if (total.state === "empty" || total.meters < 2) return null;
+  return (
+    <div
+      data-testid="energy-meter-total"
+      data-state={total.state}
+      className={`grid min-w-0 grid-cols-2 items-center gap-x-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2 text-sm md:col-span-2 xl:col-span-1 xl:rounded-lg xl:py-0.5 ${METER_ROW_GRID}`}
+    >
+      <p className="min-w-0 font-semibold text-white xl:col-span-4">
+        Разом <span className="font-normal text-slate-400">· лічильників: {total.meters}</span>
+      </p>
+      <p
+        className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 font-semibold text-white tabular-nums xl:col-span-5 xl:justify-start"
+        title={
+          total.state === "incomplete"
+            ? "Суму не показано: споживання за цей період відоме не для всіх лічильників."
+            : undefined
+        }
+      >
+        {total.state === "complete" ? (
+          formatConsumption(total.totalKwh)
+        ) : total.state === "loading" ? (
+          <>
+            — <span className="text-xs font-normal text-slate-400">рахується</span>
+          </>
+        ) : (
+          <>
+            —{" "}
+            <span className="text-xs font-normal text-amber-200">
+              є дані для {total.withFigure} із {total.meters}
+            </span>
+          </>
+        )}
+      </p>
+    </div>
+  );
+}
+
 function MeterRow({
   unitId,
   scopedMeter,
@@ -188,6 +240,8 @@ function MeterRow({
   cadenceAuthority,
   consumption,
   period,
+  consumptionKey,
+  onConsumption,
   onToggle,
   onSelectOnly,
 }: {
@@ -199,10 +253,17 @@ function MeterRow({
   cadenceAuthority: EnergyTelemetryModel["cadenceAuthority"];
   consumption: EnergyConsumptionLoader;
   period: EnergyConsumptionPeriod;
+  /** #2165: this meter's key in the page total. */
+  consumptionKey: string;
+  onConsumption: (key: string, result: EnergyConsumptionResult | null) => void;
   onToggle: () => void;
   onSelectOnly: () => void;
 }) {
   const displayTimeZone = useDisplayTimeZone();
+  const reportConsumption = useCallback(
+    (result: EnergyConsumptionResult | null) => onConsumption(consumptionKey, result),
+    [consumptionKey, onConsumption],
+  );
   const meter = scopedMeter ?? ENERGY_METERS.find((item) => item.unitId === unitId)!;
   const accessibleLabel = scopedMeter ? `${meter.label} · ${scopedMeter.busId}` : meter.label;
   const find = (metric: (typeof ENERGY_METRICS)[number]["id"]) =>
@@ -291,6 +352,7 @@ function MeterRow({
           currentCumulative={cumulativeEnergy}
           loader={consumption}
           period={period}
+          onResult={reportConsumption}
         />
       </div>
 
@@ -595,6 +657,15 @@ export function EnergyWorkspace({
   const [consumptionPeriod, setConsumptionPeriod] = useState<EnergyConsumptionPeriod>(() =>
     defaultEnergyConsumptionPeriod(),
   );
+  // #2165: each row reports its figure for the page period; the total row adds them
+  const [consumptionResults, setConsumptionResults] = useState<
+    Readonly<Record<string, EnergyConsumptionResult | null>>
+  >({});
+  const reportConsumption = useCallback((key: string, result: EnergyConsumptionResult | null) => {
+    setConsumptionResults((current) =>
+      key in current && current[key] === result ? current : { ...current, [key]: result },
+    );
+  }, []);
   const openExport = exporter
     ? () => {
         setExportOpen(true);
@@ -794,6 +865,8 @@ export function EnergyWorkspace({
               cadenceAuthority={telemetry.cadenceAuthority}
               consumption={consumption}
               period={consumptionPeriod}
+              consumptionKey={legacyConsumptionKey(meter.unitId)}
+              onConsumption={reportConsumption}
               onToggle={() => toggleMeter(meter.unitId)}
               onSelectOnly={() => {
                 ensureMeterPairs(meter.unitId);
@@ -820,6 +893,8 @@ export function EnergyWorkspace({
                 cadenceAuthority={telemetry.cadenceAuthority}
                 consumption={consumption}
                 period={consumptionPeriod}
+                consumptionKey={key}
+                onConsumption={reportConsumption}
                 onToggle={() => toggleScopedMeter(meter)}
                 onSelectOnly={() => {
                   ensureScopedPairs(meter);
@@ -830,6 +905,14 @@ export function EnergyWorkspace({
               />
             );
           })}
+          <MeterTotalRow
+            total={energyConsumptionTotal(
+              [
+                ...legacyMeters.map((meter) => legacyConsumptionKey(meter.unitId)),
+                ...meters.map((meter) => energyMeterIdentity(meter.nodeId, meter.equipmentId)),
+              ].map((key) => consumptionResults[key] ?? null),
+            )}
+          />
         </div>
       </section>
 

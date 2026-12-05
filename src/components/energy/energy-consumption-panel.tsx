@@ -33,6 +33,8 @@ type ConsumptionView =
 type ConsumptionLoadState = {
   requestKey: string;
   result: EnergyConsumptionResult;
+  /** The client's own message of a failed load; shown in the tooltip only (#2165). */
+  technical?: string;
 };
 
 function toLocalInputValue(value: Date): string {
@@ -60,7 +62,7 @@ export function defaultEnergyConsumptionPeriod(now: Date = new Date()): EnergyCo
   return { preset: "last24h", customRange: defaultCustomRange(now) };
 }
 
-function formatConsumption(value: number | null): string {
+export function formatConsumption(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "—";
   return valueWithUnit(
     new Intl.NumberFormat("uk-UA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value),
@@ -237,12 +239,15 @@ export function EnergyConsumptionValue({
   currentCumulative,
   loader,
   period,
+  onResult,
 }: {
   unitId: number;
   meter?: CommissionedEnergyMeter;
   currentCumulative: TelemetrySample | null;
   loader: EnergyConsumptionLoader;
   period: EnergyConsumptionPeriod;
+  /** #2165: the figure for the page total; `null` while it is being computed. Must be a stable function. */
+  onResult?: (result: EnergyConsumptionResult | null) => void;
 }) {
   const initialNow = useMemo(() => new Date(), []);
   const { preset, customRange } = period;
@@ -290,8 +295,10 @@ export function EnergyConsumptionValue({
               valueKwh: null,
               startSample: null,
               endSample: null,
-              message: error instanceof Error ? error.message : "Не вдалося завантажити споживання.",
+              // #2165: operator words; the client's own message is English and technical
+              message: "Не вдалося завантажити споживання. Значення не показано.",
             },
+            technical: error instanceof Error ? error.message : undefined,
           });
         });
     }, ENERGY_CONSUMPTION_SETTLE_DELAY_MS);
@@ -321,8 +328,15 @@ export function EnergyConsumptionValue({
     return { status: "ready", result: loadState.result };
   }, [loadState, loader.enabled, requestKey, periodWindow]);
 
+  const reported = view.status === "ready" ? view.result : null;
+  useEffect(() => {
+    onResult?.(reported);
+  }, [onResult, reported]);
+
   const copy = statusCopy(view);
   const warning = view.status === "ready" && view.result.status === "discontinuity";
+  const technical = loadState?.requestKey === requestKey ? loadState.technical : undefined;
+  const tooltip = [copy.helper, technical].filter(Boolean).join(" · ");
 
   return (
     <div
@@ -332,7 +346,7 @@ export function EnergyConsumptionValue({
     >
       <p
         className="flex items-center gap-1.5 text-base font-semibold text-white tabular-nums xl:text-sm"
-        title={copy.helper || undefined}
+        title={tooltip || undefined}
       >
         {view.status === "loading" ? (
           <>
