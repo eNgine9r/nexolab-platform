@@ -2335,6 +2335,11 @@ test("acceptance A6: the Overview names a lost connection, keeps the last readin
   await expect(page.getByTestId("overview-live-value-grid").getByText("Норма", { exact: true })).toHaveCount(
     0,
   );
+  // the alerts card names the same outage in operator words, not with the client's own message
+  await expect(page.getByText("Немає зв’язку із сервером тривог. Список не оновлюється.")).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/Alerts API|request failed/)).toHaveCount(0);
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2158-overview-outage-pc.png") });
 
   // 3. The server is back: one «Повторити» reconnects, and a new measurement makes the row current again.

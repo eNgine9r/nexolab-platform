@@ -14,6 +14,7 @@ import { autoChannelName, autoDeviceName } from "@/features/charts/operator-name
 import { displayUnit } from "@/features/charts/units";
 // #2036/#1845: operator wording of the alert state (never the raw API value), shared with the alerts page
 import { ALERT_STATE_LABELS } from "@/lib/alerts/labels";
+import { alertLoadFailureText } from "@/lib/alerts/operator-copy";
 import type { AlertInstance, AlertSeverity } from "@/lib/alerts/types";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
@@ -116,7 +117,13 @@ export function AlarmsPanel({
             <AlertTriangle className="h-4 w-4" />
           </span>
           <p className="mt-3 text-[11px] font-medium text-slate-200">Сервіс тривог недоступний</p>
-          <p className="mt-1 max-w-60 text-[9px] leading-5 text-slate-500">{alertsModel.error.message}</p>
+          {/* #2158: operator words; the client's own (English) message stays in the tooltip */}
+          <p
+            className="mt-1 max-w-60 text-[9px] leading-5 text-slate-500"
+            title={alertLoadFailureText(alertsModel.error).technical ?? undefined}
+          >
+            {alertLoadFailureText(alertsModel.error).text}
+          </p>
           <button className="secondary-button mt-3" onClick={alertsModel.retry}>
             <RefreshCw className="h-3.5 w-3.5" />
             Повторити
