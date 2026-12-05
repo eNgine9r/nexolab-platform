@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext, type Locator, type Page } from "@playwright/test";
 
 const apiBaseUrl = process.env.NEXT_PUBLIC_NEXOLAB_API_BASE_URL ?? "http://127.0.0.1:18082";
 const webBaseUrl = process.env.NEXOLAB_ACCEPTANCE_WEB_URL ?? "http://127.0.0.1:13000";
@@ -1950,14 +1950,53 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   await expect(deviation).toContainText(second);
   await expect(deviation).toContainText("Помилка датчика");
   await expect(deviation).toHaveAttribute("href", new RegExp(`/refrigeration/${secondId}\\?tab=graphs`));
+  // acceptance A1 (#2152): at the same time the other cabinet's sensor is stale — its last measurement is from
+  // step 4 — and says so with its age, keeping the last reading; the cabinet that needs attention comes first
+  const staleRow = page.locator(
+    `[data-testid="overview-sensor-row"][data-series-key*="${pilotChannels.lower}"]`,
+  );
+  await expect(staleRow).toHaveAttribute("data-state", "stale", { timeout: 60_000 });
+  await expect(staleRow).toContainText(/Застаріло · \d+ (хв|год) тому/);
+  await expect(staleRow).toContainText(/6[,.]2 °C/);
+  await expect(page.getByTestId("overview-sensor-group").first()).toContainText(second);
+  await expect(page.getByTestId("overview-sensor-summary")).toContainText(
+    /без достовірного виміру: 1 · застарілих: 1/,
+  );
+  // all of it without scrolling: the failed row, the stale row and the «Потребує уваги» card
+  const bottomOf = async (locator: Locator): Promise<number> => {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error("The element is not rendered");
+    return Math.round(box.y + box.height);
+  };
+  const deviationAndStale = {
+    pc: {
+      viewport: { width: 1366, height: 768 },
+      failedRowBottom: await bottomOf(failedRow),
+      staleRowBottom: await bottomOf(staleRow),
+      attentionCardBottom: await bottomOf(deviation),
+    },
+    phone: { viewport: { width: 390, height: 844 }, failedRowBottom: 0, staleRowBottom: 0 },
+  };
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(deviationAndStale.pc.failedRowBottom).toBeLessThanOrEqual(768);
+  expect(deviationAndStale.pc.staleRowBottom).toBeLessThanOrEqual(768);
+  expect(deviationAndStale.pc.attentionCardBottom).toBeLessThanOrEqual(768);
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-pc.png") });
   await page.setViewportSize({ width: 390, height: 844 });
   // a fresh load at the phone width, so the screenshot is not taken during the responsive transition
   await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
   await expect(failedRow).toContainText("Помилка датчика", { timeout: 60_000 });
+  // acceptance A1 (#2152): the same two facts on the phone, in the first window
+  await expect(staleRow).toContainText(/Застаріло · \d+ (хв|год) тому/, { timeout: 60_000 });
+  await expect(page.getByTestId("overview-sensor-group").first()).toContainText(second);
+  deviationAndStale.phone.failedRowBottom = await bottomOf(failedRow);
+  deviationAndStale.phone.staleRowBottom = await bottomOf(staleRow);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect(deviationAndStale.phone.failedRowBottom).toBeLessThanOrEqual(844);
+  expect(deviationAndStale.phone.staleRowBottom).toBeLessThanOrEqual(844);
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2113-overview-sensor-error-phone.png") });
   writeFileSync(
     path.join(evidenceDirectory, "issue-2113-first-window.json"),
-    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow, cabinetChart }, null, 2)}\n`,
+    `${JSON.stringify({ data: "bench (CI acceptance stack)", navigationActionsToHistory: 1, firstWindow, cabinetChart, deviationAndStale }, null, 2)}\n`,
   );
 });

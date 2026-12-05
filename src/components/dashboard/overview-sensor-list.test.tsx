@@ -44,7 +44,7 @@ describe("#2113 Overview sensor list", () => {
     );
     render(<OverviewSensorSummary groups={groups} />);
     expect(screen.getByTestId("overview-sensor-summary")).toHaveTextContent(
-      "4 датчиків · 2 актуальних · 1 без достовірного виміру · 1 застарілих · 1 поза межею",
+      "Датчиків: 4 · актуальних: 2 · без достовірного виміру: 1 · застарілих: 1 · поза межею: 1",
     );
   });
 
