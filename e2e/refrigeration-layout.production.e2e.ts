@@ -1876,6 +1876,23 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
         : 0,
     };
     if (device === "pc") expect(cabinetChart.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
+    else {
+      // #2159: on a phone the periods are one row that scrolls sideways, with the chosen period inside it, and the
+      // comparison link shares a row with the export button — so the plot keeps its place in the first window
+      const chosenPeriodInsideRow = await page.getByTestId("live-period-row").evaluate((row) => {
+        const chosen = row.querySelector('[aria-pressed="true"]');
+        if (!chosen) return false;
+        const rowBox = row.getBoundingClientRect();
+        const chosenBox = chosen.getBoundingClientRect();
+        return (
+          row.getBoundingClientRect().height < 60 &&
+          chosenBox.left >= rowBox.left - 1 &&
+          chosenBox.right <= rowBox.right + 1
+        );
+      });
+      expect(chosenPeriodInsideRow).toBe(true);
+      expect(cabinetChart.phone.visiblePlotPx).toBeGreaterThanOrEqual(160);
+    }
     await page.screenshot({ path: path.join(evidenceDirectory, `issue-2113-sensor-history-${device}.png`) });
 
     await page.getByRole("link", { name: "Назад до Огляду" }).click();
