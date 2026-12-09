@@ -15,7 +15,7 @@ A frontend-only consolidated release (LAN `:3000`, Tailscale `:8443`/`:8444`, pr
 | Broker                              | 1.19.0; `deploy.lan-frontend` (`prepare`, `execute`, `rollback`), `deploy.https-frontend` (`prepare`, `execute`, `rollback`, `recover`)               | `broker.list`                                                                                                                   |
 | Standing grant                      | `frontend-release`, active until 2027-01-01, 12 switches per rolling 24 h, 0 used; covers both deploy operations and `storage.cleanup-regenerable`    | `broker.grants`                                                                                                                 |
 | LAN space rule                      | 23 GiB (20 GiB reserve + 3 GiB build) + 0.25 GiB margin + the extracted artifact + the root copy of the ZIP ≈ **23.67 GiB** with the ZIP in the inbox | `LAN_BUILD_FREE_BYTES`, `lan_prepare_space_check` in `nexolab-operator-broker.py`; `common_checks` in `wp2c-stage2-frontend.py` |
-| `:443` space rule                   | free − unpacked release (≈ 0.58 GiB) ≥ 20 GiB                                                                                                         | `MIN_FREE_BYTES` in `nexolab-https-frontend-release.py`                                                                         |
+| `:443` space rule                   | free − unpacked release (≈ 0.58 GiB) ≥ 20 GiB, checked after the broker has copied the ZIP into its root staging (≈ 0.21 GiB more)                    | `MIN_FREE_BYTES` in `nexolab-https-frontend-release.py`; `stage_artifact` in `nexolab-operator-broker.py`                       |
 | Free space                          | 21 702 844 416 bytes = 20.21 GiB at 09:45 UTC                                                                                                         | `df`; broker `storage.summary`                                                                                                  |
 | Growth                              | 0.45 GiB per day (PostgreSQL measurements; deletion is off until DR #1428)                                                                            | broker `telemetry.storage-report`, 3 snapshots over 190.5 h                                                                     |
 
@@ -23,15 +23,15 @@ The same procedure deployed `c3420ffc` and `3ac0322f` (Operator Broker receipts 
 
 ## Release gates
 
-| Gate            | State on 2026-12-09                                                                                                                                                                            |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source          | Open. The redesign pull requests are merged at exact-head GREEN with resolved reviews; the final SHA is fixed after the remaining acceptance items                                             |
-| Acceptance      | Open. Bench evidence per scenario is in `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md`; A6 without WAN and the Raspberry Pi and technician scenarios can only pass after this step |
-| Artifacts       | Not built. Both ZIPs must equal their GitHub artifact digests, with contract `PASS` and internal checksums                                                                                     |
-| SSD, LAN        | **Blocked.** 20.21 GiB free; 23.67 GiB needed with the LAN ZIP staged (23.88 GiB before it is downloaded). Calculation and the owner request: #1877, comment of 2026-12-09                     |
-| SSD, `:443`     | Passes only above 20.58 GiB, and 20.79 GiB before its ZIP is downloaded                                                                                                                        |
-| Owner approvals | The two deploy operations are covered by the standing grant. Removal of anything (`storage.remove-*`) always needs its own approval                                                            |
-| DR #1428        | Not affected: frontend only, no backend or Device Agent activation                                                                                                                             |
+| Gate            | State on 2026-12-09                                                                                                                                                                                             |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source          | Open. The redesign pull requests are merged at exact-head GREEN with resolved reviews; the final SHA is fixed after the remaining acceptance items                                                              |
+| Acceptance      | Open. Bench evidence per scenario is in `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md`; A6 without WAN and the Raspberry Pi and technician scenarios can only pass after this step                  |
+| Artifacts       | Not built. Both ZIPs must equal their GitHub artifact digests, with contract `PASS` and internal checksums                                                                                                      |
+| SSD, LAN        | **Blocked.** 20.21 GiB free; 23.67 GiB needed with the LAN ZIP staged (23.88 GiB before it is downloaded). Calculation and the owner request: #1877, comment of 2026-12-09                                      |
+| SSD, `:443`     | Needs about 20.79 GiB with its ZIP in the inbox: the 20 GiB reserve, the unpacked release (≈ 0.58 GiB) and the broker's own verified copy of the ZIP (≈ 0.21 GiB). About 21.00 GiB before the ZIP is downloaded |
+| Owner approvals | The two deploy operations are covered by the standing grant. Removal of anything (`storage.remove-*`) always needs its own approval                                                                             |
+| DR #1428        | Not affected: frontend only, no backend or Device Agent activation                                                                                                                                              |
 
 ## Preparation
 
@@ -51,7 +51,7 @@ The same procedure deployed `c3420ffc` and `3ac0322f` (Operator Broker receipts 
    The LAN artifact must be same-origin (the Stage 2 tool refuses any other contract). Artifacts are kept by GitHub for 7 days.
 
 3. **Verify the artifacts before they touch the Pi:** the SHA-256 of each ZIP equals the GitHub artifact digest; `frontend-public-contract.txt` says same-origin for the LAN ZIP and the Funnel origin for the HTTPS ZIP; the manifest names `FINAL_SHA` and a build id.
-4. **Check space, then stage.** Download the LAN ZIP to `~/operator-inbox` only when the free space covers the LAN rule plus the ZIP. The HTTPS ZIP is downloaded after the LAN step, so the two do not add up.
+4. **Check space, then stage.** Download the LAN ZIP to `~/operator-inbox` only when the free space covers the LAN rule plus the ZIP (23.88 GiB). The HTTPS ZIP is downloaded after the LAN step, so the two do not add up. From 23.88 GiB the LAN step takes at most its ZIP, the root copy of it, the extracted artifact and a full dashboard image (about 2.3 GiB together, less with shared layers), which leaves the 21.00 GiB of the `:443` step; the space is read again before that step all the same.
 5. **Read the live identities again** and stop if they differ from the table above.
 
 ## Execution
@@ -62,7 +62,7 @@ Order: LAN first, then `:443`, so all interfaces move together. Each line is one
 2. `deploy.lan-frontend phase=execute` with the same arguments — switches the dashboard container and verifies it. Any failure after the switch, including less than 20 GiB free, makes the tool restore `c3420ffc` and verify it (`STAGE2_ROLLED_BACK_VERIFIED`).
 3. Check the LAN: `/api/runtime-identity` reports `FINAL_SHA` and the new build; `docker.containers` shows the dashboard healthy and every other container with its previous image and uptime.
 4. `storage.cleanup-regenerable build_cache=all-unused` (standing grant) returns the build cache of step 1.
-5. Download the HTTPS ZIP. `deploy.https-frontend phase=prepare artifact_sha256=<HTTPS ZIP> expect_source=<FINAL_SHA> expect_build=<HTTPS build>` — the artifact and its expected identity only; the broker rejects the live identity in this phase (`unexpected_argument`).
+5. Read the free space again: the `:443` step needs about 21.00 GiB before its ZIP is downloaded (see _Release gates_). If the LAN build left less, stop here with the LAN on the new release and `:443` on `3ac0322f`, record it, and free space first — the interfaces then differ until the step is repeated. Otherwise download the HTTPS ZIP and run `deploy.https-frontend phase=prepare artifact_sha256=<HTTPS ZIP> expect_source=<FINAL_SHA> expect_build=<HTTPS build>` — the artifact and its expected identity only; the broker rejects the live identity in this phase (`unexpected_argument`).
 6. `deploy.https-frontend phase=execute artifact_sha256=<HTTPS ZIP> expect_source=<FINAL_SHA> expect_build=<HTTPS build> expect_current_source=3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 expect_current_build=itY9N5vVN13BEyDityWd-` — the same artifact plus the live identity it replaces. The tool verifies the identity on `:3105` and the OAuth gate and restores `3ac0322f` by itself when the verification fails.
 7. Check `:443`: `/api/runtime-identity` on `127.0.0.1:3105` reports `FINAL_SHA` and the HTTPS build.
 
