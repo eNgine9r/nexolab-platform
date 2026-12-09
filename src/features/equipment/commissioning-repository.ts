@@ -1,3 +1,9 @@
+import {
+  COMMISSIONING_CONNECTION_FAILED,
+  COMMISSIONING_INVALID_RESPONSE,
+  commissioningErrorText,
+} from "./commissioning-operator-copy";
+
 export type CommissioningLifecycle =
   | "draft"
   | "ready_for_preflight"
@@ -250,9 +256,12 @@ export interface CommissioningRepository {
 
 export class CommissioningRepositoryError extends Error {
   constructor(
+    /** The operator text (#2192); never the server's own sentence. */
     message: string,
     readonly code: string,
     readonly status: number | null = null,
+    /** The server's own sentence, for diagnostics only. */
+    readonly technical: string | null = null,
   ) {
     super(message);
     this.name = "CommissioningRepositoryError";
@@ -487,18 +496,17 @@ export class HttpCommissioningRepository implements CommissioningRepository {
         headers: { Accept: "application/json", ...init.headers },
       });
     } catch {
-      throw new CommissioningRepositoryError(
-        "Не вдалося з’єднатися з локальним сервісом комісіонування.",
-        "request_failed",
-      );
+      throw new CommissioningRepositoryError(COMMISSIONING_CONNECTION_FAILED, "request_failed");
     }
     const payload = await readJson(response);
     if (!response.ok) {
       const detail = record(record(payload)?.detail);
+      const code = typeof detail?.code === "string" ? detail.code : "request_failed";
       throw new CommissioningRepositoryError(
-        typeof detail?.message === "string" ? detail.message : "Чернетку комісіонування не збережено.",
-        typeof detail?.code === "string" ? detail.code : "request_failed",
+        commissioningErrorText(code, response.status),
+        code,
         response.status,
+        typeof detail?.message === "string" ? detail.message : null,
       );
     }
     return payload;
@@ -957,8 +965,5 @@ async function readJson(response: Response): Promise<unknown> {
 }
 
 function invalidResponse(): CommissioningRepositoryError {
-  return new CommissioningRepositoryError(
-    "Локальний сервіс повернув некоректний контракт комісіонування.",
-    "invalid_response",
-  );
+  return new CommissioningRepositoryError(COMMISSIONING_INVALID_RESPONSE, "invalid_response");
 }
