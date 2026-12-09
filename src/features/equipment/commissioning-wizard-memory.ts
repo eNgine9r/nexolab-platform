@@ -5,9 +5,12 @@
  */
 const STEP_KEY = "nexolab.onboarding.step-after-save";
 
+/** The reopening follows the save at once; a note that was not taken in this time belongs to no reopening. */
+const STEP_NOTE_MAX_AGE_MS = 60_000;
+
 export function rememberWizardStep(sessionId: string, step: number): void {
   try {
-    window.sessionStorage.setItem(STEP_KEY, JSON.stringify({ sessionId, step }));
+    window.sessionStorage.setItem(STEP_KEY, JSON.stringify({ sessionId, step, at: Date.now() }));
   } catch {
     // storage unavailable: the wizard opens at its first step, as before
   }
@@ -19,8 +22,11 @@ export function takeRememberedWizardStep(sessionId: string, stepCount: number): 
     const stored = window.sessionStorage.getItem(STEP_KEY);
     if (stored === null) return 0;
     window.sessionStorage.removeItem(STEP_KEY);
-    const parsed = JSON.parse(stored) as { sessionId?: unknown; step?: unknown };
+    const parsed = JSON.parse(stored) as { sessionId?: unknown; step?: unknown; at?: unknown };
+    const age = typeof parsed.at === "number" ? Date.now() - parsed.at : Number.NaN;
     return parsed.sessionId === sessionId &&
+      age >= 0 &&
+      age <= STEP_NOTE_MAX_AGE_MS &&
       typeof parsed.step === "number" &&
       Number.isInteger(parsed.step) &&
       parsed.step >= 0 &&
