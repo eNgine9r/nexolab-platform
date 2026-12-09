@@ -231,6 +231,42 @@ describe("quick device setup", () => {
     expect(repository.createSession).toHaveBeenCalledTimes(1);
   });
 
+  it("#1923 asks before «Почати новий прилад» drops unsaved corrections, and clears the form before the owner resets", async () => {
+    const { props, rerender } = setup(false);
+    const onNew = vi.fn();
+    fireEvent.click(screen.getByRole("button", { name: "Додати прилад" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("не відповідає");
+    // the owner of the draft reports operator input that is not on the server
+    rerender(<QuickDeviceSetup {...props} onNew={onNew} hasUnsavedInput />);
+    props.onDraft.mockClear();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Почати новий прилад" }));
+    expect(confirm).toHaveBeenCalledWith(
+      "Почати новий прилад? Незбережені зміни цього приладу буде відкинуто.",
+    );
+    // refused: the failed record and its message stay, nothing is cleared
+    expect(onNew).not.toHaveBeenCalled();
+    expect(props.onDraft).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("не відповідає");
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Почати новий прилад" }));
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(props.onDraft).toHaveBeenCalledWith(expect.objectContaining({ unitId: null, displayName: null }));
+    // the cleared fields go out first, so the owner's reset is the last word and an empty form is not «unsaved»
+    expect(props.onDraft.mock.invocationCallOrder[0]).toBeLessThan(onNew.mock.invocationCallOrder[0]);
+    confirm.mockRestore();
+  });
+
+  it("#1923 reports typing a name to the owner of the draft", () => {
+    const { props, rerender } = setup();
+    const onEdited = vi.fn();
+    rerender(<QuickDeviceSetup {...props} onEdited={onEdited} />);
+    fireEvent.change(screen.getByLabelText("Назва приладу"), { target: { value: "Dixell 2" } });
+    expect(onEdited).toHaveBeenCalledTimes(1);
+  });
+
   it("offers another device without recreating the completed session", async () => {
     const { props, repository } = setup();
     fireEvent.click(screen.getByRole("button", { name: "Додати прилад" }));
