@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-09T15:11:00Z",
+  "timestamp": "2026-12-09T23:35:55Z",
   "actor": "claude",
-  "event": "Release space: first owner step executed through the Operator Broker (receipts 888, 889; +1.11 GiB; 20.31 GiB free); second owner step prepared; legacy workspaces 1518/1520 verified; release candidate beb3665c unchanged, not staged.",
+  "event": "Network search wording merged (#2213, PR #2215); third release candidate 8a162f49 built and verified, not staged; owner step 2 still awaited; production unchanged.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6268,7 +6268,7 @@
         "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
       },
       "ssd": {
-        "free_gib": 20.31,
+        "free_gib": 21.18,
         "free_gib_before_dev_worktree_cleanup": 19.38,
         "lan_prepare_needs_gib": 23.67,
         "growth_gib_per_day": 0.45,
@@ -6277,7 +6277,8 @@
         "free_gib_2026_12_09_1245utc": 20.17,
         "free_gib_2026_12_09_1430utc": 20.14,
         "free_bytes_2026_12_09_1505utc": 21806923776,
-        "short_of_lan_gate_gib": 3.57
+        "short_of_lan_gate_gib": 2.7,
+        "free_bytes_2026_12_09_2335utc": 22741110784
       },
       "owner_request": {
         "script": "~nexolab-dev/owner-outbox/owner-package-release-space-2-20261209.sh",
@@ -6290,25 +6291,26 @@
         ]
       },
       "candidate": {
-        "source": "beb3665c1b24c92d3e52cb185904af36e81eb29c",
-        "workflow_run": 48314112462,
+        "source": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147",
+        "workflow_run": 48430020719,
         "artifacts_expire": "2026-12-16",
         "lan": {
-          "artifact": 16289228420,
-          "build": "AuoAiDSuO6tDruR676dvt",
-          "sha256": "565fe309d6253ae7eb30238c63950cd7e541bec1cd7f1b5caadf41a8d32fe076",
+          "artifact": 16347028368,
+          "build": "HDirBYhj0ty9jq10RZJGQ",
+          "sha256": "88415ad8c5e5119aee306346b35bdced11b5b0005224622d71854fd837ab77f2",
           "contract": "PASS same-origin"
         },
         "https_443": {
-          "artifact": 16289448297,
-          "build": "DTBlGHouMGGQ0o4wQx7na",
-          "sha256": "8c18fe45bf5c56d60b58596270c46b6e9e417adaadf65dcda951d5253fded6c7",
+          "artifact": 16344689188,
+          "build": "P1HmAuSdfiMPg9ZUGUtH1",
+          "sha256": "fb7c23c93d3f50228053e28822c93cb6b2887a7a37c2b3491bec0ac908416225",
           "contract": "PASS external origin"
         },
         "verified": "ZIP digest equals the GitHub digest, CRC, source SHA, 12 internal checksums, contracts; copies removed, inbox and broker not touched"
       },
       "superseded_candidates": [
-        "4ac8eca042b829cab05f5d308385bb8d31f118b0"
+        "4ac8eca042b829cab05f5d308385bb8d31f118b0",
+        "beb3665c1b24c92d3e52cb185904af36e81eb29c"
       ],
       "owner_step_1": {
         "script": "~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh",
