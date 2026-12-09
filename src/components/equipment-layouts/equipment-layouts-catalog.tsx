@@ -5,7 +5,7 @@ import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Boxes,
@@ -32,6 +32,10 @@ import {
   type LayoutCatalogState,
 } from "@/features/equipment-layouts/layout-catalog";
 import type { EquipmentLayoutsCatalogState } from "@/hooks/use-equipment-layouts-catalog";
+import {
+  withPendingFilterChanges,
+  type PendingFilterChange,
+} from "@/features/equipment-layouts/pending-filter-changes";
 import { canEditCatalogScheme, schemeEntryHref } from "@/features/equipment-layouts/scheme-navigation";
 
 const lifecycleValues = new Set(["all", "active", "maintenance", "retired"]);
@@ -73,11 +77,27 @@ export function EquipmentLayoutsCatalog({
   );
   const activeFilterCount = countActiveFilters(filters);
 
+  // #2203: the address catches up a moment after a change; a second filter chosen within that moment must
+  // not be built on the old address and wipe the first one
+  const pendingChanges = useRef(new Map<string, PendingFilterChange>());
+  const shownAddress = searchParams.toString();
+  useEffect(() => {
+    // every time the address changes, the changes it now shows are forgotten: a later Back or an outside
+    // change of the address must not be overridden by an old choice
+    withPendingFilterChanges(new URLSearchParams(shownAddress), pendingChanges.current, Date.now());
+  }, [shownAddress]);
+
   const updateFilter = (key: keyof LayoutCatalogFilters, value: string) => {
-    const next = new URLSearchParams(searchParams.toString());
+    const nowMs = Date.now();
+    const next = withPendingFilterChanges(
+      new URLSearchParams(searchParams.toString()),
+      pendingChanges.current,
+      nowMs,
+    );
     const parameter = filterParameter(key);
     if (!value || value === "all") next.delete(parameter);
     else next.set(parameter, value);
+    pendingChanges.current.set(parameter, { value: next.get(parameter), atMs: nowMs });
     router.replace(next.size > 0 ? `${pathname}?${next.toString()}` : pathname, { scroll: false });
   };
 
@@ -87,6 +107,7 @@ export function EquipmentLayoutsCatalog({
       next.delete(parameter);
     }
     const href = next.size > 0 ? `${pathname}?${next.toString()}` : pathname;
+    pendingChanges.current.clear();
     window.location.replace(href);
   };
 
