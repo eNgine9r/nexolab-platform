@@ -100,6 +100,45 @@ describe("RS-485 address search", () => {
     expect(onSelect).toHaveBeenCalledWith(3, "dixell-xjp60d");
   });
 
+  it("#2195 announces the progress in steps of 25 addresses while the counter on the screen moves with each", async () => {
+    let release!: (value: AddressSearchResult) => void;
+    // the first 29 addresses answer at once; the 30th is still being read
+    const searchAddress = vi.fn().mockImplementation(({ unitId }: { unitId: number }) =>
+      unitId < 30
+        ? Promise.resolve(empty)
+        : new Promise<AddressSearchResult>((done) => {
+            release = done;
+          }),
+    );
+    render(
+      <Rs485AddressSearch
+        repository={{ searchAddress } as unknown as CommissioningRepository}
+        connection={connection}
+        disabled={false}
+        onSelect={vi.fn()}
+        onRunningChange={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Знайти прилади" }));
+    await waitFor(() => expect(screen.getByTestId("address-search-progress")).toHaveTextContent("29/247"));
+    // the screen shows every address but hides it from assistive technology; the announced text stands at 25
+    expect(screen.getByTestId("address-search-progress")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByTestId("address-search-announced-progress")).toHaveTextContent(
+      "Перевірено адрес: 25/247.",
+    );
+    expect(screen.getByRole("status")).toContainElement(
+      screen.getByTestId("address-search-announced-progress"),
+    );
+
+    // after the search is stopped the exact number is announced
+    fireEvent.click(screen.getByRole("button", { name: "Зупинити пошук" }));
+    await act(async () => release(empty));
+    expect(await screen.findByText(/Пошук зупинено/)).toBeInTheDocument();
+    expect(screen.getByTestId("address-search-announced-progress")).toHaveTextContent(
+      "Перевірено адрес: 29/247.",
+    );
+  });
+
   it("stops future reads and ignores an in-flight late response after cancellation", async () => {
     let resolve!: (value: AddressSearchResult) => void;
     const searchAddress = vi

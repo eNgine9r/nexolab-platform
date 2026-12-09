@@ -39,6 +39,9 @@ export function Rs485AddressSearch(props: Props) {
   return <SearchPanel key={context.generation} {...props} />;
 }
 
+/** #2195: how often the progress of a running search is announced, in addresses. */
+const ANNOUNCED_STEP = 25;
+
 function SearchPanel({
   repository,
   connection,
@@ -175,9 +178,17 @@ function SearchPanel({
           </button>
         ) : null}
       </div>
+      {/* #2195: the counter on the screen moves with every address; assistive technology hears the state, each
+          found instrument and the progress in steps of 25 addresses — not 247 announcements in a row */}
       <p role="status" aria-live="polite" className="mt-3 text-slate-300">
-        {status} Перевірено адрес: {checked}/247. Знайдено адрес із приладами:{" "}
-        {Object.keys(responders).length}.
+        {status}{" "}
+        <span aria-hidden="true" data-testid="address-search-progress">
+          Перевірено адрес: {checked}/247.
+        </span>
+        <span className="sr-only" data-testid="address-search-announced-progress">
+          Перевірено адрес: {running ? Math.floor(checked / ANNOUNCED_STEP) * ANNOUNCED_STEP : checked}/247.
+        </span>{" "}
+        Знайдено адрес із приладами: {Object.keys(responders).length}.
       </p>
       <div className="mt-3 space-y-2">
         {failedAddresses.length ? (
