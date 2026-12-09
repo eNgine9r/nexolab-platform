@@ -1,3 +1,10 @@
+## 2026-12-09 (3) — Release candidate of the redesign built and verified; not staged
+
+- **Candidate:** `main` at `4ac8eca0` (after #2205), required checks GREEN. «Frontend Release Artifact» run 48301493657 built both artifacts: LAN build `8b0gqpvpvCNtchDz5ucaR` (ZIP `bd85b42f…`), `:443` build `TN5ONoV0a6CNFw4LUKe8M` (ZIP `3b8b35ed…`).
+- **Verified before staging:** each ZIP equals its GitHub digest, passes CRC, names the source commit, matches its 12 internal checksums; the public contract is `PASS` — same-origin for the LAN, the external origin for `:443`. Details: `docs/operations/redesign-release-candidate.md`, «Release candidate».
+- **Not done:** nothing is in `~/operator-inbox`, the Operator Broker was not called, production is unchanged. Staging needs 23.88 GiB free; there are about 20.2 GiB. The single owner step of 2026-12-09 is still the way forward.
+- **Expiry:** GitHub keeps the artifacts until 2026-12-16; a later frontend change in `main` also means a new build.
+
 ## 2026-12-09 (2) — UI redesign: bench evidence for A3, A6, A8 and A9; instrument flow items of #1923
 
 - **A8 (#2181 / PR #2182):** «Експорт даних» on «Енергомоніторинг» opens with the period of the chart on the screen — the same rolling period, or the fixed window to the second in Europe/Kyiv — and says so; before it always opened with one hour. Bench: the scenario picks «6 годин» on the chart and finds it preselected in the dialog.

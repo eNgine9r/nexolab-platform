@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-09T12:14:00Z",
+  "timestamp": "2026-12-09T12:40:00Z",
   "actor": "claude",
-  "event": "UI redesign: bench evidence completed for A3 (#2189), A6 partial reply (#2187), A8 (#2182) and A9 in the browser (#2184); instrument flow items of #1923 merged; the release waits for the owner step of 2026-12-09.",
+  "event": "UI redesign: release candidate 4ac8eca0 built in CI and verified (LAN and :443 artifacts); not staged — SSD below the LAN gate; bench acceptance complete for everything a CI stack can show.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5956,7 +5956,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-09T12:14:00Z",
+    "updated_at": "2026-12-09T12:40:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -6258,7 +6258,7 @@
     },
     "release": {
       "plan": "docs/operations/redesign-release-candidate.md",
-      "state": "not built, not deployed",
+      "state": "candidate built and verified in CI; not staged, not deployed",
       "live_verified_2026_12_09": {
         "lan": "c3420ffc309a92be5902be347f5e3465b1d4c10d / Dq1nFrHbUe0hDQB-ugeio",
         "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
@@ -6269,13 +6269,32 @@
         "lan_prepare_needs_gib": 23.67,
         "growth_gib_per_day": 0.45,
         "broker_eligible_total_gib": 22.17,
-        "issue": 1877
+        "issue": 1877,
+        "free_gib_2026_12_09_1245utc": 20.17
       },
       "owner_request": {
         "script": "~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh",
         "sha256": "c4ec819671af126e6b26deba5e0e20ee8d2623de4f915d0179809367c77c6e88",
         "does": "read-only report; approvals for storage.remove-images bd1d7115… and storage.remove-inbox-artifacts 4ac872ed…; deletes nothing",
         "verified": "sandbox run with stubbed sudo, docker, systemctl and broker; not run on the Pi"
+      },
+      "candidate": {
+        "source": "4ac8eca042b829cab05f5d308385bb8d31f118b0",
+        "workflow_run": 48301493657,
+        "artifacts_expire": "2026-12-16",
+        "lan": {
+          "artifact": 16283930881,
+          "build": "8b0gqpvpvCNtchDz5ucaR",
+          "sha256": "bd85b42faaa3c5295e36b6018f3e2cd52b81ec0a4a524d1002dfcf9f50bac07e",
+          "contract": "PASS same-origin"
+        },
+        "https_443": {
+          "artifact": 16284771597,
+          "build": "TN5ONoV0a6CNFw4LUKe8M",
+          "sha256": "3b8b35edd7cef68d3226d3a8fc1ed6354d3ad1e1f5a5b92fdfb820c73574269f",
+          "contract": "PASS external origin"
+        },
+        "verified": "ZIP digest equals the GitHub digest, CRC, source SHA, 12 internal checksums, contracts; copies removed, inbox and broker not touched"
       }
     },
     "pass_3_instrument_flow_1923": {
