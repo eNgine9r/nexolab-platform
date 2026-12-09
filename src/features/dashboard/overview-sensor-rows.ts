@@ -179,7 +179,7 @@ export function overviewSensorGroups(
   });
 
   if (placed) {
-    for (const silent of silentPlacedSensors(shown, cabinets, sources, placed)) {
+    for (const silent of silentPlacedSensors(shown, cabinets, sources, placed, lastValidFor)) {
       let group = groups.find((item) => item.id === `cabinet:${silent.cabinet.id}`);
       if (!group) {
         group = {
@@ -219,6 +219,7 @@ function silentPlacedSensors(
   cabinets: Readonly<Record<string, { id: string; name: string }>>,
   sources: OperatorNameSources,
   placed: NonNullable<OverviewSensorOptions["placed"]>,
+  lastValidFor: OverviewSensorOptions["lastValidFor"],
 ): { cabinet: { id: string; name: string }; row: OverviewSensorRow }[] {
   const channelKey = (sample: Pick<TelemetrySample, "node_id" | "channel_id">) =>
     `${sample.node_id}/${sample.channel_id}`;
@@ -267,10 +268,14 @@ function silentPlacedSensors(
         capturedAtMs: Number.isFinite(lastAtMs) ? lastAtMs : null,
         alarm: null,
         problem: true,
+        // the newest sample when it is a measurement; else, as for any failed poll, the newest valid reading
+        // of the loaded history
         lastValid:
           last && last.quality === "valid" && last.value !== null && Number.isFinite(lastAtMs)
             ? { value: last.value, atMs: lastAtMs }
-            : null,
+            : seriesKey
+              ? (lastValidFor?.(seriesKey) ?? null)
+              : null,
         href: seriesKey
           ? cabinetSensorHistoryHref(cabinet.id, seriesKey)
           : // no series to preselect: the cabinet's charts for the same period

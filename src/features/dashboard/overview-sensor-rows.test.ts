@@ -211,6 +211,30 @@ describe("#2186 Overview rows: a placed sensor without a measurement keeps its r
     expect(silent?.href).toBe(cabinetSensorHistoryHref("cab-a", seriesKey));
   });
 
+  it("takes the last valid reading from the loaded history when the newest old sample is a failed poll", () => {
+    const failedLongAgo = sample("106-02", null, { captured_at: "2026-12-02T09:00:00Z" });
+    const known = [...reply, failedLongAgo];
+    const earlier = { value: 4.8, atMs: Date.parse("2026-12-01T18:30:00Z") };
+    const asked: string[] = [];
+    const groups = overviewSensorGroups(known, NOW, {
+      cabinets,
+      sources,
+      placed: { known },
+      lastValidFor: (key) => {
+        asked.push(key);
+        return key.includes("106-02") ? earlier : null;
+      },
+    });
+    const silent = groups.flatMap((group) => group.rows).find((row) => row.channelId === "106-02");
+    expect(silent).toMatchObject({ kind: "no_data", value: null, lastValid: earlier });
+    // the history is asked by the series key of the sensor, not by a placeholder
+    expect(asked.some((key) => key === silent?.key)).toBe(true);
+    // a sensor without any sample has no series to ask for
+    const never = groups.flatMap((group) => group.rows).find((row) => row.channelId === "107-01");
+    expect(never).toMatchObject({ kind: "no_data", lastValid: null });
+    expect(asked.some((key) => key.startsWith("placed:"))).toBe(false);
+  });
+
   it("does not add a hidden channel, a channel that is being connected, or one that reports something else", () => {
     const humidity = sample("107-01", 55, { metric: "humidity", unit: "%" });
     const known = [...reply, humidity];
