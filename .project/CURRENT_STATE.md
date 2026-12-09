@@ -1,3 +1,11 @@
+## 2026-12-09 (6) — Network search wording (#2213); third release candidate
+
+- **#2213 / PR #2215:** the «Пошук пристроїв у мережі» block is in whole Ukrainian sentences — buttons, counters, the scan state in words, the candidate state, three accessible names. CIDR, TCP, IP and MAC stay. Requests, permissions and scan behaviour are unchanged. Merged at exact-head GREEN; the two browser scenarios of `e2e/equipment-discovery.production.e2e.ts` ran and passed in CI.
+- **Release candidate replaced:** `main` at `8a162f49` (after #2215), required checks GREEN. «Frontend Release Artifact» run 48430020719: LAN build `HDirBYhj0ty9jq10RZJGQ` (ZIP `88415ad8…`), `:443` build `P1HmAuSdfiMPg9ZUGUtH1` (ZIP `fb7c23c9…`). Both verified as before: GitHub digest, CRC, source commit, 12 internal checksums, public contract `PASS`. The candidates `4ac8eca0` and `beb3665c` are superseded. The artifacts expire on 2026-12-16.
+- **Not done:** nothing is in `~/operator-inbox`, the Operator Broker was not called, production is unchanged (`:443` on `3ac0322f`, LAN on `c3420ffc`).
+- **Space:** 21.18 GiB free at 23:35 UTC; the LAN step needs 23.88 GiB — 2.70 GiB short. The second owner package has not been run yet; no further removal or system change is permitted without a new explicit approval.
+- **Next:** owner step 2 and the decision on 1518/1520; then stage and release LAN and `:443`; then the site checks.
+
 ## 2026-12-09 (5) — First owner space step executed (+1.11 GiB); second step prepared; legacy workspaces 1518/1520 verified
 
 - **Executed, exactly the two approvals:** `storage.remove-images` (receipt 888: three never-activated images deleted, 18 in-use images kept, volumes unchanged, 0.90 GiB) and `storage.remove-inbox-artifacts` (receipt 889: the LAN ZIP of `3ac0322f` that was never deployed to the LAN, 0.21 GiB). Free 20.31 GiB.
