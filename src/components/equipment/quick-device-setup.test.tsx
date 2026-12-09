@@ -267,6 +267,58 @@ describe("quick device setup", () => {
     expect(onEdited).toHaveBeenCalledTimes(1);
   });
 
+  it("#2190 says what is still missing while «Додати прилад» is not available", () => {
+    const { props, rerender } = setup();
+    // everything is filled in: no hint, the button is available
+    expect(screen.queryByTestId("quick-add-missing")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Додати прилад" })).toBeEnabled();
+
+    rerender(
+      <QuickDeviceSetup
+        {...props}
+        draft={{ ...draft, profileId: null, busId: null, stableTransportIdentifier: null, unitId: null }}
+      />,
+    );
+    const add = screen.getByRole("button", { name: "Додати прилад" });
+    expect(add).toBeDisabled();
+    const hint = screen.getByTestId("quick-add-missing");
+    expect(hint).toHaveTextContent(
+      "Щоб додати прилад: оберіть модель приладу; оберіть адаптер USB–RS485; знайдіть прилад або введіть його адресу.",
+    );
+    // the name fills itself from the model and the address, so it is not asked for yet
+    expect(hint).not.toHaveTextContent("назву");
+    expect(add).toHaveAccessibleDescription(/оберіть модель приладу/);
+
+    // the operator cleared the name of a complete form
+    rerender(<QuickDeviceSetup {...props} />);
+    fireEvent.change(screen.getByLabelText("Назва приладу"), { target: { value: "  " } });
+    expect(screen.getByTestId("quick-add-missing")).toHaveTextContent(
+      "Щоб додати прилад: дайте приладу назву.",
+    );
+    expect(screen.getByRole("button", { name: "Додати прилад" })).toBeDisabled();
+  });
+
+  it("#2190 explains an address outside the allowed range next to the field", () => {
+    const { props, rerender } = setup();
+    expect(screen.getByText("Обрано адресу 7")).toBeInTheDocument();
+
+    for (const wrong of [0, 300, 7.5]) {
+      rerender(<QuickDeviceSetup {...props} draft={{ ...draft, unitId: wrong }} />);
+      const field = screen.getByLabelText("Адреса приладу");
+      expect(field).toHaveAttribute("aria-invalid", "true");
+      expect(field).toHaveAccessibleDescription("Адреса має бути цілим числом від 1 до 247.");
+      // a wrong number is not announced as the chosen address
+      expect(screen.queryByText(/Обрано адресу/)).not.toBeInTheDocument();
+      expect(screen.getByTestId("quick-add-missing")).toHaveTextContent("вкажіть адресу від 1 до 247");
+      expect(screen.getByRole("button", { name: "Додати прилад" })).toBeDisabled();
+    }
+
+    rerender(<QuickDeviceSetup {...props} draft={{ ...draft, unitId: 247 }} />);
+    expect(screen.getByLabelText("Адреса приладу")).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByText("Обрано адресу 247")).toBeInTheDocument();
+    expect(screen.queryByTestId("quick-add-missing")).not.toBeInTheDocument();
+  });
+
   it("offers another device without recreating the completed session", async () => {
     const { props, repository } = setup();
     fireEvent.click(screen.getByRole("button", { name: "Додати прилад" }));
