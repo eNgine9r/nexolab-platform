@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 
-import { expect, test, type Browser, type BrowserContext } from "@playwright/test";
+import { expect, test, type Browser, type BrowserContext, type Locator } from "@playwright/test";
 
 // Acceptance A9 (#2183): add a standalone instrument on an isolated bench, with a failed save, a retry and a
 // corrected address. The page, the API and the database are the real ones of the acceptance stack. The Device
@@ -380,6 +380,47 @@ test("acceptance A9: a standalone instrument is added after a failed save and a 
     const name = form.getByLabel("Назва приладу");
     await name.fill(instrumentName);
     await expect(form.getByText("Вітрину обирати не потрібно", { exact: false })).toBeVisible();
+
+    // #2197: the same filled form on a phone (375 px): nothing scrolls sideways and nothing is cut
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth))
+      .toBeLessThanOrEqual(1);
+    const insidePhoneWidth = async (control: Locator, label: string) => {
+      await control.scrollIntoViewIfNeeded();
+      const box = await control.boundingBox();
+      expect(box, `${label} is rendered`).not.toBeNull();
+      expect(box!.x, `${label} starts inside the screen`).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width, `${label} ends inside the screen`).toBeLessThanOrEqual(375);
+    };
+    await insidePhoneWidth(form.getByLabel("Модель приладу"), "the model field");
+    await insidePhoneWidth(adapter, "the adapter field");
+    await insidePhoneWidth(address, "the address field");
+    await insidePhoneWidth(name, "the name field");
+    await insidePhoneWidth(
+      form.getByRole("button", { name: "Додати прилад", exact: true }),
+      "the add button",
+    );
+    await insidePhoneWidth(form.getByRole("button", { name: "Розширені налаштування" }), "the advanced link");
+    // the hint about missing input is readable at this width too
+    await name.fill("");
+    const missing = form.getByTestId("quick-add-missing");
+    await expect(missing).toHaveText("Щоб додати прилад: дайте приладу назву.");
+    await insidePhoneWidth(missing, "the hint about missing input");
+    await name.fill(instrumentName);
+    await expect(missing).toHaveCount(0);
+    // after the width changes the navigation drawer slides out for 0.3 s; the picture is taken once it is gone
+    await expect
+      .poll(async () => {
+        const drawer = await page
+          .locator("aside")
+          .filter({ has: page.locator('button[aria-label="Закрити меню"]') })
+          .boundingBox();
+        return drawer ? drawer.x + drawer.width : 0;
+      })
+      .toBeLessThanOrEqual(0);
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2197-instrument-form-375.png") });
+    await page.setViewportSize({ width: 1366, height: 768 });
 
     // 2. The first save fails on the way to the server: the reason is shown, the input stays, nothing is stored.
     let failNextSave = true;
