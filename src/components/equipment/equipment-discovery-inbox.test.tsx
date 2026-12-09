@@ -112,7 +112,7 @@ describe("EquipmentDiscoveryInbox", () => {
     render(<EquipmentDiscoveryInbox repository={repo.value} canManage assets={[]} />);
     await screen.findByText("192.168.50.2");
 
-    fireEvent.click(screen.getByRole("button", { name: "Запустити scan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Запустити пошук" }));
 
     await waitFor(() => expect(repo.startScan).toHaveBeenCalledTimes(1));
     expect(repo.startScan).toHaveBeenCalledWith({ cidrs: ["192.168.50.0/30"], ports: [80, 443] });
@@ -125,9 +125,9 @@ describe("EquipmentDiscoveryInbox", () => {
 
     fireEvent.change(screen.getByLabelText("Дозволені підмережі (CIDR)"), { target: { value: "" } });
     fireEvent.change(screen.getByLabelText("Порти TCP"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: "Запустити scan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Запустити пошук" }));
 
-    await screen.findByText("Вкажіть хоча б один явний CIDR для ручного scan.");
+    await screen.findByText("Вкажіть хоча б одну підмережу (CIDR) для пошуку.");
     expect(repo.startScan).not.toHaveBeenCalled();
   });
 
@@ -166,7 +166,7 @@ describe("EquipmentDiscoveryInbox", () => {
         await vi.advanceTimersByTimeAsync(1000);
       });
       expect(repo.getOverview).toHaveBeenCalledTimes(3);
-      expect(screen.getByRole("button", { name: "Запустити scan" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Запустити пошук" })).toBeEnabled();
     } finally {
       vi.useRealTimers();
     }
@@ -218,8 +218,8 @@ describe("EquipmentDiscoveryInbox", () => {
     render(<EquipmentDiscoveryInbox repository={repo.value} canManage assets={[]} />);
     await screen.findByText("192.168.50.2");
 
-    expect(screen.getByRole("button", { name: "Adopt" })).toBeDisabled();
-    expect(screen.getByText(/повторно виявлений у поточному scan/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Прийняти до обліку" })).toBeDisabled();
+    expect(screen.getByText(/лише пристрій, який знайшов останній пошук/i)).toBeInTheDocument();
     expect(repo.actOnCandidate).not.toHaveBeenCalled();
   });
 
@@ -299,9 +299,9 @@ describe("EquipmentDiscoveryInbox", () => {
     render(<EquipmentDiscoveryInbox repository={repo.value} canManage={false} assets={[]} />);
     await screen.findByText("192.168.50.2");
 
-    expect(screen.getByRole("button", { name: "Запустити scan" })).toBeDisabled();
-    expect(screen.getByText("Доступ лише для перегляду discovery evidence.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Adopt" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Запустити пошук" })).toBeDisabled();
+    expect(screen.getByText("У вас лише перегляд знайдених пристроїв.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Прийняти до обліку" })).not.toBeInTheDocument();
     expect(repo.actOnCandidate).not.toHaveBeenCalled();
   });
 

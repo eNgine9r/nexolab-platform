@@ -16,6 +16,13 @@ import {
 
 import type { EquipmentRegistryAsset } from "@/features/equipment/asset-registry";
 import {
+  candidateLifecycleText,
+  probeModeText,
+  scanScheduleText,
+  scanStatusText,
+  scanTriggerText,
+} from "@/features/equipment/discovery-operator-copy";
+import {
   EquipmentDiscoveryRepositoryError,
   type EquipmentDiscoveryCandidate,
   type EquipmentDiscoveryCandidateAction,
@@ -135,10 +142,10 @@ export function EquipmentDiscoveryInbox({
       const parsedCidrs = parseCsv(cidrs);
       const parsedPorts = parsePorts(ports);
       if (parsedCidrs.length === 0) {
-        throw new Error("Вкажіть хоча б один явний CIDR для ручного scan.");
+        throw new Error("Вкажіть хоча б одну підмережу (CIDR) для пошуку.");
       }
       if (parsedPorts.length === 0) {
-        throw new Error("Вкажіть хоча б один явний TCP port для ручного scan.");
+        throw new Error("Вкажіть хоча б один порт TCP для пошуку.");
       }
       const scan = await repository.startScan({ cidrs: parsedCidrs, ports: parsedPorts });
       setOverviewState((current) => {
@@ -243,27 +250,25 @@ export function EquipmentDiscoveryInbox({
       {overview ? (
         <>
           <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <DiscoveryMetric label="Кандидати" value={overview.candidateTotal} />
-            <DiscoveryMetric label="Активні network assets" value={overview.networkAssetTotal} />
-            <DiscoveryMetric label="Макс. hosts" value={overview.policy.maxHosts} />
-            <DiscoveryMetric label="Payload bytes / probe" value={overview.policy.payloadBytesSentPerProbe} />
+            <DiscoveryMetric label="Знайдено пристроїв" value={overview.candidateTotal} />
+            <DiscoveryMetric label="Пристроїв на обліку" value={overview.networkAssetTotal} />
+            <DiscoveryMetric label="Щонайбільше адрес за пошук" value={overview.policy.maxHosts} />
+            <DiscoveryMetric
+              label="Байтів даних на одну перевірку"
+              value={overview.policy.payloadBytesSentPerProbe}
+            />
           </div>
 
           <div className="mt-4 rounded-2xl border border-white/8 bg-white/[0.025] p-4">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
               <ShieldCheck className="h-4 w-4 text-emerald-300" />
-              <span>Mode: {overview.policy.probeMode}</span>
+              <span>Спосіб: {probeModeText(overview.policy.probeMode)}</span>
               <span>·</span>
-              <span>Timeout: {overview.policy.connectTimeoutSeconds}s</span>
+              <span>Очікування відповіді: {overview.policy.connectTimeoutSeconds} с</span>
               <span>·</span>
-              <span>Concurrency: {overview.policy.concurrency}</span>
+              <span>Одночасних перевірок: {overview.policy.concurrency}</span>
               <span>·</span>
-              <span>
-                Schedule:{" "}
-                {overview.policy.scheduleIntervalSeconds > 0
-                  ? `${overview.policy.scheduleIntervalSeconds}s`
-                  : "off"}
-              </span>
+              <span>Розклад: {scanScheduleText(overview.policy.scheduleIntervalSeconds)}</span>
             </div>
 
             {!overview.policy.enabled ? (
@@ -302,7 +307,7 @@ export function EquipmentDiscoveryInbox({
                       disabled={!canManage}
                       className={secondaryButtonClass}
                     >
-                      <XCircle className="h-4 w-4" /> Скасувати scan
+                      <XCircle className="h-4 w-4" /> Зупинити пошук
                     </button>
                   ) : (
                     <button
@@ -311,7 +316,7 @@ export function EquipmentDiscoveryInbox({
                       disabled={!canManage}
                       className={primaryButtonClass}
                     >
-                      <ScanSearch className="h-4 w-4" /> Запустити scan
+                      <ScanSearch className="h-4 w-4" /> Запустити пошук
                     </button>
                   )}
                 </div>
@@ -324,7 +329,7 @@ export function EquipmentDiscoveryInbox({
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-400">
             <span>
               {overview.candidateTotal === 0
-                ? "Кандидатів немає"
+                ? "Знайдених пристроїв немає"
                 : `Показано ${overview.candidateOffset + 1}–${Math.min(
                     overview.candidateOffset + overview.candidates.length,
                     overview.candidateTotal,
@@ -355,7 +360,7 @@ export function EquipmentDiscoveryInbox({
           <div className="mt-3 space-y-3">
             {sortedCandidates.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/10 px-4 py-8 text-center text-sm text-slate-500">
-                Кандидатів ще немає. Scan не запускається автоматично — потрібна явна дія оператора.
+                Знайдених пристроїв ще немає. Пошук не запускається сам — його запускає оператор.
               </div>
             ) : (
               sortedCandidates.map((candidate) => (
@@ -417,20 +422,20 @@ function CandidateCard({
             <Network className="h-4 w-4 text-cyan-300" />
             <strong className="text-sm text-white">{candidate.hostname ?? candidate.ipAddress}</strong>
             <span className={statusClass(candidate.lifecycle)}>
-              {candidateLifecycleLabel(candidate.lifecycle)}
+              {candidateLifecycleText(candidate.lifecycle)}
             </span>
             {!candidate.present ? (
-              <span className="text-xs text-slate-500">не знайдений у останньому scan</span>
+              <span className="text-xs text-slate-500">не знайдено під час останнього пошуку</span>
             ) : null}
             {candidate.changedSincePreviousScan ? (
-              <span className="text-xs text-amber-200">зміни з попереднього scan</span>
+              <span className="text-xs text-amber-200">змінився з попереднього пошуку</span>
             ) : null}
           </div>
           <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
             <span>IP: {candidate.ipAddress}</span>
-            <span>MAC: {candidate.macAddress ?? "не спостерігається"}</span>
-            <span>Subnet: {candidate.sourceSubnet}</span>
-            <span>Interface: {candidate.sourceInterface ?? "не визначено"}</span>
+            <span>MAC: {candidate.macAddress ?? "невідомо"}</span>
+            <span>Підмережа: {candidate.sourceSubnet}</span>
+            <span>Мережевий інтерфейс: {candidate.sourceInterface ?? "не визначено"}</span>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
             {candidate.services.length > 0 ? (
@@ -439,17 +444,19 @@ function CandidateCard({
                   key={`${candidate.id}:${service.port}`}
                   className="rounded-lg border border-cyan-300/10 bg-cyan-400/[0.05] px-2 py-1 text-[11px] text-cyan-100"
                 >
-                  TCP {service.port} · {service.service} · connect succeeded
+                  TCP {service.port} · {service.service} · з’єднання встановлено
                 </span>
               ))
             ) : (
               <span className="text-xs text-slate-500">
-                TCP service evidence відсутнє; candidate може походити з neighbor table.
+                Жоден порт TCP не відповів; пристрій міг потрапити до переліку з таблиці сусідів мережі.
               </span>
             )}
           </div>
           {candidate.linkedEquipmentKey ? (
-            <p className="mt-2 text-xs text-emerald-200">Canonical link: {candidate.linkedEquipmentKey}</p>
+            <p className="mt-2 text-xs text-emerald-200">
+              Зв’язано з обладнанням: {candidate.linkedEquipmentKey}
+            </p>
           ) : null}
         </div>
 
@@ -477,11 +484,11 @@ function CandidateCard({
             </button>
           </div>
           <label className="text-xs text-slate-400">
-            Зв’язати з існуючим активом
+            Зв’язати з обладнанням із реєстру
             {suggestions.length > 0 ? (
               <span
                 className="mt-1 mb-2 flex flex-wrap gap-1"
-                aria-label={`Suggested matches for ${candidate.ipAddress}`}
+                aria-label={`Підказки для ${candidate.ipAddress}`}
               >
                 {suggestions.map((asset) => (
                   <button
@@ -500,9 +507,9 @@ function CandidateCard({
               value={linkTarget}
               onChange={(event) => onLinkTargetChange(event.target.value)}
               className={inputClass}
-              aria-label={`Canonical asset for ${candidate.ipAddress}`}
+              aria-label={`Обладнання для ${candidate.ipAddress}`}
             >
-              <option value="">Оберіть актив…</option>
+              <option value="">Оберіть обладнання…</option>
               {assets.map((asset) => (
                 <option key={asset.key} value={asset.key}>
                   {asset.primaryIdentifier} · {asset.displayName}
@@ -519,17 +526,17 @@ function CandidateCard({
             <Link2 className="h-4 w-4" /> Зв’язати
           </button>
           <label className="text-xs text-slate-400">
-            Administrative network asset
+            Назва пристрою для обліку
             <input
               value={adoptName}
               onChange={(event) => onAdoptNameChange(event.target.value)}
               disabled={pending || !candidate.present}
               className={inputClass}
-              aria-label={`Adopted asset name for ${candidate.ipAddress}`}
+              aria-label={`Назва пристрою ${candidate.ipAddress} для обліку`}
             />
             {!candidate.present ? (
               <span className="mt-1 block text-[11px] text-slate-500">
-                Для Adopt пристрій має бути повторно виявлений у поточному scan.
+                Прийняти до обліку можна лише пристрій, який знайшов останній пошук.
               </span>
             ) : null}
           </label>
@@ -539,12 +546,12 @@ function CandidateCard({
             onClick={() => onAction({ action: "adopt", displayName: adoptName.trim() })}
             className={primaryButtonClass}
           >
-            <CheckCircle2 className="h-4 w-4" /> Adopt
+            <CheckCircle2 className="h-4 w-4" /> Прийняти до обліку
           </button>
         </div>
       ) : !canManage ? (
         <p className="mt-4 border-t border-white/8 pt-3 text-xs text-slate-500">
-          Доступ лише для перегляду discovery evidence.
+          У вас лише перегляд знайдених пристроїв.
         </p>
       ) : null}
     </article>
@@ -553,7 +560,7 @@ function CandidateCard({
 
 function ScanSummary({ overview }: { overview: EquipmentDiscoveryOverview }) {
   const scan = overview.activeScan ?? overview.lastScan;
-  if (!scan) return <p className="mt-3 text-xs text-slate-500">Scan ще не запускався.</p>;
+  if (!scan) return <p className="mt-3 text-xs text-slate-500">Пошук ще не запускали.</p>;
   return (
     <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
       <span
@@ -565,23 +572,23 @@ function ScanSummary({ overview }: { overview: EquipmentDiscoveryOverview }) {
               : "text-cyan-200"
         }
       >
-        {scan.status === "running" ? "Scan виконується" : `Останній scan: ${scan.status}`}
+        {scanStatusText(scan.status)}
       </span>
       <span>
-        Hosts {scan.hostsConsidered}/{scan.hostBudget}
+        Адрес перевірено: {scan.hostsConsidered} з {scan.hostBudget}
       </span>
       <span>
-        Probes {scan.probesAttempted}/{scan.probeBudget}
+        Перевірок портів: {scan.probesAttempted} з {scan.probeBudget}
       </span>
-      <span>Responsive {scan.responsiveHosts}</span>
-      <span>Trigger {scan.trigger}</span>
-      <span>Duration {scan.durationMs} ms</span>
-      <span>CPU {scan.processCpuMs} ms</span>
-      <span>Connect attempts {scan.networkConnectAttempts}</span>
-      <span>Payload {scan.networkPayloadBytes} B</span>
-      <span>New {scan.newCandidates}</span>
-      <span>Changed {scan.changedCandidates}</span>
-      <span>Disappeared {scan.disappearedCandidates}</span>
+      <span>Відповіли: {scan.responsiveHosts}</span>
+      <span>Запуск: {scanTriggerText(scan.trigger)}</span>
+      <span>Тривалість: {scan.durationMs} мс</span>
+      <span>Час процесора: {scan.processCpuMs} мс</span>
+      <span>Спроб з’єднання: {scan.networkConnectAttempts}</span>
+      <span>Надіслано даних: {scan.networkPayloadBytes} Б</span>
+      <span>Нових: {scan.newCandidates}</span>
+      <span>Змінилися: {scan.changedCandidates}</span>
+      <span>Зникли: {scan.disappearedCandidates}</span>
       {scan.errorMessage ? <span className="text-rose-200">{scan.errorMessage}</span> : null}
     </div>
   );
@@ -650,16 +657,7 @@ function parsePorts(value: string): number[] {
 
 function discoveryErrorMessage(error: unknown): string {
   if (error instanceof EquipmentDiscoveryRepositoryError) return error.message;
-  return error instanceof Error ? error.message : "Операція discovery не виконана.";
-}
-
-function candidateLifecycleLabel(value: EquipmentDiscoveryCandidate["lifecycle"]): string {
-  if (value === "new") return "Новий";
-  if (value === "reviewed") return "Переглянуто";
-  if (value === "matched_existing") return "Зв’язано";
-  if (value === "adopted") return "Adopted";
-  if (value === "ignored") return "Ignored";
-  return "Disappeared";
+  return error instanceof Error ? error.message : "Операцію пошуку пристроїв не виконано.";
 }
 
 function statusClass(value: EquipmentDiscoveryCandidate["lifecycle"]): string {
