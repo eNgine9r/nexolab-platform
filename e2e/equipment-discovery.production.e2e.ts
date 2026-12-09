@@ -212,9 +212,9 @@ test("viewer sees discovery evidence without automatic scan or mutation path", a
   await page.goto("/equipment?section=connections");
   await expect(page.getByRole("heading", { name: "Нові пристрої" })).toBeVisible();
   await expect(page.getByText("lab-controller-02")).toBeVisible();
-  await expect(page.getByText(/TCP 443 · https · connect succeeded/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Запустити scan" })).toBeDisabled();
-  await expect(page.getByText("Доступ лише для перегляду discovery evidence.")).toBeVisible();
+  await expect(page.getByText(/TCP 443 · https · з’єднання встановлено/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Запустити пошук" })).toBeDisabled();
+  await expect(page.getByText("У вас лише перегляд знайдених пристроїв.")).toBeVisible();
   await page.waitForTimeout(500);
 
   expect(fixture.requests.filter((item) => item.method !== "GET")).toEqual([]);
@@ -247,7 +247,7 @@ test("engineer explicitly scans configured scope and adopts only an administrati
 
   await page.goto("/equipment?section=connections");
   await expect(page.getByRole("heading", { name: "Нові пристрої" })).toBeVisible();
-  await page.getByRole("button", { name: "Запустити scan" }).click();
+  await page.getByRole("button", { name: "Запустити пошук" }).click();
   await expect
     .poll(
       () =>
@@ -267,10 +267,10 @@ test("engineer explicitly scans configured scope and adopts only an administrati
   );
   expect(reviewRequest?.ifMatch).toBe('W/"equipment-discovery-candidate-v1"');
 
-  const adoptInput = page.getByLabel("Adopted asset name for 192.168.50.2");
+  const adoptInput = page.getByLabel("Назва пристрою 192.168.50.2 для обліку");
   await adoptInput.fill("LAB network device");
-  await page.getByRole("button", { name: "Adopt" }).click();
-  await expect(page.getByText("Adopted", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Прийняти до обліку" }).click();
+  await expect(page.getByText("Прийнято до обліку", { exact: true })).toBeVisible();
   const adoptRequest = fixture.requests.find(
     (item) => item.method === "PATCH" && (item.body as { action?: string } | null)?.action === "adopt",
   );
