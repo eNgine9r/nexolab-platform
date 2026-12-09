@@ -646,7 +646,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
 
     expect(screen.queryByRole("button", { name: "Далі" })).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Моніторинг, polling і запис параметрів залишаться вимкненими/),
+      screen.getByText(/Моніторинг, опитування і запис параметрів залишаться вимкненими/),
     ).toBeInTheDocument();
     const finish = screen.getByRole("button", { name: "Перевірити та додати до реєстру" });
     expect(finish).toBeEnabled();
@@ -815,6 +815,12 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     const button = await screen.findByRole("button", { name: "Увімкнути моніторинг (лише читання)" });
     await waitFor(() => expect(button).toBeEnabled());
     expect(screen.getByText((content) => content.includes("Modbus FC05"))).toBeInTheDocument();
+    // #2201: the plan and the state are in the operator's words, not in English or as an internal code
+    expect(screen.getByText("План увімкнення")).toBeInTheDocument();
+    expect(screen.getByText("Не буде виконано")).toBeInTheDocument();
+    expect(screen.getByText("контролер вітрини")).toBeInTheDocument();
+    expect(screen.getByText("Стан: перевірено, моніторинг ще не ввімкнено")).toBeInTheDocument();
+    expect(screen.queryByText(/Activation plan|Will not perform|Стан активації/)).not.toBeInTheDocument();
     fireEvent.click(button);
 
     expect(await screen.findByText("Моніторинг активний (лише читання)")).toBeInTheDocument();

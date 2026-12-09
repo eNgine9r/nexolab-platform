@@ -157,7 +157,9 @@ describe("EquipmentConnectionsWorkspace", () => {
 
     expect(await screen.findByText("Unknown Mystery")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Підключити пристрій/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Потрібен дозвіл equipment.manage")).toBeInTheDocument();
+    expect(screen.getByText("У вас немає права підключати пристрої")).toBeInTheDocument();
+    // #2201: the name of the internal permission is not shown
+    expect(screen.queryByText(/equipment\.manage/)).not.toBeInTheDocument();
   });
 
   it("shows the refrigeration equipment name for a saved target ID", async () => {
@@ -306,7 +308,10 @@ describe("EquipmentConnectionsWorkspace", () => {
     expect(await screen.findByText("Dixell XJP60D")).toBeVisible();
     expect(screen.getByText("Показано 4 із 4 збережених сесій")).toBeVisible();
     expect(screen.getByText("Шина: rs485-embraco")).toBeVisible();
-    expect(screen.getByText("Unit ID: 2")).toBeVisible();
+    // #2201: the address is said once, in words; the internal profile id is not on the card
+    expect(screen.getByText(/^Адреса 2 ·/)).toBeVisible();
+    expect(screen.queryByText(/Unit ID/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/embraco-sync/)).not.toBeInTheDocument();
 
     const search = screen.getByRole("searchbox", { name: "Пошук підключень" });
     fireEvent.change(search, { target: { value: "Unit ID 2" } });
@@ -314,6 +319,8 @@ describe("EquipmentConnectionsWorkspace", () => {
     expect(screen.queryByText("Dixell XJP60D")).not.toBeInTheDocument();
     expect(screen.getByText("Показано 1 із 4 збережених сесій")).toBeVisible();
 
+    fireEvent.change(search, { target: { value: "адреса 2" } });
+    expect(screen.getByText("Embraco Sync")).toBeVisible();
     fireEvent.change(search, { target: { value: "Cool jet" } });
     expect(screen.getByText("Embraco Sync")).toBeVisible();
     fireEvent.change(search, { target: { value: "" } });

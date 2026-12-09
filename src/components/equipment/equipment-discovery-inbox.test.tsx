@@ -123,8 +123,8 @@ describe("EquipmentDiscoveryInbox", () => {
     render(<EquipmentDiscoveryInbox repository={repo.value} canManage assets={[]} />);
     await screen.findByText("192.168.50.2");
 
-    fireEvent.change(screen.getByLabelText("CIDR scope discovery"), { target: { value: "" } });
-    fireEvent.change(screen.getByLabelText("TCP ports discovery"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Дозволені підмережі (CIDR)"), { target: { value: "" } });
+    fireEvent.change(screen.getByLabelText("Порти TCP"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Запустити scan" }));
 
     await screen.findByText("Вкажіть хоча б один явний CIDR для ручного scan.");
