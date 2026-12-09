@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  BACK_GUARD_BASE_KEY,
   BACK_GUARD_STATE_KEY,
   createBackButtonGuard,
   LEAVE_ANSWER_LIFETIME_MS,
@@ -21,6 +22,10 @@ function browser(start: string[]) {
   const environment: BackGuardEnvironment = {
     href: () => entries[index].href,
     state: () => entries[index].state,
+    length: () => entries.length,
+    replaceState: (state, href) => {
+      entries[index] = { href, state };
+    },
     pushState: (state, href) => {
       entries.splice(index + 1);
       entries.push({ href, state });
@@ -68,12 +73,15 @@ function browser(start: string[]) {
     href: () => entries[index].href,
     length: () => entries.length,
     index: () => index,
+    stateAt: (at: number) => entries[at].state,
     state: () => entries[index].state,
   };
 }
 
-function guarded(start: string[]) {
-  const page = browser(start);
+type Page = ReturnType<typeof browser>;
+
+function guarded(start: string[], existing?: Page) {
+  const page = existing ?? browser(start);
   let unsaved = false;
   const guard = createBackButtonGuard(page.environment, {
     hasUnsavedChanges: () => unsaved,
@@ -106,7 +114,10 @@ describe("back button guard (#2208)", () => {
     const { page, guard, edit } = guarded(["/overview", "/scheme"]);
     edit();
     expect(page.length()).toBe(3);
-    expect(page.state()).toEqual({ [BACK_GUARD_STATE_KEY]: true });
+    // the extra entry and the page entry below it carry the mark of one pair
+    const pair = (page.state() as Record<string, unknown>)[BACK_GUARD_STATE_KEY];
+    expect(typeof pair).toBe("string");
+    expect(page.stateAt(1)).toEqual({ [BACK_GUARD_BASE_KEY]: pair });
 
     page.answerWith(false);
     page.press(-1);
@@ -236,6 +247,47 @@ describe("back button guard (#2208)", () => {
     page.press(1);
     expect(page.href()).toBe("/onboarding/new");
     expect(page.questions).toEqual([QUESTION]);
+  });
+
+  it("does not take a page left by a link for a replaced one", () => {
+    // cabinet A edited and saved; B opened by a link, edited and saved; A opened again by a link and only
+    // looked at; C opened by a link, edited and saved
+    const { page, edit, save } = guarded(["/overview", "/cabinet/a"]);
+    edit();
+    save();
+    page.open("/cabinet/b");
+    edit();
+    save();
+    page.open("/cabinet/a");
+    page.open("/cabinet/c");
+    edit();
+    save();
+    // Back from C shows A, the page the operator came from — not B
+    page.press(-1);
+    expect(page.href()).toBe("/cabinet/a");
+    expect(page.questions).toEqual([]);
+    // and further back: B (its extra entry shows the same page), then A as it was edited, then the start
+    page.press(-1);
+    expect(page.href()).toBe("/cabinet/b");
+    page.press(-1);
+    expect(page.href()).toBe("/cabinet/a");
+    page.press(-1);
+    expect(page.href()).toBe("/overview");
+    expect(page.questions).toEqual([]);
+  });
+
+  it("recognises its own entry after the page was reloaded on it", () => {
+    const first = guarded(["/overview", "/scheme"]);
+    first.edit();
+    first.save();
+    const lengthBefore = first.page.length();
+    // a reload: the history stays, the guard starts anew
+    const reloaded = guarded([], first.page);
+    reloaded.edit();
+    expect(first.page.length()).toBe(lengthBefore);
+    first.page.answerWith(false);
+    first.page.press(-1);
+    expect(first.page.href()).toBe("/scheme");
   });
 
   it("does not keep an agreement alive when Back has nowhere to go", () => {

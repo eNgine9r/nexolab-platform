@@ -29,7 +29,9 @@ function browserBackGuard(): BackButtonGuard | null {
     {
       href: () => window.location.href,
       state: () => window.history.state as unknown,
+      length: () => window.history.length,
       pushState: (state, href) => window.history.pushState(state, "", href),
+      replaceState: (state, href) => window.history.replaceState(state, "", href),
       back: () => window.history.back(),
       confirm: (message) => window.confirm(message),
       onPopState: (listener) =>

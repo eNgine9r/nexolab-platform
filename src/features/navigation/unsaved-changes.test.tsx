@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { BACK_GUARD_STATE_KEY } from "./back-button-guard";
+import { BACK_GUARD_BASE_KEY, BACK_GUARD_STATE_KEY } from "./back-button-guard";
 import {
   confirmLeaveIfUnsaved,
   hasUnsavedChanges,
@@ -40,8 +40,11 @@ describe("unsaved changes guard (#1918)", () => {
 });
 
 describe("the browser's Back button with unsaved work (#2208)", () => {
-  /** What the browser does on Back from the extra entry: the same page, the state of the entry below. */
-  const pressBack = () => window.dispatchEvent(new PopStateEvent("popstate", { state: null }));
+  /** What the browser does on Back from the extra entry: the same page, the state of the page entry below. */
+  const pressBack = () => {
+    const pair = (window.history.state as Record<string, unknown> | null)?.[BACK_GUARD_STATE_KEY];
+    window.dispatchEvent(new PopStateEvent("popstate", { state: { [BACK_GUARD_BASE_KEY]: pair } }));
+  };
 
   it("adds nothing to the history while nothing is unsaved", () => {
     const before = window.history.length;
@@ -55,7 +58,7 @@ describe("the browser's Back button with unsaved work (#2208)", () => {
     const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
     const address = window.location.href;
     const view = render(<Editor dirty />);
-    expect(window.history.state).toEqual({ [BACK_GUARD_STATE_KEY]: true });
+    expect(window.history.state).toEqual({ [BACK_GUARD_STATE_KEY]: expect.any(String) });
     expect(window.location.href).toBe(address);
 
     pressBack();
@@ -64,7 +67,7 @@ describe("the browser's Back button with unsaved work (#2208)", () => {
     expect(back).not.toHaveBeenCalled();
     expect(isLeaveConfirmed()).toBe(false);
     // armed again: the extra entry is back on top
-    expect(window.history.state).toEqual({ [BACK_GUARD_STATE_KEY]: true });
+    expect(window.history.state).toEqual({ [BACK_GUARD_STATE_KEY]: expect.any(String) });
     view.unmount();
   });
 
