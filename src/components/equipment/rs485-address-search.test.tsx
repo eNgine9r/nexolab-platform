@@ -193,4 +193,85 @@ describe("RS-485 address search", () => {
     expect(screen.queryByRole("button", { name: "Вибрати адресу 1" })).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Знайдено адрес із приладами: 0");
   });
+
+  it("#2210 checks one known address alone and says in words what answered", async () => {
+    const searchAddress = vi.fn().mockImplementation(async ({ unitId }) => ({
+      ...empty,
+      candidates: unitId === 7 ? [unitId] : [],
+    }));
+    const onSelect = vi.fn();
+    const view = render(
+      <Rs485AddressSearch
+        repository={{ searchAddress } as unknown as CommissioningRepository}
+        connection={connection}
+        disabled={false}
+        onSelect={onSelect}
+        onRunningChange={vi.fn()}
+        knownAddress={7}
+      />,
+    );
+    // the whole search is still offered next to it
+    expect(screen.getByRole("button", { name: "Знайти прилади" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Перевірити адресу 7" }));
+    await screen.findByText(/За адресою 7 прилад відповів/);
+    // one address was read, by the same request as the whole search uses
+    expect(searchAddress.mock.calls.map(([input]) => input.unitId)).toEqual([7]);
+    expect(screen.getByTestId("address-search-progress")).toHaveTextContent("Перевірено адрес: 1/1.");
+    expect(screen.getByTestId("address-search-announced-progress")).toHaveTextContent(
+      "Перевірено адрес: 1/1.",
+    );
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Вибрати адресу 7" }));
+    expect(onSelect).toHaveBeenCalledWith(7, "dixell-xjp60d");
+
+    // another address: nobody answers there
+    view.rerender(
+      <Rs485AddressSearch
+        repository={{ searchAddress } as unknown as CommissioningRepository}
+        connection={connection}
+        disabled={false}
+        onSelect={onSelect}
+        onRunningChange={vi.fn()}
+        knownAddress={9}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Перевірити адресу 9" }));
+    await screen.findByText(/За адресою 9 ніхто не відповів/);
+    expect(searchAddress.mock.calls.map(([input]) => input.unitId)).toEqual([7, 9]);
+    expect(screen.queryByRole("button", { name: /Вибрати адресу/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Знайдено адрес із приладами: 0");
+  });
+
+  it("#2210 reports a link failure of the one address and offers no check without a usable address", async () => {
+    const searchAddress = vi.fn().mockResolvedValue({ ...empty, state: "failed", errorCode: "read_failed" });
+    const view = render(
+      <Rs485AddressSearch
+        repository={{ searchAddress } as unknown as CommissioningRepository}
+        connection={connection}
+        disabled={false}
+        onSelect={vi.fn()}
+        onRunningChange={vi.fn()}
+        knownAddress={12}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Перевірити адресу 12" }));
+    await screen.findByText(/Адресу 12 не вдалося перевірити через помилку зв’язку/);
+    // the read is repeated once, as in the whole search
+    expect(searchAddress).toHaveBeenCalledTimes(2);
+
+    for (const unusable of [null, 0, 248, 7.5]) {
+      view.rerender(
+        <Rs485AddressSearch
+          repository={{ searchAddress } as unknown as CommissioningRepository}
+          connection={connection}
+          disabled={false}
+          onSelect={vi.fn()}
+          onRunningChange={vi.fn()}
+          knownAddress={unusable}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: /Перевірити адресу/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Знайти прилади" })).toBeInTheDocument();
+    }
+  });
 });

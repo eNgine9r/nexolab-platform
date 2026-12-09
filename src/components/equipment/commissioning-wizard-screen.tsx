@@ -1203,6 +1203,7 @@ function ConnectionStep({
             disabled={disabled}
             profiles={[profile]}
             serial={selected.serial}
+            knownAddress={draft.unitId}
             onSelect={(unitId) => field("unitId", unitId)}
             onRunningChange={onSearchRunningChange}
           />

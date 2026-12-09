@@ -373,6 +373,7 @@ export function QuickDeviceSetup(props: Props) {
                   : profiles.filter((item) => sectionProbeCount(item.id) === null)
             }
             serial={connection.serial}
+            knownAddress={addressValid ? draft.unitId : null}
             onSelect={(unitId, profileId) => {
               const found = sectionCount !== null ? profile : profiles.find((item) => item.id === profileId);
               patch(
