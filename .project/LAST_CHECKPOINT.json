@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-05T04:30:00Z",
+  "timestamp": "2026-12-09T10:30:00Z",
   "actor": "claude",
-  "event": "UI redesign: export dialog units (#2136), acceptance matrix A1–A11 with gap closures (#2138, #2140, #2142, #2146) and stream status copy (#2144) merged.",
+  "event": "UI redesign: scheme conflict keeps the draft and shows the saved version (#2177, #2178), instrument wizard unsaved-input guard (#2180); release plan and SSD calculation recorded; owner package of 2026-12-09 waits.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Remaining acceptance gaps in docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md (A10 touch placement, A4 both sides of a rename, A9 browser e2e, A1/A3, A8, A5); A6 without WAN is a site check; consolidated frontend release (LAN and :443) after the owner image approval; Raspberry Pi, offline and technician walk-through evidence.",
+  "next_action": "Owner runs owner-package-release-space-20261209.sh (read-only report and two approvals); then the second space package and the consolidated frontend release per docs/operations/redesign-release-candidate.md; in the repository the remaining acceptance gaps (A8 #2182 and A9 #2184 in review; A6 partial reply, A3 focus and keyboard, A5 user change), #1923 P2/P3 and #1963.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -5956,7 +5956,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-05T07:00:00Z",
+    "updated_at": "2026-12-09T10:30:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -6142,6 +6142,16 @@
           "issue": 2158,
           "pull_request": 2161,
           "content": "A6: the Overview during a lost connection and after recovery; outages explained in operator words"
+        },
+        {
+          "issue": 2173,
+          "pull_request": 2177,
+          "content": "A10: two operators on one scheme — the saved version is shown without losing the draft"
+        },
+        {
+          "issue": 2179,
+          "pull_request": 2180,
+          "content": "A9: unsaved input in the instrument wizard is not dropped silently"
         }
       ],
       "bench_evidence": {
@@ -6199,7 +6209,68 @@
     "pass_3_scheme_version_conflict": {
       "issue": 2170,
       "pull_request": 2171,
-      "evidence": "component tests with a mocked server; not tried with two operators on a real installation"
+      "follow_up": {
+        "issue": 2173,
+        "pull_requests": [
+          2177,
+          2178
+        ]
+      },
+      "content": "after a refused save the saved scheme is shown read-only with the differences; return to the kept work; take the saved version after a confirmation, without a write; the look reads past the client caches",
+      "evidence": "component tests; Refrigeration Browser Acceptance with two browser contexts as two operators (run 48270442428; clean 360 px picture in run 48272737248)",
+      "not_verified": "two operators on the working installation"
+    },
+    "goal_2026_12_09": {
+      "set_by": "Product Owner",
+      "done_when": "every criterion A1–A11 has PASS evidence in the acceptance matrix; all needed PRs merged after GREEN; the approved artifact with a verified SHA deployed on nexolab-edge-01 (LAN and :443); post-release checks confirm versions, live data, A6 without WAN and the scenarios that need the Raspberry Pi or a technician",
+      "separately_agreed": [
+        "cleanup that deletes",
+        "production cutover",
+        "physical actions"
+      ],
+      "forbidden": [
+        "Modbus write"
+      ]
+    },
+    "pass_3_instrument_wizard_unsaved_guard": {
+      "issue": 2179,
+      "pull_request": 2180,
+      "parent": 1923,
+      "content": "only the operator's own edits count as unsaved input; the adapter poll never raises the question; back link, sidebar, top bar and reload ask; «Почати новий прилад» asks before dropping corrections"
+    },
+    "in_review": [
+      {
+        "issue": 2181,
+        "pull_request": 2182,
+        "content": "A8: the energy export starts from the period of the chart on the screen"
+      },
+      {
+        "issue": 2183,
+        "pull_request": 2184,
+        "content": "A9 in the browser on a bench with a simulated Device Agent"
+      }
+    ],
+    "release": {
+      "plan": "docs/operations/redesign-release-candidate.md",
+      "state": "not built, not deployed",
+      "live_verified_2026_12_09": {
+        "lan": "c3420ffc309a92be5902be347f5e3465b1d4c10d / Dq1nFrHbUe0hDQB-ugeio",
+        "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
+      },
+      "ssd": {
+        "free_gib": 20.21,
+        "free_gib_before_dev_worktree_cleanup": 19.38,
+        "lan_prepare_needs_gib": 23.67,
+        "growth_gib_per_day": 0.45,
+        "broker_eligible_total_gib": 22.17,
+        "issue": 1877
+      },
+      "owner_request": {
+        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh",
+        "sha256": "c4ec819671af126e6b26deba5e0e20ee8d2623de4f915d0179809367c77c6e88",
+        "does": "read-only report; approvals for storage.remove-images bd1d7115… and storage.remove-inbox-artifacts 4ac872ed…; deletes nothing",
+        "verified": "sandbox run with stubbed sudo, docker, systemctl and broker; not run on the Pi"
+      }
     }
   }
 }
