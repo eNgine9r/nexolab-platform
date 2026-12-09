@@ -735,6 +735,32 @@ for (const width of [390, 1280]) {
       await expect(timestamp).toHaveAttribute("datetime", /T/);
       const instant = await timestamp.getAttribute("datetime");
       if (!instant) throw new Error("Inspector has no measured instant");
+      // acceptance A3 (#2188): the keyboard alone steps the cursor point by point and zooms the picture
+      await page.keyboard.press("ArrowRight");
+      await expect(timestamp).not.toHaveAttribute("datetime", instant);
+      await page.keyboard.press("ArrowLeft");
+      await expect(timestamp).toHaveAttribute("datetime", instant);
+      const visibleSpan = async () =>
+        Number(await host.getAttribute("data-chart-x-domain-to-ms")) -
+        Number(await host.getAttribute("data-chart-x-domain-from-ms"));
+      const wholeSpan = await visibleSpan();
+      await page.keyboard.press("+");
+      await expect.poll(visibleSpan).toBeLessThan(wholeSpan);
+      const zoomedSpan = await visibleSpan();
+      await page.keyboard.press("-");
+      await expect.poll(visibleSpan).toBeGreaterThan(zoomedSpan);
+      // «0» shows the whole loaded period again
+      await page.keyboard.press("0");
+      await expect.poll(visibleSpan).toBeGreaterThan(zoomedSpan);
+      await expect(host).toBeFocused();
+      await page.keyboard.press("Home");
+      await expect(timestamp).toHaveAttribute("datetime", /T/);
+      const chosen = await timestamp.getAttribute("datetime");
+      // a new measurement moves neither the focus nor the chosen point
+      publishExplorerSample(fixture.equipmentId, fixture.channels[0], 7.77);
+      await page.waitForTimeout(2_000);
+      await expect(host).toBeFocused();
+      await expect(timestamp).toHaveAttribute("datetime", chosen ?? "");
       const expected = (timeZone: string) =>
         new Intl.DateTimeFormat("uk-UA", {
           year: "numeric",
