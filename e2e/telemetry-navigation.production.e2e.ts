@@ -192,7 +192,7 @@ async function waitForRouteUsable(page: Page, route: RouteKey): Promise<void> {
     return;
   }
   if (route === "live") {
-    await expect(page.getByRole("button", { name: "Live Data", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: "Швидке порівняння", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );

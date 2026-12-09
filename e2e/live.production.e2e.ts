@@ -934,7 +934,7 @@ test("Live inventory remains readable and keyboard-operable at mobile widths", a
     expect(new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);
     await expect(page.getByTestId("live-workspace-guidance")).toHaveCount(0);
     await expect(page.getByText("До 64 точок вимірювання на одній панелі")).toBeVisible();
-    await page.getByRole("button", { name: "Live Data", exact: true }).click();
+    await page.getByRole("button", { name: "Швидке порівняння", exact: true }).click();
     await expect(compare).toBeChecked();
     expect(new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);
     await compare.uncheck();

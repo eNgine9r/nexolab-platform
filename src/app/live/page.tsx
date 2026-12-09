@@ -7,7 +7,7 @@ export default function LivePage() {
     <Suspense
       fallback={
         <main className="grid min-h-screen place-items-center bg-[#06142a] text-sm text-slate-400">
-          Підготовка Live Data workspace…
+          Підготовка сторінки «Графіки»…
         </main>
       }
     >

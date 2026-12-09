@@ -498,7 +498,7 @@ export function useLiveDashboardTelemetry({
   }, []);
 
   const exportCsv = useCallback(async (): Promise<LiveDashboardCsvDownload> => {
-    if (!dashboard || !active) throw new Error("Saved Dashboard is not active.");
+    if (!dashboard || !active) throw new Error("Збережена панель не відкрита.");
     setExportStatus("exporting");
     setExportError(null);
     try {
@@ -930,7 +930,9 @@ export function useLiveDashboardTelemetry({
       setHistoryProgress(null);
       setHistoryStatus("error");
       setHistoryError(
-        nextError instanceof Error ? nextError : new Error("Saved Dashboard history failed to load."),
+        nextError instanceof Error
+          ? nextError
+          : new Error("Не вдалося завантажити історію збереженої панелі."),
       );
     });
 
