@@ -20,7 +20,10 @@ const BY_CODE: Readonly<Record<string, string>> = {
     "Для цього запису така дія зараз недоступна. Оновіть сторінку, щоб побачити його стан.",
   commissioning_equipment_reference_invalid:
     "Вибрана вітрина недоступна. Оберіть іншу або додайте прилад без вітрини.",
-  commissioning_activation_conflict: "Цю адресу на цьому адаптері вже використовує інший прилад.",
+  // the server uses one code for an address already taken on the adapter and for a cabinet that already has
+  // an active instrument
+  commissioning_activation_conflict:
+    "Інший активний прилад уже використовує цю адресу на цьому адаптері або цю вітрину. Оберіть іншу адресу чи вітрину.",
   commissioning_activation_not_found: "Зчитування для цього приладу ще не вмикали.",
   commissioning_preflight_not_found: CHECK_FIRST,
   commissioning_preflight_stale: CHECK_FIRST,

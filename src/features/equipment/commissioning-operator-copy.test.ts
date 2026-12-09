@@ -4,9 +4,10 @@ import { commissioningErrorText } from "./commissioning-operator-copy";
 
 describe("commissioningErrorText (#2192)", () => {
   it("explains a known refusal by its code, whatever the status", () => {
-    expect(commissioningErrorText("commissioning_activation_conflict", 409)).toBe(
-      "Цю адресу на цьому адаптері вже використовує інший прилад.",
-    );
+    // one server code covers a taken address and a cabinet that already has an active instrument
+    const conflict = commissioningErrorText("commissioning_activation_conflict", 409);
+    expect(conflict).toContain("цю адресу на цьому адаптері");
+    expect(conflict).toContain("цю вітрину");
     expect(commissioningErrorText("device_agent_unavailable", 503)).toContain("Вузол зчитування недоступний");
     expect(commissioningErrorText("commissioning_preflight_stale", 409)).toContain(
       "Спершу перевірте зв’язок",
