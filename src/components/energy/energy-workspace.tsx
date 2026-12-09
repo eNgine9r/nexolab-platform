@@ -32,6 +32,7 @@ import {
 } from "@/features/energy/energy-consumption-total";
 import { EnergyParameterDialog } from "@/components/energy/energy-parameter-dialog";
 import { EnergyExportDialog } from "@/components/energy/energy-export-dialog";
+import { energyExportScreenPeriod } from "@/features/energy/energy-export-screen-period";
 import type { EnergyExportController } from "@/features/energy/use-energy-export";
 import { ChartDensityControl } from "@/components/charts/chart-density-control";
 import type { ChartDensityMode } from "@/features/charts/density";
@@ -1077,6 +1078,7 @@ export function EnergyWorkspace({
         <EnergyExportDialog
           model={exporter}
           nodeId={nodeId}
+          screenPeriod={energyExportScreenPeriod(telemetry.historyRange, telemetry.historyWindow)}
           defaults={selectedPairs.filter((pair) =>
             pair.meterKey ? selectedMeterKeys.includes(pair.meterKey) : visibleUnitIds.includes(pair.unitId),
           )}

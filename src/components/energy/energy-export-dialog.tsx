@@ -18,6 +18,7 @@ import {
   resolveKyivInput,
   selectedKyivTime,
 } from "@/features/energy/energy-export-time";
+import type { EnergyExportScreenPeriod } from "@/features/energy/energy-export-screen-period";
 import { ENERGY_METERS } from "@/features/energy/energy-telemetry";
 import type { EnergySeriesSelection } from "@/features/energy/energy-series-selection";
 import type { EnergyExportController } from "@/features/energy/use-energy-export";
@@ -151,15 +152,23 @@ function WallTime({
   );
 }
 
+/** The instant as the export sends it: whole seconds, like the Europe/Kyiv fields of the form. */
+function wholeSecond(value: string): string {
+  return new Date(Math.floor(Date.parse(value) / 1000) * 1000).toISOString();
+}
+
 export function EnergyExportDialog({
   model,
   defaults,
   nodeId = DEFAULT_ENERGY_NODE_ID,
+  screenPeriod = null,
   onClose,
 }: {
   model: EnergyExportController;
   defaults: readonly EnergySeriesSelection[];
   nodeId?: string;
+  /** #2181 (acceptance A8): the period of the chart on the screen; a new export starts from it. */
+  screenPeriod?: EnergyExportScreenPeriod | null;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -185,11 +194,21 @@ export function EnergyExportDialog({
   }, [items, defaults, nodeId]);
   const [keys, setKeys] = useState<string[] | null>(() => initial?.series.map(energyExportSeriesKey) ?? null);
   const chosenKeys = keys ?? defaultKeys;
-  const [period, setPeriod] = useState<string>(initial ? "custom" : "1h");
-  const [fromInput, setFromInput] = useState(() => kyivInput(initial?.from ?? Date.now() - 3600000));
-  const [toInput, setToInput] = useState(() => kyivInput(initial?.to ?? Date.now()));
-  const [fromOccurrence, setFromOccurrence] = useState(initial ? new Date(initial.from).toISOString() : "");
-  const [toOccurrence, setToOccurrence] = useState(initial ? new Date(initial.to).toISOString() : "");
+  // #2181: an unfinished export keeps its own period; a new one starts from the chart on the screen
+  const screenWindow =
+    screenPeriod?.kind === "window"
+      ? { from: wholeSecond(screenPeriod.from), to: wholeSecond(screenPeriod.to) }
+      : null;
+  const startWindow = initial ? { from: initial.from, to: initial.to } : screenWindow;
+  const [period, setPeriod] = useState<string>(
+    startWindow ? "custom" : screenPeriod?.kind === "preset" ? screenPeriod.preset : "1h",
+  );
+  const [fromInput, setFromInput] = useState(() => kyivInput(startWindow?.from ?? Date.now() - 3600000));
+  const [toInput, setToInput] = useState(() => kyivInput(startWindow?.to ?? Date.now()));
+  const [fromOccurrence, setFromOccurrence] = useState(
+    startWindow ? new Date(startWindow.from).toISOString() : "",
+  );
+  const [toOccurrence, setToOccurrence] = useState(startWindow ? new Date(startWindow.to).toISOString() : "");
   const [step, setStep] = useState<EnergyExportStep>(initial?.step_seconds ?? 0);
   const [statistics, setStatistics] = useState<EnergyExportStatistic[]>(initial?.statistics ?? ["avg"]);
   const [format, setFormat] = useState<EnergyExportOptions["format"]>(initial?.format ?? "xlsx");
@@ -238,6 +257,21 @@ export function EnergyExportDialog({
   const from = selectedKyivTime(fromInput, fromOccurrence);
   const to = selectedKyivTime(toInput, toOccurrence);
   const invalidRange = period === "custom" && (!from || !to || Date.parse(from) >= Date.parse(to));
+  const sameAsScreen =
+    screenPeriod?.kind === "preset"
+      ? period === screenPeriod.preset
+      : screenWindow !== null && period === "custom" && from === screenWindow.from && to === screenWindow.to;
+  const takeScreenPeriod = () => {
+    if (screenPeriod?.kind === "preset") {
+      setPeriod(screenPeriod.preset);
+    } else if (screenWindow) {
+      setPeriod("custom");
+      setFromInput(kyivInput(screenWindow.from));
+      setToInput(kyivInput(screenWindow.to));
+      setFromOccurrence(screenWindow.from);
+      setToOccurrence(screenWindow.to);
+    }
+  };
   const prepared = job?.status === "preview_ready" && binding === signature;
   const available =
     resolutionBinding === resolutionSignature && job?.preview ? job.preview.available_steps : [0];
@@ -478,6 +512,21 @@ export function EnergyExportDialog({
                   </button>
                 ))}
               </div>
+              {screenPeriod ? (
+                <p className="mt-2 text-xs text-slate-400" data-testid="energy-export-screen-period">
+                  {sameAsScreen ? (
+                    "Період як на графіку на екрані."
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={takeScreenPeriod}
+                      className="text-cyan-200 underline underline-offset-2 hover:text-cyan-100"
+                    >
+                      Узяти період із графіка
+                    </button>
+                  )}
+                </p>
+              ) : null}
               {period === "custom" ? (
                 <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
                   <WallTime
