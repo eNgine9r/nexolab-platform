@@ -21,6 +21,9 @@ describe("commissioningErrorText (#2192)", () => {
     expect(commissioningErrorText(undefined, 409)).toContain("дані вже змінилися");
     expect(commissioningErrorText("request_failed", 500)).toContain("Сервер не зміг виконати дію");
     expect(commissioningErrorText("request_failed", null)).toBe("Дію не виконано. Повторіть спробу.");
+    // a code that happens to name something every object has is still an unknown code
+    expect(commissioningErrorText("toString", 409)).toContain("дані вже змінилися");
+    expect(commissioningErrorText("constructor", null)).toBe("Дію не виконано. Повторіть спробу.");
   });
 
   it("never shows a server sentence, an English word or the word «комісіонування»", () => {
