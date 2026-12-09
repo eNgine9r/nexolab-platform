@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-09T14:28:00Z",
+  "timestamp": "2026-12-09T15:11:00Z",
   "actor": "claude",
-  "event": "UI redesign: Back-button guard for unsaved work (A10, #2209), «Графіки» in Ukrainian (#2207), single-address check (#2211); second release candidate beb3665c built and verified in CI; not staged — SSD below the LAN gate.",
+  "event": "Release space: first owner step executed through the Operator Broker (receipts 888, 889; +1.11 GiB; 20.31 GiB free); second owner step prepared; legacy workspaces 1518/1520 verified; release candidate beb3665c unchanged, not staged.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner runs owner-package-release-space-20261209.sh; then the second space package and the consolidated frontend release per docs/operations/redesign-release-candidate.md, then the site checks (A6 without WAN, Raspberry Pi, technician). In the repository: remaining #1923 items and #2194.",
+  "next_action": "Owner runs owner-package-release-space-2-20261209.sh and decides on workspaces 1518/1520; then the agent removes the approved checkouts, stages and releases LAN and :443 per docs/operations/redesign-release-candidate.md, then the site checks.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -5956,7 +5956,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-09T14:28:00Z",
+    "updated_at": "2026-12-09T15:11:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -6268,20 +6268,26 @@
         "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
       },
       "ssd": {
-        "free_gib": 20.21,
+        "free_gib": 20.31,
         "free_gib_before_dev_worktree_cleanup": 19.38,
         "lan_prepare_needs_gib": 23.67,
         "growth_gib_per_day": 0.45,
         "broker_eligible_total_gib": 22.17,
         "issue": 1877,
         "free_gib_2026_12_09_1245utc": 20.17,
-        "free_gib_2026_12_09_1430utc": 20.14
+        "free_gib_2026_12_09_1430utc": 20.14,
+        "free_bytes_2026_12_09_1505utc": 21806923776,
+        "short_of_lan_gate_gib": 3.57
       },
       "owner_request": {
-        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh",
-        "sha256": "c4ec819671af126e6b26deba5e0e20ee8d2623de4f915d0179809367c77c6e88",
-        "does": "read-only report; approvals for storage.remove-images bd1d7115… and storage.remove-inbox-artifacts 4ac872ed…; deletes nothing",
-        "verified": "sandbox run with stubbed sudo, docker, systemctl and broker; not run on the Pi"
+        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-2-20261209.sh",
+        "sha256": "6aed37eb180a7106890c19a2b9488350963486e222f655789cd9d5552f8304f8",
+        "does": "read-only report on legacy workspaces 1518/1520; approvals for storage.remove-workspaces manifests 2925c30a… and 3765d0c3… (36 clean checkouts, 0.70 GiB) after a per-checkout check; deletes and changes nothing",
+        "verified": "sandbox run with stubbed sudo, docker and broker; not run on the Pi",
+        "owner_decisions": [
+          "workspace 1518 (1.99 GiB): needs its drop-in of the inactive legacy unit taken out first",
+          "workspace 1520: four exact paths (1.38 GiB) or nothing"
+        ]
       },
       "candidate": {
         "source": "beb3665c1b24c92d3e52cb185904af36e81eb29c",
@@ -6303,7 +6309,26 @@
       },
       "superseded_candidates": [
         "4ac8eca042b829cab05f5d308385bb8d31f118b0"
-      ]
+      ],
+      "owner_step_1": {
+        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh",
+        "sha256": "c4ec819671af126e6b26deba5e0e20ee8d2623de4f915d0179809367c77c6e88",
+        "run_by_owner": "2026-12-09T14:54Z",
+        "executed": [
+          {
+            "op": "storage.remove-images",
+            "manifest": "bd1d7115289807feb936f507adcc56a25bde2fc17a509f55ff04254a38db3af4",
+            "receipt": 888,
+            "freed_bytes": 968904704
+          },
+          {
+            "op": "storage.remove-inbox-artifacts",
+            "manifest": "4ac872ed68f366e8ea6dba2b3a56bdce7d43ad8f0e3bd5940c4ae47aea0c10a2",
+            "receipt": 889,
+            "freed_bytes": 226385920
+          }
+        ]
+      }
     },
     "pass_3_instrument_flow_1923": {
       "parent": 1923,

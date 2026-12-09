@@ -1,3 +1,11 @@
+## 2026-12-09 (2) — SSD still 3.57 GiB below the LAN release gate after the first owner step
+
+- **Done:** the owner ran the step of 2026-12-09. The agent used both approvals through the Operator Broker and nothing beyond them: three never-activated images (receipt 888, 0.90 GiB) and the undeployed LAN ZIP of `3ac0322f` (receipt 889, 0.21 GiB). Free: 20.31 GiB.
+- **Owner step 2, prepared:** `bash ~nexolab-dev/owner-outbox/owner-package-release-space-2-20261209.sh` (SHA-256 `6aed37eb180a7106890c19a2b9488350963486e222f655789cd9d5552f8304f8`). It deletes and changes nothing: a read-only report on the two legacy HTTPS workspaces (state of the legacy chain, processes and mounts, every record that names them, sizes and SHA-256) and 24 h approvals for two manifests of clean development checkouts (W1 `2925c30a…`, W2 `3765d0c3…`, 36 checkouts, 0.70 GiB), each checkout checked first for work that exists only there.
+- **Decisions that stay with the owner:** workspace 1518 (1.99 GiB) can go through the Broker only after its one drop-in of the inactive legacy unit is taken out — a change of system configuration. Workspace 1520 (2.12 GiB) is the working directory of that unit and a historical rollback target; four exact paths in it (1.38 GiB) would be enough. Verification and arithmetic: #1877, comment «2026-12-09 (4)».
+- **Arithmetic:** 20.31 + 0.70 + 1.99 + 1.38 = 24.38 GiB against 23.88 GiB needed. Without anything from 1520 the gate is 0.88 GiB away.
+- **Observed and not explained:** before the step the free space fell from 20.13 to 19.20 GiB within minutes while a PostgreSQL autovacuum ran; the reserve of 20 GiB was below its line for about fifteen minutes. The development session wrote nothing.
+
 ## 2026-12-09 — SSD below the LAN release gate; one owner step (replaces the approval request of 2026-12-04)
 
 - Run as `nexolab`: `bash ~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh` (`c4ec819671af126e6b26deba5e0e20ee8d2623de4f915d0179809367c77c6e88`).
