@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { getRefrigerationEquipment } from "@/data/refrigeration";
@@ -14,10 +14,11 @@ vi.mock("next/link", () => ({
     </a>
   ),
 }));
+const navigation = vi.hoisted(() => ({ replace: vi.fn(), search: "q=SHOW&zone=A" }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/equipment-layouts",
-  useSearchParams: () => new URLSearchParams("q=SHOW&zone=A"),
-  useRouter: () => ({ replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(navigation.search),
+  useRouter: () => ({ replace: navigation.replace }),
 }));
 
 function item(): LayoutCatalogReadyItem {
@@ -128,5 +129,40 @@ describe("direct scheme navigation from the catalog", () => {
       />,
     );
     expect(screen.getByRole("link", { name: "Редагувати схему SHOW-106" })).toBeVisible();
+  });
+});
+
+describe("catalog filters chosen faster than the address catches up (#2203)", () => {
+  it("keeps the first filter when a second one is chosen before the address has changed", () => {
+    navigation.replace.mockClear();
+    navigation.search = "q=SHOW&zone=A";
+    const view = render(
+      <EquipmentLayoutsCatalog state="ready" items={[item()]} error={null} onRetry={() => undefined} />,
+    );
+    // the address stays as it was rendered: the router has not caught up between the two choices
+    fireEvent.change(screen.getByLabelText("Життєвий цикл обладнання"), { target: { value: "active" } });
+    fireEvent.change(screen.getByLabelText("Стан схеми"), { target: { value: "draft-only" } });
+
+    expect(navigation.replace).toHaveBeenCalledTimes(2);
+    const last = new URL(navigation.replace.mock.calls[1][0] as string, "http://nexolab.invalid");
+    expect(last.searchParams.get("lifecycle")).toBe("active");
+    expect(last.searchParams.get("layout")).toBe("draft-only");
+    expect(last.searchParams.get("q")).toBe("SHOW");
+    expect(last.searchParams.get("zone")).toBe("A");
+
+    // the address catches up; a change made elsewhere afterwards (the Back button) is not overridden
+    navigation.search = "q=SHOW&zone=A&lifecycle=active&layout=draft-only";
+    view.rerender(
+      <EquipmentLayoutsCatalog state="ready" items={[item()]} error={null} onRetry={() => undefined} />,
+    );
+    navigation.search = "q=SHOW&zone=A&lifecycle=maintenance&layout=draft-only";
+    view.rerender(
+      <EquipmentLayoutsCatalog state="ready" items={[item()]} error={null} onRetry={() => undefined} />,
+    );
+    fireEvent.change(screen.getByLabelText("Стан схеми"), { target: { value: "all" } });
+    const afterBack = new URL(navigation.replace.mock.calls[2][0] as string, "http://nexolab.invalid");
+    expect(afterBack.searchParams.get("lifecycle")).toBe("maintenance");
+    expect(afterBack.searchParams.get("layout")).toBeNull();
+    navigation.search = "q=SHOW&zone=A";
   });
 });

@@ -48,6 +48,11 @@ import {
   type SupportedDeviceProfile,
 } from "@/features/equipment/commissioning-repository";
 import { activationStateText, bindingKindText } from "@/features/equipment/commissioning-operator-copy";
+import {
+  rememberWizardStep,
+  takeRememberedWizardStep,
+} from "@/features/equipment/commissioning-wizard-memory";
+import { factoryUnitId } from "@/features/equipment/factory-unit-id";
 import { createEquipmentRegistryRuntime } from "@/features/equipment/runtime";
 import {
   CONNECTION_FAILURE_POLLS,
@@ -237,7 +242,8 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
           syncDraft({ ...emptyDraft, targetEquipmentKey: target });
           idempotencyKey.current = null;
         }
-        setStep(0);
+        // #2199: a record that was saved a moment ago on another step reopens on that step, once
+        setStep(loadedSession ? takeRememberedWizardStep(loadedSession.id, steps.length) : 0);
         setError(null);
         setLoadedRepository(repository);
         setLoadState("ready");
@@ -384,8 +390,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       deviceClass: profile.deviceClass,
       manufacturer: profile.manufacturer,
       model: profile.models[0] ?? "",
-      unitId:
-        profile.id === "danfoss-ak-cc25-pro" ? 35 : current.profileId === profile.id ? current.unitId : null,
+      unitId: factoryUnitId(profile.id) ?? (current.profileId === profile.id ? current.unitId : null),
     }));
   };
 
@@ -407,7 +412,10 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       setSession(saved);
       setUnsupportedChoice(saved.lifecycle === "unsupported" && !saved.profileId);
       syncDraft(sessionToWrite(saved));
-      if (!commissioningId) router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
+      if (!commissioningId) {
+        rememberWizardStep(saved.id, step);
+        router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
+      }
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
       setError(message(cause));
@@ -438,7 +446,10 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       if (activeRepository.current !== operationRepository) return;
       setSession(saved);
       syncDraft(sessionToWrite(saved));
-      if (!commissioningId) router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
+      if (!commissioningId) {
+        rememberWizardStep(saved.id, step);
+        router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
+      }
 
       if (saved.lifecycle === "verified") return;
       if (saved.lifecycle !== "ready_for_preflight") {

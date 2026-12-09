@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { factoryUnitId } from "@/features/equipment/factory-unit-id";
 import { instrumentLiveLink } from "@/features/equipment/instrument-live-link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
@@ -266,7 +267,7 @@ export function QuickDeviceSetup(props: Props) {
                     deviceClass: item.deviceClass,
                     manufacturer: item.manufacturer,
                     model: item.models[0] ?? item.displayName,
-                    unitId: item.id === "danfoss-ak-cc25-pro" ? 35 : null,
+                    unitId: factoryUnitId(item.id),
                   });
                 else patch({ profileId: null, manufacturer: "", model: "", unitId: null });
               }}

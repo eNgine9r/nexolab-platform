@@ -250,6 +250,8 @@ function runtime(repository: CommissioningRepository | null, error: string | nul
 
 describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
   beforeEach(() => {
+    // #2199: a draft saved by one test must not choose the step of the next one
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     navigation.searchParams = new URLSearchParams("advanced=1");
     security.value.membership.organizationId = "organization-a";
@@ -863,6 +865,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
 
 describe("CommissioningWizardScreen unsaved input (#1923)", () => {
   beforeEach(() => {
+    window.sessionStorage.clear();
     vi.clearAllMocks();
     navigation.searchParams = new URLSearchParams("advanced=1");
     security.value.membership.organizationId = "organization-a";
@@ -948,5 +951,84 @@ describe("CommissioningWizardScreen unsaved input (#1923)", () => {
     back.addEventListener("click", (event) => event.preventDefault(), { once: true });
     fireEvent.click(back);
     expect(confirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CommissioningWizardScreen step after the first save (#2199)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    navigation.searchParams = new URLSearchParams("advanced=1");
+    security.value.membership.organizationId = "organization-a";
+  });
+
+  it("reopens the saved record on the step the engineer was on, once", async () => {
+    const saved: CommissioningSession = {
+      ...persistedSession,
+      lifecycle: "draft",
+      manufacturer: "Embraco",
+      model: "Sync",
+      profileId: "embraco-sync",
+      profileVersion: "embraco-sync-fc03-v1.00.04",
+      transportKind: "modbus_rtu",
+      unsupportedReason: null,
+    };
+    const createSession = vi.fn().mockResolvedValue(saved);
+    runtimeFactory.create.mockReturnValue(
+      runtime(commissioningRepository(async () => saved, { createSession })),
+    );
+
+    // a new draft: choose the model, go to the connection step and save there
+    const first = render(<CommissioningWizardScreen commissioningId={null} />);
+    await screen.findByRole("heading", { name: "Новий прилад" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Підтримуваний профіль" }), {
+      target: { value: "embraco-sync" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    expect(screen.getByRole("heading", { name: "Підключення RS-485" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenCalledWith("/equipment/onboarding/commissioning-a"),
+    );
+    // the address of the page gets no parameter for the step
+    expect(navigation.replace).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    // the page of the saved record opens the wizard anew — on the same step
+    const reopened = render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Embraco Sync" });
+    expect(screen.getByRole("heading", { name: "Підключення RS-485" })).toBeInTheDocument();
+    reopened.unmount();
+
+    // an ordinary visit later starts at the first step, as before
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Embraco Sync" });
+    expect(screen.queryByRole("heading", { name: "Підключення RS-485" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Підтримуваний профіль" })).toBeInTheDocument();
+  });
+
+  it("does not use a step remembered long ago", async () => {
+    window.sessionStorage.setItem(
+      "nexolab.onboarding.step-after-save",
+      JSON.stringify({ sessionId: "commissioning-a", step: 1, at: Date.now() - 5 * 60_000 }),
+    );
+    runtimeFactory.create.mockReturnValue(runtime(commissioningRepository(async () => persistedSession)));
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Organization A Controller" });
+    expect(screen.getByRole("combobox", { name: "Підтримуваний профіль" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Підключення RS-485" })).not.toBeInTheDocument();
+  });
+
+  it("does not use a step remembered for another record", async () => {
+    window.sessionStorage.setItem(
+      "nexolab.onboarding.step-after-save",
+      JSON.stringify({ sessionId: "commissioning-other", step: 3, at: Date.now() }),
+    );
+    runtimeFactory.create.mockReturnValue(runtime(commissioningRepository(async () => persistedSession)));
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Organization A Controller" });
+    expect(screen.getByRole("combobox", { name: "Підтримуваний профіль" })).toBeInTheDocument();
+    // a note for another record is not kept around
+    expect(window.sessionStorage.getItem("nexolab.onboarding.step-after-save")).toBeNull();
   });
 });
