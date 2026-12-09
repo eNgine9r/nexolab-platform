@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -45,6 +54,7 @@ import {
   reconcileLiveConnectionTolerant,
   useLiveConnections,
 } from "@/features/equipment/use-live-connections";
+import { confirmLeaveIfUnsaved, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 
 const steps = [
@@ -86,6 +96,19 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
   const [session, setSession] = useState<CommissioningSession | null>(null);
   const [loadedRepository, setLoadedRepository] = useState<CommissioningRepository | null>(null);
   const [draft, setDraft] = useState<CommissioningSessionWrite>(emptyDraft);
+  // #1923: input of the operator that is not on the server yet. Only the operator's own edits count: the
+  // adapter list poll changes the draft too, and that must never raise a question when the operator leaves.
+  const [edited, setEdited] = useState(false);
+  /** The operator changed the draft. */
+  const editDraft = useCallback<Dispatch<SetStateAction<CommissioningSessionWrite>>>((update) => {
+    setEdited(true);
+    setDraft(update);
+  }, []);
+  /** The draft now equals what the server holds (loaded, saved, cancelled or refreshed). */
+  const syncDraft = useCallback((next: CommissioningSessionWrite) => {
+    setEdited(false);
+    setDraft(next);
+  }, []);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [busy, setBusy] = useState(false);
   const [addressSearchBusy, setAddressSearchBusy] = useState(false);
@@ -110,6 +133,19 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
   const repository = runtime.commissioningRepository;
   const activeRepository = useRef(repository);
   const canManage = security.membership?.permissions.includes("equipment.manage") ?? false;
+
+  // #1923: the sidebar, the top bar and the back link ask before the operator's unsaved input is dropped
+  const unsavedInput = edited && canManage;
+  useUnsavedChanges(unsavedInput);
+  useEffect(() => {
+    if (!unsavedInput) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [unsavedInput]);
 
   useLayoutEffect(() => {
     activeRepository.current = repository;
@@ -195,9 +231,9 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
         setSession(loadedSession);
         setUnsupportedChoice(Boolean(loadedSession?.lifecycle === "unsupported" && !loadedSession.profileId));
         if (loadedSession) {
-          setDraft(sessionToWrite(loadedSession));
+          syncDraft(sessionToWrite(loadedSession));
         } else {
-          setDraft({ ...emptyDraft, targetEquipmentKey: target });
+          syncDraft({ ...emptyDraft, targetEquipmentKey: target });
           idempotencyKey.current = null;
         }
         setStep(0);
@@ -212,7 +248,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
         setEquipment([]);
         setSession(null);
         setUnsupportedChoice(false);
-        setDraft(emptyDraft);
+        syncDraft(emptyDraft);
         setLoadedRepository(repository);
         setLoadState("error");
         setBusy(false);
@@ -226,6 +262,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     runtime.equipmentRepository,
     searchParams,
     security.state,
+    syncDraft,
   ]);
 
   useEffect(() => {
@@ -334,13 +371,13 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     if (profileId === "unsupported") {
       setUnsupportedChoice(true);
       setStep(0);
-      setDraft((current) => ({ ...current, profileId: null, manufacturer: "", model: "" }));
+      editDraft((current) => ({ ...current, profileId: null, manufacturer: "", model: "" }));
       return;
     }
     const profile = profiles.find((item) => item.id === profileId);
     if (!profile) return;
     setUnsupportedChoice(false);
-    setDraft((current) => ({
+    editDraft((current) => ({
       ...current,
       profileId: profile.id,
       deviceClass: profile.deviceClass,
@@ -368,7 +405,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       if (activeRepository.current !== operationRepository) return;
       setSession(saved);
       setUnsupportedChoice(saved.lifecycle === "unsupported" && !saved.profileId);
-      setDraft(sessionToWrite(saved));
+      syncDraft(sessionToWrite(saved));
       if (!commissioningId) router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
@@ -399,7 +436,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
         : await repository.createSession(normalizedDraft(draft), ensureIdempotencyKey(idempotencyKey));
       if (activeRepository.current !== operationRepository) return;
       setSession(saved);
-      setDraft(sessionToWrite(saved));
+      syncDraft(sessionToWrite(saved));
       if (!commissioningId) router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
 
       if (saved.lifecycle === "verified") return;
@@ -416,7 +453,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       const refreshed = await repository.getSession(saved.id);
       if (activeRepository.current !== operationRepository) return;
       setSession(refreshed);
-      setDraft(sessionToWrite(refreshed));
+      syncDraft(sessionToWrite(refreshed));
       setPreflight(result);
       setPreflightLoadKey(`${organizationId}:${saved.id}`);
       preflightIdempotencyKey.current = null;
@@ -443,7 +480,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       const saved = await repository.cancelSession(visibleSession.id, visibleSession.version);
       if (activeRepository.current !== operationRepository) return;
       setSession(saved);
-      setDraft(sessionToWrite(saved));
+      syncDraft(sessionToWrite(saved));
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
       setError(message(cause));
@@ -476,7 +513,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       }
       if (activeRepository.current !== operationRepository) return;
       setSession(refreshed);
-      setDraft(sessionToWrite(refreshed));
+      syncDraft(sessionToWrite(refreshed));
       setPreflight(result);
       setPreflightLoadKey(`${organizationId}:${visibleSession.id}`);
       setActivationPlan(plan);
@@ -517,7 +554,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       const refreshed = await repository.getSession(visibleSession.id);
       if (activeRepository.current !== operationRepository) return;
       setSession(refreshed);
-      setDraft(sessionToWrite(refreshed));
+      syncDraft(sessionToWrite(refreshed));
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
       setActivationError(message(cause));
@@ -559,6 +596,9 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
               <Link
                 href="/equipment?section=connections"
                 aria-label="Назад до підключень"
+                onClick={(event) => {
+                  if (!confirmLeaveIfUnsaved()) event.preventDefault();
+                }}
                 className="grid h-10 w-10 place-items-center rounded-xl border border-white/10 text-slate-400 hover:text-white focus:ring-2 focus:ring-cyan-300 focus:outline-none"
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -614,11 +654,13 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                   inventory={visibleConnections}
                   inventoryError={visibleConnectionError}
                   draft={draft}
-                  onDraft={setDraft}
+                  onDraft={editDraft}
+                  onEdited={() => setEdited(true)}
+                  hasUnsavedInput={unsavedInput}
                   onInventory={receiveConnections}
                   onSaved={(saved) => {
                     setSession(saved);
-                    setDraft(sessionToWrite(saved));
+                    syncDraft(sessionToWrite(saved));
                     if (quickKey) {
                       // finished only when monitoring runs, or when the model cannot be activated and is verified
                       const savedProfile = profiles.find((item) => item.id === saved.profileId);
@@ -635,6 +677,8 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                     if (quickKey) forgetQuickSession(quickKey);
                     setResumedQuickId(null);
                     setSession(null);
+                    // the operator asked for an empty form: nothing of the previous one is left to lose
+                    setEdited(false);
                   }}
                   canManage={canManage}
                 />
@@ -692,7 +736,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                   <WizardStep
                     step={step}
                     draft={draft}
-                    setDraft={setDraft}
+                    setDraft={editDraft}
                     profiles={profiles}
                     connections={visibleConnections}
                     connectionError={visibleConnectionError}
