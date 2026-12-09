@@ -1,6 +1,6 @@
 # NEXOLAB UI redesign: acceptance A1–A11, evidence and gaps (2026-12-05)
 
-Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing (see «Closed since the first version of this document»).
+Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing and on 2026-12-09 after the third (see «Closed since the first version of this document»).
 
 ## What this document is
 
@@ -131,6 +131,8 @@ Evidence:
 
 - the same file, «acceptance A9: a failed save keeps the input, the retry cannot create a second record, readings open» (#2140): the reason is shown, the name and the address stay editable, the retry uses the same idempotency key, «Показати показники» leads to «Графіки» of the instrument.
 
+- `src/components/equipment/commissioning-wizard-screen.test.tsx`, `src/components/equipment/quick-device-setup.test.tsx` and a step of `e2e/equipment-registry.production.e2e.ts` (#2180): unsaved operator input in the form and in the advanced wizard is not dropped silently; an adapter poll that changed the draft raises no question.
+
 Not covered: a browser e2e of the quick form; exactly one record checked on the server; «waiting for the first measurement» after success. The form reads the device and activates it, so a browser test needs a simulated device and Device Agent on the bench; no acceptance stack has one, and the real ones stay inactive until DR #1428.
 
 ### A10. A sensor on the scheme by touch or keyboard; leaving, saving after an error, reopening
@@ -145,6 +147,8 @@ Evidence:
 
 - `e2e/refrigeration-layout.production.e2e.ts`, «places and moves a sensor by touch, keeps unsaved work when leaving is refused, saves and reopens» (#2149): a 360 × 800 touch context in which every pointer action is a touch. A sensor is chosen, the photo is tapped, the marker is dragged with a finger; leaving is refused through a cabinet tab, the navigation menu and the top bar; the scheme is saved and, after a reload, the stored position equals the dragged one.
 - `src/components/dashboard/topbar.test.tsx` (#2149): the alerts bell, «Нова сесія», sign-out and the organization switch ask about unsaved work and stay when refused.
+- `e2e/refrigeration-layout.production.e2e.ts`, «scheme conflict: the second operator views the saved version, keeps the own work, then takes it» (#2177): two browser contexts work as two operators on one scheme. After the refused save the panel shows the saved version on the photo, read-only, with the differences («у вас підпис …», «у вас інше місце на фото», «є лише в актуальній версії»); the same button returns to the own name and place; taking the saved version asks first and writes nothing; the next save succeeds at the first try. The first read is failed on purpose and repeated. The panel fits 360 px.
+- `src/components/refrigeration/camera-scoped-layout-editor-implementation.test.tsx` and `src/features/refrigeration/refrigeration-structural-cache.test.ts` (#2177): the look reads the server's current state past the client caches; a late answer for another cabinet is not shown.
 
 Not covered: the browser Back button (no in-app guard for history navigation); touches closer than about half a second apart (the test paces them; two unpaced runs lost the click that followed the drag); a real phone and a real photo.
 
@@ -186,6 +190,11 @@ Second round (2026-12-05):
 - **A3** (#2163): a measured zero and a negative reading in the panel, the statistics and the file. No product defect was found.
 - **A6** (#2161): the Overview during a lost connection and after recovery; a sensor error that clears.
 
+Third round (2026-12-09):
+
+- **A10, two operators** (#2177, #2178): the second operator sees the saved scheme without losing the draft and can take it or save over it. Found by review and fixed in the same Work Package: the «current version» could have come from a client cache up to five minutes old.
+- **A9, unsaved input** (#2180): the instrument form and the advanced wizard ask before unsaved operator input is dropped.
+
 Product defects found by these tests and fixed in the same Work Packages:
 
 - On a phone, after a sensor was chosen the page said «натисніть потрібну точку на фото» while the photo was entirely below the screen (0 px reachable); it now scrolls into reach (638 px on the bench) (#2149).
@@ -199,7 +208,8 @@ Also in this round: on a phone the chart periods are one row and the cabinet's p
 
 ## Not verified outside CI
 
-- The redesign on the Raspberry Pi: it is not deployed. `:443` runs `3ac0322f` and the LAN runs `c3420ffc`.
+- The redesign on the Raspberry Pi: it is not deployed. `:443` runs `3ac0322f` and the LAN runs `c3420ffc` (read again on 2026-12-09). The release plan is `docs/operations/redesign-release-candidate.md`; the LAN step waits for SSD space (#1877).
+- Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.
 - Real meters, real alerts, and the eight-sensor first window (the bench has two sensor rows).

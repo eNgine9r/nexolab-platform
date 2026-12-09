@@ -222,6 +222,30 @@ async function readDraft(request: APIRequestContext, equipmentId: string): Promi
   return (await response.json()) as DraftPayload;
 }
 
+/**
+ * #2186: the Overview lists every sensor placed on a cabinet, also one that never sent a measurement. A scenario
+ * that measures the Overview of exactly its own cabinets first removes the cabinets left by earlier tests — the
+ * way an operator would, through the API, which ends their sensor bindings and keeps the records as history.
+ */
+async function removeOtherCabinets(request: APIRequestContext, keepIds: readonly string[]): Promise<number> {
+  const response = await request.get(`${apiBaseUrl}/api/v1/equipment`);
+  expect(response.status()).toBe(200);
+  const { items } = (await response.json()) as EquipmentListPayload;
+  let removed = 0;
+  for (const item of items) {
+    if (keepIds.includes(item.id)) continue;
+    const answer = await request.delete(`${apiBaseUrl}/api/v1/equipment/${item.id}`, {
+      headers: {
+        "If-Match": `W/"equipment-v${item.version}"`,
+        "X-Audit-Reason": "Browser acceptance: the Overview scenario starts with its own cabinets only",
+      },
+    });
+    expect(answer.status()).toBe(204);
+    removed += 1;
+  }
+  return removed;
+}
+
 async function readBindings(request: APIRequestContext, equipmentId: string): Promise<BindingListPayload> {
   const response = await request.get(`${apiBaseUrl}/api/v1/equipment/${equipmentId}/sensor-bindings`);
   expect(response.status()).toBe(200);
@@ -1820,6 +1844,10 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
   expect(closed.length).toBeGreaterThan(0);
   expect(closed.every((item) => item.unbound_at !== null)).toBe(true);
 
+  // Acceptance A1 starts from «one cabinet with a deviation and one stale channel». Cabinets of the earlier tests
+  // hold sensors that never measured; since #2186 the Overview lists those too, so they are removed first.
+  await removeOtherCabinets(request, [equipmentId, secondId]);
+
   // 8. #2113 (UI redesign, pass 1): on the Overview the cabinet's sensor is a row with its reading and time; one
   //    navigation action opens its 24-hour history with the sensor already chosen; «Назад» returns to the Overview.
   //    Bench data; the screenshots are the «after» half of the before/after comparison (PC and phone).
@@ -2619,6 +2647,29 @@ test("acceptance A6: the Overview names a lost connection, keeps the last readin
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
   await expect(lower).toBeVisible({ timeout: 60_000 });
+
+  // 0. A partial reply (#2186): the pilot's sensors answered, the sensor that the touch scenario placed on its
+  //    cabinet never sent a measurement. It is still on the Overview: no number, the reason in words, counted as
+  //    «без достовірного виміру» and named in «Потребує уваги». Nothing calls it current and nothing is a zero.
+  const silentChannel = "103-01";
+  const silent = rowOf(silentChannel);
+  await expect(silent).toHaveAttribute("data-state", "no_data", { timeout: 60_000 });
+  await expect(silent).toContainText("—");
+  await expect(silent).toContainText("Немає вимірів · від датчика ще не було жодного виміру");
+  await expect(silent).not.toContainText("°C");
+  const silentDeviation = page
+    .getByTestId("overview-deviation")
+    .and(page.locator(`[data-series-key*="${silentChannel}"]`));
+  await expect(silentDeviation).toContainText("Немає вимірів");
+  await expect(page.getByTestId("overview-sensor-summary").filter({ visible: true })).toContainText(
+    /без достовірного виміру: [1-9]/,
+  );
+  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2186-overview-silent-sensor-pc.png") });
+  // its first measurement turns the row into an ordinary one
+  publishPilotMeasurement(silentChannel, 4.6);
+  await expect(silent).toHaveAttribute("data-state", "current", { timeout: 30_000 });
+  await expect(silent).toContainText(/4[,.]6 °C/);
+  await expect(silentDeviation).toHaveCount(0);
 
   // 1. Recovery after a sensor error: the next valid reading replaces «Помилка датчика» and its card.
   publishPilotMeasurement(pilotChannels.upper, 5.4, "sensor_error");

@@ -134,6 +134,38 @@ describe("useDashboardTelemetry", () => {
     });
   });
 
+  it("#2186 reports a received latest reply apart from the connection state", async () => {
+    // an empty reply is still a reply: the status reads «offline», the signal says the server answered
+    adapterState.latest.mockResolvedValue({ items: [], count: 0, limit: 1000, offset: 0 });
+    const { result, unmount } = renderHook(() => useDashboardTelemetry());
+    await waitFor(() => expect(result.current.snapshotReceived).toBe(true));
+    expect(result.current.temperatures).toEqual([]);
+    expect(result.current.status).not.toBe("live");
+    unmount();
+
+    // a failed request is not a reply
+    adapterState.latest.mockRejectedValue(new Error("network"));
+    const failed = renderHook(() => useDashboardTelemetry());
+    await waitFor(() => expect(failed.result.current.error?.message).toBe("network"));
+    expect(failed.result.current.snapshotReceived).toBe(false);
+    failed.unmount();
+
+    // a full page may be a cut reply: a channel missing from it proves nothing
+    adapterState.latest.mockResolvedValue({
+      items: Array.from({ length: 1000 }, (_, index) => ({
+        ...sample,
+        event_id: `page-${index}`,
+        channel_id: `106-${String(index).padStart(4, "0")}`,
+      })),
+      count: 1000,
+      limit: 1000,
+      offset: 0,
+    });
+    const cut = renderHook(() => useDashboardTelemetry());
+    await waitFor(() => expect(cut.result.current.view?.samples.length).toBe(1000));
+    expect(cut.result.current.snapshotReceived).toBe(false);
+  });
+
   it("loads authenticated complete history and reloads the selected time range", async () => {
     const { result } = renderHook(() => useDashboardTelemetry({ enabled: true, organizationId: "org-1" }));
 

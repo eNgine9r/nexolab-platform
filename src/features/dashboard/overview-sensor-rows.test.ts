@@ -144,3 +144,118 @@ describe("#2113 Overview rows: which object, what reading, how fresh", () => {
     expect(overviewSensorSummary(groups)).toEqual({ total: 3, current: 1, stale: 1, failed: 1, alarms: 0 });
   });
 });
+
+describe("#2186 Overview rows: a placed sensor without a measurement keeps its row (acceptance A6)", () => {
+  // the reply holds one of the three placed sensors; the two others did not answer
+  const reply = [sample("106-01", 4.2)];
+
+  it("adds nothing until a reply has arrived", () => {
+    const groups = overviewSensorGroups(reply, NOW, { cabinets, sources });
+    expect(groups.flatMap((group) => group.rows.map((row) => row.channelId))).toEqual(["106-01"]);
+  });
+
+  it("lists every placed sensor: the silent ones say so, without a number, in their cabinet", () => {
+    const groups = overviewSensorGroups(reply, NOW, { cabinets, sources, placed: { known: reply } });
+
+    expect(
+      groups.map((group) => [group.name, group.problem, group.rows.map((row) => row.channelId)]),
+    ).toEqual([
+      ["Вітрина А", true, ["106-02", "106-01"]],
+      ["Вітрина Б", true, ["107-01"]],
+    ]);
+    const silent = groups[0].rows[0];
+    expect(silent).toMatchObject({
+      key: "placed:edge-01/106-02",
+      name: "Випарник",
+      kind: "no_data",
+      value: null,
+      capturedAtMs: null,
+      lastValid: null,
+      problem: true,
+      href: "/refrigeration/cab-a?tab=graphs&range=24h&returnTo=%2F",
+    });
+    expect(overviewSensorStateLabel(silent, NOW)).toBe("Немає вимірів");
+    // without an operator name the channel is named by its ID, as in the cabinet
+    expect(groups[1].rows[0].name).toBe("107-01");
+    // the answering sensor is untouched
+    expect(groups[0].rows[1]).toMatchObject({
+      channelId: "106-01",
+      kind: "current",
+      value: 4.2,
+      problem: false,
+    });
+    expect(overviewSensorSummary(groups)).toEqual({ total: 3, current: 1, stale: 0, failed: 2, alarms: 0 });
+  });
+
+  it("keeps the time and value of a last measurement that is older than a day", () => {
+    const old = sample("106-02", 5.1, { captured_at: "2026-12-02T09:00:00Z" });
+    const groups = overviewSensorGroups([...reply, old], NOW, {
+      cabinets,
+      sources,
+      placed: { known: [...reply, old] },
+    });
+    const silent = groups.flatMap((group) => group.rows).find((row) => row.channelId === "106-02");
+    expect(silent).toMatchObject({
+      kind: "no_data",
+      value: null,
+      unit: "degC",
+      capturedAtMs: Date.parse("2026-12-02T09:00:00Z"),
+      lastValid: { value: 5.1, atMs: Date.parse("2026-12-02T09:00:00Z") },
+    });
+    // it measured before, so it keeps the key of its series: the cabinet's chart finds its history by that key
+    // and the row links to the history of exactly this series
+    const withData = overviewSensorGroups([old], Date.parse("2026-12-02T09:00:30Z"), { cabinets, sources });
+    const seriesKey = withData[0].rows[0].key;
+    expect(seriesKey.startsWith("placed:")).toBe(false);
+    expect(silent?.key).toBe(seriesKey);
+    expect(silent?.href).toBe(cabinetSensorHistoryHref("cab-a", seriesKey));
+  });
+
+  it("takes the last valid reading from the loaded history when the newest old sample is a failed poll", () => {
+    const failedLongAgo = sample("106-02", null, { captured_at: "2026-12-02T09:00:00Z" });
+    const known = [...reply, failedLongAgo];
+    const earlier = { value: 4.8, atMs: Date.parse("2026-12-01T18:30:00Z") };
+    const asked: string[] = [];
+    const groups = overviewSensorGroups(known, NOW, {
+      cabinets,
+      sources,
+      placed: { known },
+      lastValidFor: (key) => {
+        asked.push(key);
+        return key.includes("106-02") ? earlier : null;
+      },
+    });
+    const silent = groups.flatMap((group) => group.rows).find((row) => row.channelId === "106-02");
+    expect(silent).toMatchObject({ kind: "no_data", value: null, lastValid: earlier });
+    // the history is asked by the series key of the sensor, not by a placeholder
+    expect(asked.some((key) => key === silent?.key)).toBe(true);
+    // a sensor without any sample has no series to ask for
+    const never = groups.flatMap((group) => group.rows).find((row) => row.channelId === "107-01");
+    expect(never).toMatchObject({ kind: "no_data", lastValid: null });
+    expect(asked.some((key) => key.startsWith("placed:"))).toBe(false);
+  });
+
+  it("does not add a hidden channel, a channel that is being connected, or one that reports something else", () => {
+    const humidity = sample("107-01", 55, { metric: "humidity", unit: "%" });
+    const known = [...reply, humidity];
+    const rows = (placed: NonNullable<Parameters<typeof overviewSensorGroups>[2]>["placed"]) =>
+      overviewSensorGroups(reply, NOW, { cabinets, sources, placed })
+        .flatMap((group) => group.rows.map((row) => row.channelId))
+        .sort();
+
+    // 107-01 reports humidity: it is not a silent temperature sensor
+    expect(rows({ known })).toEqual(["106-01", "106-02"]);
+    // the Overview may show 106-01 only
+    expect(rows({ known: reply, allowedChannelIds: new Set(["106-01"]) })).toEqual(["106-01"]);
+    // 106-02 has its own «being connected» row
+    expect(rows({ known, connectingChannelIds: new Set(["106-02"]) })).toEqual(["106-01"]);
+  });
+
+  it("turns the row into an ordinary one as soon as a measurement arrives", () => {
+    const next = [...reply, sample("106-02", 3.9)];
+    const groups = overviewSensorGroups(next, NOW, { cabinets, sources, placed: { known: next } });
+    const row = groups.flatMap((group) => group.rows).find((item) => item.channelId === "106-02");
+    expect(row).toMatchObject({ kind: "current", value: 3.9, problem: false });
+    expect(row?.key.startsWith("placed:")).toBe(false);
+  });
+});

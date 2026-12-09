@@ -6,6 +6,7 @@ import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 import type { ChartCursorInspection, ChartXDomain } from "@/features/charts/domain";
 import { chartPointBudget } from "@/features/charts/point-budget";
 import { chartInspectionTimestamps, inspectChartAtTimestamp } from "@/features/charts/inspection";
+import { isChartKeyboardZoomKey, keyboardZoomDomain } from "@/features/charts/keyboard-zoom";
 import type { ChartRendererAdapter, ChartRendererScene } from "@/features/charts/renderer-adapter";
 import { CHART_GRID_INSETS } from "@/features/charts/echarts-adapter";
 import { reportChartPlotWidth } from "@/features/charts/viewport-budget";
@@ -93,6 +94,13 @@ export function ChartRendererHost({
   }, [adapter, displayTimeZone, sharedCursorMs]);
 
   const inspectWithKeyboard = (event: KeyboardEvent<HTMLDivElement>) => {
+    // #2188 (acceptance A3): «+», «−» and «0» zoom the picture; with Ctrl, Cmd or Alt they stay the browser's own
+    if (isChartKeyboardZoomKey(event.key) && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      const next = keyboardZoomDomain(event.key, scene.xDomain, interactionDomain, sharedCursorMs);
+      if (next) onXDomainChange(next);
+      return;
+    }
     if (!["ArrowLeft", "ArrowRight", "Home", "End", "Escape"].includes(event.key)) return;
     event.preventDefault();
     if (event.key === "Escape") {
@@ -126,10 +134,15 @@ export function ChartRendererHost({
       data-range-selection-enabled={scene.rangeSelectionEnabled ? "true" : "false"}
       role="application"
       aria-label="Інтерактивний графік вимірювань"
-      aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape"
+      aria-describedby={`${chartId}-keys`}
+      aria-keyshortcuts="ArrowLeft ArrowRight Home End Escape Plus - 0"
       onKeyDown={inspectWithKeyboard}
       tabIndex={0}
     >
+      <span id={`${chartId}-keys`} className="sr-only" data-testid="chart-keyboard-hint">
+        Стрілки вліво і вправо — сусідня точка; Home і End — перша й остання точка; плюс і мінус — наблизити й
+        віддалити; нуль — увесь період; Escape — прибрати курсор.
+      </span>
       <div ref={containerRef} className="h-full w-full min-w-0" data-testid="chart-renderer-surface" />
     </div>
   );

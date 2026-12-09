@@ -74,14 +74,15 @@ export function DashboardShell() {
   // real temperature sample and show "0 channels". Fall back to all commissioned
   // temperature probes and say so explicitly instead of silently hiding live data.
   const monitoringRegistryUnavailable = security.mode === "live" && monitored.error !== null;
+  const overviewChannelFilter = overviewTemperatureChannelFilter({
+    live: security.mode === "live",
+    registryError: monitored.error,
+    visibleChannelIds: temperatureVisibility.visibleChannelIds,
+  });
   const telemetry = useDashboardTelemetry({
     enabled: securityReady,
     organizationId,
-    temperatureChannelIds: overviewTemperatureChannelFilter({
-      live: security.mode === "live",
-      registryError: monitored.error,
-      visibleChannelIds: temperatureVisibility.visibleChannelIds,
-    }),
+    temperatureChannelIds: overviewChannelFilter,
   });
   // #1852: one naming system on the Overview (tiles, chart legend, alerts and inventory)
   const nameSources = useOperatorNameSources(organizationId, security.mode === "live" && securityReady);
@@ -105,6 +106,33 @@ export function DashboardShell() {
     [nameSources, telemetry.temperatures, viewSamples],
   );
   const equipmentNames = nameSources.equipmentNames ?? {};
+  // #2186 (acceptance A6, a partial reply): once a complete reply of the server has been received, a sensor that
+  // is placed on a cabinet and allowed on the Overview keeps its row even when the reply holds no measurement of
+  // it. The signal is the reply itself, not the connection state: an empty reply reads «offline», and a later
+  // loss of the connection must not take the rows away. Keys, not arrays, are the dependencies, so an unchanged
+  // filter does not rebuild the rows on every render.
+  const replyArrived = telemetry.mode === "live" && telemetry.snapshotReceived === true;
+  const allowedChannelKey =
+    overviewChannelFilter === null ? null : [...new Set(overviewChannelFilter)].sort().join(",");
+  const connectingChannelKey = (monitoring.configuration?.target_diagnostics ?? [])
+    .filter((item) => item.state === "initializing")
+    .map((item) => item.channel_id)
+    .sort()
+    .join(",");
+  const placedSensors = useMemo(
+    () =>
+      replyArrived && viewSamples
+        ? {
+            known: viewSamples,
+            allowedChannelIds:
+              allowedChannelKey === null
+                ? null
+                : new Set(allowedChannelKey ? allowedChannelKey.split(",") : []),
+            connectingChannelIds: new Set(connectingChannelKey ? connectingChannelKey.split(",") : []),
+          }
+        : undefined,
+    [allowedChannelKey, connectingChannelKey, replyArrived, viewSamples],
+  );
   // #2113: one set of sensor rows for the list, the summary in its header and «Потребує уваги»
   const sensorGroups = useOverviewSensorGroups({
     samples: telemetry.temperatures,
@@ -112,6 +140,7 @@ export function DashboardShell() {
     channelNames,
     historyStore: telemetry.historyStore,
     historyVersion: telemetry.historyVersion,
+    placed: placedSensors,
   });
   const displayTimeZone = useDisplayTimeZone();
 

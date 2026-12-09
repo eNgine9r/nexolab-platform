@@ -4,7 +4,11 @@ import { useEffect, useMemo, useState } from "react";
 
 import type { OperatorNameSources } from "@/features/charts/operator-names";
 import type { OverviewHistoryStore } from "@/features/dashboard/overview-history";
-import { overviewSensorGroups, type OverviewSensorGroup } from "@/features/dashboard/overview-sensor-rows";
+import {
+  overviewSensorGroups,
+  type OverviewSensorGroup,
+  type OverviewSensorOptions,
+} from "@/features/dashboard/overview-sensor-rows";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 export interface OverviewSensorGroupsState {
@@ -24,6 +28,7 @@ export function useOverviewSensorGroups({
   channelNames,
   historyStore = null,
   historyVersion = 0,
+  placed,
 }: {
   samples: readonly TelemetrySample[];
   nameSources?: OperatorNameSources;
@@ -31,6 +36,8 @@ export function useOverviewSensorGroups({
   channelNames?: Readonly<Record<string, string>>;
   historyStore?: OverviewHistoryStore | null;
   historyVersion?: number;
+  /** #2186: given once a reply has arrived, so a placed sensor without a measurement keeps a row. */
+  placed?: OverviewSensorOptions["placed"];
 }): OverviewSensorGroupsState {
   // #2017: an advancing clock, so a channel leaves the list when it crosses the 24 h cutoff without a reload;
   // #2097: often enough for a row to turn «Застаріло» soon after its freshness threshold passes
@@ -44,6 +51,7 @@ export function useOverviewSensorGroups({
       overviewSensorGroups(samples, now, {
         sources: nameSources ?? { userNames: channelNames },
         cabinets: nameSources?.cabinets,
+        placed,
         lastValidFor: (key) => {
           const columns = historyStore?.columns[key];
           const last = columns ? columns.validTimestamps.length - 1 : -1;
@@ -54,7 +62,7 @@ export function useOverviewSensorGroups({
       }),
     // historyVersion: the store is mutated in place by live samples.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [channelNames, historyStore, historyVersion, nameSources, now, samples],
+    [channelNames, historyStore, historyVersion, nameSources, now, placed, samples],
   );
   return useMemo(() => ({ groups, now }), [groups, now]);
 }
