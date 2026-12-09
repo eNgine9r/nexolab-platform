@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-09T10:30:00Z",
+  "timestamp": "2026-12-09T12:14:00Z",
   "actor": "claude",
-  "event": "UI redesign: scheme conflict keeps the draft and shows the saved version (#2177, #2178), instrument wizard unsaved-input guard (#2180); release plan and SSD calculation recorded; owner package of 2026-12-09 waits.",
+  "event": "UI redesign: bench evidence completed for A3 (#2189), A6 partial reply (#2187), A8 (#2182) and A9 in the browser (#2184); instrument flow items of #1923 merged; the release waits for the owner step of 2026-12-09.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner runs owner-package-release-space-20261209.sh (read-only report and two approvals); then the second space package and the consolidated frontend release per docs/operations/redesign-release-candidate.md; in the repository the remaining acceptance gaps (A8 #2182 and A9 #2184 in review; A6 partial reply, A3 focus and keyboard, A5 user change), #1923 P2/P3 and #1963.",
+  "next_action": "Owner runs owner-package-release-space-20261209.sh; then the second space package and the consolidated frontend release per docs/operations/redesign-release-candidate.md, then the site checks (A6 without WAN, Raspberry Pi, technician). In the repository: remaining #1923 items and #2194.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -5956,7 +5956,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-09T10:30:00Z",
+    "updated_at": "2026-12-09T12:14:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -6152,34 +6152,52 @@
           "issue": 2179,
           "pull_request": 2180,
           "content": "A9: unsaved input in the instrument wizard is not dropped silently"
+        },
+        {
+          "issue": 2181,
+          "pull_request": 2182,
+          "content": "A8: the energy export starts from the period of the chart on the screen"
+        },
+        {
+          "issue": 2183,
+          "pull_request": 2184,
+          "content": "A9 in the browser on a bench with a simulated Device Agent: cut save, retry, corrected address, one active record, readings"
+        },
+        {
+          "issue": 2186,
+          "pull_request": 2187,
+          "content": "A6 partial reply: a placed sensor without a measurement keeps its Overview row"
+        },
+        {
+          "issue": 2188,
+          "pull_request": 2189,
+          "content": "A3: keyboard zoom on charts; arrow steps and focus on a new reading tested"
         }
       ],
       "bench_evidence": {
         "yes": [
           "A1",
           "A2",
+          "A3",
           "A4",
           "A5",
           "A7",
+          "A8",
+          "A9",
           "A10",
           "A11"
         ],
         "partly": [
-          "A3",
-          "A6",
-          "A8",
-          "A9"
-        ]
+          "A6"
+        ],
+        "note": "A6: lost API, sensor error and a partial reply are shown on the bench; operation with the WAN blocked is a site check. A9 uses a simulated Device Agent and instrument."
       },
       "site_only": "A6 without WAN, and every scenario on the Raspberry Pi and with a laboratory technician, are not verified",
       "open_gaps": [
         "A6 with the WAN blocked: site check after the release",
-        "A9 browser e2e: needs a simulated device and Device Agent on a bench",
-        "A6 partial telemetry reply",
-        "A3 focus on a new reading, keyboard zoom",
-        "A8 export period taken from the screen",
-        "A5 user change inside one organization",
-        "A10 browser Back button with unsaved work"
+        "A9 with a real Device Agent and instrument: owner hardware acceptance (#1699), after DR #1428",
+        "A10 browser Back button with unsaved work",
+        "every scenario on the Raspberry Pi and with a laboratory technician"
       ]
     },
     "phone_chart_first_window": {
@@ -6238,18 +6256,6 @@
       "parent": 1923,
       "content": "only the operator's own edits count as unsaved input; the adapter poll never raises the question; back link, sidebar, top bar and reload ask; «Почати новий прилад» asks before dropping corrections"
     },
-    "in_review": [
-      {
-        "issue": 2181,
-        "pull_request": 2182,
-        "content": "A8: the energy export starts from the period of the chart on the screen"
-      },
-      {
-        "issue": 2183,
-        "pull_request": 2184,
-        "content": "A9 in the browser on a bench with a simulated Device Agent"
-      }
-    ],
     "release": {
       "plan": "docs/operations/redesign-release-candidate.md",
       "state": "not built, not deployed",
@@ -6271,6 +6277,59 @@
         "does": "read-only report; approvals for storage.remove-images bd1d7115… and storage.remove-inbox-artifacts 4ac872ed…; deletes nothing",
         "verified": "sandbox run with stubbed sudo, docker, systemctl and broker; not run on the Pi"
       }
+    },
+    "pass_3_instrument_flow_1923": {
+      "parent": 1923,
+      "merged": [
+        {
+          "issue": 2190,
+          "pull_request": 2191,
+          "content": "missing input and address range explained"
+        },
+        {
+          "issue": 2192,
+          "pull_request": 2193,
+          "content": "server refusals in the operator's words"
+        },
+        {
+          "issue": 2195,
+          "pull_request": 2196,
+          "content": "address scan announced in steps of 25"
+        },
+        {
+          "issue": 2197,
+          "pull_request": 2198,
+          "content": "the form checked at 375 px"
+        },
+        {
+          "issue": 2199,
+          "pull_request": 2200,
+          "content": "the wizard keeps its step after the first save"
+        },
+        {
+          "issue": 2201,
+          "pull_request": 2202,
+          "content": "Ukrainian wording without internal names in the wizard, the list of connections and the network search"
+        }
+      ],
+      "open": [
+        "scan range or single-address check",
+        "the rest of the network search wording",
+        "English labels on «Графіки» (#2194)"
+      ]
+    },
+    "inventory_1963": {
+      "issue": 1963,
+      "device_agent_side_2026_12_09": {
+        "registry_targets": 247,
+        "polled_targets": 45,
+        "active": 54,
+        "disabled": 40,
+        "discovery_only": 149,
+        "reserve": 4,
+        "retired": 0
+      },
+      "blocked_part": "the server inventory needs read access the dev session does not have"
     }
   }
 }

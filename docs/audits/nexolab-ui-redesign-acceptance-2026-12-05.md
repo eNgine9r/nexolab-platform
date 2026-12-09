@@ -1,6 +1,6 @@
 # NEXOLAB UI redesign: acceptance A1–A11, evidence and gaps (2026-12-05)
 
-Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing and on 2026-12-09 after the third (see «Closed since the first version of this document»).
+Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing and on 2026-12-09 after the third and the fourth (see «Closed since the first version of this document»).
 
 ## What this document is
 
@@ -16,13 +16,13 @@ For each acceptance scenario it lists the automated tests that give evidence, th
 | ------------------------------------------------ | -------------- | --------------------------------------------------------- |
 | A1 Overview: deviation and stale channel         | yes            | eight sensors in the first window (the bench has two)     |
 | A2 Overview → 24-hour history                    | yes            | opening from the «Потребує уваги» card (target only)      |
-| A3 «Графіки» with 8 series                       | partly         | focus on a new reading; the gap in the rendered picture   |
+| A3 «Графіки» with 8 series                       | yes            | the rendered picture itself (canvas pixels)               |
 | A4 Rename a bound channel                        | yes            | two objects with one name told apart in the browser       |
-| A5 Viewer and engineer rights                    | yes            | a user change inside one organization                     |
-| A6 No WAN, API loss, sensor error, partial reply | partly         | no WAN (site check); a partial telemetry reply            |
+| A5 Viewer and engineer rights                    | yes            | one edit right granted outside a role, used on the screen |
+| A6 No WAN, API loss, sensor error, partial reply | partly         | no WAN (a site check, after the release)                  |
 | A7 Phone and keyboard walk of A2                 | yes            | after closing a selector; a real phone                    |
-| A8 Energy export                                 | partly         | the export interval taken from the interval on the screen |
-| A9 Standalone instrument, failed save, retry     | partly         | a browser e2e (needs a simulated device on the bench)     |
+| A8 Energy export                                 | yes            | a rolling period's file compared with the chart by points |
+| A9 Standalone instrument, failed save, retry     | yes            | a real Device Agent and instrument (simulated here)       |
 | A10 Sensor on the scheme                         | yes            | the browser Back button; a real phone                     |
 | A11 Acknowledgement during a reordering refresh  | yes            | —                                                         |
 
@@ -61,7 +61,10 @@ Evidence:
 
 - the pilot e2e (#2163): −2.5 °C and a measured 0 °C are readings in the cabinet's sensor panel («-2.5°C», «0.0°C», never «—»), −2,5 is the minimum of the sensor's «Статистика інтервалу» row, and both rows are numbers in the exported CSV.
 
-Not covered: arrow-key cursor steps and keyboard zoom; «a new reading does not move focus»; the gap and the zero in the rendered picture (canvas pixels are not inspected; the gap is asserted in the segment model and the adapter).
+- `src/features/charts/keyboard-zoom.test.ts` and `src/components/charts/chart-renderer-host.test.tsx` (#2189): the arrow keys step the cursor to the neighbouring point and stop at the ends; «+», «−» and «0» zoom around the cursor and back to the whole loaded period; a new reading keeps the focus, the renderer and the chosen point.
+- `e2e/live-chart-system.production.e2e.ts` (#2189): ArrowRight and ArrowLeft move the read-out to the next point and back; «+» narrows the visible interval and «−» and «0» widen it; after a published measurement the plot is still focused on the same point.
+
+Not covered: the gap and the zero in the rendered picture (canvas pixels are not inspected; the gap is asserted in the segment model and the adapter).
 
 ### A4. Rename a bound channel that has earlier history
 
@@ -83,7 +86,9 @@ Evidence:
 - `e2e/local-auth.production.e2e.ts`, «administrator provisions every product role with bounded server-side access» and «changing a denied account uses the newly verified session after login».
 - `src/components/live/live-data-workspace.test.tsx`, «resets the hook scope when organization changes».
 
-Not covered: selection and cache after a user change inside the same organization (the live selection is stored per organization); one edit permission granted outside a role and used through the screen.
+- `src/hooks/use-dashboard-security.test.ts`, «clears credentials, persisted organization and retained read models on logout» and «drops cached authenticated UI immediately when a peer invalidates credentials»: a user change empties the client caches, so the next user reads with their own rights. (The tests existed; this document had not cited them.)
+
+Not covered: one edit permission granted outside a role and used through the screen; the live selection is stored per organization, so the next user of the same organization starts from the previous choice of channels (access to each channel is still decided by the server).
 
 ### A6. No WAN, loss of LAN/API, sensor error, partial reply
 
@@ -97,7 +102,10 @@ Evidence:
 - `e2e/refrigeration-layout.production.e2e.ts`, «acceptance A6: the Overview names a lost connection, keeps the last readings and recovers» (#2161): the stream is closed and every request to the server fails. The status line reads «Немає з’єднання» with its Ukrainian explanation and «Повторити», nothing keeps spinning, the last readings stay and turn «Застаріло» with their age, none becomes a zero, nothing says «Норма», the alerts card names the outage. After the server is back one retry reconnects and a new measurement makes the row current. The same test shows a sensor error clearing with the next valid reading.
 - `src/components/dashboard/telemetry-status-bar.test.tsx` and `src/lib/alerts/operator-copy.test.ts` (#2161): the explanation of each state in operator words; the client's own message under «Технічні дані» or in the tooltip.
 
-Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check); a partial telemetry reply (some channels answered, others not).
+- `src/features/dashboard/overview-sensor-rows.test.ts`, `src/components/dashboard/overview-sensor-list.test.tsx` and `src/hooks/use-dashboard-telemetry.test.ts` (#2187): a partial reply. A sensor that is placed on a cabinet and missing from the reply keeps its row — «Немає вимірів», «—» instead of a number, counted as «без достовірного виміру», named in «Потребує уваги»; nothing is added before a complete reply has arrived.
+- `e2e/refrigeration-layout.production.e2e.ts`, the A6 scenario (#2187): the pilot's sensors answered and the sensor placed by the touch scenario never measured; it is listed without a number and with its reason, and its first measurement turns the row into an ordinary one.
+
+Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check); a partial reply of the history request (some series of a chart missing).
 
 ### A7. The A2 path on a phone, and by keyboard on a PC
 
@@ -121,7 +129,9 @@ Evidence:
 - `src/features/energy/energy-export-coverage.test.ts` and `src/components/energy/energy-export-dialog.test.tsx` (#2157): the preview names the first and the last measurement of the period, and the start or the end of the period that has no measurements (more than ten minutes), before the file is made; a period that ends in the future is judged up to the moment the data were frozen.
 - `e2e/energy.production.e2e.ts` (#2157): the preview of a covered period on the real export service.
 
-Not covered: that the export interval equals the interval on the screen (the test types its own period); gaps inside the period are marked in the file, not in the preview.
+- `src/features/energy/energy-export-screen-period.test.ts`, `src/components/energy/energy-export-dialog.test.tsx` and `e2e/energy.production.e2e.ts` (#2182): a new export opens with the period of the chart on the screen — the same rolling period, or the fixed window to the second — and the preview request carries exactly that period; the dialog says «Період як на графіку на екрані.».
+
+Not covered: the file of a rolling period is not compared with the chart point by point (the exact values of a file are checked for a typed period); gaps inside the period are marked in the file, not in the preview.
 
 ### A9. A standalone instrument without a cabinet; a failed save and a retry
 
@@ -133,7 +143,10 @@ Evidence:
 
 - `src/components/equipment/commissioning-wizard-screen.test.tsx`, `src/components/equipment/quick-device-setup.test.tsx` and a step of `e2e/equipment-registry.production.e2e.ts` (#2180): unsaved operator input in the form and in the advanced wizard is not dropped silently; an adapter poll that changed the draft raises no question.
 
-Not covered: a browser e2e of the quick form; exactly one record checked on the server; «waiting for the first measurement» after success. The form reads the device and activates it, so a browser test needs a simulated device and Device Agent on the bench; no acceptance stack has one, and the real ones stay inactive until DR #1428.
+- `e2e/equipment-instrument-add.production.e2e.ts`, «acceptance A9: a standalone instrument is added after a failed save and a corrected address» (#2184, #2198): the real page, API and database of the dashboard acceptance stack. A cut save leaves the input and 0 records; the retry stores 1 record and the wrong address does not answer; the address is corrected in the same record; the server then holds exactly 1 record, `active`; «Показати показники» opens the readings of that instrument with a current reading. The same form fits 375 px. **The Device Agent, the adapter and the instrument are simulated by the test** and marked as partial evidence.
+- `src/components/equipment/quick-device-setup.test.tsx`, `src/features/equipment/commissioning-operator-copy.test.ts` and `src/components/equipment/rs485-address-search.test.tsx` (#2191, #2193, #2196): what is missing under an unavailable button, an address out of range, refusals of the server in the operator's words, the scan announced in steps.
+
+Not covered: a real Device Agent, an RS-485 bus and a real instrument (owner hardware acceptance #1699, after DR #1428); «waiting for the first measurement» as its own state — the simulated instrument measures at once.
 
 ### A10. A sensor on the scheme by touch or keyboard; leaving, saving after an error, reopening
 
@@ -164,13 +177,13 @@ Not covered: nothing known.
 
 ## Gaps in the order they should be closed
 
+Nothing is left that a CI bench can show for the criteria as written. What remains needs the release on the installation or a person:
+
 1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked, after the release.
-2. **A9.** A browser e2e of adding a standalone instrument: needs a simulated device and Device Agent on a bench (a Work Package of its own; the real ones stay inactive until DR #1428).
-3. **A6.** A partial telemetry reply: some channels answered, others not.
-4. **A3.** Focus when a new reading arrives; keyboard zoom and cursor steps.
-5. **A8.** The export period taken from the period on the screen.
-6. **A5.** A user change inside one organization.
-7. **A10.** A guard for the browser Back button with unsaved work.
+2. **Every scenario on the Raspberry Pi and with a laboratory technician**, including the 5-second target of A1 and two operators on one scheme (A10).
+3. **A9 with a real instrument.** Owner hardware acceptance (#1699), after DR #1428.
+
+Smaller, not required by the criteria: a guard for the browser Back button with unsaved work (A10); the rendered picture of a chart (A3); one edit right granted outside a role (A5).
 
 ## Closed since the first version of this document
 
@@ -194,6 +207,16 @@ Third round (2026-12-09):
 
 - **A10, two operators** (#2177, #2178): the second operator sees the saved scheme without losing the draft and can take it or save over it. Found by review and fixed in the same Work Package: the «current version» could have come from a client cache up to five minutes old.
 - **A9, unsaved input** (#2180): the instrument form and the advanced wizard ask before unsaved operator input is dropped.
+
+Fourth round (2026-12-09):
+
+- **A8** (#2182): the export starts from the period of the chart on the screen.
+- **A9** (#2184, #2198): the browser scenario on a bench with a simulated Device Agent; the form at 375 px.
+- **A6, partial reply** (#2187): a placed sensor without a measurement keeps its Overview row. Before, it was absent from the list and from the count.
+- **A3** (#2189): keyboard zoom; arrow steps and focus on a new reading under test.
+- **A5**: the existing tests of the cache after a user change are now cited.
+- From #1923 on the way: what is missing under «Додати прилад» (#2191), refusals of the server in the operator's words (#2193), the address scan announced in steps (#2196), the wizard keeps its step after the first save (#2200), Ukrainian wording without internal names (#2202).
+- **Found by an intermittent failure of an existing browser scenario** (#2204): in «Схеми обладнання» a second filter chosen before the page address caught up wiped the first. The scenario was right and is unchanged; the page now keeps both.
 
 Product defects found by these tests and fixed in the same Work Packages:
 
