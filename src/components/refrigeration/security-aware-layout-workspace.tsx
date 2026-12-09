@@ -352,6 +352,12 @@ export function SecurityAwareRefrigerationLayoutWorkspace({
             configurationChanged();
           }}
           onDraftChange={configurationChanged}
+          onCurrentVersionAccepted={(updated) => {
+            // #2173: the editor already shows the saved version, so it is not remounted; the page takes the
+            // reported equipment version and reloads the sensors it shows around the editor
+            onEquipmentChange?.(updated);
+            onConfigurationSaved?.();
+          }}
         />
       ) : (
         <RefrigerationLayoutWorkspace
