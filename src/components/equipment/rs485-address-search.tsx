@@ -16,7 +16,11 @@ type Props = {
   onRunningChange: (running: boolean) => void;
   profiles?: SearchProfile[];
   serial?: CommissioningConnectionSerial | null;
+  /** #2210: an address the engineer already knows; it can be checked alone instead of all 247. */
+  knownAddress?: number | null;
 };
+const FIRST_ADDRESS = 1;
+const LAST_ADDRESS = 247;
 const defaultProfiles: SearchProfile[] = [
   { id: "dixell-xjp60d", version: "dixell-xjp60d-fc03-v1", displayName: "Dixell XJP60D" },
 ];
@@ -50,9 +54,19 @@ function SearchPanel({
   onRunningChange,
   profiles = defaultProfiles,
   serial,
+  knownAddress = null,
 }: Props) {
   const [running, setRunning] = useState(false);
   const [checked, setChecked] = useState(0);
+  /** How many addresses the current (or the last) run covers: all of them, or the one known address. */
+  const [total, setTotal] = useState(LAST_ADDRESS);
+  const known =
+    knownAddress !== null &&
+    Number.isInteger(knownAddress) &&
+    knownAddress >= FIRST_ADDRESS &&
+    knownAddress <= LAST_ADDRESS
+      ? knownAddress
+      : null;
   const [responders, setResponders] = useState<Record<number, string[]>>({});
   const [failedAddresses, setFailedAddresses] = useState<number[]>([]);
   const [status, setStatus] = useState("Натисніть пошук, щоб перевірити підключені прилади.");
@@ -79,18 +93,23 @@ function SearchPanel({
     if (disabled) request.current?.abort();
   }, [disabled]);
 
-  const start = async () => {
+  /** Reads every address, or — with `only` — that one address, by the same read-only requests. */
+  const start = async (only: number | null = null) => {
     if (disabled || request.current || !repository.searchAddress || !compatible.length) return;
+    const first = only ?? FIRST_ADDRESS;
+    const last = only ?? LAST_ADDRESS;
+    let answered = false;
     const controller = new AbortController();
     request.current = controller;
     setRunning(true);
     setChecked(0);
+    setTotal(last - first + 1);
     setResponders({});
     setFailedAddresses([]);
     const failures = new Set<number>();
-    setStatus("Шукаємо всі прилади на лінії…");
+    setStatus(only === null ? "Шукаємо всі прилади на лінії…" : `Перевіряємо адресу ${only}…`);
     try {
-      for (let unitId = 1; unitId <= 247; unitId++) {
+      for (let unitId = first; unitId <= last; unitId++) {
         for (const profile of compatible) {
           if (controller.signal.aborted) return;
           const read = () =>
@@ -111,6 +130,7 @@ function SearchPanel({
           }
           if (result.state !== "completed") throw new Error(result.errorCode ?? "search_failed");
           if (result.candidates.length || result.exceptionAddresses.length) {
+            answered = true;
             setResponders((current) => {
               const matches = current[unitId] ?? [];
               return {
@@ -123,13 +143,25 @@ function SearchPanel({
             });
           }
         }
-        setChecked(unitId);
+        setChecked(unitId - first + 1);
       }
-      setStatus(
-        failures.size
-          ? "Пошук завершено з помилками зв’язку. Список може бути неповним."
-          : "Пошук завершено. Оберіть прилад зі списку.",
-      );
+      if (only === null) {
+        setStatus(
+          failures.size
+            ? "Пошук завершено з помилками зв’язку. Список може бути неповним."
+            : "Пошук завершено. Оберіть прилад зі списку.",
+        );
+      } else if (answered) {
+        setStatus(`За адресою ${only} прилад відповів. Оберіть його нижче.`);
+      } else if (failures.size) {
+        setStatus(
+          `Адресу ${only} не вдалося перевірити через помилку зв’язку. Перевірте підключення та повторіть.`,
+        );
+      } else {
+        setStatus(
+          `За адресою ${only} ніхто не відповів. Перевірте адресу й підключення або запустіть пошук усіх адрес.`,
+        );
+      }
     } catch (cause) {
       if (!controller.signal.aborted)
         setStatus(
@@ -153,6 +185,7 @@ function SearchPanel({
       <p className="mt-2 leading-5 text-slate-300">
         Перевіримо адреси 1–247. Пошук може тривати кілька хвилин; результати з’являються одразу. Налаштування
         приладів не змінюються.
+        {known !== null ? " Якщо адреса відома, перевірте лише її — це кілька секунд." : ""}
       </p>
       {!compatible.length ? (
         <p role="alert" className="mt-2 text-amber-200">
@@ -168,6 +201,16 @@ function SearchPanel({
         >
           Знайти прилади
         </button>
+        {known !== null ? (
+          <button
+            type="button"
+            disabled={disabled || running || !compatible.length}
+            onClick={() => void start(known)}
+            className="rounded-xl border border-cyan-300/40 px-4 py-2 font-semibold text-cyan-100 disabled:opacity-50"
+          >
+            Перевірити адресу {known}
+          </button>
+        ) : null}
         {running ? (
           <button
             type="button"
@@ -183,10 +226,11 @@ function SearchPanel({
       <p role="status" aria-live="polite" className="mt-3 text-slate-300">
         {status}{" "}
         <span aria-hidden="true" data-testid="address-search-progress">
-          Перевірено адрес: {checked}/247.
+          Перевірено адрес: {checked}/{total}.
         </span>
         <span className="sr-only" data-testid="address-search-announced-progress">
-          Перевірено адрес: {running ? Math.floor(checked / ANNOUNCED_STEP) * ANNOUNCED_STEP : checked}/247.
+          Перевірено адрес: {running ? Math.floor(checked / ANNOUNCED_STEP) * ANNOUNCED_STEP : checked}/
+          {total}.
         </span>{" "}
         Знайдено адрес із приладами: {Object.keys(responders).length}.
       </p>
