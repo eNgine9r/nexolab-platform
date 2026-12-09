@@ -62,7 +62,8 @@ export function commissioningErrorText(
   code: string | null | undefined,
   status: number | null | undefined,
 ): string {
-  const known = code ? BY_CODE[code] : undefined;
+  // an own entry only: a code such as «toString» must not find something on the prototype
+  const known = code && Object.hasOwn(BY_CODE, code) ? BY_CODE[code] : undefined;
   if (known) return known;
   if (status === 401) return "Сеанс завершено. Увійдіть знову.";
   if (status === 403) return "У вас немає права на цю дію.";
