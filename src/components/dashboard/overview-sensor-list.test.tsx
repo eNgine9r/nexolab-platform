@@ -111,6 +111,58 @@ describe("#2113 Overview sensor list", () => {
     expect(items[1]).toHaveTextContent("Вище межі · 9,4 °C");
   });
 
+  it("#2186 keeps a placed sensor without a measurement: no number, the reason in words, in the attention list", () => {
+    const reply = [
+      sample("106-01", 3.8),
+      // the last measurement of this sensor is older than a day
+      sample("106-03", 5.1, { captured_at: "2026-12-02T09:00:00Z" }),
+    ];
+    const groups = overviewSensorGroups(reply, NOW, {
+      cabinets: {
+        "edge-01/106-01": { id: "cab-a", name: "Вітрина А" },
+        "edge-01/106-02": { id: "cab-a", name: "Вітрина А" },
+        "edge-01/106-03": { id: "cab-a", name: "Вітрина А" },
+      },
+      sources: { userNames: { "edge-01/106-02": "Випарник", "edge-01/106-03": "Нижня полиця" } },
+      placed: { known: reply },
+    });
+    render(
+      <>
+        <OverviewSensorSummary groups={groups} />
+        <OverviewSensorList groups={groups} now={NOW} timeZone="Europe/Kyiv" />
+        <OverviewDeviations groups={groups} now={NOW} timeZone="Europe/Kyiv" />
+      </>,
+    );
+
+    expect(screen.getByTestId("overview-sensor-summary")).toHaveTextContent(
+      "Датчиків: 3 · актуальних: 1 · без достовірного виміру: 2",
+    );
+    const rows = screen.getAllByTestId("overview-sensor-row");
+    const never = rows.find((row) => row.getAttribute("data-series-key") === "placed:edge-01/106-02");
+    // a sensor that measured before keeps the key of its series
+    const longAgo = rows.find((row) => row.textContent?.includes("Нижня полиця"));
+    expect(longAgo?.getAttribute("data-series-key")).not.toContain("placed:");
+    expect(longAgo).toHaveAttribute("data-state", "no_data");
+    expect(never).toHaveAttribute("data-state", "no_data");
+    expect(never).toHaveTextContent("Випарник");
+    expect(never).toHaveTextContent("—");
+    expect(never).toHaveTextContent("Немає вимірів · від датчика ще не було жодного виміру");
+    expect(never).not.toHaveTextContent(/\d °C/);
+    expect(longAgo).toHaveTextContent("Немає вимірів · останній достовірний вимір 5,1 °C о 02.12");
+    // both are named in «Потребує уваги» with their cabinet
+    const deviations = screen.getAllByTestId("overview-deviation");
+    expect(deviations).toHaveLength(2);
+    const neverCard = deviations.find(
+      (item) => item.getAttribute("data-series-key") === "placed:edge-01/106-02",
+    );
+    expect(neverCard).toHaveTextContent("Вітрина А · Випарник");
+    // nothing to preselect for a sensor without a series: the cabinet's charts for 24 hours
+    expect(neverCard).toHaveAttribute("href", "/refrigeration/cab-a?tab=graphs&range=24h&returnTo=%2F");
+    const longAgoCard = deviations.find((item) => item !== neverCard);
+    expect(longAgoCard).toHaveTextContent("Вітрина А · Нижня полиця");
+    expect(longAgoCard?.getAttribute("href")).toContain("compare=");
+  });
+
   it("shows nothing when every sensor is fine", () => {
     const groups = overviewSensorGroups([sample("106-01", 3.8)], NOW);
     const { container } = render(<OverviewDeviations groups={groups} now={NOW} timeZone="UTC" />);
