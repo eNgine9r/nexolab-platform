@@ -1,3 +1,13 @@
+## 2026-12-09 (4) — Back-button guard (A10), «Графіки» in Ukrainian, single-address check; second release candidate
+
+- **A10 (#2208 / PR #2209):** the browser's Back button and the «back» gesture ask before unsaved work in the scheme editor or the connection wizard is lost. A refusal keeps the page; an agreement goes back; after a save Back needs no extra press. Checked on the production build in two browser scenarios. It uses native `history.pushState`/`replaceState`, which the Next.js guide of the pinned version documents as integrated with the router; `node_modules` is not on the development host, so the guide was read from the `next@16.3.6` package (integrity equal to the lockfile).
+- **«Графіки» (#2194 / PR #2207):** tabs and messages in Ukrainian — «Швидке порівняння», «Збережені панелі».
+- **Instrument flow (#2210 / PR #2211, from #1923):** «Перевірити адресу N» reads one known address by the same read-only request the whole search uses.
+- **Release candidate replaced:** `main` at `beb3665c` (after #2209), required checks GREEN. «Frontend Release Artifact» run 48314112462: LAN build `AuoAiDSuO6tDruR676dvt` (ZIP `565fe309…`), `:443` build `DTBlGHouMGGQ0o4wQx7na` (ZIP `8c18fe45…`). Both verified as before: GitHub digest, CRC, source commit, 12 internal checksums, public contract `PASS`. The first candidate `4ac8eca0` is superseded.
+- **Not done:** nothing is in `~/operator-inbox`, the Operator Broker was not called, production is unchanged (`:443` on `3ac0322f`, LAN on `c3420ffc`). Free space is about 20.1 GiB; staging needs 23.88 GiB. The owner step of 2026-12-09 has not been run.
+- **Risk:** PostgreSQL grows by about 0.45 GiB a day, so the 20 GiB reserve itself is about a third of a day away.
+- **Next:** the owner step, then the release and the site checks. In the repository nothing blocks the criteria; what is left of #1923 is the rest of the network search wording.
+
 ## 2026-12-09 (3) — Release candidate of the redesign built and verified; not staged
 
 - **Candidate:** `main` at `4ac8eca0` (after #2205), required checks GREEN. «Frontend Release Artifact» run 48301493657 built both artifacts: LAN build `8b0gqpvpvCNtchDz5ucaR` (ZIP `bd85b42f…`), `:443` build `TN5ONoV0a6CNFw4LUKe8M` (ZIP `3b8b35ed…`).

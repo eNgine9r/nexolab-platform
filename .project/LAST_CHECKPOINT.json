@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-09T12:40:00Z",
+  "timestamp": "2026-12-09T14:28:00Z",
   "actor": "claude",
-  "event": "UI redesign: release candidate 4ac8eca0 built in CI and verified (LAN and :443 artifacts); not staged — SSD below the LAN gate; bench acceptance complete for everything a CI stack can show.",
+  "event": "UI redesign: Back-button guard for unsaved work (A10, #2209), «Графіки» in Ukrainian (#2207), single-address check (#2211); second release candidate beb3665c built and verified in CI; not staged — SSD below the LAN gate.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5956,7 +5956,7 @@
     }
   },
   "ui_redesign_progress": {
-    "updated_at": "2026-12-09T12:40:00Z",
+    "updated_at": "2026-12-09T14:28:00Z",
     "pass_1_overview_to_sensor_history": {
       "status": "merged",
       "work_packages": [
@@ -6172,6 +6172,11 @@
           "issue": 2188,
           "pull_request": 2189,
           "content": "A3: keyboard zoom on charts; arrow steps and focus on a new reading tested"
+        },
+        {
+          "issue": 2208,
+          "pull_request": 2209,
+          "content": "A10: the browser's Back button asks before unsaved work is lost"
         }
       ],
       "bench_evidence": {
@@ -6196,7 +6201,6 @@
       "open_gaps": [
         "A6 with the WAN blocked: site check after the release",
         "A9 with a real Device Agent and instrument: owner hardware acceptance (#1699), after DR #1428",
-        "A10 browser Back button with unsaved work",
         "every scenario on the Raspberry Pi and with a laboratory technician"
       ]
     },
@@ -6270,7 +6274,8 @@
         "growth_gib_per_day": 0.45,
         "broker_eligible_total_gib": 22.17,
         "issue": 1877,
-        "free_gib_2026_12_09_1245utc": 20.17
+        "free_gib_2026_12_09_1245utc": 20.17,
+        "free_gib_2026_12_09_1430utc": 20.14
       },
       "owner_request": {
         "script": "~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh",
@@ -6279,23 +6284,26 @@
         "verified": "sandbox run with stubbed sudo, docker, systemctl and broker; not run on the Pi"
       },
       "candidate": {
-        "source": "4ac8eca042b829cab05f5d308385bb8d31f118b0",
-        "workflow_run": 48301493657,
+        "source": "beb3665c1b24c92d3e52cb185904af36e81eb29c",
+        "workflow_run": 48314112462,
         "artifacts_expire": "2026-12-16",
         "lan": {
-          "artifact": 16283930881,
-          "build": "8b0gqpvpvCNtchDz5ucaR",
-          "sha256": "bd85b42faaa3c5295e36b6018f3e2cd52b81ec0a4a524d1002dfcf9f50bac07e",
+          "artifact": 16289228420,
+          "build": "AuoAiDSuO6tDruR676dvt",
+          "sha256": "565fe309d6253ae7eb30238c63950cd7e541bec1cd7f1b5caadf41a8d32fe076",
           "contract": "PASS same-origin"
         },
         "https_443": {
-          "artifact": 16284771597,
-          "build": "TN5ONoV0a6CNFw4LUKe8M",
-          "sha256": "3b8b35edd7cef68d3226d3a8fc1ed6354d3ad1e1f5a5b92fdfb820c73574269f",
+          "artifact": 16289448297,
+          "build": "DTBlGHouMGGQ0o4wQx7na",
+          "sha256": "8c18fe45bf5c56d60b58596270c46b6e9e417adaadf65dcda951d5253fded6c7",
           "contract": "PASS external origin"
         },
         "verified": "ZIP digest equals the GitHub digest, CRC, source SHA, 12 internal checksums, contracts; copies removed, inbox and broker not touched"
-      }
+      },
+      "superseded_candidates": [
+        "4ac8eca042b829cab05f5d308385bb8d31f118b0"
+      ]
     },
     "pass_3_instrument_flow_1923": {
       "parent": 1923,
@@ -6329,12 +6337,15 @@
           "issue": 2201,
           "pull_request": 2202,
           "content": "Ukrainian wording without internal names in the wizard, the list of connections and the network search"
+        },
+        {
+          "issue": 2210,
+          "pull_request": 2211,
+          "content": "one known address checked alone instead of a search of all 247"
         }
       ],
       "open": [
-        "scan range or single-address check",
-        "the rest of the network search wording",
-        "English labels on «Графіки» (#2194)"
+        "the rest of the network search wording"
       ]
     },
     "inventory_1963": {
@@ -6349,6 +6360,10 @@
         "retired": 0
       },
       "blocked_part": "the server inventory needs read access the dev session does not have"
+    },
+    "charts_ukrainian_labels": {
+      "issue": 2194,
+      "pull_request": 2207
     }
   }
 }
