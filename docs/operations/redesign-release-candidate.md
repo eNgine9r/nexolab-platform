@@ -23,24 +23,24 @@ The same procedure deployed `c3420ffc` and `3ac0322f` (Operator Broker receipts 
 
 ## Release gates
 
-| Gate            | State on 2026-12-09                                                                                                                                                                                             |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source          | **Fixed on 2026-12-09:** `4ac8eca042b829cab05f5d308385bb8d31f118b0` (`main` after #2205), required checks GREEN. A later frontend change means a new candidate and a new build                                  |
-| Acceptance      | Open. Bench evidence per scenario is in `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md`; A6 without WAN and the Raspberry Pi and technician scenarios can only pass after this step                  |
-| Artifacts       | **Built and verified on 2026-12-09** (see «Release candidate» below); GitHub keeps them until 2026-12-16                                                                                                        |
-| SSD, LAN        | **Blocked.** 20.21 GiB free; 23.67 GiB needed with the LAN ZIP staged (23.88 GiB before it is downloaded). Calculation and the owner request: #1877, comment of 2026-12-09                                      |
-| SSD, `:443`     | Needs about 20.79 GiB with its ZIP in the inbox: the 20 GiB reserve, the unpacked release (≈ 0.58 GiB) and the broker's own verified copy of the ZIP (≈ 0.21 GiB). About 21.00 GiB before the ZIP is downloaded |
-| Owner approvals | The two deploy operations are covered by the standing grant. Removal of anything (`storage.remove-*`) always needs its own approval                                                                             |
-| DR #1428        | Not affected: frontend only, no backend or Device Agent activation                                                                                                                                              |
+| Gate            | State on 2026-12-09                                                                                                                                                                                                                                                                                             |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source          | **Fixed on 2026-12-09:** `beb3665c1b24c92d3e52cb185904af36e81eb29c` (`main` after #2209), required checks GREEN. It replaces the first candidate `4ac8eca0`, built earlier the same day, after three more frontend changes (#2207, #2209, #2211). A later frontend change means a new candidate and a new build |
+| Acceptance      | Open. Bench evidence per scenario is in `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md`; A6 without WAN and the Raspberry Pi and technician scenarios can only pass after this step                                                                                                                  |
+| Artifacts       | **Built and verified on 2026-12-09** (see «Release candidate» below); GitHub keeps them until 2026-12-16                                                                                                                                                                                                        |
+| SSD, LAN        | **Blocked.** 20.21 GiB free; 23.67 GiB needed with the LAN ZIP staged (23.88 GiB before it is downloaded). Calculation and the owner request: #1877, comment of 2026-12-09                                                                                                                                      |
+| SSD, `:443`     | Needs about 20.79 GiB with its ZIP in the inbox: the 20 GiB reserve, the unpacked release (≈ 0.58 GiB) and the broker's own verified copy of the ZIP (≈ 0.21 GiB). About 21.00 GiB before the ZIP is downloaded                                                                                                 |
+| Owner approvals | The two deploy operations are covered by the standing grant. Removal of anything (`storage.remove-*`) always needs its own approval                                                                                                                                                                             |
+| DR #1428        | Not affected: frontend only, no backend or Device Agent activation                                                                                                                                                                                                                                              |
 
 ## Release candidate
 
-Built by «Frontend Release Artifact», run 48301493657, from `4ac8eca042b829cab05f5d308385bb8d31f118b0`.
+Built by «Frontend Release Artifact», run 48314112462, from `beb3665c1b24c92d3e52cb185904af36e81eb29c`.
 
 | Artifact | GitHub artifact | Build id                | SHA-256 of the ZIP                                                 | Public contract             |
 | -------- | --------------- | ----------------------- | ------------------------------------------------------------------ | --------------------------- |
-| LAN      | 16283930881     | `8b0gqpvpvCNtchDz5ucaR` | `bd85b42faaa3c5295e36b6018f3e2cd52b81ec0a4a524d1002dfcf9f50bac07e` | `PASS`, same-origin         |
-| `:443`   | 16284771597     | `TN5ONoV0a6CNFw4LUKe8M` | `3b8b35edd7cef68d3226d3a8fc1ed6354d3ad1e1f5a5b92fdfb820c73574269f` | `PASS`, the external origin |
+| LAN      | 16289228420     | `AuoAiDSuO6tDruR676dvt` | `565fe309d6253ae7eb30238c63950cd7e541bec1cd7f1b5caadf41a8d32fe076` | `PASS`, same-origin         |
+| `:443`   | 16289448297     | `DTBlGHouMGGQ0o4wQx7na` | `8c18fe45bf5c56d60b58596270c46b6e9e417adaadf65dcda951d5253fded6c7` | `PASS`, the external origin |
 
 Checked on the development host on 2026-12-09, one ZIP at a time, read in memory and not unpacked: the SHA-256 of the downloaded file equals the GitHub artifact digest; the archive passes its CRC test; `frontend-source-sha.txt` names the commit above; all 12 entries of `frontend-artifact-sha256.txt` match; `frontend-public-contract.txt` and `frontend-runtime-contract.txt` say what the table says. The copies were removed after the check; nothing was placed in `~/operator-inbox` and the Operator Broker was not called. The artifacts expire on 2026-12-16; after that, or after any frontend change in `main`, steps 1–3 below are repeated.
 

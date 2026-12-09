@@ -1,6 +1,6 @@
 # NEXOLAB UI redesign: acceptance A1–A11, evidence and gaps (2026-12-05)
 
-Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing and on 2026-12-09 after the third and the fourth (see «Closed since the first version of this document»).
+Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing and on 2026-12-09 after the third, the fourth and the fifth (see «Closed since the first version of this document»).
 
 ## What this document is
 
@@ -23,7 +23,7 @@ For each acceptance scenario it lists the automated tests that give evidence, th
 | A7 Phone and keyboard walk of A2                 | yes            | after closing a selector; a real phone                    |
 | A8 Energy export                                 | yes            | a rolling period's file compared with the chart by points |
 | A9 Standalone instrument, failed save, retry     | yes            | a real Device Agent and instrument (simulated here)       |
-| A10 Sensor on the scheme                         | yes            | the browser Back button; a real phone                     |
+| A10 Sensor on the scheme                         | yes            | a real phone and its «back» gesture                       |
 | A11 Acknowledgement during a reordering refresh  | yes            | —                                                         |
 
 ## Scenarios
@@ -163,7 +163,10 @@ Evidence:
 - `e2e/refrigeration-layout.production.e2e.ts`, «scheme conflict: the second operator views the saved version, keeps the own work, then takes it» (#2177): two browser contexts work as two operators on one scheme. After the refused save the panel shows the saved version on the photo, read-only, with the differences («у вас підпис …», «у вас інше місце на фото», «є лише в актуальній версії»); the same button returns to the own name and place; taking the saved version asks first and writes nothing; the next save succeeds at the first try. The first read is failed on purpose and repeated. The panel fits 360 px.
 - `src/components/refrigeration/camera-scoped-layout-editor-implementation.test.tsx` and `src/features/refrigeration/refrigeration-structural-cache.test.ts` (#2177): the look reads the server's current state past the client caches; a late answer for another cabinet is not shown.
 
-Not covered: the browser Back button (no in-app guard for history navigation); touches closer than about half a second apart (the test paces them; two unpaced runs lost the click that followed the drag); a real phone and a real photo.
+- `src/features/navigation/back-button-guard.test.ts`, `src/features/navigation/unsaved-changes.test.tsx` (#2209): the browser's Back button with unsaved work asks the same question; a refusal keeps the page, an agreement goes back, after a save Back is passed on without a question; Forward, followed links, a page replaced by the application, a reload and a Back with nowhere to go.
+- `e2e/refrigeration-layout.production.e2e.ts`, the touch scenario at 360 px, and `e2e/equipment-registry.production.e2e.ts` (#2209), on the production build: after Back and a refusal the address, the «Схема» tab, the moved sensor and «Незбережені зміни» are unchanged; in the connection wizard a refusal keeps the typed input and an agreement lands on the previous page after exactly one question.
+
+Not covered: after a new record is saved, a link followed and Back pressed twice, the empty new-record form can show once (stated in #2209); touches closer than about half a second apart (the test paces them; two unpaced runs lost the click that followed the drag); a real phone and a real photo.
 
 ### A11. A reason typed while a refresh reorders the rows
 
@@ -183,7 +186,7 @@ Nothing is left that a CI bench can show for the criteria as written. What remai
 2. **Every scenario on the Raspberry Pi and with a laboratory technician**, including the 5-second target of A1 and two operators on one scheme (A10).
 3. **A9 with a real instrument.** Owner hardware acceptance (#1699), after DR #1428.
 
-Smaller, not required by the criteria: a guard for the browser Back button with unsaved work (A10); the rendered picture of a chart (A3); one edit right granted outside a role (A5).
+Smaller, not required by the criteria: the rendered picture of a chart (A3); one edit right granted outside a role (A5).
 
 ## Closed since the first version of this document
 
@@ -217,6 +220,12 @@ Fourth round (2026-12-09):
 - **A5**: the existing tests of the cache after a user change are now cited.
 - From #1923 on the way: what is missing under «Додати прилад» (#2191), refusals of the server in the operator's words (#2193), the address scan announced in steps (#2196), the wizard keeps its step after the first save (#2200), Ukrainian wording without internal names (#2202).
 - **Found by an intermittent failure of an existing browser scenario** (#2204): in «Схеми обладнання» a second filter chosen before the page address caught up wiped the first. The scenario was right and is unchanged; the page now keeps both.
+
+Fifth round (2026-12-09):
+
+- **A10, the browser's Back button** (#2209): unsaved work in the scheme editor and the connection wizard is protected also against Back and the «back» gesture; before, only links, tabs, closing and reloading asked.
+- **«Графіки»** (#2207): the tabs «Live Data» and «Saved Dashboards» and the messages around them are in Ukrainian, with the names the page already used in its text.
+- **From #1923** (#2211): one known address can be checked alone instead of a search of all 247.
 
 Product defects found by these tests and fixed in the same Work Packages:
 
