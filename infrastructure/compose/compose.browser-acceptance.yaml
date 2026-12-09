@@ -13,6 +13,15 @@ services:
 
   telemetry-service:
     restart: "no"
+    # Acceptance A9 (#2183): only a browser-acceptance run that exports
+    # ACCEPTANCE_COMMISSIONING_DEVICE_AGENT_BASE_URL gets a Device Agent address, and that address is a simulated
+    # agent inside its own browser scenario on the CI host. Empty (every other run) keeps commissioning
+    # fail-closed, exactly as the production Compose files do. The name below is a single-label host, as the
+    # service requires; it resolves to the CI host and nowhere else.
+    environment:
+      COMMISSIONING_DEVICE_AGENT_BASE_URL: ${ACCEPTANCE_COMMISSIONING_DEVICE_AGENT_BASE_URL:-}
+    extra_hosts:
+      - "commissioning-agent-fixture:host-gateway"
 
 volumes:
   central-mqtt-data:
