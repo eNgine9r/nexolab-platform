@@ -848,6 +848,17 @@ test("renders and navigates the authenticated Equipment and metrology registry",
           await engineerPage.getByLabel("Підтримуваний профіль").selectOption("unsupported");
           await engineerPage.getByLabel("Виробник").fill("Unknown Acceptance");
           await engineerPage.getByRole("textbox", { name: "Модель", exact: true }).fill("Unsupported 802");
+          // #1923: typed input is not dropped silently — the back link asks, and a refusal keeps the form
+          const leaveQuestions: string[] = [];
+          engineerPage.once("dialog", (dialog) => {
+            leaveQuestions.push(dialog.message());
+            void dialog.dismiss();
+          });
+          await engineerPage.getByLabel("Назад до підключень").click();
+          await expect.poll(() => leaveQuestions.length).toBe(1);
+          expect(leaveQuestions[0]).toBe("Є незбережені зміни. Залишити сторінку й відкинути їх?");
+          await expect(engineerPage).toHaveURL(/\/equipment\/onboarding\/new$/);
+          await expect(engineerPage.getByLabel("Виробник")).toHaveValue("Unknown Acceptance");
           await engineerPage.getByRole("button", { name: "Зберегти чернетку" }).click();
           await expect(engineerPage).toHaveURL(/\/equipment\/onboarding\/[0-9a-f-]+$/);
           await expect(engineerPage.getByText("Не підтримується", { exact: true })).toBeVisible();

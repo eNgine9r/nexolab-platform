@@ -29,6 +29,10 @@ type Props = {
   initialSession?: CommissioningSession | null;
   onAdvanced: () => void;
   onNew?: () => void;
+  /** #1923: the operator typed something that lives only in this form (the name). */
+  onEdited?: () => void;
+  /** #1923: the form holds operator input that is not on the server; discarding it asks first. */
+  hasUnsavedInput?: boolean;
   canManage: boolean;
 };
 
@@ -106,6 +110,13 @@ export function QuickDeviceSetup(props: Props) {
   };
 
   const startNew = () => {
+    // #1923: corrections of a record that failed its check are not dropped silently
+    if (
+      props.hasUnsavedInput &&
+      !window.confirm("Почати новий прилад? Незбережені зміни цього приладу буде відкинуто.")
+    ) {
+      return;
+    }
     setSaved(null);
     setDone(false);
     setName(null);
@@ -116,8 +127,9 @@ export function QuickDeviceSetup(props: Props) {
       preflight: createCommissioningIdempotencyKey(),
       activate: createCommissioningIdempotencyKey(),
     };
-    props.onNew?.();
+    // the cleared fields first, then the owner's reset: an empty form is not unsaved input
     patch({ unitId: null, displayName: null, targetEquipmentKey: null });
+    props.onNew?.();
   };
 
   const add = async () => {
@@ -393,7 +405,10 @@ export function QuickDeviceSetup(props: Props) {
               placeholder="Наприклад, Dixell — тестовий стенд"
               value={instrumentName}
               maxLength={255}
-              onChange={(event) => setName(event.target.value)}
+              onChange={(event) => {
+                setName(event.target.value);
+                props.onEdited?.();
+              }}
             />
           </label>
           <p className="mt-2 text-xs text-slate-400">

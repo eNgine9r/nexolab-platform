@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CommissioningRepositoryError,
@@ -13,6 +13,7 @@ import {
   type SupportedDeviceProfile,
 } from "@/features/equipment/commissioning-repository";
 import type { EquipmentRegistryRuntime } from "@/features/equipment/runtime";
+import { hasUnsavedChanges, UNSAVED_CHANGES_MESSAGE } from "@/features/navigation/unsaved-changes";
 import type { RefrigerationEquipmentRepository } from "@/features/refrigeration/equipment-repository";
 
 import { CommissioningWizardScreen } from "./commissioning-wizard-screen";
@@ -851,5 +852,95 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
 
     expect(screen.getByRole("heading", { name: "Organization B Controller" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Organization A Controller" })).not.toBeInTheDocument();
+  });
+});
+
+describe("CommissioningWizardScreen unsaved input (#1923)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    navigation.searchParams = new URLSearchParams("advanced=1");
+    security.value.membership.organizationId = "organization-a";
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks before leaving the quick form once the operator typed into it, and not before", async () => {
+    navigation.searchParams = new URLSearchParams();
+    runtimeFactory.create.mockReturnValue(runtime(commissioningRepository(async () => persistedSession)));
+    render(<CommissioningWizardScreen commissioningId={null} />);
+    await screen.findByRole("heading", { name: "Додати прилад" });
+    const back = screen.getByRole("link", { name: "Назад до підключень" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    // an untouched form is left without a question
+    expect(hasUnsavedChanges()).toBe(false);
+    back.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(back);
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Назва приладу"), { target: { value: "Dixell — стенд" } });
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+    // refused: the click is cancelled and the typed name stays
+    expect(fireEvent.click(back)).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenLastCalledWith(UNSAVED_CHANGES_MESSAGE);
+    expect(screen.getByLabelText("Назва приладу")).toHaveValue("Dixell — стенд");
+  });
+
+  it("does not count an adapter poll that changed the draft, and asks after an edit until it is saved", async () => {
+    const withAdapter: CommissioningSession = {
+      ...persistedSession,
+      lifecycle: "ready_for_preflight",
+      profileId: "embraco-sync",
+      profileVersion: "embraco-sync-fc03-v1.00.04",
+      transportKind: "modbus_rtu",
+      nodeId: connectionInventory.nodeId,
+      busId: "rs485-main",
+      stableTransportIdentifier: connectionInventory.connections[0].stableTransportIdentifier,
+      unitId: 7,
+      unsupportedReason: null,
+    };
+    const listConnections = vi.fn().mockResolvedValue(connectionInventory);
+    const updateSession = vi.fn().mockResolvedValue({ ...withAdapter, version: 2, unitId: 9 });
+    runtimeFactory.create.mockReturnValue(
+      runtime(commissioningRepository(async () => withAdapter, { listConnections, updateSession })),
+    );
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Organization A Controller" });
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    const address = screen.getByRole("spinbutton", { name: "Адреса приладу (Modbus Unit ID)" });
+    expect(address).toHaveValue(7);
+    const back = screen.getByRole("link", { name: "Назад до підключень" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    // the adapter disappears from two polls in a row: the page itself clears the connection and the address
+    listConnections.mockResolvedValue({
+      ...connectionInventory,
+      connections: connectionInventory.connections.map((item) => ({ ...item, present: false })),
+    });
+    // (a poll that is still in flight ignores the next focus, so the page is woken until both have answered)
+    await waitFor(async () => {
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      expect(address).toHaveValue(null);
+    });
+    // that was not the operator's input: leaving asks nothing
+    expect(hasUnsavedChanges()).toBe(false);
+    back.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(back);
+    expect(confirm).not.toHaveBeenCalled();
+
+    // the operator types an address: now leaving asks, and a refusal keeps the page
+    fireEvent.change(address, { target: { value: "9" } });
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+    expect(fireEvent.click(back)).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(address).toHaveValue(9);
+
+    // saved: nothing is unsaved any more
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+    await waitFor(() => expect(updateSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+    back.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(back);
+    expect(confirm).toHaveBeenCalledTimes(1);
   });
 });
