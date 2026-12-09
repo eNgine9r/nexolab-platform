@@ -5,6 +5,7 @@ import {
 } from "@/features/charts/operator-names";
 import { isLiveSampleFresh, resolveLiveFreshness } from "@/features/live/freshness";
 import { liveChannelKey } from "@/features/live/live-telemetry";
+import { isTemperatureProbeSample } from "@/lib/telemetry/temperature-channel";
 import type { TelemetryAlarm, TelemetrySample } from "@/lib/telemetry/types";
 
 import { overviewTileSamples } from "./overview-tiles";
@@ -17,7 +18,14 @@ import { overviewTileSamples } from "./overview-tiles";
  * Quality, freshness and the process alarm are separate facts: a row never says «Норма» (there is no rule behind
  * it), a failed reading is never shown as a current number, and an alarm always has its words next to the sign.
  */
-export type OverviewSensorKind = "current" | "stale" | "sensor_error" | "communication_error" | "unknown";
+export type OverviewSensorKind =
+  | "current"
+  | "stale"
+  | "sensor_error"
+  | "communication_error"
+  | "unknown"
+  /** #2186: the sensor is placed on a cabinet, and the server has no measurement of it to show. */
+  | "no_data";
 
 export interface OverviewSensorRow {
   /** Series key, equal to `liveChannelKey` of its samples. */
@@ -58,6 +66,20 @@ export interface OverviewSensorOptions {
   cabinets?: Readonly<Record<string, { id: string; name: string }>>;
   /** Newest valid reading of a series in the loaded history window. */
   lastValidFor?: (key: string) => { value: number; atMs: number } | null;
+  /**
+   * #2186 (acceptance A6, a partial reply): give it once a reply of the server has arrived. Every sensor that
+   * is placed on a cabinet and has no row then gets one that says no measurement came, instead of silently
+   * missing from the list. Left out, nothing is added — so placed sensors do not flash as silent while the
+   * page is still loading.
+   */
+  placed?: {
+    /** Every sample of the last reply, of any kind and age. */
+    known: readonly TelemetrySample[];
+    /** The channels the Overview may show; null or absent means all. */
+    allowedChannelIds?: ReadonlySet<string> | null;
+    /** Channels that have their own «being connected» row. */
+    connectingChannelIds?: ReadonlySet<string>;
+  };
 }
 
 const collator = new Intl.Collator("uk-UA", { numeric: true });
@@ -87,9 +109,10 @@ export function overviewSensorGroups(
   now: number,
   options: OverviewSensorOptions = {},
 ): OverviewSensorGroup[] {
-  const { sources = {}, cabinets = {}, lastValidFor } = options;
+  const { sources = {}, cabinets = {}, lastValidFor, placed } = options;
   const byGroup = new Map<string, { name: string; cabinetId: string | null; samples: TelemetrySample[] }>();
-  for (const sample of overviewTileSamples(samples, now)) {
+  const shown = overviewTileSamples(samples, now);
+  for (const sample of shown) {
     const cabinet = cabinets[`${sample.node_id}/${sample.channel_id}`];
     const id = cabinet ? `cabinet:${cabinet.id}` : `device:${sample.node_id}/${sample.equipment_id}`;
     const entry = byGroup.get(id) ?? {
@@ -155,6 +178,28 @@ export function overviewSensorGroups(
     };
   });
 
+  if (placed) {
+    for (const silent of silentPlacedSensors(shown, cabinets, sources, placed)) {
+      let group = groups.find((item) => item.id === `cabinet:${silent.cabinet.id}`);
+      if (!group) {
+        group = {
+          id: `cabinet:${silent.cabinet.id}`,
+          name: silent.cabinet.name,
+          cabinetId: silent.cabinet.id,
+          href: `/refrigeration/${encodeURIComponent(silent.cabinet.id)}?returnTo=%2F`,
+          problem: true,
+          rows: [],
+        };
+        groups.push(group);
+      }
+      group.problem = true;
+      group.rows.push(silent.row);
+      group.rows.sort(
+        (left, right) => collator.compare(left.name, right.name) || collator.compare(left.key, right.key),
+      );
+    }
+  }
+
   // a group that needs attention comes first; cabinets come before devices that are not placed on one
   return groups.sort(
     (left, right) =>
@@ -163,6 +208,72 @@ export function overviewSensorGroups(
       collator.compare(left.name, right.name) ||
       collator.compare(left.id, right.id),
   );
+}
+
+/**
+ * #2186: the sensors that are placed on a cabinet but have no row. A channel that reports something other than a
+ * temperature is not one of them; a channel with an old temperature sample keeps the time and value of it.
+ */
+function silentPlacedSensors(
+  shown: readonly TelemetrySample[],
+  cabinets: Readonly<Record<string, { id: string; name: string }>>,
+  sources: OperatorNameSources,
+  placed: NonNullable<OverviewSensorOptions["placed"]>,
+): { cabinet: { id: string; name: string }; row: OverviewSensorRow }[] {
+  const channelKey = (sample: Pick<TelemetrySample, "node_id" | "channel_id">) =>
+    `${sample.node_id}/${sample.channel_id}`;
+  const withRow = new Set(shown.map(channelKey));
+  const known = new Map<string, { reportsTemperature: boolean; newest: TelemetrySample | null }>();
+  for (const sample of placed.known) {
+    const key = channelKey(sample);
+    const entry = known.get(key) ?? { reportsTemperature: false, newest: null };
+    if (isTemperatureProbeSample(sample)) {
+      entry.reportsTemperature = true;
+      if (!entry.newest || Date.parse(sample.captured_at) > Date.parse(entry.newest.captured_at)) {
+        entry.newest = sample;
+      }
+    }
+    known.set(key, entry);
+  }
+
+  const result: { cabinet: { id: string; name: string }; row: OverviewSensorRow }[] = [];
+  for (const [key, cabinet] of Object.entries(cabinets)) {
+    if (withRow.has(key)) continue;
+    const separator = key.indexOf("/");
+    if (separator <= 0) continue;
+    const nodeId = key.slice(0, separator);
+    const channelId = key.slice(separator + 1);
+    if (placed.allowedChannelIds && !placed.allowedChannelIds.has(channelId)) continue;
+    if (placed.connectingChannelIds?.has(channelId)) continue;
+    const entry = known.get(key);
+    if (entry && !entry.reportsTemperature) continue;
+    const last = entry?.newest ?? null;
+    const lastAtMs = last ? Date.parse(last.captured_at) : Number.NaN;
+    const query = new URLSearchParams({ tab: "graphs", range: "24h", returnTo: "/" });
+    result.push({
+      cabinet,
+      row: {
+        key: `placed:${key}`,
+        nodeId,
+        channelId,
+        name: sources.userNames?.[key]?.trim() || channelId,
+        technical: channelId,
+        kind: "no_data",
+        value: null,
+        unit: last?.unit ?? "",
+        capturedAtMs: Number.isFinite(lastAtMs) ? lastAtMs : null,
+        alarm: null,
+        problem: true,
+        lastValid:
+          last && last.quality === "valid" && last.value !== null && Number.isFinite(lastAtMs)
+            ? { value: last.value, atMs: lastAtMs }
+            : null,
+        // no series to preselect: the cabinet's charts for the same period
+        href: `/refrigeration/${encodeURIComponent(cabinet.id)}?${query.toString()}`,
+      },
+    });
+  }
+  return result;
 }
 
 const ALARM_LABELS: Readonly<Record<TelemetryAlarm, string>> = { high: "Вище межі", low: "Нижче межі" };
@@ -178,6 +289,7 @@ export function overviewSensorStateLabel(row: OverviewSensorRow, now: number): s
   if (row.kind === "sensor_error") return "Помилка датчика";
   if (row.kind === "communication_error") return "Немає зв’язку";
   if (row.kind === "unknown") return "Якість невідома";
+  if (row.kind === "no_data") return "Немає вимірів";
   const alarm = row.alarm ? ALARM_LABELS[row.alarm] : null;
   if (row.kind === "stale") {
     const age = row.capturedAtMs === null ? "" : ` · ${ageLabel(now - row.capturedAtMs)}`;

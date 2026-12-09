@@ -49,9 +49,14 @@ function measured(row: OverviewSensorRow, now: number, timeZone: string): string
       ? "час виміру невідомий"
       : `вимір о ${clock(row.capturedAtMs, now, timeZone)}`;
   }
-  return row.lastValid
-    ? `останній достовірний вимір ${reading(row.lastValid.value, row.unit)} о ${clock(row.lastValid.atMs, now, timeZone)}`
-    : "достовірних вимірів за вибраний період немає";
+  if (row.lastValid)
+    return `останній достовірний вимір ${reading(row.lastValid.value, row.unit)} о ${clock(row.lastValid.atMs, now, timeZone)}`;
+  // #2186: a placed sensor the server has no measurement of — never measured, or only failed polls long ago
+  if (row.kind === "no_data")
+    return row.capturedAtMs === null
+      ? "від датчика ще не було жодного виміру"
+      : "за останні 24 години вимірів не було";
+  return "достовірних вимірів за вибраний період немає";
 }
 
 function StateSign({ row }: { row: OverviewSensorRow }) {
