@@ -106,12 +106,12 @@ export function DashboardShell() {
     [nameSources, telemetry.temperatures, viewSamples],
   );
   const equipmentNames = nameSources.equipmentNames ?? {};
-  // #2186 (acceptance A6, a partial reply): once a reply of the server has arrived, a sensor that is placed on a
-  // cabinet and allowed on the Overview keeps its row even when the reply holds no measurement of it. Keys, not
-  // arrays, are the dependencies, so an unchanged filter does not rebuild the rows on every render.
-  const replyArrived =
-    telemetry.mode === "live" &&
-    (telemetry.status === "live" || telemetry.status === "stale" || telemetry.status === "reconnecting");
+  // #2186 (acceptance A6, a partial reply): once a complete reply of the server has been received, a sensor that
+  // is placed on a cabinet and allowed on the Overview keeps its row even when the reply holds no measurement of
+  // it. The signal is the reply itself, not the connection state: an empty reply reads «offline», and a later
+  // loss of the connection must not take the rows away. Keys, not arrays, are the dependencies, so an unchanged
+  // filter does not rebuild the rows on every render.
+  const replyArrived = telemetry.mode === "live" && telemetry.snapshotReceived === true;
   const allowedChannelKey =
     overviewChannelFilter === null ? null : [...new Set(overviewChannelFilter)].sort().join(",");
   const connectingChannelKey = (monitoring.configuration?.target_diagnostics ?? [])

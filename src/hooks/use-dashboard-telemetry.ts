@@ -64,6 +64,8 @@ const CLOCK_TICK_MS = 5_000;
 /** #1804: WebSocket samples are applied together; 250 ms keeps the page live while avoiding one render per sample. */
 const LIVE_SAMPLE_FLUSH_MS = 250;
 const STALE_AFTER_MS = 30_000;
+/** One page of the latest-telemetry reply; a full page may be a cut reply (#2186). */
+const LATEST_SNAPSHOT_LIMIT = 1000;
 const DEFAULT_SCOPE = "__default_organization__";
 const HISTORY_HOURS = { "1h": 1, "6h": 6, "24h": 24, "7d": 7 * 24 } as const;
 const HISTORY_PENDING_LIVE_LIMIT = 5_000;
@@ -112,6 +114,12 @@ export interface DashboardTelemetryModel {
    * RAW measurement is in `historyStore` (exact statistics, viewport detail); P0 charts 7 d / 30 d.
    */
   historySamples: TelemetrySample[];
+  /**
+   * #2186: a complete latest-telemetry reply of the server was received for this scope (it may hold no samples
+   * at all). It stays true through a later loss of the connection; a truncated reply does not count, because a
+   * channel missing from it may simply not have fitted.
+   */
+  snapshotReceived?: boolean;
   historyStore?: OverviewHistoryStore | null;
   /** Changes whenever `historyStore` changed (consumers recompute statistics and detail). */
   historyVersion?: number;
@@ -193,6 +201,7 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
     runtime.config?.mode === "live" ? "connecting" : "idle",
   );
   const [hasLoadedSnapshot, setHasLoadedSnapshot] = useState(false);
+  const [snapshotReceived, setSnapshotReceived] = useState(false);
   const [error, setError] = useState<Error | null>(runtime.error);
   const [clock, setClock] = useState(() => Date.now());
   const [generation, setGeneration] = useState(0);
@@ -246,6 +255,7 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
     if (runtime.config?.mode !== "live") return;
     setConnectionState("connecting");
     setHasLoadedSnapshot(false);
+    setSnapshotReceived(false);
     setError(null);
     setStore(createDashboardTelemetryStore());
     setActiveScopeKey(scopeKey);
@@ -347,6 +357,7 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
       setActiveScopeKey(scopeKey);
       setConnectionState("connecting");
       setHasLoadedSnapshot(false);
+      setSnapshotReceived(false);
       setError(null);
       setStore(createDashboardTelemetryStore());
       cadenceRef.current = EMPTY_CADENCE_OBSERVATIONS;
@@ -413,10 +424,12 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
     };
 
     void adapter
-      .latest({ limit: 1000 }, controller.signal)
+      .latest({ limit: LATEST_SNAPSHOT_LIMIT }, controller.signal)
       .then((snapshot) => {
         commit(snapshot.items);
         setHasLoadedSnapshot(true);
+        // #2186: a full page may be a cut reply, and then a missing channel proves nothing
+        setSnapshotReceived(snapshot.items.length < LATEST_SNAPSHOT_LIMIT);
       })
       .catch((nextError: unknown) => {
         if (controller.signal.aborted || disposed) return;
@@ -715,6 +728,7 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
       (sample) => allowedTemperatureChannels === null || allowedTemperatureChannels.has(sample.channel_id),
     ),
     historySamples: visibleHistory,
+    snapshotReceived,
     historyStore: activeHistoryKey === historyKey ? historyStore : null,
     historyVersion,
     historyRange,
