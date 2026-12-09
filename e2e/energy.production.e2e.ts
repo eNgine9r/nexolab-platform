@@ -211,6 +211,10 @@ test("energy export preserves original PostgreSQL observations, XLSX aggregation
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/energy", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Енергомоніторинг", exact: true })).toBeVisible();
+    // acceptance A8 (#2181): the operator looks at six hours on the chart
+    const chartSixHours = page.getByRole("button", { name: "6 годин", exact: true });
+    await chartSixHours.click();
+    await expect(chartSixHours).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Експорт даних", exact: true }).first().click();
     const dialog = page.getByRole("dialog", { name: "Експорт історичних даних" });
     await expect(
@@ -219,6 +223,18 @@ test("energy export preserves original PostgreSQL observations, XLSX aggregation
         exact: true,
       }),
     ).toBeVisible({ timeout: 15_000 });
+    // ... and the export opens with the same period and says so; one hour is not preselected any more
+    await expect(dialog.getByRole("button", { name: "6 годин", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(dialog.getByRole("button", { name: "1 година", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(dialog.getByTestId("energy-export-screen-period")).toHaveText(
+      "Період як на графіку на екрані.",
+    );
     await dialog.getByRole("button", { name: "Очистити вибір", exact: true }).click();
     for (const [label, unitId] of [
       ["W1", 200],

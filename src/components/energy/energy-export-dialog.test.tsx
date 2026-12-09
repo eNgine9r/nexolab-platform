@@ -99,6 +99,64 @@ describe("Energy export dialog", () => {
     expect(screen.getByTestId("energy-export-units-note")).toHaveTextContent("W, kWh, V, A, Hz");
   });
 
+  it("#2181 starts a new export from the rolling period of the chart and asks for exactly that period", async () => {
+    const controller = model();
+    render(
+      <EnergyExportDialog
+        model={controller}
+        defaults={defaults}
+        screenPeriod={{ kind: "preset", preset: "24h" }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "24 години" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "1 година" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("energy-export-screen-period")).toHaveTextContent(
+      "Період як на графіку на екрані.",
+    );
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Попередній перегляд" })));
+    const options = vi.mocked(controller.preview).mock.calls[0][0];
+    // the clock of this test stands at 2026-11-01 09:00:00 UTC
+    expect(options.from).toBe("2026-10-31T09:00:00.000Z");
+    expect(options.to).toBe("2026-11-01T09:00:00.000Z");
+  });
+
+  it("#2181 starts from the fixed window of the chart to the second and offers it again after a change", async () => {
+    const controller = model();
+    render(
+      <EnergyExportDialog
+        model={controller}
+        defaults={defaults}
+        screenPeriod={{ kind: "window", from: "2026-10-30T10:15:20.700Z", to: "2026-10-30T12:15:20.300Z" }}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Власний період" })).toHaveAttribute("aria-pressed", "true");
+    // Europe/Kyiv is UTC+2 on that day
+    expect(screen.getByLabelText("Початок · Europe/Kyiv")).toHaveValue("2026-10-30T12:15:20");
+    expect(screen.getByLabelText("Завершення · Europe/Kyiv")).toHaveValue("2026-10-30T14:15:20");
+    const note = screen.getByTestId("energy-export-screen-period");
+    expect(note).toHaveTextContent("Період як на графіку на екрані.");
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Попередній перегляд" })));
+    const options = vi.mocked(controller.preview).mock.calls[0][0];
+    expect(options.from).toBe("2026-10-30T10:15:20.000Z");
+    expect(options.to).toBe("2026-10-30T12:15:20.000Z");
+
+    // another period: the note gives way to an offer to take the chart period again
+    fireEvent.click(screen.getByRole("button", { name: "1 година" }));
+    expect(note).not.toHaveTextContent("Період як на графіку");
+    fireEvent.click(screen.getByRole("button", { name: "Узяти період із графіка" }));
+    expect(screen.getByRole("button", { name: "Власний період" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByLabelText("Початок · Europe/Kyiv")).toHaveValue("2026-10-30T12:15:20");
+    expect(note).toHaveTextContent("Період як на графіку на екрані.");
+  });
+
+  it("#2181 opens with one hour and without a note when the screen gives no period", () => {
+    render(<EnergyExportDialog model={model()} defaults={defaults} onClose={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "1 година" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("energy-export-screen-period")).not.toBeInTheDocument();
+  });
+
   it("keeps scoped meters and legacy history separate in the export selection", async () => {
     const controller = model();
     const base = controller.catalog!.items[1];
