@@ -89,8 +89,17 @@ export type UploadEquipmentImageInput = {
   actorId: string;
 };
 
+/**
+ * #2173: `fresh` asks for the server's current state past every client cache. It is for the moment another
+ * operator is known to have saved (a version conflict); ordinary screens keep the cached read.
+ */
+export type CurrentStateReadOptions = { fresh?: boolean };
+
 export interface RefrigerationLayoutRepository {
-  getDraft(equipmentId: string): Promise<RepositoryResult<RefrigerationLayoutDraft>>;
+  getDraft(
+    equipmentId: string,
+    options?: CurrentStateReadOptions,
+  ): Promise<RepositoryResult<RefrigerationLayoutDraft>>;
   getPublished(equipmentId: string): Promise<RepositoryResult<PublishedLayoutRevision | null>>;
   saveDraft(input: SaveLayoutDraftInput): Promise<RepositoryResult<RefrigerationLayoutDraft>>;
   publishDraft(input: PublishLayoutDraftInput): Promise<

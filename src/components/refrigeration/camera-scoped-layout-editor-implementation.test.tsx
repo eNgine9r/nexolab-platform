@@ -444,9 +444,10 @@ describe("CameraScopedLayoutEditor current version after a conflict (#2173)", ()
     expect(screen.getByRole("button", { name: "Скасувати редагування" })).toBeDisabled();
     // the look read the scheme and the sensors of this cabinet and wrote nothing
     expect(getDraft).toHaveBeenCalledTimes(2);
-    expect(getDraft).toHaveBeenLastCalledWith(equipment.id);
+    // both reads ask for the server's current state, past the client caches
+    expect(getDraft).toHaveBeenLastCalledWith(equipment.id, { fresh: true });
     expect(listBindings).toHaveBeenCalledTimes(1);
-    expect(listBindings).toHaveBeenCalledWith(equipment.id);
+    expect(listBindings).toHaveBeenCalledWith(equipment.id, false, { fresh: true });
     expect(replace).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Повернутися до моїх змін" }));

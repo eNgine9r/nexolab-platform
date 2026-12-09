@@ -256,8 +256,9 @@ export function CameraScopedLayoutEditor({
     setCurrentView({ equipmentId: requestedFor, state: "loading" });
     try {
       const [draftResult, currentBindings] = await Promise.all([
-        repository.getDraft(requestedFor),
-        lifecycleRepository.listBindings(requestedFor),
+        // past the client caches: after a refusal they still hold what this operator opened
+        repository.getDraft(requestedFor, { fresh: true }),
+        lifecycleRepository.listBindings(requestedFor, false, { fresh: true }),
       ]);
       if (!stillWanted()) return;
       if (!draftResult.ok) {

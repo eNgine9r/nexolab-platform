@@ -76,8 +76,11 @@ async function revalidate<T>(
   const existing = current.inflight.get(key) as Promise<T> | undefined;
   if (existing) return existing;
 
-  const request = loader()
+  const request: Promise<T> = loader()
     .then((value) => {
+      // An invalidation detached this read: its caller still gets the answer, but a state read before the
+      // change must not come back into the cache.
+      if (current.inflight.get(key) !== request) return value;
       const now = Date.now();
       current.values.set(key, {
         value,
@@ -89,7 +92,7 @@ async function revalidate<T>(
       return value;
     })
     .finally(() => {
-      current.inflight.delete(key);
+      if (current.inflight.get(key) === request) current.inflight.delete(key);
     });
 
   current.inflight.set(key, request);
@@ -122,6 +125,15 @@ export function invalidateRefrigerationStructuralCache(scope: string, equipmentI
   for (const key of current.values.keys()) {
     if (key.includes(encoded)) current.values.delete(key);
   }
+  for (const key of current.inflight.keys()) {
+    if (key.includes(encoded)) current.inflight.delete(key);
+  }
+}
+
+/** A refused write names a newer version on the server: everything cached for that equipment is outdated. */
+function isVersionConflict(cause: unknown): boolean {
+  const code = (cause as { code?: unknown } | null)?.code;
+  return code === "equipment_version_conflict" || code === "layout_version_conflict";
 }
 
 export function clearAllRefrigerationStructuralCaches(): void {
@@ -179,20 +191,33 @@ export function createCachedEquipmentLifecycleRepository(
       invalidateRefrigerationStructuralCache(scope, equipmentId);
       return result;
     },
-    listBindings: (equipmentId, includeHistory) =>
-      cached(
+    listBindings: (equipmentId, includeHistory, options) => {
+      const load = () => repository.listBindings(equipmentId, includeHistory);
+      if (options?.fresh) {
+        // #2173: the server's current state, not a cached one; nothing older stays behind for other readers
+        invalidateRefrigerationStructuralCache(scope, equipmentId);
+        return load();
+      }
+      return cached(
         scope,
         `equipment:${encodeURIComponent(equipmentId)}:bindings:${includeHistory ? "history" : "active"}`,
-        () => repository.listBindings(equipmentId, includeHistory),
-      ),
+        load,
+      );
+    },
     listAvailableSensors: (equipmentId) =>
       cached(scope, `equipment:${encodeURIComponent(equipmentId)}:available`, () =>
         repository.listAvailableSensors(equipmentId),
       ),
     replaceSensorConfiguration: async (...args) => {
-      const result = await repository.replaceSensorConfiguration(...args);
-      invalidateRefrigerationStructuralCache(scope, args[0]);
-      return result;
+      try {
+        const result = await repository.replaceSensorConfiguration(...args);
+        invalidateRefrigerationStructuralCache(scope, args[0]);
+        return result;
+      } catch (cause) {
+        // #2173: nothing was written, but another operator's save made the cached scheme and sensors outdated
+        if (isVersionConflict(cause)) invalidateRefrigerationStructuralCache(scope, args[0]);
+        throw cause;
+      }
     },
     bindSensor: async (...args) => {
       const result = await repository.bindSensor(...args);
@@ -219,7 +244,15 @@ export function createCachedLayoutRepository(
   const invalidate = (equipmentId: string) => invalidateRefrigerationStructuralCache(scope, equipmentId);
 
   return {
-    getDraft: (equipmentId) => cached(scope, draftKey(equipmentId), () => repository.getDraft(equipmentId)),
+    getDraft: (equipmentId, options) => {
+      const load = () => repository.getDraft(equipmentId);
+      if (options?.fresh) {
+        // #2173: the server's current scheme, not a cached one; nothing older stays behind for other readers
+        invalidate(equipmentId);
+        return load();
+      }
+      return cached(scope, draftKey(equipmentId), load);
+    },
     getPublished: (equipmentId) =>
       cached(scope, publishedKey(equipmentId), () => repository.getPublished(equipmentId)),
     listHistory: (equipmentId) =>

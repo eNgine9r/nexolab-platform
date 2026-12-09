@@ -79,7 +79,12 @@ export interface EquipmentLifecycleRepository {
     imageId: string,
     expectedEquipmentVersion: number,
   ): Promise<EquipmentImageMetadata>;
-  listBindings(equipmentId: string, includeHistory?: boolean): Promise<SensorBinding[]>;
+  /** #2173: `options.fresh` reads the server's current bindings past every client cache. */
+  listBindings(
+    equipmentId: string,
+    includeHistory?: boolean,
+    options?: { fresh?: boolean },
+  ): Promise<SensorBinding[]>;
   listAvailableSensors(equipmentId: string): Promise<AvailableSensor[]>;
   replaceSensorConfiguration(
     equipmentId: string,
