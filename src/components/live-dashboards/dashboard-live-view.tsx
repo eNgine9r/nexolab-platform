@@ -615,7 +615,7 @@ export function DashboardLiveView({
       {dashboard.items.length > 0 ? (
         <section
           className="rounded-3xl border border-white/[0.08] bg-[#091a31]/90 p-4 sm:p-5 print:hidden"
-          aria-label="Saved Dashboard history range and export"
+          aria-label="Період історії та експорт збереженої панелі"
         >
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div>

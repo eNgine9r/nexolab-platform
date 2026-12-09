@@ -246,7 +246,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
   try {
     await page.goto("/live", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Графіки", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Saved Dashboards" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Збережені панелі", exact: true })).toBeVisible();
 
     const primaryChart = page.getByTestId("live-primary-chart");
     const filterPanel = page.getByTestId("live-filter-panel");
@@ -662,14 +662,14 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       expect(regionOrder!.filterTop).toBeLessThan(regionOrder!.inventoryTop);
     }
 
-    await page.getByRole("button", { name: "Saved Dashboards", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Saved Dashboards", exact: true })).toHaveAttribute(
+    await page.getByRole("button", { name: "Збережені панелі", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Збережені панелі", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await page.getByRole("button", { name: "Live Data", exact: true }).click();
+    await page.getByRole("button", { name: "Швидке порівняння", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Графіки", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Live Data", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: "Швидке порівняння", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
