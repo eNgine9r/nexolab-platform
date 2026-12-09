@@ -127,7 +127,7 @@ export function EquipmentConnectionsWorkspace({
             session.profileId,
             session.nodeId,
             session.busId,
-            session.unitId === null ? "" : `Unit ID ${session.unitId}`,
+            session.unitId === null ? "" : `Unit ID ${session.unitId} Адреса ${session.unitId}`,
             targetName,
           ]
             .filter(Boolean)
@@ -170,7 +170,7 @@ export function EquipmentConnectionsWorkspace({
             </Link>
           ) : (
             <span className="rounded-xl border border-white/[0.08] px-3 py-2 text-xs text-slate-500">
-              Потрібен дозвіл equipment.manage
+              У вас немає права підключати пристрої
             </span>
           )}
         </div>
@@ -289,9 +289,11 @@ export function EquipmentConnectionsWorkspace({
                     <p className="truncate text-sm font-semibold text-white">
                       {session.displayName || `${session.manufacturer} ${session.model}`}
                     </p>
-                    <p className="mt-1 text-[11px] leading-4 break-words text-slate-400">
-                      {session.profileId ?? "Профіль не визначено"} · версія {session.version}
-                    </p>
+                    {session.profileId === null ? (
+                      <p className="mt-1 text-[11px] leading-4 break-words text-slate-400">
+                        Модель не визначено
+                      </p>
+                    ) : null}
                     {session.displayName ? (
                       <p className="mt-1 truncate text-xs text-slate-500">
                         {session.manufacturer} {session.model}
@@ -306,7 +308,6 @@ export function EquipmentConnectionsWorkspace({
                 </div>
                 <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-xs text-slate-300">
                   {session.busId ? <span className="break-all">Шина: {session.busId}</span> : null}
-                  {session.unitId !== null ? <span>Unit ID: {session.unitId}</span> : null}
                 </div>
                 <p className="mt-2 text-xs text-slate-400">
                   {sectionProbeCount(session.profileId) !== null && session.unitId

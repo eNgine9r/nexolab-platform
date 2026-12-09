@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { commissioningErrorText } from "./commissioning-operator-copy";
+import { activationStateText, bindingKindText, commissioningErrorText } from "./commissioning-operator-copy";
 
 describe("commissioningErrorText (#2192)", () => {
   it("explains a known refusal by its code, whatever the status", () => {
@@ -44,5 +44,37 @@ describe("commissioningErrorText (#2192)", () => {
         expect(text.includes("комісіонування")).toBe(false);
       }
     }
+  });
+});
+
+describe("activation wording (#2201)", () => {
+  it("names every state of switching monitoring on in words", () => {
+    for (const state of [
+      "draft",
+      "ready_for_preflight",
+      "verified",
+      "pending_activation",
+      "active",
+      "activation_failed",
+      "rolled_back",
+      "recovery_required",
+      "blocked",
+      "unsupported",
+      "cancelled",
+    ]) {
+      const text = activationStateText(state);
+      expect(text).not.toBe("невідомий стан");
+      expect(text).not.toMatch(/[a-z_]{4,}/);
+    }
+    expect(activationStateText("activation_failed")).toBe("увімкнути не вдалося");
+    expect(activationStateText("something_new")).toBe("невідомий стан");
+    expect(activationStateText("toString")).toBe("невідомий стан");
+  });
+
+  it("names what the instrument is bound to", () => {
+    expect(bindingKindText("refrigeration_controller")).toBe("контролер вітрини");
+    expect(bindingKindText("commissioning_target")).toBe("обладнання з реєстру");
+    expect(bindingKindText("standalone_instrument")).toBe("автономний прилад");
+    expect(bindingKindText("constructor")).toBe("інше");
   });
 });

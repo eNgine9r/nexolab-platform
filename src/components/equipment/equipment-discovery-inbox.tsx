@@ -226,7 +226,7 @@ export function EquipmentDiscoveryInbox({
           <button
             type="button"
             onClick={() => void refresh()}
-            aria-label="Оновити inbox виявлення"
+            aria-label="Оновити перелік знайдених пристроїв"
             className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-slate-300 hover:bg-white/[0.06] hover:text-white"
           >
             <RefreshCcw className="h-4 w-4" />
@@ -275,23 +275,23 @@ export function EquipmentDiscoveryInbox({
             ) : (
               <div className="mt-4 grid gap-3 lg:grid-cols-[1fr_1fr_auto]">
                 <label className="text-xs text-slate-400">
-                  Дозволений CIDR scope
+                  Дозволені підмережі (CIDR)
                   <input
                     value={cidrs}
                     onChange={(event) => setCidrs(event.target.value)}
                     disabled={!canManage || Boolean(overview.activeScan)}
                     className={inputClass}
-                    aria-label="CIDR scope discovery"
+                    aria-label="Дозволені підмережі (CIDR)"
                   />
                 </label>
                 <label className="text-xs text-slate-400">
-                  TCP ports
+                  Порти TCP
                   <input
                     value={ports}
                     onChange={(event) => setPorts(event.target.value)}
                     disabled={!canManage || Boolean(overview.activeScan)}
                     className={inputClass}
-                    aria-label="TCP ports discovery"
+                    aria-label="Порти TCP"
                   />
                 </label>
                 <div className="flex items-end gap-2">
@@ -643,7 +643,7 @@ function parsePorts(value: string): number[] {
   const items = parseCsv(value);
   const ports = items.map((item) => Number(item));
   if (ports.some((port) => !Number.isInteger(port) || port < 1 || port > 65535)) {
-    throw new Error("TCP ports мають бути цілими числами 1–65535.");
+    throw new Error("Порти TCP мають бути цілими числами 1–65535.");
   }
   return ports;
 }

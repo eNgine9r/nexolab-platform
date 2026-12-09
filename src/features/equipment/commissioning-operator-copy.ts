@@ -74,3 +74,32 @@ export function commissioningErrorText(
     return "Сервер не зміг виконати дію. Повторіть спробу трохи згодом.";
   return "Дію не виконано. Повторіть спробу.";
 }
+
+/** #2201: the state of switching monitoring on, in the operator's words instead of the internal code. */
+const ACTIVATION_STATE: Readonly<Record<string, string>> = {
+  draft: "ще не перевірено",
+  ready_for_preflight: "готово до перевірки",
+  verified: "перевірено, моніторинг ще не ввімкнено",
+  pending_activation: "вмикається…",
+  active: "моніторинг увімкнено",
+  activation_failed: "увімкнути не вдалося",
+  rolled_back: "увімкнення скасовано, попередній стан відновлено",
+  recovery_required: "потрібне відновлення — зверніться до адміністратора",
+  blocked: "заблоковано",
+  unsupported: "модель не підтримується",
+  cancelled: "скасовано",
+};
+
+export function activationStateText(state: string): string {
+  return Object.hasOwn(ACTIVATION_STATE, state) ? ACTIVATION_STATE[state] : "невідомий стан";
+}
+
+const BINDING_KIND: Readonly<Record<string, string>> = {
+  refrigeration_controller: "контролер вітрини",
+  commissioning_target: "обладнання з реєстру",
+  standalone_instrument: "автономний прилад",
+};
+
+export function bindingKindText(kind: string): string {
+  return Object.hasOwn(BINDING_KIND, kind) ? BINDING_KIND[kind] : "інше";
+}

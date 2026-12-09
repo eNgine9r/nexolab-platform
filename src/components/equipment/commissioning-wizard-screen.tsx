@@ -47,6 +47,7 @@ import {
   type CommissioningSessionWrite,
   type SupportedDeviceProfile,
 } from "@/features/equipment/commissioning-repository";
+import { activationStateText, bindingKindText } from "@/features/equipment/commissioning-operator-copy";
 import {
   rememberWizardStep,
   takeRememberedWizardStep,
@@ -793,8 +794,9 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                   !unsupported ? (
                     <div className="mt-5 rounded-xl border border-cyan-300/15 bg-cyan-400/[0.04] p-3 text-xs leading-5 text-slate-300">
                       <span className="font-semibold text-cyan-100">Що станеться:</span> система збереже
-                      чернетку, виконає безпечну read-only перевірку і після успіху покаже контролер у реєстрі
-                      та на вибраній вітрині. Моніторинг, polling і запис параметрів залишаться вимкненими.
+                      чернетку, виконає безпечну перевірку лише читанням і після успіху покаже контролер у
+                      реєстрі та на вибраній вітрині. Моніторинг, опитування і запис параметрів залишаться
+                      вимкненими.
                     </div>
                   ) : null}
 
@@ -1201,9 +1203,9 @@ function ConnectionStep({
         ) : null}
       </div>
       <p className="mt-4 rounded-xl border border-cyan-300/10 bg-cyan-400/[0.035] p-3 text-xs leading-5 text-slate-400">
-        Перелік підключень читається локально без Modbus-сканування. Вибір адаптера не змінює Device Agent,
-        production topology чи controller parameters. Опитування виконується лише після окремого bounded
-        read-only preflight.
+        Перелік підключень читається локально без сканування Modbus. Вибір адаптера не змінює Device Agent,
+        робочу схему підключень чи параметри контролера. Опитування виконується лише після окремої обмеженої
+        перевірки, яка тільки читає.
       </p>
     </StepFrame>
   );
@@ -1339,7 +1341,7 @@ function ReviewStep({
     <StepFrame
       eyebrow="Крок 5"
       title="Перевірка чернетки"
-      description="Перевірте намір перед збереженням і запустіть bounded read-only preflight після готовності чернетки."
+      description="Перевірте введене перед збереженням і запустіть перевірку лише читанням, коли чернетка готова."
     >
       <dl className="grid gap-3 sm:grid-cols-2">
         <SummaryRow label="Пристрій" value={`${draft.manufacturer || "—"} ${draft.model || ""}`} />
@@ -1514,9 +1516,9 @@ function ActivationPanel({
             <RadioTower className="h-4 w-4 text-emerald-300" /> Увімкнення моніторингу лише читанням
           </h3>
           <p className="mt-2 max-w-2xl text-xs leading-5 text-slate-400">
-            Активація дозволена лише після поточної успішної перевірки. Конфігурація сама по собі не означає
-            «Онлайн» означає: прилад відповідає, дані передаються, опитування заплановане й нове значення
-            збережено.
+            Увімкнути моніторинг можна лише після поточної успішної перевірки. Збережені налаштування ще не
+            означають «Онлайн». «Онлайн» означає: прилад відповідає, дані передаються, опитування заплановане
+            й нове значення збережено.
           </p>
         </div>
         <button
@@ -1530,7 +1532,7 @@ function ActivationPanel({
       </div>
       <div className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
         <EvidenceStatus
-          label={`Стан активації: ${state}`}
+          label={`Стан: ${activationStateText(state)}`}
           state={
             state === "active"
               ? "passed"
@@ -1551,47 +1553,47 @@ function ActivationPanel({
       {plan ? (
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <div className="rounded-xl border border-white/[0.06] p-3 text-xs text-slate-300">
-            <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">Activation plan</p>
+            <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">План увімкнення</p>
             <dl className="mt-2 space-y-1">
               <div>
-                <dt className="inline text-slate-500">Profile: </dt>
+                <dt className="inline text-slate-500">Профіль: </dt>
                 <dd className="inline">
                   {plan.profileId} · {plan.profileVersion}
                 </dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Node / bus: </dt>
+                <dt className="inline text-slate-500">Вузол / шина: </dt>
                 <dd className="inline">
                   {plan.nodeId} / {plan.busId}
                 </dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Adapter: </dt>
+                <dt className="inline text-slate-500">Адаптер: </dt>
                 <dd className="inline break-all">{plan.stableTransportIdentifier}</dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Unit ID: </dt>
+                <dt className="inline text-slate-500">Адреса приладу: </dt>
                 <dd className="inline">{plan.unitId}</dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Polling: </dt>
+                <dt className="inline text-slate-500">Опитування: </dt>
                 <dd className="inline">
                   {plan.pollingMode === "read_only_fc03_fc04"
                     ? "FC03 + FC04"
                     : plan.pollingMode === "read_only_fc04"
                       ? "FC04"
                       : "FC03"}{" "}
-                  read-only
+                  — лише читання
                 </dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Binding: </dt>
-                <dd className="inline">{plan.bindingKind}</dd>
+                <dt className="inline text-slate-500">Прив’язка: </dt>
+                <dd className="inline">{bindingKindText(plan.bindingKind)}</dd>
               </div>
             </dl>
           </div>
           <div className="rounded-xl border border-rose-400/10 bg-rose-400/[0.025] p-3 text-xs">
-            <p className="text-[9px] tracking-[0.12em] text-rose-200 uppercase">Will not perform</p>
+            <p className="text-[9px] tracking-[0.12em] text-rose-200 uppercase">Не буде виконано</p>
             <ul className="mt-2 space-y-1 text-slate-400">
               {plan.willNotPerform.map((item) => (
                 <li key={item}>• {item}</li>
