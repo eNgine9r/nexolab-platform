@@ -2481,6 +2481,17 @@ test("scheme conflict: the second operator views the saved version, keeps the ow
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(360);
     }
+    // after the width changes the navigation drawer slides out for 0.3 s; the picture is taken once it is gone,
+    // otherwise its last strip covers the left edge of the panel
+    await expect
+      .poll(async () => {
+        const drawer = await pageB
+          .locator("aside")
+          .filter({ has: pageB.locator('button[aria-label="Закрити меню"]') })
+          .boundingBox();
+        return drawer ? drawer.x + drawer.width : 0;
+      })
+      .toBeLessThanOrEqual(0);
     await conflictPanel.scrollIntoViewIfNeeded();
     await pageB.screenshot({ path: path.join(evidenceDirectory, "issue-2173-current-version-360.png") });
     await pageB.setViewportSize({ width: 1280, height: 900 });
