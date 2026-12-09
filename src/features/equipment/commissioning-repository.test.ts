@@ -473,6 +473,37 @@ describe("HttpCommissioningRepository", () => {
     await expect(repository.updateSession("commissioning-1", { unitId: 2 }, 1)).rejects.toMatchObject({
       code: "commissioning_session_version_conflict",
       status: 409,
+      // #2192: the operator text, with the server's own sentence kept for diagnostics
+      message: "Запис приладу вже змінено в іншому вікні. Оновіть сторінку, щоб побачити актуальні дані.",
+      technical: "stale version",
+    });
+  });
+
+  it("#2192 explains an unknown refusal and a lost connection without the server's wording", async () => {
+    const refused = new HttpCommissioningRepository({
+      apiBaseUrl: "http://telemetry.local",
+      fetchImpl: vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(
+          json({ detail: { code: "brand_new_code", message: "Session is not eligible" } }, 403),
+        ),
+    });
+    await expect(refused.getSession("commissioning-1")).rejects.toMatchObject({
+      code: "brand_new_code",
+      status: 403,
+      message: "У вас немає права на цю дію.",
+      technical: "Session is not eligible",
+    });
+
+    const offline = new HttpCommissioningRepository({
+      apiBaseUrl: "http://telemetry.local",
+      fetchImpl: vi.fn<typeof fetch>().mockRejectedValue(new TypeError("Failed to fetch")),
+    });
+    await expect(offline.getSession("commissioning-1")).rejects.toMatchObject({
+      code: "request_failed",
+      status: null,
+      message: "Не вдалося з’єднатися із сервером. Перевірте мережу й повторіть спробу.",
+      technical: null,
     });
   });
 });
