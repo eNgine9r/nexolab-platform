@@ -2331,6 +2331,249 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
   });
 });
 
+test("scheme conflict: the second operator views the saved version, keeps the own work, then takes it (#2173)", async ({
+  browser,
+  request,
+}) => {
+  test.setTimeout(300_000);
+  mkdirSync(evidenceDirectory, { recursive: true });
+  const chamber = await resolveClimateChamber(request);
+  const equipment = await createEquipmentViaApi(request, chamber, {
+    code: "ACCEPTANCE-CONFLICT-2173",
+    name: "Вітрина конфлікт 2173",
+    serialNumber: "NX-CONFLICT-2173",
+    totalSensors: 4,
+  });
+  // KK2 controller 104 is not used by any other test of this file; channels are exclusive between cabinets
+  const shared = { channelId: "104-01", label: "489" };
+  const addedByColleague = { channelId: "104-02", label: "490" };
+  const colleagueLabel = "Полиця колеги";
+  const ownLabel = "Моя полиця";
+
+  const operatorA = await browser.newContext();
+  const operatorB = await browser.newContext();
+  const pageA = await operatorA.newPage();
+  const pageB = await operatorB.newPage();
+
+  const saveAnswer = (page: Page) =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "PUT" &&
+        new URL(response.url()).pathname === sensorConfigurationPath(equipment.id),
+    );
+  const save = async (page: Page) => {
+    const answer = saveAnswer(page);
+    await editor(page).getByRole("button", { name: "Зберегти всі зміни" }).click();
+    return (await answer).status();
+  };
+  const rename = async (page: Page, from: string, to: string) => {
+    await page.getByRole("button", { name: `Редагувати датчик ${from}` }).click();
+    await ensureAdvancedSensorParametersOpen(page);
+    await editor(page)
+      .getByRole("button", { name: `Перейменувати маркер ${from}` })
+      .click();
+    const input = editor(page).getByRole("textbox", { name: "Нова назва маркера" });
+    await input.fill(to);
+    await input.press("Enter");
+    await expect(sensorMarker(page, to)).toBeVisible();
+  };
+  const placeOf = async (marker: Locator) => ({
+    x: (await marker.getAttribute("data-x")) ?? "",
+    y: (await marker.getAttribute("data-y")) ?? "",
+  });
+  const unsavedMark = (page: Page) => editor(page).getByText("Незбережені зміни", { exact: true });
+
+  try {
+    // 1. One saved scheme with one sensor that both operators then open.
+    await openProductionEquipment(pageA, equipment, 1);
+    await enterEditMode(pageA);
+    await addChannel(pageA, shared.channelId, 0.3, 0.3);
+    expect(await save(pageA)).toBe(200);
+    await expect(editor(pageA).getByText("Чернетка v2", { exact: true })).toBeVisible();
+
+    await openProductionEquipment(pageB, equipment, 2);
+    await expect(sensorMarker(pageB, shared.label)).toBeVisible();
+    await enterEditMode(pageA);
+    await enterEditMode(pageB);
+
+    // 2. The colleague renames the sensor, moves it, adds another one and saves first.
+    await rename(pageA, shared.label, colleagueLabel);
+    for (let step = 0; step < 3; step += 1) {
+      await sensorMarker(pageA, colleagueLabel).press("Shift+ArrowRight");
+    }
+    const colleaguePlace = await placeOf(sensorMarker(pageA, colleagueLabel));
+    await addChannel(pageA, addedByColleague.channelId, 0.7, 0.7);
+    expect(await save(pageA)).toBe(200);
+    await expect(editor(pageA).getByText("Чернетка v3", { exact: true })).toBeVisible();
+
+    // 3. The second operator gave the same sensor another name; the save is refused, the work stays.
+    const ownPlace = await placeOf(sensorMarker(pageB, shared.label));
+    expect(ownPlace.x).not.toBe(colleaguePlace.x);
+    await rename(pageB, shared.label, ownLabel);
+    const writesB: string[] = [];
+    pageB.on("request", (pending) => {
+      if (
+        pending.url().startsWith(`${apiBaseUrl}/api/`) &&
+        !["GET", "HEAD", "OPTIONS"].includes(pending.method())
+      ) {
+        writesB.push(`${pending.method()} ${new URL(pending.url()).pathname}`);
+      }
+    });
+    const configurationWrite = `PUT ${sensorConfigurationPath(equipment.id)}`;
+    expect(await save(pageB)).toBe(409);
+    const conflictPanel = editor(pageB).getByTestId("layout-version-conflict");
+    await expect(conflictPanel).toContainText("Конфігурацію змінив інший оператор");
+    await expect(conflictPanel).toContainText("Ваші зміни залишилися на екрані й ще не збережені.");
+    await expect(conflictPanel).not.toContainText("оновіть сторінку");
+    await expect(sensorMarker(pageB, ownLabel)).toBeVisible();
+
+    // 4. The first read of the saved version fails: the panel says so and the same button reads again.
+    let failBindingsRead = true;
+    await pageB.route(
+      (url) => url.pathname === `/api/v1/equipment/${equipment.id}/sensor-bindings` && url.search === "",
+      (route) => (failBindingsRead ? route.abort("connectionrefused") : route.fallback()),
+    );
+    const toggle = conflictPanel.getByTestId("layout-current-version-toggle");
+    await expect(toggle).toHaveText("Переглянути актуальну схему");
+    await toggle.focus();
+    await pageB.keyboard.press("Enter");
+    await expect(conflictPanel.getByTestId("layout-current-version-error")).toContainText(
+      "Не вдалося завантажити актуальну схему. Ваші зміни не втрачено",
+    );
+    await expect(toggle).toHaveText("Повторити завантаження");
+    await expect(toggle).toBeFocused();
+    await expect(sensorMarker(pageB, ownLabel)).toHaveAttribute("data-x", ownPlace.x);
+    failBindingsRead = false;
+    await pageB.keyboard.press("Enter");
+
+    // 5. The saved version is on the photo, read-only, with the differences named.
+    const look = conflictPanel.getByTestId("layout-current-version");
+    await expect(look).toContainText("На фото зараз збережена схема · версія 3 · датчиків: 2.");
+    const differences = conflictPanel.getByTestId("layout-current-version-differences").locator("li");
+    await expect(differences).toHaveCount(2);
+    const differenceTexts = await differences.allInnerTexts();
+    expect(differenceTexts).toContain(
+      `«${colleagueLabel}»: у вас підпис «${ownLabel}», у вас інше місце на фото`,
+    );
+    expect(differenceTexts).toContain(`«${addedByColleague.label}» є лише в актуальній версії`);
+    const colleagueMarker = sensorMarker(pageB, colleagueLabel);
+    await expect(colleagueMarker).toHaveAttribute("data-x", colleaguePlace.x);
+    await expect(colleagueMarker).toHaveAttribute("data-y", colleaguePlace.y);
+    await expect(sensorMarker(pageB, addedByColleague.label)).toBeVisible();
+    await expect(sensorMarker(pageB, ownLabel)).toHaveCount(0);
+    await colleagueMarker.press("Shift+ArrowRight");
+    await expect(colleagueMarker).toHaveAttribute("data-x", colleaguePlace.x);
+    await expect(pageB.getByRole("button", { name: /^Редагувати датчик/ })).toHaveCount(0);
+    await expect(editor(pageB).getByRole("button", { name: "Зберегти всі зміни" })).toBeDisabled();
+    await conflictPanel.scrollIntoViewIfNeeded();
+    await pageB.screenshot({ path: path.join(evidenceDirectory, "issue-2173-current-version-pc.png") });
+
+    // the same panel on a phone: both choices fit the width, nothing scrolls sideways
+    await expectNoDocumentOverflow(pageB, 360);
+    const take = conflictPanel.getByRole("button", { name: "Працювати з актуальною версією" });
+    for (const control of [
+      toggle,
+      take,
+      conflictPanel.getByRole("button", { name: "Зберегти мої зміни поверх" }),
+    ]) {
+      const box = await control.boundingBox();
+      expect(box).not.toBeNull();
+      expect(box!.x).toBeGreaterThanOrEqual(0);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(360);
+    }
+    await conflictPanel.scrollIntoViewIfNeeded();
+    await pageB.screenshot({ path: path.join(evidenceDirectory, "issue-2173-current-version-360.png") });
+    await pageB.setViewportSize({ width: 1280, height: 900 });
+
+    // 6. Back to the own work by keyboard: the same name and place as before the look.
+    await toggle.focus();
+    await expect(toggle).toHaveText("Повернутися до моїх змін");
+    await pageB.keyboard.press("Enter");
+    await expect(look).toHaveCount(0);
+    await expect(toggle).toHaveText("Переглянути актуальну схему");
+    await expect(toggle).toBeFocused();
+    await expect(sensorMarker(pageB, ownLabel)).toHaveAttribute("data-x", ownPlace.x);
+    await expect(sensorMarker(pageB, ownLabel)).toHaveAttribute("data-y", ownPlace.y);
+    await expect(sensorMarker(pageB, addedByColleague.label)).toHaveCount(0);
+    await expect(unsavedMark(pageB)).toBeVisible();
+    expect(writesB).toEqual([configurationWrite]);
+
+    // 7. Taking the saved version asks first; a refusal keeps the own work.
+    const questions: string[] = [];
+    let reply: "dismiss" | "accept" = "dismiss";
+    pageB.on("dialog", (dialog) => {
+      questions.push(dialog.message());
+      void (reply === "accept" ? dialog.accept() : dialog.dismiss());
+    });
+    await pageB.keyboard.press("Enter");
+    await expect(look).toBeVisible();
+    await take.click();
+    await expect.poll(() => questions.length).toBe(1);
+    expect(questions[0]).toContain("Ваші незбережені зміни датчиків цієї схеми буде відкинуто");
+    await expect(look).toBeVisible();
+    await toggle.click();
+    await expect(sensorMarker(pageB, ownLabel)).toHaveAttribute("data-x", ownPlace.x);
+    await expect(unsavedMark(pageB)).toBeVisible();
+
+    // 8. Confirmed: the editor works on the saved version; nothing was written by looking or by taking it.
+    await toggle.click();
+    await expect(look).toBeVisible();
+    reply = "accept";
+    await take.click();
+    await expect(conflictPanel).toHaveCount(0);
+    expect(questions).toHaveLength(2);
+    await expect(editor(pageB).getByText("Чернетка v3", { exact: true })).toBeVisible();
+    await expect(
+      editor(pageB).getByText(
+        "Відкрито актуальну версію схеми v3. Ваші незбережені зміни відкинуто, на сервер нічого не записано.",
+      ),
+    ).toBeVisible();
+    await expect(sensorMarker(pageB, colleagueLabel)).toHaveAttribute("data-x", colleaguePlace.x);
+    await expect(sensorMarker(pageB, addedByColleague.label)).toBeVisible();
+    await expect(sensorMarker(pageB, ownLabel)).toHaveCount(0);
+    await expect(unsavedMark(pageB)).toHaveCount(0);
+    expect(writesB).toEqual([configurationWrite]);
+    expect((await readDraft(operatorB.request, equipment.id)).version).toBe(3);
+    await pageB.screenshot({ path: path.join(evidenceDirectory, "issue-2173-current-version-taken-pc.png") });
+
+    // 9. The versions are in step: the next change of this operator is saved at the first try.
+    const movedMarker = sensorMarker(pageB, addedByColleague.label);
+    const xBefore = await movedMarker.getAttribute("data-x");
+    await movedMarker.press("Shift+ArrowRight");
+    await expect(movedMarker).not.toHaveAttribute("data-x", xBefore ?? "");
+    expect(await save(pageB)).toBe(200);
+    await expect(editor(pageB).getByText("Чернетка v4", { exact: true })).toBeVisible();
+    expect(writesB).toEqual([configurationWrite, configurationWrite]);
+    const bindings = await readBindings(operatorB.request, equipment.id);
+    expect(bindings.items.map((item) => item.label).sort()).toEqual(
+      [addedByColleague.label, colleagueLabel].sort(),
+    );
+    const draft = await readDraft(operatorB.request, equipment.id);
+    expect(draft.version).toBe(4);
+    expect(draft.placements).toHaveLength(2);
+
+    writeFileSync(
+      path.join(evidenceDirectory, "issue-2173-scheme-conflict.json"),
+      `${JSON.stringify(
+        {
+          savedByColleague: { version: 3, label: colleagueLabel, place: colleaguePlace },
+          ownUnsavedWork: { label: ownLabel, place: ownPlace },
+          differencesShown: differenceTexts,
+          questionsBeforeTakingTheSavedVersion: questions.length,
+          writesOfTheSecondOperator: writesB,
+          firstReadFailedAndWasRepeated: true,
+          savedAfterTakingTheVersion: { status: 200, draftVersion: draft.version },
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } finally {
+    await operatorA.close();
+    await operatorB.close();
+  }
+});
+
 test("acceptance A6: the Overview names a lost connection, keeps the last readings and recovers (#2158)", async ({
   context,
   page,

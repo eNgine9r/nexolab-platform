@@ -5,6 +5,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Grid3X3, LoaderCircle, Pencil, Save, X } from "lucide-react";
 
 import { CameraScopedImageCanvas } from "@/components/refrigeration/camera-scoped-image-canvas";
+import {
+  compareLayoutVersions,
+  layoutVersionDifferenceText,
+} from "@/components/refrigeration/layout-version-comparison";
 import { RefrigerationIconButton } from "@/components/refrigeration/refrigeration-icon-button";
 import { SensorPlacementManager } from "@/components/refrigeration/sensor-placement-manager";
 import type { RefrigerationEquipment, RefrigerationSensor } from "@/data/refrigeration";
@@ -50,8 +54,20 @@ export type CameraScopedLayoutEditorProps = {
   bindings: readonly SensorBinding[];
   onEquipmentChange: (equipment: RefrigerationEquipment) => void;
   onDraftChange: (draft: RefrigerationLayoutDraft) => void;
+  /**
+   * #2173: the operator chose to work with the version another operator saved. Nothing was written; the owner
+   * of the equipment record takes the version the server reported and reloads what it shows around the editor.
+   */
+  onCurrentVersionAccepted?: (equipment: RefrigerationEquipment) => void;
   onRefreshChannels?: () => void | Promise<void>;
 };
+
+/** #2173: the scheme another operator saved, read for a look; the operator's own staged work is untouched. */
+type CurrentVersionView = { equipmentId: string } & (
+  | { state: "loading" }
+  | { state: "failed" }
+  | { state: "open"; draft: RefrigerationLayoutDraft; configuration: StagedSensorConfiguration[] }
+);
 
 type DragState = {
   sensorId: string;
@@ -73,6 +89,7 @@ export function CameraScopedLayoutEditor({
   bindings,
   onEquipmentChange,
   onDraftChange,
+  onCurrentVersionAccepted,
   onRefreshChannels,
 }: CameraScopedLayoutEditorProps) {
   const [draft, setDraft] = useState<RefrigerationLayoutDraft | null>(null);
@@ -91,6 +108,13 @@ export function CameraScopedLayoutEditor({
     draftVersion: number;
     reportedVersion: number | null;
   } | null>(null);
+  const [storedCurrentView, setCurrentView] = useState<CurrentVersionView | null>(null);
+  // a look read for one cabinet is never shown on another
+  const currentView = storedCurrentView?.equipmentId === equipment.id ? storedCurrentView : null;
+  const currentViewRequestRef = useRef(0);
+  // the sensor list keeps its own unfinished input (a rename, an undo); taking another version starts it afresh
+  const [ownWorkEpoch, setOwnWorkEpoch] = useState(0);
+  const equipmentIdRef = useRef(equipment.id);
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<DragState | null>(null);
   const channelsRef = useRef(channels);
@@ -104,6 +128,10 @@ export function CameraScopedLayoutEditor({
     channelsRef.current = channels;
     bindingsRef.current = bindings;
   }, [bindings, channels]);
+
+  useEffect(() => {
+    equipmentIdRef.current = equipment.id;
+  }, [equipment.id]);
 
   useEffect(() => {
     if (dirty || hydratedBindingKeyRef.current === bindingHydrationKey) return;
@@ -163,6 +191,34 @@ export function CameraScopedLayoutEditor({
     [mode, viewSensorIds, visibleConfiguration],
   );
 
+  // #2173: while the saved version is on the screen the canvas shows it read-only; the staged work is kept aside
+  const currentConfiguration = useMemo(
+    () =>
+      currentView?.state === "open"
+        ? refreshStagedSensorChannelMetadata(currentView.configuration, channels)
+        : null,
+    [channels, currentView],
+  );
+  const currentPlacementBySensorId = useMemo<ReadonlyMap<string, LayoutPlacement>>(
+    () =>
+      new Map(
+        (currentConfiguration ?? []).map((sensor) => [
+          sensor.id,
+          { sensorId: sensor.id, x: sensor.x, y: sensor.y },
+        ]),
+      ),
+    [currentConfiguration],
+  );
+  const currentDifferences = useMemo(
+    () => (currentConfiguration ? compareLayoutVersions(visibleConfiguration, currentConfiguration) : []),
+    [currentConfiguration, visibleConfiguration],
+  );
+  const shownCurrent =
+    currentView?.state === "open" && currentConfiguration
+      ? { draft: currentView.draft, sensors: currentConfiguration }
+      : null;
+  const viewingCurrent = shownCurrent !== null;
+
   // #1918: in-app navigation (back link, tabs, sidebar) asks before discarding these edits
   useUnsavedChanges(dirty);
 
@@ -183,6 +239,76 @@ export function CameraScopedLayoutEditor({
     if (editingSensorId && !next.some((sensor) => sensor.id === editingSensorId)) {
       setEditingSensorId(null);
     }
+  };
+
+  const closeCurrentView = () => {
+    currentViewRequestRef.current += 1;
+    setCurrentView(null);
+  };
+
+  /** Reads the saved scheme and its sensors for a look. Read-only: the staged work is not touched. */
+  const viewCurrentVersion = async () => {
+    if (currentView?.state === "loading") return;
+    const requestedFor = equipment.id;
+    const request = (currentViewRequestRef.current += 1);
+    const stillWanted = () =>
+      currentViewRequestRef.current === request && equipmentIdRef.current === requestedFor;
+    setCurrentView({ equipmentId: requestedFor, state: "loading" });
+    try {
+      const [draftResult, currentBindings] = await Promise.all([
+        repository.getDraft(requestedFor),
+        lifecycleRepository.listBindings(requestedFor),
+      ]);
+      if (!stillWanted()) return;
+      if (!draftResult.ok) {
+        setCurrentView({ equipmentId: requestedFor, state: "failed" });
+        return;
+      }
+      setCurrentView({
+        equipmentId: requestedFor,
+        state: "open",
+        draft: draftResult.value,
+        configuration: buildStagedSensorConfiguration(
+          currentBindings,
+          channelsRef.current,
+          draftResult.value.placements,
+        ),
+      });
+    } catch {
+      if (stillWanted()) setCurrentView({ equipmentId: requestedFor, state: "failed" });
+    }
+  };
+
+  /** Takes the saved version as the scheme to work on. Writes nothing to the server. */
+  const acceptCurrentVersion = () => {
+    if (currentView?.state !== "open" || state === "saving") return;
+    const discardsOwnWork = dirty && !configurationsEqual(configuration, currentView.configuration);
+    if (
+      discardsOwnWork &&
+      !window.confirm(
+        "Перейти до актуальної версії схеми? Ваші незбережені зміни датчиків цієї схеми буде відкинуто.",
+      )
+    ) {
+      return;
+    }
+    const next = currentView.configuration.map((sensor) => ({ ...sensor, trend: [...sensor.trend] }));
+    const acceptedDraft = currentView.draft;
+    const equipmentVersion = conflict?.equipmentVersion ?? equipment.version;
+    setDraft(acceptedDraft);
+    setPersisted(next);
+    setConfiguration(next);
+    setEditingSensorId(null);
+    setPendingChannelId(null);
+    setError(null);
+    setConflict(null);
+    closeCurrentView();
+    setOwnWorkEpoch((epoch) => epoch + 1);
+    setNotice(
+      discardsOwnWork
+        ? `Відкрито актуальну версію схеми v${acceptedDraft.version}. Ваші незбережені зміни відкинуто, на сервер нічого не записано.`
+        : `Відкрито актуальну версію схеми v${acceptedDraft.version}. На сервер нічого не записано.`,
+    );
+    onCurrentVersionAccepted?.({ ...equipment, version: equipmentVersion });
   };
 
   const save = async (overwrite = false) => {
@@ -217,6 +343,7 @@ export function CameraScopedLayoutEditor({
           setEditingSensorId(null);
           setPendingChannelId(null);
           setConflict(null);
+          closeCurrentView();
           onEquipmentChange(result.equipment);
           onDraftChange(result.draft);
           onModeChange("view");
@@ -235,7 +362,9 @@ export function CameraScopedLayoutEditor({
                 : { ...expected, draft: actual };
           }
           if (actual === null || attempt >= attempts) {
-            // nothing was written; the staged work stays on the screen until the operator chooses
+            // nothing was written; the staged work stays on the screen until the operator chooses.
+            // A version read before this refusal is no longer the current one, so its look is closed.
+            closeCurrentView();
             setConflict({
               equipmentVersion: expected.equipment,
               draftVersion: expected.draft,
@@ -277,6 +406,7 @@ export function CameraScopedLayoutEditor({
     setError(null);
     setNotice(null);
     setConflict(null);
+    closeCurrentView();
     onModeChange("view");
   };
 
@@ -440,6 +570,7 @@ export function CameraScopedLayoutEditor({
                   aria-label="Режим прив’язки"
                   value={snapMode}
                   onChange={(event) => setSnapMode(event.target.value as SnapMode)}
+                  disabled={viewingCurrent}
                   className="max-w-32 bg-transparent text-[10px] text-slate-300 outline-none"
                 >
                   <option value="none">Вільне розміщення</option>
@@ -450,7 +581,7 @@ export function CameraScopedLayoutEditor({
               <RefrigerationIconButton
                 label="Зберегти всі зміни"
                 onClick={() => void save()}
-                disabled={!dirty || state === "saving"}
+                disabled={!dirty || state === "saving" || viewingCurrent}
                 tone="success"
                 size="lg"
               >
@@ -460,7 +591,12 @@ export function CameraScopedLayoutEditor({
                   <Save className="h-4 w-4" />
                 )}
               </RefrigerationIconButton>
-              <RefrigerationIconButton label="Скасувати редагування" onClick={cancel} size="lg">
+              <RefrigerationIconButton
+                label="Скасувати редагування"
+                onClick={cancel}
+                disabled={viewingCurrent}
+                size="lg"
+              >
                 <X className="h-4 w-4" />
               </RefrigerationIconButton>
             </div>
@@ -468,20 +604,24 @@ export function CameraScopedLayoutEditor({
         </div>
 
         {mode === "edit" ? (
-          <SensorPlacementManager
-            equipment={equipment}
-            organizationId={organizationId}
-            totalSlots={MAX_SENSOR_SLOT_CAPACITY}
-            channels={channels}
-            configuration={visibleConfiguration}
-            editingSensorId={editingSensorId}
-            pendingChannelId={pendingChannelId}
-            onEditingSensorIdChange={setEditingSensorId}
-            onPendingChannelChange={setPendingChannelId}
-            onConfigurationChange={updateConfiguration}
-            onSelect={onSelect}
-            onRefreshChannels={onRefreshChannels}
-          />
+          // #2173: kept mounted but out of sight during the look, so an unfinished rename is not lost either
+          <div hidden={viewingCurrent} data-testid="layout-own-changes">
+            <SensorPlacementManager
+              key={ownWorkEpoch}
+              equipment={equipment}
+              organizationId={organizationId}
+              totalSlots={MAX_SENSOR_SLOT_CAPACITY}
+              channels={channels}
+              configuration={visibleConfiguration}
+              editingSensorId={editingSensorId}
+              pendingChannelId={pendingChannelId}
+              onEditingSensorIdChange={setEditingSensorId}
+              onPendingChannelChange={setPendingChannelId}
+              onConfigurationChange={updateConfiguration}
+              onSelect={onSelect}
+              onRefreshChannels={onRefreshChannels}
+            />
+          </div>
         ) : null}
 
         {error ? (
@@ -517,11 +657,65 @@ export function CameraScopedLayoutEditor({
               >
                 Зберегти мої зміни поверх
               </button>
-              <span className="text-[11px] leading-4 text-amber-100/80">
-                Щоб побачити зміни іншого оператора, оновіть сторінку — тоді ваші незбережені зміни буде
-                втрачено.
-              </span>
+              {/* one button for the whole look, so keyboard focus stays on it through loading, a failure and back */}
+              <button
+                type="button"
+                className="secondary-button"
+                data-testid="layout-current-version-toggle"
+                aria-disabled={currentView?.state === "loading" || state === "saving"}
+                onClick={() => {
+                  if (currentView?.state === "loading" || state === "saving") return;
+                  if (currentView?.state === "open") closeCurrentView();
+                  else void viewCurrentVersion();
+                }}
+              >
+                {currentView?.state === "open"
+                  ? "Повернутися до моїх змін"
+                  : currentView?.state === "loading"
+                    ? "Завантаження актуальної схеми…"
+                    : currentView?.state === "failed"
+                      ? "Повторити завантаження"
+                      : "Переглянути актуальну схему"}
+              </button>
+              {currentView?.state === "open" ? (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={state === "saving"}
+                  onClick={acceptCurrentVersion}
+                >
+                  Працювати з актуальною версією
+                </button>
+              ) : null}
             </div>
+            {currentView?.state === "failed" ? (
+              <p className="mt-2 text-[11px] leading-4" data-testid="layout-current-version-error">
+                Не вдалося завантажити актуальну схему. Ваші зміни не втрачено — спробуйте ще раз.
+              </p>
+            ) : null}
+            {shownCurrent ? (
+              <div className="mt-2 text-[11px] leading-4" data-testid="layout-current-version">
+                <p>
+                  На фото зараз збережена схема · версія {shownCurrent.draft.version} · датчиків:{" "}
+                  {shownCurrent.sensors.length}. Це лише перегляд: ваші зміни не втрачено й повернуться після
+                  закриття.
+                </p>
+                {currentDifferences.length ? (
+                  <>
+                    <p className="mt-1 font-semibold">Чим вона відрізняється від ваших змін:</p>
+                    <ul className="mt-0.5 list-disc pl-4" data-testid="layout-current-version-differences">
+                      {currentDifferences.map((difference) => (
+                        <li key={`${difference.kind}-${difference.sensorId}`}>
+                          {layoutVersionDifferenceText(difference)}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                ) : (
+                  <p className="mt-1">Від ваших змін вона не відрізняється.</p>
+                )}
+              </div>
+            ) : null}
           </div>
         ) : null}
 
@@ -535,34 +729,40 @@ export function CameraScopedLayoutEditor({
           </p>
         ) : null}
 
+        {/* #2173: during the look the photo shows the saved version read-only — no marker there can be
+            moved, renamed or placed; the same canvas returns to the operator's own work afterwards */}
         <CameraScopedImageCanvas
           equipmentId={equipment.id}
           equipmentName={equipment.name}
-          image={draft.image ?? equipment.image}
-          visibleSensors={canvasSensors}
-          placementBySensorId={placementBySensorId}
+          image={(shownCurrent ? shownCurrent.draft.image : draft.image) ?? equipment.image}
+          visibleSensors={shownCurrent ? shownCurrent.sensors : canvasSensors}
+          placementBySensorId={shownCurrent ? currentPlacementBySensorId : placementBySensorId}
           selectedId={selectedId}
-          mode={mode}
-          snapMode={snapMode}
+          mode={shownCurrent ? "view" : mode}
+          snapMode={shownCurrent ? "none" : snapMode}
           stageRef={stageRef}
           onSelect={onSelect}
-          onEditSensor={editSensor}
-          onMarkerKeyDown={markerKeyDown}
-          onMarkerPointerDown={markerPointerDown}
-          onMarkerPointerMove={markerPointerMove}
-          onMarkerPointerUp={markerPointerUp}
+          onEditSensor={shownCurrent ? ignore : editSensor}
+          onMarkerKeyDown={shownCurrent ? ignore : markerKeyDown}
+          onMarkerPointerDown={shownCurrent ? ignore : markerPointerDown}
+          onMarkerPointerMove={shownCurrent ? ignore : markerPointerMove}
+          onMarkerPointerUp={shownCurrent ? ignore : markerPointerUp}
           pendingPlacement={
-            pendingChannelId
+            pendingChannelId && !shownCurrent
               ? (channels.find((channel) => channel.channelId === pendingChannelId) ?? null)
               : null
           }
-          suggestedPlacement={placementSnapSlots[0] ?? null}
-          onPlaceAtPoint={placePendingChannel}
+          suggestedPlacement={shownCurrent ? null : (placementSnapSlots[0] ?? null)}
+          onPlaceAtPoint={shownCurrent ? ignore : placePendingChannel}
           onImageDimensions={() => undefined}
         />
       </div>
     </div>
   );
+}
+
+function ignore(): void {
+  // the look at the saved version takes no editing input
 }
 
 function sensorBindingHydrationKey(bindings: readonly SensorBinding[]): string {

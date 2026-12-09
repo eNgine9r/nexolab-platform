@@ -723,7 +723,10 @@ export function RefrigerationDetailScreen({
                 bindings={bindings}
                 availableSensors={currentChannels}
                 sensorConfigurationRepository={runtime.sensorConfigurationRepository}
-                onEquipmentChange={setEquipmentRecord}
+                onEquipmentChange={(updated) =>
+                  // #2173: a late answer for the cabinet the operator already left must not replace this one
+                  setEquipmentRecord((current) => (current.id === updated.id ? updated : current))
+                }
                 onConfigurationSaved={() => setBindingEpoch((current) => current + 1)}
                 onRefreshChannels={refreshChannelSamples}
                 forceReadOnly={retired}
