@@ -62,20 +62,20 @@ Order: LAN first, then `:443`, so all interfaces move together. Each line is one
 2. `deploy.lan-frontend phase=execute` with the same arguments — switches the dashboard container and verifies it. Any failure after the switch, including less than 20 GiB free, makes the tool restore `c3420ffc` and verify it (`STAGE2_ROLLED_BACK_VERIFIED`).
 3. Check the LAN: `/api/runtime-identity` reports `FINAL_SHA` and the new build; `docker.containers` shows the dashboard healthy and every other container with its previous image and uptime.
 4. `storage.cleanup-regenerable build_cache=all-unused` (standing grant) returns the build cache of step 1.
-5. Download the HTTPS ZIP. `deploy.https-frontend phase=prepare artifact_sha256=<HTTPS ZIP> expect_source=<FINAL_SHA> expect_build=<HTTPS build> expect_current_source=3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 expect_current_build=itY9N5vVN13BEyDityWd-`.
-6. `deploy.https-frontend phase=execute` with the same arguments. The tool verifies the identity on `:3105` and the OAuth gate and restores `3ac0322f` by itself when the verification fails.
+5. Download the HTTPS ZIP. `deploy.https-frontend phase=prepare artifact_sha256=<HTTPS ZIP> expect_source=<FINAL_SHA> expect_build=<HTTPS build>` — the artifact and its expected identity only; the broker rejects the live identity in this phase (`unexpected_argument`).
+6. `deploy.https-frontend phase=execute artifact_sha256=<HTTPS ZIP> expect_source=<FINAL_SHA> expect_build=<HTTPS build> expect_current_source=3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 expect_current_build=itY9N5vVN13BEyDityWd-` — the same artifact plus the live identity it replaces. The tool verifies the identity on `:3105` and the OAuth gate and restores `3ac0322f` by itself when the verification fails.
 7. Check `:443`: `/api/runtime-identity` on `127.0.0.1:3105` reports `FINAL_SHA` and the HTTPS build.
 
 ## Rollback
 
-| Interface             | Automatic                                                              | Manual                                                                                                | Returns to                           |
-| --------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| LAN, `:8443`, `:8444` | a failed verification inside `execute`                                 | `deploy.lan-frontend phase=rollback` with the arguments of the release                                | `c3420ffc` / `Dq1nFrHbUe0hDQB-ugeio` |
-| `:443`                | a failed verification inside `execute` (verified restore of the stack) | `deploy.https-frontend phase=rollback`; `phase=recover` when the recorded stack and the disk disagree | `3ac0322f` / `itY9N5vVN13BEyDityWd-` |
+| Interface             | Automatic                                                              | Manual                                                                                                                                                                                                                   | Returns to                           |
+| --------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| LAN, `:8443`, `:8444` | any failure after the switch inside `execute`                          | `deploy.lan-frontend phase=rollback expect_current_source=c3420ffc… expect_current_build=Dq1nFrHbUe0hDQB-ugeio` (the identity to return to)                                                                              | `c3420ffc` / `Dq1nFrHbUe0hDQB-ugeio` |
+| `:443`                | a failed verification inside `execute` (verified restore of the stack) | `deploy.https-frontend phase=rollback expect_current_source=<FINAL_SHA> expect_current_build=<HTTPS build>` (the identity that is live then, no artifact); `phase=recover` when the recorded stack and the disk disagree | `3ac0322f` / `itY9N5vVN13BEyDityWd-` |
 
 - The rollback needs no database or schema step: the release changes only the dashboard image and the HTTPS release directory.
 - Roll back when an identity does not match, a page of the first-window scenarios does not load, live readings stop arriving in the browser while the backend is healthy, or the free space falls under 20 GiB after the switch.
-- The rollback image `c3420ffc` and the HTTPS release `3ac0322f` are never part of a space cleanup before this release is verified. The grant allows 12 switches per 24 h; a release with one rollback uses four.
+- The rollback image `c3420ffc` and the HTTPS release `3ac0322f` are never part of a space cleanup before this release is verified. The grant allows 12 production switches (`execute`) per 24 h; this release uses two, and rollback and recover are not counted.
 - After a rollback the LAN and `:443` identities are read again and recorded with the broker receipts.
 - `HARD_BLOCKER_ROLLBACK_UNVERIFIED` from the LAN tool, or a `:443` restore that does not verify, stops the release: nothing else is tried and the owner is called with the report path.
 
