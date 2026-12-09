@@ -98,6 +98,22 @@ export function QuickDeviceSetup(props: Props) {
   // #1923: after a failed check the operator can correct the adapter, address and name of the same record
   const correctable = saved !== null && !done && CORRECTABLE_LIFECYCLES.has(saved.lifecycle);
   const fieldsLocked = locked || (saved !== null && !correctable);
+  // #2190: the form says what is still missing instead of leaving the button grey without a word
+  const maxAddress = sectionCount !== null ? 242 : 247;
+  const address = draft.unitId;
+  const addressEntered = typeof address === "number";
+  const addressValid = addressEntered && Number.isInteger(address) && address >= 1 && address <= maxAddress;
+  const missing = [
+    profile ? null : "оберіть модель приладу",
+    connection?.present ? null : "оберіть адаптер USB–RS485",
+    addressValid
+      ? null
+      : addressEntered
+        ? `вкажіть адресу від 1 до ${maxAddress}`
+        : "знайдіть прилад або введіть його адресу",
+    // the name is filled in by itself from the model and the address; it is asked for only when it was cleared
+    profile && addressValid && !instrumentName.trim() ? "дайте приладу назву" : null,
+  ].filter((item): item is string => item !== null);
   const patch = (values: Partial<CommissioningSessionWrite>) => props.onDraft({ ...draft, ...values });
   const chooseConnection = (busId: string, source = inventory) => {
     const item = source?.connections.find((entry) => entry.busId === busId && entry.present);
@@ -377,7 +393,7 @@ export function QuickDeviceSetup(props: Props) {
             Для пошуку потрібне доступне підключення. Перевірте адаптер або вкажіть адресу вручну.
           </p>
         )}
-        {draft.unitId ? <p className="mt-3 text-sm text-emerald-200">Обрано адресу {draft.unitId}</p> : null}
+        {addressValid ? <p className="mt-3 text-sm text-emerald-200">Обрано адресу {draft.unitId}</p> : null}
         <details className="mt-3 text-sm text-slate-300">
           <summary className="cursor-pointer">Знаю адресу — ввести вручну</summary>
           <label className="mt-2 block">
@@ -390,9 +406,17 @@ export function QuickDeviceSetup(props: Props) {
               className={fieldClass}
               disabled={fieldsLocked}
               value={draft.unitId ?? ""}
+              aria-invalid={addressEntered && !addressValid}
+              aria-describedby={addressEntered && !addressValid ? "quick-add-address-error" : undefined}
               onChange={(event) => patch({ unitId: event.target.value ? Number(event.target.value) : null })}
             />
           </label>
+          {addressEntered && !addressValid ? (
+            <p id="quick-add-address-error" className="mt-2 text-sm text-amber-200">
+              Адреса має бути цілим числом від 1 до {maxAddress}
+              {sectionCount !== null ? " — прилад займає шість адрес поспіль" : ""}.
+            </p>
+          ) : null}
         </details>
       </Card>
       <Card title="4. Назва в моніторингу">
@@ -430,16 +454,8 @@ export function QuickDeviceSetup(props: Props) {
         {!done ? (
           <button
             type="button"
-            disabled={
-              locked ||
-              !profile ||
-              !connection?.present ||
-              !draft.unitId ||
-              !Number.isInteger(draft.unitId) ||
-              draft.unitId < 1 ||
-              draft.unitId > (sectionCount !== null ? 242 : 247) ||
-              !instrumentName.trim()
-            }
+            disabled={locked || missing.length > 0}
+            aria-describedby={missing.length > 0 ? "quick-add-missing" : undefined}
             onClick={() => void add()}
             className="min-h-11 rounded-xl bg-cyan-300 px-6 py-3 text-sm font-semibold text-slate-950 disabled:opacity-40"
           >
@@ -492,6 +508,15 @@ export function QuickDeviceSetup(props: Props) {
         >
           Розширені налаштування
         </button>
+        {!done && !busy && props.canManage && missing.length > 0 ? (
+          <p
+            id="quick-add-missing"
+            data-testid="quick-add-missing"
+            className="basis-full text-sm text-slate-300"
+          >
+            Щоб додати прилад: {missing.join("; ")}.
+          </p>
+        ) : null}
       </div>
     </section>
   );
