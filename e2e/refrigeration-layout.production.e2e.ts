@@ -2306,6 +2306,12 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
     await page.evaluate(() => window.history.back());
     await expectQuestions(askedBeforeBack + 1);
     await expectWorkKept();
+    // the guard is armed again: its own entry is the current one (the router keeps the mark on it)
+    expect(
+      await page.evaluate(
+        () => (window.history.state as { __nexolabUnsavedGuard?: unknown } | null)?.__nexolabUnsavedGuard,
+      ),
+    ).toBe(true);
     page.off("dialog", refuse);
 
     const pointerTypes = await page.evaluate(

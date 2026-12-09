@@ -28,6 +28,7 @@ function browserBackGuard(): BackButtonGuard | null {
   backGuard = createBackButtonGuard(
     {
       href: () => window.location.href,
+      state: () => window.history.state as unknown,
       pushState: (state, href) => window.history.pushState(state, "", href),
       back: () => window.history.back(),
       confirm: (message) => window.confirm(message),

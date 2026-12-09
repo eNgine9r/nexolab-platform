@@ -14,6 +14,7 @@ function browser(start: string[]) {
   let answer = false;
   const environment: BackGuardEnvironment = {
     href: () => entries[index].href,
+    state: () => entries[index].state,
     pushState: (state, href) => {
       entries.splice(index + 1);
       entries.push({ href, state });
@@ -172,6 +173,25 @@ describe("back button guard (#2208)", () => {
     page.press(-1);
     expect(page.href()).toBe("/overview");
     expect(page.questions).toEqual([]);
+  });
+
+  it("asks again after the page was left by a link and opened by another one", () => {
+    const { page, edit, save } = guarded(["/overview", "/scheme"]);
+    edit();
+    save();
+    // links add entries without any event: the extra entry is no longer the current one
+    page.open("/charts");
+    page.open("/scheme");
+    edit();
+    page.answerWith(false);
+    page.press(-1);
+    expect(page.questions).toEqual([QUESTION]);
+    expect(page.href()).toBe("/scheme");
+    // and an agreement goes back to the page the operator came from
+    page.answerWith(true);
+    page.press(-1);
+    expect(page.questions).toEqual([QUESTION, QUESTION]);
+    expect(page.href()).toBe("/charts");
   });
 
   it("forgets an agreement when the page is shown again", () => {

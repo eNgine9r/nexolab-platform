@@ -12,6 +12,8 @@ export const BACK_GUARD_STATE_KEY = "__nexolabUnsavedGuard";
 
 export type BackGuardEnvironment = {
   href(): string;
+  /** The state of the current history entry. */
+  state(): unknown;
   pushState(state: unknown, href: string): void;
   back(): void;
   confirm(message: string): boolean;
@@ -84,9 +86,14 @@ export function createBackButtonGuard(
         environment.onPopState(handlePopState);
         listening = true;
       }
-      // saved and edited again on the same page: the entry is already there. (After a save the entry stays
-      // in the history; the next Back from it is passed on without a question.)
-      if (onGuardEntry && guardHref === environment.href()) return;
+      // Saved and edited again on the same page: the entry is already there. (After a save the entry stays
+      // in the history; the next Back from it is passed on without a question.) The entry itself is asked,
+      // not the memory of it: a link followed away and another one back to this page add entries without
+      // any event, and the extra entry is then no longer the current one.
+      if (isGuardState(environment.state()) && guardHref === environment.href()) {
+        onGuardEntry = true;
+        return;
+      }
       pushGuardEntry();
     },
     leaveConfirmed: () => leaveConfirmed,
