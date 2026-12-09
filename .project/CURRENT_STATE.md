@@ -1,3 +1,14 @@
+## 2026-12-09 (5) — First owner space step executed (+1.11 GiB); second step prepared; legacy workspaces 1518/1520 verified
+
+- **Executed, exactly the two approvals:** `storage.remove-images` (receipt 888: three never-activated images deleted, 18 in-use images kept, volumes unchanged, 0.90 GiB) and `storage.remove-inbox-artifacts` (receipt 889: the LAN ZIP of `3ac0322f` that was never deployed to the LAN, 0.21 GiB). Free 20.31 GiB.
+- **Still short:** the LAN step needs 23.88 GiB before its ZIP is downloaded — 3.57 GiB more.
+- **Workspaces, read through the Broker:** 65 candidates; 36 are clean git checkouts (0.70 GiB, manifests W1 and W2 in the operator inbox); 27 are not checkouts and may hold evidence — not proposed; 2 could not be read.
+- **Legacy HTTPS workspaces 1518 and 1520 (4.10 GiB):** no running process or container uses them (the three `next-server` processes belong to unit 1560, the `:443` user unit 1569 and the LAN container). The legacy unit is inactive since the boot of 2026-11-27 and only a disabled gateway unit requires it. 1518 is pinned by one drop-in only, but its cache path is among the paths the unit needs to start. 1520 is the unit's working directory and the rollback target of the #1560 handoff, a path that is not operable today. Their CI artifacts are gone from GitHub; the source commits are in `main`.
+- **Second owner package:** `owner-package-release-space-2-20261209.sh` (SHA-256 `6aed37eb…`), sandbox-tested, not run on the Pi. Read-only report plus approvals for W1 and W2 only.
+- **Release candidate unchanged:** `main` at `beb3665c`; production unchanged (`:443` on `3ac0322f`, LAN on `c3420ffc`).
+- **Backlog:** #2213 (network search wording).
+- **Next:** owner step 2 and the decision on 1518/1520; then stage and release LAN and `:443`; then the site checks.
+
 ## 2026-12-09 (4) — Back-button guard (A10), «Графіки» in Ukrainian, single-address check; second release candidate
 
 - **A10 (#2208 / PR #2209):** the browser's Back button and the «back» gesture ask before unsaved work in the scheme editor or the connection wizard is lost. A refusal keeps the page; an agreement goes back; after a save Back needs no extra press. Checked on the production build in two browser scenarios. It uses native `history.pushState`/`replaceState`, which the Next.js guide of the pinned version documents as integrated with the router; `node_modules` is not on the development host, so the guide was read from the `next@16.3.6` package (integrity equal to the lockfile).
