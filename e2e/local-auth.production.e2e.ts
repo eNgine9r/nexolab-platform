@@ -674,7 +674,7 @@ test("specialized protected-page gates retain their own local destination throug
 
 test("changing a denied account uses the newly verified session after login", async ({ browser }) => {
   for (const destination of [
-    { path: "/live?workspace=explorer&range=24h", denied: "Немає доступу до Live Data" },
+    { path: "/live?workspace=explorer&range=24h", denied: "Немає доступу до графіків" },
     { path: "/energy?period=24h#chart", denied: "Немає доступу до телеметрії" },
   ]) {
     const { page, accessToken } = await loginWithCredentials(browser, "issue385.manager", password);

@@ -92,7 +92,10 @@ describe("Live monitoring entry", () => {
   it("preserves comparison and range context when switching workspaces", () => {
     mock.params = new URLSearchParams("compare=channel-a&compare=channel-b&range=24h&search=probe");
     render(<LiveScreen />);
-    fireEvent.click(screen.getByRole("button", { name: "Saved Dashboards" }));
+    // #2194: the tabs carry the names the page itself uses, in Ukrainian
+    expect(screen.getByRole("navigation", { name: "Режими графіків" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Live Data|Saved Dashboards/ })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Збережені панелі" }));
     const url = new URL(mock.replace.mock.calls[0][0], "http://localhost");
     expect(url.searchParams.getAll("compare")).toEqual(["channel-a", "channel-b"]);
     expect(url.searchParams.get("range")).toBe("24h");
@@ -131,7 +134,7 @@ describe("Live monitoring entry", () => {
     mock.params = new URLSearchParams("workspace=explorer");
     rerender(<LiveScreen />);
     expect(screen.getByTestId("explorer")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Live Data" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Швидке порівняння" })).toHaveAttribute("aria-current", "page");
   });
   it.each(["explorer", "dashboards"])("resets %s state on organization changes", (kind) => {
     mock.params = new URLSearchParams(`workspace=${kind}`);

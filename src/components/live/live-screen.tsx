@@ -155,12 +155,13 @@ export function LiveScreen() {
             <AlertTriangle className="mt-1 h-6 w-6 shrink-0 text-red-300" aria-hidden="true" />
             <div>
               <p className="text-xs tracking-[0.2em] text-red-300 uppercase">Доступ заборонено</p>
-              <h1 className="mt-1 text-xl font-semibold text-white">Немає доступу до Live Data</h1>
+              <h1 className="mt-1 text-xl font-semibold text-white">Немає доступу до графіків</h1>
             </div>
           </div>
           <p className="mt-5 text-sm leading-6 text-slate-400">
-            Потрібен permission `telemetry.read`. REST telemetry та WebSocket subscriptions не виконувалися.
-            Для Saved Dashboards додатково потрібен `dashboard.read`.
+            У вас немає права переглядати покази, тому запити до сервера не надсилалися. Збережені панелі
+            потребують ще одного права. Зверніться до адміністратора (права `telemetry.read` і
+            `dashboard.read`).
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
@@ -206,7 +207,7 @@ export function LiveScreen() {
           <div className="relative mx-auto max-w-[1800px] min-w-0">
             <nav
               className="mb-4 flex max-w-full flex-wrap gap-2 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 p-2"
-              aria-label="Live workspace"
+              aria-label="Режими графіків"
             >
               <button
                 type="button"
@@ -215,7 +216,7 @@ export function LiveScreen() {
                 className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${effectiveWorkspace === "explorer" ? "bg-cyan-400/12 text-cyan-100" : "text-slate-400 hover:bg-white/[0.04] hover:text-white"}`}
               >
                 <BarChart3 className="h-4 w-4" aria-hidden="true" />
-                Live Data
+                Швидке порівняння
               </button>
               {canReadDashboards ? (
                 <button
@@ -225,7 +226,7 @@ export function LiveScreen() {
                   className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${effectiveWorkspace === "dashboards" ? "bg-cyan-400/12 text-cyan-100" : "text-slate-400 hover:bg-white/[0.04] hover:text-white"}`}
                 >
                   <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-                  Saved Dashboards
+                  Збережені панелі
                 </button>
               ) : null}
             </nav>
