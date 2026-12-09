@@ -134,6 +134,7 @@ ON CONFLICT (membership_id, role) DO NOTHING;
 INSERT INTO security_membership_permissions (membership_id, permission, assigned_by)
 VALUES
   ('dddddddd-dddd-dddd-dddd-ddddddddddd9', 'dashboard.read', 'instrument-add-acceptance'),
+  ('dddddddd-dddd-dddd-dddd-ddddddddddd9', 'telemetry.read', 'instrument-add-acceptance'),
   ('dddddddd-dddd-dddd-dddd-ddddddddddd9', 'equipment.manage', 'instrument-add-acceptance')
 ON CONFLICT (membership_id, permission) DO NOTHING;
 `);
