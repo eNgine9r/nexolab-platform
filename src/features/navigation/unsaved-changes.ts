@@ -34,6 +34,7 @@ function browserBackGuard(): BackButtonGuard | null {
       confirm: (message) => window.confirm(message),
       onPopState: (listener) =>
         window.addEventListener("popstate", (event) => listener((event as PopStateEvent).state)),
+      now: () => Date.now(),
     },
     { hasUnsavedChanges, message: UNSAVED_CHANGES_MESSAGE },
   );

@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { BACK_GUARD_STATE_KEY, createBackButtonGuard, type BackGuardEnvironment } from "./back-button-guard";
+import {
+  BACK_GUARD_STATE_KEY,
+  createBackButtonGuard,
+  LEAVE_ANSWER_LIFETIME_MS,
+  type BackGuardEnvironment,
+} from "./back-button-guard";
 
 const QUESTION = "Є незбережені зміни. Залишити сторінку й відкинути їх?";
 
@@ -12,6 +17,7 @@ function browser(start: string[]) {
   const queued: number[] = [];
   const questions: string[] = [];
   let answer = false;
+  let clock = 1_800_000_000_000;
   const environment: BackGuardEnvironment = {
     href: () => entries[index].href,
     state: () => entries[index].state,
@@ -28,6 +34,7 @@ function browser(start: string[]) {
     onPopState: (next) => {
       listener = next;
     },
+    now: () => clock,
   };
   const settle = () => {
     while (queued.length > 0) {
@@ -50,6 +57,14 @@ function browser(start: string[]) {
     },
     /** The application opens another page (a link): a new entry, no popstate. */
     open: (href: string) => environment.pushState({ router: true }, href),
+    /** The application replaces the address of the current page: the same entry, the router's own state. */
+    replace: (href: string) => {
+      entries[index] = { href, state: { router: true } };
+    },
+    /** Time passes. */
+    wait: (ms: number) => {
+      clock += ms;
+    },
     href: () => entries[index].href,
     length: () => entries.length,
     index: () => index,
@@ -192,6 +207,50 @@ describe("back button guard (#2208)", () => {
     page.press(-1);
     expect(page.questions).toEqual([QUESTION, QUESTION]);
     expect(page.href()).toBe("/charts");
+  });
+
+  it("does not return to the first address of a page the application has replaced", () => {
+    // a new record: edited at /new, saved — the wizard moves to the address of the saved record
+    const { page, edit, save } = guarded(["/equipment", "/onboarding/new"]);
+    edit();
+    save();
+    page.replace("/onboarding/42");
+    // not edited again: Back goes to the page the wizard was opened from
+    page.press(-1);
+    expect(page.href()).toBe("/equipment");
+    expect(page.questions).toEqual([]);
+  });
+
+  it("skips that first address also after the saved record was edited again", () => {
+    const { page, edit, save } = guarded(["/equipment", "/onboarding/new"]);
+    edit();
+    save();
+    page.replace("/onboarding/42");
+    edit();
+    page.answerWith(true);
+    page.press(-1);
+    // one question, and the operator is on the page the wizard was opened from — not in an empty wizard
+    expect(page.questions).toEqual([QUESTION]);
+    expect(page.href()).toBe("/equipment");
+    // Forward from there is an ordinary move: nothing is skipped and nothing is asked
+    page.press(1);
+    expect(page.href()).toBe("/onboarding/new");
+    expect(page.questions).toEqual([QUESTION]);
+  });
+
+  it("does not keep an agreement alive when Back has nowhere to go", () => {
+    // the editor is the first page of the tab
+    const { page, guard, edit } = guarded(["/scheme"]);
+    edit();
+    page.answerWith(true);
+    page.press(-1);
+    expect(page.questions).toEqual([QUESTION]);
+    expect(page.href()).toBe("/scheme");
+    // the answer counts for the moment a leave would take…
+    expect(guard.leaveConfirmed()).toBe(true);
+    page.wait(LEAVE_ANSWER_LIFETIME_MS + 1);
+    // …and then the browser's own question protects the work again
+    expect(guard.leaveConfirmed()).toBe(false);
   });
 
   it("forgets an agreement when the page is shown again", () => {

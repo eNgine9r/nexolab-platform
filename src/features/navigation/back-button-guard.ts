@@ -10,6 +10,16 @@
  */
 export const BACK_GUARD_STATE_KEY = "__nexolabUnsavedGuard";
 
+/**
+ * How long an agreement to leave counts. Leaving for another document starts at once; when Back has nowhere to
+ * go (the page is the first one of the tab) nothing happens, and the agreement must not switch the browser's
+ * own question off for the rest of the visit.
+ */
+export const LEAVE_ANSWER_LIFETIME_MS = 3_000;
+
+/** How many replaced page addresses are remembered for skipping; more than one visit ever needs. */
+const REMEMBERED_REPLACED_PAGES = 20;
+
 export type BackGuardEnvironment = {
   href(): string;
   /** The state of the current history entry. */
@@ -18,6 +28,7 @@ export type BackGuardEnvironment = {
   back(): void;
   confirm(message: string): boolean;
   onPopState(listener: (state: unknown) => void): void;
+  now(): number;
 };
 
 export type BackButtonGuard = {
@@ -46,7 +57,22 @@ export function createBackButtonGuard(
   /** The current history entry is the extra one. */
   let onGuardEntry = false;
   let listening = false;
-  let leaveConfirmed = false;
+  /** When the user agreed to leave, or null. */
+  let leaveConfirmedAt: number | null = null;
+  /** The guard itself is going back for the user and has not arrived yet. */
+  let passingBack = false;
+  /**
+   * Addresses of pages that were guarded and then replaced by the application itself (the wizard of a new
+   * record moves to the address of the saved one). Their first entry still lies below in the history and
+   * would show a page the operator has already left.
+   */
+  const replacedPages: string[] = [];
+
+  const goBackForTheUser = () => {
+    guardHref = null;
+    passingBack = true;
+    environment.back();
+  };
 
   const pushGuardEntry = () => {
     const href = environment.href();
@@ -56,10 +82,18 @@ export function createBackButtonGuard(
   };
 
   const handlePopState = (state: unknown) => {
-    // a history move inside this document has arrived: the answer given before it is used up
-    leaveConfirmed = false;
     const wasOnGuardEntry = onGuardEntry;
     onGuardEntry = isGuardState(state);
+    if (passingBack) {
+      // the guard's own Back has arrived on the first entry of a page that was replaced since: pass on
+      if (!onGuardEntry && replacedPages.includes(environment.href())) {
+        environment.back();
+        return;
+      }
+      passingBack = false;
+    }
+    // a history move inside this document has arrived: the answer given before it is used up
+    leaveConfirmedAt = null;
     // moved onto the extra entry (from a later page), or a move that does not start from it (Forward onto
     // the page, a move between other pages): nothing to ask and nothing to skip
     if (onGuardEntry || !wasOnGuardEntry) return;
@@ -72,16 +106,15 @@ export function createBackButtonGuard(
         pushGuardEntry();
         return;
       }
-      leaveConfirmed = true;
+      leaveConfirmedAt = environment.now();
     }
     // nothing unsaved, or the user agreed: do the Back that was asked for
-    guardHref = null;
-    environment.back();
+    goBackForTheUser();
   };
 
   return {
     arm() {
-      leaveConfirmed = false;
+      leaveConfirmedAt = null;
       if (!listening) {
         environment.onPopState(handlePopState);
         listening = true;
@@ -94,11 +127,22 @@ export function createBackButtonGuard(
         onGuardEntry = true;
         return;
       }
+      // the page that was guarded before has another address now and its entry carries no mark: the
+      // application replaced it. Its first entry below is not a page to return to.
+      const here = environment.href();
+      if (guardHref !== null && guardHref !== here && !replacedPages.includes(guardHref)) {
+        replacedPages.push(guardHref);
+        if (replacedPages.length > REMEMBERED_REPLACED_PAGES) replacedPages.shift();
+      }
       pushGuardEntry();
     },
-    leaveConfirmed: () => leaveConfirmed,
+    leaveConfirmed: () => {
+      if (leaveConfirmedAt === null) return false;
+      const age = environment.now() - leaveConfirmedAt;
+      return age >= 0 && age <= LEAVE_ANSWER_LIFETIME_MS;
+    },
     forgetAnswer() {
-      leaveConfirmed = false;
+      leaveConfirmedAt = null;
     },
   };
 }
