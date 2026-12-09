@@ -1,9 +1,14 @@
-## 2026-12-04 — Owner approval: three never-activated images, for LAN release space
+## 2026-12-09 — SSD below the LAN release gate; one owner step (replaces the approval request of 2026-12-04)
 
-- Run as `nexolab`: `bash ~nexolab-dev/owner-outbox/owner-approve-images-20261204-b.sh` (`614c4999d109e301524a6e8fc34d34eeee87a0cfdc97cf349112c675268304b6`).
-- It approves `storage.remove-images` for manifest `bd1d7115…`: `telemetry-service:staged-eb6302b0ff1a`, `telemetry-service:staged-2552b7ef77f7` and `quick-central:1490` (rollback 0, not protected, no container).
-- Why: the LAN prepare needs 23.67 GiB free and 22.36 GiB is free after the approved cleanup of `e3aaa362` (receipts 760, 761). The 20 GiB reserve is unchanged.
-- Until then the LAN stays on `c3420ffc`; `:443` runs `3ac0322f`. Product work continues.
+- Run as `nexolab`: `bash ~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh` (`c4ec819671af126e6b26deba5e0e20ee8d2623de4f915d0179809367c77c6e88`).
+- Part A, read-only report into the agent inbox: free space; exact unique sizes of the three images; every directory in `/opt/nexolab-external/releases` with its size and why it is kept; the legacy HTTPS unit and the release directories its drop-ins name.
+- Part B, two approvals (24 h, single use); the script deletes nothing:
+  - `storage.remove-images`, manifest `bd1d7115…` (the same three never-activated images as on 2026-12-04; reference check of 2026-12-09: rollback 0, not protected, no container);
+  - `storage.remove-inbox-artifacts`, manifest `4ac872ed…` (the LAN ZIP of `3ac0322f` that was never deployed to the LAN; its CI copy is downloadable until 2026-12-11 13:29 UTC).
+- Why: 20.21 GiB free on 2026-12-09 (19.38 GiB before the agent removed its own merged worktrees); the LAN prepare needs 23.67 GiB; PostgreSQL grows 0.45 GiB a day. Everything the broker can remove today gives ≈ 22.17 GiB.
+- The remaining ≈ 1.5 GiB needs an owner decision after the report: the legacy HTTPS pair (workspaces 1518 and 1520, 4.10 GiB) or old release copies in `/opt`. Calculation: #1877, comment of 2026-12-09.
+- `owner-approve-images-20261204-b.sh` is superseded; do not run both.
+- Until then the LAN stays on `c3420ffc` and `:443` on `3ac0322f`. The 20 GiB reserve is unchanged. Product work continues.
 
 ## 2026-12-04 — (resolved by #2111) libssl3t64 exceptions
 
