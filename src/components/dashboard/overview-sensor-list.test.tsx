@@ -139,7 +139,10 @@ describe("#2113 Overview sensor list", () => {
     );
     const rows = screen.getAllByTestId("overview-sensor-row");
     const never = rows.find((row) => row.getAttribute("data-series-key") === "placed:edge-01/106-02");
-    const longAgo = rows.find((row) => row.getAttribute("data-series-key") === "placed:edge-01/106-03");
+    // a sensor that measured before keeps the key of its series
+    const longAgo = rows.find((row) => row.textContent?.includes("Нижня полиця"));
+    expect(longAgo?.getAttribute("data-series-key")).not.toContain("placed:");
+    expect(longAgo).toHaveAttribute("data-state", "no_data");
     expect(never).toHaveAttribute("data-state", "no_data");
     expect(never).toHaveTextContent("Випарник");
     expect(never).toHaveTextContent("—");
@@ -148,12 +151,16 @@ describe("#2113 Overview sensor list", () => {
     expect(longAgo).toHaveTextContent("Немає вимірів · останній достовірний вимір 5,1 °C о 02.12");
     // both are named in «Потребує уваги» with their cabinet
     const deviations = screen.getAllByTestId("overview-deviation");
-    expect(deviations.map((item) => item.getAttribute("data-series-key")).sort()).toEqual([
-      "placed:edge-01/106-02",
-      "placed:edge-01/106-03",
-    ]);
-    expect(deviations[0]).toHaveTextContent("Вітрина А");
-    expect(deviations[0]).toHaveAttribute("href", "/refrigeration/cab-a?tab=graphs&range=24h&returnTo=%2F");
+    expect(deviations).toHaveLength(2);
+    const neverCard = deviations.find(
+      (item) => item.getAttribute("data-series-key") === "placed:edge-01/106-02",
+    );
+    expect(neverCard).toHaveTextContent("Вітрина А · Випарник");
+    // nothing to preselect for a sensor without a series: the cabinet's charts for 24 hours
+    expect(neverCard).toHaveAttribute("href", "/refrigeration/cab-a?tab=graphs&range=24h&returnTo=%2F");
+    const longAgoCard = deviations.find((item) => item !== neverCard);
+    expect(longAgoCard).toHaveTextContent("Вітрина А · Нижня полиця");
+    expect(longAgoCard?.getAttribute("href")).toContain("compare=");
   });
 
   it("shows nothing when every sensor is fine", () => {

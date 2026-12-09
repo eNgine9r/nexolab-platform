@@ -249,11 +249,14 @@ function silentPlacedSensors(
     if (entry && !entry.reportsTemperature) continue;
     const last = entry?.newest ?? null;
     const lastAtMs = last ? Date.parse(last.captured_at) : Number.NaN;
+    // A sensor that measured before keeps the key of its series, so its history stays with it in the cabinet's
+    // chart and its row links to that series; a sensor that never measured has no series yet.
+    const seriesKey = last ? liveChannelKey(last) : null;
     const query = new URLSearchParams({ tab: "graphs", range: "24h", returnTo: "/" });
     result.push({
       cabinet,
       row: {
-        key: `placed:${key}`,
+        key: seriesKey ?? `placed:${key}`,
         nodeId,
         channelId,
         name: sources.userNames?.[key]?.trim() || channelId,
@@ -268,8 +271,10 @@ function silentPlacedSensors(
           last && last.quality === "valid" && last.value !== null && Number.isFinite(lastAtMs)
             ? { value: last.value, atMs: lastAtMs }
             : null,
-        // no series to preselect: the cabinet's charts for the same period
-        href: `/refrigeration/${encodeURIComponent(cabinet.id)}?${query.toString()}`,
+        href: seriesKey
+          ? cabinetSensorHistoryHref(cabinet.id, seriesKey)
+          : // no series to preselect: the cabinet's charts for the same period
+            `/refrigeration/${encodeURIComponent(cabinet.id)}?${query.toString()}`,
       },
     });
   }

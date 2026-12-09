@@ -202,6 +202,13 @@ describe("#2186 Overview rows: a placed sensor without a measurement keeps its r
       capturedAtMs: Date.parse("2026-12-02T09:00:00Z"),
       lastValid: { value: 5.1, atMs: Date.parse("2026-12-02T09:00:00Z") },
     });
+    // it measured before, so it keeps the key of its series: the cabinet's chart finds its history by that key
+    // and the row links to the history of exactly this series
+    const withData = overviewSensorGroups([old], Date.parse("2026-12-02T09:00:30Z"), { cabinets, sources });
+    const seriesKey = withData[0].rows[0].key;
+    expect(seriesKey.startsWith("placed:")).toBe(false);
+    expect(silent?.key).toBe(seriesKey);
+    expect(silent?.href).toBe(cabinetSensorHistoryHref("cab-a", seriesKey));
   });
 
   it("does not add a hidden channel, a channel that is being connected, or one that reports something else", () => {
