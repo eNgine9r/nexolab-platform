@@ -38,7 +38,7 @@ import {
   MAX_SENSOR_SLOT_CAPACITY,
   type StagedSensorConfiguration,
 } from "@/features/refrigeration/sensor-configuration";
-import { useUnsavedChanges } from "@/features/navigation/unsaved-changes";
+import { isLeaveConfirmed, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
 export type CameraScopedLayoutEditorProps = {
   equipment: RefrigerationEquipment;
@@ -225,6 +225,8 @@ export function CameraScopedLayoutEditor({
   useEffect(() => {
     if (!dirty) return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
+      // #2208: the question was already answered on Back
+      if (isLeaveConfirmed()) return;
       event.preventDefault();
       event.returnValue = "";
     };
