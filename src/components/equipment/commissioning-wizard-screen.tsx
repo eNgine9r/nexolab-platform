@@ -60,7 +60,11 @@ import {
   reconcileLiveConnectionTolerant,
   useLiveConnections,
 } from "@/features/equipment/use-live-connections";
-import { confirmLeaveIfUnsaved, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
+import {
+  confirmLeaveIfUnsaved,
+  isLeaveConfirmed,
+  useUnsavedChanges,
+} from "@/features/navigation/unsaved-changes";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 
 const steps = [
@@ -146,6 +150,8 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
   useEffect(() => {
     if (!unsavedInput) return;
     const beforeUnload = (event: BeforeUnloadEvent) => {
+      // #2208: the question was already answered on Back
+      if (isLeaveConfirmed()) return;
       event.preventDefault();
       event.returnValue = "";
     };

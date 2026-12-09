@@ -57,7 +57,7 @@ import {
   type LayoutRepositoryError,
   type RefrigerationLayoutRepository,
 } from "@/features/refrigeration/layout-repository";
-import { useUnsavedChanges } from "@/features/navigation/unsaved-changes";
+import { isLeaveConfirmed, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
 export type LayoutEditorMode = "view" | "edit";
 
@@ -238,6 +238,8 @@ export function RefrigerationLayoutEditor({
     if (!dirty) return;
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      // #2208: the question was already answered on Back
+      if (isLeaveConfirmed()) return;
       event.preventDefault();
       event.returnValue = "";
     };

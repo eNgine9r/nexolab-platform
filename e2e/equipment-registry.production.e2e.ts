@@ -859,6 +859,37 @@ test("renders and navigates the authenticated Equipment and metrology registry",
           expect(leaveQuestions[0]).toBe("Є незбережені зміни. Залишити сторінку й відкинути їх?");
           await expect(engineerPage).toHaveURL(/\/equipment\/onboarding\/new$/);
           await expect(engineerPage.getByLabel("Виробник")).toHaveValue("Unknown Acceptance");
+
+          // #2208: the browser's Back asks the same question; a refusal keeps the address and the input
+          engineerPage.once("dialog", (dialog) => {
+            leaveQuestions.push(dialog.message());
+            void dialog.dismiss();
+          });
+          await engineerPage.evaluate(() => window.history.back());
+          await expect.poll(() => leaveQuestions.length).toBe(2);
+          expect(leaveQuestions[1]).toBe(leaveQuestions[0]);
+          await expect(engineerPage).toHaveURL(/\/equipment\/onboarding\/new$/);
+          await expect(engineerPage.getByLabel("Виробник")).toHaveValue("Unknown Acceptance");
+
+          // an agreement really goes back to the previous page — after one question, not also the browser's own
+          const agreedQuestions: string[] = [];
+          const agree = (dialog: import("@playwright/test").Dialog) => {
+            agreedQuestions.push(`${dialog.type()}: ${dialog.message()}`);
+            void dialog.accept();
+          };
+          engineerPage.on("dialog", agree);
+          await engineerPage.evaluate(() => window.history.back());
+          await expect(engineerPage).toHaveURL(persistedDraftUrl);
+          engineerPage.off("dialog", agree);
+          expect(agreedQuestions).toEqual([`confirm: ${leaveQuestions[0]}`]);
+
+          // the input was discarded on purpose; enter it again to save the draft
+          await engineerPage.goto("/equipment/onboarding/new", { waitUntil: "domcontentloaded" });
+          await engineerPage.getByRole("button", { name: "Розширені налаштування" }).click();
+          await engineerPage.getByLabel("Підтримуваний профіль").selectOption("unsupported");
+          await expect(engineerPage.getByLabel("Виробник")).toHaveValue("");
+          await engineerPage.getByLabel("Виробник").fill("Unknown Acceptance");
+          await engineerPage.getByRole("textbox", { name: "Модель", exact: true }).fill("Unsupported 802");
           await engineerPage.getByRole("button", { name: "Зберегти чернетку" }).click();
           await expect(engineerPage).toHaveURL(/\/equipment\/onboarding\/[0-9a-f-]+$/);
           await expect(engineerPage.getByText("Не підтримується", { exact: true })).toBeVisible();

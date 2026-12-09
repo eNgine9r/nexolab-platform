@@ -2,6 +2,8 @@
 
 import { useEffect, useId } from "react";
 
+import { createBackButtonGuard, type BackButtonGuard } from "./back-button-guard";
+
 /**
  * In-app unsaved-changes guard (#1918). `beforeunload` only covers reloads and closing the tab; client-side
  * navigation (a Next `<Link>`, a tab button) unmounts an editor silently. Editors register their dirty state here
@@ -15,6 +17,42 @@ export function hasUnsavedChanges(): boolean {
   return dirtySources.size > 0;
 }
 
+/**
+ * #2208: the browser's Back button inside the application. Created on first use, in the browser only.
+ */
+let backGuard: BackButtonGuard | null = null;
+
+function browserBackGuard(): BackButtonGuard | null {
+  if (typeof window === "undefined") return null;
+  if (backGuard) return backGuard;
+  backGuard = createBackButtonGuard(
+    {
+      href: () => window.location.href,
+      state: () => window.history.state as unknown,
+      length: () => window.history.length,
+      pushState: (state, href) => window.history.pushState(state, "", href),
+      replaceState: (state, href) => window.history.replaceState(state, "", href),
+      back: () => window.history.back(),
+      confirm: (message) => window.confirm(message),
+      onPopState: (listener) =>
+        window.addEventListener("popstate", (event) => listener((event as PopStateEvent).state)),
+      now: () => Date.now(),
+    },
+    { hasUnsavedChanges, message: UNSAVED_CHANGES_MESSAGE },
+  );
+  // a page restored from the browser's page cache starts without an old answer
+  window.addEventListener("pageshow", () => backGuard?.forgetAnswer());
+  return backGuard;
+}
+
+/**
+ * True right after the user agreed, on Back, to discard the unsaved work. A `beforeunload` handler checks it
+ * so that leaving for another document does not bring the browser's own question as a second one.
+ */
+export function isLeaveConfirmed(): boolean {
+  return backGuard?.leaveConfirmed() ?? false;
+}
+
 /** True when it is fine to navigate away (nothing unsaved, or the user confirmed discarding). */
 export function confirmLeaveIfUnsaved(): boolean {
   if (!hasUnsavedChanges()) return true;
@@ -26,6 +64,8 @@ export function useUnsavedChanges(dirty: boolean): void {
   const id = useId();
   useEffect(() => {
     if (!dirty) return;
+    // the first unsaved work on the page: from now on Back asks before it leaves
+    if (dirtySources.size === 0) browserBackGuard()?.arm();
     dirtySources.add(id);
     return () => {
       dirtySources.delete(id);

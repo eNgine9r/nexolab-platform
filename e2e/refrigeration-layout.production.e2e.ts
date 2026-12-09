@@ -2299,6 +2299,20 @@ test.describe("acceptance A10 on a phone-width touch screen (#2148)", () => {
       await expectQuestions(3);
       await expectWorkKept();
     }
+
+    // #2208: the browser's own Back (the «back» gesture of a phone) asks the same question; a refusal keeps
+    // the editor, the address and the sensor where they are
+    const askedBeforeBack = questions.length;
+    await page.evaluate(() => window.history.back());
+    await expectQuestions(askedBeforeBack + 1);
+    await expectWorkKept();
+    // the guard is armed again: its own entry is the current one (the router keeps the mark on it)
+    expect(
+      await page.evaluate(
+        () =>
+          typeof (window.history.state as { __nexolabUnsavedGuard?: unknown } | null)?.__nexolabUnsavedGuard,
+      ),
+    ).toBe("string");
     page.off("dialog", refuse);
 
     const pointerTypes = await page.evaluate(
