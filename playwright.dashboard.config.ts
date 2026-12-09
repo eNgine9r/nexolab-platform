@@ -25,6 +25,7 @@ export default defineConfig({
         "equipment-layouts.production.e2e.ts",
         "equipment-registry.production.e2e.ts",
         "equipment-discovery.production.e2e.ts",
+        "equipment-instrument-add.production.e2e.ts",
         "settings.production.e2e.ts",
         "cameras.production.e2e.ts",
         "telegram-miniapp.production.e2e.ts",
