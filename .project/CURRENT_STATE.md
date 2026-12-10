@@ -1,3 +1,9 @@
+## 2026-12-10 (12) — Site sheet: steps for A3 and A4, so every scenario can be checked on the installation
+
+- `docs/operations/redesign-site-checks-2026-12.md` gained section 11 (A3: eight real series over the real power-off gap of 2026-12-10, no new outage needed) and section 12 (A4: a rename on the installation, only on the owner's decision; the name can be returned).
+- The acceptance matrix points A3 and A4 at these sections. Before, the two scenarios had bench evidence only and no site steps.
+- Nothing is marked as passed. All site results still wait for a person.
+
 ## 2026-12-10 (11) — Acceptance matrix: status per scenario after the release of `13496544`
 
 - `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md` now states, for each of A1–A11, the bench result and the site result with the performer and the release it was made on.
