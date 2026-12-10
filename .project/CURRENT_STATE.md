@@ -1,3 +1,14 @@
+## 2026-12-10 (8) — LAN artifact of `13496544` prepared to `PREVIEW_GREEN`; production not switched; `execute` awaits the owner
+
+- **Owner's instruction (evening of 2026-12-10):** prepare the LAN artifact of `13496544` to `PREVIEW_GREEN` if the standard checks pass, do not switch production, report and wait for a separate confirmation of `execute`.
+- **Space before:** the owner removed old `node_modules` and two leftovers of the 1520 workspace on their own; the inbox ZIPs and the 1518 workspace stay. Measured again: 23.93 GiB before the ZIP (rule 23.88), 23.74 GiB with the ZIP staged (the tool's own check: 25,490,763,776 B free, 25,422,993,573 B needed).
+- **Artifact:** LAN ZIP `5cef6e1e…` downloaded again, digest equal to GitHub, source `13496544`, 12 internal checksums, same-origin contract; staged in the inbox read-only.
+- **`deploy.lan-frontend phase=prepare`** (receipt 947), with the live identity `8a162f49` / `HDirBYhj0ty9jq10RZJGQ`: the stage of `8a162f49` archived, image built, `COMPOSE_FIDELITY_PROVEN` for rollback and candidate, `PREVIEW_IDENTITY_VERIFIED 13496544e11e aFeKNqyDVztv8ZgI9-5aj`, `PREVIEW_DOCKER_DNS_AND_SERVER_API_VERIFIED`, **`PREVIEW_GREEN`** (preview container removed), `ROLLBACK_IDENTITY_VERIFIED 8a162f49ca1e`, `STAGE2_CHECK_PASS NO_WRITES`, `production_changed: false`.
+- **After:** 20.31 GiB free; `storage.cleanup-regenerable build_cache=all-unused` under the standing grant (receipt 948) returned the build cache: **22.51 GiB**. Volumes unchanged; the candidate image is present.
+- **Production unchanged:** LAN `8a162f49` / `HDirBYhj0ty9jq10RZJGQ` (dashboard container up and healthy, not recreated), `:443` `8a162f49` / `P1HmAuSdfiMPg9ZUGUtH1`.
+- **Owner step 5 is not needed** for this release and was not run; the 1518 manifest in the inbox is unused.
+- **Next:** the owner's confirmation of `execute`; then the LAN switch with automatic rollback, the `:443` step (needs about 21.00 GiB before its ZIP), the checks after the release and section 10 of the site sheet. Site checks of the redesign (A6 without WAN, sections 4–8, A9) stay with people on the installation.
+
 ## 2026-12-10 (7) — Owner step 4 ran: image removed, 22.48 GiB free; step 5 prepared for the remaining 1.40 GiB
 
 - **Owner step 4 ran at 17:31 UTC.** Report and one approval received. The Stage 2 dashboard image of `206c841f` (unique part 0.85 GiB) was removed through the Broker (receipt 934) after a fresh reference scan: rollback references 0, not protected, no container, 17 mentions, all in archived release history. Volumes unchanged. Free space 21.63 → **22.48 GiB**.
