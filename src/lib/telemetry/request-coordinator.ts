@@ -39,6 +39,10 @@ export class TelemetryRequestCoordinator {
     if (signal?.aborted) return Promise.reject(abortedError(signal.reason));
 
     let entry = this.entries.get(key) as InFlightRequest<T> | undefined;
+    // A request whose last consumer left is aborted, but it stays in flight until its promise settles. A new
+    // consumer must not join it: it would be rejected for an abort it never asked for (the Energy page opened
+    // in «Помилка телеметрії» when its meter list arrived while the first snapshot was loading).
+    if (entry?.controller.signal.aborted) entry = undefined;
     if (!entry) {
       const controller = new AbortController();
       entry = {
@@ -93,6 +97,10 @@ export class TelemetryRequestCoordinator {
     consumer.reject(abortedError(reason));
     if (entry.consumers.size === 0 && !entry.controller.signal.aborted) {
       entry.controller.abort(reason);
+      // nobody waits for it any more: the key is free for a fresh request at once, not after the abort settles
+      for (const [key, current] of this.entries) {
+        if (current === entry) this.entries.delete(key);
+      }
     }
   }
 
