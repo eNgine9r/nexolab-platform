@@ -54,7 +54,14 @@ export function cabinetMembership(
     }
   }
   return Object.fromEntries(
-    [...newest].map(([key, { boundAt: _boundAt, ...membership }]) => [key, membership]),
+    [...newest].map(([key, value]) => [
+      key,
+      {
+        id: value.id,
+        name: value.name,
+        ...(value.outOfServiceUntil ? { outOfServiceUntil: value.outOfServiceUntil } : {}),
+      },
+    ]),
   );
 }
 
