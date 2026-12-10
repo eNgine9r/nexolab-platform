@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T17:58:00Z",
+  "timestamp": "2026-12-10T18:30:00Z",
   "actor": "claude",
-  "event": "Owner step 4 ran: Stage 2 image 206c841f removed through the Broker (receipt 934), 22.48 GiB free; checkout manifests not approved; owner step 5 prepared for the remaining 1.40 GiB; production unchanged on 8a162f49; activation of 13496544 awaits the owner.",
+  "event": "LAN artifact of candidate 13496544 prepared to PREVIEW_GREEN through the Broker (receipt 947); production not switched (LAN and :443 on 8a162f49); 22.51 GiB free after the build cache was returned; execute awaits the owner's separate confirmation.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner runs owner-package-release-space-5-20261210.sh --apply and approves the activation of candidate 13496544; then the agent removes the 1518 build inputs through the Broker, measures free space (23.88 GiB needed), stages and releases LAN and :443 per docs/operations/redesign-release-candidate.md, then the site checks.",
+  "next_action": "Wait for the owner's confirmation of execute. Then deploy.lan-frontend phase=execute with the same artifact and identity, checks, the :443 prepare and execute, checks after the release, section 10 of the site sheet.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6287,14 +6287,10 @@
         "short_of_lan_gate_gib": 2.27
       },
       "owner_request": {
-        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-5-20261210.sh --apply",
-        "sha256": "c117aa77fdf76bbb546d2615bb1db7f98d130c6dd4ae79105d02c07979de0d8d",
-        "does": "read-only report; with --apply the owner removes nine directories of superseded release build inputs (1.71 GiB: unpacked LAN and HTTPS artifacts of the November releases 1603, 1609, 1613, 1625, one Docker build context, the artifact of the archived Stage 2 stage of 206c841f) as nexolab under the broker mutation lock, each only if unused, without repository or protected names and not named by a unit, policy, rollback or recovery record; and approves storage.remove-workspaces manifest ce877837… (1518 build inputs, 0.39 GiB)",
-        "keeps": "activation reports, rollback and baseline files, site evidence, scripts, build and preview records; workspace 1520; the archived stage of c3420ffc; /opt; images; volumes; backups; measurements",
-        "expected_free_gib": 24.58,
-        "verified": "sandbox: 15 fixture cases of the core and the wrapper end to end with stubbed sudo, docker and broker; not run on the Pi",
+        "request": "confirm deploy.lan-frontend phase=execute for candidate 13496544 (then :443 prepare and execute)",
+        "evidence": "broker receipts 947 and 948; live identities read after prepare: LAN 8a162f49/HDirBYhj0ty9jq10RZJGQ, :443 8a162f49/P1HmAuSdfiMPg9ZUGUtH1",
+        "not_needed": "owner-package-release-space-5-20261210.sh (prepared for the space gap, not run)",
         "owner_decisions": [
-          "approval of the production activation of candidate 13496544 (LAN then :443)",
           "longer term: a limit on the depth of the :443 rollback stack (needs a tool change)"
         ],
         "site_checks": "docs/operations/redesign-site-checks-2026-12.md"
@@ -6432,7 +6428,22 @@
         },
         "verified": "ZIP digest equals the GitHub digest, CRC, source SHA, 12 internal checksums, contracts; copies removed, inbox and broker not touched",
         "replaces": "LAN 8a162f49/HDirBYhj0ty9jq10RZJGQ and :443 8a162f49/P1HmAuSdfiMPg9ZUGUtH1",
-        "staged": false
+        "staged": "LAN ZIP in the inbox; :443 ZIP not yet",
+        "lan_prepare": {
+          "at": "2026-12-10T18:23:05Z",
+          "receipt": 947,
+          "result": "PREVIEW_GREEN; PREVIEW_IDENTITY_VERIFIED 13496544e11e aFeKNqyDVztv8ZgI9-5aj; ROLLBACK_IDENTITY_VERIFIED 8a162f49ca1e; STAGE2_CHECK_PASS NO_WRITES",
+          "production_changed": false,
+          "archived_stage": "nexolab-wp2c-stage2-8a162f49-archived-20261210T182046Z",
+          "free_gib": {
+            "before_zip": 23.93,
+            "zip_staged": 23.74,
+            "after_build": 20.31,
+            "after_cache_cleanup": 22.51
+          },
+          "cache_cleanup_receipt": 948,
+          "execute": "awaits the owner's separate confirmation"
+        }
       },
       "owner_step_4_result": {
         "ran": "2026-12-10T17:31:46Z",
