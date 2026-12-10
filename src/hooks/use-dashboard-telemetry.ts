@@ -14,6 +14,7 @@ import {
   type OverviewHistoryStore,
 } from "@/features/dashboard/overview-history";
 import { chartPointBudget } from "@/features/charts/point-budget";
+import type { CommissionedEnergyMeter } from "@/features/energy/energy-commissioned-meters";
 import { createAuthenticatedFetch } from "@/features/security/security-session";
 import { createRuntimeCredentialProvider } from "@/features/security/supabase-auth";
 import { createTelemetryAdapter } from "@/lib/telemetry/create-adapter";
@@ -100,6 +101,7 @@ export type DashboardHistoryStatus = "idle" | "loading" | "ready" | "error";
 export interface DashboardTelemetryOptions {
   enabled?: boolean;
   organizationId?: string | null;
+  commissionedMeters?: readonly CommissionedEnergyMeter[];
   temperatureChannelIds?: readonly string[] | null;
   /**
    * #2224: the period the history opens with until the user picks one in this view (a saved setting of the
@@ -729,7 +731,7 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
     mode: "live",
     status: resolvedView.status,
     view: resolvedView,
-    kpis: buildLiveDashboardKpis(resolvedView),
+    kpis: buildLiveDashboardKpis(resolvedView, options.commissionedMeters),
     temperatures: selectProductionTemperatures(resolvedView).filter(
       (sample) => allowedTemperatureChannels === null || allowedTemperatureChannels.has(sample.channel_id),
     ),
