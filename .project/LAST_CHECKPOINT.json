@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T18:30:00Z",
+  "timestamp": "2026-12-10T19:05:00Z",
   "actor": "claude",
   "event": "LAN artifact of candidate 13496544 prepared to PREVIEW_GREEN through the Broker (receipt 947); production not switched (LAN and :443 on 8a162f49); 22.51 GiB free after the build cache was returned; execute awaits the owner's separate confirmation.",
   "baselines": {
@@ -6514,5 +6514,59 @@
       "issue": 2194,
       "pull_request": 2207
     }
+  },
+  "dixell_commissioning_2230": {
+    "issue": 2230,
+    "runbook": "docs/operations/dixell-k115-k125-commissioning.md",
+    "stage": "1 done: registry reconciled read-only, plan prepared; stage 2 waits for the owner",
+    "read_at": "2026-12-10T18:44:42Z",
+    "registry_revision": 56,
+    "monitored": {
+      "K115": {
+        "bus": "rs485-sdm120",
+        "addresses": "1-6",
+        "inputs_active": 6,
+        "status": "confirmed in monitoring; input 1 problem (#2227)",
+        "marking_link": "derived from input count; owner confirms"
+      },
+      "K120": {
+        "bus": "rs485-sdm120",
+        "addresses": "7-12",
+        "inputs_active": 2,
+        "inputs_reserve": 4,
+        "status": "confirmed in monitoring (2 inputs); 4 planned",
+        "marking_link": "derived from input count; owner confirms"
+      }
+    },
+    "planned": {
+      "markings": [
+        "K116",
+        "K117",
+        "K118",
+        "K119",
+        "K121",
+        "K122",
+        "K123",
+        "K124",
+        "K125"
+      ],
+      "status": "waiting for programming",
+      "proposed_address_blocks_on_rs485_sdm120": "13-18, 19-24, 25-30, 31-36, 37-42, 43-48, 49-54, 55-60, 61-66 (proposals only)"
+    },
+    "findings": [
+      "activation gate 75 %: bus rated 58.7 % with 8 inputs at 10 s; one more controller at 10 s refused; 66 inputs on one bus need >= 65 s",
+      "K120 2->6 inputs: no in-place attached-count change in the current Device Agent; needs an agent change gated by DR #1428",
+      "no adapter available for isolated search (#1481)",
+      "wizard needs a signed-in user with equipment.manage; the agent verifies read-only",
+      "no operator action takes an activated controller out of polling; recovery path (registry lifecycle change to disabled by a user with equipment.manage, or physical disconnection) is agreed with the owner before the first activation"
+    ],
+    "changed_on_pi": "nothing",
+    "owner_inputs": [
+      "line and interval decision",
+      "agreement on the recovery path before the first activation",
+      "table marking -> bus -> first address -> connected inputs",
+      "confirmation of K115/K120",
+      "site check for #2227"
+    ]
   }
 }

@@ -1,3 +1,17 @@
+## 2026-12-10 (9) — Dixell К.115–К.125: registry reconciled, commissioning plan prepared (#2230)
+
+- **New Work Package #2230** (owner's brief of 2026-12-10), separate from the Overview release: nine more Dixell controllers (К.116–К.119, К.121–К.125, six inputs each) join monitoring after the owner programs them; К.120 later gets its four remaining inputs. Target 11 controllers, 66 inputs; today 2 controllers, 8 inputs.
+- **Read on the host, read-only** (Device Agent health and acquisition registry, revision 56): both monitored controllers use the section profile on bus `rs485-sdm120` — addresses 1–6 with six active inputs and 7–12 with two active and four reserve inputs. Inputs 2–8 are fresh every 10 s with 99.5–100 % of reads succeeding; input 1 has no valid reading (#2227, unchanged). The link to the markings К.115 and К.120 follows from the number of inputs and waits for the owner's confirmation.
+- **Plan:** `docs/operations/dixell-k115-k125-commissioning.md` — the table «marking → bus → addresses → inputs» with statuses, the baseline of the existing inputs, the per-controller checklist and what the owner provides. Proposed address blocks 13–66 are valid only for that bus.
+- **Findings:**
+  - bus capacity: the activation gate (75 %) rates the bus at 58.7 % today; one more six-input controller at 10 s is refused, and all 66 inputs on one bus need an interval of at least 65 s; a separate line starts at 60 s. Topology and intervals are the owner's decision;
+  - К.120 from 2 to 6 inputs: the current Device Agent has no in-place change of the attached-input count; the reserved identifiers exist, so history is safe; a Device Agent change is needed, and a new agent on the Pi is gated by DR #1428;
+  - no adapter is available for an isolated search (#1481); the first read is the wizard's bounded read search or the preflight;
+  - the wizard needs a signed-in user with `equipment.manage`; the agent verifies read-only;
+  - no operator action takes an activated controller out of polling: the wizard only activates, and the automatic rollback covers a failed activation only. The documented registry lifecycle change to `disabled` (an authorised request, no button) or a physical disconnection by the owner are the recovery paths; one of them is agreed before the first activation.
+- **Nothing was changed** on the Pi: no registry edit, no activation, no Modbus write, no cadence change.
+- **Next:** the owner's decision on the line and interval, the table after programming, the confirmation of К.115/К.120; then one controller at a time per the runbook.
+
 ## 2026-12-10 (8) — LAN artifact of `13496544` prepared to `PREVIEW_GREEN`; production not switched; `execute` awaits the owner
 
 - **Owner's instruction (evening of 2026-12-10):** prepare the LAN artifact of `13496544` to `PREVIEW_GREEN` if the standard checks pass, do not switch production, report and wait for a separate confirmation of `execute`.
