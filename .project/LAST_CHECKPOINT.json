@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T11:54:46Z",
+  "timestamp": "2026-12-10T17:58:00Z",
   "actor": "claude",
-  "event": "Personal Overview (#2224) merged as PR #2225; next release candidate 13496544 built and verified, not staged; owner step 4 for space prepared; production unchanged on 8a162f49; activation awaits the owner's approval and 23.88 GiB free.",
+  "event": "Owner step 4 ran: Stage 2 image 206c841f removed through the Broker (receipt 934), 22.48 GiB free; checkout manifests not approved; owner step 5 prepared for the remaining 1.40 GiB; production unchanged on 8a162f49; activation of 13496544 awaits the owner.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner runs owner-package-release-space-2-20261209.sh and decides on workspaces 1518/1520; then the agent removes the approved checkouts, stages and releases LAN and :443 per docs/operations/redesign-release-candidate.md, then the site checks.",
+  "next_action": "Owner runs owner-package-release-space-5-20261210.sh --apply and approves the activation of candidate 13496544; then the agent removes the 1518 build inputs through the Broker, measures free space (23.88 GiB needed), stages and releases LAN and :443 per docs/operations/redesign-release-candidate.md, then the site checks.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6287,13 +6287,14 @@
         "short_of_lan_gate_gib": 2.27
       },
       "owner_request": {
-        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-4-20261210.sh",
-        "sha256": "2aca4d5b7fdab8d304bd806075710d4e93580a0e8f541fa20921427acf9b9a2a",
-        "does": "read-only report (image unique size, leftovers of 1518/1520, per-checkout findings); approvals for storage.remove-workspaces manifests fc578136… and ce39f864… (31 clean checkouts, 0.59 GiB) under the proven rule and storage.remove-images manifest 3a4ef0a0… (Stage 2 dashboard image 206c841f); deletes and changes nothing",
-        "verified": "sandbox run with stubbed sudo, docker and broker; not run on the Pi",
+        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-5-20261210.sh --apply",
+        "sha256": "c117aa77fdf76bbb546d2615bb1db7f98d130c6dd4ae79105d02c07979de0d8d",
+        "does": "read-only report; with --apply the owner removes nine directories of superseded release build inputs (1.71 GiB: unpacked LAN and HTTPS artifacts of the November releases 1603, 1609, 1613, 1625, one Docker build context, the artifact of the archived Stage 2 stage of 206c841f) as nexolab under the broker mutation lock, each only if unused, without repository or protected names and not named by a unit, policy, rollback or recovery record; and approves storage.remove-workspaces manifest ce877837… (1518 build inputs, 0.39 GiB)",
+        "keeps": "activation reports, rollback and baseline files, site evidence, scripts, build and preview records; workspace 1520; the archived stage of c3420ffc; /opt; images; volumes; backups; measurements",
+        "expected_free_gib": 24.58,
+        "verified": "sandbox: 15 fixture cases of the core and the wrapper end to end with stubbed sudo, docker and broker; not run on the Pi",
         "owner_decisions": [
           "approval of the production activation of candidate 13496544 (LAN then :443)",
-          "the leftovers of workspaces 1518 (0.39 GiB) and 1520 (1.12 GiB)",
           "longer term: a limit on the depth of the :443 rollback stack (needs a tool change)"
         ],
         "site_checks": "docs/operations/redesign-site-checks-2026-12.md"
@@ -6432,6 +6433,14 @@
         "verified": "ZIP digest equals the GitHub digest, CRC, source SHA, 12 internal checksums, contracts; copies removed, inbox and broker not touched",
         "replaces": "LAN 8a162f49/HDirBYhj0ty9jq10RZJGQ and :443 8a162f49/P1HmAuSdfiMPg9ZUGUtH1",
         "staged": false
+      },
+      "owner_step_4_result": {
+        "ran": "2026-12-10T17:31:46Z",
+        "approved": "storage.remove-images manifest 3a4ef0a0… only",
+        "removed": "nexolab/dashboard:wp2c-stage2-206c841fccb2-arm64, broker receipt 934, 0.85 GiB",
+        "not_approved": "checkout manifests fc578136… and ce39f864…: 15 checkouts absent, 16 are linked worktrees",
+        "free_gib_after": 22.48,
+        "needed_gib": 23.88
       }
     },
     "pass_3_instrument_flow_1923": {
