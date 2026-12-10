@@ -61,6 +61,11 @@ export interface RefrigerationEquipment {
   onlineSensors: number;
   assignedSensors?: number;
   sensorSummaryValidUntil?: string | null;
+  /**
+   * #2239: UTC end of the operator-declared «Поза роботою» window. `null` — not declared; `undefined` — the
+   * server is older and cannot store it (the controls are then shown as unsupported).
+   */
+  outOfServiceUntil?: string | null;
   totalSensors: number;
   activeAlarms: number;
   lastSeenAt: string;

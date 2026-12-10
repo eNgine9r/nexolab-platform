@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Clock3,
   LoaderCircle,
+  PauseCircle,
   Search,
 } from "lucide-react";
 
@@ -20,6 +21,7 @@ import {
   type OverviewSensorRow,
 } from "@/features/dashboard/overview-sensor-rows";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
+import { formatOutOfServiceUntil } from "@/features/refrigeration/out-of-service";
 
 /** Rows shown before «Показати всі»; rows that need attention are always shown. */
 export const OVERVIEW_SENSOR_ROW_LIMIT = 8;
@@ -304,7 +306,8 @@ export function OverviewSensorList({
     return matching
       .map((group) => {
         const rows = group.rows.filter((row) => {
-          if (row.problem) {
+          // #2239: a reading whose flag is paused stays in reach, like a row that needs attention
+          if (row.problem || row.alarmPaused) {
             budget -= 1;
             return true;
           }
@@ -355,6 +358,21 @@ export function OverviewSensorList({
                   </span>
                 ) : null}
               </div>
+              {group.outOfServiceUntilMs ? (
+                // #2239: the declared state is named next to the cabinet at every width, in words and with a sign
+                <p
+                  data-testid="overview-group-out-of-service"
+                  className="flex items-start gap-1.5 border-b border-amber-300/20 bg-amber-300/[0.07] px-3 py-1.5 text-[11px] leading-4 font-medium text-amber-100"
+                >
+                  <PauseCircle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>
+                    <span className="sm:hidden">Поза роботою </span>
+                    <span className="hidden sm:inline">{group.name}: поза роботою </span>
+                    {formatOutOfServiceUntil(group.outOfServiceUntilMs, now, timeZone)}. Сигнали «Вище межі» й
+                    «Нижче межі» цієї вітрини призупинено; показання й помилки датчиків видно.
+                  </span>
+                </p>
+              ) : null}
               <ul className="[&>li:first-child]:sm:border-t-0">
                 {group.rows.map((row, rowIndex) => (
                   <SensorRow

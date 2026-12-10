@@ -8,6 +8,7 @@ import {
   overviewSensorGroups,
   overviewSensorStateLabel,
   overviewSensorSummary,
+  pausedAlarmChannels,
 } from "./overview-sensor-rows";
 
 const NOW = Date.parse("2026-12-04T14:41:00Z");
@@ -257,5 +258,95 @@ describe("#2186 Overview rows: a placed sensor without a measurement keeps its r
     const row = groups.flatMap((group) => group.rows).find((item) => item.channelId === "106-02");
     expect(row).toMatchObject({ kind: "current", value: 3.9, problem: false });
     expect(row?.key.startsWith("placed:")).toBe(false);
+  });
+});
+
+describe("#2239 Overview rows: a cabinet declared «Поза роботою»", () => {
+  const until = "2026-12-04T16:00:00Z";
+  const paused = {
+    ...cabinets,
+    "edge-01/106-01": { id: "cab-a", name: "Вітрина А", outOfServiceUntil: until },
+    "edge-01/106-02": { id: "cab-a", name: "Вітрина А", outOfServiceUntil: until },
+  };
+  const samples = [
+    sample("106-01", 12.4, { alarm: "high" }),
+    sample("106-02", null, { quality: "communication_error" }),
+    sample("107-01", -31.2, { alarm: "low" }),
+  ];
+
+  it("leaves out only the high/low flag of that cabinet; the reading and a failed poll stay", () => {
+    const groups = overviewSensorGroups(samples, NOW, { cabinets: paused, sources });
+    const a = groups.find((group) => group.cabinetId === "cab-a");
+    const b = groups.find((group) => group.cabinetId === "cab-b");
+
+    expect(a?.outOfServiceUntilMs).toBe(Date.parse(until));
+    const hot = a?.rows.find((row) => row.channelId === "106-01");
+    expect(hot).toMatchObject({
+      value: 12.4,
+      kind: "current",
+      alarm: null,
+      alarmPaused: true,
+      problem: false,
+    });
+    expect(overviewSensorStateLabel(hot!, NOW)).toBe("Актуально");
+    const silent = a?.rows.find((row) => row.channelId === "106-02");
+    expect(silent).toMatchObject({ value: null, kind: "communication_error", problem: true });
+    expect(overviewSensorStateLabel(silent!, NOW)).toBe("Немає зв’язку");
+    // the connection fault still makes the cabinet need attention
+    expect(a?.problem).toBe(true);
+
+    // another cabinet is untouched
+    expect(b?.outOfServiceUntilMs).toBeUndefined();
+    expect(b?.rows[0]).toMatchObject({ alarm: "low", problem: true });
+    expect(b?.rows[0].alarmPaused).toBeUndefined();
+    expect(overviewSensorStateLabel(b!.rows[0], NOW)).toBe("Нижче межі");
+    expect(overviewSensorSummary(groups).alarms).toBe(1);
+  });
+
+  it("does not ask for attention when the paused flag was the cabinet's only signal", () => {
+    const groups = overviewSensorGroups([samples[0], samples[2]], NOW, { cabinets: paused, sources });
+    const a = groups.find((group) => group.cabinetId === "cab-a");
+
+    expect(a?.problem).toBe(false);
+    // the cabinet that still needs attention comes first
+    expect(groups[0].cabinetId).toBe("cab-b");
+  });
+
+  it("returns the flag by itself when the clock passes the deadline, and at an early end", () => {
+    const after = Date.parse(until) + 1;
+    const fresh = samples.map((item) => ({ ...item, captured_at: new Date(after - 5_000).toISOString() }));
+
+    const expired = overviewSensorGroups(fresh, after, { cabinets: paused, sources });
+    const a = expired.find((group) => group.cabinetId === "cab-a");
+    expect(a?.outOfServiceUntilMs).toBeUndefined();
+    expect(a?.rows.find((row) => row.channelId === "106-01")).toMatchObject({ alarm: "high", problem: true });
+    expect(overviewSensorSummary(expired).alarms).toBe(2);
+
+    const ended = overviewSensorGroups(samples, NOW, { cabinets, sources });
+    expect(
+      ended.find((group) => group.cabinetId === "cab-a")?.rows.find((row) => row.channelId === "106-01"),
+    ).toMatchObject({ alarm: "high" });
+  });
+
+  it("treats an absent, null or unreadable deadline as no window", () => {
+    for (const value of [undefined, null, "", "soon"]) {
+      const groups = overviewSensorGroups(samples, NOW, {
+        cabinets: {
+          ...cabinets,
+          "edge-01/106-01": { id: "cab-a", name: "Вітрина А", outOfServiceUntil: value },
+        },
+        sources,
+      });
+      expect(
+        groups.find((group) => group.cabinetId === "cab-a")?.rows.find((row) => row.channelId === "106-01"),
+      ).toMatchObject({ alarm: "high", problem: true });
+    }
+  });
+
+  it("names the paused channels for the signals KPI, only while the window lasts", () => {
+    expect([...pausedAlarmChannels(paused, NOW)].sort()).toEqual(["edge-01/106-01", "edge-01/106-02"]);
+    expect(pausedAlarmChannels(paused, Date.parse(until)).size).toBe(0);
+    expect(pausedAlarmChannels(cabinets, NOW).size).toBe(0);
+    expect(pausedAlarmChannels(undefined, NOW).size).toBe(0);
   });
 });

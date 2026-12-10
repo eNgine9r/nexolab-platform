@@ -220,4 +220,52 @@ describe("#2113 Overview sensor list", () => {
     expect(screen.getAllByTestId("overview-deviation")).toHaveLength(5);
     expect(screen.queryByTestId("overview-deviations-toggle")).toBeNull();
   });
+
+  it("#2239: names a cabinet declared «Поза роботою» next to its rows and drops only its high/low flag", () => {
+    const until = "2026-12-04T16:30:00Z";
+    const groups = overviewSensorGroups(
+      [
+        sample("106-01", 12.4, { alarm: "high" }),
+        sample("106-02", null, { quality: "communication_error" }),
+        sample("107-01", 9.4, { alarm: "high" }),
+      ],
+      NOW,
+      {
+        cabinets: {
+          "edge-01/106-01": { id: "cab-a", name: "Вітрина А", outOfServiceUntil: until },
+          "edge-01/106-02": { id: "cab-a", name: "Вітрина А", outOfServiceUntil: until },
+          "edge-01/107-01": { id: "cab-b", name: "Вітрина Б" },
+        },
+      },
+    );
+    render(
+      <>
+        <OverviewSensorList groups={groups} now={NOW} timeZone="UTC" />
+        <OverviewDeviations groups={groups} now={NOW} timeZone="UTC" />
+        <OverviewSensorSummary groups={groups} />
+      </>,
+    );
+
+    // the declared state stands with the cabinet, in words
+    const notes = screen.getAllByTestId("overview-group-out-of-service");
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toHaveTextContent("поза роботою до 16:30");
+    expect(notes[0]).toHaveTextContent("Сигнали «Вище межі» й «Нижче межі» цієї вітрини призупинено");
+    const section = notes[0].closest('[data-testid="overview-sensor-group"]');
+    expect(section).toHaveAttribute("aria-label", "Вітрина А");
+
+    // the reading stays, without the flag; the lost connection stays a deviation; the other cabinet is untouched
+    const rows = screen.getAllByTestId("overview-sensor-row");
+    const hot = rows.find((row) => row.getAttribute("data-series-key")?.includes("106-01"));
+    expect(hot).toHaveTextContent("12,4");
+    expect(hot).not.toHaveTextContent("Вище межі");
+    const deviations = screen.getAllByTestId("overview-deviation").map((item) => item.textContent ?? "");
+    expect(deviations).toHaveLength(2);
+    expect(deviations.some((text) => text.includes("Вітрина А") && text.includes("Немає зв’язку"))).toBe(
+      true,
+    );
+    expect(deviations.some((text) => text.includes("Вітрина Б") && text.includes("Вище межі"))).toBe(true);
+    expect(deviations.some((text) => text.includes("106-01"))).toBe(false);
+    expect(screen.getByTestId("overview-sensor-summary")).toHaveTextContent("поза межею: 1");
+  });
 });

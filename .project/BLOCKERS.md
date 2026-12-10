@@ -1,3 +1,10 @@
+## 2026-12-10 — «Поза роботою» (#2239): the backend is blocked by the expired exception; the installation needs the backend
+
+- **Merge of the backend (PR #2241):** the Container Supply Chain policy fails with «exceptions[0] expired on 2026-12-08» (#1447) on every pull request that touches the backend image. Renewing or replacing the exception is a Product Owner decision; the agent does not renew it. Every other check of that PR is reported in the PR.
+- **Activation on the Raspberry Pi:** the mode stores its deadline in the Telemetry Service (migration `20261210_0045`). The production backend is at schema head `0039` and stays there until DR #1428 passes and the owner approves the activation (`docs/operations/backend-agent-activation-after-dr-1428.md`).
+- **Frontend-only release stays safe:** the frontend treats a server without the field as «unsupported», shows every flag as before and names the control as unavailable. So the scenario «Поза роботою» after sign-in cannot be confirmed on the Raspberry Pi with a frontend release alone.
+- Continue with: the frontend release candidate (the Overview power card fix #2235 and this frontend), the Dixell work package #2230.
+
 ## 2026-12-10 ? Overview diagnosis separates display, threshold and RS-485
 
 - #2235 is a frontend power-tile fix; the SDM120 active-power target is read by Device Agent. Site confirmation follows a separately approved frontend release.
