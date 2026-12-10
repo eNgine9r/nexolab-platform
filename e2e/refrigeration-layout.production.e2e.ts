@@ -1878,6 +1878,12 @@ test("pilot: create a cabinet by name, add and rename sensors, see readings, cha
     // first window: how many sensor rows are shown and how much of the plot is visible before scrolling
     const plot = page.getByTestId("overview-history-chart-system").getByTestId("chart-renderer-host").first();
     await expect(plot).toBeAttached({ timeout: 60_000 });
+    // #2224: the list and the chart are two modules of the default layout, the list above the chart
+    const listModule = page.locator('[data-testid="overview-module"][data-module="sensors"]');
+    const chartModule = page.locator('[data-testid="overview-module"][data-module="history"]');
+    await expect(listModule.getByTestId("overview-sensor-row").first()).toBeVisible();
+    await expect(chartModule.getByTestId("overview-history-chart-system")).toBeAttached();
+    expect((await listModule.boundingBox())?.y ?? 0).toBeLessThan((await chartModule.boundingBox())?.y ?? 0);
     const plotBox = await plot.boundingBox();
     firstWindow[device] = {
       viewport: `${width}x${height}`,

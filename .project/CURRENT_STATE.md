@@ -1,3 +1,13 @@
+## 2026-12-10 (5) — Personal Overview: module catalogue, arrangement and saved layout (#2224)
+
+- **Work Package #2224 / PR #2225** (parent #1950; brief of the Product Owner of 2026-12-10). The Overview is a grid of nine modules; «Налаштувати Огляд» lets the operator add a module from the catalogue, move it (handle, «Вище»/«Нижче», arrow keys), change its size and supported settings, remove it and save. The layout is personal and lives in the browser, keyed by the confirmed user, organisation and data mode.
+- **Model:** one ordered list is the whole layout; a phone shows it top to bottom; a wide screen projects it onto bands with a main and a side column. The sensor list and the temperature chart are separate modules with one model of groups, names and freshness. A module's content is rendered once and moved between places.
+- **Stored record:** validated on read and on write; a newer revision saved in another tab is a conflict the user resolves; a refused write keeps the draft; an explicitly saved empty layout is valid. Availability of a module follows the existing permissions.
+- **Checks in CI, bench data:** model and storage tests; component tests of the hook, the grid and the editor; three browser scenarios in `e2e/authenticated-dashboard.production.e2e.ts` — arrange, resize, drag, save and reload at 1366×768 and 1920×1080 with no new history read, no new WebSocket and the chart canvas kept; every edit action by buttons at 390 and 360 px; two users in one browser, a restricted role, a forged record, a broken record, an empty layout, a tab conflict and a refused write. The pilot scenario still shows the list and the plot in the first window at 1366×768.
+- **Not on the Raspberry Pi.** No server contract, schema or dependency changed. Activation there is a separate release with the owner's approval; the on-site checks are section 10 of `docs/operations/redesign-site-checks-2026-12.md`.
+- **Host:** the Raspberry Pi was moved by the owner on 2026-12-10 (down 10:41–10:47 UTC, new LAN address); services came back by themselves, both interfaces on `8a162f49`. 21.63 GiB free.
+- **Site evidence so far (recorded by the owner in #2223):** sections 1–3 on the laboratory PC and section 4 on a real phone. A6 without WAN, the keyboard half of section 4 and sections 5–8 remain.
+
 ## 2026-12-10 (4) — After the release: site check sheet, restart evidence, what waits for the owner
 
 - **Site check sheet (PR #2220):** `docs/operations/redesign-site-checks-2026-12.md`, in Ukrainian, for the people who perform the checks on the installation: live readings, A1, A2, A5, A7, A8, A10 (#2173), A11, and A6 with the WAN disconnected after the owner's separate agreement. No scenario is marked as passed on the installation.

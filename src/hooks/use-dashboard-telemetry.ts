@@ -101,6 +101,11 @@ export interface DashboardTelemetryOptions {
   enabled?: boolean;
   organizationId?: string | null;
   temperatureChannelIds?: readonly string[] | null;
+  /**
+   * #2224: the period the history opens with until the user picks one in this view (a saved setting of the
+   * Overview's chart module). A pick in the view wins and lasts for the view.
+   */
+  defaultHistoryRange?: DashboardHistoryPreset;
 }
 
 export interface DashboardTelemetryModel {
@@ -205,7 +210,8 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
   const [error, setError] = useState<Error | null>(runtime.error);
   const [clock, setClock] = useState(() => Date.now());
   const [generation, setGeneration] = useState(0);
-  const [historyRange, setHistoryRangeState] = useState<DashboardHistoryRange>("24h");
+  const [pickedHistoryRange, setHistoryRangeState] = useState<DashboardHistoryRange | null>(null);
+  const historyRange: DashboardHistoryRange = pickedHistoryRange ?? options.defaultHistoryRange ?? "24h";
   const [customWindow, setCustomWindow] = useState<CustomHistoryWindow | null>(null);
   const setHistoryRange = useCallback((range: DashboardHistoryPreset) => setHistoryRangeState(range), []);
   const applyCustomHistoryRange = useCallback((fromMs: number | null, toMs: number | null) => {

@@ -2,7 +2,7 @@
 import { useAccountOperationPending } from "@/features/security/account-operations";
 import Link from "next/link";
 import { Bell, LogOut, Menu, Plus } from "lucide-react";
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import type { SecurityMembership, SecuritySession } from "@/features/security/security-session";
@@ -20,6 +20,8 @@ interface TopbarProps {
   onSignOut?: () => void;
   accountActionsDisabled?: boolean;
   accountActionNotice?: string;
+  /** #2224: the page's own action in the existing header row (the Overview: «Налаштувати Огляд»). */
+  pageAction?: ReactNode;
 }
 
 export function Topbar({
@@ -35,6 +37,7 @@ export function Topbar({
   onSignOut,
   accountActionsDisabled: suppliedAccountActionsDisabled = false,
   accountActionNotice: suppliedAccountActionNotice,
+  pageAction,
 }: TopbarProps) {
   const pendingOperation = useAccountOperationPending();
   const accountActionsDisabled = suppliedAccountActionsDisabled || pendingOperation;
@@ -89,6 +92,7 @@ export function Topbar({
       <p className="min-w-0 flex-1 truncate text-sm font-semibold text-white">{title}</p>
 
       <div className="flex shrink-0 items-center gap-2">
+        {pageAction}
         {alertsVisible ? (
           <Link
             href="/alerts"

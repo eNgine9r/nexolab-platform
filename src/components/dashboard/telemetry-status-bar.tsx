@@ -117,6 +117,11 @@ function timestampLabel(value: string | null, displayTimeZone: string): string {
   });
 }
 
+/** #2224: the operator name of a stream state, for a short reference to the full status line. */
+export function telemetryStatusTitle(status: DashboardTelemetryStatus): string {
+  return statusCopy[status].title;
+}
+
 /** #2113: the healthy stream is a one-line status; every other state keeps the full bar with its explanation. */
 export function isHealthyTelemetryStatus({
   mode,

@@ -288,7 +288,9 @@ test("protects and renders authenticated REST, history and WebSocket telemetry",
       await expect(page.getByText("edge-live-02", { exact: true })).toBeVisible();
       // #2113: the sensor list also names the device; the inventory entry is the one checked here
       await expect(
-        page.getByTestId("overview-secondary-grid").getByText("K106", { exact: true }),
+        page
+          .locator('[data-testid="overview-module"][data-module="infrastructure"]')
+          .getByText("K106", { exact: true }),
       ).toBeVisible();
       await expect(page.getByText("M200", { exact: true })).toBeVisible();
       await expect(page.getByText("Історія температур", { exact: true })).toBeVisible();
@@ -394,10 +396,11 @@ test("protects and renders authenticated REST, history and WebSocket telemetry",
         historyRequestsBeforeInteraction,
       );
 
+      // #2224: the Overview is a grid of modules; the default layout keeps the earlier arrangement
       const commandGrid = page.getByTestId("overview-command-grid");
-      const primaryWorkspace = page.getByTestId("overview-primary-workspace");
-      const attentionWorkspace = page.getByTestId("overview-attention-workspace");
-      const secondaryGrid = page.getByTestId("overview-secondary-grid");
+      const primaryWorkspace = page.locator('[data-testid="overview-module"][data-module="sensors"]');
+      const attentionWorkspace = page.locator('[data-testid="overview-module"][data-module="attention"]');
+      const secondaryGrid = page.locator('[data-testid="overview-module"][data-module="infrastructure"]');
       await expect(commandGrid).toBeVisible();
       await expect(primaryWorkspace).toBeVisible();
       await expect(attentionWorkspace).toBeVisible();
@@ -405,9 +408,13 @@ test("protects and renders authenticated REST, history and WebSocket telemetry",
       await expect(page.getByRole("heading", { name: "Потребує уваги" })).toBeVisible();
       expect(
         await page.evaluate(() => {
-          const primary = document.querySelector('[data-testid="overview-primary-workspace"]');
-          const attention = document.querySelector('[data-testid="overview-attention-workspace"]');
-          const secondary = document.querySelector('[data-testid="overview-secondary-grid"]');
+          const primary = document.querySelector('[data-testid="overview-module"][data-module="sensors"]');
+          const attention = document.querySelector(
+            '[data-testid="overview-module"][data-module="attention"]',
+          );
+          const secondary = document.querySelector(
+            '[data-testid="overview-module"][data-module="infrastructure"]',
+          );
           if (!primary || !attention || !secondary) return false;
           const primaryBeforeAttention = Boolean(
             primary.compareDocumentPosition(attention) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -419,11 +426,18 @@ test("protects and renders authenticated REST, history and WebSocket telemetry",
         }),
       ).toBe(true);
 
-      const contextGrid = page.getByTestId("overview-context-grid");
       await expect(page.getByRole("heading", { name: "Камери", exact: true })).toHaveCount(0);
       await expect(page.getByText("Камери не налаштовані", { exact: true })).toHaveCount(0);
-      await expect(contextGrid.getByRole("heading", { name: "Активні лабораторні сесії" })).toBeVisible();
-      await expect(contextGrid.getByRole("heading", { name: "Схеми обладнання" })).toBeVisible();
+      await expect(
+        page
+          .locator('[data-testid="overview-module"][data-module="sessions"]')
+          .getByRole("heading", { name: "Активні лабораторні сесії" }),
+      ).toBeVisible();
+      await expect(
+        page
+          .locator('[data-testid="overview-module"][data-module="layouts"]')
+          .getByRole("heading", { name: "Схеми обладнання" }),
+      ).toBeVisible();
 
       for (const width of [360, 1440, 1920]) {
         await page.setViewportSize({ width, height: 900 });
@@ -571,6 +585,9 @@ test("shared header keeps account actions usable on mobile and desktop", async (
     }
     await page.setViewportSize({ width: 375, height: 900 });
     await header.getByRole("button", { name: "Відкрити меню" }).focus();
+    // #2224: the Overview's own action is the first of the header's actions, then the account actions
+    await page.keyboard.press("Tab");
+    await expect(header.getByRole("button", { name: "Налаштувати Огляд" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(header.getByRole("link", { name: "Відкрити тривоги" })).toBeFocused();
     await page.keyboard.press("Tab");
@@ -779,6 +796,537 @@ test("Overview groups real catalog sensors and preserves display-only choices", 
       ),
     ).toBe(true);
     expect(mutations).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
+// #2224: the personal Overview — the nine checks of the brief that a browser on the bench can show.
+const overviewModule = (page: Page, type: string) =>
+  page.locator(`[data-testid="overview-module"][data-module="${type}"]`);
+
+/**
+ * The order of the modules in view mode without the stream state: that module is shown while the stream is
+ * healthy and gives its place to the page's own status line otherwise, so it comes and goes with the stream.
+ */
+async function overviewViewOrder(page: Page): Promise<string[]> {
+  return (await overviewOrder(page)).filter((type) => type !== "telemetry");
+}
+
+async function overviewOrder(page: Page): Promise<string[]> {
+  return page
+    .getByTestId("overview-module")
+    .evaluateAll((slots) => slots.map((slot) => slot.getAttribute("data-module") ?? ""));
+}
+
+/** True when no two modules overlap on the screen. */
+async function overviewModulesDoNotOverlap(page: Page): Promise<boolean> {
+  return page.getByTestId("overview-module").evaluateAll((slots) => {
+    const boxes = slots.map((slot) => slot.getBoundingClientRect());
+    return boxes.every((a, i) =>
+      boxes.every(
+        (b, j) =>
+          i >= j ||
+          a.right <= b.left + 1 ||
+          b.right <= a.left + 1 ||
+          a.bottom <= b.top + 1 ||
+          b.bottom <= a.top + 1,
+      ),
+    );
+  });
+}
+
+test("personal Overview: arrange, resize, save, reload; no new subscription or history read (#2224)", async ({
+  browser,
+}) => {
+  // several reloads of the page with its history: more than the default three minutes on a slow runner
+  test.setTimeout(360_000);
+  mkdirSync(evidenceDirectory, { recursive: true });
+  const context = await authenticatedContext(browser);
+  const page = await context.newPage();
+  const requests = observeTelemetryRequests(page);
+  const sockets = observeWebSockets(page);
+  const mutations = observeAcquisitionMutations(page);
+  const publicRequests = observePublicRuntimeRequests(page);
+  const historyReads = () => requests.filter((item) => item.url.includes("/history")).length;
+  const firstWindow: Record<string, { sensorRows: number; listTop: number; attentionTop: number }> = {};
+  try {
+    // 1. first sign-in, no saved layout: the default panel in view mode, the list and «Потребує уваги» in the
+    //    first window, and «Налаштувати Огляд» inside the existing header row
+    for (const [width, height] of [
+      [1366, 768],
+      [1920, 1080],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await expect(overviewModule(page, "sensors")).toBeVisible();
+      await expect(page.getByTestId("overview-sensor-row").first()).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByTestId("overview-module-editor")).toHaveCount(0);
+      await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
+      const topbar = page.getByTestId("platform-topbar");
+      await expect(topbar.getByTestId("overview-customize")).toBeVisible();
+      const topbarBox = await topbar.boundingBox();
+      const listBox = await overviewModule(page, "sensors").boundingBox();
+      const attentionBox = await overviewModule(page, "attention").boundingBox();
+      if (!topbarBox || !listBox || !attentionBox) throw new Error("Overview modules are not rendered");
+      // the header is still one row (its minimum height), nothing was added above the list
+      expect(topbarBox.height).toBeLessThanOrEqual(80);
+      expect(listBox.y).toBeLessThan(height);
+      expect(attentionBox.y).toBeLessThan(height);
+      const rows = await page
+        .getByTestId("overview-sensor-row")
+        .evaluateAll(
+          (items, limit) => items.filter((item) => item.getBoundingClientRect().bottom <= limit).length,
+          height,
+        );
+      expect(rows).toBeGreaterThan(0);
+      firstWindow[`${width}x${height}`] = {
+        sensorRows: rows,
+        listTop: Math.round(listBox.y),
+        attentionTop: Math.round(attentionBox.y),
+      };
+      expect(await overviewModulesDoNotOverlap(page)).toBe(true);
+      await page.screenshot({
+        path: path.join(evidenceDirectory, `issue-2224-overview-view-${width}x${height}.png`),
+      });
+    }
+
+    await page.setViewportSize({ width: 1366, height: 1200 });
+    const plot = page.getByTestId("overview-history-chart-system").getByTestId("chart-renderer-host").first();
+    await expect(plot).toBeVisible({ timeout: 60_000 });
+    // the chart's canvas is marked: after the moves it must still be this very element
+    await plot
+      .locator("canvas")
+      .first()
+      .evaluate((canvas) => canvas.setAttribute("data-kept-through-moves", "yes"));
+    const historyBefore = historyReads();
+    const socketsBefore = sockets.urls.length;
+
+    // 2. the chart moves without the list, changes its width, and both are kept after a reload
+    await page.getByTestId("overview-customize").click();
+    await expect(page.getByTestId("overview-editor-panel")).toBeVisible();
+    await expect(page.getByTestId("overview-module-editor").first()).toBeVisible();
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2224-overview-edit-pc.png") });
+
+    const up = page.getByRole("button", { name: "Вище: «Історія температур»" });
+    await up.focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByTestId("overview-main-column").first().getByTestId("overview-module").first(),
+    ).toHaveAttribute("data-module", "history");
+    // the focus stays on the module that moved; the move is announced
+    await expect
+      .poll(() => overviewModule(page, "history").evaluate((slot) => slot.contains(document.activeElement)))
+      .toBe(true);
+    await expect(page.getByTestId("overview-layout-announcement")).toHaveText(
+      "«Історія температур»: переміщено вище.",
+    );
+    await page.getByLabel("Розмір модуля «Історія температур»").selectOption("full");
+    await expect(overviewModule(page, "history")).toHaveAttribute("data-size", "full");
+    expect(await overviewModulesDoNotOverlap(page)).toBe(true);
+
+    // dragging by the handle: the place of insertion is marked, Esc cancels, a drop is unambiguous
+    const handle = page.getByRole("button", { name: "Перемістити модуль «Стан інфраструктури»" });
+    await handle.scrollIntoViewIfNeeded();
+    const orderBeforeDrag = await overviewOrder(page);
+    const dragTo = async (release: boolean) => {
+      const from = await handle.boundingBox();
+      const to = await overviewModule(page, "attention").boundingBox();
+      if (!from || !to) throw new Error("Drag geometry is not available");
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(to.x + to.width / 2, to.y + 12, { steps: 8 });
+      await expect(page.getByTestId("overview-drop-marker")).toBeVisible();
+      if (release) await page.mouse.up();
+    };
+    await dragTo(false);
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("overview-drop-marker")).toHaveCount(0);
+    await page.mouse.up();
+    expect(await overviewOrder(page)).toEqual(orderBeforeDrag);
+    await dragTo(true);
+    await expect(page.getByTestId("overview-drop-marker")).toHaveCount(0);
+    const afterDrag = await overviewOrder(page);
+    expect(afterDrag.indexOf("infrastructure")).toBe(afterDrag.indexOf("attention") - 1);
+    expect(await overviewModulesDoNotOverlap(page)).toBe(true);
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2224-overview-moved-pc.png") });
+
+    await page.getByTestId("overview-editor-save").click();
+    await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
+    // rearranging made no new history read, no new WebSocket, and the chart canvas is the same element
+    expect(historyReads()).toBe(historyBefore);
+    expect(sockets.urls.length).toBe(socketsBefore);
+    await expect(plot.locator("canvas").first()).toHaveAttribute("data-kept-through-moves", "yes");
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "history")).toHaveAttribute("data-size", "full");
+    const reloaded = await overviewViewOrder(page);
+    expect(reloaded.indexOf("history")).toBeLessThan(reloaded.indexOf("sensors"));
+    expect(reloaded.indexOf("infrastructure")).toBe(reloaded.indexOf("attention") - 1);
+    expect(await overviewModulesDoNotOverlap(page)).toBe(true);
+    await expect(page.getByTestId("overview-sensor-row").first()).toBeVisible({ timeout: 60_000 });
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2224-overview-saved-layout-pc.png") });
+
+    // 3. remove the list: the chart works on its own; the list comes back from the catalogue, once
+    await page.getByTestId("overview-customize").click();
+    await page.getByRole("button", { name: "Прибрати з Огляду: «Вітрини й датчики»" }).click();
+    await expect(overviewModule(page, "sensors")).toHaveCount(0);
+    await expect(page.getByTestId("overview-removed-notice")).toContainText("залишилися без змін");
+    await expect(plot).toBeVisible();
+    await page.getByTestId("overview-add-module").click();
+    const catalog = page.getByTestId("overview-module-catalog");
+    await expect(catalog).toBeVisible();
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2224-overview-catalogue-pc.png") });
+    await expect(
+      catalog.locator('[data-testid="overview-catalog-item"][data-module="history"]'),
+    ).toContainText("Уже на Огляді");
+    await catalog.getByRole("button", { name: "Додати модуль «Вітрини й датчики»" }).click();
+    await expect(overviewModule(page, "sensors")).toHaveCount(1);
+    await expect
+      .poll(() => overviewModule(page, "sensors").evaluate((slot) => slot.contains(document.activeElement)))
+      .toBe(true);
+    await expect(page.getByTestId("overview-sensor-row").first()).toBeVisible();
+
+    // 4. settings: cancel returns the saved view; a saved setting survives the reload; the default layout
+    //    applies only after it is saved
+    await page.getByRole("button", { name: "Налаштування модуля «Історія температур»" }).click();
+    await page.getByLabel("Початковий період графіка").selectOption("6h");
+    await page.getByTestId("overview-editor-cancel").click();
+    await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
+    expect(await overviewViewOrder(page)).toEqual(reloaded);
+
+    await page.getByTestId("overview-customize").click();
+    await page.getByRole("button", { name: "Налаштування модуля «Історія температур»" }).click();
+    await page.getByLabel("Початковий період графіка").selectOption("6h");
+    await page.getByTestId("overview-editor-save").click();
+    await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByTestId("overview-history-chart-system").getByRole("button", { name: "6 годин" }),
+    ).toHaveAttribute("aria-pressed", "true", { timeout: 60_000 });
+
+    await page.getByTestId("overview-customize").click();
+    await page.getByTestId("overview-restore-default").click();
+    await expect(page.getByTestId("overview-default-preview")).toBeVisible();
+    await expect(overviewModule(page, "history")).toHaveAttribute("data-size", "two_thirds");
+    await page.getByTestId("overview-editor-cancel").click();
+    await expect(overviewModule(page, "history")).toHaveAttribute("data-size", "full");
+    await page.getByTestId("overview-customize").click();
+    await page.getByTestId("overview-restore-default").click();
+    await page.getByTestId("overview-editor-save").click();
+    await expect(overviewModule(page, "history")).toHaveAttribute("data-size", "two_thirds");
+    const restored = await overviewViewOrder(page);
+    expect(restored.indexOf("sensors")).toBeLessThan(restored.indexOf("history"));
+
+    // one click from a sensor row to its 24-hour history
+    const sensorLink = page.getByTestId("overview-sensor-row").first().locator("a[title]");
+    const href = await sensorLink.getAttribute("href");
+    expect(href).toContain("range=24h");
+    await sensorLink.click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("range")).toBe("24h");
+
+    expect(mutations).toEqual([]);
+    expect(publicRequests).toEqual([]);
+    writeFileSync(
+      path.join(evidenceDirectory, "issue-2224-overview-layout-summary.json"),
+      `${JSON.stringify(
+        {
+          firstWindow,
+          historyReadsBeforeEditing: historyBefore,
+          historyReadsAfterRearranging: historyBefore,
+          webSocketsBeforeEditing: socketsBefore,
+          webSocketsAfterRearranging: socketsBefore,
+          chartCanvasKeptAcrossMoves: true,
+          reloadKeepsOrderAndSize: true,
+          publicRequests,
+          acquisitionMutations: mutations,
+        },
+        null,
+        2,
+      )}\n`,
+    );
+  } finally {
+    await context.close();
+  }
+});
+
+test("personal Overview on a phone: every edit action without dragging, no horizontal scroll (#2224)", async ({
+  browser,
+}) => {
+  mkdirSync(evidenceDirectory, { recursive: true });
+  const context = await authenticatedContext(browser);
+  const page = await context.newPage();
+  try {
+    for (const [width, height] of [
+      [390, 844],
+      [360, 800],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.goto("/", { waitUntil: "domcontentloaded" });
+      await expect(overviewModule(page, "sensors")).toBeVisible();
+      // one column: the phone shows the list order. The stream state is its first block: the module while
+      // the stream is healthy, the page's own status line (and no second copy of it) otherwise.
+      const viewOrder = await overviewViewOrder(page);
+      expect(viewOrder.slice(0, 2)).toEqual(["sensors", "history"]);
+      // the stream state is on the screen once: as the module, or as the page's status line
+      await expect(page.getByLabel("Стан вимірювань наживо")).toHaveCount(1);
+      await expectNoDocumentOverflow(page, width);
+
+      const customize = page.getByTestId("overview-customize");
+      const customizeBox = await customize.boundingBox();
+      expect(customizeBox?.width ?? 0).toBeGreaterThanOrEqual(44);
+      expect(customizeBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await customize.click();
+      await expect(page.getByTestId("overview-editor-panel")).toBeVisible();
+      await expectNoDocumentOverflow(page, width);
+
+      // touch targets of the card controls
+      const controls = overviewModule(page, "history")
+        .getByTestId("overview-module-editor")
+        .getByRole("button");
+      for (let index = 0; index < (await controls.count()); index++) {
+        const box = await controls.nth(index).boundingBox();
+        expect(box?.width ?? 0).toBeGreaterThanOrEqual(44);
+        expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+      }
+
+      // move by buttons, by keyboard, resize, remove, add back — no dragging
+      await page.getByRole("button", { name: "Вище: «Історія температур»" }).click();
+      expect((await overviewOrder(page)).slice(0, 3)).toEqual(["telemetry", "history", "sensors"]);
+      await page.getByRole("button", { name: "Перемістити модуль «Історія температур»" }).focus();
+      await page.keyboard.press("ArrowDown");
+      expect((await overviewOrder(page)).slice(0, 3)).toEqual(["telemetry", "sensors", "history"]);
+      await expect
+        .poll(() => overviewModule(page, "history").evaluate((slot) => slot.contains(document.activeElement)))
+        .toBe(true);
+      await page.getByLabel("Розмір модуля «Зведення»").selectOption("two_thirds");
+      await page.getByRole("button", { name: "Прибрати з Огляду: «Зведення»" }).click();
+      await expect(overviewModule(page, "summary")).toHaveCount(0);
+      await page.getByTestId("overview-add-module").click();
+      await page
+        .getByTestId("overview-module-catalog")
+        .getByRole("button", { name: "Додати модуль «Зведення»" })
+        .click();
+      await expect(overviewModule(page, "summary")).toHaveCount(1);
+      await expectNoDocumentOverflow(page, width);
+      if (width === 390) {
+        await page.screenshot({ path: path.join(evidenceDirectory, "issue-2224-overview-edit-phone.png") });
+      }
+
+      // «Зберегти» and «Скасувати» are on the screen without scrolling to them
+      for (const id of ["overview-editor-save", "overview-editor-cancel"]) {
+        const box = await page.getByTestId(id).boundingBox();
+        if (!box) throw new Error(`${id} is not rendered`);
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(height + 1);
+        expect(box.height).toBeGreaterThanOrEqual(44);
+      }
+      // the page still scrolls vertically while editing
+      await page.mouse.wheel(0, 400);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      await page.getByTestId("overview-editor-cancel").click();
+      await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
+      expect(await overviewViewOrder(page)).toEqual(viewOrder);
+    }
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "sensors")).toBeVisible();
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2224-overview-view-phone.png") });
+  } finally {
+    await context.close();
+  }
+});
+
+test("personal Overview: profiles are isolated, closed modules stay closed, bad records are survived (#2224)", async ({
+  browser,
+}) => {
+  const context = await authenticatedContext(browser);
+  let identityId = "";
+  let secondUser = false;
+  let restricted = false;
+  await context.route("**/api/v1/auth/session", async (route) => {
+    if (route.request().method() !== "GET") {
+      await route.continue();
+      return;
+    }
+    const response = await route.fetch();
+    const payload = await response.json();
+    identityId = String(payload.identity.id);
+    // the same browser, another signed-in person
+    if (secondUser) payload.identity.id = `${identityId}-second`;
+    if (restricted) {
+      for (const membership of payload.memberships)
+        membership.permissions = ["dashboard.read", "reports.read"];
+    }
+    await route.fulfill({ response, json: payload });
+  });
+  const page = await context.newPage();
+  const storageKey = (id: string) =>
+    `nexolab.overview.layout.v1:live:${encodeURIComponent(organizationId)}:${encodeURIComponent(id)}`;
+  try {
+    await page.setViewportSize({ width: 1366, height: 900 });
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "sensors")).toBeVisible();
+
+    // the first user removes «Зведення» and saves
+    await page.getByTestId("overview-customize").click();
+    await page.getByRole("button", { name: "Прибрати з Огляду: «Зведення»" }).click();
+    await page.getByTestId("overview-editor-save").click();
+    await expect(overviewModule(page, "summary")).toHaveCount(0);
+    expect(
+      await page.evaluate((key) => window.localStorage.getItem(key) !== null, storageKey(identityId)),
+    ).toBe(true);
+
+    // 6. another user in the same browser starts from the default layout and does not touch the first one's
+    secondUser = true;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "summary")).toBeVisible();
+    secondUser = false;
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "sensors")).toBeVisible();
+    await expect(overviewModule(page, "summary")).toHaveCount(0);
+
+    // 6. a restricted role: closed modules are not in the catalogue, and a record naming them opens nothing
+    restricted = true;
+    await page.evaluate((key) => {
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({
+          version: 1,
+          revision: 9,
+          savedAt: "forged",
+          modules: [
+            { type: "attention", size: "third", settings: {} },
+            { type: "infrastructure", size: "third", settings: {} },
+            { type: "sensors", size: "two_thirds", settings: {} },
+          ],
+        }),
+      );
+    }, storageKey(identityId));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "sensors")).toBeVisible();
+    await expect(overviewModule(page, "attention")).toHaveCount(0);
+    await expect(overviewModule(page, "infrastructure")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Потребує уваги" })).toHaveCount(0);
+    await page.getByTestId("overview-customize").click();
+    await page.getByTestId("overview-add-module").click();
+    const catalog = page.getByTestId("overview-module-catalog");
+    await expect(catalog.locator('[data-module="attention"]')).toHaveCount(0);
+    await expect(catalog.locator('[data-module="infrastructure"]')).toHaveCount(0);
+    await expect(catalog.locator('[data-module="summary"]')).toHaveCount(1);
+    await page.getByTestId("overview-editor-cancel").click();
+    restricted = false;
+
+    // 7. a broken record: the page works with the default layout
+    await page.evaluate((key) => window.localStorage.setItem(key, "{broken"), storageKey(identityId));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "sensors")).toBeVisible();
+    await expect(overviewModule(page, "summary")).toBeVisible();
+
+    // 7. an empty layout is a valid saved choice, with the way back
+    await page.getByTestId("overview-customize").click();
+    for (const title of [
+      "Стан телеметрії",
+      "Вітрини й датчики",
+      "Історія температур",
+      "Потребує уваги",
+      "Стан інфраструктури",
+      "Зведення",
+      "Активні лабораторні сесії",
+      "Схеми обладнання",
+    ]) {
+      await page.getByRole("button", { name: `Прибрати з Огляду: «${title}»` }).click();
+    }
+    await expect(page.getByTestId("overview-module")).toHaveCount(0);
+    await page.getByTestId("overview-editor-save").click();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("overview-empty-layout")).toBeVisible();
+    await expect(page.getByTestId("overview-module")).toHaveCount(0);
+
+    // 7. a conflict between tabs: the draft is kept and nothing is overwritten without a choice
+    await page
+      .getByTestId("overview-empty-layout")
+      .getByRole("button", { name: "Повернути типову розкладку" })
+      .click();
+    await expect(page.getByTestId("overview-default-preview")).toBeVisible();
+    const otherTab = await context.newPage();
+    await otherTab.setViewportSize({ width: 1366, height: 900 });
+    await otherTab.goto("/", { waitUntil: "domcontentloaded" });
+    await otherTab
+      .getByTestId("overview-empty-layout")
+      .getByRole("button", { name: "Додати модуль" })
+      .click();
+    await otherTab
+      .getByTestId("overview-module-catalog")
+      .getByRole("button", { name: "Додати модуль «Зведення»" })
+      .click();
+    await otherTab.getByTestId("overview-editor-save").click();
+    await expect(overviewModule(otherTab, "summary")).toBeVisible();
+    await otherTab.close();
+
+    await expect(page.getByTestId("overview-layout-conflict")).toBeVisible();
+    await expect(page.getByTestId("overview-editor-save")).toBeDisabled();
+    // the draft (the default layout) is still on the screen
+    await expect(overviewModule(page, "sensors")).toBeVisible();
+    await page.screenshot({ path: path.join(evidenceDirectory, "issue-2224-overview-tab-conflict-pc.png") });
+    await page.getByRole("button", { name: "Зберегти мою чернетку замість новішої" }).click();
+    await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "sensors")).toBeVisible();
+    await expect(overviewModule(page, "history")).toBeVisible();
+
+    // 7. the browser refuses the write: the failure is shown and the draft can be saved again
+    await page.getByTestId("overview-customize").click();
+    await page.getByRole("button", { name: "Прибрати з Огляду: «Схеми обладнання»" }).click();
+    await page.evaluate(() => {
+      const original = Storage.prototype.setItem;
+      (window as unknown as { restoreSetItem: () => void }).restoreSetItem = () => {
+        Storage.prototype.setItem = original;
+      };
+      Storage.prototype.setItem = () => {
+        throw new DOMException("quota", "QuotaExceededError");
+      };
+    });
+    await page.getByTestId("overview-editor-save").click();
+    await expect(page.getByTestId("overview-layout-save-failed")).toBeVisible();
+    await expect(overviewModule(page, "layouts")).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as { restoreSetItem: () => void }).restoreSetItem());
+    await page.getByTestId("overview-editor-save").click();
+    await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(overviewModule(page, "sensors")).toBeVisible();
+    await expect(overviewModule(page, "layouts")).toHaveCount(0);
+
+    // 8. the signal of the page stays after «Потребує уваги» is removed: a real open alert or deviation is
+    //    named in the shell; in the ordinary state the shell shows nothing extra
+    const deviations = await overviewModule(page, "attention").getByTestId("overview-deviation").count();
+    await page.getByTestId("overview-customize").click();
+    await page.getByRole("button", { name: "Прибрати з Огляду: «Потребує уваги»" }).click();
+    await page.getByTestId("overview-editor-save").click();
+    await expect(overviewModule(page, "attention")).toHaveCount(0);
+    const signal = page.getByTestId("overview-attention-signal");
+    if (deviations > 0) {
+      await expect(signal).toBeVisible();
+      await expect(signal).toContainText("Потребує уваги");
+      await expect(signal).toContainText(/відхилень датчиків — \d+/);
+    }
+    writeFileSync(
+      path.join(evidenceDirectory, "issue-2224-overview-profiles-summary.json"),
+      `${JSON.stringify(
+        {
+          secondUserStartsFromDefault: true,
+          restrictedRoleCatalogueHidesClosedModules: true,
+          forgedRecordOpensNothing: true,
+          brokenRecordFallsBackToDefault: true,
+          emptyLayoutSavedAndShown: true,
+          tabConflictNeedsAChoice: true,
+          refusedSaveKeepsTheDraft: true,
+          shellSignalShownForDeviations: deviations > 0 ? (await signal.count()) > 0 : null,
+        },
+        null,
+        2,
+      )}\n`,
+    );
   } finally {
     await context.close();
   }
