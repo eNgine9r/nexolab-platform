@@ -1,3 +1,11 @@
+## 2026-12-10 (13) — Dixell: log diagnosis of input 1 (#2227); staged plan for the shared line (#2230)
+
+- **Owner's facts (evening of 2026-12-10):** the nine new controllers are already wired to the same RS-485 line as К.115 and К.120 and are not programmed; no physical access now; the address 1 conflict is a hypothesis.
+- **#2227, read-only (Device Agent log through the Broker, 20:14–20:45 UTC):** 180 failed reads of address 1 in 30 minutes, 180 of 180. The reply always starts correctly (address 1, function 03) and breaks from the third byte, differently each time (the length byte is 0 in 114 reads and 45 other values in 60); six checksum mismatches. Addresses 2–8 logged three failures in the same time. Since the agent's start: 2,124 protocol errors and one valid reading at address 1; 99.5–100 % of expected readings on addresses 2–8.
+- **Reading:** more than one device answering address 1 fits this picture, and unprogrammed Dixell controllers usually sit at address 1. **Hypothesis only** — the factory address of these controllers, the moment they were connected and the wiring after the move are not verified. Confirmation needs the owner: program the addresses at the keypad or disconnect the new branch for a minute; the agent only reads.
+- **#2230:** the runbook has a new section 8 — stages 0–6 on the shared line and the interval table. With today's request time the activation gate allows 30 s up to five controllers on the line, 60 s up to ten and about 90 s for all eleven. The polling interval is changed only by an authorised user after the owner's decision.
+- **Nothing was changed** on the Pi: no Modbus write, no registry or cadence change.
+
 ## 2026-12-10 ? Overview live power for commissioned meters (#2235)
 
 - The Overview used legacy Unit 200-203 substrings. Its power tile now uses the Energy workspace's authorized commissioning inventory and the shared meter resolver. It selects one fresh active-power reading per canonical node and meter identity, preserves W/kW conversion and reports missing readings as unavailable.
