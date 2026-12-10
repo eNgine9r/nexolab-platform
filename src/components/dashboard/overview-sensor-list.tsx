@@ -177,7 +177,7 @@ export function OverviewSensorSummary({ groups }: { groups: readonly OverviewSen
   );
 }
 
-/** Deviations shown before «ще N»; the full list is the sensor list itself. */
+/** Deviations shown before «Показати всі» when the module has no setting of its own. */
 const DEVIATION_LIMIT = 4;
 
 /**
@@ -189,22 +189,28 @@ export function OverviewDeviations({
   groups,
   now,
   timeZone,
+  limit = DEVIATION_LIMIT,
 }: {
   groups: readonly OverviewSensorGroup[];
   now: number;
   timeZone: string;
+  /** #2224: how many cards are shown before «Показати всі» (a setting of the module). */
+  limit?: number;
 }) {
+  // #2224: the rest is reachable here, whether or not the sensor list is on the page
+  const [expanded, setExpanded] = useState(false);
   const items = groups.flatMap((group) =>
     group.rows.filter((row) => row.problem).map((row) => ({ group, row })),
   );
   if (items.length === 0) return null;
+  const shown = expanded ? items : items.slice(0, limit);
   return (
     <ul
       className="space-y-2 px-3 pt-3 sm:px-4 sm:pt-4"
       aria-label="Відхилення датчиків"
       data-testid="overview-deviations"
     >
-      {items.slice(0, DEVIATION_LIMIT).map(({ group, row }) => (
+      {shown.map(({ group, row }) => (
         <li key={row.key}>
           <Link
             href={row.href}
@@ -230,9 +236,26 @@ export function OverviewDeviations({
           </Link>
         </li>
       ))}
-      {items.length > DEVIATION_LIMIT ? (
-        <li className="px-1 text-xs text-slate-400">
-          Ще {items.length - DEVIATION_LIMIT} — у переліку «Вітрини й датчики».
+      {items.length > limit ? (
+        <li>
+          <button
+            type="button"
+            onClick={() => setExpanded((current) => !current)}
+            aria-expanded={expanded}
+            data-testid="overview-deviations-toggle"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.02] px-3 text-xs font-medium text-slate-200 transition hover:border-cyan-300/30 hover:text-cyan-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+          >
+            {expanded ? (
+              <>
+                <ChevronUp className="h-3 w-3" aria-hidden="true" /> Згорнути відхилення
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3 w-3" aria-hidden="true" /> Показати всі відхилення · ще{" "}
+                {items.length - limit}
+              </>
+            )}
+          </button>
         </li>
       ) : null}
     </ul>

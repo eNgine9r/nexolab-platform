@@ -22,21 +22,36 @@ import { useOverviewSensorGroups } from "./use-overview-sensor-groups";
 import { operatorDisplayNames } from "@/features/charts/operator-names";
 import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { NodesPanel } from "./nodes-panel";
-import { OverviewSecondaryWorkspace } from "./overview-secondary-workspace";
-import { OverviewWorkspaceLayout } from "./overview-workspace-layout";
+import { CamerasPanel } from "./cameras-panel";
+import {
+  OverviewAttentionSignal,
+  OverviewCustomizeButton,
+  OverviewEditorPanel,
+  OverviewEditorSaveBar,
+  OverviewEmptyLayout,
+} from "./overview-layout-editor";
+import { OverviewModuleGrid, useWideOverview } from "./overview-module-grid";
 import { Panel } from "./panel";
 import { SecurityGate } from "./security-gate";
 import { TemperatureVisibilityDialog } from "./temperature-visibility-dialog";
 import { activeSessionsKpi, SessionsPanel, useActiveSessionCounts } from "./sessions-panel";
 import { canSeePlatformDestination, Sidebar } from "./sidebar";
-import { isHealthyTelemetryStatus, TelemetryStatusBar } from "./telemetry-status-bar";
-import { TemperatureChart } from "./temperature-chart";
+import { isHealthyTelemetryStatus, TelemetryStatusBar, telemetryStatusTitle } from "./telemetry-status-bar";
+import { OverviewHistoryBody, OverviewSensorsBody, TemperatureChart } from "./temperature-chart";
 import { Topbar } from "./topbar";
+import { useOverviewLayout } from "./use-overview-layout";
 import {
   filterOverviewTemperatureDiagnostics,
   overviewTemperatureChannelFilter,
   useOverviewTemperatureVisibility,
 } from "./use-overview-temperature-visibility";
+import {
+  addOverviewModule,
+  OVERVIEW_DEFAULT_DEVIATION_LIMIT,
+  OVERVIEW_MODULE_TYPES,
+  type OverviewModuleEntry,
+  type OverviewModuleType,
+} from "@/features/dashboard/overview-layout";
 
 function PanelAction({ label, href }: { label: string; href: string }) {
   return (
@@ -54,9 +69,40 @@ export function DashboardShell() {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [temperatureVisibilityOpen, setTemperatureVisibilityOpen] = useState(false);
+  // #2224: the cabinet shown on the chart is kept by the page, so moving the chart module does not reset it
+  const [chartGroupId, setChartGroupId] = useState("all");
+  const [catalogOpen, setCatalogOpen] = useState(false);
+  const [focusModule, setFocusModule] = useState<{ type: OverviewModuleType; nonce: number } | null>(null);
   const security = useDashboardSecurity();
   const securityReady = security.mode === "demo" || security.state === "ready";
   const organizationId = security.membership?.organizationId ?? null;
+  const cameraInventory = readCameraInventory();
+  const live = security.mode === "live";
+  const canSeeAlerts = canSeePlatformDestination(security, "/alerts");
+  const canSeeNodes = canSeePlatformDestination(security, "/nodes");
+  const canSeeCameras = canSeePlatformDestination(security, "/cameras") && cameraInventory.items.length > 0;
+  // #2224: the module types this user may have on the Overview; the same checks the page already made
+  const availableKey = OVERVIEW_MODULE_TYPES.filter((type) => {
+    if (type === "history") return live;
+    if (type === "attention") return canSeeAlerts;
+    if (type === "infrastructure") return canSeeNodes;
+    if (type === "cameras") return canSeeCameras;
+    return true;
+  }).join(",");
+  const availableModules = useMemo(
+    () => new Set(availableKey.split(",").filter(Boolean) as OverviewModuleType[]),
+    [availableKey],
+  );
+  // the personal layout: nothing is read before the live session and the organisation are confirmed
+  const layout = useOverviewLayout({
+    identity: {
+      mode: security.mode,
+      organizationId: securityReady ? organizationId : null,
+      identityId: securityReady ? (security.session?.identity.id ?? null) : null,
+    },
+    available: availableModules,
+  });
+  const wide = useWideOverview();
   const monitoring = useXjp60dSensorManagement({
     enabled: security.mode === "live" && securityReady,
     organizationId,
@@ -83,6 +129,8 @@ export function DashboardShell() {
     enabled: securityReady,
     organizationId,
     temperatureChannelIds: overviewChannelFilter,
+    // #2224: the saved period of the chart module (never the draft: editing must not reload the history)
+    defaultHistoryRange: layout.savedModules.find((entry) => entry.type === "history")?.settings.defaultRange,
   });
   // #1852: one naming system on the Overview (tiles, chart legend, alerts and inventory)
   const nameSources = useOperatorNameSources(organizationId, security.mode === "live" && securityReady);
@@ -162,7 +210,6 @@ export function DashboardShell() {
     );
   }
 
-  const cameraInventory = readCameraInventory();
   const liveSamples = telemetry.view?.samples ?? [];
   const canCreateSession =
     security.mode === "demo" ||
@@ -172,10 +219,10 @@ export function DashboardShell() {
       hasPermission(security.session, security.membership.organizationId, "sessions.manage"),
     );
 
-  // #2113: a healthy stream is one status line beside the list (wide screens) so the list and the chart start
-  // at the top of the first window; any other state keeps the full-width bar with its explanation above them
+  // #2113: a healthy stream is one status line in its module; any other state is the full-width bar with its
+  // explanation above everything. #2224: that bar belongs to the page, so it is there whatever the layout.
   const rejectedFutureSamples = telemetry.view?.rejectedFutureSamples ?? 0;
-  const statusBesideList = isHealthyTelemetryStatus({
+  const streamHealthy = isHealthyTelemetryStatus({
     mode: telemetry.mode,
     status: telemetry.status,
     error: telemetry.error,
@@ -192,6 +239,235 @@ export function DashboardShell() {
       onRetry={telemetry.retry}
     />
   );
+  const targetDiagnostics = monitoringRegistryUnavailable
+    ? (monitoring.configuration?.target_diagnostics ?? [])
+    : filterOverviewTemperatureDiagnostics(
+        monitoring.configuration?.target_diagnostics ?? [],
+        temperatureVisibility.visibleChannelIds,
+      );
+  const allMonitoredChannelsHidden =
+    temperatureVisibility.loaded &&
+    monitored.channelIds.length > 0 &&
+    temperatureVisibility.visibleChannelIds.length === 0;
+  const sensorDeviations =
+    telemetry.mode === "live"
+      ? sensorGroups.groups.reduce(
+          (count, group) => count + group.rows.filter((row) => row.problem).length,
+          0,
+        )
+      : 0;
+
+  const renderModule = (entry: OverviewModuleEntry) => {
+    switch (entry.type) {
+      case "sensors":
+        return (
+          <Panel
+            title={telemetry.mode === "live" ? "Вітрини й датчики" : "Температури · демонстрація"}
+            action={
+              telemetry.mode === "live" ? (
+                <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                  <span className="hidden sm:block">
+                    <OverviewSensorSummary groups={sensorGroups.groups} />
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTemperatureVisibilityOpen(true)}
+                    disabled={monitored.isLoading || monitoring.isLoading}
+                    aria-label="Налаштувати датчики на графіку Огляду"
+                    title="Налаштувати відображення на Огляді"
+                    className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[0.035] text-slate-300 transition hover:border-cyan-300/30 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-wait disabled:opacity-45"
+                  >
+                    <Settings2 className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              ) : undefined
+            }
+            className="min-w-0"
+          >
+            {telemetry.mode === "live" ? (
+              <div className="p-3 sm:p-4">
+                {monitoringRegistryUnavailable ? (
+                  <p
+                    role="status"
+                    data-testid="overview-monitoring-registry-unavailable"
+                    className="mb-3 rounded-lg border border-amber-300/25 bg-amber-400/[0.06] px-3 py-2 text-xs text-amber-100"
+                  >
+                    ⚠ Реєстр моніторингу недоступний ({monitored.error}). Показано всі температурні канали
+                    XJP60D без фільтра відображення.
+                  </p>
+                ) : null}
+                <OverviewSensorsBody
+                  sensorGroups={sensorGroups}
+                  targetDiagnostics={targetDiagnostics}
+                  allMonitoredChannelsHidden={allMonitoredChannelsHidden}
+                />
+              </div>
+            ) : (
+              <TemperatureChart mode="demo" />
+            )}
+          </Panel>
+        );
+      case "history":
+        return allMonitoredChannelsHidden ? (
+          <section className="panel min-w-0 p-4" aria-label="Історія температур">
+            <p className="rounded-xl border border-dashed border-white/[0.07] px-4 py-6 text-center text-xs text-slate-400">
+              Усі температурні канали приховані на Огляді, тому графік порожній. Увімкніть канали в модулі
+              «Вітрини й датчики»; збір даних триває.
+            </p>
+          </section>
+        ) : (
+          <OverviewHistoryBody
+            standalone
+            status={telemetry.status}
+            historySamples={telemetry.historySamples}
+            historyStore={telemetry.historyStore}
+            historyVersion={telemetry.historyVersion}
+            historyRange={telemetry.historyRange}
+            historyStatus={telemetry.historyStatus}
+            historyWindow={telemetry.historyWindow}
+            historyError={telemetry.historyError}
+            onHistoryRangeChange={telemetry.setHistoryRange}
+            onHistoryCustomRange={telemetry.applyCustomHistoryRange}
+            onHistoryRetry={telemetry.retryHistory}
+            channelNames={channelNames}
+            sensorGroups={sensorGroups}
+            chartGroupId={chartGroupId}
+            onChartGroupChange={setChartGroupId}
+          />
+        );
+      case "telemetry":
+        return streamHealthy ? (
+          statusBar
+        ) : (
+          <p
+            data-testid="overview-telemetry-reference"
+            className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-300"
+          >
+            <span className="font-semibold text-slate-100">{telemetryStatusTitle(telemetry.status)}.</span>{" "}
+            Стан потоку вимірювань і пояснення — у рядку вгорі сторінки.
+          </p>
+        );
+      case "attention":
+        return (
+          <Panel
+            title={telemetry.mode === "live" ? "Потребує уваги" : "Тривоги · demo"}
+            action={<PanelAction label="Всі тривоги" href="/alerts" />}
+            className="min-w-0"
+          >
+            {/* #2113: deviations of the measurements first, then the events of the alert journal */}
+            {telemetry.mode === "live" ? (
+              <OverviewDeviations
+                groups={sensorGroups.groups}
+                now={sensorGroups.now}
+                timeZone={displayTimeZone}
+                limit={entry.settings.deviationLimit ?? OVERVIEW_DEFAULT_DEVIATION_LIMIT}
+              />
+            ) : null}
+            <AlarmsPanel
+              mode={telemetry.mode}
+              organizationId={organizationId}
+              samples={liveSamples}
+              equipmentNames={equipmentNames}
+              channelNames={channelNames}
+              sensorDeviations={sensorDeviations}
+            />
+          </Panel>
+        );
+      case "infrastructure":
+        return (
+          <Panel
+            title={telemetry.mode === "live" ? "Стан інфраструктури" : "Вузли системи · demo"}
+            action={<PanelAction label="Всі вузли" href="/nodes" />}
+            className="min-w-0"
+          >
+            {telemetry.mode === "live" ? (
+              <LiveInventoryPanel
+                samples={liveSamples}
+                status={telemetry.status}
+                freshSamples={telemetry.view?.freshSamples}
+                equipmentNames={equipmentNames}
+              />
+            ) : (
+              <NodesPanel />
+            )}
+          </Panel>
+        );
+      case "summary":
+        return (
+          // #2113: summaries follow the working area; they no longer push the list and the chart down
+          <section aria-label="Ключові показники" data-testid="overview-summary-cards">
+            <div className="mb-3 flex items-center justify-between px-0.5">
+              <h2 className="text-xs font-semibold tracking-[0.08em] text-slate-300 uppercase">Зведення</h2>
+              <span className="text-[11px] text-slate-500">Поточний стан</span>
+            </div>
+            <div
+              className={
+                entry.size === "full" || !wide
+                  ? "grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6 xl:gap-3"
+                  : entry.size === "two_thirds"
+                    ? "grid grid-cols-2 gap-2.5 md:grid-cols-3"
+                    : "grid grid-cols-2 gap-2.5"
+              }
+            >
+              {kpis.map((item) => (
+                <KpiCard key={item.label} item={item} variant="overview" />
+              ))}
+            </div>
+          </section>
+        );
+      case "sessions":
+        return (
+          <Panel
+            title="Активні лабораторні сесії"
+            action={
+              canSeePlatformDestination(security, "/sessions") ? (
+                <span className="flex flex-wrap items-center gap-2">
+                  {canCreateSession ? <PanelAction label="Нова сесія" href="/sessions/new" /> : null}
+                  <PanelAction label="Всі сесії" href="/sessions" />
+                </span>
+              ) : null
+            }
+          >
+            <SessionsPanel organizationId={organizationId} />
+          </Panel>
+        );
+      case "layouts":
+        return (
+          <Panel
+            title={security.mode === "demo" ? "Схема лабораторії · demo layout" : "Схеми обладнання"}
+            action={
+              canSeePlatformDestination(security, "/equipment-layouts") ? (
+                <PanelAction label="Всі схеми" href="/equipment-layouts" />
+              ) : null
+            }
+          >
+            <LabMap mode={security.mode} enabled={securityReady} organizationId={organizationId} />
+          </Panel>
+        );
+      case "cameras":
+        return (
+          <Panel
+            title="Камери"
+            action={<PanelAction label="Всі камери" href="/cameras" />}
+            className="min-w-0"
+          >
+            <CamerasPanel inventory={cameraInventory} />
+          </Panel>
+        );
+    }
+  };
+
+  const attentionPlaced = layout.modules.some((entry) => entry.type === "attention");
+  const addModule = (type: OverviewModuleType) => {
+    layout.change((current) => addOverviewModule(current, type));
+    setCatalogOpen(false);
+    setFocusModule((current) => ({ type, nonce: (current?.nonce ?? 0) + 1 }));
+  };
+  const undoRemove = () => {
+    const removed = layout.removed;
+    layout.undoRemove();
+    if (removed) setFocusModule((current) => ({ type: removed.type, nonce: (current?.nonce ?? 0) + 1 }));
+  };
 
   return (
     <div className="min-h-screen bg-[#07111f] text-slate-100">
@@ -203,6 +479,13 @@ export function DashboardShell() {
           onMenuOpen={() => setSidebarOpen(true)}
           // #2113: «Нова сесія» lives in the sessions panel; the top bar keeps the page's own context
           showCreateSession={false}
+          // #2224: the page's own action sits in the existing header row — no extra row above the list
+          pageAction={
+            <OverviewCustomizeButton
+              onClick={layout.startEditing}
+              disabled={!layout.ready || layout.editing}
+            />
+          }
           securitySession={security.session}
           selectedMembership={security.membership}
           onOrganizationChange={security.selectOrganization}
@@ -223,184 +506,57 @@ export function DashboardShell() {
             {/* #2113: the top bar names the page; no second header row pushes the list and the chart down */}
             <h1 className="sr-only">Огляд лабораторії</h1>
 
-            {statusBesideList ? null : statusBar}
+            {/* #2224: the signals of the page itself — they do not depend on the personal layout */}
+            {streamHealthy ? null : <div className="mb-4">{statusBar}</div>}
+            {telemetry.mode === "live" && layout.ready && !attentionPlaced ? (
+              <OverviewAttentionSignal
+                groups={sensorGroups.groups}
+                now={sensorGroups.now}
+                timeZone={displayTimeZone}
+                canSeeAlerts={canSeeAlerts}
+                organizationId={organizationId}
+                live={security.mode === "live" && securityReady}
+              />
+            ) : null}
 
-            <OverviewWorkspaceLayout
-              status={statusBesideList ? statusBar : undefined}
-              primary={
-                <Panel
-                  title={telemetry.mode === "live" ? "Вітрини й датчики" : "Температури · демонстрація"}
-                  action={
-                    telemetry.mode === "live" ? (
-                      <span className="flex min-w-0 flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                        <span className="hidden sm:block">
-                          <OverviewSensorSummary groups={sensorGroups.groups} />
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => setTemperatureVisibilityOpen(true)}
-                          disabled={monitored.isLoading || monitoring.isLoading}
-                          aria-label="Налаштувати датчики на графіку Огляду"
-                          title="Налаштувати відображення на Огляді"
-                          className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[0.035] text-slate-300 transition hover:border-cyan-300/30 hover:text-cyan-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400 disabled:cursor-wait disabled:opacity-45"
-                        >
-                          <Settings2 className="h-3.5 w-3.5" />
-                        </button>
-                      </span>
-                    ) : undefined
-                  }
-                  className="min-w-0"
-                >
-                  {monitoringRegistryUnavailable ? (
-                    <p
-                      role="status"
-                      data-testid="overview-monitoring-registry-unavailable"
-                      className="mb-3 rounded-lg border border-amber-300/25 bg-amber-400/[0.06] px-3 py-2 text-xs text-amber-100"
-                    >
-                      ⚠ Реєстр моніторингу недоступний ({monitored.error}). Показано всі температурні канали
-                      XJP60D без фільтра відображення.
-                    </p>
-                  ) : null}
-                  <TemperatureChart
-                    mode={telemetry.mode}
-                    status={telemetry.status}
-                    samples={telemetry.temperatures}
-                    historySamples={telemetry.historySamples}
-                    historyStore={telemetry.historyStore}
-                    historyVersion={telemetry.historyVersion}
-                    historyRange={telemetry.historyRange}
-                    historyStatus={telemetry.historyStatus}
-                    historyWindow={telemetry.historyWindow}
-                    historyError={telemetry.historyError}
-                    onHistoryRangeChange={telemetry.setHistoryRange}
-                    onHistoryCustomRange={telemetry.applyCustomHistoryRange}
-                    onHistoryRetry={telemetry.retryHistory}
-                    targetDiagnostics={
-                      monitoringRegistryUnavailable
-                        ? (monitoring.configuration?.target_diagnostics ?? [])
-                        : filterOverviewTemperatureDiagnostics(
-                            monitoring.configuration?.target_diagnostics ?? [],
-                            temperatureVisibility.visibleChannelIds,
-                          )
-                    }
-                    allMonitoredChannelsHidden={
-                      temperatureVisibility.loaded &&
-                      monitored.channelIds.length > 0 &&
-                      temperatureVisibility.visibleChannelIds.length === 0
-                    }
-                    channelNames={channelNames}
-                    sensorGroups={sensorGroups}
-                  />
-                </Panel>
-              }
-              attention={
-                canSeePlatformDestination(security, "/alerts") ? (
-                  <Panel
-                    title={telemetry.mode === "live" ? "Потребує уваги" : "Тривоги · demo"}
-                    action={
-                      canSeePlatformDestination(security, "/alerts") ? (
-                        <PanelAction label="Всі тривоги" href="/alerts" />
-                      ) : null
-                    }
-                    className="min-w-0"
-                  >
-                    {/* #2113: deviations of the measurements first, then the events of the alert journal */}
-                    {telemetry.mode === "live" ? (
-                      <OverviewDeviations
-                        groups={sensorGroups.groups}
-                        now={sensorGroups.now}
-                        timeZone={displayTimeZone}
-                      />
-                    ) : null}
-                    <AlarmsPanel
-                      mode={telemetry.mode}
-                      organizationId={organizationId}
-                      samples={liveSamples}
-                      equipmentNames={equipmentNames}
-                      channelNames={channelNames}
-                      sensorDeviations={
-                        telemetry.mode === "live"
-                          ? sensorGroups.groups.reduce(
-                              (count, group) => count + group.rows.filter((row) => row.problem).length,
-                              0,
-                            )
-                          : 0
-                      }
-                    />
-                  </Panel>
-                ) : null
-              }
-              supporting={
-                canSeePlatformDestination(security, "/nodes") ? (
-                  <Panel
-                    title={telemetry.mode === "live" ? "Стан інфраструктури" : "Вузли системи · demo"}
-                    action={
-                      canSeePlatformDestination(security, "/nodes") ? (
-                        <PanelAction label="Всі вузли" href="/nodes" />
-                      ) : null
-                    }
-                    className="min-w-0"
-                  >
-                    {telemetry.mode === "live" ? (
-                      <LiveInventoryPanel
-                        samples={liveSamples}
-                        status={telemetry.status}
-                        freshSamples={telemetry.view?.freshSamples}
-                        equipmentNames={equipmentNames}
-                      />
-                    ) : (
-                      <NodesPanel />
-                    )}
-                  </Panel>
-                ) : null
-              }
+            {layout.editing ? (
+              <OverviewEditorPanel
+                editor={layout}
+                available={availableModules}
+                catalogOpen={catalogOpen}
+                onCatalogOpenChange={setCatalogOpen}
+                onAdd={addModule}
+                onUndoRemove={undoRemove}
+              />
+            ) : null}
+
+            {layout.ready && layout.modules.length === 0 ? (
+              <OverviewEmptyLayout
+                onAdd={() => {
+                  if (!layout.editing) layout.startEditing();
+                  setCatalogOpen(true);
+                }}
+                onRestoreDefault={layout.restoreDefault}
+              />
+            ) : null}
+
+            <OverviewModuleGrid
+              modules={layout.modules}
+              editing={layout.editing}
+              wide={wide}
+              renderModule={renderModule}
+              onChange={layout.change}
+              onRemove={layout.remove}
+              focusModule={focusModule}
             />
 
-            {/* #2113: summaries follow the working area; they no longer push the list and the chart down */}
-            <section className="mt-5" aria-label="Ключові показники" data-testid="overview-summary-cards">
-              <div className="mb-3 flex items-center justify-between px-0.5">
-                <h2 className="text-xs font-semibold tracking-[0.08em] text-slate-300 uppercase">Зведення</h2>
-                <span className="text-[11px] text-slate-500">Поточний стан</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6 xl:gap-3">
-                {kpis.map((item) => (
-                  <KpiCard key={item.label} item={item} variant="overview" />
-                ))}
-              </div>
-            </section>
-
-            <OverviewSecondaryWorkspace
-              cameraInventory={cameraInventory}
-              showCameras={canSeePlatformDestination(security, "/cameras")}
-              cameraAction={<PanelAction label="Всі камери" href="/cameras" />}
-              sessions={
-                <Panel
-                  title="Активні лабораторні сесії"
-                  action={
-                    canSeePlatformDestination(security, "/sessions") ? (
-                      <span className="flex flex-wrap items-center gap-2">
-                        {canCreateSession ? <PanelAction label="Нова сесія" href="/sessions/new" /> : null}
-                        <PanelAction label="Всі сесії" href="/sessions" />
-                      </span>
-                    ) : null
-                  }
-                >
-                  <SessionsPanel organizationId={organizationId} />
-                </Panel>
-              }
-              layouts={
-                <Panel
-                  title={security.mode === "demo" ? "Схема лабораторії · demo layout" : "Схеми обладнання"}
-                  action={
-                    canSeePlatformDestination(security, "/equipment-layouts") ? (
-                      <PanelAction label="Всі схеми" href="/equipment-layouts" />
-                    ) : null
-                  }
-                >
-                  <LabMap mode={security.mode} enabled={securityReady} organizationId={organizationId} />
-                </Panel>
-              }
-            />
+            {layout.editing ? (
+              <>
+                {/* room for the fixed bar, so the last module is never under it */}
+                <div className="h-24" aria-hidden="true" />
+                <OverviewEditorSaveBar editor={layout} onDone={() => setCatalogOpen(false)} />
+              </>
+            ) : null}
           </div>
         </main>
       </div>

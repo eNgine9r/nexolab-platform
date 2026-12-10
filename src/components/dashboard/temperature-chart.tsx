@@ -89,6 +89,7 @@ function HistoryChart({
   title = "Історія температур",
   scope = null,
   scopeKey = "all",
+  standalone = false,
 }: {
   samples: TelemetrySample[];
   channelNames?: Readonly<Record<string, string>>;
@@ -98,6 +99,8 @@ function HistoryChart({
   scope?: ReactNode;
   /** Identifies that choice: hide, solo, cursor and zoom belong to one set of series and reset with it. */
   scopeKey?: string;
+  /** #2224: the chart is a module of its own (a panel), not a section under the sensor list. */
+  standalone?: boolean;
   /** RAW history columns (P0 charts); without them `samples` are RAW samples (session views, tests). */
   historyStore?: OverviewHistoryStore | null;
   historyVersion?: number;
@@ -243,7 +246,10 @@ function HistoryChart({
 
   return (
     <section
-      className="mt-3 rounded-2xl border border-white/[0.055] bg-[#071a35]/60 p-3"
+      className={
+        standalone ? "panel p-3 sm:p-4" : "mt-3 rounded-2xl border border-white/[0.055] bg-[#071a35]/60 p-3"
+      }
+      aria-label={standalone ? "Історія температур" : undefined}
       data-testid="overview-history-chart-system"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -359,39 +365,19 @@ function HistoryChart({
   );
 }
 
-function LiveTemperatureGrid({
-  status,
-  historySamples,
-  historyStore = null,
-  historyVersion = 0,
-  historyRange,
-  historyStatus,
-  historyWindow,
-  historyError,
-  onHistoryRangeChange,
-  onHistoryCustomRange,
-  onHistoryRetry,
+/**
+ * #2224: the sensor list on its own — the body of the «Вітрини й датчики» module. It shares its rows with the
+ * chart and with «Потребує уваги», and works without either of them on the page.
+ */
+export function OverviewSensorsBody({
+  sensorGroups,
   targetDiagnostics,
   allMonitoredChannelsHidden,
-  channelNames,
-  sensorGroups,
 }: {
-  status: DashboardTelemetryStatus;
-  historySamples: TelemetrySample[];
-  historyStore?: OverviewHistoryStore | null;
-  historyVersion?: number;
-  historyRange: DashboardHistoryRange;
-  historyStatus: DashboardHistoryStatus;
-  historyWindow: { from: string; to: string } | null;
-  historyError: Error | null;
-  onHistoryRangeChange: (range: DashboardHistoryPreset) => void;
-  onHistoryCustomRange?: (fromMs: number | null, toMs: number | null) => void;
-  onHistoryRetry: () => void;
-  targetDiagnostics: Xjp60dTargetDiagnostic[];
-  allMonitoredChannelsHidden: boolean;
-  channelNames?: Readonly<Record<string, string>>;
-  /** #2113: the rows, computed once by the page (or by the standalone wrapper below). */
+  /** #2113: the rows, computed once by the page. */
   sensorGroups: OverviewSensorGroupsState;
+  targetDiagnostics: readonly Xjp60dTargetDiagnostic[];
+  allMonitoredChannelsHidden: boolean;
 }) {
   const displayTimeZone = useDisplayTimeZone();
   const { groups, now } = sensorGroups;
@@ -405,8 +391,87 @@ function LiveTemperatureGrid({
       name: autoChannelName({ channelId: item.channel_id, metric: "temperature" }),
       technical: item.channel_id,
     }));
+
+  if (allMonitoredChannelsHidden) {
+    return (
+      <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center">
+        <div>
+          <Thermometer className="mx-auto h-4 w-4 text-slate-600" />
+          <p className="mt-1.5 text-xs text-slate-400">Усі температурні канали приховані на Огляді.</p>
+          <p className="mt-0.5 text-[11px] text-slate-600">Безперервний збір даних продовжується.</p>
+        </div>
+      </div>
+    );
+  }
+  if (groups.length === 0 && pending.length === 0) {
+    return (
+      <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center">
+        <div>
+          <Thermometer className="mx-auto h-4 w-4 text-slate-600" />
+          <p className="mt-1.5 text-xs text-slate-400">Датчиків температури ще немає.</p>
+          <p className="mt-0.5 text-[11px] text-slate-600">
+            Додайте датчики кнопкою налаштування в заголовку панелі.
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <>
+      {/* on a phone the summary is its own line (the panel header has no room for it) */}
+      <div className="mb-2 sm:hidden">
+        <OverviewSensorSummary groups={groups} />
+      </div>
+      <OverviewSensorList groups={groups} pending={pending} now={now} timeZone={displayTimeZone} />
+    </>
+  );
+}
+
+type OverviewHistoryBodyProps = {
+  status: DashboardTelemetryStatus;
+  historySamples: TelemetrySample[];
+  historyStore?: OverviewHistoryStore | null;
+  historyVersion?: number;
+  historyRange: DashboardHistoryRange;
+  historyStatus: DashboardHistoryStatus;
+  historyWindow: { from: string; to: string } | null;
+  historyError: Error | null;
+  onHistoryRangeChange: (range: DashboardHistoryPreset) => void;
+  onHistoryCustomRange?: (fromMs: number | null, toMs: number | null) => void;
+  onHistoryRetry: () => void;
+  channelNames?: Readonly<Record<string, string>>;
+  sensorGroups: OverviewSensorGroupsState;
+  /** #2113: the cabinet (or device) the chart shows; «all» for every sensor. Kept by the page. */
+  chartGroupId: string;
+  onChartGroupChange: (groupId: string) => void;
+  /** #2224: rendered as a module of its own. */
+  standalone?: boolean;
+};
+
+/**
+ * #2224: the temperature chart on its own — the body of the «Історія температур» module. The group and the
+ * period are kept by the page, so the chart can be moved, resized or shown without the list.
+ */
+export function OverviewHistoryBody({
+  status,
+  historySamples,
+  historyStore = null,
+  historyVersion = 0,
+  historyRange,
+  historyStatus,
+  historyWindow,
+  historyError,
+  onHistoryRangeChange,
+  onHistoryCustomRange,
+  onHistoryRetry,
+  channelNames,
+  sensorGroups,
+  chartGroupId,
+  onChartGroupChange,
+  standalone = false,
+}: OverviewHistoryBodyProps) {
+  const { groups } = sensorGroups;
   // #2113: the chart follows the operator's choice — one cabinet (or device) or all sensors
-  const [chartGroupId, setChartGroupId] = useState<string>("all");
   const chartGroup = groups.find((group) => group.id === chartGroupId) ?? null;
   const chartSamples = useMemo(() => {
     if (!chartGroup) return historySamples;
@@ -415,73 +480,65 @@ function LiveTemperatureGrid({
   }, [chartGroup, historySamples]);
 
   return (
-    <div className="p-3 sm:p-4">
-      {allMonitoredChannelsHidden ? (
-        <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center">
-          <div>
-            <Thermometer className="mx-auto h-4 w-4 text-slate-600" />
-            <p className="mt-1.5 text-xs text-slate-400">Усі температурні канали приховані на Огляді.</p>
-            <p className="mt-0.5 text-[11px] text-slate-600">Безперервний збір даних продовжується.</p>
-          </div>
-        </div>
-      ) : groups.length === 0 && pending.length === 0 ? (
-        <div className="grid min-h-24 place-items-center rounded-xl border border-dashed border-white/[0.07] px-4 text-center">
-          <div>
-            <Thermometer className="mx-auto h-4 w-4 text-slate-600" />
-            <p className="mt-1.5 text-xs text-slate-400">Датчиків температури ще немає.</p>
-            <p className="mt-0.5 text-[11px] text-slate-600">
-              Додайте датчики кнопкою налаштування в заголовку панелі.
-            </p>
-          </div>
-        </div>
-      ) : (
-        <>
-          {/* on a phone the summary is its own line (the panel header has no room for it) */}
-          <div className="mb-2 sm:hidden">
-            <OverviewSensorSummary groups={groups} />
-          </div>
-          <OverviewSensorList groups={groups} pending={pending} now={now} timeZone={displayTimeZone} />
-        </>
-      )}
+    <HistoryChart
+      samples={chartSamples}
+      scope={
+        groups.length > 1 ? (
+          <label className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
+            <span className="shrink-0">На графіку</span>
+            <select
+              id="overview-chart-scope"
+              data-testid="overview-chart-scope"
+              value={chartGroup?.id ?? "all"}
+              onChange={(event) => onChartGroupChange(event.target.value)}
+              className="min-h-9 max-w-[16rem] min-w-0 rounded-lg border border-white/10 bg-[#071a35] px-2 text-xs text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
+            >
+              <option value="all">Усі датчики</option>
+              {groups.map((group) => (
+                <option key={group.id} value={group.id}>
+                  {group.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null
+      }
+      scopeKey={chartGroup?.id ?? "all"}
+      standalone={standalone}
+      title={chartGroup ? `${chartGroup.name} · історія температур` : undefined}
+      historyStore={historyStore}
+      historyVersion={historyVersion}
+      range={historyRange}
+      status={historyStatus}
+      telemetryStatus={status}
+      historyWindow={historyWindow}
+      error={historyError}
+      onRangeChange={onHistoryRangeChange}
+      onApplyCustomRange={onHistoryCustomRange}
+      onRetry={onHistoryRetry}
+      channelNames={channelNames}
+    />
+  );
+}
 
+function LiveTemperatureGrid({
+  targetDiagnostics,
+  allMonitoredChannelsHidden,
+  ...history
+}: Omit<OverviewHistoryBodyProps, "chartGroupId" | "onChartGroupChange" | "standalone"> & {
+  targetDiagnostics: Xjp60dTargetDiagnostic[];
+  allMonitoredChannelsHidden: boolean;
+}) {
+  const [chartGroupId, setChartGroupId] = useState<string>("all");
+  return (
+    <div className="p-3 sm:p-4">
+      <OverviewSensorsBody
+        sensorGroups={history.sensorGroups}
+        targetDiagnostics={targetDiagnostics}
+        allMonitoredChannelsHidden={allMonitoredChannelsHidden}
+      />
       {!allMonitoredChannelsHidden ? (
-        <HistoryChart
-          samples={chartSamples}
-          scope={
-            groups.length > 1 ? (
-              <label className="flex min-w-0 items-center gap-2 text-xs text-slate-400">
-                <span className="shrink-0">На графіку</span>
-                <select
-                  id="overview-chart-scope"
-                  data-testid="overview-chart-scope"
-                  value={chartGroup?.id ?? "all"}
-                  onChange={(event) => setChartGroupId(event.target.value)}
-                  className="min-h-9 max-w-[16rem] min-w-0 rounded-lg border border-white/10 bg-[#071a35] px-2 text-xs text-slate-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-400"
-                >
-                  <option value="all">Усі датчики</option>
-                  {groups.map((group) => (
-                    <option key={group.id} value={group.id}>
-                      {group.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null
-          }
-          scopeKey={chartGroup?.id ?? "all"}
-          title={chartGroup ? `${chartGroup.name} · історія температур` : undefined}
-          historyStore={historyStore}
-          historyVersion={historyVersion}
-          range={historyRange}
-          status={historyStatus}
-          telemetryStatus={status}
-          historyWindow={historyWindow}
-          error={historyError}
-          onRangeChange={onHistoryRangeChange}
-          onApplyCustomRange={onHistoryCustomRange}
-          onRetry={onHistoryRetry}
-          channelNames={channelNames}
-        />
+        <OverviewHistoryBody {...history} chartGroupId={chartGroupId} onChartGroupChange={setChartGroupId} />
       ) : null}
     </div>
   );

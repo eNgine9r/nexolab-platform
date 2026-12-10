@@ -197,4 +197,27 @@ describe("#2113 Overview sensor list", () => {
     fireEvent.change(search, { target: { value: "" } });
     expect(screen.getAllByTestId("overview-sensor-row")).toHaveLength(2);
   });
+
+  it("#2224 shows the module's number of deviation cards and reaches the rest without the sensor list", () => {
+    const groups = overviewSensorGroups(
+      ["101-01", "101-02", "101-03", "101-04", "101-05"].map((channelId) => sample(channelId, null)),
+      NOW,
+    );
+    const { rerender } = render(<OverviewDeviations groups={groups} now={NOW} timeZone="UTC" limit={2} />);
+    expect(screen.getAllByTestId("overview-deviation")).toHaveLength(2);
+    const toggle = screen.getByRole("button", { name: /Показати всі відхилення · ще 3/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(screen.getAllByTestId("overview-deviation")).toHaveLength(5);
+    expect(screen.getByRole("button", { name: "Згорнути відхилення" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Згорнути відхилення" }));
+    expect(screen.getAllByTestId("overview-deviation")).toHaveLength(2);
+    // a larger limit of the module shows everything and needs no button
+    rerender(<OverviewDeviations groups={groups} now={NOW} timeZone="UTC" limit={8} />);
+    expect(screen.getAllByTestId("overview-deviation")).toHaveLength(5);
+    expect(screen.queryByTestId("overview-deviations-toggle")).toBeNull();
+  });
 });
