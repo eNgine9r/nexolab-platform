@@ -219,6 +219,17 @@ export function OverviewModuleGrid({
   const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
   const [settingsOpen, setSettingsOpen] = useState<OverviewModuleType | null>(null);
   const projection = wide ? "columns" : "list";
+  // leaving the edit state closes what belongs to it: an open settings panel, an unfinished drag
+  const [wasEditing, setWasEditing] = useState(editing);
+  if (wasEditing !== editing) {
+    setWasEditing(editing);
+    if (!editing) {
+      setSettingsOpen(null);
+      setDrag(null);
+      setDropTarget(null);
+      setAnnouncement("");
+    }
+  }
 
   // after a move the focus stays on the same module: on the control that was used, or on its handle
   useEffect(() => {

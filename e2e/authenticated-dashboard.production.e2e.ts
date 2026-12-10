@@ -585,6 +585,9 @@ test("shared header keeps account actions usable on mobile and desktop", async (
     }
     await page.setViewportSize({ width: 375, height: 900 });
     await header.getByRole("button", { name: "Відкрити меню" }).focus();
+    // #2224: the Overview's own action is the first of the header's actions, then the account actions
+    await page.keyboard.press("Tab");
+    await expect(header.getByRole("button", { name: "Налаштувати Огляд" })).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(header.getByRole("link", { name: "Відкрити тривоги" })).toBeFocused();
     await page.keyboard.press("Tab");
@@ -828,6 +831,8 @@ async function overviewModulesDoNotOverlap(page: Page): Promise<boolean> {
 test("personal Overview: arrange, resize, save, reload; no new subscription or history read (#2224)", async ({
   browser,
 }) => {
+  // several reloads of the page with its history: more than the default three minutes on a slow runner
+  test.setTimeout(360_000);
   mkdirSync(evidenceDirectory, { recursive: true });
   const context = await authenticatedContext(browser);
   const page = await context.newPage();

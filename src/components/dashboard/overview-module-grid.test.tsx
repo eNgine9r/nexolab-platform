@@ -164,6 +164,19 @@ describe("OverviewModuleGrid (#2224)", () => {
     expect(screen.getByLabelText("Карток відхилень до «Показати всі»")).toHaveValue("8");
   });
 
+  it("leaving the edit state closes an open settings panel", () => {
+    const { rerender } = render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Налаштування модуля «Історія температур»" }));
+    expect(screen.getByTestId("overview-module-settings")).toBeInTheDocument();
+    rerender(<Harness editing={false} />);
+    expect(screen.queryByTestId("overview-module-settings")).toBeNull();
+    rerender(<Harness />);
+    // the next edit starts clean: one press opens the settings again
+    expect(screen.queryByTestId("overview-module-settings")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Налаштування модуля «Історія температур»" }));
+    expect(screen.getByTestId("overview-module-settings")).toBeInTheDocument();
+  });
+
   it("remove takes the card away and leaves the others", () => {
     const onRemove = vi.fn();
     render(<Harness onRemove={onRemove} />);
