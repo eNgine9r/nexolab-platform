@@ -44,7 +44,8 @@ export function OverviewCustomizeButton({ onClick, disabled }: { onClick: () => 
       className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-[11px] font-semibold text-slate-200 transition hover:border-cyan-300/30 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-not-allowed disabled:opacity-45 max-lg:min-h-11 max-lg:min-w-11 max-lg:justify-center"
     >
       <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-      <span className="hidden md:inline">Налаштувати Огляд</span>
+      {/* the size is on the label: the global `button { font: inherit }` rule ignores it on the button */}
+      <span className="hidden text-[11px] font-semibold md:inline">Налаштувати Огляд</span>
     </button>
   );
 }
@@ -73,7 +74,7 @@ function ModuleCatalog({
       role="region"
       aria-label="Каталог модулів"
       data-testid="overview-module-catalog"
-      className="mt-3 rounded-2xl border border-white/10 bg-[#071a35]/80 p-3"
+      className="mt-3 rounded-2xl border border-white/10 bg-[#071a35]/80 p-3 text-xs"
       onKeyDown={(event) => {
         if (event.key === "Escape") {
           event.stopPropagation();
@@ -151,7 +152,8 @@ export function OverviewEditorPanel({
     <section
       aria-label="Налаштування Огляду"
       data-testid="overview-editor-panel"
-      className="mb-4 rounded-2xl border border-cyan-300/25 bg-cyan-400/[0.05] p-3"
+      // text size and weight for the buttons come from here (the global rule makes buttons inherit their font)
+      className="mb-4 rounded-2xl border border-cyan-300/25 bg-cyan-400/[0.05] p-3 text-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
@@ -161,7 +163,7 @@ export function OverviewEditorPanel({
             бічну колонку, «дві третини» — в основну. Зміни діють лише у вас і лише після «Зберегти».
           </p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap gap-2 font-semibold">
           <button
             type="button"
             onClick={() => onCatalogOpenChange(!catalogOpen)}
@@ -291,9 +293,9 @@ export function OverviewEditorSaveBar({
   return (
     <div
       data-testid="overview-editor-savebar"
-      className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-end gap-2 border-t border-cyan-300/20 bg-[#07172e]/95 px-3 py-2.5 backdrop-blur sm:px-5 lg:left-[264px] lg:px-6"
+      className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-end gap-2 border-t border-cyan-300/20 bg-[#07172e]/95 px-3 py-2.5 text-xs font-semibold backdrop-blur sm:px-5 lg:left-[264px] lg:px-6"
     >
-      <span className="mr-auto text-xs text-slate-300" role="status">
+      <span className="mr-auto font-normal text-slate-300" role="status">
         {editor.dirty ? "Є незбережені зміни розкладки" : "Змін розкладки немає"}
       </span>
       <button
@@ -343,7 +345,7 @@ export function OverviewEmptyLayout({
           Ви прибрали всі модулі. Прилади, виміри, історія та тривоги працюють, як і раніше — вони доступні на
           своїх сторінках.
         </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <div className="mt-4 flex flex-wrap justify-center gap-2 text-xs font-semibold">
           <button type="button" onClick={onAdd} className={primaryButton}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Додати модуль
@@ -399,7 +401,7 @@ export function OverviewAttentionSignal({
       data-testid="overview-attention-signal"
       className="mb-4 rounded-xl border border-red-300/25 bg-red-400/[0.06] px-3 py-2"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-semibold">
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black/10 text-red-300">
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
         </span>

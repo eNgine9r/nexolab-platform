@@ -124,9 +124,10 @@ export const OVERVIEW_MODULE_CATALOG: Readonly<Record<OverviewModuleType, Catalo
   },
 };
 
+/** Short on purpose: the choice sits in the header of a card that may be a third of the screen wide. */
 export const OVERVIEW_MODULE_SIZE_LABELS: Readonly<Record<OverviewModuleSize, string>> = {
-  third: "Третина · бічна колонка",
-  two_thirds: "Дві третини · основна колонка",
+  third: "Третина",
+  two_thirds: "Дві третини",
   full: "Цілий ряд",
 };
 

@@ -237,7 +237,7 @@ export function OverviewDeviations({
         </li>
       ))}
       {items.length > limit ? (
-        <li>
+        <li className="text-xs font-medium">
           <button
             type="button"
             onClick={() => setExpanded((current) => !current)}

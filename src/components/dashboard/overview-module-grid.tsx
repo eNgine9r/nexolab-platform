@@ -357,7 +357,8 @@ export function OverviewModuleGrid({
         {editing ? (
           <>
             <div
-              className="flex flex-wrap items-center gap-1.5 rounded-t-2xl border-b border-cyan-300/15 bg-cyan-400/[0.07] px-2 py-1.5"
+              // text size on the container: the global `button, select { font: inherit }` rule ignores it on them
+              className="flex flex-wrap items-center gap-1.5 rounded-t-2xl border-b border-cyan-300/15 bg-cyan-400/[0.07] px-2 py-1.5 text-xs"
               data-testid="overview-module-editor"
             >
               <button

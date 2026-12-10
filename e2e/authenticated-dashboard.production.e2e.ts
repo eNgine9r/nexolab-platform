@@ -1056,8 +1056,13 @@ test("personal Overview on a phone: every edit action without dragging, no horiz
       await page.setViewportSize({ width, height });
       await page.goto("/", { waitUntil: "domcontentloaded" });
       await expect(overviewModule(page, "sensors")).toBeVisible();
-      // one column: the phone shows the list order, the stream state first
-      expect((await overviewOrder(page)).slice(0, 3)).toEqual(["telemetry", "sensors", "history"]);
+      // one column: the phone shows the list order. The stream state is its first block: the module while
+      // the stream is healthy, the page's own status line (and no second copy of it) otherwise.
+      const viewOrder = await overviewOrder(page);
+      expect(viewOrder.filter((type) => type !== "telemetry").slice(0, 2)).toEqual(["sensors", "history"]);
+      if (viewOrder[0] !== "telemetry") {
+        await expect(page.getByLabel("Стан вимірювань наживо")).toBeVisible();
+      }
       await expectNoDocumentOverflow(page, width);
 
       const customize = page.getByTestId("overview-customize");
@@ -1114,7 +1119,7 @@ test("personal Overview on a phone: every edit action without dragging, no horiz
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
       await page.getByTestId("overview-editor-cancel").click();
       await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
-      expect((await overviewOrder(page)).slice(0, 3)).toEqual(["telemetry", "sensors", "history"]);
+      expect(await overviewOrder(page)).toEqual(viewOrder);
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/", { waitUntil: "domcontentloaded" });

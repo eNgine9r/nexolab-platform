@@ -344,7 +344,7 @@ export function DashboardShell() {
             className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-300"
           >
             <span className="font-semibold text-slate-100">{telemetryStatusTitle(telemetry.status)}.</span>{" "}
-            Стан потоку вимірювань і пояснення — у рядку вгорі сторінки.
+            Поки потік вимірювань не в нормі, його стан і пояснення показано рядком угорі сторінки.
           </p>
         );
       case "attention":
@@ -458,6 +458,12 @@ export function DashboardShell() {
   };
 
   const attentionPlaced = layout.modules.some((entry) => entry.type === "attention");
+  // A stream that is not healthy is the page's own signal line above everything. The module would only repeat
+  // it, so in view mode it gives its place away; in the edit state it stays as a card that can be arranged.
+  const shownModules =
+    layout.editing || streamHealthy
+      ? layout.modules
+      : layout.modules.filter((entry) => entry.type !== "telemetry");
   const addModule = (type: OverviewModuleType) => {
     layout.change((current) => addOverviewModule(current, type));
     setCatalogOpen(false);
@@ -541,7 +547,7 @@ export function DashboardShell() {
             ) : null}
 
             <OverviewModuleGrid
-              modules={layout.modules}
+              modules={shownModules}
               editing={layout.editing}
               wide={wide}
               renderModule={renderModule}
