@@ -7,7 +7,7 @@ Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated 
 For each acceptance scenario it lists the automated tests that give evidence, the parts of the scenario no test asserts, and what remains unverified outside CI.
 
 - **Bench** means the CI acceptance stacks with test data. It is not the Raspberry Pi and not the laboratory.
-- **No scenario is verified on the Raspberry Pi, with the WAN blocked, or by a laboratory technician.** Those checks need the release on the site and the owner; they are listed at the end.
+- The Product Owner reported the first three LAN checks on the laboratory PC. See «Site evidence reported on 2026-12-10» for their scope and the remaining checks.
 - A test is cited only when its assertions were read. Titles are quoted from the test files at `main` `26b32486` (first version) and `3840f728` (second round).
 
 ## Summary
@@ -240,9 +240,15 @@ Product defects found by these tests and fixed in the same Work Packages:
 
 Also in this round: on a phone the chart periods are one row and the cabinet's plot in the first window grew from 96 px to 229 px on the bench (#2160); the pilot test no longer depends on the calendar date (#2156) and has its own time limit.
 
+## Site evidence reported on 2026-12-10
+
+Serhii, the Product Owner, reported that the first three checks worked on the laboratory PC on the LAN release `8a162f49`. The report covers live readings after sign-in (§1), the Overview's first-screen triage (§2, A1), and opening the selected sensor's 24-hour history from the Overview (§3, A2).
+
+The report was an overall confirmation. It did not include a measured A1 response time, the number of sensors visible before scrolling, or separate observations for stale readings or gaps in the chart. Those details remain unverified on site.
+
 ## Not verified outside CI
 
-- The redesign is on the Raspberry Pi since 2026-12-10: the LAN and `:443` both report `8a162f49` (builds `HDirBYhj0ty9jq10RZJGQ` and `P1HmAuSdfiMPg9ZUGUtH1`), pages answer, the sign-in gate answers, telemetry keeps storing readings. Receipts and reads: `docs/operations/redesign-release-candidate.md`, «Release executed on 2026-12-10». What an operator sees in the browser on the installation has not been checked by a person yet.
+- The redesign is on the Raspberry Pi since 2026-12-10: the LAN and `:443` both report `8a162f49` (builds `HDirBYhj0ty9jq10RZJGQ` and `P1HmAuSdfiMPg9ZUGUtH1`), pages answer, the sign-in gate answers, telemetry keeps storing readings. Receipts and reads: `docs/operations/redesign-release-candidate.md`, «Release executed on 2026-12-10».
 - Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.
