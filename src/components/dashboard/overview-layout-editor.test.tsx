@@ -52,7 +52,8 @@ const alertsModel = vi.hoisted(() => ({
     retry: () => undefined,
   },
 }));
-vi.mock("@/features/overview/use-overview-alerts-read-model", () => ({
+vi.mock("@/features/overview/use-overview-alerts-read-model", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/overview/use-overview-alerts-read-model")>()),
   useOverviewAlertsReadModel: () => alertsModel.current,
 }));
 
@@ -96,6 +97,20 @@ describe("Overview shell signal without «Потребує уваги» (#2224)"
     );
     expect(screen.queryByTestId("overview-attention-signal-unverified")).toBeNull();
     expect(screen.getByRole("link", { name: "Всі тривоги" })).toHaveAttribute("href", "/alerts");
+  });
+
+  it("a full preview of the journal is «at least», not a count", () => {
+    alertsModel.current = {
+      value: Array.from({ length: 8 }, () => ({})),
+      status: "ready",
+      error: null,
+      freshness: "fresh",
+      retry: () => undefined,
+    };
+    signal();
+    expect(screen.getByTestId("overview-attention-signal")).toHaveTextContent(
+      "відкритих подій журналу тривог — щонайменше 8",
+    );
   });
 
   it("a journal that cannot be read is not shown as «no events»", () => {

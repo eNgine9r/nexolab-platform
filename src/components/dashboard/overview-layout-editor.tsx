@@ -21,7 +21,10 @@ import {
 } from "@/features/dashboard/overview-layout";
 import type { OverviewSensorGroup } from "@/features/dashboard/overview-sensor-rows";
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
-import { useOverviewAlertsReadModel } from "@/features/overview/use-overview-alerts-read-model";
+import {
+  OVERVIEW_ALERTS_PREVIEW_LIMIT,
+  useOverviewAlertsReadModel,
+} from "@/features/overview/use-overview-alerts-read-model";
 import { startVisiblePolling } from "@/lib/visible-polling";
 
 import { OverviewDeviations } from "./overview-sensor-list";
@@ -423,7 +426,10 @@ export function OverviewAttentionSignal({
           {urgent ? "Потребує уваги:" : null}
           {deviations > 0 ? ` відхилень датчиків — ${deviations}` : ""}
           {deviations > 0 && events > 0 ? ";" : ""}
-          {events > 0 ? ` відкритих подій журналу тривог — ${events}` : ""}
+          {/* the journal is read as a preview of the newest events: a full preview is «at least», not a count */}
+          {events > 0
+            ? ` відкритих подій журналу тривог — ${events >= OVERVIEW_ALERTS_PREVIEW_LIMIT ? "щонайменше " : ""}${events}`
+            : ""}
           {journalUnverified ? (
             <span data-testid="overview-attention-signal-unverified">
               {urgent ? ". " : ""}

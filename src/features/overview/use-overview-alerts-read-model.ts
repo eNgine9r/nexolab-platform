@@ -10,6 +10,11 @@ import { invalidateMonitoringReadModel } from "@/lib/monitoring-read-model-cache
 
 const DEFAULT_ORGANIZATION_SCOPE = "__default_organization__";
 const OVERVIEW_ALERTS_KEY = "overview:alerts:active-acknowledged";
+/**
+ * How many of the newest open events the Overview reads. A list of this length is a preview: there may be
+ * more events than it holds (#2224).
+ */
+export const OVERVIEW_ALERTS_PREVIEW_LIMIT = 8;
 const OVERVIEW_ALERTS_CACHE = {
   freshTtlMs: 5_000,
   staleTtlMs: 30_000,
@@ -32,7 +37,7 @@ export function useOverviewAlertsReadModel({
     ]);
     return [...active.items, ...acknowledged.items]
       .sort((left, right) => new Date(right.triggered_at).getTime() - new Date(left.triggered_at).getTime())
-      .slice(0, 8);
+      .slice(0, OVERVIEW_ALERTS_PREVIEW_LIMIT);
   }, []);
 
   return useMonitoringReadModel({
