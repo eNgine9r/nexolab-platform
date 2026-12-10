@@ -1,3 +1,14 @@
+## 2026-12-10 (3) — UI redesign released: LAN and `:443` on `8a162f49`
+
+- **Approved by the owner in the session:** `storage.cleanup-regenerable` and the activation of `8a162f49`, the LAN first, then `:443`, with automatic rollback; the old ZIPs of `7db6e1a8` in the development home are kept, as asked.
+- **Space:** after the cleanup 23.90 GiB — the 23.88 GiB gate reached; the broker's own check passed (needed 25 421 607 836 B, found 25 435 947 008 B).
+- **LAN:** prepare (receipt 904, `PREVIEW_GREEN`, production unchanged), build cache returned (receipt 907), execute (receipt 910, `STAGE2_FRONTEND_GREEN`). Identity `8a162f49` / `HDirBYhj0ty9jq10RZJGQ`; only the dashboard container changed.
+- **`:443`:** prepare (receipt 912), execute (receipt 913, `HTTPS_FRONTEND_GREEN`). Identity `8a162f49` / `P1HmAuSdfiMPg9ZUGUtH1`; the sign-in gate answers.
+- **No rollback.** Rollback targets stay: LAN `c3420ffc`, `:443` `3ac0322f`. Two of twelve switches used.
+- **After the release:** pages answer on both interfaces, telemetry stores readings within a second, 21.74 GiB free.
+- **Not verified:** live readings as seen by a signed-in operator; A6 with the WAN disconnected; the technician walk-through, two operators on one scheme (#2173), a real phone, real meters and a real instrument (#1699 after DR #1428). These need people on the installation and, for the WAN, a separately agreed action.
+- **Next:** the site checks of `docs/operations/redesign-release-candidate.md`, «Checks after the release», recorded in the acceptance matrix with the date and who performed them.
+
 ## 2026-12-10 (2) — Host restart recovered; owner cleanup done; five clones removed; 23.82 GiB free
 
 - **Host restart 06:43–06:46 UTC:** reason not visible to the development account. Recovered from repository state: nothing was interrupted except a background watcher; both interfaces answer with unchanged identities; telemetry `ready`; the Device Agent reports `degraded` with the same message as on 2026-12-09.

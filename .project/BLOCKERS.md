@@ -1,3 +1,9 @@
+## 2026-12-10 — SSD blocker of the redesign release cleared; site checks remain
+
+- **Cleared:** the owner's cleanup of 2026-12-10 (+2.88 GiB), five approved clones (receipt 900) and the approved regenerable cleanup (receipt 903) brought the free space to 23.90 GiB; the release of `8a162f49` ran on the LAN and `:443` (receipts 904, 910, 912, 913).
+- **Remaining, not a software blocker:** the checks that need people on the installation — a signed-in look at live readings, A6 with the WAN disconnected (a separately agreed action), a technician walk-through, two operators on one scheme, a real phone, real meters, a real instrument.
+- **Watch:** 21.74 GiB free; PostgreSQL adds about 0.45 GiB a day and the reserve is 20 GiB. The next frontend release will need space again (#1877).
+
 ## 2026-12-09 (2) — SSD still 3.57 GiB below the LAN release gate after the first owner step
 
 - **Done:** the owner ran the step of 2026-12-09. The agent used both approvals through the Operator Broker and nothing beyond them: three never-activated images (receipt 888, 0.90 GiB) and the undeployed LAN ZIP of `3ac0322f` (receipt 889, 0.21 GiB). Free: 20.31 GiB.

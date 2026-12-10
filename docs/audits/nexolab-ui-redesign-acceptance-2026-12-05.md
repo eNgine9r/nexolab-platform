@@ -240,7 +240,7 @@ Also in this round: on a phone the chart periods are one row and the cabinet's p
 
 ## Not verified outside CI
 
-- The redesign on the Raspberry Pi: it is not deployed. `:443` runs `3ac0322f` and the LAN runs `c3420ffc` (read again on 2026-12-09). The release plan is `docs/operations/redesign-release-candidate.md`; the LAN step waits for SSD space (#1877).
+- The redesign is on the Raspberry Pi since 2026-12-10: the LAN and `:443` both report `8a162f49` (builds `HDirBYhj0ty9jq10RZJGQ` and `P1HmAuSdfiMPg9ZUGUtH1`), pages answer, the sign-in gate answers, telemetry keeps storing readings. Receipts and reads: `docs/operations/redesign-release-candidate.md`, «Release executed on 2026-12-10». What an operator sees in the browser on the installation has not been checked by a person yet.
 - Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.
