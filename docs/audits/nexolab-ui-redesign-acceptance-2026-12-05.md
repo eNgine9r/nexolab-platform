@@ -1,6 +1,6 @@
 # NEXOLAB UI redesign: acceptance A1–A11, evidence and gaps (2026-12-05)
 
-Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing and on 2026-12-09 after the third, the fourth and the fifth (see «Closed since the first version of this document»).
+Issue #2137, parent #1950. Source: the UI/UX redesign brief, section 8. Updated on 2026-12-05 after the second round of gap closing and on 2026-12-09 after the third, the fourth and the fifth (see «Closed since the first version of this document»). The summary carries the status per scenario since 2026-12-10.
 
 ## What this document is
 
@@ -12,19 +12,26 @@ For each acceptance scenario it lists the automated tests that give evidence, th
 
 ## Summary
 
-| Scenario                                         | Bench evidence | Largest part without a test                               |
-| ------------------------------------------------ | -------------- | --------------------------------------------------------- |
-| A1 Overview: deviation and stale channel         | yes            | eight sensors in the first window (the bench has two)     |
-| A2 Overview → 24-hour history                    | yes            | opening from the «Потребує уваги» card (target only)      |
-| A3 «Графіки» with 8 series                       | yes            | the rendered picture itself (canvas pixels)               |
-| A4 Rename a bound channel                        | yes            | two objects with one name told apart in the browser       |
-| A5 Viewer and engineer rights                    | yes            | one edit right granted outside a role, used on the screen |
-| A6 No WAN, API loss, sensor error, partial reply | partly         | no WAN (a site check, after the release)                  |
-| A7 Phone and keyboard walk of A2                 | yes            | after closing a selector; a real phone                    |
-| A8 Energy export                                 | yes            | a rolling period's file compared with the chart by points |
-| A9 Standalone instrument, failed save, retry     | yes            | a real Device Agent and instrument (simulated here)       |
-| A10 Sensor on the scheme                         | yes            | a real phone and its «back» gesture                       |
-| A11 Acknowledgement during a reordering refresh  | yes            | —                                                         |
+Status on 2026-12-10, after the release of `13496544` on the LAN and `:443`. «Bench» is CI on the acceptance stacks (it ran GREEN on `13496544`). «Site» is a check by a person on the installation; a cell says PASS only when a person reported it, with the release it was made on.
+
+| Scenario                                         | Bench                         | Site                                                                | Still open on site                                                       |
+| ------------------------------------------------ | ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| A1 Overview: deviation and stale channel         | PASS                          | PASS, overall confirmation — owner, laboratory PC, `8a162f49`       | the 5-second time, the number of sensor rows; a look after `13496544`    |
+| A2 Overview → 24-hour history                    | PASS                          | PASS — owner, laboratory PC, `8a162f49`                             | a stale reading and a gap on the real chart; a look after `13496544`     |
+| A3 «Графіки» with 8 series                       | PASS                          | not verified                                                        | eight real series with a gap on the installation                         |
+| A4 Rename a bound channel                        | PASS                          | not verified                                                        | a rename on the installation (a change of live data: owner's decision)   |
+| A5 Viewer and engineer rights                    | PASS                          | not verified                                                        | sheet section 5                                                          |
+| A6 No WAN, API loss, sensor error, partial reply | partly                        | not verified                                                        | sheet section 8, with the WAN disconnected — needs the owner's agreement |
+| A7 Phone and keyboard walk of A2                 | PASS                          | phone: PASS — owner, real phone on the laboratory Wi-Fi, `8a162f49` | the keyboard half of sheet section 4                                     |
+| A8 Energy export                                 | PASS                          | not verified                                                        | sheet section 7, with real meters                                        |
+| A9 Standalone instrument, failed save, retry     | PASS (simulated Device Agent) | not verified                                                        | a real instrument: #1699, after DR #1428                                 |
+| A10 Sensor on the scheme                         | PASS                          | not verified                                                        | sheet section 6: touch on a real phone, two operators on one scheme      |
+| A11 Acknowledgement during a reordering refresh  | PASS                          | not verified                                                        | sheet section 7, with a real alert                                       |
+
+- **Bench, A6 «partly»:** API loss, a sensor error and a partial reply are under test; «no WAN» cannot be shown on a bench. The static reading of the released bundle and runtime (no external host, same-origin contract) is in the A6 section below; it is not a substitute for the check with the WAN disconnected.
+- **Site evidence is on `8a162f49`.** The release of `13496544` rebuilt the Overview from modules with the same default arrangement. The owner's confirmations of A1, A2 and the phone half of A7 were made before it; the first item of sheet section 10 repeats the first-window look on the new release.
+- **Not a criterion of A1–A11:** the personal Overview (#2224) has its own nine checks in sheet section 10; none is reported yet.
+- The site sheet: `docs/operations/redesign-site-checks-2026-12.md`.
 
 ## Scenarios
 
@@ -106,6 +113,7 @@ Evidence:
 - `e2e/refrigeration-layout.production.e2e.ts`, the A6 scenario (#2187): the pilot's sensors answered and the sensor placed by the touch scenario never measured; it is listed without a number and with its reason, and its first measurement turns the row into an ordinary one.
 
 - On the installation after the release (2026-12-10, read by the agent, no credentials): the nine pages of the LAN interface (`/`, `/login`, `/live`, `/equipment`, `/energy`, `/alerts`, `/settings`, `/reports`, `/cameras`) answer 200 and their HTML names no other host in any `src` or `href`; the 36 script and style files they load at once contain no address of another host except XML namespaces, documentation links inside error texts and one `.invalid` placeholder. The LAN artifact's own contract says `same_origin_browser_bundle=no-absolute-host-origin`. This is a reading of files, not the WAN test: lazily loaded parts were not all reached, and nothing was disconnected.
+- Repeated on `13496544` the same evening (LAN interface, no credentials): twelve pages name no external host in any script, style, image or frame tag; the 47 script and style files they load contain other hosts only as text — XML namespace names (`www.w3.org`, `schemas.openxmlformats.org`, `purl.org`), documentation links inside library messages (`react.dev`, `github.com`) and the placeholder `nexolab.invalid`. None of them is a resource the page fetches. This is a reading of what is served, not a run with the WAN disconnected.
 
 Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check — section 8 of `docs/operations/redesign-site-checks-2026-12.md`, after the owner agrees to the disconnection); a partial reply of the history request (some series of a chart missing).
 
@@ -184,7 +192,7 @@ Not covered: nothing known.
 
 Nothing is left that a CI bench can show for the criteria as written. What remains needs the release on the installation or a person:
 
-1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked. The release is there since 2026-12-10; the disconnection is agreed with the owner separately. Steps: `docs/operations/redesign-site-checks-2026-12.md`, section 8.
+1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked. The release is there since 2026-12-10 (`13496544` since the evening); the disconnection is agreed with the owner separately. Steps: `docs/operations/redesign-site-checks-2026-12.md`, section 8.
 2. **Every scenario on the Raspberry Pi and with a laboratory technician**, including the 5-second target of A1 and two operators on one scheme (A10). Steps and what to record: the same sheet, sections 1–7. No result is entered here until a person has performed the check.
 3. **A9 with a real instrument.** Owner hardware acceptance (#1699), after DR #1428.
 
@@ -246,9 +254,13 @@ Serhii, the Product Owner, reported that the first three checks worked on the la
 
 The report was an overall confirmation. It did not include a measured A1 response time, the number of sensors visible before scrolling, or separate observations for stale readings or gaps in the chart. Those details remain unverified on site.
 
+Later the same day the Product Owner confirmed §4 (A7) on a real phone connected to the laboratory Wi-Fi: opening a sensor from «Огляд» showed that sensor's 24-hour chart, and the screen fit without horizontal scrolling (recorded in pull request #2223). The keyboard half of §4 is not reported.
+
+All of this evidence is on the release `8a162f49`. Nothing is reported yet on `13496544`.
+
 ## Not verified outside CI
 
-- The redesign is on the Raspberry Pi since 2026-12-10: the LAN and `:443` both report `8a162f49` (builds `HDirBYhj0ty9jq10RZJGQ` and `P1HmAuSdfiMPg9ZUGUtH1`), pages answer, the sign-in gate answers, telemetry keeps storing readings. Receipts and reads: `docs/operations/redesign-release-candidate.md`, «Release executed on 2026-12-10».
+- The redesign is on the Raspberry Pi since 2026-12-10. Since the evening of that day the LAN and `:443` both report `13496544` (builds `aFeKNqyDVztv8ZgI9-5aj` and `y_Sh4-BApPSXvEN04KCLW`); before, `8a162f49`. Pages answer, the sign-in gate answers, telemetry keeps storing readings, and the served bundles contain the released code. Receipts and reads: `docs/operations/redesign-release-candidate.md`, the two «executed» sections. These are reads without a signed-in person; they are not a scenario check.
 - Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.
