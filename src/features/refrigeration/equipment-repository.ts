@@ -116,6 +116,8 @@ export class InMemoryRefrigerationEquipmentRepository implements RefrigerationEq
       version: 1,
       image: null,
       sensors: [],
+      // like the initial catalogue: «not declared», so the new cabinet offers the control too
+      outOfServiceUntil: null,
     };
     this.items = [...this.items, item];
     return cloneEquipment(item);
