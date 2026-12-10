@@ -6,6 +6,7 @@ import type { OperatorNameSources } from "@/features/charts/operator-names";
 import type { OverviewHistoryStore } from "@/features/dashboard/overview-history";
 import {
   overviewSensorGroups,
+  pausedAlarmChannels,
   type OverviewSensorGroup,
   type OverviewSensorOptions,
 } from "@/features/dashboard/overview-sensor-rows";
@@ -65,4 +66,19 @@ export function useOverviewSensorGroups({
     [channelNames, historyStore, historyVersion, nameSources, now, placed, samples],
   );
   return useMemo(() => ({ groups, now }), [groups, now]);
+}
+
+/**
+ * #2239: the sensors whose cabinet is declared «Поза роботою» right now, for the signals KPI. The clock ticks as
+ * for the rows, so the flags return within seconds of the deadline without a reload; the set keeps its identity
+ * while its content is the same, so the KPIs are not rebuilt on every tick.
+ */
+export function usePausedAlarmChannels(cabinets: OperatorNameSources["cabinets"]): ReadonlySet<string> {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = window.setInterval(() => setNow(Date.now()), 10_000);
+    return () => window.clearInterval(tick);
+  }, []);
+  const key = useMemo(() => [...pausedAlarmChannels(cabinets, now)].sort().join("\n"), [cabinets, now]);
+  return useMemo(() => new Set(key ? key.split("\n") : []), [key]);
 }

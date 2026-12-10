@@ -185,15 +185,26 @@ function badge(status: DashboardTelemetryStatus) {
   return { badge: "offline", badgeTone: "offline" as const };
 }
 
+const NO_PAUSED_CHANNELS: ReadonlySet<string> = new Set();
+
+/**
+ * @param pausedAlarmChannels #2239: `${nodeId}/${channelId}` of sensors whose cabinet is declared «Поза роботою».
+ *   Their «above/below limit» flags are left out of the signals count; a connection error still counts.
+ */
 export function buildLiveDashboardKpis(
   view: DashboardTelemetryView,
   commissionedMeters: readonly CommissionedEnergyMeter[] = [],
+  pausedAlarmChannels: ReadonlySet<string> = NO_PAUSED_CHANNELS,
 ): DashboardKpiValue[] {
   const mark = badge(view.status);
   const fresh = view.freshSamples;
   const good = fresh.filter(valid);
   const nodes = new Set(fresh.map((sample) => sample.node_id)).size;
-  const alarms = fresh.filter((sample) => sample.alarm !== null || sample.quality === "communication_error");
+  const alarms = fresh.filter(
+    (sample) =>
+      sample.quality === "communication_error" ||
+      (sample.alarm !== null && !pausedAlarmChannels.has(`${sample.node_id}/${sample.channel_id}`)),
+  );
   const temperatures = good.filter(isTemperatureProbeSample);
   const average = temperatures.length
     ? temperatures.reduce((sum, sample) => sum + sample.value, 0) / temperatures.length
