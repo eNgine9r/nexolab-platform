@@ -5,11 +5,11 @@ import type { LiveTelemetryModel } from "@/hooks/use-live-telemetry";
 
 import { LiveTelemetryExplorer } from "./live-telemetry-explorer";
 
-const navigationState = vi.hoisted(() => ({ search: "workspace=explorer" }));
+const navigationState = vi.hoisted(() => ({ search: "workspace=explorer", replace: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/live",
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: navigationState.replace }),
   useSearchParams: () => new URLSearchParams(navigationState.search),
 }));
 
@@ -39,6 +39,7 @@ vi.mock("@/features/security/supabase-auth", () => ({ createRuntimeCredentialPro
 
 afterEach(() => {
   navigationState.search = "workspace=explorer";
+  navigationState.replace.mockClear();
 });
 
 vi.mock("@/components/live/live-chart-panel", () => ({
@@ -176,6 +177,27 @@ describe("LiveTelemetryExplorer embedded in a cabinet (#2023)", () => {
     render(<LiveTelemetryExplorer telemetry={model()} embedded />);
     expect(screen.queryByTestId("embedded-sensor-selection")).not.toBeInTheDocument();
     expect(screen.queryByTestId("live-channel-picker")).not.toBeInTheDocument();
+  });
+});
+
+describe("LiveTelemetryExplorer address state", () => {
+  it("writes its conditions to the address without asking the router for a navigation", () => {
+    const replaceState = vi.spyOn(window.history, "replaceState");
+    try {
+      render(<LiveTelemetryExplorer telemetry={model()} />);
+      // opening the page normalises the address once
+      expect(replaceState).toHaveBeenLastCalledWith(null, "", "/live?workspace=explorer");
+
+      fireEvent.change(screen.getByRole("textbox", { name: "Пошук" }), { target: { value: "K106" } });
+
+      expect(replaceState).toHaveBeenLastCalledWith(null, "", "/live?workspace=explorer&search=K106");
+      // one write per change, and never a navigation: several at once reloaded the page and lost the text
+      expect(replaceState).toHaveBeenCalledTimes(2);
+      expect(navigationState.replace).not.toHaveBeenCalled();
+      expect(screen.getByRole("textbox", { name: "Пошук" })).toHaveValue("K106");
+    } finally {
+      replaceState.mockRestore();
+    }
   });
 });
 
