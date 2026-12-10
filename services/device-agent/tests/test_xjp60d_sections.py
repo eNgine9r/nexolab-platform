@@ -114,5 +114,188 @@ class Xjp60dSectionTests(unittest.TestCase):
             case.tearDown()
 
 
+    # ---------------------------------------------------------------- #2236: more probes on an enrolled instrument
+
+    def test_attached_count_increase_is_recognised_only_between_section_profiles(self):
+        from xjp60d_sections import is_attached_count_increase
+        assert is_attached_count_increase("dixell-xjp60d-sections-v1-2", "dixell-xjp60d-sections-v1-6")
+        assert not is_attached_count_increase("dixell-xjp60d-sections-v1-6", "dixell-xjp60d-sections-v1-2")
+        assert not is_attached_count_increase("dixell-xjp60d-sections-v1-2", "dixell-xjp60d-sections-v1-2")
+        assert not is_attached_count_increase("dixell-xjp60d-fc03-v1", "dixell-xjp60d-sections-v1-6")
+        assert not is_attached_count_increase("dixell-xjp60d-sections-v1-2", "dixell-xjp60d-fc03-v1")
+
+    def test_registry_raises_the_attached_count_in_place_and_keeps_every_identifier(self):
+        from test_acquisition_registry import settings
+        from acquisition_registry import AcquisitionRegistry, LifecycleMutation, DeviceLifecycleMutation, build_initial_document
+        registry = AcquisitionRegistry(build_initial_document(settings(), discovery_units=(), legacy_active_points=()))
+        doc, _ = registry.with_xjp60d_enrollment([7], profile_version="dixell-xjp60d-sections-v1-2")
+        before_device = next(d for d in doc.devices if d.unit_id == 7)
+        active_doc, _ = AcquisitionRegistry(doc).with_mutations(
+            device_mutations=(DeviceLifecycleMutation(before_device.device_id, "active"),),
+            target_mutations=tuple(
+                LifecycleMutation(t.target_id, "active")
+                for t in doc.targets if t.device_id == before_device.device_id and t.lifecycle == "discovery_only"
+            ),
+        )
+        before = [t for t in active_doc.targets if t.device_id == before_device.device_id]
+        assert [t.lifecycle for t in before] == ["active"] * 2 + ["reserve"] * 4
+
+        raised, changes = AcquisitionRegistry(active_doc).with_xjp60d_section_profile(
+            before_device.bus_id, 7, profile_version="dixell-xjp60d-sections-v1-6"
+        )
+
+        device = next(d for d in raised.devices if d.unit_id == 7)
+        after = [t for t in raised.targets if t.device_id == device.device_id]
+        # the same instrument and the same channels: bindings and history keep pointing at them
+        assert device.device_id == before_device.device_id and device.lifecycle == "active"
+        assert [t.target_id for t in after] == [t.target_id for t in before]
+        assert [t.telemetry_channel_id for t in after] == [t.telemetry_channel_id for t in before]
+        assert device.profile_version == "dixell-xjp60d-sections-v1-6"
+        assert all(t.profile_version == "dixell-xjp60d-sections-v1-6" for t in after)
+        # the two polled inputs stay polled; the four new ones are candidates, not polled yet
+        assert [t.lifecycle for t in after] == ["active"] * 2 + ["discovery_only"] * 4
+        assert raised.revision == active_doc.revision + 1
+        assert changes[0] == {
+            "entity": "device_profile", "id": device.device_id,
+            "from": "dixell-xjp60d-sections-v1-2", "to": "dixell-xjp60d-sections-v1-6",
+        }
+        assert len([c for c in changes if c["entity"] == "target"]) == 4
+        polled = {t.target_id for t in AcquisitionRegistry(raised).eligible_targets() if t.device_id == device.device_id}
+        assert polled == {t.target_id for t in after[:2]}
+
+        # no change, no revision
+        same, none = AcquisitionRegistry(raised).with_xjp60d_section_profile(
+            device.bus_id, 7, profile_version="dixell-xjp60d-sections-v1-6"
+        )
+        assert none == [] and same.revision == raised.revision
+
+    def test_registry_lowers_the_count_only_for_inputs_that_are_not_polled(self):
+        from test_acquisition_registry import settings
+        from acquisition_registry import AcquisitionRegistry, LifecycleMutation, DeviceLifecycleMutation, build_initial_document
+        registry = AcquisitionRegistry(build_initial_document(settings(), discovery_units=(), legacy_active_points=()))
+        doc, _ = registry.with_xjp60d_enrollment([7], profile_version="dixell-xjp60d-sections-v1-4")
+        device = next(d for d in doc.devices if d.unit_id == 7)
+
+        # candidates that were never activated return to reserve
+        lowered, changes = AcquisitionRegistry(doc).with_xjp60d_section_profile(
+            device.bus_id, 7, profile_version="dixell-xjp60d-sections-v1-2"
+        )
+        targets = [t for t in lowered.targets if t.device_id == device.device_id]
+        assert [t.lifecycle for t in targets] == ["discovery_only"] * 2 + ["reserve"] * 4
+        assert len([c for c in changes if c["entity"] == "target"]) == 2
+
+        # an input that is polled is never silently dropped
+        active_doc, _ = AcquisitionRegistry(doc).with_mutations(
+            device_mutations=(DeviceLifecycleMutation(device.device_id, "active"),),
+            target_mutations=tuple(
+                LifecycleMutation(t.target_id, "active")
+                for t in doc.targets if t.device_id == device.device_id and t.lifecycle == "discovery_only"
+            ),
+        )
+        with self.assertRaisesRegex(ValueError, "polled section input"):
+            AcquisitionRegistry(active_doc).with_xjp60d_section_profile(
+                device.bus_id, 7, profile_version="dixell-xjp60d-sections-v1-2"
+            )
+
+    def test_registry_refuses_a_profile_change_without_an_enrolled_section_instrument(self):
+        from test_acquisition_registry import settings
+        from acquisition_registry import AcquisitionRegistry, build_initial_document
+        registry = AcquisitionRegistry(build_initial_document(settings(), discovery_units=(), legacy_active_points=()))
+        doc, _ = registry.with_xjp60d_enrollment([7], profile_version="dixell-xjp60d-sections-v1-2")
+        bus = next(d for d in doc.devices if d.unit_id == 7).bus_id
+        with self.assertRaisesRegex(ValueError, "No enrolled section instrument"):
+            AcquisitionRegistry(doc).with_xjp60d_section_profile(bus, 13, profile_version="dixell-xjp60d-sections-v1-6")
+        with self.assertRaisesRegex(ValueError, "section profile is required"):
+            AcquisitionRegistry(doc).with_xjp60d_section_profile(bus, 7, profile_version="dixell-xjp60d-fc03-v1")
+
+    def test_activation_raises_the_count_of_a_polled_instrument_and_rollback_restores_it(self):
+        from test_dual_bus_main import CommissioningActivationRuntimeTests, settings
+        from commissioning_activation import CommissioningActivationRequest
+        from dual_bus_main import DualBusAdaptiveRegistryDeviceAgent
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        restarted = None
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                targets = [t for t in registry.document.targets if t.device_id == device.device_id]
+                polled = sorted(t.target_id for t in registry.eligible_targets() if t.device_id == device.device_id)
+                return device, targets, polled
+
+            first = case.agent.commissioning_activation(request("k120-two", 2))
+            assert first["state"] == "active"
+            device, targets, polled = state()
+            ids = [t.target_id for t in targets]
+            channels = [t.telemetry_channel_id for t in targets]
+            assert [t.lifecycle for t in targets] == ["active"] * 2 + ["reserve"] * 4 and polled == sorted(ids[:2])
+
+            # the preflight accepts the same instrument with more attached probes, and nothing else
+            case.agent.validate_section_claim("rs485-kk1", 7, "dixell-xjp60d-sections-v1-6")
+            with self.assertRaisesRegex(ValueError, "Overlapping"):
+                case.agent.validate_section_claim("rs485-kk1", 8, "dixell-xjp60d-sections-v1-6")
+            with self.assertRaisesRegex(ValueError, "Overlapping"):
+                case.agent.validate_section_claim("rs485-kk1", 7, "dixell-xjp60d-sections-v1-1")
+
+            second = case.agent.commissioning_activation(request("k120-six", 6))
+            assert second["state"] == "active" and len(second["target_ids"]) == 6
+            assert second["telemetry_equipment_id"] == first["telemetry_equipment_id"]
+            raised_device, raised, polled = state()
+            assert raised_device.device_id == device.device_id
+            assert raised_device.profile_version == "dixell-xjp60d-sections-v1-6"
+            assert [t.target_id for t in raised] == ids and [t.telemetry_channel_id for t in raised] == channels
+            assert [t.lifecycle for t in raised] == ["active"] * 6 and polled == sorted(ids)
+            # repeating the same request changes nothing
+            assert case.agent.commissioning_activation(request("k120-six", 6)) == second
+
+            # the state survives a restart
+            restarted = DualBusAdaptiveRegistryDeviceAgent(settings(case.database_path))
+            again = next(d for d in restarted._registry_snapshot().document.devices
+                         if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+            assert again.profile_version == "dixell-xjp60d-sections-v1-6"
+
+            # rollback of the second activation: two inputs polled as before, four back in reserve
+            rolled = case.agent.commissioning_activation(request("k120-six", 6, action="rollback"))
+            assert rolled["state"] == "rolled_back"
+            back_device, back, polled = state()
+            assert back_device.device_id == device.device_id and back_device.lifecycle == "active"
+            assert back_device.profile_version == "dixell-xjp60d-sections-v1-2"
+            assert [t.target_id for t in back] == ids and [t.telemetry_channel_id for t in back] == channels
+            assert [t.lifecycle for t in back] == ["active"] * 2 + ["reserve"] * 4 and polled == sorted(ids[:2])
+            assert case.agent.commissioning_activation(request("k120-six", 6, action="rollback")) == rolled
+        finally:
+            if restarted:
+                for client in restarted._bus_clients.values(): client.close()
+            case.tearDown()
+
+    def test_activation_still_refuses_another_family_or_a_lower_count_at_an_enrolled_address(self):
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+            four = CommissioningActivationRequest("k-four", "activate", "edge-01", "rs485-kk1",
+                "/dev/serial/by-id/usb-kk1", 7, "dixell-xjp60d-sections-4", "dixell-xjp60d-sections-v1-4")
+            assert case.agent.commissioning_activation(four)["state"] == "active"
+            lower = CommissioningActivationRequest("k-two", "activate", "edge-01", "rs485-kk1",
+                "/dev/serial/by-id/usb-kk1", 7, "dixell-xjp60d-sections-2", "dixell-xjp60d-sections-v1-2")
+            with self.assertRaisesRegex(ValueError, "conflicts with acquisition registry"):
+                case.agent.commissioning_activation(lower)
+            registry = case.agent._registry_snapshot()
+            device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+            assert device.profile_version == "dixell-xjp60d-sections-v1-4"
+        finally:
+            case.tearDown()
+
+
 if __name__ == "__main__":
     unittest.main()

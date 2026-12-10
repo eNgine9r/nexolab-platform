@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from xjp60d_sections import connected_count, section_units, section_equipment_id, read_section, SOURCE as SECTION_SOURCE
+from xjp60d_sections import connected_count, section_units, section_equipment_id, read_section, SOURCE as SECTION_SOURCE, is_attached_count_increase
 
 import logging
 import os
@@ -430,7 +430,14 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             if device.bus_id != bus_id:
                 continue
             occupied = set(section_units(device.unit_id)) if connected_count(device.profile_version) is not None else {device.unit_id}
-            if requested & occupied and (device.unit_id != base or device.profile_version != version):
+            if not requested & occupied:
+                continue
+            same_instrument = device.unit_id == base and (
+                device.profile_version == version
+                # #2236: more probes were attached to the same instrument; its range and identity stay
+                or is_attached_count_increase(device.profile_version, version)
+            )
+            if not same_instrument:
                 raise ValueError("Overlapping Modbus section ownership")
 
     def preflight_registry_identity(
@@ -670,6 +677,7 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
 
         actor = f"commissioning:{request.activation_id}"
         reason = "Activate repository-owned read-only commissioning target"
+        enrolled_profile: str | None = None
         with self._bus_operation_lock, self._registry_lock:
             current = self._registry
             if journal is not None and journal["state"] == "prepared":
@@ -683,6 +691,7 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
                     self._commissioning_activation_journal.save(request.activation_id, fingerprint, "recovery_required", recovery)
                     return self._activation_response(request, {**recovery, "state": "recovery_required"})
             else:
+                enrolled_profile = self._enrolled_profile_version(current, request)
                 current = self._ensure_commissioning_inventory(current, request, profile.device_family, actor)
                 self._registry = current
 
@@ -706,6 +715,11 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
                 "bus_id": request.bus_id,
                 "unit_id": request.unit_id,
             }
+            if journal is not None and isinstance(journal.get("reprofile"), dict):
+                prepared["reprofile"] = journal["reprofile"]
+            elif journal is None and enrolled_profile not in (None, request.profile_version):
+                # #2236: the instrument was enrolled with fewer attached probes; a rollback restores that count
+                prepared["reprofile"] = {"from": enrolled_profile, "to": request.profile_version}
             self._commissioning_activation_journal.save(request.activation_id, fingerprint, "prepared", prepared)
             device_mutations = () if device.lifecycle == "active" else (DeviceLifecycleMutation(device.device_id, "active"),)
             target_mutations = tuple(
@@ -743,6 +757,20 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             if len(matches) != 1:
                 raise ValueError("activation bus/Unit identity has ambiguous acquisition inventory")
             device = matches[0]
+            if device.device_family == family and is_attached_count_increase(
+                device.profile_version, request.profile_version
+            ):
+                # #2236: the same instrument with more attached probes. Its identifiers stay; the newly declared
+                # inputs become non-polling candidates and are activated like those of a new instrument.
+                return self._registry_store.reprofile_xjp60d_sections(
+                    current,
+                    expected_revision=current.revision,
+                    bus_id=request.bus_id,
+                    unit_id=request.unit_id,
+                    profile_version=request.profile_version,
+                    actor=actor,
+                    reason="Raise the attached-probe count of an enrolled section instrument",
+                )
             if device.device_family != family or device.profile_version != request.profile_version:
                 raise ValueError("activation identity conflicts with acquisition registry")
             return current
@@ -777,6 +805,67 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         return matches[0]
 
     @staticmethod
+    def _enrolled_profile_version(
+        current: AcquisitionRegistry, request: CommissioningActivationRequest
+    ) -> str | None:
+        """The profile the registry holds for this bus and first address before the activation touches it."""
+        for device in current.document.devices:
+            if device.bus_id == request.bus_id and device.unit_id == request.unit_id:
+                return device.profile_version
+        return None
+
+    @staticmethod
+    def _section_reprofile_reverted(
+        current: AcquisitionRegistry, request: CommissioningActivationRequest, journal: dict[str, Any]
+    ) -> bool:
+        """True when this activation raised a section instrument's count and that count is already restored."""
+        reprofile = journal.get("reprofile")
+        if not isinstance(reprofile, dict):
+            return False
+        return any(
+            device.bus_id == request.bus_id
+            and device.unit_id == request.unit_id
+            and device.profile_version == str(reprofile.get("from", ""))
+            for device in current.document.devices
+        )
+
+    def _revert_section_reprofile(
+        self, current: AcquisitionRegistry, request: CommissioningActivationRequest, journal: dict[str, Any]
+    ) -> AcquisitionRegistry:
+        """#2236: put the previous attached-probe count back after the lifecycles were rolled back.
+
+        The inputs that the activation added are no longer polled at this point, so they return to `reserve`;
+        the inputs that were polled before stay polled under the same identifiers.
+        """
+        reprofile = journal.get("reprofile")
+        if not isinstance(reprofile, dict):
+            return current
+        previous = str(reprofile.get("from", ""))
+        device = next(
+            (
+                item
+                for item in current.document.devices
+                if item.bus_id == request.bus_id and item.unit_id == request.unit_id
+            ),
+            None,
+        )
+        if device is None or device.profile_version == previous:
+            return current
+        if device.profile_version != str(reprofile.get("to", "")):
+            raise ValueError("section profile changed after the activation; rollback needs a manual review")
+        current = self._registry_store.reprofile_xjp60d_sections(
+            current,
+            expected_revision=current.revision,
+            bus_id=request.bus_id,
+            unit_id=request.unit_id,
+            profile_version=previous,
+            actor=f"commissioning:{request.activation_id}",
+            reason="Rollback the attached-probe count of a section instrument to its prior value",
+        )
+        self._registry = current
+        return current
+
+    @staticmethod
     def _prepared_activation_state(current: AcquisitionRegistry, journal: dict[str, Any]) -> str:
         device_id = str(journal.get("device_id", ""))
         target_ids = tuple(str(value) for value in journal.get("target_ids", []))
@@ -802,10 +891,18 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             return self._activation_response(request, journal)
         with self._bus_operation_lock, self._registry_lock:
             current = self._registry
-            state = self._prepared_activation_state(current, journal)
-            if state == "rollback":
+            if self._section_reprofile_reverted(current, request, journal):
+                # #2236: the earlier count is already back, so the added inputs are in reserve again and no
+                # longer match the lifecycles recorded for them; the rollback is complete, not in conflict
                 rolled = {**journal, "registry_revision_rollback": current.revision}
                 self._commissioning_activation_journal.save(request.activation_id, fingerprint, "rolled_back", rolled)
+                return self._activation_response(request, {**rolled, "state": "rolled_back"})
+            state = self._prepared_activation_state(current, journal)
+            if state == "rollback":
+                current = self._revert_section_reprofile(current, request, journal)
+                rolled = {**journal, "registry_revision_rollback": current.revision}
+                self._commissioning_activation_journal.save(request.activation_id, fingerprint, "rolled_back", rolled)
+                self.scheduler.reconcile(self._registry_snapshot())
                 return self._activation_response(request, {**rolled, "state": "rolled_back"})
             if state != "active":
                 recovery = {**journal, "reason": "affected registry lifecycle changed before rollback"}
@@ -832,6 +929,7 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
                 )
                 self._registry = current
                 self._sync_legacy_xjp60d_state(current)
+            current = self._revert_section_reprofile(current, request, journal)
         self.scheduler.reconcile(self._registry_snapshot())
         rolled = {**journal, "registry_revision_rollback": current.revision}
         self._commissioning_activation_journal.save(request.activation_id, fingerprint, "rolled_back", rolled)
