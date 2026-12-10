@@ -1,3 +1,9 @@
+## 2026-12-10 ? Overview live power for commissioned meters (#2235)
+
+- The Overview used legacy Unit 200-203 substrings. Its power tile now uses the Energy workspace's authorized commissioning inventory and the shared meter resolver. It selects one fresh active-power reading per canonical node and meter identity, preserves W/kW conversion and reports missing readings as unavailable.
+- The live Device Agent reads an active-power target on the commissioned SDM120 bus. Source verification on the isolated Windows checkout: both regressions reproduced before the fix; 22 focused tests, lint, typecheck and production build passed.
+- Site runtime is still the previous deployed frontend. The software change awaits review, exact-head CI and a separately approved frontend release. Device status and threshold diagnostics remain separate from this dashboard change.
+
 ## 2026-12-10 (12) — Site sheet: steps for A3 and A4, so every scenario can be checked on the installation
 
 - `docs/operations/redesign-site-checks-2026-12.md` gained section 11 (A3: eight real series over the real power-off gap of 2026-12-10, no new outage needed) and section 12 (A4: a rename on the installation, only on the owner's decision; the name can be returned).

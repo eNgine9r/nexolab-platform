@@ -1,3 +1,8 @@
+import {
+  energyMeterIdentity,
+  type CommissionedEnergyMeter,
+} from "@/features/energy/energy-commissioned-meters";
+import { resolveEnergyMeter } from "@/features/energy/energy-telemetry";
 import { isTemperatureProbeSample, normalizeTelemetryMetric } from "./temperature-channel";
 import type { TelemetryConnectionState, TelemetrySample } from "./types";
 
@@ -60,7 +65,6 @@ export interface DashboardKpiValue {
 }
 
 type ValidSample = TelemetrySample & { quality: "valid"; value: number };
-const ENERGY_UNITS = ["200", "201", "202", "203"];
 
 export function createDashboardTelemetryStore(): DashboardTelemetryStore {
   return { samples: {}, seenEventIds: [], rejectedFutureSamples: 0 };
@@ -135,18 +139,32 @@ export function deriveDashboardTelemetry(
 
 const valid = (sample: TelemetrySample): sample is ValidSample =>
   sample.quality === "valid" && sample.value !== null;
-const energy = (sample: TelemetrySample) =>
-  ENERGY_UNITS.some((unit) => sample.equipment_id.includes(unit) || sample.channel_id.includes(unit));
-const power = (sample: TelemetrySample) => {
-  if (
-    !valid(sample) ||
-    !["active_power", "electrical_power_active"].includes(normalizeTelemetryMetric(sample.metric))
-  ) {
-    return null;
-  }
-  const unit = sample.unit.toLowerCase();
+function powerInKilowatts(sample: TelemetrySample): number | null {
+  if (!valid(sample) || !Number.isFinite(sample.value)) return null;
+  const unit = sample.unit.trim().toLowerCase();
   return unit === "kw" ? sample.value : unit === "w" ? sample.value / 1_000 : null;
-};
+}
+
+function currentMeterPower(
+  fresh: readonly TelemetrySample[],
+  commissionedMeters: readonly CommissionedEnergyMeter[],
+): number[] {
+  const latest = new Map<string, TelemetrySample>();
+  for (const sample of fresh) {
+    const metric = normalizeTelemetryMetric(sample.metric);
+    if (metric !== "active_power" && metric !== "electrical_power_active") continue;
+
+    const meter = resolveEnergyMeter(sample, commissionedMeters);
+    if (!meter) continue;
+
+    const key = energyMeterIdentity(sample.node_id, meter.equipmentId);
+    const previous = latest.get(key);
+    if (!previous || Date.parse(sample.captured_at) >= Date.parse(previous.captured_at)) {
+      latest.set(key, sample);
+    }
+  }
+  return [...latest.values()].map(powerInKilowatts).filter((value): value is number => value !== null);
+}
 const number = (value: number, digits: number) =>
   new Intl.NumberFormat("uk-UA", {
     minimumFractionDigits: digits,
@@ -167,7 +185,10 @@ function badge(status: DashboardTelemetryStatus) {
   return { badge: "offline", badgeTone: "offline" as const };
 }
 
-export function buildLiveDashboardKpis(view: DashboardTelemetryView): DashboardKpiValue[] {
+export function buildLiveDashboardKpis(
+  view: DashboardTelemetryView,
+  commissionedMeters: readonly CommissionedEnergyMeter[] = [],
+): DashboardKpiValue[] {
   const mark = badge(view.status);
   const fresh = view.freshSamples;
   const good = fresh.filter(valid);
@@ -177,10 +198,7 @@ export function buildLiveDashboardKpis(view: DashboardTelemetryView): DashboardK
   const average = temperatures.length
     ? temperatures.reduce((sum, sample) => sum + sample.value, 0) / temperatures.length
     : null;
-  const powers = good
-    .filter(energy)
-    .map(power)
-    .filter((value): value is number => value !== null);
+  const powers = currentMeterPower(fresh, commissionedMeters);
   const totalPower = powers.reduce((sum, value) => sum + value, 0);
   return [
     {
@@ -227,7 +245,7 @@ export function buildLiveDashboardKpis(view: DashboardTelemetryView): DashboardK
     {
       label: "Поточне споживання",
       value: powers.length ? `${number(totalPower, 2)} кВт` : "—",
-      detail: powers.length ? "LE-01MP 200–203" : "Немає актуальних даних активної потужності",
+      detail: powers.length ? "Актуальна активна потужність" : "Немає актуальних даних активної потужності",
       trend: "сума валідних лічильників",
       tone: powers.length ? "amber" : "red",
       icon: "energy",

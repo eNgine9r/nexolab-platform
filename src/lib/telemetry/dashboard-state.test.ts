@@ -229,6 +229,122 @@ describe("dashboard telemetry state", () => {
     expect(kpis.find((item) => item.label === "Середня температура")?.value).toBe("5,7 °C");
   });
 
+  it("totals commissioned power once per authorized meter without mixing same-unit buses", () => {
+    const first = {
+      nodeId: "edge-01",
+      busId: "commissioning-0123456789abcdef",
+      equipmentId: "SDM120M:commissioning-0123456789abcdef:1",
+      unitId: 1,
+      label: "Лічильник 1",
+      modelLabel: "Eastron SDM120M",
+      family: "sdm120" as const,
+    };
+    const second = {
+      ...first,
+      busId: "commissioning-fedcba9876543210",
+      equipmentId: "SDM120M:commissioning-fedcba9876543210:1",
+    };
+    const activePower = {
+      source: "eastron-sdm120m",
+      equipment_id: first.equipmentId,
+      channel_id: "first-power",
+      unit: "W",
+      metric: "electrical.power.active",
+      value: 750,
+    };
+    const store = mergeDashboardTelemetry(
+      createDashboardTelemetryStore(),
+      [
+        sample(activePower),
+        sample({
+          ...activePower,
+          event_id: "first-alias",
+          channel_id: "first-power-alias",
+          metric: "active_power",
+          captured_at: "2026-07-23T18:00:08Z",
+          value: 900,
+        }),
+        sample({
+          ...activePower,
+          event_id: "second",
+          equipment_id: second.equipmentId,
+          channel_id: "second-power",
+          value: 0.35,
+          unit: "kW",
+        }),
+        sample({
+          ...activePower,
+          event_id: "other-node",
+          node_id: "edge-other",
+          value: 2000,
+        }),
+        sample({
+          ...activePower,
+          event_id: "unrecognized",
+          equipment_id: "unknown-200",
+          channel_id: "unknown-power",
+          value: 3000,
+        }),
+        sample({
+          ...activePower,
+          event_id: "stale",
+          equipment_id: "LE01MP-200",
+          channel_id: "200-active-power",
+          captured_at: "2026-07-23T17:55:00Z",
+          value: 5000,
+        }),
+      ],
+      { now: NOW },
+    );
+    const view = deriveDashboardTelemetry(store, {
+      now: NOW,
+      hasLoadedSnapshot: true,
+      connectionState: "connected",
+      error: null,
+    });
+    const kpi = buildLiveDashboardKpis(view, [first, second]).find(
+      (item) => item.label === "Поточне споживання",
+    );
+
+    expect(kpi?.value).toBe("1,25 кВт");
+    expect(kpi?.detail).toBe("Актуальна активна потужність");
+  });
+
+  it("keeps measured zero and excludes a meter whose newer reading is invalid", () => {
+    const activePower = {
+      source: "eastron-sdm120m",
+      equipment_id: "SDM120M-1",
+      channel_id: "meter-power",
+      unit: "W",
+      metric: "electrical.power.active",
+      value: 0,
+    };
+    const store = mergeDashboardTelemetry(createDashboardTelemetryStore(), [sample(activePower)], {
+      now: NOW,
+    });
+    const options = {
+      now: NOW,
+      hasLoadedSnapshot: true,
+      connectionState: "connected" as const,
+      error: null,
+    };
+    const valueFor = (state: typeof store) =>
+      buildLiveDashboardKpis(deriveDashboardTelemetry(state, options)).find(
+        (item) => item.label === "Поточне споживання",
+      )?.value;
+
+    expect(valueFor(store)).toBe("0,00 кВт");
+    const newerFault = sample({
+      ...activePower,
+      event_id: "power-fault",
+      channel_id: "meter-power-alias",
+      captured_at: "2026-07-23T18:00:09Z",
+      quality: "communication_error",
+      value: null,
+    });
+    expect(valueFor(mergeDashboardTelemetry(store, [newerFault], { now: NOW }))).toBe("—");
+  });
+
   it("applies a per-sample cadence-aware threshold instead of the fixed 30 s (#1634)", () => {
     const slow = sample({ event_id: "slow", channel_id: "slow-ch", captured_at: "2026-07-23T17:59:10Z" });
     const store = mergeDashboardTelemetry(createDashboardTelemetryStore(), [slow], { now: NOW });

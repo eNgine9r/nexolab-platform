@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T19:45:00Z",
-  "actor": "claude",
-  "event": "Released candidate 13496544 (personal Overview, #2224) on the owner's confirmation: LAN (receipt 953) then :443 (receipts 955/956), both GREEN, no rollback; identities, containers, pages, sign-in gate and telemetry read after it.",
+  "timestamp": "2026-12-10T20:19:17Z",
+  "actor": "codex",
+  "event": "Implemented the Overview commissioned-meter power fix (#2235); focused tests, lint, typecheck and build passed. Site remains on 13496544.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "People on the installation: section 10 of docs/operations/redesign-site-checks-2026-12.md (personal Overview), A6 with the WAN disconnected, sections 4 (keyboard) and 5-8, A9 with a real instrument. Owner inputs for the Dixell work package #2230. The agent records results in the acceptance matrix.",
+  "next_action": "Review and verify the Overview power PR. Keep existing release and hardware acceptance open. For #2227 confirm the effect of isolating the nine new controllers with the owner.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",

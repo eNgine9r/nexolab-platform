@@ -20,6 +20,7 @@ import { LiveInventoryPanel } from "./live-inventory-panel";
 import { OverviewDeviations, OverviewSensorSummary } from "./overview-sensor-list";
 import { useOverviewSensorGroups } from "./use-overview-sensor-groups";
 import { operatorDisplayNames } from "@/features/charts/operator-names";
+import { useCommissionedEnergyMeters } from "@/features/energy/use-commissioned-energy-meters";
 import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { NodesPanel } from "./nodes-panel";
 import { CamerasPanel } from "./cameras-panel";
@@ -125,9 +126,15 @@ export function DashboardShell() {
     registryError: monitored.error,
     visibleChannelIds: temperatureVisibility.visibleChannelIds,
   });
+  const energyInventory = useCommissionedEnergyMeters(
+    live && securityReady && Boolean(security.membership?.permissions.includes("telemetry.read")),
+    organizationId,
+    security.session?.identity.id ?? null,
+  );
   const telemetry = useDashboardTelemetry({
     enabled: securityReady,
     organizationId,
+    commissionedMeters: energyInventory.meters,
     temperatureChannelIds: overviewChannelFilter,
     // #2224: the saved period of the chart module (never the draft: editing must not reload the history)
     defaultHistoryRange: layout.savedModules.find((entry) => entry.type === "history")?.settings.defaultRange,
