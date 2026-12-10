@@ -1,3 +1,12 @@
+## 2026-12-10 (6) — #2224 merged; next release candidate `13496544` built and verified; owner step 4 prepared
+
+- **PR #2225 merged** at exact-head GREEN (`2039b228` → `main` `13496544`), review threads resolved. Found and fixed on the way: the settings panel staying open after «Скасувати», the focus lost when a module is moved between projections, unguarded links with an unsaved draft, an alert journal that could not be read shown as «no events», a preview length shown as a count.
+- **Candidate:** «Frontend Release Artifact» run 48537601723 from `13496544`: LAN build `aFeKNqyDVztv8ZgI9-5aj` (ZIP `5cef6e1e…`), `:443` build `y_Sh4-BApPSXvEN04KCLW` (ZIP `4b970ec0…`). Both verified: GitHub digest, CRC, source commit, 12 internal checksums, public contract `PASS`. Artifacts until 2026-12-17. Not staged.
+- **Space:** 21.61 GiB free; the LAN step needs 23.88 GiB — 2.27 GiB short. Read through the Broker: one unused image without rollback references (Stage 2 dashboard `206c841f`), 31 clean checkouts (0.59 GiB), the leftovers of 1518/1520 (owner's decision); the `:443` ZIP of `c3420ffc` stays because its CI copy expired; all other unused images are rollback-referenced.
+- **Owner step 4:** `owner-package-release-space-4-20261210.sh` (SHA-256 `2aca4d5b…`), sandbox-tested, not run on the Pi.
+- **Production unchanged:** LAN and `:443` on `8a162f49`. The activation of `13496544` needs the owner's approval.
+- **Next:** owner step 4 and the approval; then LAN and `:443`; then section 10 of the site sheet. The site checks of the redesign (A6 without WAN, sections 4–8, A9) stay with people on the installation.
+
 ## 2026-12-10 (5) — Personal Overview: module catalogue, arrangement and saved layout (#2224)
 
 - **Work Package #2224 / PR #2225** (parent #1950; brief of the Product Owner of 2026-12-10). The Overview is a grid of nine modules; «Налаштувати Огляд» lets the operator add a module from the catalogue, move it (handle, «Вище»/«Нижче», arrow keys), change its size and supported settings, remove it and save. The layout is personal and lives in the browser, keyed by the confirmed user, organisation and data mode.
