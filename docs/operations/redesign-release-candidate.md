@@ -136,6 +136,8 @@ On the installation, recorded in the acceptance matrix with the date and who per
 
 Disconnecting the WAN is a physical or network action and is agreed separately. Simulated or CI results are never recorded as a site check.
 
+The step-by-step sheet for the people who perform these checks is `docs/operations/redesign-site-checks-2026-12.md` (Ukrainian).
+
 ## Not covered
 
 - Space for the LAN step; it depends on the owner decision in #1877.

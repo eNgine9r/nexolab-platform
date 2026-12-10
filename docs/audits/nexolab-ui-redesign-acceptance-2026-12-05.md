@@ -105,7 +105,9 @@ Evidence:
 - `src/features/dashboard/overview-sensor-rows.test.ts`, `src/components/dashboard/overview-sensor-list.test.tsx` and `src/hooks/use-dashboard-telemetry.test.ts` (#2187): a partial reply. A sensor that is placed on a cabinet and missing from the reply keeps its row — «Немає вимірів», «—» instead of a number, counted as «без достовірного виміру», named in «Потребує уваги»; nothing is added before a complete reply has arrived.
 - `e2e/refrigeration-layout.production.e2e.ts`, the A6 scenario (#2187): the pilot's sensors answered and the sensor placed by the touch scenario never measured; it is listed without a number and with its reason, and its first measurement turns the row into an ordinary one.
 
-Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check); a partial reply of the history request (some series of a chart missing).
+- On the installation after the release (2026-12-10, read by the agent, no credentials): the nine pages of the LAN interface (`/`, `/login`, `/live`, `/equipment`, `/energy`, `/alerts`, `/settings`, `/reports`, `/cameras`) answer 200 and their HTML names no other host in any `src` or `href`; the 36 script and style files they load at once contain no address of another host except XML namespaces, documentation links inside error texts and one `.invalid` placeholder. The LAN artifact's own contract says `same_origin_browser_bundle=no-absolute-host-origin`. This is a reading of files, not the WAN test: lazily loaded parts were not all reached, and nothing was disconnected.
+
+Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check — section 8 of `docs/operations/redesign-site-checks-2026-12.md`, after the owner agrees to the disconnection); a partial reply of the history request (some series of a chart missing).
 
 ### A7. The A2 path on a phone, and by keyboard on a PC
 
@@ -182,8 +184,8 @@ Not covered: nothing known.
 
 Nothing is left that a CI bench can show for the criteria as written. What remains needs the release on the installation or a person:
 
-1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked, after the release.
-2. **Every scenario on the Raspberry Pi and with a laboratory technician**, including the 5-second target of A1 and two operators on one scheme (A10).
+1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked. The release is there since 2026-12-10; the disconnection is agreed with the owner separately. Steps: `docs/operations/redesign-site-checks-2026-12.md`, section 8.
+2. **Every scenario on the Raspberry Pi and with a laboratory technician**, including the 5-second target of A1 and two operators on one scheme (A10). Steps and what to record: the same sheet, sections 1–7. No result is entered here until a person has performed the check.
 3. **A9 with a real instrument.** Owner hardware acceptance (#1699), after DR #1428.
 
 Smaller, not required by the criteria: the rendered picture of a chart (A3); one edit right granted outside a role (A5).
