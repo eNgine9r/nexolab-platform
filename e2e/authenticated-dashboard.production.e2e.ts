@@ -805,6 +805,14 @@ test("Overview groups real catalog sensors and preserves display-only choices", 
 const overviewModule = (page: Page, type: string) =>
   page.locator(`[data-testid="overview-module"][data-module="${type}"]`);
 
+/**
+ * The order of the modules in view mode without the stream state: that module is shown while the stream is
+ * healthy and gives its place to the page's own status line otherwise, so it comes and goes with the stream.
+ */
+async function overviewViewOrder(page: Page): Promise<string[]> {
+  return (await overviewOrder(page)).filter((type) => type !== "telemetry");
+}
+
 async function overviewOrder(page: Page): Promise<string[]> {
   return page
     .getByTestId("overview-module")
@@ -952,7 +960,7 @@ test("personal Overview: arrange, resize, save, reload; no new subscription or h
 
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(overviewModule(page, "history")).toHaveAttribute("data-size", "full");
-    const reloaded = await overviewOrder(page);
+    const reloaded = await overviewViewOrder(page);
     expect(reloaded.indexOf("history")).toBeLessThan(reloaded.indexOf("sensors"));
     expect(reloaded.indexOf("infrastructure")).toBe(reloaded.indexOf("attention") - 1);
     expect(await overviewModulesDoNotOverlap(page)).toBe(true);
@@ -985,7 +993,7 @@ test("personal Overview: arrange, resize, save, reload; no new subscription or h
     await page.getByLabel("Початковий період графіка").selectOption("6h");
     await page.getByTestId("overview-editor-cancel").click();
     await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
-    expect(await overviewOrder(page)).toEqual(reloaded);
+    expect(await overviewViewOrder(page)).toEqual(reloaded);
 
     await page.getByTestId("overview-customize").click();
     await page.getByRole("button", { name: "Налаштування модуля «Історія температур»" }).click();
@@ -1007,7 +1015,7 @@ test("personal Overview: arrange, resize, save, reload; no new subscription or h
     await page.getByTestId("overview-restore-default").click();
     await page.getByTestId("overview-editor-save").click();
     await expect(overviewModule(page, "history")).toHaveAttribute("data-size", "two_thirds");
-    const restored = await overviewOrder(page);
+    const restored = await overviewViewOrder(page);
     expect(restored.indexOf("sensors")).toBeLessThan(restored.indexOf("history"));
 
     // one click from a sensor row to its 24-hour history
@@ -1058,11 +1066,10 @@ test("personal Overview on a phone: every edit action without dragging, no horiz
       await expect(overviewModule(page, "sensors")).toBeVisible();
       // one column: the phone shows the list order. The stream state is its first block: the module while
       // the stream is healthy, the page's own status line (and no second copy of it) otherwise.
-      const viewOrder = await overviewOrder(page);
-      expect(viewOrder.filter((type) => type !== "telemetry").slice(0, 2)).toEqual(["sensors", "history"]);
-      if (viewOrder[0] !== "telemetry") {
-        await expect(page.getByLabel("Стан вимірювань наживо")).toBeVisible();
-      }
+      const viewOrder = await overviewViewOrder(page);
+      expect(viewOrder.slice(0, 2)).toEqual(["sensors", "history"]);
+      // the stream state is on the screen once: as the module, or as the page's status line
+      await expect(page.getByLabel("Стан вимірювань наживо")).toHaveCount(1);
       await expectNoDocumentOverflow(page, width);
 
       const customize = page.getByTestId("overview-customize");
@@ -1119,7 +1126,7 @@ test("personal Overview on a phone: every edit action without dragging, no horiz
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
       await page.getByTestId("overview-editor-cancel").click();
       await expect(page.getByTestId("overview-editor-panel")).toHaveCount(0);
-      expect(await overviewOrder(page)).toEqual(viewOrder);
+      expect(await overviewViewOrder(page)).toEqual(viewOrder);
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/", { waitUntil: "domcontentloaded" });
