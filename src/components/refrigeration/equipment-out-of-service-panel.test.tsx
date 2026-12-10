@@ -39,6 +39,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
   it("shows a viewer nothing while no window is declared", () => {
     const { container } = render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet()}
         repository={repositoryWith(vi.fn())}
         canManage={false}
@@ -52,6 +53,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
   it("shows everyone a declared window and what it pauses, without controls for a viewer", () => {
     render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet({ outOfServiceUntil: new Date(Date.now() + 2 * HOUR).toISOString() })}
         repository={repositoryWith(vi.fn())}
         canManage={false}
@@ -70,6 +72,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
   it("names the control as unavailable when the server or the repository cannot store the window", () => {
     const { rerender, container } = render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet({ outOfServiceUntil: undefined })}
         repository={repositoryWith(vi.fn())}
         canManage
@@ -83,6 +86,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
 
     rerender(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet()}
         repository={repositoryWith()}
         canManage
@@ -94,6 +98,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
     // a viewer is not told about a control they could not use anyway
     rerender(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet({ outOfServiceUntil: undefined })}
         repository={repositoryWith(vi.fn())}
         canManage={false}
@@ -114,6 +119,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
     const onEquipmentChange = vi.fn();
     render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={equipment}
         repository={repositoryWith(setOutOfService)}
         canManage
@@ -145,6 +151,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
     const setOutOfService = vi.fn();
     render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet()}
         repository={repositoryWith(setOutOfService)}
         canManage
@@ -172,6 +179,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
     const onEquipmentChange = vi.fn();
     render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={equipment}
         repository={repositoryWith(setOutOfService)}
         canManage
@@ -201,6 +209,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
     const onEquipmentChange = vi.fn();
     render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={equipment}
         repository={repositoryWith(setOutOfService, get)}
         canManage
@@ -228,6 +237,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
       .mockRejectedValueOnce(new RefrigerationEquipmentRepositoryError("denied", "permission_denied", 403));
     render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet({ outOfServiceUntil: new Date(Date.now() + HOUR).toISOString() })}
         repository={repositoryWith(setOutOfService)}
         canManage
@@ -248,6 +258,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
     vi.setSystemTime(new Date("2026-12-10T10:00:00Z"));
     render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet({ outOfServiceUntil: "2026-12-10T10:00:05Z" })}
         repository={repositoryWith(vi.fn())}
         canManage
@@ -268,6 +279,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
   it("offers nothing for retired equipment", () => {
     const { container } = render(
       <EquipmentOutOfServicePanel
+        variant="controls"
         equipment={cabinet({
           lifecycleStatus: "retired",
           outOfServiceUntil: new Date(Date.now() + HOUR).toISOString(),
@@ -278,6 +290,79 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
       />,
     );
 
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("keeps the cabinet screen free unless a window is declared, then shows one compact line", () => {
+    const { container, rerender } = render(
+      <EquipmentOutOfServicePanel
+        variant="banner"
+        equipment={cabinet()}
+        repository={repositoryWith(vi.fn())}
+        canManage
+        onEquipmentChange={vi.fn()}
+      />,
+    );
+    // no window: nothing above the scheme or the chart, even for a manager
+    expect(container).toBeEmptyDOMElement();
+
+    rerender(
+      <EquipmentOutOfServicePanel
+        variant="banner"
+        equipment={cabinet({ outOfServiceUntil: undefined })}
+        repository={repositoryWith(vi.fn())}
+        canManage
+        onEquipmentChange={vi.fn()}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+
+    rerender(
+      <EquipmentOutOfServicePanel
+        variant="banner"
+        equipment={cabinet({ outOfServiceUntil: new Date(Date.now() + HOUR).toISOString() })}
+        repository={repositoryWith(vi.fn())}
+        canManage={false}
+        onEquipmentChange={vi.fn()}
+      />,
+    );
+    const banner = screen.getByTestId("equipment-out-of-service-banner");
+    expect(banner).toHaveTextContent(/Поза роботою до \d{2}:\d{2}\./);
+    expect(banner).toHaveTextContent(
+      "Сигнали «Вище межі» й «Нижче межі» цієї вітрини на «Огляді» призупинено.",
+    );
+    // a viewer sees the state and no control
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("lets a manager end the window from the cabinet screen and hides the line at the deadline", async () => {
+    const equipment = cabinet({ outOfServiceUntil: new Date(Date.now() + HOUR).toISOString() });
+    const ended = { ...equipment, version: 4, outOfServiceUntil: null };
+    const setOutOfService = vi.fn().mockResolvedValue(ended);
+    const onEquipmentChange = vi.fn();
+    const { container, rerender } = render(
+      <EquipmentOutOfServicePanel
+        variant="banner"
+        equipment={equipment}
+        repository={repositoryWith(setOutOfService)}
+        canManage
+        onEquipmentChange={onEquipmentChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Відновити сигнали зараз" }));
+    await waitFor(() => expect(onEquipmentChange).toHaveBeenCalledWith(ended));
+    expect(setOutOfService).toHaveBeenCalledWith(equipment.id, null, 3);
+
+    rerender(
+      <EquipmentOutOfServicePanel
+        variant="banner"
+        equipment={ended}
+        repository={repositoryWith(setOutOfService)}
+        canManage
+        onEquipmentChange={onEquipmentChange}
+      />,
+    );
     expect(container).toBeEmptyDOMElement();
   });
 });

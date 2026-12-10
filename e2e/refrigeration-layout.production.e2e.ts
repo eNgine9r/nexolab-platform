@@ -2797,6 +2797,12 @@ test("«Поза роботою» on a server that cannot store it: the control 
   await page.goto(absoluteRoute(`/refrigeration/${encodeURIComponent(cabinetId)}`), {
     waitUntil: "domcontentloaded",
   });
+  // nothing is added above the scheme; the reason is in the equipment passport, where the control would be
+  await expect(page.getByRole("button", { name: "Відкрити паспорт обладнання" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId("equipment-out-of-service-banner")).toHaveCount(0);
+  await page.getByRole("button", { name: "Відкрити паспорт обладнання" }).click();
   await expect(page.getByTestId("equipment-out-of-service-unsupported")).toContainText(
     "Режим «Поза роботою» недоступний: сервер цієї версії його ще не підтримує.",
     { timeout: 60_000 },

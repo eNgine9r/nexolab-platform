@@ -20,8 +20,21 @@ import {
 } from "@/features/refrigeration/out-of-service";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
+type PanelProps = {
+  equipment: RefrigerationEquipment;
+  repository: RefrigerationEquipmentRepository | null;
+  canManage: boolean;
+  onEquipmentChange: (equipment: RefrigerationEquipment) => void;
+  /**
+   * `banner` — on the cabinet screen itself: one compact line, shown only while a window is declared, so the
+   * scheme and the chart keep their place in the first window. `controls` — in the equipment passport: the
+   * explanation, the form and, for an older server, the reason the mode is unavailable.
+   */
+  variant: "banner" | "controls";
+};
+
 /**
- * #2239: the «Поза роботою» window of one cabinet, on the cabinet screen.
+ * #2239: the «Поза роботою» window of one cabinet.
  *
  * Everyone sees a declared window and its end. A user with the equipment right declares it for a chosen time and
  * can end it early. Only the cabinet's «Вище межі» / «Нижче межі» flags on the Overview are paused; readings,
@@ -33,12 +46,8 @@ export function EquipmentOutOfServicePanel({
   repository,
   canManage,
   onEquipmentChange,
-}: {
-  equipment: RefrigerationEquipment;
-  repository: RefrigerationEquipmentRepository | null;
-  canManage: boolean;
-  onEquipmentChange: (equipment: RefrigerationEquipment) => void;
-}) {
+  variant,
+}: PanelProps) {
   const timeZone = useDisplayTimeZone();
   const inputId = useId();
   const [now, setNow] = useState(() => Date.now());
@@ -63,21 +72,6 @@ export function EquipmentOutOfServicePanel({
   }, [activeUntilMs]);
 
   if (equipment.lifecycleStatus === "retired") return null;
-  if (state.kind === "unsupported") {
-    // a viewer has nothing to do here; a manager is told why the control is missing
-    return canManage ? (
-      <p
-        data-testid="equipment-out-of-service-unsupported"
-        className="mb-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-[11px] leading-4 text-slate-400"
-      >
-        Режим «Поза роботою» недоступний: сервер цієї версії його ще не підтримує.
-      </p>
-    ) : null;
-  }
-  if (state.kind === "inactive" && !canManage) return null;
-
-  const chosenMs = chosen ? fromZonedInputValue(chosen, timeZone) : null;
-  const problem = chosen ? outOfServiceDeadlineProblem(chosenMs, now) : null;
 
   const send = async (until: string | null) => {
     if (!repository?.setOutOfService || busy) return;
@@ -105,6 +99,76 @@ export function EquipmentOutOfServicePanel({
     }
   };
 
+  const failure = error ? (
+    <p
+      role="alert"
+      data-testid="equipment-out-of-service-error"
+      className="mt-2 flex items-start gap-2 rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-1.5 leading-5 text-rose-100"
+    >
+      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      {error}
+    </p>
+  ) : null;
+
+  const endButton = (
+    <button
+      type="button"
+      data-testid="equipment-out-of-service-end"
+      disabled={busy}
+      onClick={() => void send(null)}
+      className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-emerald-300/30 bg-emerald-400/10 px-3 font-semibold text-emerald-100 transition hover:bg-emerald-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:opacity-60"
+    >
+      {busy ? (
+        <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+      ) : (
+        <PlayCircle className="h-4 w-4" aria-hidden="true" />
+      )}
+      Відновити сигнали зараз
+    </button>
+  );
+
+  if (variant === "banner") {
+    // nothing on the cabinet screen unless a window is declared: the scheme and the chart keep the first window
+    if (state.kind !== "active") return null;
+    return (
+      <section
+        data-testid="equipment-out-of-service-banner"
+        aria-label="Режим «Поза роботою»"
+        className="mb-2 rounded-xl border border-amber-300/25 bg-amber-300/[0.07] px-3 py-1.5 text-xs text-amber-50"
+      >
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <p role="status" className="flex min-w-0 flex-1 basis-56 items-start gap-2 leading-5">
+            <PauseCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-200" aria-hidden="true" />
+            <span>
+              <strong className="font-semibold">
+                Поза роботою {formatOutOfServiceUntil(state.untilMs, now, timeZone)}.
+              </strong>{" "}
+              Сигнали «Вище межі» й «Нижче межі» цієї вітрини на «Огляді» призупинено.
+            </span>
+          </p>
+          {canManage ? endButton : null}
+        </div>
+        {failure}
+      </section>
+    );
+  }
+
+  if (state.kind === "unsupported") {
+    // a viewer has nothing to do here; a manager is told why the control is missing
+    return canManage ? (
+      <p
+        data-testid="equipment-out-of-service-unsupported"
+        className="mb-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-[11px] leading-4 text-slate-400"
+      >
+        Режим «Поза роботою» недоступний: сервер цієї версії його ще не підтримує.
+      </p>
+    ) : null;
+  }
+  if (state.kind === "inactive" && !canManage) return null;
+
+  const chosenMs = chosen ? fromZonedInputValue(chosen, timeZone) : null;
+  const problem = chosen ? outOfServiceDeadlineProblem(chosenMs, now) : null;
+
   const openForm = () => {
     setError(null);
     setChosen(activeUntilMs === null ? "" : toZonedInputValue(activeUntilMs, timeZone));
@@ -116,7 +180,7 @@ export function EquipmentOutOfServicePanel({
       data-testid="equipment-out-of-service"
       data-state={state.kind}
       aria-label="Режим «Поза роботою»"
-      className={`mb-2 rounded-xl border px-3 py-2 text-xs ${
+      className={`mb-3 rounded-xl border px-3 py-2 text-xs ${
         state.kind === "active"
           ? "border-amber-300/25 bg-amber-300/[0.07] text-amber-50"
           : "border-white/[0.07] bg-white/[0.02] text-slate-300"
@@ -145,22 +209,7 @@ export function EquipmentOutOfServicePanel({
         </p>
         {canManage && !formOpen ? (
           <div className="flex shrink-0 flex-wrap items-center gap-2">
-            {state.kind === "active" ? (
-              <button
-                type="button"
-                data-testid="equipment-out-of-service-end"
-                disabled={busy}
-                onClick={() => void send(null)}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-emerald-300/30 bg-emerald-400/10 px-3 font-semibold text-emerald-100 transition hover:bg-emerald-400/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:opacity-60"
-              >
-                {busy ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
-                ) : (
-                  <PlayCircle className="h-4 w-4" aria-hidden="true" />
-                )}
-                Відновити сигнали зараз
-              </button>
-            ) : null}
+            {state.kind === "active" ? endButton : null}
             <button
               type="button"
               data-testid="equipment-out-of-service-open"
@@ -260,16 +309,7 @@ export function EquipmentOutOfServicePanel({
         </form>
       ) : null}
 
-      {error ? (
-        <p
-          role="alert"
-          data-testid="equipment-out-of-service-error"
-          className="mt-2 flex items-start gap-2 rounded-lg border border-rose-400/25 bg-rose-400/10 px-2.5 py-1.5 leading-5 text-rose-100"
-        >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-          {error}
-        </p>
-      ) : null}
+      {failure}
     </section>
   );
 }
