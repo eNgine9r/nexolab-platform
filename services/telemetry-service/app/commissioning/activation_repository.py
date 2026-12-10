@@ -234,8 +234,10 @@ class CommissioningActivationRepository:
             attempt.state = state
             attempt.evidence = evidence
             attempt.completed_at = now
+            superseded: list[EquipmentCommissioningSession] = []
             if state == "active":
                 commissioning.lifecycle = "active"
+                superseded = self._close_superseded(db, attempt, commissioning, organization_id, now)
             elif state == "rolled_back":
                 commissioning.lifecycle = "rolled_back"
             else:
@@ -257,8 +259,66 @@ class CommissioningActivationRepository:
                 ),
                 session=db,
             )
+            for earlier in superseded:
+                self._security_repository.append_audit_event(
+                    replace(
+                        audit_event,
+                        action="equipment.commissioning.session.superseded",
+                        entity_id=earlier.id,
+                        before_snapshot={"lifecycle": "active", "profile_id": earlier.profile_id},
+                        after_snapshot={
+                            "lifecycle": earlier.lifecycle,
+                            "superseded_by_session_id": commissioning.id,
+                            "superseded_by_profile_id": commissioning.profile_id,
+                            "activation_attempt_id": attempt.id,
+                            "modbus_writes": "none",
+                            "hardware_writes": "none",
+                        },
+                    ),
+                    session=db,
+                )
             db.expunge(attempt)
             return attempt
+
+    def _close_superseded(
+        self,
+        db: Session,
+        attempt: EquipmentCommissioningActivationAttempt,
+        commissioning: EquipmentCommissioningSession,
+        organization_id: str,
+        now: datetime,
+    ) -> list[EquipmentCommissioningSession]:
+        """#2236: close the earlier registration of the same instrument once the new one is confirmed.
+
+        The plan names the candidates; each is checked again under a row lock, because the plan may be minutes
+        old. The earlier registration becomes `cancelled` (the lifecycle set has no separate value for it and
+        the schema stays as it is); the audit entry says which registration replaced it.
+        """
+        plan = attempt.plan if isinstance(attempt.plan, dict) else {}
+        candidates = plan.get("supersedes_session_ids")
+        closed: list[EquipmentCommissioningSession] = []
+        for session_id in candidates if isinstance(candidates, list) else []:
+            earlier = db.scalar(
+                select(EquipmentCommissioningSession)
+                .where(
+                    EquipmentCommissioningSession.id == str(session_id),
+                    EquipmentCommissioningSession.organization_id == organization_id,
+                )
+                .with_for_update()
+            )
+            if (
+                earlier is None
+                or earlier.lifecycle != "active"
+                or not _is_attached_count_increase(earlier, commissioning)
+            ):
+                continue
+            earlier.lifecycle = "cancelled"
+            earlier.cancelled_at = now
+            earlier.version += 1
+            earlier.updated_by = attempt.actor_subject
+            earlier.updated_at = now
+            closed.append(earlier)
+        return closed
 
     def latest(
         self,
@@ -452,13 +512,22 @@ class CommissioningActivationRepository:
             EquipmentCommissioningSession.bus_id == row.bus_id,
             EquipmentCommissioningSession.lifecycle == "active",
         )).all()
-        if any(peer.unit_id is not None and requested_units.intersection(profile_unit_ids(peer.profile_id, peer.unit_id)) for peer in peers):
+        # #2236: an active registration of the same instrument with fewer attached probes is not a competitor.
+        # The new registration takes its place once its activation is confirmed; until then it stays active.
+        superseded_ids = sorted(peer.id for peer in peers if _is_attached_count_increase(peer, row))
+        if any(
+            peer.id not in superseded_ids
+            and peer.unit_id is not None
+            and requested_units.intersection(profile_unit_ids(peer.profile_id, peer.unit_id))
+            for peer in peers
+        ):
             raise CommissioningActivationConflictError("Another instrument owns part of this Modbus address range")
         conflict = db.scalar(
             select(EquipmentCommissioningSession.id)
             .where(
                 EquipmentCommissioningSession.organization_id == organization_id,
                 EquipmentCommissioningSession.id != row.id,
+                EquipmentCommissioningSession.id.notin_(superseded_ids),
                 EquipmentCommissioningSession.lifecycle == "active",
                 or_(
                     (EquipmentCommissioningSession.target_equipment_key == row.target_equipment_key)
@@ -546,6 +615,7 @@ class CommissioningActivationRepository:
                 else "refrigeration_controller" if family == "embraco" else "commissioning_target"
             ),
             "warnings": warnings,
+            "supersedes_session_ids": superseded_ids,
             "will_not_perform": [
                 "Modbus FC05/06/15/16 writes",
                 "controller parameter changes",
@@ -588,6 +658,24 @@ class CommissioningActivationRepository:
         if row is None:
             raise CommissioningNotFoundError(session_id)
         return row
+
+
+def _is_attached_count_increase(
+    existing: EquipmentCommissioningSession, requested: EquipmentCommissioningSession
+) -> bool:
+    """#2236: both registrations describe one section instrument and the requested one declares more probes."""
+    before = section_probe_count(existing.profile_id)
+    after = section_probe_count(requested.profile_id)
+    return (
+        before is not None
+        and after is not None
+        and after > before
+        and existing.node_id == requested.node_id
+        and existing.bus_id == requested.bus_id
+        and existing.unit_id == requested.unit_id
+        and existing.stable_transport_identifier == requested.stable_transport_identifier
+        and existing.target_equipment_key == requested.target_equipment_key
+    )
 
 
 def _idempotency_key(value: str) -> str:

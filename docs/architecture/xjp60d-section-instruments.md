@@ -42,3 +42,17 @@ that are not polled, which is what the rollback needs; an operator-driven
 decrease of polled inputs stays out of scope. Test-site
 replacement of obsolete intents/registry entries requires retained prior state,
 explicit bounded identities and an audit/checkpoint. It is not a Modbus write.
+
+In the Telemetry Service the higher count is a new commissioning registration
+of the same instrument: the same node, bus, adapter, first address and target,
+a section profile with more probes. The activation plan names the active
+registration it replaces (`supersedes_session_ids`) instead of refusing the
+address range. That earlier registration stays `active` until the new
+activation is confirmed by the Device Agent health and fresh local telemetry;
+then it is closed as `cancelled` with the audit action
+`equipment.commissioning.session.superseded`, so one instrument never has two
+active registrations. A failed or rolled-back activation leaves the earlier
+registration as it was. The lifecycle set and the schema are unchanged. The
+runtime evidence is the same as for any activation: the agent schedules every
+declared target and the instrument reports after the start; a valid reading
+of each added probe is what the preflight proves before that.
