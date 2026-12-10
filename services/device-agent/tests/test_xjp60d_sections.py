@@ -276,6 +276,103 @@ class Xjp60dSectionTests(unittest.TestCase):
                 for client in restarted._bus_clients.values(): client.close()
             case.tearDown()
 
+    def test_rollback_of_a_superseded_count_increase_is_refused_before_any_change(self):
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                targets = [t.lifecycle for t in registry.document.targets if t.device_id == device.device_id]
+                return device.profile_version, targets, registry.revision
+
+            for activation_id, count in (("two", 2), ("four", 4), ("six", 6)):
+                assert case.agent.commissioning_activation(request(activation_id, count))["state"] == "active"
+            before = state()
+            assert before[:2] == ("dixell-xjp60d-sections-v1-6", ["active"] * 6)
+
+            # the four-probe step is no longer the newest: undoing it would stop inputs the six-probe step polls
+            with self.assertRaisesRegex(ValueError, "later activation changed the attached-probe count"):
+                case.agent.commissioning_activation(request("four", 4, action="rollback"))
+            assert state() == before
+
+            # newest first, then the older one
+            assert case.agent.commissioning_activation(request("six", 6, action="rollback"))["state"] == "rolled_back"
+            assert state()[:2] == ("dixell-xjp60d-sections-v1-4", ["active"] * 4 + ["reserve"] * 2)
+            assert case.agent.commissioning_activation(request("four", 4, action="rollback"))["state"] == "rolled_back"
+            assert state()[:2] == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+        finally:
+            case.tearDown()
+
+    def test_a_stop_between_the_count_increase_and_its_journal_can_still_be_rolled_back(self):
+        from unittest.mock import patch
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                return device.profile_version, [
+                    t.lifecycle for t in registry.document.targets if t.device_id == device.device_id
+                ]
+
+            assert case.agent.commissioning_activation(request("two", 2))["state"] == "active"
+            journal = case.agent._commissioning_activation_journal
+            real_save = journal.save
+
+            def failing_save(activation_id, fingerprint, journal_state, document):
+                if journal_state == "prepared":
+                    raise RuntimeError("stopped before the prepared record was written")
+                return real_save(activation_id, fingerprint, journal_state, document)
+
+            with patch.object(journal, "save", side_effect=failing_save):
+                with self.assertRaisesRegex(RuntimeError, "stopped before"):
+                    case.agent.commissioning_activation(request("six", 6))
+            # the registry already holds the higher count; the new inputs are candidates, not polled
+            assert state() == ("dixell-xjp60d-sections-v1-6", ["active"] * 2 + ["discovery_only"] * 4)
+            # ... and the earlier count was recorded before that change
+            recorded = journal.load("six")
+            assert recorded["state"] == "reprofiling"
+            assert recorded["reprofile"] == {
+                "from": "dixell-xjp60d-sections-v1-2", "to": "dixell-xjp60d-sections-v1-6",
+            }
+
+            rolled = case.agent.commissioning_activation(request("six", 6, action="rollback"))
+            assert rolled["state"] == "rolled_back"
+            assert state() == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+
+            # a retry after the same stop completes the activation and still knows the earlier count
+            with patch.object(journal, "save", side_effect=failing_save):
+                with self.assertRaisesRegex(RuntimeError, "stopped before"):
+                    case.agent.commissioning_activation(request("six-again", 6))
+            done = case.agent.commissioning_activation(request("six-again", 6))
+            assert done["state"] == "active" and state() == ("dixell-xjp60d-sections-v1-6", ["active"] * 6)
+            assert journal.load("six-again")["reprofile"]["from"] == "dixell-xjp60d-sections-v1-2"
+            assert case.agent.commissioning_activation(request("six-again", 6, action="rollback"))["state"] == "rolled_back"
+            assert state() == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+        finally:
+            case.tearDown()
+
     def test_activation_still_refuses_another_family_or_a_lower_count_at_an_enrolled_address(self):
         from test_dual_bus_main import CommissioningActivationRuntimeTests
         from commissioning_activation import CommissioningActivationRequest

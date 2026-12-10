@@ -691,7 +691,27 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
                     self._commissioning_activation_journal.save(request.activation_id, fingerprint, "recovery_required", recovery)
                     return self._activation_response(request, {**recovery, "state": "recovery_required"})
             else:
-                enrolled_profile = self._enrolled_profile_version(current, request)
+                recorded = journal.get("reprofile") if journal is not None else None
+                enrolled_profile = (
+                    str(recorded.get("from"))
+                    if isinstance(recorded, dict)
+                    else self._enrolled_profile_version(current, request)
+                )
+                if journal is None and enrolled_profile is not None and is_attached_count_increase(
+                    enrolled_profile, request.profile_version
+                ):
+                    # #2236: the earlier count is recorded before the registry changes, so a stop between the
+                    # two writes still leaves a journal that a rollback can restore from
+                    journal = {
+                        "reprofile": {"from": enrolled_profile, "to": request.profile_version},
+                        "profile_id": request.profile_id,
+                        "profile_version": request.profile_version,
+                        "bus_id": request.bus_id,
+                        "unit_id": request.unit_id,
+                    }
+                    self._commissioning_activation_journal.save(
+                        request.activation_id, fingerprint, "reprofiling", journal
+                    )
                 current = self._ensure_commissioning_inventory(current, request, profile.device_family, actor)
                 self._registry = current
 
@@ -716,10 +736,8 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
                 "unit_id": request.unit_id,
             }
             if journal is not None and isinstance(journal.get("reprofile"), dict):
-                prepared["reprofile"] = journal["reprofile"]
-            elif journal is None and enrolled_profile not in (None, request.profile_version):
                 # #2236: the instrument was enrolled with fewer attached probes; a rollback restores that count
-                prepared["reprofile"] = {"from": enrolled_profile, "to": request.profile_version}
+                prepared["reprofile"] = journal["reprofile"]
             self._commissioning_activation_journal.save(request.activation_id, fingerprint, "prepared", prepared)
             device_mutations = () if device.lifecycle == "active" else (DeviceLifecycleMutation(device.device_id, "active"),)
             target_mutations = tuple(
@@ -815,6 +833,26 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         return None
 
     @staticmethod
+    def _require_rollback_profile(
+        current: AcquisitionRegistry, request: CommissioningActivationRequest, journal: dict[str, Any]
+    ) -> None:
+        """#2236: refuse the rollback of an activation whose count a later activation has raised again.
+
+        Checked before anything is changed: undoing the older step would stop inputs that the newer
+        activation polls. The newer activation is rolled back first.
+        """
+        reprofile = journal.get("reprofile")
+        if not isinstance(reprofile, dict):
+            return
+        allowed = {str(reprofile.get("from", "")), str(reprofile.get("to", ""))}
+        for device in current.document.devices:
+            if device.bus_id == request.bus_id and device.unit_id == request.unit_id:
+                if device.profile_version not in allowed:
+                    raise ValueError(
+                        "a later activation changed the attached-probe count; roll that activation back first"
+                    )
+
+    @staticmethod
     def _section_reprofile_reverted(
         current: AcquisitionRegistry, request: CommissioningActivationRequest, journal: dict[str, Any]
     ) -> bool:
@@ -890,50 +928,61 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         if journal["state"] == "recovery_required":
             return self._activation_response(request, journal)
         with self._bus_operation_lock, self._registry_lock:
-            current = self._registry
-            if self._section_reprofile_reverted(current, request, journal):
-                # #2236: the earlier count is already back, so the added inputs are in reserve again and no
-                # longer match the lifecycles recorded for them; the rollback is complete, not in conflict
-                rolled = {**journal, "registry_revision_rollback": current.revision}
-                self._commissioning_activation_journal.save(request.activation_id, fingerprint, "rolled_back", rolled)
-                return self._activation_response(request, {**rolled, "state": "rolled_back"})
-            state = self._prepared_activation_state(current, journal)
-            if state == "rollback":
-                current = self._revert_section_reprofile(current, request, journal)
-                rolled = {**journal, "registry_revision_rollback": current.revision}
-                self._commissioning_activation_journal.save(request.activation_id, fingerprint, "rolled_back", rolled)
-                self.scheduler.reconcile(self._registry_snapshot())
-                return self._activation_response(request, {**rolled, "state": "rolled_back"})
-            if state != "active":
-                recovery = {**journal, "reason": "affected registry lifecycle changed before rollback"}
-                self._commissioning_activation_journal.save(request.activation_id, fingerprint, "recovery_required", recovery)
-                return self._activation_response(request, {**recovery, "state": "recovery_required"})
-            rollback = journal.get("rollback", {})
-            target_lifecycles = rollback.get("target_lifecycles", {}) if isinstance(rollback, dict) else {}
-            device_id = str(journal["device_id"])
-            device_lifecycle = str(rollback.get("device_lifecycle", "reserve"))
-            device_mutations = () if device_lifecycle == "active" else (DeviceLifecycleMutation(device_id, device_lifecycle),)
-            target_mutations = tuple(
-                LifecycleMutation(str(target_id), str(lifecycle))
-                for target_id, lifecycle in target_lifecycles.items()
-                if lifecycle != "active"
+            state, document, registry_changed = self._rollback_under_locks(request, journal)
+        # the scheduler takes the registry lock itself, so it is reconciled only after the locks are released
+        if registry_changed:
+            self.scheduler.reconcile(self._registry_snapshot())
+        self._commissioning_activation_journal.save(request.activation_id, fingerprint, state, document)
+        return self._activation_response(request, {**document, "state": state})
+
+    def _rollback_under_locks(
+        self, request: CommissioningActivationRequest, journal: dict[str, Any]
+    ) -> tuple[str, dict[str, Any], bool]:
+        """The journal state to record, its document, and whether the registry changed."""
+        current = self._registry
+        # #2236: checked before anything is changed
+        self._require_rollback_profile(current, request, journal)
+        if self._section_reprofile_reverted(current, request, journal):
+            # the earlier count is already back, so the added inputs are in reserve again and no longer match
+            # the lifecycles recorded for them; the rollback is complete, not in conflict
+            return "rolled_back", {**journal, "registry_revision_rollback": current.revision}, False
+        state = self._prepared_activation_state(current, journal)
+        if state == "rollback":
+            reverted = self._revert_section_reprofile(current, request, journal)
+            return (
+                "rolled_back",
+                {**journal, "registry_revision_rollback": reverted.revision},
+                reverted is not current,
             )
-            if device_mutations or target_mutations:
-                current = self._registry_store.update(
-                    current,
-                    expected_revision=current.revision,
-                    actor=f"commissioning:{request.activation_id}",
-                    reason="Rollback incomplete commissioning activation to prior non-polling lifecycle",
-                    device_mutations=device_mutations,
-                    target_mutations=target_mutations,
-                )
-                self._registry = current
-                self._sync_legacy_xjp60d_state(current)
-            current = self._revert_section_reprofile(current, request, journal)
-        self.scheduler.reconcile(self._registry_snapshot())
-        rolled = {**journal, "registry_revision_rollback": current.revision}
-        self._commissioning_activation_journal.save(request.activation_id, fingerprint, "rolled_back", rolled)
-        return self._activation_response(request, {**rolled, "state": "rolled_back"})
+        if state != "active":
+            return (
+                "recovery_required",
+                {**journal, "reason": "affected registry lifecycle changed before rollback"},
+                False,
+            )
+        rollback = journal.get("rollback", {})
+        target_lifecycles = rollback.get("target_lifecycles", {}) if isinstance(rollback, dict) else {}
+        device_id = str(journal["device_id"])
+        device_lifecycle = str(rollback.get("device_lifecycle", "reserve"))
+        device_mutations = () if device_lifecycle == "active" else (DeviceLifecycleMutation(device_id, device_lifecycle),)
+        target_mutations = tuple(
+            LifecycleMutation(str(target_id), str(lifecycle))
+            for target_id, lifecycle in target_lifecycles.items()
+            if lifecycle != "active"
+        )
+        if device_mutations or target_mutations:
+            current = self._registry_store.update(
+                current,
+                expected_revision=current.revision,
+                actor=f"commissioning:{request.activation_id}",
+                reason="Rollback incomplete commissioning activation to prior non-polling lifecycle",
+                device_mutations=device_mutations,
+                target_mutations=target_mutations,
+            )
+            self._registry = current
+            self._sync_legacy_xjp60d_state(current)
+        current = self._revert_section_reprofile(current, request, journal)
+        return "rolled_back", {**journal, "registry_revision_rollback": current.revision}, True
 
     @staticmethod
     def _activation_response(request: CommissioningActivationRequest, journal: dict[str, Any]) -> dict[str, Any]:
