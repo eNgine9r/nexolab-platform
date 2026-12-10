@@ -162,6 +162,21 @@
   },
   "work_packages": [
     {
+      "issue": 2235,
+      "title": "Include commissioned meter power in the Overview",
+      "branch": "fix/2235-overview-meter-power",
+      "lifecycle": "review",
+      "scope": "Frontend power aggregation only; scoped inventory, fresh readings and canonical meter identity.",
+      "evidence": {
+        "checks": {
+          "focused": "22 passed",
+          "lint": "passed",
+          "typecheck": "passed",
+          "build": "passed"
+        }
+      }
+    },
+    {
       "issue": 1530,
       "title": "Apply individually assigned page grants to navigation",
       "lifecycle": "blocked",

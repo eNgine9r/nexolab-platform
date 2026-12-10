@@ -1,3 +1,9 @@
+## 2026-12-10 ? Overview diagnosis separates display, threshold and RS-485
+
+- #2235 is a frontend power-tile fix; the SDM120 active-power target is read by Device Agent. Site confirmation follows a separately approved frontend release.
+- #2227: Dixell address 1 continues to return protocol errors while other inputs report. The owner confirmed nine unprogrammed controllers share the RS-485 line. A collision is a hypothesis until tested with the new controllers isolated by the owner.
+- The owner confirmed the CoolesSlim cabinet is not cooling. Its temperature-limit flags come from the controller. Establish the intended standby alert behavior before changing any threshold or alarm rule.
+
 ## 2026-12-10 — Dixell К.116–К.125 (#2230): waits for the owner; two limits found
 
 - **Waiting for the owner:** programming of the nine new controllers; the table «marking → bus → first address → connected inputs»; the decision on the RS-485 line (the existing one or a separate line with its own adapter) and the polling interval for the new inputs; the confirmation that addresses 1–6 are К.115 and 7–12 are К.120.
