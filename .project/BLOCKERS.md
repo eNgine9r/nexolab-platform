@@ -1,3 +1,9 @@
+## 2026-12-10 — «Поза роботою» (#2239) on the installation needs the backend activation
+
+- The mode stores its deadline in the Telemetry Service (migration `20261210_0045`). The production backend is at schema head `0039` and stays there until DR #1428 passes and the owner approves the activation (`docs/operations/backend-agent-activation-after-dr-1428.md`).
+- A frontend-only release is still safe: the new frontend treats a server without the field as «unsupported», shows every flag as before and names the control as unavailable.
+- So the scenario «Поза роботою» after sign-in cannot be confirmed on the Raspberry Pi with a frontend release alone. Owner's decision: activate the backend after DR #1428, or accept the mode as bench-verified until then.
+
 ## 2026-12-10 ? Overview diagnosis separates display, threshold and RS-485
 
 - #2235 is a frontend power-tile fix; the SDM120 active-power target is read by Device Agent. Site confirmation follows a separately approved frontend release.

@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T20:19:17Z",
+  "timestamp": "2026-12-10T22:10:00Z",
   "actor": "codex",
   "event": "Implemented the Overview commissioned-meter power fix (#2235); focused tests, lint, typecheck and build passed. Site remains on 13496544.",
   "baselines": {
@@ -6599,5 +6599,13 @@
       "confirmation": "owner programs the addresses or disconnects the new branch for a minute; agent reads only"
     },
     "interval_table": "30 s up to 5 controllers on the line, 60 s up to 10, about 90 s for all 11 (gate 75 %, request budget 0.367 s, two requests per input)"
+  },
+  "out_of_service_2239": {
+    "issue": 2239,
+    "state": "implemented in one PR (backend + frontend + browser scenario); CI pending",
+    "backend": "migration 20261210_0045 (nullable out_of_service_until); PUT /api/v1/equipment/{id}/out-of-service; merge-only until DR #1428",
+    "frontend": "cabinet panel, Overview rows, attention list, shell signal and signals KPI share src/features/refrigeration/out-of-service.ts; a server without the field is unsupported",
+    "production": "not verifiable on the Raspberry Pi with a frontend-only release: the running backend (schema head 0039) cannot store the window",
+    "evidence": "bench (CI) only"
   }
 }

@@ -1,3 +1,12 @@
+## 2026-12-10 (14) — «Поза роботою» for one cabinet (#2239): backend and frontend in one PR
+
+- **Outcome:** an operator with `equipment.manage` declares a time-limited «Поза роботою» window on the cabinet screen and can end it early. While it lasts, the Overview leaves only that cabinet's «Вище межі» / «Нижче межі» flags out of the sensor list, «Потребує уваги», the shell signal and the «Сигнали з відхиленнями» KPI. Readings, history, stale readings and sensor or connection faults stay; the declared state is named next to the cabinet. The flags return by themselves at the deadline, without a reload.
+- **Backend (merge-only until DR #1428):** nullable `refrigeration_equipment.out_of_service_until` (migration `20261210_0045`, additive; the downgrade drops the column and thereby ends declared windows); `PUT /api/v1/equipment/{id}/out-of-service` with the equipment `If-Match` version, `equipment.manage`, organization scope and an audit event; a naive, past or more than 30 days distant deadline is refused; the ordinary passport edit keeps the deadline; retired equipment stays read-only.
+- **Frontend:** one shared calculation (`src/features/refrigeration/out-of-service.ts`) for the cabinet panel, the Overview rows and the KPI. A server that does not send the field is «unsupported»: the control is named as unavailable for a manager and absent for a viewer, and every flag is shown as before.
+- **Not changed:** the alerts journal and its rules, alert notifications, thresholds, polling, the Device Agent, the lifecycle values.
+- **Production:** the running backend is older (schema head `0039`), so after a frontend-only release the cabinet screen says the mode is unavailable. The scenario works on the installation only after the backend activation, which DR #1428 and the owner's approval gate.
+- **Evidence so far:** bench only (CI). Nothing is verified on the Raspberry Pi.
+
 ## 2026-12-10 (13) — Dixell: log diagnosis of input 1 (#2227); staged plan for the shared line (#2230)
 
 - **Owner's facts (evening of 2026-12-10):** the nine new controllers are already wired to the same RS-485 line as К.115 and К.120 and are not programmed; no physical access now; the address 1 conflict is a hypothesis.
