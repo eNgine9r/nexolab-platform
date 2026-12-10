@@ -33,6 +33,30 @@ The same procedure deployed `c3420ffc` and `3ac0322f` (Operator Broker receipts 
 | Owner approvals | **Given on 2026-12-10** by the owner in the session: `storage.cleanup-regenerable` and the activation of `8a162f49`, the LAN first, then `:443`, with automatic rollback. Removal of anything (`storage.remove-*`) always needs its own approval                                                                                     |
 | DR #1428        | Not affected: frontend only, no backend or Device Agent activation                                                                                                                                                                                                                                                                   |
 
+## Next release candidate: `13496544` (personal Overview, #2224)
+
+Prepared on 2026-12-10, not staged. It carries the module catalogue of the Overview (PR #2225) on top of the release that is live.
+
+| Artifact | GitHub artifact | Build id                | SHA-256 of the ZIP                                                 | Public contract             |
+| -------- | --------------- | ----------------------- | ------------------------------------------------------------------ | --------------------------- |
+| LAN      | 16403206056     | `aFeKNqyDVztv8ZgI9-5aj` | `5cef6e1e01ea23840aa57d0c6921ab501d55b1b06ea49b5a5b4173dc43493304` | `PASS`, same-origin         |
+| `:443`   | 16401332590     | `y_Sh4-BApPSXvEN04KCLW` | `4b970ec082444e7edc0cb460bc89e7f38e8ccc7aba98b82ff7112ed7a70fddab` | `PASS`, the external origin |
+
+- **Source:** `13496544e11e99289a89f6b1247d3fbfef8537de` (`main` after #2225); CI on that commit is GREEN. Built by «Frontend Release Artifact», run 48537601723. GitHub keeps the artifacts until 2026-12-17.
+- **Verified** on the development host, one ZIP at a time, in memory: file digest equals the GitHub digest, CRC, source commit, 12 internal checksums, contracts. The copies were removed.
+- **What it replaces:** LAN `8a162f49` / `HDirBYhj0ty9jq10RZJGQ`, `:443` `8a162f49` / `P1HmAuSdfiMPg9ZUGUtH1`. After the release these become the rollback targets; `c3420ffc` and `3ac0322f` move one step down.
+- **Calls:** the same as in «Execution», with `expect_current_source=8a162f49ca1e553079e6f7bf50d64e9fe6d8e147`, `expect_current_build=HDirBYhj0ty9jq10RZJGQ` for the LAN and `expect_current_build=P1HmAuSdfiMPg9ZUGUtH1` for `:443`. Learned on 2026-12-10: run `storage.cleanup-regenerable build_cache=all-unused` between the LAN `prepare` and `execute` — the build left 20.27 GiB free and the switch does not build.
+- **Space:** 21.61 GiB free at 11:54 UTC; the LAN step needs 23.88 GiB before its ZIP is downloaded — 2.27 GiB short. Sources, all read through the Operator Broker on 2026-12-10:
+  - the Stage 2 dashboard image of `206c841f` — rollback references 0, not protected, no container (its unique size is reported by the owner step);
+  - 31 clean development checkouts, 0.59 GiB, if they pass the per-checkout check;
+  - what is left of the legacy workspaces 1518 (0.39 GiB) and 1520 (1.12 GiB) — the owner's own decision;
+  - the `:443` ZIP of `c3420ffc` in the inbox cannot go through the broker: its CI copy has expired, and the broker keeps a ZIP that cannot be downloaded again;
+  - every other unused NEXOLAB image has rollback references and stays.
+- **Owner step 4:** `owner-package-release-space-4-20261210.sh`, SHA-256 `2aca4d5b7fdab8d304bd806075710d4e93580a0e8f541fa20921427acf9b9a2a`. Read-only report plus approvals for the image and the checkouts; sandbox-tested, not run on the Pi.
+- **Longer term:** the `:443` release directory keeps every earlier release in its rollback stack (twelve entries, about 0.65 GiB each) and has no pruning. A limit on the depth of that stack is a product decision of the owner and needs a change of the release tool.
+- **Approval:** the production activation needs the owner's approval for this candidate, as on 2026-12-10.
+- **Checks after it:** section 10 of `docs/operations/redesign-site-checks-2026-12.md`.
+
 ## Release executed on 2026-12-10
 
 Both interfaces run `8a162f49ca1e553079e6f7bf50d64e9fe6d8e147`. No rollback was needed. Every step below is one Operator Broker call; the tables above this section describe the state before the release.
