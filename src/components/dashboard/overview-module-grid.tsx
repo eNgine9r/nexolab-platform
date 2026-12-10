@@ -375,7 +375,8 @@ export function OverviewModuleGrid({
               >
                 <GripVertical className="h-4 w-4" aria-hidden="true" />
               </button>
-              <span className="min-w-0 flex-1 truncate text-xs font-semibold text-cyan-100">
+              {/* the name keeps its room: in a narrow card the controls go to a second row instead of hiding it */}
+              <span className="min-w-[9rem] flex-1 truncate text-xs font-semibold text-cyan-100">
                 {catalog.title}
               </span>
               <button

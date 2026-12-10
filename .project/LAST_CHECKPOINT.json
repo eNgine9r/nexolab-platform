@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T08:38:35Z",
+  "timestamp": "2026-12-10T10:54:30Z",
   "actor": "claude",
-  "event": "After the release of 8a162f49: site check sheet merged (PR #2220), abrupt host restart recorded (#2221), #1963 limited by missing server-side read access; acceptance waits for site checks by people and the owner's agreement to the WAN disconnection.",
+  "event": "Personal Overview (#2224, PR #2225): module catalogue, arrangement and saved layout implemented and verified in CI on bench data; not on the Raspberry Pi; site checks of the redesign continue with the owner.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6268,7 +6268,7 @@
         "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
       },
       "ssd": {
-        "free_gib": 21.73,
+        "free_gib": 21.63,
         "free_gib_before_dev_worktree_cleanup": 19.38,
         "lan_prepare_needs_gib": 23.67,
         "growth_gib_per_day": 0.45,
@@ -6281,7 +6281,8 @@
         "free_bytes_2026_12_10_0627utc": 22707929088,
         "free_bytes_2026_12_10_0727utc": 25579417600,
         "free_bytes_2026_12_10_0805utc": 23338643456,
-        "free_bytes_2026_12_10_0838utc": 23331266560
+        "free_bytes_2026_12_10_0838utc": 23331266560,
+        "free_bytes_2026_12_10_1054utc": 23221784576
       },
       "owner_request": {
         "needs": [
@@ -6395,7 +6396,18 @@
         "performed": "none yet",
         "a6_static_reading": "nine LAN pages and the 36 files they load at once name no other host; not the WAN test",
         "host_restart_issue": 2221
-      }
+      },
+      "overview_modules_2224": {
+        "issue": 2224,
+        "pull_request": 2225,
+        "state": "implemented; CI on bench data; not released to the Raspberry Pi",
+        "storage": "browser localStorage, key nexolab.overview.layout.v1:<mode>:<organization>:<identity>",
+        "server_changes": "none",
+        "new_dependencies": "none",
+        "site_checks": "docs/operations/redesign-site-checks-2026-12.md, section 10, after the next release",
+        "next_release": "needs a new frontend artifact pair, 23.88 GiB free before the LAN ZIP and the owner's approval"
+      },
+      "host_moved_2026_12_10": "moved by the owner; down 10:41-10:47 UTC; new LAN address; services recovered by themselves; identities unchanged"
     },
     "pass_3_instrument_flow_1923": {
       "parent": 1923,
