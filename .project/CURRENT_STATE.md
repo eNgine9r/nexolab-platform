@@ -1,3 +1,12 @@
+## 2026-12-10 (2) — Host restart recovered; owner cleanup done; five clones removed; 23.82 GiB free
+
+- **Host restart 06:43–06:46 UTC:** reason not visible to the development account. Recovered from repository state: nothing was interrupted except a background watcher; both interfaces answer with unchanged identities; telemetry `ready`; the Device Agent reports `degraded` with the same message as on 2026-12-09.
+- **Owner cleanup (07:11 UTC):** +2.88 GiB by the owner's own actions — the 1518 drop-in of the inactive legacy unit retired (kept as `.retired-20261210`), the unpacked release directories of 1518 and part of 1520 removed, their ZIP archives kept. The owner's report says: release preparation needs a fresh measurement, production activation needs owner approval.
+- **Executed, exactly the one approval issued:** `storage.remove-workspaces`, manifest `95403d82…` — five clean superseded clones, receipt 900, +0.115 GiB. The step-3 package was not needed; manifests W1 and W2 stay unapproved.
+- **Fresh measurement 07:27 UTC:** 23.82 GiB. The LAN step needs 23.88 GiB before its ZIP is downloaded — 0.06 GiB short. Nothing is staged.
+- **Release candidate unchanged:** `main` at `8a162f49`, artifacts until 2026-12-16; production unchanged (`:443` on `3ac0322f`, LAN on `c3420ffc`).
+- **Next:** the owner's approval of the production activation and the last margin of space; then LAN and `:443`; then the site checks.
+
 ## 2026-12-10 (1) — Owner step 2 ran: report received, no approvals; step 3 prepared
 
 - **Step 2 (owner, 06:11–06:14 UTC):** the read-only report on the legacy workspaces 1518/1520 is in the operator inbox. No approvals were issued: the package approves a manifest only if every checkout passes, and neither W1 nor W2 did. The reasons were printed to the owner's terminal only. Nothing was removed or changed.
