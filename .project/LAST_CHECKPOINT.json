@@ -3,15 +3,15 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T07:27:07Z",
+  "timestamp": "2026-12-10T08:05:33Z",
   "actor": "claude",
-  "event": "Host restart recovered; owner cleanup freed 2.88 GiB; five owner-approved clones removed through the broker (receipt 900); 23.82 GiB free, 0.06 GiB short of the LAN gate; candidate 8a162f49 not staged; production activation awaits owner approval.",
+  "event": "UI redesign released: LAN and :443 on 8a162f49 (receipts 904, 910, 912, 913), no rollback; post-release reads pass; site checks (A6 without WAN, technician, two operators, phone, real instrument) not yet performed.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "Dq1nFrHbUe0hDQB-ugeio",
-    "frontend_release": "stage2 dashboard c3420ffc build Dq1nFrHbUe0hDQB-ugeio (LAN, :8443, :8444); protected external UI 3ac0322f build itY9N5vVN13BEyDityWd- (:443/:3105), deployed 2026-12-04 ~15:40 UTC (receipt 755)",
+    "frontend_build_id": "HDirBYhj0ty9jq10RZJGQ",
+    "frontend_release": "stage2 dashboard 8a162f49 build HDirBYhj0ty9jq10RZJGQ (LAN, :8443, :8444); protected external UI 8a162f49 build P1HmAuSdfiMPg9ZUGUtH1 (:443/:3105), deployed 2026-12-10 07:58 and 08:03 UTC (receipts 910, 913); rollback targets c3420ffc (LAN) and 3ac0322f (:443)",
     "frontend_rollback_release": "206c841fccb26de214bd7b5285f9d1f0d1abb0b4 (LAN build hgeiwzHgPWducGoFcaQ09, :443 build MlLuEVPwYg-Fu0_JfIjJN)",
     "frontend_runtime_evidence": "Operator Broker receipts 747/748 (:443 HTTPS_FRONTEND_GREEN) and 745/746 (LAN STAGE2_FRONTEND_GREEN), 2026-12-03",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
@@ -6268,7 +6268,7 @@
         "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
       },
       "ssd": {
-        "free_gib": 23.82,
+        "free_gib": 21.74,
         "free_gib_before_dev_worktree_cleanup": 19.38,
         "lan_prepare_needs_gib": 23.67,
         "growth_gib_per_day": 0.45,
@@ -6277,14 +6277,14 @@
         "free_gib_2026_12_09_1245utc": 20.17,
         "free_gib_2026_12_09_1430utc": 20.14,
         "free_bytes_2026_12_09_1505utc": 21806923776,
-        "short_of_lan_gate_gib": 0.06,
         "free_bytes_2026_12_09_2335utc": 22741110784,
         "free_bytes_2026_12_10_0627utc": 22707929088,
-        "free_bytes_2026_12_10_0727utc": 25579417600
+        "free_bytes_2026_12_10_0727utc": 25579417600,
+        "free_bytes_2026_12_10_0805utc": 23338643456
       },
       "owner_request": {
-        "needs": "owner approval of the production activation of candidate 8a162f49 (LAN then :443) and about 0.03 GiB plus a margin of free space before the LAN ZIP is downloaded",
-        "evidence": "issue 1877, comment «2026-12-10 (2)»"
+        "needs": "site checks after the release: who performs them and when; disconnecting the WAN is agreed separately",
+        "evidence": "docs/operations/redesign-release-candidate.md, «Checks after the release»"
       },
       "candidate": {
         "source": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147",
@@ -6356,7 +6356,34 @@
           }
         ]
       },
-      "host_restart_2026_12_10": "06:43-06:46 UTC, reason not visible to the development account; no interrupted operation; identities unchanged"
+      "host_restart_2026_12_10": "06:43-06:46 UTC, reason not visible to the development account; no interrupted operation; identities unchanged",
+      "released_2026_12_10": {
+        "source": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147",
+        "owner_approval": "in the session on 2026-12-10: storage.cleanup-regenerable and activation, LAN then :443, automatic rollback; keep the 7db6e1a8 ZIPs",
+        "receipts": {
+          "cleanup_regenerable": [
+            903,
+            907
+          ],
+          "lan_prepare": 904,
+          "lan_execute": 910,
+          "https_prepare": 912,
+          "https_execute": 913
+        },
+        "lan": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147 / HDirBYhj0ty9jq10RZJGQ",
+        "https_443": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147 / P1HmAuSdfiMPg9ZUGUtH1",
+        "rollback": "not needed; targets c3420ffc (LAN) and 3ac0322f (:443) kept",
+        "post_release_reads": "identities, pages 200 on both interfaces, sign-in gate, telemetry ready and storing, only the dashboard container changed, 2 of 12 switches",
+        "not_verified": [
+          "live readings seen by a signed-in operator",
+          "A6 with the WAN disconnected",
+          "technician walk-through",
+          "two operators on one scheme (#2173)",
+          "real phone",
+          "real meters and alerts",
+          "real Device Agent and instrument (#1699 after DR #1428)"
+        ]
+      }
     },
     "pass_3_instrument_flow_1923": {
       "parent": 1923,
