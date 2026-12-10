@@ -130,6 +130,19 @@ describe("useOverviewLayout (#2224)", () => {
     expect(types(first.result.current.modules)).toContain("sessions");
   });
 
+  it("a draft dropped by a change of organisation does not come back with the organisation", () => {
+    const { result, rerender } = setup(live(ORG_A, "user-1"));
+    act(() => result.current.startEditing());
+    act(() => result.current.remove("sessions"));
+    expect(result.current.dirty).toBe(true);
+    rerender({ identity: live(ORG_B, "user-1"), available: ALL });
+    expect(result.current.editing).toBe(false);
+    rerender({ identity: live(ORG_A, "user-1"), available: ALL });
+    expect(result.current.editing).toBe(false);
+    expect(result.current.dirty).toBe(false);
+    expect(types(result.current.modules)).toContain("sessions");
+  });
+
   it("a restricted role: closed modules are not shown, even when the record names them", () => {
     const restricted = new Set<OverviewModuleType>(["sensors", "history", "telemetry", "summary"]);
     window.localStorage.setItem(

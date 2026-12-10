@@ -9,6 +9,8 @@ import {
   type OverviewModuleType,
 } from "@/features/dashboard/overview-layout";
 
+import { useUnsavedChanges } from "@/features/navigation/unsaved-changes";
+
 import { OverviewModuleGrid } from "./overview-module-grid";
 
 const mounts = new Map<string, number>();
@@ -22,6 +24,8 @@ function Content({ type }: { type: OverviewModuleType }) {
   return (
     <div data-testid={`content-${type}`}>
       <input aria-label={`note-${type}`} value={text} onChange={(event) => setText(event.target.value)} />
+      {/* a hash link: the test environment does not implement leaving the page */}
+      <a href={`#somewhere-${type}`}>link-{type}</a>
     </div>
   );
 }
@@ -51,6 +55,12 @@ function Harness({
       }}
     />
   );
+}
+
+/** Stands for an editor with unsaved work somewhere on the page. */
+function Unsaved() {
+  useUnsavedChanges(true);
+  return null;
 }
 
 const order = () => screen.getAllByTestId("overview-module").map((slot) => slot.getAttribute("data-module"));
@@ -162,6 +172,39 @@ describe("OverviewModuleGrid (#2224)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Налаштування модуля «Потребує уваги»" }));
     fireEvent.change(screen.getByLabelText("Карток відхилень до «Показати всі»"), { target: { value: "8" } });
     expect(screen.getByLabelText("Карток відхилень до «Показати всі»")).toHaveValue("8");
+  });
+
+  it("the keyboard focus inside a module survives the move of the module to another projection", () => {
+    const { rerender } = render(<Harness editing={false} />);
+    const note = screen.getByLabelText("note-sensors");
+    note.focus();
+    expect(document.activeElement).toBe(note);
+    // the window becomes narrow: every module is moved into the one-column list
+    rerender(<Harness editing={false} wide={false} />);
+    expect(screen.getByLabelText("note-sensors")).toBe(note);
+    expect(document.activeElement).toBe(note);
+    rerender(<Harness editing={false} />);
+    expect(document.activeElement).toBe(note);
+  });
+
+  it("a link inside a module asks before it leaves with unsaved work, and leaves freely without it", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { rerender } = render(<Harness />);
+    // nothing unsaved: the click is not stopped and nothing is asked
+    expect(fireEvent.click(screen.getByText("link-sensors"))).toBe(true);
+    expect(confirm).not.toHaveBeenCalled();
+    rerender(
+      <>
+        <Unsaved />
+        <Harness />
+      </>,
+    );
+    // unsaved work and the user refuses: the click does not navigate
+    expect(fireEvent.click(screen.getByText("link-sensors"))).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    confirm.mockReturnValue(true);
+    expect(fireEvent.click(screen.getByText("link-sensors"))).toBe(true);
+    confirm.mockRestore();
   });
 
   it("leaving the edit state closes an open settings panel", () => {

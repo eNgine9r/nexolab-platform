@@ -20,6 +20,7 @@ import {
   type OverviewModuleType,
 } from "@/features/dashboard/overview-layout";
 import type { OverviewSensorGroup } from "@/features/dashboard/overview-sensor-rows";
+import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import { useOverviewAlertsReadModel } from "@/features/overview/use-overview-alerts-read-model";
 import { startVisiblePolling } from "@/lib/visible-polling";
 
@@ -393,25 +394,50 @@ export function OverviewAttentionSignal({
     (count, group) => count + group.rows.filter((row) => row.problem).length,
     0,
   );
-  const events = live && canSeeAlerts ? (alerts.value?.length ?? 0) : 0;
-  if (deviations === 0 && events === 0) return null;
+  const journal = live && canSeeAlerts;
+  const events = journal ? (alerts.value?.length ?? 0) : 0;
+  // A journal that could not be read, or whose last reading is no longer fresh, is not «no open events»: the
+  // same rule as in the «Потребує уваги» module. A first load in progress is not a failure yet.
+  const journalUnverified =
+    journal && (Boolean(alerts.error) || (alerts.value !== null && alerts.freshness !== "fresh"));
+  if (deviations === 0 && events === 0 && !journalUnverified) return null;
+  const urgent = deviations > 0 || events > 0;
   return (
     <section
       role="status"
       aria-label="Потребує уваги"
       data-testid="overview-attention-signal"
-      className="mb-4 rounded-xl border border-red-300/25 bg-red-400/[0.06] px-3 py-2"
+      className={`mb-4 rounded-xl border px-3 py-2 ${
+        urgent ? "border-red-300/25 bg-red-400/[0.06]" : "border-amber-300/25 bg-amber-400/[0.06]"
+      }`}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-semibold">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black/10 text-red-300">
+        <span
+          className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black/10 ${
+            urgent ? "text-red-300" : "text-amber-300"
+          }`}
+        >
           <AlertTriangle className="h-4 w-4" aria-hidden="true" />
         </span>
-        <p className="min-w-0 flex-1 text-xs font-semibold text-red-100">
-          Потребує уваги:
+        <p className={`min-w-0 flex-1 text-xs font-semibold ${urgent ? "text-red-100" : "text-amber-100"}`}>
+          {urgent ? "Потребує уваги:" : null}
           {deviations > 0 ? ` відхилень датчиків — ${deviations}` : ""}
           {deviations > 0 && events > 0 ? ";" : ""}
           {events > 0 ? ` відкритих подій журналу тривог — ${events}` : ""}
+          {journalUnverified ? (
+            <span data-testid="overview-attention-signal-unverified">
+              {urgent ? ". " : ""}
+              Журнал тривог не вдалося оновити: стан подій не підтверджено
+              {events > 0 ? "; показано останні отримані дані" : ""}.
+            </span>
+          ) : null}
         </p>
+        {journalUnverified ? (
+          <button type="button" onClick={retry} className={`${secondaryButton} px-3`}>
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            Повторити
+          </button>
+        ) : null}
         {deviations > 0 ? (
           <button
             type="button"
@@ -428,7 +454,14 @@ export function OverviewAttentionSignal({
           </button>
         ) : null}
         {canSeeAlerts ? (
-          <Link href="/alerts" className={`${secondaryButton} px-3`}>
+          <Link
+            href="/alerts"
+            onClick={(event) => {
+              // an unsaved draft of the layout is not dropped by one press
+              if (!confirmLeaveIfUnsaved()) event.preventDefault();
+            }}
+            className={`${secondaryButton} px-3`}
+          >
             Всі тривоги
           </Link>
         ) : null}

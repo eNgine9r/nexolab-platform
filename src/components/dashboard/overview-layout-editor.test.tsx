@@ -8,6 +8,7 @@ import {
 } from "@/features/dashboard/overview-layout";
 
 import {
+  OverviewAttentionSignal,
   OverviewCustomizeButton,
   OverviewEditorPanel,
   OverviewEditorSaveBar,
@@ -41,6 +42,101 @@ function editor(overrides: Partial<OverviewLayoutEditor> = {}): OverviewLayoutEd
 }
 
 const ALL = new Set<OverviewModuleType>(OVERVIEW_MODULE_TYPES);
+
+const alertsModel = vi.hoisted(() => ({
+  current: {
+    value: [] as unknown[] | null,
+    status: "ready",
+    error: null as string | null,
+    freshness: "fresh",
+    retry: () => undefined,
+  },
+}));
+vi.mock("@/features/overview/use-overview-alerts-read-model", () => ({
+  useOverviewAlertsReadModel: () => alertsModel.current,
+}));
+
+function signal() {
+  return render(
+    <OverviewAttentionSignal
+      groups={[]}
+      now={Date.parse("2026-12-10T10:00:00Z")}
+      timeZone="UTC"
+      canSeeAlerts
+      organizationId="org"
+      live
+    />,
+  );
+}
+
+describe("Overview shell signal without «Потребує уваги» (#2224)", () => {
+  it("shows nothing in the ordinary state", () => {
+    alertsModel.current = {
+      value: [],
+      status: "ready",
+      error: null,
+      freshness: "fresh",
+      retry: () => undefined,
+    };
+    signal();
+    expect(screen.queryByTestId("overview-attention-signal")).toBeNull();
+  });
+
+  it("names open events of the alert journal", () => {
+    alertsModel.current = {
+      value: [{}, {}],
+      status: "ready",
+      error: null,
+      freshness: "fresh",
+      retry: () => undefined,
+    };
+    signal();
+    expect(screen.getByTestId("overview-attention-signal")).toHaveTextContent(
+      "відкритих подій журналу тривог — 2",
+    );
+    expect(screen.queryByTestId("overview-attention-signal-unverified")).toBeNull();
+    expect(screen.getByRole("link", { name: "Всі тривоги" })).toHaveAttribute("href", "/alerts");
+  });
+
+  it("a journal that cannot be read is not shown as «no events»", () => {
+    const retry = vi.fn();
+    alertsModel.current = {
+      value: null,
+      status: "error",
+      error: "alerts_unavailable",
+      freshness: "missing",
+      retry,
+    };
+    signal();
+    expect(screen.getByTestId("overview-attention-signal-unverified")).toHaveTextContent(
+      "Журнал тривог не вдалося оновити: стан подій не підтверджено",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Повторити" }));
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+
+  it("an empty list that is no longer fresh is not confirmed either; a first load is not a failure", () => {
+    alertsModel.current = {
+      value: [],
+      status: "ready",
+      error: null,
+      freshness: "stale",
+      retry: () => undefined,
+    };
+    const first = signal();
+    expect(screen.getByTestId("overview-attention-signal-unverified")).toBeInTheDocument();
+    first.unmount();
+    alertsModel.current = {
+      value: null,
+      status: "loading",
+      error: null,
+      freshness: "missing",
+      retry: () => undefined,
+    };
+    signal();
+    expect(screen.queryByTestId("overview-attention-signal")).toBeNull();
+  });
+});
 
 describe("Overview layout editor (#2224)", () => {
   it("«Налаштувати Огляд» is one named button of the header", () => {

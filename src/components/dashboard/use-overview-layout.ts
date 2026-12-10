@@ -126,6 +126,8 @@ export function useOverviewLayout(options: {
   );
 
   const [draftState, setDraftState] = useState<Draft | null>(null);
+  // a change of account, organisation or mode ends the draft for good: coming back does not bring it back
+  if (draftState && draftState.key !== key) setDraftState(null);
   const draft = draftState && draftState.key === key ? draftState : null;
   const editing = draft !== null;
   const modules = useMemo(

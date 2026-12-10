@@ -6,7 +6,9 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type FocusEvent,
   type KeyboardEvent,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -14,6 +16,7 @@ import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, GripVertical, Settings2, X } from "lucide-react";
 
 import { historyPeriodOptions } from "@/features/charts/time-ranges";
+import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import {
   canMoveOverviewModule,
   moveOverviewModule,
@@ -213,6 +216,17 @@ export function OverviewModuleGrid({
   const hydrated = useHydrated();
   const [hosts] = useState(createHosts);
   const rootRef = useRef<HTMLElement>(null);
+  // The element inside a module that has the keyboard focus. When the module's content is moved to another
+  // place (another column, the one-column projection after the window is resized), the browser drops the
+  // focus of everything inside it; it is given back right after the move.
+  const focusedRef = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const focused = focusedRef.current;
+    if (!focused || !focused.isConnected) return;
+    if (document.activeElement === null || document.activeElement === document.body) {
+      focused.focus({ preventScroll: true });
+    }
+  });
   const [focusRequest, setFocusRequest] = useState<FocusRequest | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [drag, setDrag] = useState<{ type: OverviewModuleType; pointerId: number } | null>(null);
@@ -256,6 +270,25 @@ export function OverviewModuleGrid({
   }, [editing, focusNonce, focusType]);
 
   if (!hydrated || !hosts) return null;
+
+  const rememberFocus = (event: FocusEvent<HTMLElement>) => {
+    focusedRef.current = event.target instanceof HTMLElement ? event.target : null;
+  };
+  const forgetFocus = (event: FocusEvent<HTMLElement>) => {
+    // an element that lost the focus because it was taken out of the page with its place is not «left»
+    if (!(event.target instanceof Node) || !event.target.isConnected) return;
+    const next = event.relatedTarget;
+    if (!(next instanceof Node) || !event.currentTarget.contains(next)) focusedRef.current = null;
+  };
+  // #1918: a link inside a module leaves the page; with an unsaved draft the user is asked first, as the
+  // sidebar and the header already do
+  const guardLinks = (event: MouseEvent<HTMLElement>) => {
+    if (!(event.target instanceof Element) || !event.target.closest("a[href]")) return;
+    if (!confirmLeaveIfUnsaved()) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  };
 
   const layout: OverviewLayout = { modules };
   const title = (type: OverviewModuleType) => OVERVIEW_MODULE_CATALOG[type].title;
@@ -466,6 +499,9 @@ export function OverviewModuleGrid({
       data-testid="overview-command-grid"
       data-projection={projection}
       aria-label="Модулі Огляду"
+      onFocus={rememberFocus}
+      onBlur={forgetFocus}
+      onClickCapture={guardLinks}
     >
       {wide
         ? overviewBands(modules).map((band, index) =>
