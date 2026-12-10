@@ -20,7 +20,7 @@ import {
   type OverviewModuleType,
 } from "@/features/dashboard/overview-layout";
 import type { OverviewSensorGroup } from "@/features/dashboard/overview-sensor-rows";
-import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
+import { keepUnsavedWorkOnLinkClick } from "@/features/navigation/unsaved-changes";
 import {
   OVERVIEW_ALERTS_PREVIEW_LIMIT,
   useOverviewAlertsReadModel,
@@ -410,6 +410,9 @@ export function OverviewAttentionSignal({
       role="status"
       aria-label="Потребує уваги"
       data-testid="overview-attention-signal"
+      // every link of the signal — «Всі тривоги» and the 24-hour charts of the listed deviations — asks before
+      // an unsaved draft of the layout is dropped
+      onClickCapture={keepUnsavedWorkOnLinkClick}
       className={`mb-4 rounded-xl border px-3 py-2 ${
         urgent ? "border-red-300/25 bg-red-400/[0.06]" : "border-amber-300/25 bg-amber-400/[0.06]"
       }`}
@@ -460,14 +463,7 @@ export function OverviewAttentionSignal({
           </button>
         ) : null}
         {canSeeAlerts ? (
-          <Link
-            href="/alerts"
-            onClick={(event) => {
-              // an unsaved draft of the layout is not dropped by one press
-              if (!confirmLeaveIfUnsaved()) event.preventDefault();
-            }}
-            className={`${secondaryButton} px-3`}
-          >
+          <Link href="/alerts" className={`${secondaryButton} px-3`}>
             Всі тривоги
           </Link>
         ) : null}

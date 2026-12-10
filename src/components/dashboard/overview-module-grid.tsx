@@ -8,7 +8,6 @@ import {
   useSyncExternalStore,
   type FocusEvent,
   type KeyboardEvent,
-  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -16,7 +15,7 @@ import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, GripVertical, Settings2, X } from "lucide-react";
 
 import { historyPeriodOptions } from "@/features/charts/time-ranges";
-import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
+import { keepUnsavedWorkOnLinkClick } from "@/features/navigation/unsaved-changes";
 import {
   canMoveOverviewModule,
   moveOverviewModule,
@@ -280,16 +279,6 @@ export function OverviewModuleGrid({
     const next = event.relatedTarget;
     if (!(next instanceof Node) || !event.currentTarget.contains(next)) focusedRef.current = null;
   };
-  // #1918: a link inside a module leaves the page; with an unsaved draft the user is asked first, as the
-  // sidebar and the header already do
-  const guardLinks = (event: MouseEvent<HTMLElement>) => {
-    if (!(event.target instanceof Element) || !event.target.closest("a[href]")) return;
-    if (!confirmLeaveIfUnsaved()) {
-      event.preventDefault();
-      event.stopPropagation();
-    }
-  };
-
   const layout: OverviewLayout = { modules };
   const title = (type: OverviewModuleType) => OVERVIEW_MODULE_CATALOG[type].title;
 
@@ -501,7 +490,9 @@ export function OverviewModuleGrid({
       aria-label="Модулі Огляду"
       onFocus={rememberFocus}
       onBlur={forgetFocus}
-      onClickCapture={guardLinks}
+      // #1918: a link inside a module leaves the page; with an unsaved draft the user is asked first, as the
+      // sidebar and the header already do
+      onClickCapture={keepUnsavedWorkOnLinkClick}
     >
       {wide
         ? overviewBands(modules).map((band, index) =>

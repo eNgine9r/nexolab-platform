@@ -14,6 +14,10 @@ import {
   OverviewEditorSaveBar,
   OverviewEmptyLayout,
 } from "./overview-layout-editor";
+import { overviewSensorGroups } from "@/features/dashboard/overview-sensor-rows";
+import { useUnsavedChanges } from "@/features/navigation/unsaved-changes";
+import type { TelemetrySample } from "@/lib/telemetry/types";
+
 import type { OverviewLayoutEditor } from "./use-overview-layout";
 
 function editor(overrides: Partial<OverviewLayoutEditor> = {}): OverviewLayoutEditor {
@@ -111,6 +115,57 @@ describe("Overview shell signal without «Потребує уваги» (#2224)"
     expect(screen.getByTestId("overview-attention-signal")).toHaveTextContent(
       "відкритих подій журналу тривог — щонайменше 8",
     );
+  });
+
+  it("the 24-hour chart of a listed deviation asks before it leaves with an unsaved draft", () => {
+    alertsModel.current = {
+      value: [],
+      status: "ready",
+      error: null,
+      freshness: "fresh",
+      retry: () => undefined,
+    };
+    const now = Date.parse("2026-12-10T10:00:00Z");
+    const failed: TelemetrySample = {
+      event_id: "event-106-02",
+      node_id: "edge-01",
+      captured_at: "2026-12-10T09:59:55Z",
+      metric: "temperature.probe",
+      value: null,
+      unit: "degC",
+      quality: "sensor_error",
+      source: "test",
+      equipment_id: "K106",
+      channel_id: "106-02",
+      alarm: null,
+      raw_value: null,
+      raw_status: null,
+    };
+    function Unsaved() {
+      useUnsavedChanges(true);
+      return null;
+    }
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(
+      <>
+        <Unsaved />
+        <OverviewAttentionSignal
+          groups={overviewSensorGroups([failed], now)}
+          now={now}
+          timeZone="UTC"
+          canSeeAlerts
+          organizationId="org"
+          live
+        />
+      </>,
+    );
+    expect(screen.getByTestId("overview-attention-signal")).toHaveTextContent("відхилень датчиків — 1");
+    fireEvent.click(screen.getByRole("button", { name: "Показати відхилення" }));
+    // refused: neither the chart of the deviation nor «Всі тривоги» leaves the page
+    expect(fireEvent.click(screen.getByTestId("overview-deviation"))).toBe(false);
+    expect(fireEvent.click(screen.getByRole("link", { name: "Всі тривоги" }))).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    confirm.mockRestore();
   });
 
   it("a journal that cannot be read is not shown as «no events»", () => {

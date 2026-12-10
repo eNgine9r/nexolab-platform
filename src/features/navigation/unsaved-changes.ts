@@ -59,6 +59,23 @@ export function confirmLeaveIfUnsaved(): boolean {
   return typeof window !== "undefined" && window.confirm(UNSAVED_CHANGES_MESSAGE);
 }
 
+/**
+ * #2224: for a container whose content holds links (a module of the Overview, a list of deviations). Used as a
+ * capture-phase click handler: a click on any link inside asks before unsaved work is dropped, and a refusal
+ * keeps the page. Without unsaved work it does nothing.
+ */
+export function keepUnsavedWorkOnLinkClick(event: {
+  target: EventTarget | null;
+  preventDefault: () => void;
+  stopPropagation: () => void;
+}): void {
+  if (!(event.target instanceof Element) || !event.target.closest("a[href]")) return;
+  if (!confirmLeaveIfUnsaved()) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}
+
 /** Registers `dirty` for as long as the calling component is mounted. */
 export function useUnsavedChanges(dirty: boolean): void {
   const id = useId();
