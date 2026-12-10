@@ -3,17 +3,17 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T19:05:00Z",
+  "timestamp": "2026-12-10T19:45:00Z",
   "actor": "claude",
-  "event": "LAN artifact of candidate 13496544 prepared to PREVIEW_GREEN through the Broker (receipt 947); production not switched (LAN and :443 on 8a162f49); 22.51 GiB free after the build cache was returned; execute awaits the owner's separate confirmation.",
+  "event": "Released candidate 13496544 (personal Overview, #2224) on the owner's confirmation: LAN (receipt 953) then :443 (receipts 955/956), both GREEN, no rollback; identities, containers, pages, sign-in gate and telemetry read after it.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "HDirBYhj0ty9jq10RZJGQ",
-    "frontend_release": "stage2 dashboard 8a162f49 build HDirBYhj0ty9jq10RZJGQ (LAN, :8443, :8444); protected external UI 8a162f49 build P1HmAuSdfiMPg9ZUGUtH1 (:443/:3105), deployed 2026-12-10 07:58 and 08:03 UTC (receipts 910, 913); rollback targets c3420ffc (LAN) and 3ac0322f (:443)",
-    "frontend_rollback_release": "LAN c3420ffc309a92be5902be347f5e3465b1d4c10d build Dq1nFrHbUe0hDQB-ugeio; :443 3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 build itY9N5vVN13BEyDityWd-",
-    "frontend_runtime_evidence": "Operator Broker receipts 904/910 (LAN STAGE2_FRONTEND_GREEN) and 912/913 (:443 HTTPS_FRONTEND_GREEN), 2026-12-10",
+    "frontend_build_id": "aFeKNqyDVztv8ZgI9-5aj",
+    "frontend_release": "stage2 dashboard 13496544 build aFeKNqyDVztv8ZgI9-5aj (LAN, :8443, :8444); protected external UI 13496544 build y_Sh4-BApPSXvEN04KCLW (:443/:3105), deployed 2026-12-10 19:28 and 19:37 UTC",
+    "frontend_rollback_release": "LAN 8a162f49ca1e553079e6f7bf50d64e9fe6d8e147 build HDirBYhj0ty9jq10RZJGQ; :443 8a162f49ca1e553079e6f7bf50d64e9fe6d8e147 build P1HmAuSdfiMPg9ZUGUtH1",
+    "frontend_runtime_evidence": "Operator Broker receipts 947/953 (LAN PREVIEW_GREEN, STAGE2_FRONTEND_GREEN) and 955/956 (:443 HTTPS_FRONTEND_PREPARE_PASS, HTTPS_FRONTEND_GREEN), 2026-12-10",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -33,10 +33,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147",
-    "frontend_https_build_id": "P1HmAuSdfiMPg9ZUGUtH1",
+    "frontend_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de",
+    "frontend_https_build_id": "y_Sh4-BApPSXvEN04KCLW",
     "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
-    "frontend_https_source_sha": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147"
+    "frontend_https_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de"
   },
   "active_work": {
     "issue": 1950
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Wait for the owner's confirmation of execute. Then deploy.lan-frontend phase=execute with the same artifact and identity, checks, the :443 prepare and execute, checks after the release, section 10 of the site sheet.",
+  "next_action": "People on the installation: section 10 of docs/operations/redesign-site-checks-2026-12.md (personal Overview), A6 with the WAN disconnected, sections 4 (keyboard) and 5-8, A9 with a real instrument. Owner inputs for the Dixell work package #2230. The agent records results in the acceptance matrix.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6287,12 +6287,8 @@
         "short_of_lan_gate_gib": 2.27
       },
       "owner_request": {
-        "request": "confirm deploy.lan-frontend phase=execute for candidate 13496544 (then :443 prepare and execute)",
-        "evidence": "broker receipts 947 and 948; live identities read after prepare: LAN 8a162f49/HDirBYhj0ty9jq10RZJGQ, :443 8a162f49/P1HmAuSdfiMPg9ZUGUtH1",
-        "not_needed": "owner-package-release-space-5-20261210.sh (prepared for the space gap, not run)",
-        "owner_decisions": [
-          "longer term: a limit on the depth of the :443 rollback stack (needs a tool change)"
-        ],
+        "request": "site checks by people: section 10 (personal Overview), A6 without WAN, sections 4 (keyboard) and 5-8, A9 with a real instrument",
+        "evidence": "release receipts 953, 955, 956; docs/operations/redesign-site-checks-2026-12.md",
         "site_checks": "docs/operations/redesign-site-checks-2026-12.md"
       },
       "candidate": {
@@ -6402,12 +6398,12 @@
       "overview_modules_2224": {
         "issue": 2224,
         "pull_request": 2225,
-        "state": "merged (PR #2225, main 13496544); CI on bench data; not released to the Raspberry Pi",
+        "state": "released to the Raspberry Pi on 2026-12-10 (LAN and :443 on 13496544); site check section 10 pending",
         "storage": "browser localStorage, key nexolab.overview.layout.v1:<mode>:<organization>:<identity>",
         "server_changes": "none",
         "new_dependencies": "none",
         "site_checks": "docs/operations/redesign-site-checks-2026-12.md, section 10, after the next release",
-        "next_release": "needs a new frontend artifact pair, 23.88 GiB free before the LAN ZIP and the owner's approval"
+        "next_release": "done"
       },
       "host_moved_2026_12_10": "moved by the owner; down 10:41-10:47 UTC; new LAN address; services recovered by themselves; identities unchanged",
       "next_candidate": {
@@ -6428,7 +6424,7 @@
         },
         "verified": "ZIP digest equals the GitHub digest, CRC, source SHA, 12 internal checksums, contracts; copies removed, inbox and broker not touched",
         "replaces": "LAN 8a162f49/HDirBYhj0ty9jq10RZJGQ and :443 8a162f49/P1HmAuSdfiMPg9ZUGUtH1",
-        "staged": "LAN ZIP in the inbox; :443 ZIP not yet",
+        "staged": "released 2026-12-10",
         "lan_prepare": {
           "at": "2026-12-10T18:23:05Z",
           "receipt": 947,
@@ -6452,6 +6448,30 @@
         "not_approved": "checkout manifests fc578136… and ce39f864…: 15 checkouts absent, 16 are linked worktrees",
         "free_gib_after": 22.48,
         "needed_gib": 23.88
+      },
+      "released_2026_12_10_overview": {
+        "source": "13496544e11e99289a89f6b1247d3fbfef8537de",
+        "confirmed_by_owner": "2026-12-10 evening: LAN first, :443 after a successful check, automatic rollback on failure",
+        "lan": {
+          "build": "aFeKNqyDVztv8ZgI9-5aj",
+          "prepare_receipt": 947,
+          "execute_receipt": 953,
+          "at": "2026-12-10T19:28:23Z",
+          "result": "STAGE2_FRONTEND_GREEN"
+        },
+        "https_443": {
+          "build": "y_Sh4-BApPSXvEN04KCLW",
+          "prepare_receipt": 955,
+          "execute_receipt": 956,
+          "at": "2026-12-10T19:37:48Z",
+          "result": "HTTPS_FRONTEND_GREEN"
+        },
+        "rollback_needed": false,
+        "rollback_targets": "LAN 8a162f49/HDirBYhj0ty9jq10RZJGQ; :443 8a162f49/P1HmAuSdfiMPg9ZUGUtH1",
+        "read_after": "identities on both interfaces; 13 running containers, only the dashboard changed image, healthy; pages 200; sign-in gate 200; public address 302; telemetry ready; bundles contain the Overview customisation code",
+        "free_gib_after": 21.84,
+        "switches_last_24h": "4 of 12",
+        "not_verified": "the personal Overview as a signed-in person sees it (site sheet section 10); Tailscale :8443/:8444 not reachable from the development session"
       }
     },
     "pass_3_instrument_flow_1923": {

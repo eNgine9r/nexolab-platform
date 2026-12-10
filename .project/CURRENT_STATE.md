@@ -1,3 +1,14 @@
+## 2026-12-10 (10) — Released: LAN and `:443` on `13496544` (personal Overview, #2224); no rollback
+
+- **Owner's confirmation** (evening of 2026-12-10): activate `13496544`, the LAN first, `:443` after a successful check, the standard automatic rollback on a failed check.
+- **LAN:** `deploy.lan-frontend phase=execute` at 19:28 UTC, receipt 953 — `ROLLBACK_IDENTITY_VERIFIED 8a162f49ca1e`, `STAGE2_PREFLIGHT_PASS`, `STAGE2_FRONTEND_GREEN`. Read after it: identity `13496544` / `aFeKNqyDVztv8ZgI9-5aj`; of 13 running containers only the dashboard changed its image and is healthy; twelve pages answer 200; telemetry `ready` with a reading stored seconds before the check.
+- **`:443`:** ZIP `4b970ec0…` downloaded again and verified (digest, source, 12 checksums, external-origin contract); `deploy.https-frontend phase=prepare` receipt 955 (`HTTPS_FRONTEND_PREPARE_PASS`), `phase=execute` at 19:37 UTC receipt 956 (`HTTPS_FRONTEND_GREEN`). Read after it: identity on `:3105` `13496544` / `y_Sh4-BApPSXvEN04KCLW`; the sign-in gate answers; the public address redirects to the gate (302); pages 200.
+- **The released code is served:** the bundles of both interfaces contain the Overview customisation code (`overview-customize`, the module catalogue, the layout storage key).
+- **Rollback targets:** LAN `8a162f49` / `HDirBYhj0ty9jq10RZJGQ` (archived stage and image present), `:443` `8a162f49` / `P1HmAuSdfiMPg9ZUGUtH1` (second in the release stack). No rollback was needed.
+- **Space:** 21.84 GiB free after both steps. Switches in the rolling 24 h: 4 of 12.
+- **Not verified by the agent:** the personal Overview as a signed-in person sees it — section 10 of `docs/operations/redesign-site-checks-2026-12.md`. The Tailscale gateway on `:8443`/`:8444` is not reachable from the development session; the release tool checked the gateway itself.
+- **Still open for the redesign goal:** A6 with the WAN disconnected, the keyboard half of section 4, sections 5–8 and 10 of the site sheet, A9 with a real instrument. These need people on the installation.
+
 ## 2026-12-10 (9) — Dixell К.115–К.125: registry reconciled, commissioning plan prepared (#2230)
 
 - **New Work Package #2230** (owner's brief of 2026-12-10), separate from the Overview release: nine more Dixell controllers (К.116–К.119, К.121–К.125, six inputs each) join monitoring after the owner programs them; К.120 later gets its four remaining inputs. Target 11 controllers, 66 inputs; today 2 controllers, 8 inputs.
