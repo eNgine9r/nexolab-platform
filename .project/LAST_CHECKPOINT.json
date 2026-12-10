@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-09T23:35:55Z",
+  "timestamp": "2026-12-10T06:27:35Z",
   "actor": "claude",
-  "event": "Network search wording merged (#2213, PR #2215); third release candidate 8a162f49 built and verified, not staged; owner step 2 still awaited; production unchanged.",
+  "event": "Owner step 2 ran: report on legacy workspaces 1518/1520 received, no approvals issued (W1, W2 blocked by the per-checkout check); owner step 3 prepared; release candidate 8a162f49 unchanged, not staged; production unchanged.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6268,7 +6268,7 @@
         "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
       },
       "ssd": {
-        "free_gib": 21.18,
+        "free_gib": 21.15,
         "free_gib_before_dev_worktree_cleanup": 19.38,
         "lan_prepare_needs_gib": 23.67,
         "growth_gib_per_day": 0.45,
@@ -6277,14 +6277,15 @@
         "free_gib_2026_12_09_1245utc": 20.17,
         "free_gib_2026_12_09_1430utc": 20.14,
         "free_bytes_2026_12_09_1505utc": 21806923776,
-        "short_of_lan_gate_gib": 2.7,
-        "free_bytes_2026_12_09_2335utc": 22741110784
+        "short_of_lan_gate_gib": 2.73,
+        "free_bytes_2026_12_09_2335utc": 22741110784,
+        "free_bytes_2026_12_10_0627utc": 22707929088
       },
       "owner_request": {
-        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-2-20261209.sh",
-        "sha256": "6aed37eb180a7106890c19a2b9488350963486e222f655789cd9d5552f8304f8",
-        "does": "read-only report on legacy workspaces 1518/1520; approvals for storage.remove-workspaces manifests 2925c30a… and 3765d0c3… (36 clean checkouts, 0.70 GiB) after a per-checkout check; deletes and changes nothing",
-        "verified": "sandbox run with stubbed sudo, docker and broker; not run on the Pi",
+        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-3-20261210.sh",
+        "sha256": "0ea689c57d8b4d3e948bacc811e8838dd2beb45184290573dc4b8b85d1fa67cd",
+        "does": "writes per-checkout findings for the 36 checkouts of W1 and W2 to the inbox; approves storage.remove-workspaces for manifests 2925c30a… and 3765d0c3… only if every checkout is a clean plain clone whose every local tip is in a remote-tracking branch or published on GitHub (read-only git ls-remote); deletes and changes nothing",
+        "verified": "sandbox run with stubbed sudo and broker on eight fake checkouts; not run on the Pi",
         "owner_decisions": [
           "workspace 1518 (1.99 GiB): needs its drop-in of the inactive legacy unit taken out first",
           "workspace 1520: four exact paths (1.38 GiB) or nothing"
@@ -6330,6 +6331,20 @@
             "freed_bytes": 226385920
           }
         ]
+      },
+      "owner_step_2": {
+        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-2-20261209.sh",
+        "sha256": "6aed37eb180a7106890c19a2b9488350963486e222f655789cd9d5552f8304f8",
+        "run_by_owner": "2026-12-10T06:11Z",
+        "report": "~/operator-inbox/owner-report-release-space-2-20261209.txt",
+        "report_sha256": "5fc505e39ab1cb7bfb1198d17fa82350a4507b028db74d7db076773d20d45a9c",
+        "approvals": "none: neither manifest passed the per-checkout check; reasons were printed to the owner's terminal only",
+        "findings": [
+          "no process or container uses workspaces 1518 or 1520",
+          "legacy unit inactive since 2026-11-27; 7 of its 12 mandatory writable paths are missing, so by its configuration it cannot start (not tried)",
+          "records naming 1518: 12 (4 in its drop-in, 8 in the 1518 test scripts); naming 1520: 49 (4 in its drop-in, 45 in two repository files across development checkouts)"
+        ],
+        "removed": "nothing"
       }
     },
     "pass_3_instrument_flow_1923": {

@@ -1,3 +1,12 @@
+## 2026-12-10 (1) — Owner step 2 ran: report received, no approvals; step 3 prepared
+
+- **Step 2 (owner, 06:11–06:14 UTC):** the read-only report on the legacy workspaces 1518/1520 is in the operator inbox. No approvals were issued: the package approves a manifest only if every checkout passes, and neither W1 nor W2 did. The reasons were printed to the owner's terminal only. Nothing was removed or changed.
+- **Legacy unit, from the report and the unit files:** no process or container uses 1518 or 1520; the unit is inactive since 2026-11-27; seven of the twelve paths it must be able to write no longer exist and are not declared optional, so by its own configuration it cannot start today. Not tried.
+- **Step 3 for the owner:** `owner-package-release-space-3-20261210.sh` (SHA-256 `0ea689c5…`), sandbox-tested, not run on the Pi. It writes the per-checkout findings to the inbox and approves the same manifests W1 and W2 only if every checkout is a clean plain clone whose every local tip is in a remote-tracking branch or is published on GitHub (read-only `git ls-remote`).
+- **Space:** 21.15 GiB free at 06:27 UTC; the LAN step needs 23.88 GiB — 2.73 GiB short. W1 + W2 (0.70) and 1518 (1.99) together reach the gate without margin; the four paths of 1520 add 1.38 GiB. 1518 and 1520 remain the owner's separate decisions.
+- **Release candidate unchanged:** `main` at `8a162f49`; production unchanged (`:443` on `3ac0322f`, LAN on `c3420ffc`).
+- **Next:** owner step 3 and the decision on 1518/1520; then stage and release LAN and `:443`; then the site checks.
+
 ## 2026-12-09 (6) — Network search wording (#2213); third release candidate
 
 - **#2213 / PR #2215:** the «Пошук пристроїв у мережі» block is in whole Ukrainian sentences — buttons, counters, the scan state in words, the candidate state, three accessible names. CIDR, TCP, IP and MAC stay. Requests, permissions and scan behaviour are unchanged. Merged at exact-head GREEN; the two browser scenarios of `e2e/equipment-discovery.production.e2e.ts` ran and passed in CI.
