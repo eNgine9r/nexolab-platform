@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T08:05:33Z",
+  "timestamp": "2026-12-10T08:38:35Z",
   "actor": "claude",
-  "event": "UI redesign released: LAN and :443 on 8a162f49 (receipts 904, 910, 912, 913), no rollback; post-release reads pass; site checks (A6 without WAN, technician, two operators, phone, real instrument) not yet performed.",
+  "event": "After the release of 8a162f49: site check sheet merged (PR #2220), abrupt host restart recorded (#2221), #1963 limited by missing server-side read access; acceptance waits for site checks by people and the owner's agreement to the WAN disconnection.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6268,7 +6268,7 @@
         "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
       },
       "ssd": {
-        "free_gib": 21.74,
+        "free_gib": 21.73,
         "free_gib_before_dev_worktree_cleanup": 19.38,
         "lan_prepare_needs_gib": 23.67,
         "growth_gib_per_day": 0.45,
@@ -6280,11 +6280,17 @@
         "free_bytes_2026_12_09_2335utc": 22741110784,
         "free_bytes_2026_12_10_0627utc": 22707929088,
         "free_bytes_2026_12_10_0727utc": 25579417600,
-        "free_bytes_2026_12_10_0805utc": 23338643456
+        "free_bytes_2026_12_10_0805utc": 23338643456,
+        "free_bytes_2026_12_10_0838utc": 23331266560
       },
       "owner_request": {
-        "needs": "site checks after the release: who performs them and when; disconnecting the WAN is agreed separately",
-        "evidence": "docs/operations/redesign-release-candidate.md, «Checks after the release»"
+        "needs": [
+          "who performs sections 1-7 of the site check sheet and when",
+          "agreement to disconnect the WAN for section 8 (A6)",
+          "the cause of the abrupt restart of 2026-12-10 08:43 EET (#2221)",
+          "read access to the server-side registry for #1963"
+        ],
+        "evidence": "docs/operations/redesign-site-checks-2026-12.md; issues 2221, 1963, 1877"
       },
       "candidate": {
         "source": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147",
@@ -6383,6 +6389,12 @@
           "real meters and alerts",
           "real Device Agent and instrument (#1699 after DR #1428)"
         ]
+      },
+      "site_checks": {
+        "sheet": "docs/operations/redesign-site-checks-2026-12.md",
+        "performed": "none yet",
+        "a6_static_reading": "nine LAN pages and the 36 files they load at once name no other host; not the WAN test",
+        "host_restart_issue": 2221
       }
     },
     "pass_3_instrument_flow_1923": {
