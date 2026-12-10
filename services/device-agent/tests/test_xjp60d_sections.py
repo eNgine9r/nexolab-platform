@@ -314,6 +314,44 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_rollback_of_the_enrolling_activation_is_refused_after_the_count_was_raised(self):
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                targets = [t.lifecycle for t in registry.document.targets if t.device_id == device.device_id]
+                return device.lifecycle, device.profile_version, targets, registry.revision
+
+            assert case.agent.commissioning_activation(request("two", 2))["state"] == "active"
+            assert case.agent.commissioning_activation(request("six", 6))["state"] == "active"
+            before = state()
+            assert before[:3] == ("active", "dixell-xjp60d-sections-v1-6", ["active"] * 6)
+
+            # the journal of the first activation has no count change of its own; it is superseded all the same
+            with self.assertRaisesRegex(ValueError, "later activation changed the attached-probe count"):
+                case.agent.commissioning_activation(request("two", 2, action="rollback"))
+            assert state() == before
+
+            assert case.agent.commissioning_activation(request("six", 6, action="rollback"))["state"] == "rolled_back"
+            assert state()[:3] == ("active", "dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+            assert case.agent.commissioning_activation(request("two", 2, action="rollback"))["state"] == "rolled_back"
+            lifecycle, profile, targets, _ = state()
+            assert profile == "dixell-xjp60d-sections-v1-2" and "active" not in targets and lifecycle != "active"
+        finally:
+            case.tearDown()
+
     def test_a_stop_between_the_count_increase_and_its_journal_can_still_be_rolled_back(self):
         from unittest.mock import patch
         from test_dual_bus_main import CommissioningActivationRuntimeTests

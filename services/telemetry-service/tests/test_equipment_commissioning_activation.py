@@ -642,3 +642,59 @@ def test_registration_changed_after_the_plan_is_not_closed(tmp_path: Path) -> No
     with Session(database.engine) as db:
         assert db.get(EquipmentCommissioningSession, "peer").lifecycle == "active"
 
+
+def test_two_count_increases_verified_at_once_leave_one_active_registration(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=6)
+    _section_attempt(database)
+    # a four-probe registration of the same instrument was planned at the same time and confirmed first: the
+    # plan of the six-probe one does not know it
+    with Session(database.engine) as db, db.begin():
+        peer = db.get(EquipmentCommissioningSession, "peer")
+        fields = {column.name: getattr(peer, column.name) for column in peer.__table__.columns}
+        fields.update(
+            id="middle", create_idempotency_key="middle", lifecycle="active",
+            profile_id="dixell-xjp60d-sections-4", profile_version="dixell-xjp60d-sections-v1-4",
+        )
+        db.add(EquipmentCommissioningSession(**fields))
+        # and another instrument on the same bus, which must not be touched
+        fields.update(id="other", create_idempotency_key="other", unit_id=20)
+        db.add(EquipmentCommissioningSession(**fields))
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+
+    repository.complete(
+        "attempt-sections", organization_id=ORG, state="active", evidence={},
+        audit_event=_audit("equipment.commissioning.activation.completed"),
+    )
+
+    with Session(database.engine) as db:
+        lifecycles = {
+            name: db.get(EquipmentCommissioningSession, name).lifecycle
+            for name in ("session-1", "peer", "middle", "other")
+        }
+    assert lifecycles == {"session-1": "active", "peer": "cancelled", "middle": "cancelled", "other": "active"}
+
+
+def test_registration_with_more_probes_is_never_closed_by_a_smaller_one(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=4)
+    _section_attempt(database)
+    with Session(database.engine) as db, db.begin():
+        peer = db.get(EquipmentCommissioningSession, "peer")
+        fields = {column.name: getattr(peer, column.name) for column in peer.__table__.columns}
+        fields.update(
+            id="larger", create_idempotency_key="larger", lifecycle="active",
+            profile_id="dixell-xjp60d-sections-6", profile_version="dixell-xjp60d-sections-v1-6",
+        )
+        db.add(EquipmentCommissioningSession(**fields))
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+
+    repository.complete(
+        "attempt-sections", organization_id=ORG, state="active", evidence={},
+        audit_event=_audit("equipment.commissioning.activation.completed"),
+    )
+
+    with Session(database.engine) as db:
+        assert db.get(EquipmentCommissioningSession, "larger").lifecycle == "active"
+        assert db.get(EquipmentCommissioningSession, "peer").lifecycle == "cancelled"
+

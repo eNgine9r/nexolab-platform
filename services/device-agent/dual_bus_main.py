@@ -842,15 +842,22 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         activation polls. The newer activation is rolled back first.
         """
         reprofile = journal.get("reprofile")
-        if not isinstance(reprofile, dict):
-            return
-        allowed = {str(reprofile.get("from", "")), str(reprofile.get("to", ""))}
+        recorded = str(journal.get("profile_version") or "")
         for device in current.document.devices:
-            if device.bus_id == request.bus_id and device.unit_id == request.unit_id:
-                if device.profile_version not in allowed:
-                    raise ValueError(
-                        "a later activation changed the attached-probe count; roll that activation back first"
-                    )
+            if device.bus_id != request.bus_id or device.unit_id != request.unit_id:
+                continue
+            if isinstance(reprofile, dict):
+                superseded = device.profile_version not in {
+                    str(reprofile.get("from", "")),
+                    str(reprofile.get("to", "")),
+                }
+            else:
+                # the activation that enrolled the instrument: it is superseded as soon as the count was raised
+                superseded = is_attached_count_increase(recorded, device.profile_version)
+            if superseded:
+                raise ValueError(
+                    "a later activation changed the attached-probe count; roll that activation back first"
+                )
 
     @staticmethod
     def _section_reprofile_reverted(

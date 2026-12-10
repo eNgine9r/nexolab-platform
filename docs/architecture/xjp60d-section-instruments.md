@@ -51,8 +51,13 @@ address range. That earlier registration stays `active` until the new
 activation is confirmed by the Device Agent health and fresh local telemetry;
 then it is closed as `cancelled` with the audit action
 `equipment.commissioning.session.superseded`, so one instrument never has two
-active registrations. A failed or rolled-back activation leaves the earlier
-registration as it was. The lifecycle set and the schema are unchanged. The
+active registrations. Ownership is decided at that moment under row locks, not
+from the plan: every other active registration of the instrument that declares
+no more probes than the confirmed one is closed, so two registrations verified
+at the same time still leave one. A failed or rolled-back activation leaves the
+earlier registration as it was. In the Device Agent a rollback of an activation
+that a later count increase superseded — the enrolling one included — is
+refused before anything changes; the later activation is rolled back first. The lifecycle set and the schema are unchanged. The
 runtime evidence is the same as for any activation: the agent schedules every
 declared target and the instrument reports after the start; a valid reading
 of each added probe is what the preflight proves before that.

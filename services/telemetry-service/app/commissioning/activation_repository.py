@@ -288,28 +288,38 @@ class CommissioningActivationRepository:
         organization_id: str,
         now: datetime,
     ) -> list[EquipmentCommissioningSession]:
-        """#2236: close the earlier registration of the same instrument once the new one is confirmed.
+        """#2236: one section instrument has one active registration — the one confirmed last.
 
-        The plan names the candidates; each is checked again under a row lock, because the plan may be minutes
-        old. The earlier registration becomes `cancelled` (the lifecycle set has no separate value for it and
-        the schema stays as it is); the audit entry says which registration replaced it.
+        Ownership is decided here, under row locks, and not from the plan: the plan may be minutes old and two
+        registrations of the same instrument can be verified at the same time. Every other active registration
+        of this instrument that declares no more probes than the confirmed one is closed as `cancelled` (the
+        lifecycle set has no separate value for it and the schema stays as it is); the audit entry says which
+        registration replaced it. The Device Agent refuses a lower count for an enrolled instrument, so a
+        registration with more probes is never the one being replaced.
         """
-        plan = attempt.plan if isinstance(attempt.plan, dict) else {}
-        candidates = plan.get("supersedes_session_ids")
-        closed: list[EquipmentCommissioningSession] = []
-        for session_id in candidates if isinstance(candidates, list) else []:
-            earlier = db.scalar(
-                select(EquipmentCommissioningSession)
-                .where(
-                    EquipmentCommissioningSession.id == str(session_id),
-                    EquipmentCommissioningSession.organization_id == organization_id,
-                )
-                .with_for_update()
+        confirmed = section_probe_count(commissioning.profile_id)
+        if confirmed is None:
+            return []
+        peers = db.scalars(
+            select(EquipmentCommissioningSession)
+            .where(
+                EquipmentCommissioningSession.organization_id == organization_id,
+                EquipmentCommissioningSession.id != commissioning.id,
+                EquipmentCommissioningSession.node_id == commissioning.node_id,
+                EquipmentCommissioningSession.bus_id == commissioning.bus_id,
+                EquipmentCommissioningSession.unit_id == commissioning.unit_id,
+                EquipmentCommissioningSession.lifecycle == "active",
             )
+            .order_by(EquipmentCommissioningSession.id)
+            .with_for_update()
+        ).all()
+        closed: list[EquipmentCommissioningSession] = []
+        for earlier in peers:
+            declared = section_probe_count(earlier.profile_id)
             if (
-                earlier is None
-                or earlier.lifecycle != "active"
-                or not _is_attached_count_increase(earlier, commissioning)
+                declared is None
+                or declared > confirmed
+                or not _is_same_section_instrument(earlier, commissioning)
             ):
                 continue
             earlier.lifecycle = "cancelled"
@@ -660,22 +670,28 @@ class CommissioningActivationRepository:
         return row
 
 
-def _is_attached_count_increase(
+def _is_same_section_instrument(
     existing: EquipmentCommissioningSession, requested: EquipmentCommissioningSession
 ) -> bool:
-    """#2236: both registrations describe one section instrument and the requested one declares more probes."""
-    before = section_probe_count(existing.profile_id)
-    after = section_probe_count(requested.profile_id)
+    """#2236: both registrations describe one section instrument: the same place on the bus and the same target."""
     return (
-        before is not None
-        and after is not None
-        and after > before
+        section_probe_count(existing.profile_id) is not None
+        and section_probe_count(requested.profile_id) is not None
         and existing.node_id == requested.node_id
         and existing.bus_id == requested.bus_id
         and existing.unit_id == requested.unit_id
         and existing.stable_transport_identifier == requested.stable_transport_identifier
         and existing.target_equipment_key == requested.target_equipment_key
     )
+
+
+def _is_attached_count_increase(
+    existing: EquipmentCommissioningSession, requested: EquipmentCommissioningSession
+) -> bool:
+    """#2236: one section instrument, and the requested registration declares more probes."""
+    if not _is_same_section_instrument(existing, requested):
+        return False
+    return (section_probe_count(requested.profile_id) or 0) > (section_probe_count(existing.profile_id) or 0)
 
 
 def _idempotency_key(value: str) -> str:
