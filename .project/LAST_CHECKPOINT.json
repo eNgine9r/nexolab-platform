@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T22:10:00Z",
+  "timestamp": "2026-12-10T23:30:00Z",
   "actor": "codex",
   "event": "Implemented the Overview commissioned-meter power fix (#2235); focused tests, lint, typecheck and build passed. Site remains on 13496544.",
   "baselines": {
@@ -6602,10 +6602,10 @@
   },
   "out_of_service_2239": {
     "issue": 2239,
-    "state": "implemented in one PR (backend + frontend + browser scenario); CI pending",
-    "backend": "migration 20261210_0045 (nullable out_of_service_until); PUT /api/v1/equipment/{id}/out-of-service; merge-only until DR #1428",
-    "frontend": "cabinet panel, Overview rows, attention list, shell signal and signals KPI share src/features/refrigeration/out-of-service.ts; a server without the field is unsupported",
-    "production": "not verifiable on the Raspberry Pi with a frontend-only release: the running backend (schema head 0039) cannot store the window",
+    "frontend": "separate PR: cabinet panel, Overview rows, attention list, shell signal and signals KPI share src/features/refrigeration/out-of-service.ts; a server without the field is unsupported",
+    "backend": "PR #2241: migration 20261210_0045 (nullable out_of_service_until); PUT /api/v1/equipment/{id}/out-of-service; full browser scenario",
+    "backend_blocked_by": "Container Supply Chain policy: vulnerability exception expired 2026-12-08 (#1447), Product Owner decision; then DR #1428 for activation",
+    "production": "a frontend-only release shows the mode as unavailable; not verifiable on the Raspberry Pi until the backend is activated",
     "evidence": "bench (CI) only"
   }
 }

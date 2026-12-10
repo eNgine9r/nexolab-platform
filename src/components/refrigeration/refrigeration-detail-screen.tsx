@@ -631,6 +631,7 @@ export function RefrigerationDetailScreen({
             ) : null}
 
             <EquipmentOutOfServicePanel
+              variant="banner"
               equipment={equipment}
               repository={runtime.equipmentRepository}
               canManage={canManageEquipment}
@@ -844,6 +845,13 @@ export function RefrigerationDetailScreen({
               </button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+              <EquipmentOutOfServicePanel
+                variant="controls"
+                equipment={equipment}
+                repository={runtime.equipmentRepository}
+                canManage={canManageEquipment}
+                onEquipmentChange={setEquipmentRecord}
+              />
               <EquipmentLifecyclePanel
                 equipment={equipment}
                 repository={runtime.equipmentRepository}
