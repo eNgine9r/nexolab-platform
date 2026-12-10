@@ -18,7 +18,7 @@ import { KpiCard } from "./kpi-card";
 import { LabMap } from "./lab-map";
 import { LiveInventoryPanel } from "./live-inventory-panel";
 import { OverviewDeviations, OverviewSensorSummary } from "./overview-sensor-list";
-import { useOverviewSensorGroups } from "./use-overview-sensor-groups";
+import { useOverviewSensorGroups, usePausedAlarmChannels } from "./use-overview-sensor-groups";
 import { operatorDisplayNames } from "@/features/charts/operator-names";
 import { useCommissionedEnergyMeters } from "@/features/energy/use-commissioned-energy-meters";
 import { useOperatorNameSources } from "@/features/charts/use-operator-names";
@@ -131,6 +131,10 @@ export function DashboardShell() {
     organizationId,
     security.session?.identity.id ?? null,
   );
+  // #1852: one naming system on the Overview (tiles, chart legend, alerts and inventory)
+  const nameSources = useOperatorNameSources(organizationId, security.mode === "live" && securityReady);
+  // #2239: a cabinet declared «Поза роботою» keeps its readings and faults; only its high/low flags are paused
+  const pausedChannels = usePausedAlarmChannels(nameSources.cabinets);
   const telemetry = useDashboardTelemetry({
     enabled: securityReady,
     organizationId,
@@ -138,9 +142,8 @@ export function DashboardShell() {
     temperatureChannelIds: overviewChannelFilter,
     // #2224: the saved period of the chart module (never the draft: editing must not reload the history)
     defaultHistoryRange: layout.savedModules.find((entry) => entry.type === "history")?.settings.defaultRange,
+    pausedAlarmChannels: pausedChannels,
   });
-  // #1852: one naming system on the Overview (tiles, chart legend, alerts and inventory)
-  const nameSources = useOperatorNameSources(organizationId, security.mode === "live" && securityReady);
   const sessionCounts = useActiveSessionCounts({
     enabled: security.mode === "live" && securityReady,
     organizationId,

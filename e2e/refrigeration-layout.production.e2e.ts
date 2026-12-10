@@ -1544,6 +1544,8 @@ function publishPilotMeasurement(
   channelId: string,
   value: number,
   quality: "valid" | "sensor_error" = "valid",
+  /** #2239: the controller's own «above/below limit» flag, as a device reports it. */
+  alarm: "high" | "low" | null = null,
 ): void {
   const composeDirectory = path.join(process.cwd(), "infrastructure", "compose");
   execFileSync(
@@ -1576,7 +1578,7 @@ function publishPilotMeasurement(
         source: "pilot-browser-acceptance",
         equipment_id: "KK2-PROBES",
         channel_id: channelId,
-        alarm: null,
+        alarm: quality === "valid" ? alarm : null,
         raw_value: Math.round(value * 10),
         raw_status: 0,
       }),
@@ -2754,4 +2756,69 @@ test("acceptance A6: the Overview names a lost connection, keeps the last readin
   await expect(status).toContainText("Наживо", { timeout: 30_000 });
   await expect(status.getByTestId("telemetry-status-technical")).toHaveCount(0);
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2158-overview-recovered-pc.png") });
+});
+
+test("«Поза роботою» on a server that cannot store it: the control is named as unavailable, every flag stays (#2239)", async ({
+  page,
+}) => {
+  // The backend of this bench does not send the deadline yet (its part of #2239 is a separate change). That is
+  // the state of an installation whose frontend was released first: nothing may be paused, and nothing may
+  // pretend to work.
+  test.setTimeout(240_000);
+  mkdirSync(evidenceDirectory, { recursive: true });
+  const rowOf = (channelId: string) =>
+    page.locator(`[data-testid="overview-sensor-row"][data-series-key*="${channelId}"]`);
+  const upper = rowOf(pilotChannels.upper);
+  const deviation = page
+    .getByTestId("overview-deviation")
+    .and(page.locator(`[data-series-key*="${pilotChannels.upper}"]`));
+
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+  await expect(upper).toBeVisible({ timeout: 60_000 });
+  // a reading above its limit, as the controller reports it: flagged in words, with its value and a card
+  await expect(async () => {
+    publishPilotMeasurement(pilotChannels.upper, 12.4, "valid", "high");
+    await expect(upper).toContainText("Вище межі", { timeout: 10_000 });
+  }).toPass({ timeout: 90_000 });
+  await expect(upper).toContainText(/12[,.]4 °C/);
+  await expect(deviation).toHaveCount(1);
+  await expect(page.getByTestId("overview-group-out-of-service")).toHaveCount(0);
+
+  // the cabinet screen names the control as unavailable instead of offering a button that cannot work
+  const cabinetHref = await page
+    .getByTestId("overview-sensor-group")
+    .filter({ has: upper })
+    .getByRole("link")
+    .first()
+    .getAttribute("href");
+  const cabinetId = decodeURIComponent(/\/refrigeration\/([^/?]+)/.exec(cabinetHref ?? "")?.[1] ?? "");
+  expect(cabinetId).not.toBe("");
+  await page.goto(absoluteRoute(`/refrigeration/${encodeURIComponent(cabinetId)}`), {
+    waitUntil: "domcontentloaded",
+  });
+  // nothing is added above the scheme; the reason is in the equipment passport, where the control would be
+  await expect(page.getByRole("button", { name: "Відкрити паспорт обладнання" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByTestId("equipment-out-of-service-banner")).toHaveCount(0);
+  await page.getByRole("button", { name: "Відкрити паспорт обладнання" }).click();
+  await expect(page.getByTestId("equipment-out-of-service-unsupported")).toContainText(
+    "Режим «Поза роботою» недоступний: сервер цієї версії його ще не підтримує.",
+    { timeout: 60_000 },
+  );
+  await expect(page.getByTestId("equipment-out-of-service")).toHaveCount(0);
+  await expect(page.getByTestId("equipment-out-of-service-open")).toHaveCount(0);
+  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2239-cabinet-unsupported-pc.png") });
+
+  // back on the Overview the flag and its card are still there
+  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+  await expect(async () => {
+    publishPilotMeasurement(pilotChannels.upper, 12.4, "valid", "high");
+    await expect(upper).toContainText("Вище межі", { timeout: 10_000 });
+  }).toPass({ timeout: 90_000 });
+  await expect(deviation).toHaveCount(1);
+
+  // leave the bench as the other scenarios expect it: an ordinary reading without a flag
+  publishPilotMeasurement(pilotChannels.upper, 5.5);
 });
