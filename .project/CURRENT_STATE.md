@@ -1,3 +1,12 @@
+## 2026-12-10 (4) — After the release: site check sheet, restart evidence, what waits for the owner
+
+- **Site check sheet (PR #2220):** `docs/operations/redesign-site-checks-2026-12.md`, in Ukrainian, for the people who perform the checks on the installation: live readings, A1, A2, A5, A7, A8, A10 (#2173), A11, and A6 with the WAN disconnected after the owner's separate agreement. No scenario is marked as passed on the installation.
+- **A6, read on the installation:** the nine LAN pages and the 36 files they load at once name no other host. Recorded in the matrix as a reading of files, not as the WAN test.
+- **Host restart of 08:43 EET (#2221):** the journal of the previous boot ends without a stop sequence and the next boot starts seven seconds later — an abrupt stop (power or hard reset), not a clean reboot. The cause needs the owner.
+- **#1963:** the Operator Broker 1.19.0 has no operation that reads the server-side equipment registry; the exact retirement list still needs read access from the owner.
+- **State:** LAN and `:443` on `8a162f49`; 21.73 GiB free; no open pull request of this work.
+- **Waits for the owner:** who performs sections 1–7 of the sheet and when; agreement to disconnect the WAN for section 8; the cause of the restart; read access for #1963. A9 with a real instrument follows #1699 after DR #1428.
+
 ## 2026-12-10 (3) — UI redesign released: LAN and `:443` on `8a162f49`
 
 - **Approved by the owner in the session:** `storage.cleanup-regenerable` and the activation of `8a162f49`, the LAN first, then `:443`, with automatic rollback; the old ZIPs of `7db6e1a8` in the development home are kept, as asked.
