@@ -33,9 +33,42 @@ The same procedure deployed `c3420ffc` and `3ac0322f` (Operator Broker receipts 
 | Owner approvals | **Given on 2026-12-10** by the owner in the session: `storage.cleanup-regenerable` and the activation of `8a162f49`, the LAN first, then `:443`, with automatic rollback. Removal of anything (`storage.remove-*`) always needs its own approval                                                                                     |
 | DR #1428        | Not affected: frontend only, no backend or Device Agent activation                                                                                                                                                                                                                                                                   |
 
-## Next release candidate: `13496544` (personal Overview, #2224)
+## Release of `13496544` executed on 2026-12-10 (personal Overview, #2224)
 
-Prepared on 2026-12-10, not staged. It carries the module catalogue of the Overview (PR #2225) on top of the release that is live.
+Both interfaces run `13496544e11e99289a89f6b1247d3fbfef8537de`. The owner confirmed the activation: the LAN first, `:443` after a successful check, the standard automatic rollback on a failed check. No rollback was needed.
+
+| Time, UTC   | Step                                                 | Receipt | Result                                                                                                            |
+| ----------- | ---------------------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
+| 18:20–18:23 | `deploy.lan-frontend phase=prepare`                  | 947     | `PREVIEW_IDENTITY_VERIFIED`, `PREVIEW_GREEN`, `STAGE2_CHECK_PASS NO_WRITES`; production unchanged; 20.31 GiB free |
+| 18:24       | `storage.cleanup-regenerable build_cache=all-unused` | 948     | the build cache returned before the switch; 22.51 GiB free                                                        |
+| 19:28       | `deploy.lan-frontend phase=execute`                  | 953     | `STAGE2_FRONTEND_GREEN`; rollback identity `8a162f49` verified before the switch                                  |
+| 19:36       | `:443` ZIP `4b970ec0…` verified again and staged     | —       | digest, source, 12 checksums, external-origin contract; 22.48 GiB free before staging                             |
+| 19:37       | `deploy.https-frontend phase=prepare`                | 955     | `HTTPS_FRONTEND_PREPARE_PASS`; production unchanged; 21.63 GiB free                                               |
+| 19:37       | `deploy.https-frontend phase=execute`                | 956     | `HTTPS_FRONTEND_GREEN`                                                                                            |
+
+Read after the release, without credentials:
+
+| Check                                                                                                                             | Result                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| LAN identity, `GET http://172.18.48.66:3000/api/runtime-identity`                                                                 | `13496544e11e99289a89f6b1247d3fbfef8537de`, build `aFeKNqyDVztv8ZgI9-5aj`                                            |
+| `:443` identity, `GET http://127.0.0.1:3105/api/runtime-identity`                                                                 | `13496544e11e99289a89f6b1247d3fbfef8537de`, build `y_Sh4-BApPSXvEN04KCLW`                                            |
+| Containers before and after the LAN switch (`docker.containers`)                                                                  | 13 running; only the dashboard changed its image; it is `healthy`; every other container kept its image and uptime   |
+| LAN pages (the root, sign-in, live data, equipment, alerts, sessions, settings, refrigeration, energy, cameras, layouts, reports) | HTTP 200                                                                                                             |
+| `:443` upstream pages (the root, sign-in, live data)                                                                              | HTTP 200                                                                                                             |
+| Public address                                                                                                                    | HTTP 302 to the sign-in gate; the gate answers `/ping` with 200                                                      |
+| Telemetry service                                                                                                                 | `ready`; a reading was stored within a second of each check; the Device Agent keeps sampling                         |
+| Served bundles on both interfaces                                                                                                 | contain the Overview customisation code (the customise control, the module catalogue, the layout storage key)        |
+| Rollback targets (`storage.inbox-report`)                                                                                         | LAN: `8a162f49` (`lan_rollback_target`, image and archived stage present); `:443`: `8a162f49` is second in the stack |
+| Switches in the rolling 24 h                                                                                                      | 4 of 12                                                                                                              |
+| Free space                                                                                                                        | 21.84 GiB                                                                                                            |
+
+Rollback, if ever needed: `deploy.lan-frontend phase=rollback expect_current_source=13496544e11e99289a89f6b1247d3fbfef8537de expect_current_build=aFeKNqyDVztv8ZgI9-5aj` and `deploy.https-frontend phase=rollback` with the live `:443` identity (`13496544…` / `y_Sh4-BApPSXvEN04KCLW`).
+
+Not checked by the agent: the personal Overview as a signed-in person sees it (section 10 of `docs/operations/redesign-site-checks-2026-12.md`), and the Tailscale gateway on `:8443`/`:8444`, which the development session cannot reach (the release tool checks the gateway itself).
+
+## Candidate record: `13496544` (personal Overview, #2224)
+
+Prepared on 2026-12-10 and released the same day (section above). It carries the module catalogue of the Overview (PR #2225) on top of the release that is live.
 
 | Artifact | GitHub artifact | Build id                | SHA-256 of the ZIP                                                 | Public contract             |
 | -------- | --------------- | ----------------------- | ------------------------------------------------------------------ | --------------------------- |
