@@ -372,10 +372,17 @@ class Xjp60dSectionTests(unittest.TestCase):
                 targets = [t.lifecycle for t in registry.document.targets if t.device_id == device.device_id]
                 return device.profile_version, targets, registry.revision
 
-            for activation_id, count in (("two", 2), ("four-a", 4), ("four-b", 4)):
+            # the last two change nothing in the registry: only the journal's own order tells them apart
+            for activation_id, count in (("two", 2), ("four-a", 4), ("four-b", 4), ("four-c", 4)):
                 assert case.agent.commissioning_activation(request(activation_id, count))["state"] == "active"
             before = state()
             assert before[:2] == ("dixell-xjp60d-sections-v1-4", ["active"] * 4 + ["reserve"] * 2)
+            with self.assertRaisesRegex(ValueError, "later activation of this instrument is active"):
+                case.agent.commissioning_activation(request("four-b", 4, action="rollback"))
+            assert state() == before
+            # the newest one can always be rolled back
+            assert case.agent.commissioning_activation(request("four-c", 4, action="rollback"))["state"] == "rolled_back"
+            assert state()[:2] == before[:2]
 
             # the first four-probe activation failed its check later, the second one is confirmed: undoing the
             # first would stop inputs 3 and 4 that the second reports active

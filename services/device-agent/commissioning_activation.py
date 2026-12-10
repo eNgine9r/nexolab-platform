@@ -104,17 +104,29 @@ class CommissioningActivationJournal:
         return {"fingerprint_sha256": str(row[0]), "state": str(row[1]), **document}
 
     def active(self) -> list[dict[str, Any]]:
-        """Every activation that is recorded as active, with its identifier."""
+        """Every activation that is recorded as active, with its identifier and its place in the journal.
+
+        `sequence` is the order in which activations were first journaled. It is the row's own number: an
+        update keeps it and rows are never deleted, so it tells two activations apart even when neither
+        changed the registry.
+        """
         with self._lock:
             rows = self._connection.execute(
-                "SELECT activation_id, document FROM commissioning_activation_journal WHERE state = 'active'"
+                "SELECT activation_id, rowid, document FROM commissioning_activation_journal WHERE state = 'active'"
             ).fetchall()
         documents = []
-        for activation_id, encoded in rows:
+        for activation_id, sequence, encoded in rows:
             document = json.loads(str(encoded))
             if isinstance(document, dict):
-                documents.append({**document, "activation_id": str(activation_id)})
+                documents.append({**document, "activation_id": str(activation_id), "sequence": int(sequence)})
         return documents
+
+    def sequence(self, activation_id: str) -> int | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT rowid FROM commissioning_activation_journal WHERE activation_id = ?", (activation_id,)
+            ).fetchone()
+        return int(row[0]) if row is not None else None
 
     def save(self, activation_id: str, fingerprint: str, state: str, document: dict[str, Any]) -> None:
         encoded = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

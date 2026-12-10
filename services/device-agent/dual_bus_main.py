@@ -862,22 +862,21 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
     def _require_rollback_owner(self, request: CommissioningActivationRequest, journal: dict[str, Any]) -> None:
         """#2236: refuse the rollback of a section instrument's activation while a later one of it is active.
 
-        The profile alone does not tell them apart: two activations can declare the same count. Activations
-        are serialised by the bus lock, so the later one is the one prepared at or after the registry revision
-        that this one left behind. Undoing the earlier one would stop inputs that the later one reports active.
+        Neither the profile nor the registry revision tells them apart: two activations can declare the same
+        count and change nothing in the registry. The journal's own order does — activations are journaled
+        one at a time under the bus lock. Undoing an earlier one would stop inputs that a later one reports
+        active; the newest one can always be rolled back.
         """
         if connected_count(str(journal.get("profile_version") or "")) is None:
             return
-        mine = journal.get("registry_revision_after", journal.get("registry_revision_before"))
-        if not isinstance(mine, int):
+        mine = self._commissioning_activation_journal.sequence(request.activation_id)
+        if mine is None:
             return
         for other in self._commissioning_activation_journal.active():
             if (
-                other["activation_id"] != request.activation_id
+                other["sequence"] > mine
                 and other.get("bus_id") == request.bus_id
                 and other.get("unit_id") == request.unit_id
-                and isinstance(other.get("registry_revision_before"), int)
-                and other["registry_revision_before"] >= mine
             ):
                 raise ValueError("a later activation of this instrument is active; roll that activation back first")
 
