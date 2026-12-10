@@ -738,3 +738,163 @@ def test_plan_refuses_an_address_range_whose_activation_is_still_being_verified(
         preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
         assert CommissioningActivationRepository._plan(db, row, preflight, ORG)["supersedes_session_ids"] == ["peer"]
 
+
+class FakeSectionAgent:
+    """A section instrument on a simulated Device Agent: it keeps the declared probe count of the instrument,
+    polls that many inputs and restores the earlier count on a rollback."""
+
+    def __init__(self, database: Database, *, report_telemetry: bool = True) -> None:
+        self.database = database
+        self.report_telemetry = report_telemetry
+        self.calls: list[DeviceAgentActivationCommand] = []
+        self.polled = 0
+        self._before: dict[str, int] = {}
+        self._samples = 500
+
+    def execute(self, command: DeviceAgentActivationCommand) -> dict[str, object]:
+        self.calls.append(command)
+        count = int(command.profile_id.rsplit("-", 1)[1])
+        if command.action == "activate":
+            self._before[command.activation_id] = self.polled
+            self.polled = count
+            state = "active"
+            if self.report_telemetry:
+                now = datetime.now(UTC)
+                self._samples += 1
+                with Session(self.database.engine) as session, session.begin():
+                    session.add(
+                        TelemetryLatest(
+                            sample_id=self._samples, event_id=str(uuid4()), node_id=command.node_id,
+                            captured_at=now, metric="temperature", value=4.2, unit="celsius", quality="valid",
+                            source="dixell-xjp60d-sections",
+                            equipment_id=f"XJP60D-S:{command.bus_id}:{command.unit_id}",
+                            channel_id=f"{command.bus_id}:{command.unit_id}-S{count:02d}-{self._samples}",
+                            alarm=None, raw_value=42, raw_status=None, stale_after_seconds=30.0, received_at=now,
+                        )
+                    )
+        else:
+            self.polled = self._before.get(command.activation_id, self.polled)
+            state = "rolled_back"
+        return {
+            "schema_version": 1, "activation_id": command.activation_id, "state": state,
+            "node_id": command.node_id, "bus_id": command.bus_id,
+            "stable_transport_identifier": command.stable_transport_identifier, "unit_id": command.unit_id,
+            "profile_id": command.profile_id, "profile_version": command.profile_version,
+            "device_id": f"xjp60d-sections:{command.bus_id}:{command.unit_id}",
+            "target_ids": [f"{command.bus_id}:{command.unit_id}-S{index:02d}" for index in range(1, self.polled + 1)],
+            "registry_revision": 5 + len(self.calls),
+            "telemetry_source": "dixell-xjp60d-sections",
+            "telemetry_equipment_id": f"XJP60D-S:{command.bus_id}:{command.unit_id}",
+            "polling_mode": "read_only_fc03", "modbus_writes": "none", "hardware_writes": "none", "reason": None,
+        }
+
+    def health(self, *, node_id: str, target_ids: list[str]) -> dict[str, object]:
+        return {
+            "status": "ok", "node_id": node_id, "mqtt_connected": True, "workers_healthy": True,
+            "expected_bus_workers": 1, "active_bus_workers": 1, "target_ids": target_ids,
+        }
+
+
+def _section_registration(database: Database, session_id: str, count: int) -> None:
+    """A verified registration of the section instrument at address 7 with a fresh matching preflight."""
+    profile = {"profile_id": f"dixell-xjp60d-sections-{count}", "profile_version": f"dixell-xjp60d-sections-v1-{count}"}
+    with Session(database.engine) as db, db.begin():
+        template = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        intent = dict(
+            profile, manufacturer="Dixell", model="XJP60D", unit_id=7, display_name="K.120",
+            target_equipment_key=None, lifecycle="verified",
+        )
+        evidence = {**preflight.evidence, **profile, "unit_id": 7, "read_method": "modbus_rtu_fc03"}
+        if session_id == "session-1":
+            for key, value in intent.items():
+                setattr(template, key, value)
+            preflight.evidence = evidence
+            return
+        fields = {column.name: getattr(template, column.name) for column in template.__table__.columns}
+        fields.update(intent, id=session_id, create_idempotency_key=session_id)
+        db.add(EquipmentCommissioningSession(**fields))
+        db.flush()
+        attempt = {column.name: getattr(preflight, column.name) for column in preflight.__table__.columns}
+        attempt.update(
+            id=f"preflight-{session_id}", session_id=session_id, idempotency_key=f"preflight-{session_id}",
+            command_sha256="3" * 64, evidence=evidence,
+        )
+        db.add(EquipmentCommissioningPreflightAttempt(**attempt))
+
+
+def _run_section_activation(service: CommissioningActivationService, session_id: str):
+    return service.run(
+        session_id, organization_id=ORG, expected_version=2, idempotency_key=f"activate-{session_id}",
+        actor_subject="engineer",
+        started_audit_event=_audit("equipment.commissioning.activation.started"),
+        completed_audit_event=_audit("equipment.commissioning.activation.completed"),
+        binding_audit_event=_audit("equipment.controller_binding.updated"),
+    )
+
+
+def test_whole_path_two_probes_then_six_keeps_one_registration_and_the_telemetry_identity(tmp_path: Path) -> None:
+    from sqlalchemy import select
+
+    from app.security.models import SecurityAuditEvent
+
+    database = _database(tmp_path)
+    agent = FakeSectionAgent(database)
+    service = _service(database, agent)  # type: ignore[arg-type]
+
+    _section_registration(database, "session-1", 2)
+    first = _run_section_activation(service, "session-1")
+    assert first.state == "active" and agent.polled == 2
+    assert first.plan["supersedes_session_ids"] == []
+
+    # four more probes are attached: the operator registers the same instrument with six
+    _section_registration(database, "six", 6)
+    second = _run_section_activation(service, "six")
+
+    assert second.state == "active" and agent.polled == 6
+    assert second.plan["supersedes_session_ids"] == ["session-1"]
+    # the same telemetry identity: channels, bindings and history stay where they are
+    assert second.plan["telemetry_equipment_id"] == first.plan["telemetry_equipment_id"] == "XJP60D-S:rs485-main:7"
+    assert second.evidence["binding"]["kind"] == "standalone_instrument"
+    assert second.evidence["modbus_writes"] == "none" and second.evidence["hardware_writes"] == "none"
+    # the agent was asked to activate twice and never to roll back
+    assert [(call.action, call.profile_id) for call in agent.calls] == [
+        ("activate", "dixell-xjp60d-sections-2"),
+        ("activate", "dixell-xjp60d-sections-6"),
+    ]
+    with Session(database.engine) as db:
+        assert db.get(EquipmentCommissioningSession, "six").lifecycle == "active"
+        assert db.get(EquipmentCommissioningSession, "session-1").lifecycle == "cancelled"
+        assert db.query(RefrigerationControllerBinding).count() == 0
+        superseded = db.scalars(
+            select(SecurityAuditEvent).where(
+                SecurityAuditEvent.action == "equipment.commissioning.session.superseded"
+            )
+        ).all()
+        assert [event.entity_id for event in superseded] == ["session-1"]
+        assert superseded[0].after_snapshot["superseded_by_session_id"] == "six"
+
+
+def test_whole_path_count_increase_without_new_telemetry_is_rolled_back_to_two_probes(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    agent = FakeSectionAgent(database)
+    service = _service(database, agent)  # type: ignore[arg-type]
+    _section_registration(database, "session-1", 2)
+    assert _run_section_activation(service, "session-1").state == "active"
+
+    _section_registration(database, "six", 6)
+    agent.report_telemetry = False
+    # the reading of the first activation must not count as evidence for the second one
+    with Session(database.engine) as db, db.begin():
+        for row in db.query(TelemetryLatest).all():
+            row.received_at = datetime.now(UTC) - timedelta(minutes=5)
+    failed = _run_section_activation(service, "six")
+
+    assert failed.state == "rolled_back"
+    assert [call.action for call in agent.calls] == ["activate", "activate", "rollback"]
+    # the instrument is back at two polled inputs and its registration is untouched
+    assert agent.polled == 2
+    with Session(database.engine) as db:
+        assert db.get(EquipmentCommissioningSession, "session-1").lifecycle == "active"
+        assert db.get(EquipmentCommissioningSession, "six").lifecycle == "rolled_back"
+
