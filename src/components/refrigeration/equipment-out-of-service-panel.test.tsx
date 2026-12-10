@@ -63,7 +63,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
 
     expect(screen.getByTestId("equipment-out-of-service")).toHaveAttribute("data-state", "active");
     const status = screen.getByTestId("equipment-out-of-service-status");
-    expect(status).toHaveTextContent(/Поза роботою до \d{2}:\d{2}/);
+    expect(status).toHaveTextContent(/Поза роботою до (\d{2}\.\d{2}, )?\d{2}:\d{2}\./);
     expect(status).toHaveTextContent("сигнали «Вище межі» й «Нижче межі» цієї вітрини призупинено");
     expect(status).toHaveTextContent("Показання, історія та помилки датчиків і зв’язку видно як завжди");
     expect(screen.queryByRole("button")).toBeNull();
@@ -327,7 +327,7 @@ describe("#2239 «Поза роботою» on the cabinet screen", () => {
       />,
     );
     const banner = screen.getByTestId("equipment-out-of-service-banner");
-    expect(banner).toHaveTextContent(/Поза роботою до \d{2}:\d{2}\./);
+    expect(banner).toHaveTextContent(/Поза роботою до (\d{2}\.\d{2}, )?\d{2}:\d{2}\./);
     expect(banner).toHaveTextContent(
       "Сигнали «Вище межі» й «Нижче межі» цієї вітрини на «Огляді» призупинено.",
     );
