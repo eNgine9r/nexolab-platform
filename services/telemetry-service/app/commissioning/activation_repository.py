@@ -235,9 +235,12 @@ class CommissioningActivationRepository:
             attempt.evidence = evidence
             attempt.completed_at = now
             superseded: list[EquipmentCommissioningSession] = []
+            owner = commissioning
             if state == "active":
                 commissioning.lifecycle = "active"
-                superseded = self._close_superseded(db, attempt, commissioning, organization_id, now)
+                owner, superseded = self._settle_section_ownership(
+                    db, attempt, commissioning, organization_id, now
+                )
             elif state == "rolled_back":
                 commissioning.lifecycle = "rolled_back"
             else:
@@ -265,11 +268,14 @@ class CommissioningActivationRepository:
                         audit_event,
                         action="equipment.commissioning.session.superseded",
                         entity_id=earlier.id,
-                        before_snapshot={"lifecycle": "active", "profile_id": earlier.profile_id},
+                        before_snapshot={
+                            "lifecycle": "pending_activation" if earlier is commissioning else "active",
+                            "profile_id": earlier.profile_id,
+                        },
                         after_snapshot={
                             "lifecycle": earlier.lifecycle,
-                            "superseded_by_session_id": commissioning.id,
-                            "superseded_by_profile_id": commissioning.profile_id,
+                            "superseded_by_session_id": owner.id,
+                            "superseded_by_profile_id": owner.profile_id,
                             "activation_attempt_id": attempt.id,
                             "modbus_writes": "none",
                             "hardware_writes": "none",
@@ -280,55 +286,55 @@ class CommissioningActivationRepository:
             db.expunge(attempt)
             return attempt
 
-    def _close_superseded(
+    def _settle_section_ownership(
         self,
         db: Session,
         attempt: EquipmentCommissioningActivationAttempt,
         commissioning: EquipmentCommissioningSession,
         organization_id: str,
         now: datetime,
-    ) -> list[EquipmentCommissioningSession]:
-        """#2236: one section instrument has one active registration — the one confirmed last.
+    ) -> tuple[EquipmentCommissioningSession, list[EquipmentCommissioningSession]]:
+        """#2236: one section instrument has one active registration.
 
-        Ownership is decided here, under row locks, and not from the plan: the plan may be minutes old and two
-        registrations of the same instrument can be verified at the same time. Every other active registration
-        of this instrument that declares no more probes than the confirmed one is closed as `cancelled` (the
-        lifecycle set has no separate value for it and the schema stays as it is); the audit entry says which
-        registration replaced it. The Device Agent refuses a lower count for an enrolled instrument, so a
-        registration with more probes is never the one being replaced.
+        Decided when an activation is confirmed, under row locks, and not from the plan, which may be minutes
+        old. Among the confirmed registration and the other active registrations of the same instrument the
+        one that declares the most probes stays (the confirmed one on a tie: the Device Agent refuses a lower
+        count for an enrolled instrument, so the highest declared count is what it polls). Every other one is
+        closed as `cancelled` — the lifecycle set has no separate value for it and the schema stays as it is;
+        the audit entry names the registration that replaced it. Returns the one that stays and the closed.
         """
-        confirmed = section_probe_count(commissioning.profile_id)
-        if confirmed is None:
-            return []
-        peers = db.scalars(
-            select(EquipmentCommissioningSession)
-            .where(
-                EquipmentCommissioningSession.organization_id == organization_id,
-                EquipmentCommissioningSession.id != commissioning.id,
-                EquipmentCommissioningSession.node_id == commissioning.node_id,
-                EquipmentCommissioningSession.bus_id == commissioning.bus_id,
-                EquipmentCommissioningSession.unit_id == commissioning.unit_id,
-                EquipmentCommissioningSession.lifecycle == "active",
-            )
-            .order_by(EquipmentCommissioningSession.id)
-            .with_for_update()
-        ).all()
-        closed: list[EquipmentCommissioningSession] = []
-        for earlier in peers:
-            declared = section_probe_count(earlier.profile_id)
-            if (
-                declared is None
-                or declared > confirmed
-                or not _is_same_section_instrument(earlier, commissioning)
-            ):
-                continue
-            earlier.lifecycle = "cancelled"
-            earlier.cancelled_at = now
-            earlier.version += 1
-            earlier.updated_by = attempt.actor_subject
-            earlier.updated_at = now
-            closed.append(earlier)
-        return closed
+        if section_probe_count(commissioning.profile_id) is None:
+            return commissioning, []
+        peers = [
+            peer
+            for peer in db.scalars(
+                select(EquipmentCommissioningSession)
+                .where(
+                    EquipmentCommissioningSession.organization_id == organization_id,
+                    EquipmentCommissioningSession.id != commissioning.id,
+                    EquipmentCommissioningSession.node_id == commissioning.node_id,
+                    EquipmentCommissioningSession.bus_id == commissioning.bus_id,
+                    EquipmentCommissioningSession.unit_id == commissioning.unit_id,
+                    EquipmentCommissioningSession.lifecycle == "active",
+                )
+                .order_by(EquipmentCommissioningSession.id)
+                .with_for_update()
+            ).all()
+            if _is_same_section_instrument(peer, commissioning)
+        ]
+        winner = commissioning
+        for peer in peers:
+            if (section_probe_count(peer.profile_id) or 0) > (section_probe_count(winner.profile_id) or 0):
+                winner = peer
+        closed = [row for row in (*peers, commissioning) if row is not winner]
+        for row in closed:
+            row.lifecycle = "cancelled"
+            row.cancelled_at = now
+            if row is not commissioning:
+                row.version += 1
+                row.updated_by = attempt.actor_subject
+                row.updated_at = now
+        return winner, closed
 
     def latest(
         self,
@@ -532,6 +538,23 @@ class CommissioningActivationRepository:
             for peer in peers
         ):
             raise CommissioningActivationConflictError("Another instrument owns part of this Modbus address range")
+        # #2236: one outstanding activation per address range. Two registrations verified at the same time
+        # could be confirmed and rolled back in any order, each undoing or duplicating the other.
+        outstanding = db.scalars(select(EquipmentCommissioningSession).where(
+            EquipmentCommissioningSession.organization_id == organization_id,
+            EquipmentCommissioningSession.id != row.id,
+            EquipmentCommissioningSession.node_id == row.node_id,
+            EquipmentCommissioningSession.bus_id == row.bus_id,
+            EquipmentCommissioningSession.lifecycle == "pending_activation",
+        )).all()
+        if any(
+            peer.unit_id is not None
+            and requested_units.intersection(profile_unit_ids(peer.profile_id, peer.unit_id))
+            for peer in outstanding
+        ):
+            raise CommissioningActivationConflictError(
+                "Another activation of this Modbus address range is still being verified"
+            )
         conflict = db.scalar(
             select(EquipmentCommissioningSession.id)
             .where(

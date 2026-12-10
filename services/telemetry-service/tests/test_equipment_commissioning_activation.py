@@ -675,7 +675,7 @@ def test_two_count_increases_verified_at_once_leave_one_active_registration(tmp_
     assert lifecycles == {"session-1": "active", "peer": "cancelled", "middle": "cancelled", "other": "active"}
 
 
-def test_registration_with_more_probes_is_never_closed_by_a_smaller_one(tmp_path: Path) -> None:
+def test_smaller_registration_confirmed_after_a_larger_one_is_the_one_that_closes(tmp_path: Path) -> None:
     database = _database(tmp_path)
     _section_pair(database, enrolled=2, requested=4)
     _section_attempt(database)
@@ -694,7 +694,47 @@ def test_registration_with_more_probes_is_never_closed_by_a_smaller_one(tmp_path
         audit_event=_audit("equipment.commissioning.activation.completed"),
     )
 
+    from sqlalchemy import select
+
+    from app.security.models import SecurityAuditEvent
+
     with Session(database.engine) as db:
+        # the six-probe registration is what the agent polls: it stays, and it stays alone
         assert db.get(EquipmentCommissioningSession, "larger").lifecycle == "active"
+        assert db.get(EquipmentCommissioningSession, "session-1").lifecycle == "cancelled"
         assert db.get(EquipmentCommissioningSession, "peer").lifecycle == "cancelled"
+        events = db.scalars(
+            select(SecurityAuditEvent).where(
+                SecurityAuditEvent.action == "equipment.commissioning.session.superseded"
+            )
+        ).all()
+        assert sorted(event.entity_id for event in events) == ["peer", "session-1"]
+        assert {event.after_snapshot["superseded_by_session_id"] for event in events} == {"larger"}
+
+
+def test_plan_refuses_an_address_range_whose_activation_is_still_being_verified(tmp_path: Path) -> None:
+    from app.commissioning.activation_repository import CommissioningActivationConflictError
+
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=6)
+    with Session(database.engine) as db, db.begin():
+        peer = db.get(EquipmentCommissioningSession, "peer")
+        fields = {column.name: getattr(peer, column.name) for column in peer.__table__.columns}
+        fields.update(
+            id="verifying", create_idempotency_key="verifying", lifecycle="pending_activation",
+            profile_id="dixell-xjp60d-sections-4", profile_version="dixell-xjp60d-sections-v1-4",
+        )
+        db.add(EquipmentCommissioningSession(**fields))
+    with Session(database.engine) as db:
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        with pytest.raises(CommissioningActivationConflictError, match="still being verified"):
+            CommissioningActivationRepository._plan(db, row, preflight, ORG)
+    # once that activation is finished either way, the count change can be planned
+    with Session(database.engine) as db, db.begin():
+        db.get(EquipmentCommissioningSession, "verifying").lifecycle = "rolled_back"
+    with Session(database.engine) as db:
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        assert CommissioningActivationRepository._plan(db, row, preflight, ORG)["supersedes_session_ids"] == ["peer"]
 

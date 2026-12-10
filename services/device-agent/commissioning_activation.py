@@ -103,6 +103,19 @@ class CommissioningActivationJournal:
             raise RuntimeError("activation journal document is invalid")
         return {"fingerprint_sha256": str(row[0]), "state": str(row[1]), **document}
 
+    def active(self) -> list[dict[str, Any]]:
+        """Every activation that is recorded as active, with its identifier."""
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT activation_id, document FROM commissioning_activation_journal WHERE state = 'active'"
+            ).fetchall()
+        documents = []
+        for activation_id, encoded in rows:
+            document = json.loads(str(encoded))
+            if isinstance(document, dict):
+                documents.append({**document, "activation_id": str(activation_id)})
+        return documents
+
     def save(self, activation_id: str, fingerprint: str, state: str, document: dict[str, Any]) -> None:
         encoded = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         with self._lock, self._connection:

@@ -859,6 +859,28 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
                     "a later activation changed the attached-probe count; roll that activation back first"
                 )
 
+    def _require_rollback_owner(self, request: CommissioningActivationRequest, journal: dict[str, Any]) -> None:
+        """#2236: refuse the rollback of a section instrument's activation while a later one of it is active.
+
+        The profile alone does not tell them apart: two activations can declare the same count. Activations
+        are serialised by the bus lock, so the later one is the one prepared at or after the registry revision
+        that this one left behind. Undoing the earlier one would stop inputs that the later one reports active.
+        """
+        if connected_count(str(journal.get("profile_version") or "")) is None:
+            return
+        mine = journal.get("registry_revision_after", journal.get("registry_revision_before"))
+        if not isinstance(mine, int):
+            return
+        for other in self._commissioning_activation_journal.active():
+            if (
+                other["activation_id"] != request.activation_id
+                and other.get("bus_id") == request.bus_id
+                and other.get("unit_id") == request.unit_id
+                and isinstance(other.get("registry_revision_before"), int)
+                and other["registry_revision_before"] >= mine
+            ):
+                raise ValueError("a later activation of this instrument is active; roll that activation back first")
+
     @staticmethod
     def _section_reprofile_reverted(
         current: AcquisitionRegistry, request: CommissioningActivationRequest, journal: dict[str, Any]
@@ -949,6 +971,7 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         current = self._registry
         # #2236: checked before anything is changed
         self._require_rollback_profile(current, request, journal)
+        self._require_rollback_owner(request, journal)
         if self._section_reprofile_reverted(current, request, journal):
             # the earlier count is already back, so the added inputs are in reserve again and no longer match
             # the lifecycles recorded for them; the rollback is complete, not in conflict

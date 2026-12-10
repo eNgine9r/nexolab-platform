@@ -352,6 +352,45 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_rollback_is_refused_while_a_later_activation_with_the_same_count_is_active(self):
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                targets = [t.lifecycle for t in registry.document.targets if t.device_id == device.device_id]
+                return device.profile_version, targets, registry.revision
+
+            for activation_id, count in (("two", 2), ("four-a", 4), ("four-b", 4)):
+                assert case.agent.commissioning_activation(request(activation_id, count))["state"] == "active"
+            before = state()
+            assert before[:2] == ("dixell-xjp60d-sections-v1-4", ["active"] * 4 + ["reserve"] * 2)
+
+            # the first four-probe activation failed its check later, the second one is confirmed: undoing the
+            # first would stop inputs 3 and 4 that the second reports active
+            with self.assertRaisesRegex(ValueError, "later activation of this instrument is active"):
+                case.agent.commissioning_activation(request("four-a", 4, action="rollback"))
+            assert state() == before
+
+            # newest first: its own rollback changes nothing, then the earlier one restores two probes
+            assert case.agent.commissioning_activation(request("four-b", 4, action="rollback"))["state"] == "rolled_back"
+            assert state()[:2] == before[:2]
+            assert case.agent.commissioning_activation(request("four-a", 4, action="rollback"))["state"] == "rolled_back"
+            assert state()[:2] == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+        finally:
+            case.tearDown()
+
     def test_a_stop_between_the_count_increase_and_its_journal_can_still_be_rolled_back(self):
         from unittest.mock import patch
         from test_dual_bus_main import CommissioningActivationRuntimeTests
