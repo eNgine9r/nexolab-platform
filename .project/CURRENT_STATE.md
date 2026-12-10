@@ -7,7 +7,8 @@
   - bus capacity: the activation gate (75 %) rates the bus at 58.7 % today; one more six-input controller at 10 s is refused, and all 66 inputs on one bus need an interval of at least 65 s; a separate line starts at 60 s. Topology and intervals are the owner's decision;
   - К.120 from 2 to 6 inputs: the current Device Agent has no in-place change of the attached-input count; the reserved identifiers exist, so history is safe; a Device Agent change is needed, and a new agent on the Pi is gated by DR #1428;
   - no adapter is available for an isolated search (#1481); the first read is the wizard's bounded read search or the preflight;
-  - the wizard needs a signed-in user with `equipment.manage`; the agent verifies read-only.
+  - the wizard needs a signed-in user with `equipment.manage`; the agent verifies read-only;
+  - no operator action takes an activated controller out of polling: the wizard only activates, and the automatic rollback covers a failed activation only. The documented registry lifecycle change to `disabled` (an authorised request, no button) or a physical disconnection by the owner are the recovery paths; one of them is agreed before the first activation.
 - **Nothing was changed** on the Pi: no registry edit, no activation, no Modbus write, no cadence change.
 - **Next:** the owner's decision on the line and interval, the table after programming, the confirmation of К.115/К.120; then one controller at a time per the runbook.
 

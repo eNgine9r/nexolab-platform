@@ -6557,11 +6557,13 @@
       "activation gate 75 %: bus rated 58.7 % with 8 inputs at 10 s; one more controller at 10 s refused; 66 inputs on one bus need >= 65 s",
       "K120 2->6 inputs: no in-place attached-count change in the current Device Agent; needs an agent change gated by DR #1428",
       "no adapter available for isolated search (#1481)",
-      "wizard needs a signed-in user with equipment.manage; the agent verifies read-only"
+      "wizard needs a signed-in user with equipment.manage; the agent verifies read-only",
+      "no operator action takes an activated controller out of polling; recovery path (registry lifecycle change to disabled by a user with equipment.manage, or physical disconnection) is agreed with the owner before the first activation"
     ],
     "changed_on_pi": "nothing",
     "owner_inputs": [
       "line and interval decision",
+      "agreement on the recovery path before the first activation",
       "table marking -> bus -> first address -> connected inputs",
       "confirmation of K115/K120",
       "site check for #2227"

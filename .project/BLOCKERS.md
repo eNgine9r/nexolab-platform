@@ -3,6 +3,7 @@
 - **Waiting for the owner:** programming of the nine new controllers; the table «marking → bus → first address → connected inputs»; the decision on the RS-485 line (the existing one or a separate line with its own adapter) and the polling interval for the new inputs; the confirmation that addresses 1–6 are К.115 and 7–12 are К.120.
 - **Bus capacity (soft blocker, a decision):** the Device Agent refuses an activation above 75 % of the bus budget. The Dixell bus is rated at 58.7 % with 8 inputs at 10 s; one more controller at 10 s gives about 103 %. The agent does not change polling intervals.
 - **К.120 from 2 to 6 inputs (soft blocker, a tool gap):** no in-place change of the attached-input count in the current Device Agent. Needs a Device Agent change and its activation on the Pi, which DR #1428 gates. Does not block the nine new controllers.
+- **Recovery after activation (soft blocker, a prerequisite):** the interface has no action that takes an activated controller out of polling. Before the first activation the owner agrees the recovery path: the documented registry lifecycle change to `disabled` by a user with `equipment.manage`, or a physical disconnection. No activation starts without it.
 - **Related, open:** #2227 — input 1 of К.115 has no valid reading; needs a check on the installation.
 - Continue with: other Ready Work Packages; nothing here is done on the Pi without the owner.
 
