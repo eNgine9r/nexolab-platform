@@ -1,0 +1,10 @@
+{
+  "secondUserStartsFromDefault": true,
+  "restrictedRoleCatalogueHidesClosedModules": true,
+  "forgedRecordOpensNothing": true,
+  "brokenRecordFallsBackToDefault": true,
+  "emptyLayoutSavedAndShown": true,
+  "tabConflictNeedsAChoice": true,
+  "refusedSaveKeepsTheDraft": true,
+  "shellSignalShownForDeviations": null
+}

@@ -1,0 +1,22 @@
+{
+  "firstWindow": {
+    "1366x768": {
+      "sensorRows": 2,
+      "listTop": 186,
+      "attentionTop": 186
+    },
+    "1920x1080": {
+      "sensorRows": 2,
+      "listTop": 186,
+      "attentionTop": 186
+    }
+  },
+  "historyReadsBeforeEditing": 8,
+  "historyReadsAfterRearranging": 8,
+  "webSocketsBeforeEditing": 2,
+  "webSocketsAfterRearranging": 2,
+  "chartCanvasKeptAcrossMoves": true,
+  "reloadKeepsOrderAndSize": true,
+  "publicRequests": [],
+  "acquisitionMutations": []
+}
