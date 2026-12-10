@@ -18,8 +18,8 @@ Status on 2026-12-10, after the release of `13496544` on the LAN and `:443`. «B
 | ------------------------------------------------ | ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | A1 Overview: deviation and stale channel         | PASS                          | PASS, overall confirmation — owner, laboratory PC, `8a162f49`       | the 5-second time, the number of sensor rows; a look after `13496544`    |
 | A2 Overview → 24-hour history                    | PASS                          | PASS — owner, laboratory PC, `8a162f49`                             | a stale reading and a gap on the real chart; a look after `13496544`     |
-| A3 «Графіки» with 8 series                       | PASS                          | not verified                                                        | eight real series with a gap on the installation                         |
-| A4 Rename a bound channel                        | PASS                          | not verified                                                        | a rename on the installation (a change of live data: owner's decision)   |
+| A3 «Графіки» with 8 series                       | PASS                          | not verified                                                        | sheet section 11: eight real series over the power-off gap of 2026-12-10 |
+| A4 Rename a bound channel                        | PASS                          | not verified                                                        | sheet section 12: a rename on the installation, on the owner's decision  |
 | A5 Viewer and engineer rights                    | PASS                          | not verified                                                        | sheet section 5                                                          |
 | A6 No WAN, API loss, sensor error, partial reply | partly                        | not verified                                                        | sheet section 8, with the WAN disconnected — needs the owner's agreement |
 | A7 Phone and keyboard walk of A2                 | PASS                          | phone: PASS — owner, real phone on the laboratory Wi-Fi, `8a162f49` | the keyboard half of sheet section 4                                     |
@@ -193,7 +193,7 @@ Not covered: nothing known.
 Nothing is left that a CI bench can show for the criteria as written. What remains needs the release on the installation or a person:
 
 1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked. The release is there since 2026-12-10 (`13496544` since the evening); the disconnection is agreed with the owner separately. Steps: `docs/operations/redesign-site-checks-2026-12.md`, section 8.
-2. **Every scenario on the Raspberry Pi and with a laboratory technician**, including the 5-second target of A1 and two operators on one scheme (A10). Steps and what to record: the same sheet, sections 1–7. No result is entered here until a person has performed the check.
+2. **Every scenario on the Raspberry Pi and with a laboratory technician**, including the 5-second target of A1 and two operators on one scheme (A10). Steps and what to record: the same sheet, sections 1–7, and sections 11 (A3) and 12 (A4), added on 2026-12-10 so that every scenario has site steps. No result is entered here until a person has performed the check.
 3. **A9 with a real instrument.** Owner hardware acceptance (#1699), after DR #1428.
 
 Smaller, not required by the criteria: the rendered picture of a chart (A3); one edit right granted outside a role (A5).
