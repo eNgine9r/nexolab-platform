@@ -1,3 +1,11 @@
+## 2026-12-10 (11) — Acceptance matrix: status per scenario after the release of `13496544`
+
+- `docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md` now states, for each of A1–A11, the bench result and the site result with the performer and the release it was made on.
+- **Bench:** PASS for ten scenarios on `13496544`; A6 partly («no WAN» cannot be shown on a bench).
+- **Site, reported by the owner on `8a162f49`:** A1 and A2 on the laboratory PC, the phone half of A7 on a real phone. Nothing is reported on `13496544` yet.
+- **Site, not verified:** A3, A4, A5, A6 (WAN disconnected, the owner's agreement), the keyboard half of A7, A8, A9 (a real instrument, #1699 after DR #1428), A10, A11, and the nine checks of the personal Overview (sheet section 10).
+- The redesign goal stays open until these have a person's result in the matrix.
+
 ## 2026-12-10 (10) — Released: LAN and `:443` on `13496544` (personal Overview, #2224); no rollback
 
 - **Owner's confirmation** (evening of 2026-12-10): activate `13496544`, the LAN first, `:443` after a successful check, the standard automatic rollback on a failed check.
