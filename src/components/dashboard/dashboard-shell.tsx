@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ChevronRight, Settings2 } from "lucide-react";
 
 import { readCameraInventory } from "@/features/cameras/domain";
@@ -10,6 +10,7 @@ import { hasPermission } from "@/features/security/security-session";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 import { useDashboardTelemetry } from "@/hooks/use-dashboard-telemetry";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
+import { useReturnFocusToOpener } from "@/hooks/use-return-focus-to-opener";
 import { useXjp60dSensorManagement } from "@/hooks/use-xjp60d-sensor-management";
 import { useMonitoredTemperatureChannels } from "@/hooks/use-monitored-temperature-channels";
 
@@ -70,6 +71,11 @@ export function DashboardShell() {
   const router = useRouter();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [temperatureVisibilityOpen, setTemperatureVisibilityOpen] = useState(false);
+  // the keyboard user returns to the control that opened the dialog, also after the layout moved that control
+  const temperatureVisibilityFocus = useReturnFocusToOpener<HTMLButtonElement>(
+    temperatureVisibilityOpen,
+    useCallback(() => setTemperatureVisibilityOpen(false), []),
+  );
   // #2224: the cabinet shown on the chart is kept by the page, so moving the chart module does not reset it
   const [chartGroupId, setChartGroupId] = useState("all");
   const [catalogOpen, setCatalogOpen] = useState(false);
@@ -281,6 +287,7 @@ export function DashboardShell() {
                   </span>
                   <button
                     type="button"
+                    ref={temperatureVisibilityFocus.openerRef}
                     onClick={() => setTemperatureVisibilityOpen(true)}
                     disabled={monitored.isLoading || monitoring.isLoading}
                     aria-label="Налаштувати датчики на графіку Огляду"
@@ -587,7 +594,7 @@ export function DashboardShell() {
         targetDiagnostics={monitoring.configuration?.target_diagnostics ?? []}
         monitoringError={monitored.error}
         onApply={temperatureVisibility.setVisibleChannelIds}
-        onClose={() => setTemperatureVisibilityOpen(false)}
+        onClose={temperatureVisibilityFocus.close}
       />
     </div>
   );
