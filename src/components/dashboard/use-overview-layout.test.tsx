@@ -11,7 +11,10 @@ import {
   setOverviewModuleSettings,
   type OverviewModuleType,
 } from "@/features/dashboard/overview-layout";
-import { overviewLayoutStorageKey } from "@/features/dashboard/overview-layout-storage";
+import {
+  overviewLayoutStorageKey,
+  type OverviewLayoutIdentity,
+} from "@/features/dashboard/overview-layout-storage";
 
 import { useOverviewLayout } from "./use-overview-layout";
 
@@ -19,8 +22,8 @@ const ALL = new Set<OverviewModuleType>(OVERVIEW_MODULE_TYPES);
 const ORG_A = "11111111-1111-1111-1111-111111111111";
 const ORG_B = "22222222-2222-2222-2222-222222222222";
 
-const live = (organizationId: string | null, identityId: string | null) => ({
-  mode: "live" as const,
+const live = (organizationId: string | null, identityId: string | null): OverviewLayoutIdentity => ({
+  mode: "live",
   organizationId,
   identityId,
 });
@@ -28,9 +31,12 @@ const keyOf = (organizationId: string, identityId: string) =>
   overviewLayoutStorageKey(live(organizationId, identityId))!;
 const types = (modules: readonly { type: OverviewModuleType }[]) => modules.map((entry) => entry.type);
 
-function setup(identity = live(ORG_A, "user-1"), available: ReadonlySet<OverviewModuleType> = ALL) {
+function setup(
+  identity: OverviewLayoutIdentity = live(ORG_A, "user-1"),
+  available: ReadonlySet<OverviewModuleType> = ALL,
+) {
   return renderHook(
-    (props: { identity: typeof identity; available: ReadonlySet<OverviewModuleType> }) =>
+    (props: { identity: OverviewLayoutIdentity; available: ReadonlySet<OverviewModuleType> }) =>
       useOverviewLayout(props),
     { initialProps: { identity, available } },
   );
@@ -114,7 +120,7 @@ describe("useOverviewLayout (#2224)", () => {
     expect(types(setup(live(ORG_A, "user-2")).result.current.modules)).toContain("sessions");
     expect(types(setup(live(ORG_B, "user-1")).result.current.modules)).toContain("sessions");
     expect(
-      types(setup({ mode: "demo" as const, organizationId: null, identityId: null }).result.current.modules),
+      types(setup({ mode: "demo", organizationId: null, identityId: null }).result.current.modules),
     ).toContain("sessions");
 
     // the same hook follows a change of account: the other profile's layout, and no draft carried over
