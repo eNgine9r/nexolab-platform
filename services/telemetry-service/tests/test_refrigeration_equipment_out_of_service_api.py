@@ -189,7 +189,7 @@ def test_viewer_and_unauthenticated_requests_cannot_declare_the_window(tmp_path:
     denied = _declare(api, equipment_id, etag, until, subject="viewer")
     anonymous = api.put(
         f"/api/v1/equipment/{equipment_id}/out-of-service",
-        headers={"If-Match": etag},
+        headers={"If-Match": etag, "X-Organization-ID": ORGANIZATION_ID},
         json={"until": until},
     )
 

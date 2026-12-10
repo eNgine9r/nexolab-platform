@@ -24,6 +24,7 @@ pytestmark = pytest.mark.skipif(
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
 TABLE = "refrigeration_equipment"
+OWN = ("equipment-1", "equipment-2")
 COLUMN = "out_of_service_until"
 
 
@@ -73,28 +74,46 @@ def test_out_of_service_migration_is_additive_and_its_rollback_keeps_cabinets() 
             assert first is not None and first.out_of_service_until is None
             first.out_of_service_until = until
         with Session(database.engine) as session:
+            # the migrations seed cabinets of their own; only the two of this test are compared
             stored = dict(
                 session.execute(
-                    select(RefrigerationEquipmentRecord.id, RefrigerationEquipmentRecord.out_of_service_until)
+                    select(
+                        RefrigerationEquipmentRecord.id, RefrigerationEquipmentRecord.out_of_service_until
+                    ).where(RefrigerationEquipmentRecord.id.in_(OWN))
                 ).all()
             )
             assert stored == {"equipment-1": until, "equipment-2": None}
+            seeded = session.scalars(
+                select(RefrigerationEquipmentRecord.out_of_service_until).where(
+                    RefrigerationEquipmentRecord.id.not_in(OWN)
+                )
+            ).all()
+            # every cabinet that existed before the migration reads «not declared»
+            assert all(value is None for value in seeded)
         database.engine.dispose()
 
         _alembic(database_url, "downgrade", "20261201_0044")
         assert COLUMN not in _columns(database_url)
         engine = create_engine(database_url)
         with engine.connect() as connection:
-            names = connection.execute(text(f"SELECT name FROM {TABLE} ORDER BY id")).scalars().all()
+            names = (
+                connection.execute(
+                    text(f"SELECT name FROM {TABLE} WHERE id IN ('equipment-1', 'equipment-2') ORDER BY id")
+                )
+                .scalars()
+                .all()
+            )
         engine.dispose()
         assert names == ["Cool jet", "Cool jet 2"]
 
         _alembic(database_url, "upgrade", "head")
         engine = create_engine(database_url)
         with engine.connect() as connection:
-            values = connection.execute(text(f"SELECT {COLUMN} FROM {TABLE} ORDER BY id")).scalars().all()
+            values = connection.execute(text(f"SELECT {COLUMN} FROM {TABLE}")).scalars().all()
         engine.dispose()
-        assert values == [None, None]
+        # after the round trip no cabinet carries a window: the downgrade ended the declared one
+        assert len(values) >= 2
+        assert all(value is None for value in values)
     finally:
         with admin.connect() as connection:
             connection.execute(text(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)'))
