@@ -253,7 +253,8 @@ const ALERTS = stems("тривог", "аварі", "alarm", "alert");
 const ACTIVE = stems("активн", "зараз", "поточн", "active", "current", "any ", "open");
 const HISTORY = stems("історі", "history", "журнал", "log");
 const QUALITY = stems("пропуск", "покритт", "якіст\\p{L}* даних", "gap", "coverage", "data quality");
-const COMPARE = stems("порівня", "compare", "versus", " vs ");
+// #2279 review: «vs» as a whole word («today vs yesterday»), not only between spaces inside the stem
+const COMPARE = stems("порівня", "compare", "versus", "vs(?![\\p{L}\\p{N}])");
 const CHART = stems("графік", "chart", "plot");
 const ANALYSIS = stems(
   "проаналізу",
@@ -450,6 +451,24 @@ function localInstant(
  * #2279 review: «today from 08:00 to 10:00», «вчора з 8:00 до 12:30», «since 06:00». Clock times bound the day
  * they belong to (a named date, yesterday or today); they are never dropped in favour of the whole day.
  */
+/**
+ * #2279 review: the hour of a clock time with its meridiem — «08:00 PM», «8:00 вечора» → 20; «12:30 AM» → 0. A time
+ * without a qualifier is a 24-hour time.
+ */
+function clockHour(text: string, match: RegExpMatchArray): number {
+  const hour = Number(match[1]);
+  const after = text.slice((match.index ?? 0) + match[0].length);
+  const meridiem = /^\s*(a\.?\s?m\.?|p\.?\s?m\.?|ранку|вечора|ночі|дня)(?![\p{L}])/iu
+    .exec(after)?.[1]
+    ?.toLowerCase();
+  if (!meridiem) return hour;
+  const pm = meridiem.startsWith("p") || meridiem === "вечора" || (meridiem === "дня" && hour < 12);
+  const am = meridiem.startsWith("a") || meridiem === "ранку" || meridiem === "ночі";
+  if (pm) return hour === 12 ? 12 : (hour % 12) + 12;
+  if (am) return hour === 12 ? 0 : hour % 12;
+  return hour;
+}
+
 /** A real calendar date (no 30 February, no month 13). */
 function isCalendarDate([year, month, day]: [number, number, number]): boolean {
   return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -526,7 +545,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
       first[0],
       first[1],
       first[2],
-      Number(times[0][1]),
+      clockHour(text, times[0]),
       Number(times[0][2]),
       timeZone,
       Number(times[0][3] ?? 0),
@@ -535,7 +554,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
       second[0],
       second[1],
       second[2],
-      Number(times[1][1]),
+      clockHour(text, times[1]),
       Number(times[1][2]),
       timeZone,
       Number(times[1][3] ?? 0),
@@ -554,7 +573,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     [year, month, day] = yesterday;
   }
   const at = (match: RegExpMatchArray) =>
-    localInstant(year, month, day, Number(match[1]), Number(match[2]), timeZone, Number(match[3] ?? 0));
+    localInstant(year, month, day, clockHour(text, match), Number(match[2]), timeZone, Number(match[3] ?? 0));
   const dayLabel = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
   let from: Date;
   let to: Date;

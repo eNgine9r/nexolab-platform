@@ -832,6 +832,25 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads «vs» comparisons and AM/PM clock qualifiers (#2279 review)", () => {
+    expect(parseQuery("temperature of CoolesSlim today vs yesterday", CONTEXT)).toMatchObject({
+      intent: "compare_periods",
+      comparisonRange: { label: "вчора" },
+    });
+    expect(
+      parseQuery("average temperature of CoolesSlim yesterday from 08:00 PM to 10:00 PM", CONTEXT).timeRange,
+    ).toMatchObject({ from: "2026-12-10T18:00:00.000Z", to: "2026-12-10T20:00:00.000Z" });
+    expect(
+      parseQuery("температура вітрини вчора з 8:00 вечора до 10:00 вечора", CONTEXT).timeRange,
+    ).toMatchObject({
+      from: "2026-12-10T18:00:00.000Z",
+      to: "2026-12-10T20:00:00.000Z",
+    });
+    expect(
+      parseQuery("temperature of CoolesSlim yesterday from 12:30 AM to 01:30 AM", CONTEXT).timeRange,
+    ).toMatchObject({ from: "2026-12-09T22:30:00.000Z", to: "2026-12-09T23:30:00.000Z" });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
