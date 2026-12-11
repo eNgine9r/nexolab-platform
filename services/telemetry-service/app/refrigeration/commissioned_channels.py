@@ -19,9 +19,25 @@ class CommissionedTemperature:
 
 
 @dataclass(frozen=True, slots=True)
+class CommissionedSectionController:
+    """One section-addressed controller in polling, including one with no probe attached."""
+
+    equipment_id: str
+    controller_label: str
+    bus_id: str
+    first_address: int
+    attached_probes: int
+
+
+@dataclass(frozen=True, slots=True)
 class CommissionedTemperatureInventory:
     node_id: str
     channels: tuple[CommissionedTemperature, ...]
+    controllers: tuple[CommissionedSectionController, ...] = ()
+
+
+SECTION_PROFILE = re.compile(r"dixell-xjp60d-sections-v1-([0-6])\Z")
+SECTION_DEVICE = re.compile(r"xjp60d-sections:([A-Za-z0-9_-]+):([1-9][0-9]{0,2}(?:\.[1-9][0-9]*)?)\Z")
 
 
 SECTION_CHANNEL = re.compile(r"([A-Za-z0-9_-]+):(([1-9][0-9]{0,2})(?:\.[1-9][0-9]*)?)-S0([1-6])\Z")
@@ -88,7 +104,31 @@ def parse_temperature_inventory(
         if channel in candidates:
             raise ValueError("Ambiguous temperature channel")
         candidates[channel] = replace(identity, controller_label=f"Dixell №{address} · {bus_id}")
-    return CommissionedTemperatureInventory(node, tuple(candidates.values()))
+    controllers: list[CommissionedSectionController] = []
+    for device_id, device in devices.items():
+        match = SECTION_DEVICE.fullmatch(device_id)
+        profile = SECTION_PROFILE.fullmatch(str(device.get("profile_version", "")))
+        if not match or not profile:
+            continue
+        bus_id, identity = match.groups()
+        bus = buses.get(bus_id, {})
+        address = device.get("unit_id")
+        if (
+            device.get("device_family") != "xjp60d"
+            or device.get("lifecycle") != "active"
+            or device.get("bus_id") != bus_id
+            or type(address) is not int
+            or not 1 <= address <= 242
+            or bus.get("read_only") is not True
+            or bus.get("protocol") != "modbus_rtu"
+        ):
+            continue
+        # the identity (equipment id) stays with the instrument; the label shows its current first address (#2261)
+        controllers.append(CommissionedSectionController(
+            f"XJP60D-S:{bus_id}:{identity}", f"Dixell №{address} · {bus_id}", bus_id, address, int(profile[1]),
+        ))
+    controllers.sort(key=lambda item: (item.bus_id, item.first_address))
+    return CommissionedTemperatureInventory(node, tuple(candidates.values()), tuple(controllers))
 
 
 def _index(rows: object, key: str) -> dict[str, dict]:

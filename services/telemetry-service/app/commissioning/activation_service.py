@@ -10,6 +10,7 @@ from app.commissioning.activation_client import (
     DeviceAgentActivationError,
 )
 from app.commissioning.activation_repository import CommissioningActivationRepository
+from app.commissioning.catalog import section_probe_count
 from app.commissioning.models import EquipmentCommissioningActivationAttempt
 from app.refrigeration.controller_binding_repository import (
     ControllerBindingError,
@@ -80,11 +81,18 @@ class CommissioningActivationService:
             )
 
         try:
-            health, telemetry = self._await_runtime_evidence(
-                command=command,
-                activation=activation,
-                started_at=prepared.attempt.started_at,
-            )
+            if section_probe_count(command.profile_id) == 0:
+                # No probe is attached: nothing is polled and no telemetry will arrive. The
+                # agent's own activation result (device registered, zero polling targets) is
+                # the evidence; a probe is verified with a real reading when it is added (#2236).
+                health = {"status": "not_required", "reason": "controller_without_probes", "target_ids": []}
+                telemetry = {"status": "not_required", "reason": "controller_without_probes"}
+            else:
+                health, telemetry = self._await_runtime_evidence(
+                    command=command,
+                    activation=activation,
+                    started_at=prepared.attempt.started_at,
+                )
         except DeviceAgentActivationError as error:
             return self._rollback_after_failure(
                 prepared.attempt,

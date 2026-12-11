@@ -525,3 +525,31 @@ def test_batch_payload_rejects_duplicate_channels_before_repository_mutation(tmp
 
     assert duplicate.status_code == 422
     assert "duplicate channel ids" in duplicate.text
+
+
+def test_section_controllers_are_listed_also_without_active_probes() -> None:
+    buses = [{"bus_id": "rs485", "protocol": "modbus_rtu", "read_only": True}]
+    profiles = {1: "v1-6", 7: "v1-2", 13: "v1-0", 19: "v1-0"}
+    devices = [{"device_id": f"xjp60d-sections:rs485:{unit}", "device_family": "xjp60d", "bus_id": "rs485",
+                "unit_id": unit, "profile_version": f"dixell-xjp60d-sections-{version}",
+                "lifecycle": "disabled" if unit == 19 else "active"}
+               for unit, version in profiles.items()]
+    devices.append({"device_id": "xjp60d-101", "device_family": "xjp60d", "bus_id": "rs485", "unit_id": 101,
+                    "profile_version": "dixell-xjp60d-fc03-v1", "lifecycle": "active"})
+    attached = {1: 6, 7: 2, 13: 0, 19: 0}
+    targets = [{"target_id": f"xjp60d-sections:rs485:{unit}-S0{section}",
+                "device_id": f"xjp60d-sections:rs485:{unit}",
+                "telemetry_channel_id": f"rs485:{unit}-S0{section}",
+                "lifecycle": "active" if section <= attached[unit] else "reserve",
+                "poll_eligible": section <= attached[unit], "function": 3,
+                "metric": "temperature.probe", "unit": "degC"}
+               for unit in profiles for section in range(1, 7)]
+    inventory = parse_temperature_inventory(
+        {"schema_version": 2, "revision": 58, "buses": buses, "devices": devices, "targets": targets},
+        {"node_id": KK2, "registry_revision": 58},
+    )
+    # eight polled inputs; the controller without probes contributes none
+    assert len(inventory.channels) == 8
+    assert [(c.first_address, c.attached_probes, c.equipment_id) for c in inventory.controllers] == [
+        (1, 6, "XJP60D-S:rs485:1"), (7, 2, "XJP60D-S:rs485:7"), (13, 0, "XJP60D-S:rs485:13"),
+    ]

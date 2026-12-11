@@ -730,7 +730,8 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             count = connected_count(request.profile_version)
             targets = tuple(target for target in current.document.targets if target.device_id == device.device_id
                             and (count is None or int(target.key.split("-")[-1]) <= count))
-            if not targets:
+            # A section controller without probes is registered with no polling target at all.
+            if not targets and count != 0:
                 raise ValueError("activation profile has no repository-owned acquisition targets")
             rollback = {
                 "device_lifecycle": device.lifecycle,

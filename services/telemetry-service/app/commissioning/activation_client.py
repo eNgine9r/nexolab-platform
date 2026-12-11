@@ -7,6 +7,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from app.commissioning.catalog import section_probe_count
 from app.commissioning.preflight_client import validated_device_agent_base_url
 
 
@@ -166,7 +167,9 @@ def validate_activation_evidence(
             "device_agent_response_invalid", "Activation device identity is missing"
         )
     target_ids = payload.get("target_ids")
-    if not isinstance(target_ids, list) or not target_ids or any(
+    # Only a section controller registered without probes has no polling target.
+    without_probes = section_probe_count(str(payload.get("profile_id"))) == 0
+    if not isinstance(target_ids, list) or bool(target_ids) == without_probes or any(
         not isinstance(item, str) or not item for item in target_ids
     ):
         raise DeviceAgentActivationError(

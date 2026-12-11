@@ -26,8 +26,9 @@ class Xjp60dSectionTests(unittest.TestCase):
 
     def test_connected_count_is_strict_and_bounds_checked(self):
         assert connected_count("dixell-xjp60d-sections-v1-2") == 2
+        assert connected_count("dixell-xjp60d-sections-v1-0") == 0
         assert connected_count("dixell-xjp60d-fc03-v1") is None
-        for bad in ["dixell-xjp60d-sections-v1-0", "dixell-xjp60d-sections-v1-7"]:
+        for bad in ["dixell-xjp60d-sections-v1-7", "dixell-xjp60d-sections-v1-", "dixell-xjp60d-sections-v1-00", "dixell-xjp60d-sections-v1--1"]:
             with self.assertRaises(ValueError): connected_count(bad)
 
 
@@ -1035,6 +1036,136 @@ class Xjp60dSectionTests(unittest.TestCase):
             # nothing was reactivated behind the rollback's back, and the record says so
             assert state() == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
             assert journal.load("four")["state"] == "rolled_back"
+        finally:
+            case.tearDown()
+
+    # ---------------------------------------------------------------- #2265: a controller with no probe yet
+
+    def _preflight_agent(self, answers):
+        import threading
+        from contextlib import nullcontext
+        from types import SimpleNamespace
+        from dual_bus_main import DualBusAdaptiveRegistryDeviceAgent
+        from modbus_rtu import ModbusTimeoutError
+
+        agent = object.__new__(DualBusAdaptiveRegistryDeviceAgent)
+        agent.settings = SimpleNamespace(node_id="edge-01", xjp60d_scale=0.1)
+        agent.rs485_topology = SimpleNamespace(explicit=False, bindings=(SimpleNamespace(bus_id="rs485-test"),))
+        agent._bus_operation_lock = threading.Lock()
+        agent._assert_unique_physical_bus = lambda bus_id: None
+        calls = []
+
+        def read(unit, address):
+            calls.append((unit, address))
+            if unit not in answers:
+                raise ModbusTimeoutError("no reply")
+            return answers[unit] if address == 256 else 0x1100
+
+        agent.modbus_client = SimpleNamespace(read_holding_register=read, instrumentation_scope=lambda **kw: nullcontext())
+        agent.xjp60d_reader = XJP60DReader(agent.modbus_client)
+        agent.le01mp_reader = agent.embraco_reader = None
+        return agent, calls
+
+    def test_preflight_without_probes_requires_six_answers_but_no_valid_reading(self):
+        import time
+        from commissioning_preflight import PROFILES, PreflightExecutionError
+
+        profile = PROFILES["dixell-xjp60d-sections-0"]
+        assert profile.profile_version == "dixell-xjp60d-sections-v1-0"
+        assert any("No probe is attached" in warning for warning in profile.warnings)
+        missing_probe = 0x7FFF  # what an XJP60D returns for an input without a probe in the reserve test
+        agent, calls = self._preflight_agent({unit: missing_probe for unit in range(13, 19)})
+        observations = agent.preflight_read_profile(profile, bus_id="rs485-test", unit_id=13,
+                                                    deadline_monotonic=time.monotonic() + 5)
+        assert [item.key for item in observations] == [f"section-{n:02d}" for n in range(1, 7)]
+        assert sorted({unit for unit, _ in calls}) == list(range(13, 19))
+        assert all(address in (256, 257) for _, address in calls)
+
+        # one silent address: the controller is not there as declared
+        agent, _ = self._preflight_agent({unit: missing_probe for unit in range(13, 18)})
+        with self.assertRaises(PreflightExecutionError) as refused:
+            agent.preflight_read_profile(profile, bus_id="rs485-test", unit_id=13,
+                                         deadline_monotonic=time.monotonic() + 5)
+        assert refused.exception.code != "section_sensor_unavailable"
+
+    def test_controller_without_probes_is_registered_with_no_polling_target(self):
+        from commissioning_activation import CommissioningActivationRequest
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+            agent = case.agent
+            request = CommissioningActivationRequest(
+                "k117-no-probes", "activate", "edge-01", "rs485-kk1",
+                "/dev/serial/by-id/usb-kk1", 13, "dixell-xjp60d-sections-0", "dixell-xjp60d-sections-v1-0",
+            )
+            before = len(agent._registry_snapshot().eligible_targets())
+            result = agent.commissioning_activation(request)
+            assert result["state"] == "active" and result["target_ids"] == []
+            assert result["telemetry_equipment_id"] == "XJP60D-S:rs485-kk1:13"
+            registry = agent._registry_snapshot()
+            device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 13)
+            targets = [t for t in registry.document.targets if t.device_id == device.device_id]
+            assert device.lifecycle == "active" and device.profile_version == "dixell-xjp60d-sections-v1-0"
+            assert [t.lifecycle for t in targets] == ["reserve"] * 6
+            assert len(registry.eligible_targets()) == before
+            row = next(r for r in agent.registry_configuration()["devices"] if r["device_id"] == device.device_id)
+            assert row["poll_eligible_targets"] == 0 and row["inventory_targets"] == 6
+            # repeating the same request changes nothing
+            assert agent.commissioning_activation(request) == result
+
+            # the six addresses are reserved: a neighbouring block that overlaps is refused
+            with self.assertRaisesRegex(ValueError, "Overlapping"):
+                agent.validate_section_claim("rs485-kk1", 16, "dixell-xjp60d-sections-v1-2")
+
+            # rollback takes the controller back out of the registry's active set
+            rolled = agent.commissioning_activation(CommissioningActivationRequest(
+                "k117-no-probes", "rollback", "edge-01", "rs485-kk1",
+                "/dev/serial/by-id/usb-kk1", 13, "dixell-xjp60d-sections-0", "dixell-xjp60d-sections-v1-0",
+            ))
+            assert rolled["state"] == "rolled_back"
+            device = next(d for d in agent._registry_snapshot().document.devices if d.device_id == device.device_id)
+            assert device.lifecycle != "active"
+        finally:
+            case.tearDown()
+
+    def test_a_controller_registered_without_probes_gets_its_first_probes_in_place(self):
+        """#2265 + #2236: 0 → 2 probes keeps the instrument and its identifiers; only the new probes are polled."""
+        from commissioning_activation import CommissioningActivationRequest
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+            agent = case.agent
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 13,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            empty = agent.commissioning_activation(request("k117-none", 0))
+            assert empty["state"] == "active" and empty["target_ids"] == []
+            before = [t for t in agent._registry_snapshot().document.targets if t.device_id == empty["device_id"]]
+
+            probes = agent.commissioning_activation(request("k117-two", 2))
+            assert probes["state"] == "active" and probes["device_id"] == empty["device_id"]
+            assert probes["telemetry_equipment_id"] == empty["telemetry_equipment_id"] == "XJP60D-S:rs485-kk1:13"
+            registry = agent._registry_snapshot()
+            after = [t for t in registry.document.targets if t.device_id == empty["device_id"]]
+            assert [t.telemetry_channel_id for t in after] == [t.telemetry_channel_id for t in before]
+            assert [t.lifecycle for t in after] == ["active"] * 2 + ["reserve"] * 4
+
+            # the rollback returns it to «no probes», nothing polled
+            assert agent.commissioning_activation(request("k117-two", 2, action="rollback"))["state"] == "rolled_back"
+            device = next(d for d in agent._registry_snapshot().document.devices if d.device_id == empty["device_id"])
+            targets = [t for t in agent._registry_snapshot().document.targets if t.device_id == empty["device_id"]]
+            assert device.profile_version == "dixell-xjp60d-sections-v1-0"
+            assert [t.lifecycle for t in targets] == ["reserve"] * 6
         finally:
             case.tearDown()
 

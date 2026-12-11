@@ -64,10 +64,21 @@ class ChannelNameResponse(BaseModel):
     custom_name: str | None = None
 
 
+class SectionControllerResponse(BaseModel):
+    equipment_id: str
+    controller_label: str
+    bus_id: str
+    first_address: int
+    last_address: int
+    attached_probes: int
+
+
 class ChannelNameCollection(BaseModel):
     state: str
     node_id: str | None = None
     items: list[ChannelNameResponse] = Field(default_factory=list)
+    # Section controllers in polling, also those with no probe attached («Без датчиків»).
+    controllers: list[SectionControllerResponse] = Field(default_factory=list)
 
 
 class ChannelNameStore:
@@ -145,6 +156,17 @@ class ChannelNameStore:
                         display_name=labels.get(item.channel_id) or default_channel_name(item),
                     )
                     for item in sorted(inventory.channels, key=lambda c: (c.equipment_id, c.input_number))
+                ],
+                controllers=[
+                    SectionControllerResponse(
+                        equipment_id=item.equipment_id,
+                        controller_label=item.controller_label,
+                        bus_id=item.bus_id,
+                        first_address=item.first_address,
+                        last_address=item.first_address + 5,
+                        attached_probes=item.attached_probes,
+                    )
+                    for item in inventory.controllers
                 ],
             )
 

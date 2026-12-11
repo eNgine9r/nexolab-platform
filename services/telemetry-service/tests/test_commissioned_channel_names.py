@@ -89,7 +89,7 @@ def test_unavailable_inventory_is_not_equated_with_inactive(tmp_path: Path) -> N
     url = "/api/v1/equipment/commissioned-channels"
     result = client.get(url)
     assert result.status_code == 200
-    assert result.json() == {"state": "unavailable", "node_id": None, "items": []}
+    assert result.json() == {"state": "unavailable", "node_id": None, "items": [], "controllers": []}
     changed = client.put(url + "/rs485-sdm120:1-S01/display-name", json={
         "node_id": NODE, "display_name": "Test",
     })
