@@ -942,9 +942,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
 
   // a reading: a sensor, or «температура/тиск/показ…» of the equipment
   if (sensorRef || TEMPERATURE.test(text) || PRESSURE.test(text) || READING_WORDS.test(text)) {
+    // #2279 review: «And readings over the last hour?» keeps the conversation's sensor when it names no other
+    const sensorTarget = sensorRef ?? (inherit ? (previous?.sensorRef ?? null) : null);
     const equipment =
       equipmentRef ?? (inherit ? previous?.equipmentRef : null) ?? context.currentEquipment ?? null;
-    if (!sensorRef && !equipment) {
+    if (!sensorTarget && !equipment) {
       return plan({
         intent: "clarify",
         lang,
@@ -961,11 +963,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // #2279 review: «maximum of sensor 115-1 over the last hour» asks for history, not for the current value;
     // the sensor's own quantity decides the tool when the question names none (see answerFastQuery)
     // #2279 review: a period or aggregation asks for history, for a sensor or for the whole equipment
-    if ((sensorRef || equipment) && (period || aggregations.some((value) => value !== "current"))) {
+    if ((sensorTarget || equipment) && (period || aggregations.some((value) => value !== "current"))) {
       return plan({
         intent: metric === "pressure" ? "pressure_statistics" : "temperature_statistics",
         lang,
-        sensorRef,
+        sensorRef: sensorTarget,
         equipmentRef: equipment,
         timeRange: period ?? { type: "relative", hours: 24 },
         assumedPeriod: !period,
@@ -974,9 +976,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       });
     }
     return plan({
-      intent: sensorRef ? "current_reading" : "current_readings",
+      intent: sensorTarget ? "current_reading" : "current_readings",
       lang,
-      sensorRef,
+      sensorRef: sensorTarget,
       equipmentRef: equipment,
       aggregation: ["current"],
       metric,

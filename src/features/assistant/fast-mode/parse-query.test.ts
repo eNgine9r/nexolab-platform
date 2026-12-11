@@ -596,6 +596,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toEqual({ type: "relative", hours: 24 });
   });
 
+  it("keeps the conversation's sensor in reading-word follow-ups (#2279 review)", () => {
+    const first = parseQuery("reading of sensor 115-1 CoolesSlim yesterday", CONTEXT);
+    expect(first.sensorRef).toBe("115-1");
+    expect(parseQuery("And readings over the last hour?", { ...CONTEXT, previous: first })).toMatchObject({
+      sensorRef: "115-1",
+      timeRange: { type: "relative", hours: 1 },
+      metric: null,
+    });
+    expect(parseQuery("And the current reading?", { ...CONTEXT, previous: first })).toMatchObject({
+      intent: "current_reading",
+      sensorRef: "115-1",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
