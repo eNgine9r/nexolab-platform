@@ -106,6 +106,10 @@ function absoluteRange(range: PlanTimeRange, now: Date): { from: string; to: str
 
 function periodText(range: PlanTimeRange, lang: "uk" | "en"): string {
   if (range.type === "absolute") return range.label;
+  if (range.hours < 1) {
+    const minutes = Math.round(range.hours * 60);
+    return lang === "uk" ? `останні ${minutes} хв` : `last ${minutes} min`;
+  }
   if (range.hours === 1) return lang === "uk" ? "остання година" : "last hour";
   if (range.hours % 24 === 0) {
     const days = range.hours / 24;

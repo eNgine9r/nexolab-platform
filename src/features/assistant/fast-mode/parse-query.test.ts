@@ -491,6 +491,28 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads minutes as a period and keeps a named second comparison period in follow-ups (#2279 review)", () => {
+    expect(parseQuery("temperature of CoolesSlim over the last 30 minutes", CONTEXT)).toMatchObject({
+      intent: "temperature_statistics",
+      timeRange: { type: "relative", hours: 0.5 },
+      assumedPeriod: false,
+    });
+    expect(parseQuery("температура CoolesSlim за останні 30 хвилин", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 0.5,
+    });
+    expect(parseQuery("maximum temperature of CoolesSlim last 30 min", CONTEXT)).toMatchObject({
+      aggregation: ["maximum"],
+      timeRange: { type: "relative", hours: 0.5 },
+    });
+    const dated = parseQuery("compare temperature of CoolesSlim on 2026-12-10 with 2026-12-08", CONTEXT);
+    expect(parseQuery("And compare the maximum?", { ...CONTEXT, previous: dated })).toMatchObject({
+      intent: "compare_periods",
+      aggregation: ["maximum"],
+      comparisonRange: { type: "absolute", from: "2026-12-07T22:00:00.000Z" },
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

@@ -284,7 +284,14 @@ const WARMEST = stems(
 );
 
 const MAXIMUM = stems("макс", "max", "найвищ", "найбільш", "пік", "peak", "highest");
-const MINIMUM = stems("мін(?!ут)", "min(?!ute)", "найнижч", "найменш", "lowest");
+// «30 min» is a period, not «minimum»
+const MINIMUM = stems(
+  "(?<!\\d\\s{0,2})мін(?!ут)",
+  "(?<!\\d\\s{0,2})min(?!ute)",
+  "найнижч",
+  "найменш",
+  "lowest",
+);
 const AVERAGE = stems("середн", "average", "avg", "mean");
 const RANGE = stems("розкид", "spread", "range", "діапазон", "амплітуд");
 const COUNT = stems("скільки разів", "how many", "кількість");
@@ -493,7 +500,7 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
   }
   // #2279 review: the whole number, decimals included («1.5 hours», «1,5 години»); never its integer tail
   const number =
-    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?)/iu.exec(
+    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/iu.exec(
       text,
     );
   if (number) {
@@ -505,7 +512,9 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
         ? count * 7 * HOURS_PER_DAY
         : /^(?:місяц|month)/iu.test(unit)
           ? count * 30 * HOURS_PER_DAY
-          : count;
+          : /^(?:хв|min)/iu.test(unit)
+            ? count / 60
+            : count;
     return count > 0 ? { type: "relative", hours } : null;
   }
   if (stems("годин", "hour").test(text)) return { type: "relative", hours: 1 };
@@ -767,7 +776,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       timeRange: both
         ? calendarDay(0, context)
         : (period ?? previous?.timeRange ?? { type: "relative", hours: 24 }),
-      comparisonRange: both ? calendarDay(1, context) : second,
+      // #2279 review: a follow-up that names no period keeps the named second period too
+      comparisonRange: both
+        ? calendarDay(1, context)
+        : (second ?? (period ? null : (previous?.comparisonRange ?? null))),
       assumedPeriod: !both && !period && !previous?.timeRange,
       aggregation: aggregations.length ? aggregations : (previous?.aggregation ?? []),
       metric: metricOf(text, previous),
