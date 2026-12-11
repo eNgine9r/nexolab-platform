@@ -984,6 +984,18 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
       reason: `Період «${unreadPeriod[0]}» швидкий режим ще не розбирає. Назвіть, будь ласка, дату («09.12» або «2026-12-09») чи межі за часом.`,
     };
   }
+  // #2279 review: a negative duration («-2 hours») is invalid; its sign is never dropped into a positive window
+  const negative =
+    /(?<![\p{N}\p{L}])[-−]\s*\d+(?:[.,]\d+)?\s*(?:годин|год\.?|hours?|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu.exec(
+      text,
+    );
+  if (negative) {
+    return {
+      type: "invalid_date",
+      label: negative[0].trim(),
+      reason: "Тривалість періоду має бути більшою за нуль. Уточніть, будь ласка.",
+    };
+  }
   // #2279 review: a duration in a unit the assistant cannot query (seconds, years) is refused, never replaced by the
   // 24-hour default
   const unsupportedUnit =
