@@ -1,3 +1,11 @@
+## 2026-12-11 (4) — Released: LAN and `:443` on `ce27c7ff`; no rollback
+
+- **Owner's approval** of the activation on 2026-12-11. LAN `execute` (receipt 980, 06:51 UTC): `STAGE2_FRONTEND_GREEN`. `:443` `prepare`/`execute` (receipts 983/984, 06:54–06:55 UTC): `HTTPS_FRONTEND_PREPARE_PASS`, `HTTPS_FRONTEND_GREEN`.
+- **Read after the release:** LAN `ce27c7ff` / `WbQZ3lI3gD-0bA_qrpmvw`, `:443` `ce27c7ff` / `3NNd0NPEC4wprBm_V4JN7`; only the dashboard container changed; 11 LAN pages and 3 `:443` upstream pages HTTP 200; public address 302 to the sign-in gate, gate `/ping` 200; telemetry `ready`, lag 0.12 s; both bundles contain the new code. 22.50 GiB free.
+- **Rollback targets:** LAN `13496544` / `aFeKNqyDVztv8ZgI9-5aj`, `:443` `13496544` / `y_Sh4-BApPSXvEN04KCLW`.
+- **On the installation now:** the Overview power card (#2238), «Енергомоніторинг» startup (#2248), the «Графіки» search (#2250), the keyboard focus fixes (#2253, #2256), the frontend of «Поза роботою» — which names the mode as unavailable, because the backend (#2241) is not activated.
+- **Site checks:** section 13 added to `docs/operations/redesign-site-checks-2026-12.md`. Nothing that needs a signed-in person or the site is verified by the agent; A3–A6, A8–A11, the keyboard half of A7 and the open sections of the sheet stay unverified.
+
 ## 2026-12-11 (3) — Owner package 6 applied; LAN of `ce27c7ff` prepared to `PREVIEW_GREEN`; production not switched
 
 - **Owner package 6 (owner, 06:26–06:31 UTC):** ten superseded build-input directories removed as `nexolab`; two one-time Broker approvals issued.
