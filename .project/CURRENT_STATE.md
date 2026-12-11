@@ -1,3 +1,38 @@
+## 2026-12-11 (12) — SL-01, AI-00 and the roadmap merged; the release bundle is built; space is the first blocker
+
+- **Merged after exact-head GREEN:**
+  - #2289 SL-01 `f6a1f937`: compact label, two-line marker, explicit state (Codex P2: an unknown quality is «Недостовірне значення»);
+  - #2290 AI-00 `ab10851d`: ADR 0012, tools, threat model, resources;
+  - #2291 the E7/E8 roadmap.
+- **In review:**
+  - #2294 SL-02: marker size 50–150 % per scheme (migration `0046`, nullable `display_settings`). The editor sets the scheme size; a viewer's size stays in the browser.
+  - #2292 AI-01: read-only tools. Six Codex findings are fixed, among them binding periods, a paginated catalog, batching by 24, empty periods, freshness and unknown metrics.
+  - #2293 AI-03 part 1: control set (110 queries), loopback harness, guarded Pi wrapper, pinned candidates. There is no measured run yet.
+- **Release `0f810ee5`:** Offline Bundle run `48808672202` succeeded (build, load and prove disconnected runtime).
+  - Artifact `nexolab-offline-arm64-runtime-0f810ee5074a-tooling-0f810ee5074a`, 576 MiB, digest `sha256:6219c1c6…`.
+  - **It expires on 2026-12-14 at 15:45 UTC.** A later window needs a rebuild from the same SHA, possible while the #1447 exception is valid (through 2026-12-24).
+- **Space, read-only (broker receipts 994 and 996, 2026-12-11 15:59 UTC):** 22.16 GiB free, about 2.2 GiB above the 20 GiB reserve. `backup.start` needs ≥ 28 GiB and the window about 33 GiB.
+  - Docker volumes take 41.75 GB, and 13.32 GB of images is reclaimable, but those images are protected or referenced by rollback.
+  - The largest areas outside production are `/home/nexolab/commander-workspaces/nexolab-platform` (23 GiB), `unified-update-c296c58f3cb2` (5.5 GiB) and `nexolab-1560-ui-release-staging` (1.6 GiB).
+  - The `:443` copies outside the rollback stack are about 7.8 GB (report 6).
+  - Free space fell by about 1.2 GiB between 06:30 and 15:59 UTC.
+  - All of this needs an owner decision.
+- **Nothing changed on the installation by the agent.**
+
+## 2026-12-11 (11) — New programme: E7 Smart Layout and E8 AI Lite registered; SL-01 active
+
+- **Product Owner brief of 2026-12-11** («EXTENDED DEVELOPMENT SCOPE»): NEXOLAB Smart Layout (compact, scalable sensor markers) and NEXOLAB AI Lite (local, read-only engineering assistant). It adds to earlier work and does not replace it.
+- **Issues:** epic #2272; SL-01…SL-04 #2273–#2276; AI-00…AI-11 #2277–#2288. Roadmap E7/E8 in `docs/operations/nexolab-execution-roadmap.md`, with dependencies and order (SL-01 first, AI-00 next; one implementation at a time).
+- **Audit facts:**
+  - Markers are inline buttons in two canvases, fixed 8 px, showing the label and value; state is shown by colour only.
+  - There is no marker-size setting.
+  - Image zoom in the production editor is not saved.
+  - Live values come from one poll per equipment.
+  - `DIX-115-T01` is operator data (label or inventory number), not generated.
+  - The MCP gateway uses one service identity, so it does not suit per-user RBAC for the assistant.
+  - No AI code exists.
+- **Constraint:** SSD 22.36 GiB free with about 0.45 GiB of growth per day. Any model file on the Pi must respect the 20 GiB reserve.
+
 ## 2026-12-11 (10) — #1447 approved; #2244, #2241, #2245, #2264, #2266 merged; release prepared, not started
 
 - **#1447 decision (owner, 2026-12-11):** 17 exact telemetry-service tuples through 2026-12-24 inclusive, CI and merge only, no renewal. Recorded in #1447 and `security/vulnerability-exceptions.json`; PR #2244 merged `3812e26b`, which also fixes object-storage CVE-2026-116591 (#2269, closed).

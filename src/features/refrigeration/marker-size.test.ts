@@ -111,6 +111,27 @@ describe("marker size (#2274, SL-02)", () => {
     expect(readViewerMarkerSize("cab-9", null)).toBeNull();
   });
 
+  it("keeps a size the storage refuses to write although it still reads (quota exhausted)", () => {
+    const full = {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+      removeItem: () => {
+        throw new Error("QuotaExceededError");
+      },
+    } as unknown as Storage;
+    writeViewerMarkerSize("cab-q", 130, full);
+    expect(readViewerMarkerSize("cab-q", full)).toBe(130);
+    // a reset is kept the same way
+    writeViewerMarkerSize("cab-q", null, full);
+    expect(readViewerMarkerSize("cab-q", full)).toBeNull();
+    // once a write succeeds, the storage is the source again
+    const working = memoryStorage();
+    writeViewerMarkerSize("cab-q", 70, working);
+    expect(readViewerMarkerSize("cab-q", working)).toBe(70);
+  });
+
   it("tells subscribers about a change and stops after unsubscribing", () => {
     const storage = memoryStorage();
     let calls = 0;
