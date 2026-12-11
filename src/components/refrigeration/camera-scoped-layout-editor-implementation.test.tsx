@@ -58,10 +58,12 @@ vi.mock("@/components/refrigeration/sensor-placement-manager", () => ({
   SensorPlacementManager: ({
     configuration,
     onConfigurationChange,
+    onEditingSensorIdChange,
     totalSlots,
   }: {
     configuration: readonly StagedSensorConfiguration[];
     onConfigurationChange: (next: StagedSensorConfiguration[]) => void;
+    onEditingSensorIdChange?: (sensorId: string | null) => void;
     totalSlots: number;
   }) => {
     const sensor = configuration[0];
@@ -84,6 +86,12 @@ vi.mock("@/components/refrigeration/sensor-placement-manager", () => ({
           }
         >
           stage edit
+        </button>
+        <button type="button" onClick={() => onEditingSensorIdChange?.(sensor?.id ?? null)}>
+          edit first sensor
+        </button>
+        <button type="button" onClick={() => onConfigurationChange([])}>
+          remove all sensors
         </button>
       </div>
     );
@@ -684,5 +692,85 @@ describe("CameraScopedLayoutEditor marker size (#2274, SL-02)", () => {
     fireEvent.click(screen.getByRole("button", { name: "bigger markers" }));
     expect(screen.getByRole("button", { name: "Зберегти всі зміни" })).toBeDisabled();
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("CameraScopedLayoutEditor individual marker size (#2275, SL-03)", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function setup(overrides: Record<string, number> = {}) {
+    const draft = {
+      ...createLayoutDraft({
+        id: "draft-showcase-kk2",
+        equipmentId: equipment.id,
+        placements: [{ sensorId: "106-03", x: 0.2, y: 0.3 }],
+        createdAt: "2026-09-10T16:00:00.000Z",
+      }),
+      display: { markerMode: "compact" as const, markerSizePercent: 90, markerSizeOverrides: overrides },
+    };
+    const repository = new InMemoryRefrigerationLayoutRepository({ drafts: [draft] });
+    const replace = vi.fn<EquipmentLifecycleRepository["replaceSensorConfiguration"]>(async () => ({
+      equipment: { ...equipment, version: equipment.version + 1 },
+      draft: { ...draft, version: draft.version + 1 },
+      bindings,
+    }));
+    render(
+      <CameraScopedLayoutEditor
+        {...editorProps([initialChannel])}
+        onModeChange={vi.fn()}
+        onSelect={vi.fn()}
+        onEquipmentChange={vi.fn()}
+        onDraftChange={vi.fn()}
+        repository={repository}
+        lifecycleRepository={
+          { replaceSensorConfiguration: replace } as unknown as EquipmentLifecycleRepository
+        }
+      />,
+    );
+    return { replace };
+  }
+
+  it("gives the selected marker its own size, which replaces the scheme size and is saved with the scheme", async () => {
+    const { replace } = setup();
+    await screen.findByTestId("mock-placement-manager");
+    expect(screen.queryByTestId("marker-size-override")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "edit first sensor" }));
+
+    const panel = await screen.findByTestId("marker-size-override");
+    expect(panel).toHaveTextContent("Як у схемі (90%)");
+    const slider = screen.getByRole("slider", { name: /Власний розмір маркера/ });
+    expect(slider).toBeDisabled();
+    fireEvent.click(screen.getByRole("radio", { name: "Власний" }));
+    expect(slider).toBeEnabled();
+    fireEvent.change(slider, { target: { value: "125" } });
+    expect(panel).toHaveTextContent("125%");
+
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти всі зміни" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    expect(replace.mock.calls[0][4]).toMatchObject({
+      markerSizePercent: 90,
+      markerSizeOverrides: { "106-03": 125 },
+    });
+  });
+
+  it("drops a removed marker's saved own size even when no size control was touched", async () => {
+    const { replace } = setup({ "106-03": 130 });
+    await screen.findByTestId("mock-placement-manager");
+    fireEvent.click(screen.getByRole("button", { name: "remove all sensors" }));
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти всі зміни" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    expect(replace.mock.calls[0][4]).toMatchObject({ markerSizePercent: 90, markerSizeOverrides: {} });
+  });
+
+  it("returns a marker to the scheme size", async () => {
+    setup();
+    await screen.findByTestId("mock-placement-manager");
+    fireEvent.click(screen.getByRole("button", { name: "edit first sensor" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Власний" }));
+    expect(screen.getByRole("button", { name: "Зберегти всі зміни" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: /Повернути маркер .* до розміру схеми/ }));
+    expect(screen.getByRole("radio", { name: "Як у схемі (90%)" })).toBeChecked();
+    // nothing differs from the saved scheme any more
+    expect(screen.getByRole("button", { name: "Зберегти всі зміни" })).toBeDisabled();
   });
 });
