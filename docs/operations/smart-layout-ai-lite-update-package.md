@@ -76,6 +76,9 @@ numeric check, and none is accepted for the Pi. No model file is part of any pac
    - `/health/ready`;
    - migration head `20261211_0046`;
    - a layout draft returns `display`.
+
+   Before this step, rehearse the backend rollback (see Rollback) on the DR-restored copy.
+
 3. Stage the ZIPs as `~/operator-inbox/<sha256>.zip` (mode 444).
 4. LAN: `deploy.lan-frontend` with `phase=prepare`, then the build-cache cleanup, then `phase=execute`.
 5. `:443`: check the OAuth gate (`127.0.0.1:4180/ping`), then `deploy.https-frontend` with `phase=prepare` and then
@@ -85,9 +88,28 @@ numeric check, and none is accepted for the Pi. No model file is part of any pac
 
 - **Frontend.** LAN `execute` rolls back by itself on a failed check. The manual rollback targets the live identities
   at that moment (on 2026-12-11: LAN `ce27c7ff` / `WbQZ3lI3gD-0bA_qrpmvw`, `:443` `ce27c7ff` / `3NNd0NPEC4wprBm_V4JN7`).
-- **Backend.** Use the image rollback of the `0f810ee5` procedure. Migration `0046` is additive and nullable, so an
-  earlier backend image ignores the columns and **no downgrade is needed**. The Alembic downgrade would drop only the
-  marker size settings; placements, images, bindings and history stay.
+- **Backend: the image alone cannot go back.** The earlier image does not contain revision `20261211_0046`, and
+  `telemetry-migrate` runs `alembic upgrade head` before the backend starts. With the database still at `0046` it
+  stops with `Can't locate revision identified by '20261211_0046'`, and the backend never starts. The rollback
+  therefore goes back through the schema, with the **new** image, and keeps the operators' marker settings:
+  1. **Preflight, read-only:**
+     `SELECT count(*) FROM refrigeration_layout_drafts WHERE display_settings IS NOT NULL` and the same for
+     `refrigeration_layout_revisions`.
+  2. **Export when not zero.** Write
+     `COPY (SELECT id, display_settings FROM refrigeration_layout_drafts WHERE display_settings IS NOT NULL) TO STDOUT`
+     and the same for revisions into the window's evidence folder, next to the backup receipt.
+  3. **Downgrade.** Stop the new backend, then run `alembic downgrade 20261210_0045` with the new image. It drops only
+     the two columns; placements, images, bindings, history and telemetry stay.
+  4. **Start the earlier image.** Start the `0f810ee5` backend; its `upgrade head` is then a no-op at `0045`.
+  5. **Re-apply after the next successful S1 activation.** Run one `UPDATE … SET display_settings = …` per exported
+     id. Rows whose scheme was deleted meanwhile are skipped and listed.
+- **Schema or data damage:** DR restore of the pre-window backup, then re-apply the export of step 2 if one exists.
+- **Evidence:**
+  - CI covers the round trip `0045 → 0046 → 0045 → 0046` with a scheme kept
+    (`services/telemetry-service/tests/test_layout_display_settings_migration_postgres.py`).
+  - **Rehearsal required before `execute`:** on the DR-restored copy, set a scheme size and an individual size, then
+    run steps 1–5 and confirm the earlier image's `telemetry-migrate` completes and the settings come back.
+  - Until that rehearsal has run, this rollback path is unverified.
 
 ## Post-release checks
 
