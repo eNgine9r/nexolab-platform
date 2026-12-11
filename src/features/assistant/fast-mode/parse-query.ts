@@ -1210,10 +1210,25 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // the sensor's own quantity decides the tool when the question names none (see answerFastQuery)
     // #2279 review: a period or aggregation asks for history, for a sensor or for the whole equipment
     // #2279 review: «And pressure?» after a question about yesterday stays about yesterday, unless it asks for now
+    const asksNow = stems("поточн", "зараз", "now", "current", "live", "актуальн").test(text);
     const historyFollowUp =
       inherit &&
-      (previous?.intent === "temperature_statistics" || previous?.intent === "pressure_statistics") &&
-      !stems("поточн", "зараз", "now", "current", "live", "актуальн").test(text);
+      (previous?.intent === "temperature_statistics" ||
+        previous?.intent === "pressure_statistics" ||
+        previous?.intent === "compare_periods") &&
+      !asksNow;
+    if (historyFollowUp && bothQuantities) {
+      // #2279 review: «And temperature and pressure?» after a history question asks for one quantity
+      return plan({
+        intent: "clarify",
+        lang,
+        reason: "Уточніть, будь ласка, одну величину: температуру чи тиск.",
+      });
+    }
+    if (historyFollowUp && previous?.intent === "compare_periods") {
+      // #2279 review: «And pressure?» after a comparison compares the new quantity over the same two periods
+      return plan({ ...previous, lang, metric, reason: null });
+    }
     if (
       (sensorTarget || equipment) &&
       (period ||

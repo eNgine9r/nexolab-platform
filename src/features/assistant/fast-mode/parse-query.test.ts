@@ -798,6 +798,24 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("keeps a comparison when a follow-up changes only the quantity, and asks when it names two (#2279 review)", () => {
+    const comparison = parseQuery("compare temperature of CoolesSlim today with yesterday", CONTEXT);
+    const pressure = parseQuery("And pressure?", { ...CONTEXT, previous: comparison });
+    expect(pressure).toMatchObject({
+      intent: "compare_periods",
+      metric: "pressure",
+      timeRange: { label: "сьогодні" },
+      comparisonRange: { label: "вчора" },
+    });
+    expect(parseQuery("And the current pressure?", { ...CONTEXT, previous: comparison }).intent).toBe(
+      "current_readings",
+    );
+    const history = parseQuery("temperature of CoolesSlim yesterday", CONTEXT);
+    expect(parseQuery("And temperature and pressure?", { ...CONTEXT, previous: history }).intent).toBe(
+      "clarify",
+    );
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
