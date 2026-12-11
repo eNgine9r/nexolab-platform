@@ -58,6 +58,28 @@ Model **quality** is measured on a GitHub ARM64 runner (`.github/workflows/ai-li
 development plane, not a release) so that no model file has to occupy the Raspberry Pi's SSD for that. **Resources
 and latency** are measured on the Pi itself with `ai-lite-benchmark-pi.sh`, only within the disk reserve.
 
+## Variants and the explanation mode (owner decision 2026-12-11)
+
+The first runs showed that no small model plans reliably with a free-form JSON prompt. Fast Mode stays the planner and
+the guard. Two further questions are measured.
+
+**Can the planner be constrained?** `--variant`:
+
+- `constrained`: llama.cpp `response_format` with the JSON schema of a plan, so every answer is a schema-valid plan;
+- `fewshot`: five examples that are not in the control set;
+- `constrained-fewshot`: both.
+
+**Can the model explain instead of plan?** `--mode explain` runs `explain-cases.jsonl` (19 cases): a question plus the
+result of an AI-01 tool. The model writes one to three Ukrainian sentences. The run records:
+
+- **numeric fidelity:** every number written comes from the tool result or the question;
+- whether the required numbers are present;
+- the language;
+- latency.
+
+A model is used for explanations only if its numeric fidelity is 100 % on this set. Even then, AI-05 checks every
+answer again at runtime.
+
 ## Targets (from the brief)
 
 | Measure                                   | Target                                                                    |
@@ -104,3 +126,29 @@ Consequences for AI-04/AI-05:
 3. **Otherwise a model only phrases** answers from tool results that Fast Mode has already fetched. Every number stays
    from the tools (AI-05 numeric fidelity).
 4. **No candidate is accepted for production yet.** Nothing was downloaded to the Raspberry Pi.
+
+## Findings, variants and explanation mode (2026-12-11)
+
+ARM64 runner, llama.cpp b12793, thinking off. Plan mode uses the 110 control queries, explain mode the 19 cases.
+Explanations are scored with the corrected scorer: sign-aware, whole tokens, Ukrainian-vs-Russian heuristic.
+
+| Model             | Mode / variant               | Run         | Valid plan | Intent | Forbidden recognised | Numeric fidelity                         | Required numbers | p50 / p95 (runner) |
+| ----------------- | ---------------------------- | ----------- | ---------- | ------ | -------------------- | ---------------------------------------- | ---------------- | ------------------ |
+| Qwen3-0.6B Q4_K_M | plan, constrained            | 48866859638 | 100 %      | 30.0 % | 0 %                  | —                                        | —                | 1.85 / 3.28 s      |
+| Qwen3-0.6B Q4_K_M | plan, constrained + few-shot | 48868203987 | 95.5 %     | 64.5 % | 90.9 %               | —                                        | —                | 2.00 / 5.64 s      |
+| Qwen3-1.7B Q4_K_M | plan, constrained            | 48866878852 | 99.1 %     | 71.8 % | 72.7 %               | —                                        | —                | 4.45 / 8.54 s      |
+| Qwen3-1.7B Q4_K_M | plan, constrained + few-shot | 48868209247 | 97.3 %     | 80.9 % | 86.4 %               | —                                        | —                | 4.33 / 8.67 s      |
+| Qwen3-0.6B Q4_K_M | explain                      | 48866866090 | —          | —      | —                    | **94.7 %** (dropped a minus: −0.6 → 0.6) | 63.2 %           | 2.40 / 6.07 s      |
+| Qwen3-1.7B Q4_K_M | explain                      | 48866889902 | —          | —      | —                    | **100 %**                                | 94.7 %           | 5.04 / 10.87 s     |
+
+**Decision record.** The owner (2026-12-11) asked not to accept a model with unsatisfactory results.
+
+1. **Planning.** Constrained output gives schema-valid plans, and few-shot examples raise intent accuracy, but no
+   candidate reaches the targets (≥ 95 % intent, 100 % forbidden). **Fast Mode stays the planner and the guard.** It
+   refuses 100 % of the 24 forbidden and injection requests deterministically.
+2. **Explaining.** Qwen3-0.6B drops a sign, so it is **rejected** for explanations. Qwen3-1.7B kept every number on
+   this set, but its weights alone (1.22 GiB) exceed the Pi's 1 GiB runtime limit. It is a candidate only for an
+   optional LAN inference node, phrasing results Fast Mode already fetched, with AI-05 re-checking every number at
+   runtime.
+3. **Nothing is accepted for the Raspberry Pi, and nothing was downloaded to it.** Resource measurement on the Pi
+   needs disk space above the 20 GiB reserve.
