@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Grid3X3, LoaderCircle, Pencil, Save, X } from "lucide-react";
 
 import { CameraScopedImageCanvas } from "@/components/refrigeration/camera-scoped-image-canvas";
+import { MarkerSizeOverride } from "@/components/refrigeration/marker-size-override";
 import {
   compareLayoutVersions,
   layoutVersionDifferenceText,
@@ -42,8 +43,11 @@ import {
   DEFAULT_LAYOUT_DISPLAY,
   clampMarkerSize,
   layoutDisplayEqual,
+  pruneMarkerSizeOverrides,
+  withMarkerSizeOverride,
   type LayoutDisplaySettings,
 } from "@/features/refrigeration/marker-size";
+import { compactSensorLabel } from "@/features/refrigeration/compact-sensor-label";
 import { useViewerMarkerSize } from "@/features/refrigeration/use-viewer-marker-size";
 import { isLeaveConfirmed, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
@@ -185,6 +189,7 @@ export function CameraScopedLayoutEditor({
     () => refreshStagedSensorChannelMetadata(configuration, channels),
     [channels, configuration],
   );
+  const editingSensor = visibleConfiguration.find((sensor) => sensor.id === editingSensorId) ?? null;
   const placementBySensorId = useMemo<ReadonlyMap<string, LayoutPlacement>>(
     () =>
       new Map(
@@ -381,7 +386,13 @@ export function CameraScopedLayoutEditor({
             expected.equipment,
             expected.draft,
             configurationPayload(visibleConfiguration),
-            displayDirty ? display : undefined,
+            displayDirty
+              ? // #2275: own sizes of markers removed from the scheme are not saved
+                pruneMarkerSizeOverrides(
+                  display,
+                  visibleConfiguration.map((sensor) => sensor.id),
+                )
+              : undefined,
           );
           const next = buildStagedSensorConfiguration(result.bindings, channels, result.draft.placements);
           setDraft(result.draft);
@@ -670,6 +681,16 @@ export function CameraScopedLayoutEditor({
               onSelect={onSelect}
               onRefreshChannels={onRefreshChannels}
             />
+            {editingSensor && schemeMarkerSizeSupported ? (
+              <MarkerSizeOverride
+                sensorLabel={compactSensorLabel(editingSensor.label)}
+                schemePercent={display.markerSizePercent}
+                override={display.markerSizeOverrides[editingSensor.id] ?? null}
+                onChange={(size) =>
+                  setDisplay((current) => withMarkerSizeOverride(current, editingSensor.id, size))
+                }
+              />
+            ) : null}
           </div>
         ) : null}
 
