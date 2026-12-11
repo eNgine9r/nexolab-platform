@@ -8,8 +8,10 @@ import {
   layoutDisplayEqual,
   layoutDisplayPayload,
   parseLayoutDisplay,
+  pruneMarkerSizeOverrides,
   readViewerMarkerSize,
   subscribeViewerMarkerSize,
+  withMarkerSizeOverride,
   writeViewerMarkerSize,
 } from "./marker-size";
 
@@ -141,5 +143,16 @@ describe("marker size (#2274, SL-02)", () => {
     unsubscribe();
     writeViewerMarkerSize("cab-1", 95, storage);
     expect(calls).toBe(1);
+  });
+
+  it("sets, clears and prunes a marker's own size without touching the scheme size (SL-03)", () => {
+    const base = { ...DEFAULT_LAYOUT_DISPLAY, markerSizePercent: 80 };
+    const own = withMarkerSizeOverride(base, "a", 133);
+    expect(own).toEqual({ ...base, markerSizeOverrides: { a: 135 } });
+    expect(base.markerSizeOverrides).toEqual({});
+    const two = withMarkerSizeOverride(own, "b", 60);
+    expect(withMarkerSizeOverride(two, "a", null).markerSizeOverrides).toEqual({ b: 60 });
+    expect(pruneMarkerSizeOverrides(two, ["b", "c"]).markerSizeOverrides).toEqual({ b: 60 });
+    expect(pruneMarkerSizeOverrides(two, ["a", "b"])).toBe(two);
   });
 });
