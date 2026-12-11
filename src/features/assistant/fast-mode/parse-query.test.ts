@@ -1170,6 +1170,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads «from N ago to today» from its relative start (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2 hours ago to today", CONTEXT).timeRange,
+    ).toEqual({
+      type: "relative",
+      hours: 2,
+    });
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2 hours ago to yesterday", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

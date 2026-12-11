@@ -1069,7 +1069,10 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     return { type: "invalid_date", label: first.label, reason: BOTH_BOUNDS_REASON };
   }
   if (dates.length) return dates[0];
-  if (stems("вчора", "учора", "yesterday").test(text)) {
+  // #2279 review: a range with an «ago» bound («from 2 hours ago to today») is read from its durations below; the
+  // day it names is its other bound, never the whole period
+  const agoBound = /(?:ago|тому|назад)(?![\p{L}])/iu.test(text);
+  if (stems("вчора", "учора", "yesterday").test(text) && !agoBound) {
     const from = zonedMidnight(now, timeZone, 1);
     if (DATE_RANGE.test(text)) {
       // #2279 review: a range from yesterday («between yesterday and today», «з учора по сьогодні») ends at now when
@@ -1086,7 +1089,7 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     const to = zonedMidnight(now, timeZone, 0);
     return { type: "absolute", from: from.toISOString(), to: to.toISOString(), label: "вчора" };
   }
-  if (stems("сьогодні", "today", "за сьогодн").test(text)) {
+  if (stems("сьогодні", "today", "за сьогодн").test(text) && !agoBound) {
     const from = zonedMidnight(now, timeZone, 0);
     return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "сьогодні" };
   }
