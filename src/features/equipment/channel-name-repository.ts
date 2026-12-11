@@ -8,10 +8,21 @@ export type CommissionedChannel = {
   customName: string | null;
 };
 
+/** A section-addressed Dixell controller in the agent's registry, also one with no probe attached. */
+export type CommissionedSectionController = {
+  equipmentId: string;
+  controllerLabel: string;
+  busId: string;
+  firstAddress: number;
+  lastAddress: number;
+  attachedProbes: number;
+};
+
 export type CommissionedChannelInventory = {
   state: "available" | "unavailable";
   nodeId: string | null;
   items: CommissionedChannel[];
+  controllers: CommissionedSectionController[];
 };
 
 export interface ChannelNameRepository {
@@ -44,6 +55,8 @@ export class HttpChannelNameRepository implements ChannelNameRepository {
       state: data.state,
       nodeId: typeof data.node_id === "string" ? data.node_id : null,
       items: data.items.map(parseChannel),
+      // Older servers do not send the controller list; the registry then groups active channels.
+      controllers: Array.isArray(data.controllers) ? data.controllers.map(parseController) : [],
     };
   }
 
@@ -63,6 +76,34 @@ export class HttpChannelNameRepository implements ChannelNameRepository {
 
 function isRecord(data: unknown): data is Record<string, unknown> {
   return data !== null && typeof data === "object" && !Array.isArray(data);
+}
+
+function parseController(data: unknown): CommissionedSectionController {
+  if (
+    !isRecord(data) ||
+    typeof data.equipment_id !== "string" ||
+    typeof data.controller_label !== "string" ||
+    typeof data.bus_id !== "string" ||
+    typeof data.first_address !== "number" ||
+    !Number.isInteger(data.first_address) ||
+    data.first_address < 1 ||
+    data.first_address > 242 ||
+    data.last_address !== data.first_address + 5 ||
+    typeof data.attached_probes !== "number" ||
+    !Number.isInteger(data.attached_probes) ||
+    data.attached_probes < 0 ||
+    data.attached_probes > 6
+  ) {
+    throw new Error("Некоректний контролер у відповіді API.");
+  }
+  return {
+    equipmentId: data.equipment_id,
+    controllerLabel: data.controller_label,
+    busId: data.bus_id,
+    firstAddress: data.first_address,
+    lastAddress: data.last_address,
+    attachedProbes: data.attached_probes,
+  };
 }
 
 function parseChannel(data: unknown): CommissionedChannel {

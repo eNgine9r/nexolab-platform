@@ -301,14 +301,21 @@ export function QuickDeviceSetup(props: Props) {
                   patch({ profileId });
                 }}
               >
-                {[1, 2, 3, 4, 5, 6].map((count) => (
-                  <option key={count} value={count}>
-                    {count}
-                  </option>
-                ))}
+                {[0, 1, 2, 3, 4, 5, 6]
+                  // #2265: «0» only when the server offers the profile without probes
+                  .filter(
+                    (count) => count > 0 || profiles.some((item) => item.id === `${sectionProfilePrefix}0`),
+                  )
+                  .map((count) => (
+                    <option key={count} value={count}>
+                      {count === 0 ? "0 — без датчиків" : count}
+                    </option>
+                  ))}
               </select>
               <p className="mt-2 text-xs text-slate-400">
-                Перші входи — підключені датчики, решта — резерв. Прилад займає шість послідовних адрес.
+                {sectionCount === 0
+                  ? "Прилад реєструється без датчиків: шість адрес закріплюються за ним, але нічого не опитується. Перевірка читанням має отримати відповідь на всіх шести адресах."
+                  : "Перші входи — підключені датчики, решта — резерв. Прилад займає шість послідовних адрес."}{" "}
                 Початкову адресу підтвердіть на приладі.
               </p>
             </label>

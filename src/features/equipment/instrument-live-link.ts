@@ -17,6 +17,8 @@ export function instrumentLiveLink(session: CommissioningSession): string | null
     !session.nodeId?.trim() ||
     !session.profileId ||
     (!Object.hasOwn(equipmentPrefixes, session.profileId) && sectionCount === null) ||
+    // a controller without probes publishes nothing: no live view to open
+    sectionCount === 0 ||
     session.unitId === null ||
     !Number.isInteger(session.unitId) ||
     session.unitId < 1 ||

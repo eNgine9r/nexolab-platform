@@ -491,6 +491,7 @@ function detailsSections(asset: EquipmentRegistryAsset, displayTimeZone: string)
 
   if (isActiveCommissionedControllerAsset(asset)) {
     const channels = asset.source;
+    const section = asset.section;
     return sections([
       ["Паспорт", Cpu, passport],
       ["Підключення і стан", Network, connection],
@@ -499,6 +500,16 @@ function detailsSections(asset: EquipmentRegistryAsset, displayTimeZone: string)
         Thermometer,
         compactDetails([
           ["Кількість підтверджених входів", String(channels.length)],
+          [
+            "Підключено датчиків",
+            section
+              ? section.attachedProbes === 0
+                ? "0 з 6 — без датчиків, нічого не опитується"
+                : `${section.attachedProbes} з 6`
+              : null,
+          ],
+          ["Шина", section?.busId ?? null],
+          ["Блок адрес", section ? `${section.firstAddress}–${section.lastAddress}` : null],
           ["Вузол", asset.nodeId],
           ["Канали", channels.map((item) => item.channelId).join(", ")],
         ]),
@@ -608,6 +619,7 @@ export function statusLabel(value: string): string {
       disconnected: "Відключено",
       verified: "Перевірено",
       monitoring_disabled: "Моніторинг вимкнено",
+      no_probes: "Без датчиків",
       discovery_only: "Лише перевірка читанням",
       unknown: "Невідомо",
     }[value] ?? value

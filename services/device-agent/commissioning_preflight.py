@@ -88,12 +88,15 @@ def read_contract(profile_id: str, profile_version: str) -> tuple[str, list[int]
 
 
 # Fixed profiles persist the explicit attached-input count without device writes.
-for _count in range(1, 7):
+for _count in range(0, 7):
     PROFILES[f"dixell-xjp60d-sections-{_count}"] = PreflightProfile(
         profile_id=f"dixell-xjp60d-sections-{_count}",
         profile_version=f"dixell-xjp60d-sections-v1-{_count}", device_family="xjp60d",
         evidence_level="partially_verified",
-        warnings=("Six section addresses belong to one physical module only after operator confirmation.",),
+        warnings=(
+            "Six section addresses belong to one physical module only after operator confirmation.",
+            *(("No probe is attached: the controller is registered without polling targets.",) if _count == 0 else ()),
+        ),
     )
 
 _ALLOWED_REQUEST_FIELDS = {

@@ -100,7 +100,8 @@ def section_probe_count(profile_id: str | None) -> int | None:
     if not profile_id or not profile_id.startswith(prefix):
         return None
     value = profile_id.removeprefix(prefix)
-    return int(value) if value in {str(i) for i in range(1, 7)} else None
+    # 0: the controller is registered and its six addresses are reserved, no probe is attached yet.
+    return int(value) if value in {str(i) for i in range(0, 7)} else None
 
 
 def profile_unit_ids(profile_id: str | None, base: int) -> range:
@@ -110,6 +111,16 @@ def profile_unit_ids(profile_id: str | None, base: int) -> range:
         return range(base, base + 6)
     return range(base, base + 1)
 
+
+SUPPORTED_DEVICE_PROFILES += (
+    SupportedDeviceProfile(
+        id="dixell-xjp60d-sections-0", version="dixell-xjp60d-sections-v1-0",
+        device_family="xjp60d", device_class="temperature-controller", manufacturer="Dixell", models=("XJP60D",),
+        display_name="Dixell XJP60D · секції · без датчиків", transport_kind="modbus_rtu",
+        capability_status="repository_supported_hardware_evidenced",
+        evidence_note="Six consecutive section addresses must answer FC03 256/257; no probe is attached, so nothing is polled. All six inputs stay reserve until a probe is connected and verified.",
+    ),
+)
 
 SUPPORTED_DEVICE_PROFILES += tuple(
     SupportedDeviceProfile(

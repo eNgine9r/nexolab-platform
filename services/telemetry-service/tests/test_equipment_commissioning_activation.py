@@ -500,3 +500,118 @@ def test_section_activation_plan_has_new_identity_and_rejects_range_overlap(tmp_
             assert plan["telemetry_source"] == "dixell-xjp60d-sections"
             assert plan["telemetry_equipment_id"] == "XJP60D-S:rs485-main:7"
             assert plan["binding_kind"] == "standalone_instrument"
+
+
+class FakeNoProbeActivationClient(FakeActivationClient):
+    """A section controller registered without probes: no polling target, no telemetry."""
+
+    def execute(self, command: DeviceAgentActivationCommand) -> dict[str, object]:
+        self.calls.append(command)
+        return {
+            "schema_version": 1,
+            "activation_id": command.activation_id,
+            "state": "rolled_back" if command.action == "rollback" else "active",
+            "node_id": command.node_id,
+            "bus_id": command.bus_id,
+            "stable_transport_identifier": command.stable_transport_identifier,
+            "unit_id": command.unit_id,
+            "profile_id": command.profile_id,
+            "profile_version": command.profile_version,
+            "device_id": f"xjp60d-sections:{command.bus_id}:{command.unit_id}",
+            "target_ids": [],
+            "registry_revision": 58,
+            "telemetry_source": "dixell-xjp60d-sections",
+            "telemetry_equipment_id": f"XJP60D-S:{command.bus_id}:{command.unit_id}",
+            "polling_mode": "read_only_fc03",
+            "modbus_writes": "none",
+            "hardware_writes": "none",
+            "reason": None,
+        }
+
+    def health(self, *, node_id: str, target_ids: list[str]) -> dict[str, object]:
+        raise AssertionError("a controller without probes has no polling target to verify")
+
+
+def _as_section_controller_without_probes(database: Database) -> None:
+    with Session(database.engine) as db, db.begin():
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        row.profile_id = "dixell-xjp60d-sections-0"
+        row.profile_version = "dixell-xjp60d-sections-v1-0"
+        row.manufacturer = "Dixell"
+        row.model = "XJP60D"
+        row.unit_id = 13
+        row.display_name = "К.117"
+        row.target_equipment_key = None
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        preflight.evidence = {
+            **preflight.evidence,
+            "unit_id": 13,
+            "profile_id": "dixell-xjp60d-sections-0",
+            "profile_version": "dixell-xjp60d-sections-v1-0",
+            "evidence_level": "partially_verified",
+        }
+        preflight.evidence_level = "partially_verified"
+
+
+def test_controller_without_probes_is_activated_without_waiting_for_telemetry(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    _as_section_controller_without_probes(database)
+    fake = FakeNoProbeActivationClient(database, persist_telemetry=False)
+    result = _service(database, fake).run(
+        "session-1", organization_id=ORG, expected_version=2,
+        idempotency_key="activate-k117", actor_subject="engineer",
+        started_audit_event=_audit("equipment.commissioning.activation.started"),
+        completed_audit_event=_audit("equipment.commissioning.activation.completed"),
+        binding_audit_event=_audit("equipment.controller_binding.updated"),
+    )
+    assert result.state == "active"
+    assert result.plan["profile_id"] == "dixell-xjp60d-sections-0"
+    assert result.plan["telemetry_equipment_id"] == "XJP60D-S:rs485-main:13"
+    assert result.evidence["activation"]["target_ids"] == []
+    assert result.evidence["telemetry"] == {"status": "not_required", "reason": "controller_without_probes"}
+    assert result.evidence["binding"]["kind"] == "standalone_instrument"
+    assert result.evidence["modbus_writes"] == "none"
+    with Session(database.engine) as db:
+        assert db.get(EquipmentCommissioningSession, "session-1").lifecycle == "active"
+        assert db.query(RefrigerationControllerBinding).count() == 0
+
+
+def test_only_a_controller_without_probes_may_report_no_polling_target() -> None:
+    def command(profile_id: str, version: str) -> DeviceAgentActivationCommand:
+        return DeviceAgentActivationCommand(
+            activation_id="activation-1", action="activate", node_id="edge-01", bus_id="rs485-main",
+            stable_transport_identifier="/dev/serial/by-id/usb-test", unit_id=13,
+            profile_id=profile_id, profile_version=version,
+        )
+
+    def evidence(profile_id: str, version: str, target_ids: list[str]) -> dict[str, object]:
+        return {
+            "schema_version": 1, "activation_id": "activation-1", "state": "active", "node_id": "edge-01",
+            "bus_id": "rs485-main", "stable_transport_identifier": "/dev/serial/by-id/usb-test", "unit_id": 13,
+            "profile_id": profile_id, "profile_version": version, "device_id": "xjp60d-sections:rs485-main:13",
+            "target_ids": target_ids, "registry_revision": 58, "telemetry_source": "dixell-xjp60d-sections",
+            "telemetry_equipment_id": "XJP60D-S:rs485-main:13", "polling_mode": "read_only_fc03",
+            "modbus_writes": "none", "hardware_writes": "none",
+        }
+
+    none = ("dixell-xjp60d-sections-0", "dixell-xjp60d-sections-v1-0")
+    two = ("dixell-xjp60d-sections-2", "dixell-xjp60d-sections-v1-2")
+    one_target = ["xjp60d-sections:rs485-main:13-S01"]
+    assert validate_activation_evidence(evidence(*none, []), command(*none))["target_ids"] == []
+    with pytest.raises(DeviceAgentActivationError):
+        validate_activation_evidence(evidence(*none, one_target), command(*none))
+    with pytest.raises(DeviceAgentActivationError):
+        validate_activation_evidence(evidence(*two, []), command(*two))
+    assert validate_activation_evidence(evidence(*two, one_target), command(*two))["target_ids"] == one_target
+
+
+def test_catalog_offers_the_section_profile_without_probes() -> None:
+    from app.commissioning.catalog import profile_unit_ids, section_probe_count, supported_profile
+
+    profile = supported_profile("dixell-xjp60d-sections-0")
+    assert profile is not None and profile.activation_supported
+    assert profile.version == "dixell-xjp60d-sections-v1-0"
+    assert "без датчиків" in profile.display_name
+    assert section_probe_count("dixell-xjp60d-sections-0") == 0
+    assert section_probe_count("dixell-xjp60d-sections-7") is None
+    assert list(profile_unit_ids("dixell-xjp60d-sections-0", 13)) == list(range(13, 19))

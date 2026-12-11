@@ -322,6 +322,7 @@ export function EquipmentConnectionsWorkspace({
                   <p className="mt-2 text-xs text-slate-400">
                     Підключено: {sectionProbeCount(session.profileId)} · Резерв:{" "}
                     {6 - sectionProbeCount(session.profileId)!}
+                    {sectionProbeCount(session.profileId) === 0 ? " · Без датчиків" : ""}
                   </p>
                 ) : null}
                 {session.unsupportedReason || session.blockedReason ? (

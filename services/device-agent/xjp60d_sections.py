@@ -7,8 +7,9 @@ def connected_count(version: str) -> int | None:
     if not version.startswith(PREFIX):
         return None
     value = version.removeprefix(PREFIX)
-    if value not in {str(i) for i in range(1, 7)}:
-        raise ValueError("Section profile must specify 1..6 attached probes")
+    # 0: the controller is registered and its six addresses are reserved, no probe is attached yet.
+    if value not in {str(i) for i in range(0, 7)}:
+        raise ValueError("Section profile must specify 0..6 attached probes")
     return int(value)
 
 

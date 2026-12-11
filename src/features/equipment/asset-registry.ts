@@ -2,7 +2,9 @@ import type { RefrigerationEquipment } from "@/data/refrigeration";
 import type {
   ChannelNameRepository,
   CommissionedChannel,
+  CommissionedSectionController,
 } from "@/features/equipment/channel-name-repository";
+import { sectionProbeCount } from "@/features/equipment/xjp60d-sections";
 import type {
   CommissioningRepository,
   CommissioningSession,
@@ -78,6 +80,8 @@ export type ActiveCommissionedControllerRegistryAsset = EquipmentRegistryCommon 
   commissionedController: true;
   source: CommissionedChannel[];
   nodeId: string;
+  /** Present when the agent's registry lists the controller itself (#2265). */
+  section?: CommissionedSectionController;
 };
 
 export type CommissionedInputRegistryAsset = EquipmentRegistryCommon & {
@@ -215,6 +219,8 @@ export async function loadEquipmentRegistry({
         commissioning.sessions,
         commissioning.profiles,
         active.items,
+        active.controllers,
+        active.nodeId,
       ),
       commissionedState: active.state,
       failures: [
@@ -263,6 +269,8 @@ export async function loadEquipmentRegistry({
       commissioning.sessions,
       commissioning.profiles,
       active.items,
+      active.controllers,
+      active.nodeId,
     ),
     commissionedState: active.state,
     failures: [
@@ -280,6 +288,8 @@ export function normalizeEquipmentRegistry(
   commissioningSessions: readonly CommissioningSession[] = [],
   commissioningProfiles: readonly SupportedDeviceProfile[] = [],
   activeChannels: readonly CommissionedChannel[] = [],
+  sectionControllers: readonly CommissionedSectionController[] = [],
+  activeNodeId: string | null = null,
 ): EquipmentRegistryAsset[] {
   const chamberById = new Map(chambers.map((chamber) => [chamber.id, chamber] as const));
   const assets: EquipmentRegistryAsset[] = refrigerationEquipment.map((equipment) =>
@@ -341,8 +351,72 @@ export function normalizeEquipmentRegistry(
     controllers.set(key, [...(controllers.get(key) ?? []), channel]);
     assets.push(normalizeCommissionedInput(channel));
   }
+  // #2265: one row per controller from the agent's registry, also for a controller without probes.
+  if (activeNodeId) {
+    for (const controller of sectionControllers) {
+      const key = `${activeNodeId}/${controller.equipmentId}`;
+      const channels = controllers.get(key) ?? [];
+      controllers.delete(key);
+      const marking = commissioningSessions
+        .find(
+          (session) =>
+            session.lifecycle === "active" &&
+            sectionProbeCount(session.profileId) !== null &&
+            session.nodeId === activeNodeId &&
+            session.busId === controller.busId &&
+            session.unitId === controller.firstAddress,
+        )
+        ?.displayName?.trim();
+      assets.push(normalizeSectionController(controller, channels, activeNodeId, marking || null));
+    }
+  }
   for (const channels of controllers.values()) assets.push(normalizeActiveController(channels));
   return sortEquipmentRegistry(assets);
+}
+
+function normalizeSectionController(
+  controller: CommissionedSectionController,
+  channels: CommissionedChannel[],
+  nodeId: string,
+  marking: string | null,
+): ActiveCommissionedControllerRegistryAsset {
+  const withoutProbes = controller.attachedProbes === 0;
+  const label = marking ?? controller.controllerLabel;
+  const status = withoutProbes ? "no_probes" : "active";
+  return {
+    key: `commissioned-controller:${nodeId}:${controller.equipmentId}`,
+    id: controller.equipmentId,
+    category: "temperature-controller",
+    primaryIdentifier: controller.equipmentId,
+    displayName: label,
+    manufacturer: "Dixell",
+    model: "XJP60D",
+    serialNumber: null,
+    chamberId: null,
+    chamberLabel: null,
+    locationLabel: `${controller.busId} · адреси ${controller.firstAddress}–${controller.lastAddress}`,
+    lifecycleStatus: status,
+    healthStatus: null,
+    // nothing is polled without probes: no connection state to report, and none is invented
+    connectionStatus: null,
+    catalogStatus: "active",
+    calibrationStatus: "not-applicable",
+    statusKeys: [status],
+    canonicalHref: null,
+    searchText: searchable([
+      label,
+      controller.controllerLabel,
+      controller.equipmentId,
+      controller.busId,
+      nodeId,
+      withoutProbes ? "без датчиків" : null,
+      ...channels.map((item) => item.channelId),
+    ]),
+    source: channels,
+    nodeId,
+    commissionedController: true,
+    section: controller,
+  };
 }
 
 export function isHistoricalDixellCatalogAsset(asset: EquipmentRegistryAsset): boolean {
@@ -443,12 +517,20 @@ export function chamberDisplayLabel(chamber: ClimateChamber): string {
 async function loadActiveCommissionedChannels(
   repository: ChannelNameRepository | null,
   signal: AbortSignal | undefined,
-): Promise<{ items: CommissionedChannel[]; state: "available" | "unavailable"; error: string | null }> {
-  if (!repository) return { items: [], state: "unavailable", error: null };
+): Promise<{
+  items: CommissionedChannel[];
+  controllers: CommissionedSectionController[];
+  nodeId: string | null;
+  state: "available" | "unavailable";
+  error: string | null;
+}> {
+  if (!repository) return { items: [], controllers: [], nodeId: null, state: "unavailable", error: null };
   try {
     const result = await repository.list(signal);
     return {
       items: result.items,
+      controllers: result.controllers,
+      nodeId: result.nodeId,
       state: result.state,
       error:
         result.state === "unavailable"
@@ -457,7 +539,13 @@ async function loadActiveCommissionedChannels(
     };
   } catch (error) {
     if (isEquipmentRegistryAbort(error)) throw error;
-    return { items: [], state: "unavailable", error: registryErrorMessage(error) };
+    return {
+      items: [],
+      controllers: [],
+      nodeId: null,
+      state: "unavailable",
+      error: registryErrorMessage(error),
+    };
   }
 }
 
