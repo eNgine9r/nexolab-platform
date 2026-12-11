@@ -635,6 +635,26 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("treats an explicit request for statistics as history with the stated default period (#2279 review)", () => {
+    for (const question of [
+      "Show temperature statistics of CoolesSlim",
+      "Покажи статистику температури CoolesSlim",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "temperature_statistics",
+        timeRange: { type: "relative", hours: 24 },
+        assumedPeriod: true,
+      });
+    }
+    expect(parseQuery("pressure statistics of CoolesSlim", CONTEXT).intent).toBe("pressure_statistics");
+    expect(parseQuery("statistics of sensor 115-1", CONTEXT)).toMatchObject({
+      intent: "temperature_statistics",
+      sensorRef: "115-1",
+      metric: null,
+      assumedPeriod: true,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

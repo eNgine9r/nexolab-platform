@@ -299,6 +299,8 @@ const MINIMUM = stems(
 const AVERAGE = stems("середн", "average", "avg", "mean");
 const RANGE = stems("розкид", "spread", "range", "діапазон", "амплітуд");
 const COUNT = stems("скільки разів", "how many", "кількість");
+/** «статистика», «statistics», «stats»: a request for history even without an aggregation or a period. */
+const STATISTICS = stems("статистик", "statistic", "stats", "зведен", "summary");
 
 // ---- sensors and equipment ------------------------------------------------------------------------------------
 
@@ -683,12 +685,16 @@ function metricIntent(
   if (SUBCOOLING.test(text)) return "subcooling";
   if ((BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text)) return "refrigeration_metrics";
   // #2279 review: «current pressure of …» is a reading; statistics only with a period or an aggregation
-  if (PRESSURE.test(text)) return aggregations.length || period ? "pressure_statistics" : null;
+  if (PRESSURE.test(text)) {
+    return aggregations.length || period || STATISTICS.test(text) ? "pressure_statistics" : null;
+  }
   if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text))) return "compressor_runtime";
   if (DEFROST.test(text)) return "defrost_events";
   if (ENERGY.test(text)) return "energy_statistics";
   if (TEMPERATURE.test(text) || WARMEST.test(text)) {
-    return aggregations.length || period || WARMEST.test(text) ? "temperature_statistics" : null;
+    return aggregations.length || period || WARMEST.test(text) || STATISTICS.test(text)
+      ? "temperature_statistics"
+      : null;
   }
   return null;
 }
@@ -996,7 +1002,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // #2279 review: «maximum of sensor 115-1 over the last hour» asks for history, not for the current value;
     // the sensor's own quantity decides the tool when the question names none (see answerFastQuery)
     // #2279 review: a period or aggregation asks for history, for a sensor or for the whole equipment
-    if ((sensorTarget || equipment) && (period || aggregations.some((value) => value !== "current"))) {
+    if (
+      (sensorTarget || equipment) &&
+      (period || aggregations.some((value) => value !== "current") || STATISTICS.test(text))
+    ) {
       return plan({
         intent: metric === "pressure" ? "pressure_statistics" : "temperature_statistics",
         lang,
