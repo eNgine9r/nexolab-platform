@@ -675,6 +675,8 @@ function metricIntent(
   if (ALERTS.test(text)) {
     // #2279 review: a named non-active state is read from the journal with that state, never as «active»
     if (alertStateOf(text)) return "alert_history";
+    // #2279 review: «active alarms in the history» asks for the active state; it is never widened to all states
+    if (stems("активн", "active", "open", "відкрит").test(text)) return "active_alerts";
     return HISTORY.test(text) || (period !== null && !ACTIVE.test(text)) ? "alert_history" : "active_alerts";
   }
   if (SUPERHEAT.test(text)) return "superheat";

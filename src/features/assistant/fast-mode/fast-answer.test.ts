@@ -462,4 +462,11 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).toBe("clarification");
     expect(three.calls).toEqual([]);
   });
+
+  it("keeps the active state when an alarm question also says history (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const result = await answerFastQuery("How many active alarms in the alarm history?", run, OPTIONS);
+    expect(calls.map((call) => call.name)).toEqual(["get_active_alerts"]);
+    expect(result.text).toBe("No active alarms (in the whole journal you can see).");
+  });
 });
