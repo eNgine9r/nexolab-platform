@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T16:40:00Z",
+  "timestamp": "2026-12-11T21:20:00Z",
   "actor": "claude",
-  "event": "SL-01 (#2289), AI-00 (#2290) and the roadmap (#2291) merged; SL-02 #2294, AI-01 #2292 and AI-03 #2293 in review. Offline Bundle 48808672202 for 0f810ee5 SUCCESS (arm64 artifact 576 MiB, expires 2026-12-14 15:45 UTC). Free space 22.16 GiB at 15:59 UTC: owner request for space, DR #1428 and the release window pending.",
+  "event": "SL-02 #2294, SL-03 #2297, SL-04 part 1 #2300, AI-01 #2292 and the AI-03 benchmark (#2293, #2298, #2299, #2301) merged after exact-head GREEN; AI-02 #2296 in review. No local model accepted (owner rule); Fast Mode stays the planner. Space approval a–e checked: only 1.7 GiB is clean (manifests 642cb75f…, 6d782e2d…); owner approval IDs and a decision on the rest pending. Free 21.90 GiB.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner: free space (≥ 28 GiB for backup.start, about 33 GiB for the window), then DR #1428 A2–D, the rehearsal and the release window on 0f810ee5 (rebuild the bundle if the window is after 2026-12-14). Agent: merge SL-02, AI-01, AI-03 part 1 after exact-head GREEN; continue SL-03 and AI-02.",
+  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: merge AI-02 #2296; SL-04 part 2; a separate update package for Smart Layout and AI Lite.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6689,5 +6689,39 @@
     "bundle_artifact_digest": "sha256:6219c1c68d371c5dc33530d042d0b25fa811cedbdca95ff860a77dd7a636af42",
     "bundle_artifact_expires": "2026-12-14T15:45:09Z",
     "free_measured_at": "2026-12-11T15:59:36Z"
+  },
+  "smart_layout_ai_lite": {
+    "programme": "epic #2272; SL #2273–#2276, AI #2277–#2288",
+    "merged": {
+      "SL-01": "f6a1f937",
+      "SL-02": "c0bea96a",
+      "SL-03": "1c36159a",
+      "SL-04_part_1": "f2f227b4",
+      "AI-00": "ab10851d",
+      "AI-01": "e0b51121",
+      "AI-03": [
+        "76cdfc11",
+        "0ba30dd7",
+        "493d99f4",
+        "67c33cd8"
+      ]
+    },
+    "review": {
+      "AI-02": 2296
+    },
+    "model_decision": "none accepted (2026-12-11); planning below target; 0.6B rejected as explainer (sign); 1.7B 100 % fidelity but above the Pi 1 GiB limit; nothing on the Pi",
+    "in_release_0f810ee5": false,
+    "migration": "0046 (SL-02)",
+    "production": "not deployed; needs its own verified update package and owner approval"
+  },
+  "space_cleanup_2026_12_11": {
+    "approval": "owner 2026-12-11, items a–e through the Operator Broker with conditions",
+    "clean_manifests": {
+      "642cb75f44afe17a488ffb3cdbf5689f0c3dfadd72524c1e84f02527c993f49f": "image wp2c-stage2-8a162f49, 1.27 GB",
+      "6d782e2d3248d444591244d59c87eb15eb80cf50f6a292408ec332eb5b8f8857": "two c296c58f frontend copies, 0.39 GiB"
+    },
+    "status": "waiting for owner approval IDs; nothing removed",
+    "target_reachable": false,
+    "free_bytes": 23516692480
   }
 }

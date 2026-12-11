@@ -4,6 +4,7 @@ import {
   MARKER_STATE_LABELS,
   compactSensorLabel,
   dixellCompactLabel,
+  dixellReference,
   formatMarkerValue,
   markerState,
 } from "./compact-sensor-label";
@@ -55,6 +56,15 @@ describe("compact sensor label (#2273)", () => {
     // К.120 moved from address 7 to 31 (#2261): its channel id still carries 7, its name says 120
     expect(compactSensorLabel("К.120 · вхід 1")).toBe("120-1");
     expect(compactSensorLabel("rs485-sdm120:7-S01")).toBe("rs485-sdm120:7-S01");
+  });
+});
+
+describe("Dixell reference (#2276)", () => {
+  it("names the controller and input of a confirmed designation and nothing else", () => {
+    expect(dixellReference("DIX-115-T01")).toEqual({ controller: 115, input: 1 });
+    expect(dixellReference("К120 вхід 3")).toEqual({ controller: 120, input: 3 });
+    expect(dixellReference("101-03")).toBeNull();
+    expect(dixellReference("441")).toBeNull();
   });
 });
 
