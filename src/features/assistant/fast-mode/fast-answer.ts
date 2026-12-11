@@ -1,5 +1,5 @@
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
-import { parseQuery } from "./parse-query";
+import { hasValueCondition, parseQuery } from "./parse-query";
 
 /**
  * #2279 (AI-02): Fast Engineering Mode — answers simple questions from the read-only tools of AI-01 with fixed
@@ -283,6 +283,22 @@ export async function answerFastQuery(
       lang === "uk"
         ? "Це питання потребує аналізу; швидкий режим його не формулює."
         : "This question needs analysis; Fast Mode does not phrase it.",
+    );
+  }
+  if (
+    (plan.intent === "temperature_statistics" ||
+      plan.intent === "pressure_statistics" ||
+      plan.intent === "compare_periods") &&
+    hasValueCondition(question) &&
+    !plan.aggregation.includes("count")
+  ) {
+    // #2279 review: «average when above 8 °C» is a conditional statistic; the unconditional one is not its answer
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Статистику з умовою за значенням (вище чи нижче порогу) асистент ще не рахує. Безумовне значення не підставляється."
+        : "The assistant cannot compute a statistic restricted by a value condition yet. No unconditional value is given instead.",
     );
   }
   if (

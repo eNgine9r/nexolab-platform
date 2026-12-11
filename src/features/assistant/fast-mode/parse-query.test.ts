@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeQuery, parseQuery, type FastIntent, type FastPlan, type ParseContext } from "./parse-query";
+import {
+  hasValueCondition,
+  normalizeQuery,
+  parseQuery,
+  type FastIntent,
+  type FastPlan,
+  type ParseContext,
+} from "./parse-query";
 
 const NOW = new Date("2026-12-11T12:00:00.000Z");
 const CONTEXT: ParseContext = {
@@ -1004,6 +1011,29 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       intent: "compare_periods",
       comparisonRange: { label: "вчора" },
     });
+  });
+
+  it("refuses a local time in the daylight-saving gap and recognises value conditions (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim on 2026-03-29 from 03:30 to 05:00", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+    for (const question of [
+      "average temperature of CoolesSlim when above 8 °C yesterday",
+      "середня температура вітрини, коли нижче -18",
+      "max pressure where > 4 bar",
+    ]) {
+      expect(hasValueCondition(question)).toBe(true);
+    }
+    for (const question of [
+      "average temperature of CoolesSlim over 24 hours",
+      "середня температура понад 2 години",
+      "average temperature over the last week",
+    ]) {
+      expect(hasValueCondition(question)).toBe(false);
+    }
   });
 
   it("never reads a date or a period as a sensor name", () => {

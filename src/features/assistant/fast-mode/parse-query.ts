@@ -439,6 +439,32 @@ function offsetAt(instant: number, timeZone: string): number {
  */
 /** Local midnight of a calendar date in `timeZone` (the offset in force at that midnight). */
 /** A local wall-clock time in `timeZone` (the offset in force at that time). */
+/**
+ * #2279 review: a value condition («when above 8 °C», «коли нижче -18», «> 4») restricts a statistic to some readings;
+ * the read-only tools cannot filter by value, so such a statistic is never answered unconditionally. A duration
+ * («over 24 hours», «понад 2 години») is not a value condition.
+ */
+export function hasValueCondition(text: string): boolean {
+  const number = String.raw`[-−]?\d+(?:[.,]\d+)?`;
+  const notDuration = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів))`;
+  const words = String.raw`(?:above|below|over|under|exceed\p{L}*|greater than|less than|higher than|lower than|more than|вище|нижче|більше|менше|понад|перевищ\p{L}*)`;
+  return (
+    new RegExp(
+      String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?${number}(?![\p{N}]|[.,]\p{N})${notDuration}`,
+      "iu",
+    ).test(text) || new RegExp(String.raw`[<>≤≥]\s*${number}`, "u").test(text)
+  );
+}
+
+/**
+ * #2279 review: a local wall-clock time that does not exist on that day (the spring daylight-saving gap) is refused;
+ * the instant arithmetic would otherwise shift it silently by the gap.
+ */
+function wallClockExists(instant: Date, wall: readonly number[], timeZone: string): boolean {
+  const parts = localParts(instant.getTime(), timeZone);
+  return wall.every((value, index) => parts[index] === value);
+}
+
 function localInstant(
   year: number,
   month: number,
@@ -640,6 +666,24 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     );
     const end = to.getTime() > now.getTime() ? now : to;
     const label = `${first[2]}.${first[1]} ${times[0][0]}–${second[2]}.${second[1]} ${times[1][0]}`;
+    if (
+      !wallClockExists(
+        from,
+        [first[0], first[1], first[2], clockHour(text, times[0]), Number(times[0][2])],
+        timeZone,
+      ) ||
+      !wallClockExists(
+        to,
+        [second[0], second[1], second[2], clockHour(text, times[1]), Number(times[1][2])],
+        timeZone,
+      )
+    ) {
+      return {
+        type: "invalid_date",
+        label,
+        reason: `Час ${label} не існує: перехід на літній час. Уточніть період.`,
+      };
+    }
     if (from.getTime() >= end.getTime()) return { type: "invalid_date", label };
     if (end.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000) return { type: "invalid_date", label };
     return { type: "absolute", from: from.toISOString(), to: end.toISOString(), label };
@@ -657,8 +701,21 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     const yesterday = localParts(zonedMidnight(now, timeZone, 1).getTime() + 12 * 3_600_000, timeZone);
     [year, month, day] = yesterday;
   }
-  const at = (match: RegExpMatchArray) =>
-    localInstant(year, month, day, clockHour(text, match), Number(match[2]), timeZone, Number(match[3] ?? 0));
+  let missingTime: string | null = null;
+  const at = (match: RegExpMatchArray) => {
+    const instant = localInstant(
+      year,
+      month,
+      day,
+      clockHour(text, match),
+      Number(match[2]),
+      timeZone,
+      Number(match[3] ?? 0),
+    );
+    if (!wallClockExists(instant, [year, month, day, clockHour(text, match), Number(match[2])], timeZone))
+      missingTime = match[0];
+    return instant;
+  };
   const dayLabel = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
   let from: Date;
   let to: Date;
@@ -691,6 +748,13 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
       return { type: "invalid_date", label: `${dayLabel} ${times[0][0]}` };
   } else {
     return { type: "invalid_date", label: "час без меж періоду" };
+  }
+  if (missingTime) {
+    return {
+      type: "invalid_date",
+      label: `${dayLabel} ${missingTime}`,
+      reason: `Часу ${missingTime} ${dayLabel} не існує: перехід на літній час. Уточніть, будь ласка, період.`,
+    };
   }
   const end = to.getTime() > now.getTime() ? now : to;
   if (from.getTime() >= end.getTime())

@@ -496,4 +496,15 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     ).toBe("clarification");
     expect(calls).toEqual([]);
   });
+
+  it("does not answer a conditional statistic with the unconditional one (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const result = await answerFastQuery(
+      "average temperature of CoolesSlim when above 8 °C yesterday",
+      run,
+      OPTIONS,
+    );
+    expect(result.mode).toBe("not_supported");
+    expect(calls).toEqual([]);
+  });
 });
