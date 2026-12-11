@@ -405,10 +405,13 @@ export async function answerFastQuery(
   }
 
   // #2279 review: a sensor that measures another quantity than the one asked is not answered with that quantity
-  const sensorFamily = target.reading ? metricFamily(target.reading.metric) : null;
-  if (target.reading && plan.metric && sensorFamily && sensorFamily !== plan.metric) {
+  // (also a quantity outside the two families, e.g. `energy.active_power`: «current temperature of 115-1» is never
+  // answered in watts)
+  const sensorMetric = target.reading?.metric;
+  const sensorFamily = sensorMetric ? metricFamily(sensorMetric) : null;
+  if (target.reading && plan.metric && sensorMetric && !metricMatches(sensorMetric, plan.metric)) {
     const asked = QUANTITY_TEXT[lang][plan.metric];
-    const measured = QUANTITY_TEXT[lang][sensorFamily] ?? sensorFamily;
+    const measured = (sensorFamily ? QUANTITY_TEXT[lang][sensorFamily] : null) ?? sensorMetric;
     return answer(
       "unavailable",
       plan,

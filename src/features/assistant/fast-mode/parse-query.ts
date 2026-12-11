@@ -903,10 +903,11 @@ function durationHours(match: RegExpMatchArray): number {
 }
 
 /** «з … по …», «from … to …», «between … and …»: two dates that bound one interval. */
+// #2279 review: wide enough for a full ISO bound («2026-12-10T10:00:00.000+02:00» is 29 characters)
 const DATE_RANGE = stems(
-  "з .{0,24}(?:по|до) ",
-  "від .{0,24}до ",
-  "from .{0,24}(?:to|until|till) ",
+  "з .{0,40}(?:по|до) ",
+  "від .{0,40}до ",
+  "from .{0,40}(?:to|until|till) ",
   "between ",
   "між ",
 );

@@ -312,6 +312,18 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     const result = await answerFastQuery("current temperature of sensor 115-1", mismatch.run, OPTIONS);
     expect(result).toMatchObject({ mode: "unavailable" });
     expect(result.text).toContain("measures pressure, not temperature");
+    // a quantity outside the two families is refused as well, never given in watts (#2279 review)
+    const powerSensor = () => ({
+      status: "available",
+      items: [{ ...reading("115-1", 42), metric: "energy.active_power", unit: "W" }],
+    });
+    const power = await answerFastQuery(
+      "current temperature of sensor 115-1",
+      fakeTools({ get_current_readings: powerSensor }).run,
+      OPTIONS,
+    );
+    expect(power).toMatchObject({ mode: "unavailable" });
+    expect(power.text).toContain("measures energy.active_power, not temperature");
 
     const compare = fakeTools({
       get_current_readings: pressureSensor,
