@@ -988,6 +988,24 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("compares a range of relative days with the window before it (#2279 review)", () => {
+    expect(
+      parseQuery(
+        "compare temperature of CoolesSlim from yesterday to today with the previous period",
+        CONTEXT,
+      ),
+    ).toMatchObject({
+      intent: "compare_periods",
+      timeRange: { from: "2026-12-09T22:00:00.000Z", to: "2026-12-11T12:00:00.000Z" },
+      comparisonRange: null,
+    });
+    // two named days without a range word stay two periods
+    expect(parseQuery("compare temperature of CoolesSlim today with yesterday", CONTEXT)).toMatchObject({
+      intent: "compare_periods",
+      comparisonRange: { label: "вчора" },
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

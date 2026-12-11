@@ -1228,7 +1228,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // #2279 review: «сьогодні з учора» names both periods; otherwise the second is the window just before
     const today = stems("сьогодн", "today").test(text);
     const yesterday = stems("вчора", "учора", "yesterday").test(text);
-    const both = today && yesterday;
+    // #2279 review: with a range word («from yesterday to today») the two days bound one interval, which is then
+    // compared with the window before it; only without one are they two periods («today with yesterday»)
+    const rangeOfDays = DATE_RANGE.test(text);
+    const both = today && yesterday && !rangeOfDays;
     if (/(?<![\p{N}])\d{1,2}:\d{2}(?![\p{N}])/u.test(text)) {
       // #2279 review: clock-bounded comparison periods are asked about, never widened to whole days
       return plan({
@@ -1243,7 +1246,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     );
     // #2279 review: «from 01.12 to 03.12 with the previous period» is one interval; its end date is not a
     // second period. Two intervals cannot be placed and are asked about.
-    const interval = DATE_RANGE.test(text) && dates.length >= 2;
+    const interval =
+      rangeOfDays &&
+      (dates.length >= 2 ||
+        dayMentions(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv") >= 2);
     if (dates.length > 2) {
       return plan({
         intent: "clarify",
