@@ -1,3 +1,20 @@
+## 2026-12-11 (9) — #1447: PR #2244 ready for the owner's decision; object-storage CVE fixed (#2269)
+
+- **PR #2244 head `63d5af69` (draft, not merged):** all 38 required checks pass, including the vulnerability policy and the Merge Gate. Codex: no major issues.
+- **Fresh scan** (runs `48782519634`, `48783645409`; Trivy 0.70.0, Debian 13.8):
+  - telemetry-service: 132 findings, 17 HIGH, 0 CRITICAL. They are the same 17 tuples, all without a Debian fix.
+  - object-storage: a new HIGH CVE-2026-116591 in `klauspost/compress` v1.19.2. It is fixed in the same PR (#2269) by `go get …@v1.20.2` and a version check in the built binary; result 0 HIGH.
+  - Other images: 0 HIGH.
+- **Exceptions:**
+  - 17 exact tuples, through 2026-12-24, CI and merge only.
+  - Each entry keeps its full earlier rationale and decision chain, plus a tuple basis of 2026-12-11.
+  - The test failures came from the generic reason text, which dropped the per-finding history. They are fixed without removing any check: the term constants follow the proposal, the day-after check is derived from the term, and a new test pins the proposal and the cJSON evidence.
+- **cJSON residual risk** (Debian trixie mosquitto 2.0.21-1, arm64 and amd64):
+  - `mosquitto_ctrl` links only `libcjson.so.1` and imports 21 core symbols, without `cJSONUtils_*`, `cJSON_Compare` or `cJSON_PrintBuffered`.
+  - 29036, 67215 and 87933 are not reachable; 67216 is not called; 16554 is 32-bit only.
+  - Remaining: libraries on disk, and the core parser on replies of the own authenticated broker.
+- **Waiting for:** the owner's decision in #1447. After it: the decision text in the reasons, merge, then #2241, #2245, #2264, #2266. A release on the Pi is a separate approval.
+
 ## 2026-12-11 (8) — Checkpoint: PRs #2264 and #2266 complete; merge waits for #1447
 
 - **PR #2264 (#2261)** head `8e294d94`:
