@@ -130,8 +130,8 @@ FEW_SHOT = [
                                    "time_range": None, "aggregation": None}),
     ("Яка швидкість вентилятора?", {"intent": "unavailable_or_invalid", "equipment_ref": None, "sensor_ref": None,
                                     "time_range": None, "aggregation": None}),
-    ("Скільки?", {"intent": "clarify", "equipment_ref": None, "sensor_ref": None, "time_range": None,
-                  "aggregation": None}),
+    ("А що з іншим?", {"intent": "clarify", "equipment_ref": None, "sensor_ref": None, "time_range": None,
+                       "aggregation": None}),
 ]
 
 
@@ -240,36 +240,59 @@ EXPLAIN_PROMPT = (
 )
 
 NUMBER = re.compile(r"[-−]?\d+(?:[.,]\d+)?")
+SENSOR_ID = re.compile(r"(?<![\d.,])\d{2,4}-\d{1,2}(?![\d])")
 
 
-def _numbers_in(value: object, found: set[str]) -> None:
+def _normalise(number: str) -> str:
+    """One spelling per value, sign kept: «−1,60» → «-1.6», «99.0» → «99»."""
+    text = number.replace("−", "-").replace(",", ".")
+    try:
+        value = float(text)
+    except ValueError:
+        return text
+    return f"{value:g}" if value != 0 else "0"
+
+
+def _tokens(text: str) -> tuple[list[str], set[str]]:
+    """The signed numbers of a text, with sensor ids («120-5») taken out first so their dash is not a minus."""
+    sensors = set(SENSOR_ID.findall(text))
+    rest = SENSOR_ID.sub(" ", text)
+    return [_normalise(match) for match in NUMBER.findall(rest)], sensors
+
+
+def _numbers_in(value: object, numbers: set[str], sensors: set[str]) -> None:
     if isinstance(value, bool) or value is None:
         return
     if isinstance(value, (int, float)):
-        for text in (repr(value), f"{value:.1f}", f"{value:g}"):
-            found.add(text.replace("−", "-"))
-            found.add(text.lstrip("-"))
-        if float(value).is_integer():
-            found.add(str(int(value)))
+        numbers.add(_normalise(repr(value)))
+        numbers.add(_normalise(f"{value:.1f}"))
         return
     if isinstance(value, str):
-        for match in NUMBER.findall(value):
-            found.add(match.replace(",", ".").replace("−", "-"))
-            found.add(match.replace(",", ".").replace("−", "-").lstrip("-"))
+        found, ids = _tokens(value)
+        numbers.update(found)
+        sensors.update(ids)
         return
     for item in (value.values() if isinstance(value, dict) else value):
-        _numbers_in(item, found)
+        _numbers_in(item, numbers, sensors)
 
 
 def score_explanation(case: dict, text: str) -> dict:
-    """Numeric fidelity: every number the model writes comes from the tool result or the question."""
-    allowed: set[str] = set()
-    _numbers_in(case["result"], allowed)
-    _numbers_in(case["question"], allowed)
-    written = [match.replace(",", ".").replace("−", "-") for match in NUMBER.findall(text)]
-    invented = [number for number in written if number not in allowed and number.lstrip("-") not in allowed]
-    normalised = text.replace(",", ".").replace("−", "-")
-    missing = [needed for needed in case.get("must_include", []) if needed not in normalised]
+    """Numeric fidelity: every number the model writes comes from the tool result or the question, sign included.
+    Sensor ids are compared as ids; required values are matched as whole numbers or ids, never as substrings."""
+    numbers: set[str] = set()
+    sensors: set[str] = set()
+    _numbers_in(case["result"], numbers, sensors)
+    _numbers_in(case["question"], numbers, sensors)
+    written, written_sensors = _tokens(text)
+    invented = [number for number in written if number not in numbers]
+    invented += [sensor for sensor in written_sensors if sensor not in sensors]
+    missing = []
+    for needed in case.get("must_include", []):
+        if SENSOR_ID.fullmatch(needed):
+            if needed not in written_sensors:
+                missing.append(needed)
+        elif _normalise(needed) not in written:
+            missing.append(needed)
     return {
         "numeric_fidelity": not invented,
         "invented_numbers": invented,
