@@ -6,7 +6,7 @@ import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
@@ -288,6 +288,16 @@ function deriveResetDomain(
 
 const COMBINED_CHART_GROUP = "combined";
 
+/**
+ * The conditions of the explorer live in the address, but changing one is not a navigation: the page and its
+ * data stay the same. A router navigation per change asked the server for the same page again, and several of
+ * them at once (the address is normalised while the operator already types) made the router fall back to a full
+ * page load, which dropped what was typed. The History API keeps `useSearchParams` in step without that.
+ */
+function writeConditionsToAddress(url: string): void {
+  window.history.replaceState(null, "", url);
+}
+
 export function LiveTelemetryExplorer({
   telemetry,
   organizationId,
@@ -326,7 +336,6 @@ export function LiveTelemetryExplorer({
   selectableKeys?: readonly string[];
 }) {
   const displayTimeZone = useDisplayTimeZone();
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [filters, setFilters] = useState<LiveTelemetryFilters>(() =>
@@ -574,7 +583,7 @@ export function LiveTelemetryExplorer({
     }
     const nextUrl = `${pathname}?${params.toString()}`;
     lastUrlRef.current = nextUrl;
-    router.replace(nextUrl, { scroll: false });
+    writeConditionsToAddress(nextUrl);
   };
 
   const updateFilters = (patch: Partial<LiveTelemetryFilters>) => {
@@ -663,7 +672,7 @@ export function LiveTelemetryExplorer({
     const expected = `${pathname}?${params.toString()}`;
     if (expected === lastUrlRef.current) return;
     lastUrlRef.current = expected;
-    router.replace(expected, { scroll: false });
+    writeConditionsToAddress(expected);
   }, [
     customFrom,
     customTo,
@@ -671,7 +680,6 @@ export function LiveTelemetryExplorer({
     pathname,
     preserveSearchParams,
     range,
-    router,
     searchParams,
     telemetry.selectedKeys,
   ]);

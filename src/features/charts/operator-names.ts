@@ -65,6 +65,14 @@ export type SeriesIdentity = {
   metric: string;
 };
 
+/** The cabinet a placed sensor belongs to. */
+export type CabinetMembership = {
+  id: string;
+  name: string;
+  /** #2239: UTC end of the cabinet's «Поза роботою» window; absent when not declared or not supported. */
+  outOfServiceUntil?: string | null;
+};
+
 export type OperatorNameSources = {
   /** `${nodeId}/${channelId}` → the name the user gave the sensor (cabinet label). */
   userNames?: Readonly<Record<string, string>>;
@@ -73,7 +81,7 @@ export type OperatorNameSources = {
   /** equipment ID → commissioned or registry device name. */
   equipmentNames?: Readonly<Record<string, string>>;
   /** #2113: `${nodeId}/${channelId}` → the cabinet the sensor is placed on (id for links, name for grouping). */
-  cabinets?: Readonly<Record<string, { id: string; name: string }>>;
+  cabinets?: Readonly<Record<string, CabinetMembership>>;
 };
 
 export type SeriesOperatorName = {

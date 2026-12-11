@@ -1,3 +1,108 @@
+## 2026-12-11 (8) — Checkpoint: PRs #2264 and #2266 complete; merge waits for #1447
+
+- **PR #2264 (#2261)** head `8e294d94`:
+  - A third Codex finding is fixed: an active wizard session follows the move (`POST /api/v1/equipment/commissioning/sessions/{id}/address`). It moves only after the Device Agent's registry holds the instrument at the new address; it is audited, If-Match, idempotent, and the reverse call follows a rollback. Runbook step 14.2 (2a).
+  - CI: all checks pass except `Enforce vulnerability acceptance policy` and the Merge Gate that depends on it. No open review threads.
+- **PR #2266 (#2265)** head `ac4e0d32`: two server test expectations were updated (catalogue with profile 0; the inventory's `controllers` field). CI: everything passes except the vulnerability policy. No open review threads.
+- **Next for the owner:**
+  1. Decision on #1447. Then merge #2264, #2266 (rebasing the second) and #2241/#2245.
+  2. DR #1428 and approval of a new Device Agent and Telemetry Service release.
+  3. Registry steps per runbook section 14, each separately approved.
+
+## 2026-12-11 (7) — Dixell after programming: К.120 move (#2261, PR #2264), nine controllers «Без датчиків» (#2265, PR #2266), К.115 errors explained (#2227)
+
+- **Owner's brief (#2230, 11:09 UTC):** all controllers programmed to the map 1, 7 … 61. The owner's read-only preflight at 13:04 Kyiv got an answer from all 66 addresses and 8 `valid` readings. Registry revision 57: К.115 active at 1; the old К.120 record at 7 `disabled` with 0 polling targets; К.120 physically at 31–32; К.116 (no probes) at 7.
+- **#2261 / PR #2264 (draft, Device Agent + Telemetry Service + frontend):**
+  - The re-address operation keeps device, equipment and channel identity. It is refused while the instrument is active, when the block is busy, when the address is statically configured for another bus, or while an activation is open. A replay after an interruption changes nothing.
+  - Rollback returns the address without reading it and stays paused.
+  - A new wizard activation at the address of a paused section instrument is refused, so К.116 is never read into К.120's channels. A new controller at the vacated address gets identity `…:7.2`.
+  - Live links use the identity reported at activation.
+  - Agent suite 456 passed. Codex findings fixed (2). CI green except the vulnerability policy (#1447).
+- **#2265 / PR #2266 (draft):**
+  - Profile `dixell-xjp60d-sections-0`. Preflight: six addresses answer, no valid probe required. Activation: six reserve inputs, 0 polling targets; the server confirms it without waiting for telemetry.
+  - The inventory lists controllers. «Реєстр обладнання» shows one row per controller with «Без датчиків» and no connection, fault or alarm state.
+  - Agent suite 454 passed; frontend tests pass; server tests run in CI.
+- **#2227 (15 min, 11:18–11:33 UTC, read-only):** all six К.115 inputs complete every read. First-attempt timeouts are 4.3–17.5 % and the retry absorbs them; exhausted retries 0; frame errors 1; value age ≤ 5 s. Input 1 reads again. Cause: the physical address conflict, now removed. No software change. The «degraded» agent status comes from Embraco 2, disconnected on purpose.
+- **Runbook:** section 14 of `docs/operations/dixell-k115-k125-commissioning.md` gives the state, the switch order of the move with its rollback, the registration of the nine controllers and the gates. **The old К.120 record at 7 must not be resumed:** К.116 now answers there.
+- **Blockers:** #1447 to merge PRs #2264/#2266 (and #2241/#2245). On the Pi: DR #1428 and the owner's approval for a new agent/server; then a separately approved registry change for each step.
+- **Nothing changed on the installation by the agent:** no registry, polling, RS-485 or Modbus write.
+
+## 2026-12-11 (6) — Host restart at 08:42 UTC; Dixell line degraded after it; nothing changed by the agent
+
+- **Recovery:** the Pi restarted on its own; the development session recovered from repository state. No interrupted operation or incomplete cleanup: `main` `c75d8293`, state validation passes, open PRs #2241/#2245/#2244 on the same heads, 23 GiB free.
+- **Production after the restart (read-only):** LAN `ce27c7ff` / `WbQZ3lI3gD-0bA_qrpmvw`, `:443` `ce27c7ff` / `3NNd0NPEC4wprBm_V4JN7`; telemetry `ready`, queue 0; SDM120 meters and the 8-channel analog module read normally.
+- **Dixell line (08:47–08:56 UTC, from the agent's own health report):** К.115 input 1 (#2227) now reads; К.115 inputs 2–4 and К.120 input 2 give only fast protocol errors (30–50 ms: something answers, the frame is not a valid reply); К.115 inputs 5–6 mostly in cooldown; К.120 input 1 reads with timeouts. Before the restart the pattern was the opposite (inputs 2–6 and both К.120 inputs fresh). Agent image, registry revision 56 and serial settings unchanged, so a change on the shared line is the likely cause. Details: #2230 comment of 2026-12-11.
+- **Asked the owner** whether anything was connected or re-addressed on the line around the restart; if the new controllers are on the line, checklist section А (disconnect all nine) comes first.
+- **Nothing changed** by the agent: no restart, no registry or polling change, no Modbus write.
+
+## 2026-12-11 (5) — Dixell: owner's address map in marking order; К.120 move needs its own WP (#2261)
+
+- **Owner decision:** К.115 → 1, К.116 → 7, К.117 → 13, К.118 → 19, К.119 → 25, К.120 → 31, К.121 → 37, К.122 → 43, К.123 → 49, К.124 → 55, К.125 → 61. К.120 moves from 7–12 to 31–36; К.116 takes 7–12 only after the move is verified. The map of 2026-12-10 (runbook sections 9–10, the earlier checklist) is marked superseded; nothing was programmed by it.
+- **Finding:** the standard path cannot move К.120 and keep it. Identity is built from the address (`rs485-sdm120:7-S01`, `XJP60D-S:rs485-sdm120:7`), the agent derives the published equipment from the current address, and the frontend and server recognise a section probe only when the two agree. Shown with the registry code: an address-only change gives `XJP60D-S:…:31` with `…:7-S01`; a second enrolment at 7 with the same count changes nothing, so К.116 would be read into К.120's channels; #2245 would accept six probes at 7 as К.120 with more probes.
+- **Work Package #2261:** stable identity separate from the address, a re-address operation with read-only preflight, journal and rollback, a distinct identity for the new instrument at a vacated base, the #2236 rule on stored identity, tests, switch order and rollback. Gates: #1447 for merging, DR #1428 and the owner's approval for the installation.
+- **Can proceed now:** К.117–К.119 and К.121–К.125 at 13, 19, 25, 37, 43, 49, 55, 61 (free addresses, no identity overlap). К.120 stays at 7; К.116 stays off the line; 31 is reserved.
+- **Nothing changed** on the installation: registry, RS-485, polling untouched; no Modbus write.
+
+## 2026-12-11 (4) — Released: LAN and `:443` on `ce27c7ff`; no rollback
+
+- **Owner's approval** of the activation on 2026-12-11. LAN `execute` (receipt 980, 06:51 UTC): `STAGE2_FRONTEND_GREEN`. `:443` `prepare`/`execute` (receipts 983/984, 06:54–06:55 UTC): `HTTPS_FRONTEND_PREPARE_PASS`, `HTTPS_FRONTEND_GREEN`.
+- **Read after the release:** LAN `ce27c7ff` / `WbQZ3lI3gD-0bA_qrpmvw`, `:443` `ce27c7ff` / `3NNd0NPEC4wprBm_V4JN7`; only the dashboard container changed; 11 LAN pages and 3 `:443` upstream pages HTTP 200; public address 302 to the sign-in gate, gate `/ping` 200; telemetry `ready`, lag 0.12 s; both bundles contain the new code. 22.50 GiB free.
+- **Rollback targets:** LAN `13496544` / `aFeKNqyDVztv8ZgI9-5aj`, `:443` `13496544` / `y_Sh4-BApPSXvEN04KCLW`.
+- **On the installation now:** the Overview power card (#2238), «Енергомоніторинг» startup (#2248), the «Графіки» search (#2250), the keyboard focus fixes (#2253, #2256), the frontend of «Поза роботою» — which names the mode as unavailable, because the backend (#2241) is not activated.
+- **Site checks:** section 13 added to `docs/operations/redesign-site-checks-2026-12.md`. Nothing that needs a signed-in person or the site is verified by the agent; A3–A6, A8–A11, the keyboard half of A7 and the open sections of the sheet stay unverified.
+
+## 2026-12-11 (3) — Owner package 6 applied; LAN of `ce27c7ff` prepared to `PREVIEW_GREEN`; production not switched
+
+- **Owner package 6 (owner, 06:26–06:31 UTC):** ten superseded build-input directories removed as `nexolab`; two one-time Broker approvals issued.
+- **Approved removals executed by the agent through the Broker:** `storage.remove-images` for `nexolab/dashboard:wp2c-stage2-c3420ffc309a-arm64` (receipt 973; checked first: no container uses it, not protected, no rollback or recovery reference, only archived history) — 23.41 → 24.26 GiB; `storage.remove-workspaces` for `nexolab-1518-artifacts-3aaec39a` (receipt 974) — 24.65 GiB.
+- **LAN ZIP staged** in the operator inbox as `164b3cf0….zip`, verified again (digest, CRC, source, 14 inner checksums, same-origin contract).
+- **`deploy.lan-frontend phase=prepare` (receipt 976, 06:44–06:46 UTC):** `PREVIEW_IDENTITY_VERIFIED ce27c7ff4069 WbQZ3lI3gD-0bA_qrpmvw`, `PREVIEW_DOCKER_DNS_AND_SERVER_API_VERIFIED`, `PREVIEW_GREEN`, `ROLLBACK_IDENTITY_VERIFIED 13496544e11e aFeKNqyDVztv8ZgI9-5aj`, `STAGE2_CHECK_PASS NO_WRITES`, `production_changed: false`. The Stage 2 workspace of `13496544` was archived. A first call was refused because the ZIP was not yet named by its digest; nothing changed then.
+- **Build cache returned** (`storage.cleanup-regenerable build_cache=all-unused`): 21.01 → 23.15 GiB — enough for the switch and for the `:443` step (≈ 21.00 GiB).
+- **Production unchanged:** LAN `13496544` / `aFeKNqyDVztv8ZgI9-5aj`, `:443` `13496544` / `y_Sh4-BApPSXvEN04KCLW`; telemetry service `ready`.
+- **Next:** `phase=execute` with the same artifact and identities needs the owner's separate approval; then `:443`.
+
+## 2026-12-11 (2) — Candidate rebuilt as `ce27c7ff` with the second focus fix (#2255); `5785f55d` superseded before any release
+
+- **Why the scenario failed again after #2252:** in run 48678742274 the dialog scenario passed its first two passes, the return of focus after closing included, and failed in the third: right after the layout became wide again the opener was enabled but without focus, and `Enter` did nothing. The grid moves a module's content between places and remembered the focused control, but forgot it on a blur of a control that is still in the page — which is how a Chromium browser reports the removal. Most likely cause, not reproduced on the development host.
+- **Fix (#2255, PR #2256, merged):** the focus is carried at the place of the move: the place that gives the content away notes the focused control, the place that receives it focuses it again. A component test imitates the blur before removal and fails without the change. The browser scenario is intermittent and stays under watch.
+- **Candidate, not released:** `ce27c7ff4069132436ae76c952e7df9ab10f0d0d` (`main` after #2256; CI on that commit GREEN). LAN ZIP `164b3cf0…` build `WbQZ3lI3gD-0bA_qrpmvw`, `:443` ZIP `20d6d3c3…` build `3NNd0NPEC4wprBm_V4JN7` («Frontend Release Artifact», run 48684570964), both verified on the development host without unpacking. It replaces `5785f55d` and `284ff067`, neither of which was released. Record: `docs/operations/redesign-release-candidate.md`.
+- **Unchanged:** 21.58 GiB free against 23.88 GiB for the LAN `prepare`; owner package 6 and the owner's approval of the candidate are outstanding; LAN and `:443` run `13496544`; «Поза роботою» will be named as unavailable by this frontend until the backend (#2241) is activated.
+- **#2236 (PR #2245):** further review findings fixed — the activation and the rollback read their journal again under the operation locks; a later activation that is journaled and not finished holds the instrument like an active one; the Telemetry Service serialises ownership decisions per bus with a transaction-scoped advisory lock. Still blocked for merging by #1447.
+- **Evidence level:** CI and the development host only.
+
+## 2026-12-11 (1) — Candidate rebuilt as `5785f55d` with the focus fix (#2252); `284ff067` superseded before any release
+
+- **Third defect found through the dashboard acceptance (#2252, PR #2253, merged):** after closing «Датчики на графіку Огляду» the keyboard focus was sometimes at the start of the page instead of on the control that opened the dialog — the keyboard half of acceptance A7. The dialog relied on the browser alone; the opener is now focused explicitly through a ref to the control as it is when the dialog closes. The cause is the most likely one, not a reproduced one (the trace rules out a disabled opener; both failures followed a layout change); the scenario is intermittent, so it is watched in the following runs.
+- **Candidate, not released:** `5785f55ddd570de9f474cb7bff62dbcf41694d93` (`main` after #2253; CI on that commit GREEN). LAN ZIP `4ae506af…` build `jp1Txy7cEPvBwn6SapI0q`, `:443` ZIP `0e005a9b…` build `6wFPclUWqHN7rQFJzRbYU` («Frontend Release Artifact», run 48678724288), both verified on the development host without unpacking. It replaces `284ff067`, which was never released. Record: `docs/operations/redesign-release-candidate.md`.
+- **Unchanged:** 21.58 GiB free against 23.88 GiB for the LAN `prepare`; owner package 6 and the owner's approval of the candidate are outstanding; LAN and `:443` run `13496544`; «Поза роботою» will be named as unavailable by this frontend until the backend (#2241) is activated.
+- **#2236 (PR #2245):** a service-level acceptance of the whole path — two probes, then six, and the rollback to two when no new telemetry arrives — passes in CI with a simulated section agent. Further review findings about concurrent or interrupted activations of one instrument are fixed (one outstanding activation per address range; ownership by the order of the activation journal; an interrupted activation is not resumed after a later one completed). Still blocked for merging by #1447. Not accepted with a real instrument.
+- **«Поза роботою» backend (PR #2241):** every check passes except the vulnerability policy, the full browser scenario included.
+- **Evidence level:** CI and the development host only.
+
+## 2026-12-10 (15) — Next frontend candidate `284ff067` built and verified; two defects found by CI fixed; #2236 and the exception decision
+
+- **Candidate, not released:** `284ff067e966eee246b9dfa27a80bae5b26479ed` (`main` after #2243; CI on that commit GREEN). It adds to the live `13496544`: the Overview power card for commissioned meters (#2235/#2238), the frontend of «Поза роботою» (#2239/#2243), and two fixes below. LAN ZIP `b6ec6e5d…` build `k6sLcCa4jWHAS_ce0fmLs`, `:443` ZIP `8e19d755…` build `IwS9EZ2s-YPUzC4CZY75r` («Frontend Release Artifact», run 48671984847). Both verified on the development host without unpacking: file digest equals the GitHub digest, CRC, source commit, inner checksums, public contract. Record: `docs/operations/redesign-release-candidate.md`.
+- **Not deployable yet:** 21.58 GiB free against 23.88 GiB for the LAN `prepare`; owner package 6 (`owner-package-release-space-6-20261211.sh`, report first, `--apply` after reading it) waits for the owner, and so does the approval of this candidate. Nothing was changed on the Raspberry Pi: LAN and `:443` still run `13496544`.
+- **What the candidate will and will not do on the installation:** the power card and both fixes are frontend only and work after the release. «Поза роботою» does not: the deadline is stored by the Telemetry Service, and the production backend is at schema head `0039`. With this frontend the equipment passport says «Режим «Поза роботою» недоступний: сервер цієї версії його ще не підтримує» and nothing is paused.
+- **Defect 1, product (#2247, PR #2248):** «Енергомоніторинг» could open in «Помилка телеметрії» without the built-in meters when the list of commissioned meters arrived during startup: a new snapshot request joined the request that was being aborted and inherited its abort. `TelemetryRequestCoordinator` no longer joins an aborted request. Found because `Authenticated Dashboard Acceptance` failed on `main` itself (run 48657470246).
+- **Defect 2, product (#2249, PR #2250):** on «Графіки» text typed into «Пошук» right after the page opened could vanish with a full page load: every condition was a router navigation, and several at once made the router fall back to a document load. The explorer now writes its address through the History API. Older than #2248, reachable for the bench only after it.
+- **My own test defect:** a «Поза роботою» component test expected a bare time and failed late in the evening, when the window ended after midnight and was written with its date. Fixed in #2243; the browser scenario of #2241 was corrected the same way.
+- **«Поза роботою» backend (PR #2241):** rebased onto `main`; now only the Telemetry Service change, its tests and the full browser scenario through the equipment passport. Blocked for merging by the vulnerability policy (below), for activation by DR #1428.
+- **#2236, К.120 from two to six probes (PR #2245):** Device Agent and Telemetry Service layers. The same bus and first address with a higher section count is the same instrument: identifiers, bindings and history stay, the added inputs are polled only after the read-only preflight and the capacity check, a rollback restores the earlier count. One outstanding activation per address range; one active registration per instrument. The ordinary wizard path is the count change, so no frontend action is required. Not accepted on the bench as a whole path yet; blocked like #2241.
+- **Vulnerability exception #1447 (expired 2026-12-08):** a fresh scan shows the same 17 HIGH findings of the telemetry-service image, none with a fixed Debian package, no CRITICAL; the other four images are clean. No update removes the cause. Proposal for the Product Owner in draft PR #2244: accept these 17 exact findings until 2026-12-24, for CI and merging only. The agent does not renew exceptions.
+- **Dixell (#2230, #2227):** address map (К.116→13, К.117→19, К.118→25, К.119→31, К.121→37, К.122→43, К.123→49, К.124→55, К.125→61; К.115 and К.120 keep 1 and 7), the cabinet checklist (`docs/operations/dixell-programming-checklist.md`) and the К.120 pilot with the pause-versus-loss criterion are merged (#2242, #2246). The running server counts freshness with a fixed 30 s, so the scheme and the cabinet card would show a 90 s line as stale two thirds of the time — the pilot is on К.120 only. Waiting for the owner at the cabinet.
+- **Evidence level:** CI and the development host only. Nothing in this entry is verified on the Raspberry Pi or on real instruments.
+
+## 2026-12-10 (14) — «Поза роботою» for one cabinet (#2239): frontend first; the backend waits for the exception decision
+
+- **Outcome of the feature:** an operator with `equipment.manage` declares a time-limited «Поза роботою» window on the cabinet screen and can end it early. While it lasts, the Overview leaves only that cabinet's «Вище межі» / «Нижче межі» flags out of the sensor list, «Потребує уваги», the shell signal and the «Сигнали з відхиленнями» KPI. Readings, history, stale readings and sensor or connection faults stay; the declared state is named next to the cabinet; the flags return by themselves at the deadline.
+- **Two pull requests, because their gates differ:**
+  - the frontend (this entry's PR): one shared calculation (`src/features/refrigeration/out-of-service.ts`) for the cabinet panel, the Overview rows and the KPI. A server that does not send the deadline is «unsupported»: the control is named as unavailable for a manager, absent for a viewer, and every flag is shown as before. Browser check on the bench: exactly that state;
+  - the backend and the full browser scenario (PR #2241): nullable `refrigeration_equipment.out_of_service_until` (migration `20261210_0045`), `PUT /api/v1/equipment/{id}/out-of-service` with the equipment version, organization scope and an audit event. Its tests and acceptance run in CI; the PR cannot merge while the Container Supply Chain policy fails on the vulnerability exception that expired on 2026-12-08 (#1447). The agent does not renew it.
+- **Not changed:** the alerts journal and its rules, alert notifications, thresholds, polling, the Device Agent, the lifecycle values.
+- **Production:** after a frontend release the cabinet screen says the mode is unavailable. It works on the installation only after the backend is merged and activated, which needs the exception decision, DR #1428 and the owner's approval.
+- **Evidence so far:** bench only (CI). Nothing is verified on the Raspberry Pi.
+
 ## 2026-12-10 (13) — Dixell: log diagnosis of input 1 (#2227); staged plan for the shared line (#2230)
 
 - **Owner's facts (evening of 2026-12-10):** the nine new controllers are already wired to the same RS-485 line as К.115 and К.120 and are not programmed; no physical access now; the address 1 conflict is a hypothesis.

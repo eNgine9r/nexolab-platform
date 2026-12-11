@@ -108,6 +108,11 @@ export interface DashboardTelemetryOptions {
    * Overview's chart module). A pick in the view wins and lasts for the view.
    */
   defaultHistoryRange?: DashboardHistoryPreset;
+  /**
+   * #2239: `${nodeId}/${channelId}` of sensors whose cabinet is declared «Поза роботою» now. Their high/low
+   * flags are left out of the signals KPI, exactly as out of the Overview's attention list.
+   */
+  pausedAlarmChannels?: ReadonlySet<string>;
 }
 
 export interface DashboardTelemetryModel {
@@ -731,7 +736,7 @@ export function useDashboardTelemetry(options: DashboardTelemetryOptions = {}): 
     mode: "live",
     status: resolvedView.status,
     view: resolvedView,
-    kpis: buildLiveDashboardKpis(resolvedView, options.commissionedMeters),
+    kpis: buildLiveDashboardKpis(resolvedView, options.commissionedMeters, options.pausedAlarmChannels),
     temperatures: selectProductionTemperatures(resolvedView).filter(
       (sample) => allowedTemperatureChannels === null || allowedTemperatureChannels.has(sample.channel_id),
     ),

@@ -4,6 +4,7 @@ import {
   type EquipmentStatus,
   type RefrigerationEquipment,
 } from "@/data/refrigeration";
+import { outOfServiceDeadlineProblem, outOfServiceUntilMs } from "@/features/refrigeration/out-of-service";
 
 export type RefrigerationEquipmentCreateInput = {
   code: string;
@@ -38,6 +39,15 @@ export interface RefrigerationEquipmentRepository {
     expectedVersion: number,
   ): Promise<RefrigerationEquipment>;
   remove(equipmentId: string, expectedVersion: number): Promise<void>;
+  /**
+   * #2239: declare (`until`, a UTC ISO moment) or end (`null`) the «Поза роботою» window. Nothing else of the
+   * passport changes. Optional: a repository without it cannot store the window.
+   */
+  setOutOfService?(
+    equipmentId: string,
+    until: string | null,
+    expectedVersion: number,
+  ): Promise<RefrigerationEquipment>;
 }
 
 export class RefrigerationEquipmentRepositoryError extends Error {
@@ -55,7 +65,11 @@ export class InMemoryRefrigerationEquipmentRepository implements RefrigerationEq
   private items: RefrigerationEquipment[];
 
   constructor(initialItems: RefrigerationEquipment[]) {
-    this.items = initialItems.map(cloneEquipment);
+    // the demo catalogue supports the «Поза роботою» window: an absent deadline means «not declared» here
+    this.items = initialItems.map((item) => ({
+      ...cloneEquipment(item),
+      outOfServiceUntil: item.outOfServiceUntil ?? null,
+    }));
   }
 
   async list(): Promise<RefrigerationEquipment[]> {
@@ -102,6 +116,8 @@ export class InMemoryRefrigerationEquipmentRepository implements RefrigerationEq
       version: 1,
       image: null,
       sensors: [],
+      // like the initial catalogue: «not declared», so the new cabinet offers the control too
+      outOfServiceUntil: null,
     };
     this.items = [...this.items, item];
     return cloneEquipment(item);
@@ -159,6 +175,37 @@ export class InMemoryRefrigerationEquipmentRepository implements RefrigerationEq
     if (!item) throw notFound();
     assertVersion(item, expectedVersion);
     this.items = this.items.filter((candidate) => candidate.id !== equipmentId);
+  }
+
+  async setOutOfService(
+    equipmentId: string,
+    until: string | null,
+    expectedVersion: number,
+  ): Promise<RefrigerationEquipment> {
+    const current = this.items.find((item) => item.id === equipmentId);
+    if (!current) throw notFound();
+    assertVersion(current, expectedVersion);
+    if (current.lifecycleStatus === "retired") {
+      throw new RefrigerationEquipmentRepositoryError(
+        "Обладнання виведено з експлуатації та доступне лише для перегляду.",
+        "equipment_lifecycle_conflict",
+        409,
+      );
+    }
+    if (until !== null && outOfServiceDeadlineProblem(outOfServiceUntilMs(until), Date.now()) !== null) {
+      throw new RefrigerationEquipmentRepositoryError(
+        "Час завершення має бути в майбутньому.",
+        "equipment_out_of_service_window_invalid",
+        422,
+      );
+    }
+    const updated: RefrigerationEquipment = {
+      ...current,
+      outOfServiceUntil: until === null ? null : new Date(outOfServiceUntilMs(until) ?? 0).toISOString(),
+      version: current.version + 1,
+    };
+    this.items = this.items.map((item) => (item.id === equipmentId ? updated : item));
+    return cloneEquipment(updated);
   }
 }
 
@@ -224,6 +271,29 @@ export class HttpRefrigerationEquipmentRepository implements RefrigerationEquipm
         "X-Audit-Reason": "Removed from refrigeration equipment catalog",
       },
     });
+  }
+
+  async setOutOfService(
+    equipmentId: string,
+    until: string | null,
+    expectedVersion: number,
+  ): Promise<RefrigerationEquipment> {
+    const response = await this.request(
+      `/api/v1/equipment/${encodeURIComponent(equipmentId)}/out-of-service`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          "If-Match": equipmentEtag(expectedVersion),
+          "X-Audit-Reason":
+            until === null
+              ? "Ended the out-of-service window of the cabinet"
+              : "Declared the out-of-service window of the cabinet",
+        },
+        body: JSON.stringify({ until }),
+      },
+    );
+    return parseEquipment(await readJson(response));
   }
 
   private async request(path: string, init: RequestInit): Promise<Response> {
@@ -414,6 +484,9 @@ export function parseEquipment(value: unknown): RefrigerationEquipment {
     onlineSensors,
     assignedSensors: readNumber(record.assigned_sensors) ?? undefined,
     sensorSummaryValidUntil: readOptionalString(record.sensor_summary_valid_until),
+    // #2239: an older server omits the key; that is «unsupported», not «no window»
+    outOfServiceUntil:
+      "out_of_service_until" in record ? readOptionalString(record.out_of_service_until) : undefined,
     totalSensors,
     activeAlarms,
     lastSeenAt:

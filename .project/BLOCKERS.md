@@ -1,3 +1,19 @@
+## 2026-12-11 — Candidate `ce27c7ff` (replaces `5785f55d` and `284ff067`): three owner steps; backend changes wait for the exception decision
+
+- **Space for the release (owner): resolved 2026-12-11** — package 6 applied, LAN prepared (receipt 976), 23.15 GiB free. Was: 21.58 GiB free, the LAN `prepare` needs 23.88 GiB. Owner package 6 in `~nexolab-dev/owner-outbox/owner-package-release-space-6-20261211.sh` (SHA-256 `1245805c857be6c0a97101d7a0e1ec4f285d306f0a5954696c604cc4692ec855`): a report by default, `--apply` removes ten superseded build-input directories and issues the two Broker approvals. Not run yet.
+- **Approval of the candidate (owner): resolved 2026-12-11** — approved and released (receipts 980, 983/984). Was: every production activation needs the owner's approval for that candidate. Not asked for execution until the space is there.
+- **Vulnerability exception #1447 (Product Owner):** blocks the merge of #2241 («Поза роботою» backend) and #2245 (#2236). Decision request in #1447, proposal in draft PR #2244: 17 exact telemetry-service findings without a Debian fix, until 2026-12-24, CI and merging only. Not renewed by the agent.
+- **«Поза роботою» on the installation:** needs the backend of #2241 activated, which needs the decision above, DR #1428 and the owner's approval. Until then the released frontend names the mode as unavailable.
+- **Dixell cabinet work (owner):** unchanged — see the entry of 2026-12-10 below and `docs/operations/dixell-programming-checklist.md`.
+- Continue with: bench acceptance of the #2236 path; whatever the review of #2241 and #2245 finds.
+
+## 2026-12-10 — «Поза роботою» (#2239): the backend is blocked by the expired exception; the installation needs the backend
+
+- **Merge of the backend (PR #2241):** the Container Supply Chain policy fails with «exceptions[0] expired on 2026-12-08» (#1447) on every pull request that touches the backend image. Renewing or replacing the exception is a Product Owner decision; the agent does not renew it. Every other check of that PR is reported in the PR.
+- **Activation on the Raspberry Pi:** the mode stores its deadline in the Telemetry Service (migration `20261210_0045`). The production backend is at schema head `0039` and stays there until DR #1428 passes and the owner approves the activation (`docs/operations/backend-agent-activation-after-dr-1428.md`).
+- **Frontend-only release stays safe:** the frontend treats a server without the field as «unsupported», shows every flag as before and names the control as unavailable. So the scenario «Поза роботою» after sign-in cannot be confirmed on the Raspberry Pi with a frontend release alone.
+- Continue with: the frontend release candidate (the Overview power card fix #2235 and this frontend), the Dixell work package #2230.
+
 ## 2026-12-10 ? Overview diagnosis separates display, threshold and RS-485
 
 - #2235 is a frontend power-tile fix; the SDM120 active-power target is read by Device Agent. Site confirmation follows a separately approved frontend release.
