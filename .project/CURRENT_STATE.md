@@ -1,3 +1,21 @@
+## 2026-12-11 (7) — Dixell after programming: К.120 move (#2261, PR #2264), nine controllers «Без датчиків» (#2265, PR #2266), К.115 errors explained (#2227)
+
+- **Owner's brief (#2230, 11:09 UTC):** all controllers programmed to the map 1, 7 … 61. The owner's read-only preflight at 13:04 Kyiv got an answer from all 66 addresses and 8 `valid` readings. Registry revision 57: К.115 active at 1; the old К.120 record at 7 `disabled` with 0 polling targets; К.120 physically at 31–32; К.116 (no probes) at 7.
+- **#2261 / PR #2264 (draft, Device Agent + Telemetry Service + frontend):**
+  - The re-address operation keeps device, equipment and channel identity. It is refused while the instrument is active, when the block is busy, when the address is statically configured for another bus, or while an activation is open. A replay after an interruption changes nothing.
+  - Rollback returns the address without reading it and stays paused.
+  - A new wizard activation at the address of a paused section instrument is refused, so К.116 is never read into К.120's channels. A new controller at the vacated address gets identity `…:7.2`.
+  - Live links use the identity reported at activation.
+  - Agent suite 456 passed. Codex findings fixed (2). CI green except the vulnerability policy (#1447).
+- **#2265 / PR #2266 (draft):**
+  - Profile `dixell-xjp60d-sections-0`. Preflight: six addresses answer, no valid probe required. Activation: six reserve inputs, 0 polling targets; the server confirms it without waiting for telemetry.
+  - The inventory lists controllers. «Реєстр обладнання» shows one row per controller with «Без датчиків» and no connection, fault or alarm state.
+  - Agent suite 454 passed; frontend tests pass; server tests run in CI.
+- **#2227 (15 min, 11:18–11:33 UTC, read-only):** all six К.115 inputs complete every read. First-attempt timeouts are 4.3–17.5 % and the retry absorbs them; exhausted retries 0; frame errors 1; value age ≤ 5 s. Input 1 reads again. Cause: the physical address conflict, now removed. No software change. The «degraded» agent status comes from Embraco 2, disconnected on purpose.
+- **Runbook:** section 14 of `docs/operations/dixell-k115-k125-commissioning.md` gives the state, the switch order of the move with its rollback, the registration of the nine controllers and the gates. **The old К.120 record at 7 must not be resumed:** К.116 now answers there.
+- **Blockers:** #1447 to merge PRs #2264/#2266 (and #2241/#2245). On the Pi: DR #1428 and the owner's approval for a new agent/server; then a separately approved registry change for each step.
+- **Nothing changed on the installation by the agent:** no registry, polling, RS-485 or Modbus write.
+
 ## 2026-12-11 (6) — Host restart at 08:42 UTC; Dixell line degraded after it; nothing changed by the agent
 
 - **Recovery:** the Pi restarted on its own; the development session recovered from repository state. No interrupted operation or incomplete cleanup: `main` `c75d8293`, state validation passes, open PRs #2241/#2245/#2244 on the same heads, 23 GiB free.
