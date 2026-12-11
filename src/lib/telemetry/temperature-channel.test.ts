@@ -33,6 +33,17 @@ describe("temperature channel classification", () => {
     expect(isTemperatureProbeSample(sample({ ...section, equipment_id: "K7" }))).toBe(false);
     expect(isTemperatureProbeSample(sample({ ...section, metric: "electrical.voltage" }))).toBe(false);
   });
+  it("accepts a distinct identity at a reused physical address", () => {
+    const replacement = {
+      source: "dixell-xjp60d-sections",
+      equipment_id: "XJP60D-S:rs485-test:7.2",
+      channel_id: "rs485-test:7.2-S02",
+    };
+    expect(isTemperatureProbeSample(sample(replacement))).toBe(true);
+    expect(isTemperatureProbeSample(sample({ ...replacement, equipment_id: "XJP60D-S:rs485-test:7" }))).toBe(
+      false,
+    );
+  });
   it("accepts canonical controller inputs regardless of transport source", () => {
     expect(isTemperatureProbeSample(sample())).toBe(true);
     expect(isTemperatureProbeSample(sample({ channel_id: "96-01" }))).toBe(true);

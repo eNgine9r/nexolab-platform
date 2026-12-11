@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from xjp60d_sections import section_equipment_id, read_section, SOURCE as SECTION_SOURCE
+from xjp60d_sections import section_channel_equipment_id, read_section, SOURCE as SECTION_SOURCE
 
 import logging
 import os
@@ -207,7 +207,9 @@ class AdaptiveRegistryDeviceAgent(RegistryManagedDeviceAgent):
     @staticmethod
     def _equipment_for(target: SchedulerTarget) -> str:
         if target.device_family == "xjp60d":
-            return section_equipment_id(target.bus_id, target.unit_id) if target.key.startswith("section-") else f"K{target.unit_id}"
+            if target.key.startswith("section-"):
+                return section_channel_equipment_id(target.bus_id, target.telemetry_channel_id)
+            return f"K{target.unit_id}"
         if target.device_family == "le01mp":
             return f"LE01MP-{target.unit_id}"
         if target.device_family == "sdm120":

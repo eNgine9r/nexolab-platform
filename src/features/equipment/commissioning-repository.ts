@@ -82,6 +82,8 @@ export type CommissioningSession = {
   createdAt: string;
   updatedAt: string;
   cancelledAt: string | null;
+  /** Identity reported by the Device Agent at activation; the address alone no longer names it (#2261). */
+  telemetryEquipmentId?: string | null;
 };
 
 export type CommissioningSessionWrite = {
@@ -712,6 +714,10 @@ function parseSession(value: unknown): CommissioningSession {
     createdAt: item.created_at,
     updatedAt: item.updated_at,
     cancelledAt: nullableString(item.cancelled_at),
+    telemetryEquipmentId:
+      typeof item.telemetry_equipment_id === "string" && item.telemetry_equipment_id
+        ? item.telemetry_equipment_id
+        : null,
   };
 }
 

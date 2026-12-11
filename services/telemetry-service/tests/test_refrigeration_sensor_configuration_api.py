@@ -349,6 +349,29 @@ def test_section_parser_requires_active_parent_and_target() -> None:
     ]
 
 
+def test_section_inventory_keeps_moved_identity_and_distinguishes_replacement() -> None:
+    bus = {"bus_id": "rs485", "protocol": "modbus_rtu", "read_only": True}
+    devices = [
+        {"device_id": f"xjp60d-sections:rs485:{identity}", "device_family": "xjp60d",
+         "bus_id": "rs485", "unit_id": address, "lifecycle": "active"}
+        for identity, address in (("7", 31), ("7.2", 7))
+    ]
+    targets = [
+        {"target_id": f"xjp60d-sections:rs485:{identity}-S01", "device_id": device["device_id"],
+         "telemetry_channel_id": f"rs485:{identity}-S01", "lifecycle": "active",
+         "poll_eligible": True, "function": 3, "metric": "temperature.probe", "unit": "degC"}
+        for identity, device in zip(("7", "7.2"), devices, strict=True)
+    ]
+    inventory = parse_temperature_inventory(
+        {"schema_version": 2, "revision": 46, "buses": [bus], "devices": devices, "targets": targets},
+        {"node_id": KK2, "registry_revision": 46},
+    )
+    assert [(x.channel_id, x.equipment_id, x.controller_label) for x in inventory.channels] == [
+        ("rs485:7-S01", "XJP60D-S:rs485:7", "Dixell №31 · rs485"),
+        ("rs485:7.2-S01", "XJP60D-S:rs485:7.2", "Dixell №7 · rs485"),
+    ]
+
+
 def test_channels_are_scoped_to_the_selected_climate_chamber(tmp_path: Path) -> None:
     api, _, _ = build_client(tmp_path)
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 from app.commissioning.preflight_client import validated_device_agent_base_url
@@ -24,18 +24,18 @@ class CommissionedTemperatureInventory:
     channels: tuple[CommissionedTemperature, ...]
 
 
-SECTION_CHANNEL = re.compile(r"([A-Za-z0-9_-]+):([1-9][0-9]{0,2})-S0([1-6])\Z")
+SECTION_CHANNEL = re.compile(r"([A-Za-z0-9_-]+):(([1-9][0-9]{0,2})(?:\.[1-9][0-9]*)?)-S0([1-6])\Z")
 
 
 def section_temperature(channel_id: str) -> CommissionedTemperature | None:
     match = SECTION_CHANNEL.fullmatch(channel_id)
     if not match:
         return None
-    bus_id, unit, section = match.groups()
-    if int(unit) > 247:
+    bus_id, identity, original_address, section = match.groups()
+    if int(original_address) > 247:
         return None
     return CommissionedTemperature(
-        channel_id, f"XJP60D-S:{bus_id}:{unit}", f"Dixell №{unit} · {bus_id}", int(section)
+        channel_id, f"XJP60D-S:{bus_id}:{identity}", f"Dixell №{identity} · {bus_id}", int(section)
     )
 
 
@@ -63,10 +63,11 @@ def parse_temperature_inventory(
         if identity is None:
             continue
         bus_id, _, suffix = channel.rpartition(":")
-        unit, _, section = suffix.partition("-")
-        device_id = f"xjp60d-sections:{bus_id}:{unit}"
+        identity_base, _, section = suffix.partition("-")
+        device_id = f"xjp60d-sections:{bus_id}:{identity_base}"
         device = devices.get(device_id, {})
         bus = buses.get(bus_id, {})
+        address = device.get("unit_id")
         if (
             target.get("device_id") != device_id
             or target.get("target_id") != f"{device_id}-{section}"
@@ -78,14 +79,15 @@ def parse_temperature_inventory(
             or device.get("device_family") != "xjp60d"
             or device.get("lifecycle") != "active"
             or device.get("bus_id") != bus_id
-            or device.get("unit_id") != int(unit)
+            or type(address) is not int
+            or not 1 <= address <= 242
             or bus.get("read_only") is not True
             or bus.get("protocol") != "modbus_rtu"
         ):
             continue
         if channel in candidates:
             raise ValueError("Ambiguous temperature channel")
-        candidates[channel] = identity
+        candidates[channel] = replace(identity, controller_label=f"Dixell №{address} · {bus_id}")
     return CommissionedTemperatureInventory(node, tuple(candidates.values()))
 
 
@@ -112,6 +114,10 @@ class LocalCommissionedTemperatureReader:
     def __init__(self, base_url: str) -> None:
         self._base_url = validated_device_agent_base_url(base_url)
         self._opener = build_opener(ProxyHandler({}), _NoRedirect())
+
+    def registry(self) -> dict:
+        """The Device Agent's acquisition registry, read-only (raises on failure)."""
+        return self._read("/api/v1/acquisition-registry")
 
     def __call__(self) -> CommissionedTemperatureInventory | None:
         try:

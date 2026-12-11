@@ -132,6 +132,32 @@ class CommissioningActivationJournal:
             ).fetchone()
         return int(row[0]) if row is not None else None
 
+    def open_for_device(self, device_id: str, *, bus_id: str | None = None, unit_id: int | None = None) -> list[str]:
+        """Activation ids whose outcome is still undecided for one registry device.
+
+        A journal names the device by its id, or, while a count increase is being written (`reprofiling`,
+        #2236), by its bus and first address only. An unreadable journal counts as undecided.
+        """
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT activation_id, document FROM commissioning_activation_journal "
+                "WHERE state IN ('prepared', 'reprofiling', 'recovery_required') ORDER BY activation_id"
+            ).fetchall()
+        result = []
+        for activation_id, encoded in rows:
+            try:
+                document = json.loads(str(encoded))
+            except json.JSONDecodeError:
+                result.append(str(activation_id))
+                continue
+            if (
+                not isinstance(document, dict)
+                or document.get("device_id") == device_id
+                or (bus_id is not None and document.get("bus_id") == bus_id and document.get("unit_id") == unit_id)
+            ):
+                result.append(str(activation_id))
+        return result
+
     def save(self, activation_id: str, fingerprint: str, state: str, document: dict[str, Any]) -> None:
         # the state and the fingerprint live in their own columns; a copy inside the document would go stale
         document = {key: value for key, value in document.items() if key not in ("state", "fingerprint_sha256")}
