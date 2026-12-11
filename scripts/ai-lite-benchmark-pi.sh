@@ -64,7 +64,7 @@ guard & guard_pid=$!
 systemd-run --user --scope --quiet --unit="nexolab-ai-benchmark-$$" \
   -p CPUQuota=100% -p MemoryMax=1024M -p MemorySwapMax=0 -p CPUWeight=1 -p IOWeight=1 \
   nice -n 19 "$server_bin" --model "$model" --host 127.0.0.1 --port "$port" \
-  --threads "$threads" --ctx-size 2048 --parallel 1 --n-predict 128 --no-mmap --jinja --reasoning-budget 0 &
+  --threads "$threads" --ctx-size 2048 --parallel 1 --n-predict 128 --load-mode none --jinja --reasoning-budget 0 &
 server_pid=$!
 
 ready=0
