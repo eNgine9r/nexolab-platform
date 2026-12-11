@@ -120,6 +120,8 @@ function buildBindingSensors(
       y,
       temperatureC: telemetry?.latestValue ?? null,
       status: sensorStatus(telemetry?.quality),
+      quality: telemetry ? telemetry.quality : null,
+      unit: telemetry?.unit,
       updatedAt: telemetry?.capturedAt ?? binding.boundAt,
       trend:
         telemetry?.latestValue === null || telemetry?.latestValue === undefined
