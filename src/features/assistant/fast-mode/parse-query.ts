@@ -1145,6 +1145,15 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
         label: `${longer} год тому–${shorter} год тому`,
       };
     }
+    if (groups.length > 1 && !ago.length && !COMPARE.test(text)) {
+      // #2279 review: separate durations («the last 2 hours and the last 4 hours») are not answered for the first one
+      return {
+        type: "invalid_date",
+        label: "кілька тривалостей",
+        reason:
+          "Швидкий режим рахує один період. Назвіть, будь ласка, одну тривалість («за останні 4 години»).",
+      };
+    }
     if (
       ago.length === 1 &&
       !/(?:^|[\s,(])(?:since|from|after|з|із|від|після|починаючи з)\s+\d/iu.test(text)
