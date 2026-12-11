@@ -322,6 +322,48 @@ describe("engineering tools (#2278)", () => {
     ]);
   });
 
+  it("never presents an old reading as current, whatever the sample state says (#2278 review)", async () => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    const base = snapshot().channels[0];
+    const readings = async (channel: Record<string, unknown>) => {
+      const { context } = fakeApi({
+        [`/api/v1/equipment/${equipmentId}/structural-snapshot`]: () =>
+          json({
+            ...snapshot(),
+            bindings: [binding("rs485-sdm120:1-S01", "DIX-115-T01")],
+            channels: [channel],
+          }),
+      });
+      const result = (await runAssistantTool("get_current_readings", context, { equipmentId })) as {
+        items: { value: number | null; fresh: boolean; quality: string }[];
+      };
+      return result.items[0];
+    };
+    // a legacy channel that stopped reporting ten minutes ago, still «known» and «valid» in the snapshot
+    expect(await readings({ ...base, captured_at: "2026-12-11T11:50:00Z" })).toMatchObject({
+      value: null,
+      fresh: false,
+      quality: "stale",
+    });
+    // a validity deadline decides when it is given: still valid
+    expect(
+      await readings({
+        ...base,
+        captured_at: "2026-12-11T11:50:00Z",
+        sample_valid_until: "2026-12-11T12:05:00Z",
+      }),
+    ).toMatchObject({ value: 4.2, fresh: true });
+    // and expired
+    expect(
+      await readings({
+        ...base,
+        captured_at: "2026-12-11T11:59:55Z",
+        sample_valid_until: "2026-12-11T11:59:59Z",
+      }),
+    ).toMatchObject({ value: null, fresh: false, quality: "stale" });
+  });
+
   it("computes statistics from the server's whole-window figures with period, coverage and gaps", async () => {
     const { context, calls } = fakeApi();
     const result = (await runAssistantTool("get_temperature_statistics", context, {

@@ -10,8 +10,14 @@ import { cabinetSeriesBounds, cabinetSeriesKeys } from "@/features/refrigeration
 import { HttpEquipmentLifecycleRepository } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { HttpRefrigerationEquipmentRepository } from "@/features/refrigeration/equipment-repository";
 import {
+  CHANNEL_TELEMETRY_LABELS,
+  channelTelemetryLabel,
+  channelWithCurrentReading,
+} from "@/features/refrigeration/sensor-configuration";
+import {
   HttpRefrigerationStructuralSnapshotRepository,
   clearStructuralSnapshotScope,
+  type StructuralChannel,
 } from "@/features/refrigeration/structural-snapshot-repository";
 import { AlertApiClient } from "@/lib/alerts/api-client";
 import type { HistoryAggregateSeries, HistorySeriesKey } from "@/lib/telemetry/history-aggregate";
@@ -202,9 +208,28 @@ export async function listEquipment(context: ToolContext) {
   });
 }
 
+/**
+ * #2278 review: a value is current only when the scheme would show it as current. With a validity deadline the
+ * deadline decides; without one the value must be known, of good quality and captured within the live window
+ * (the same rules as the scheme, `channelWithCurrentReading` and `channelTelemetryLabel`). Stale telemetry is never
+ * presented as live (AGENTS.md).
+ */
+function currentReading(channel: StructuralChannel, now: number): { value: number | null; quality: string } {
+  if (channel.sampleState !== "known" || channel.latestValue === null) {
+    return { value: null, quality: channel.sampleState === "stale" ? "stale" : channel.quality };
+  }
+  const checked = channelWithCurrentReading(channel, now);
+  if (checked.latestValue === null) return { value: null, quality: "stale" };
+  if (channel.sampleValidUntil != null) return { value: checked.latestValue, quality: checked.quality };
+  return channelTelemetryLabel(checked, now) === CHANNEL_TELEMETRY_LABELS.live
+    ? { value: checked.latestValue, quality: checked.quality }
+    : { value: null, quality: "stale" };
+}
+
 async function sensorsOf(
   api: Clients,
   equipmentId: string,
+  now: number,
 ): Promise<{ sensors: SensorSummary[]; nodeOf: Map<string, string> }> {
   const snapshot = await api.snapshots.get(equipmentId);
   const channels = new Map(snapshot.channels.map((channel) => [channel.channelId, channel]));
@@ -215,16 +240,17 @@ async function sensorsOf(
       nodeOf.set(binding.channelId, binding.nodeId);
       const channel = channels.get(binding.channelId);
       const label = binding.label.trim() || binding.channelId;
+      const reading = channel ? currentReading(channel, now) : { value: null, quality: "no-data" };
       return {
         channelId: binding.channelId,
         label,
         compactLabel: compactSensorLabel(label),
         metric: channel?.metric ?? "unknown",
         unit: channel?.unit ?? "",
-        value: channel && channel.sampleState === "known" ? channel.latestValue : null,
-        quality: channel ? (channel.sampleState === "stale" ? "stale" : channel.quality) : "no-data",
+        value: reading.value,
+        quality: reading.quality,
         capturedAt: channel?.capturedAt ?? null,
-        fresh: channel?.sampleState === "known" && channel.latestValue !== null,
+        fresh: reading.value !== null,
       };
     });
   return { sensors, nodeOf };
@@ -257,7 +283,7 @@ export async function getCurrentReadings(context: ToolContext, params: Record<st
   const equipmentId = requireEquipmentId(params);
   const metric = optionalMetric(params);
   return withClients(context, async (api) => {
-    const { sensors } = await sensorsOf(api, equipmentId);
+    const { sensors } = await sensorsOf(api, equipmentId, (context.now?.() ?? new Date()).getTime());
     const items = sensors.filter((sensor) => matchesMetric(sensor.metric, metric));
     return {
       status: (items.length ? "available" : "unavailable") as ToolStatus,
@@ -296,7 +322,7 @@ export async function getStatistics(context: ToolContext, params: Record<string,
   const wantedChannels = optionalChannels(params);
   const range = resolveTimeRange(params.timeRange, context.now?.() ?? new Date());
   return withClients(context, async (api) => {
-    const { sensors, nodeOf } = await sensorsOf(api, equipmentId);
+    const { sensors, nodeOf } = await sensorsOf(api, equipmentId, range.to.getTime());
     const chosen = sensors.filter(
       (sensor) =>
         matchesMetric(sensor.metric, metric) && (!wantedChannels || wantedChannels.has(sensor.channelId)),
