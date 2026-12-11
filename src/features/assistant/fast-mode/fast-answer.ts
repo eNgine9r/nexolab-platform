@@ -651,30 +651,31 @@ export async function answerFastQuery(
   let items = statistics.items.filter((item) => item.validCount > 0);
   if (!plan.sensorRef && plan.aggregation.length === 1) {
     // «яка найтепліша точка» / «максимальна температура»: the extreme across the sensors, with who has it
-    const key = plan.aggregation[0];
-    // #2279 review: values are ranked in one physical unit (kPa and bar compared as pressures); an item whose unit
-    // cannot be converted is never ranked against the others
-    const comparable = items.map((item) =>
-      item[key] === null ? null : physical(item[key] as number, item.unit),
-    );
-    if (
-      (key === "maximum" || key === "minimum") &&
-      comparable.every((value, index) => value !== null || items[index][key] === null)
-    ) {
-      let bestIndex = -1;
-      comparable.forEach((value, index) => {
-        if (value === null) return;
-        if (bestIndex < 0) bestIndex = index;
-        else if (
-          key === "maximum"
-            ? value > (comparable[bestIndex] as number)
-            : value < (comparable[bestIndex] as number)
-        )
-          bestIndex = index;
+    const aggregation = plan.aggregation[0];
+    if (aggregation === "maximum" || aggregation === "minimum") {
+      const key: "maximum" | "minimum" = aggregation;
+      // #2279 review: values are ranked in one physical unit (kPa and bar compared as pressures); an item whose unit
+      // cannot be converted is never ranked against the others
+      const comparable = items.map((item) => {
+        const raw = item[key];
+        return raw === null ? null : physical(raw, item.unit);
       });
-      if (bestIndex >= 0) {
-        const best = items[bestIndex];
-        items = [best, ...items.filter((item) => item !== best)];
+      if (comparable.every((value, index) => value !== null || items[index][key] === null)) {
+        let bestIndex = -1;
+        comparable.forEach((value, index) => {
+          if (value === null) return;
+          if (bestIndex < 0) bestIndex = index;
+          else if (
+            key === "maximum"
+              ? value > (comparable[bestIndex] as number)
+              : value < (comparable[bestIndex] as number)
+          )
+            bestIndex = index;
+        });
+        if (bestIndex >= 0) {
+          const best = items[bestIndex];
+          items = [best, ...items.filter((item) => item !== best)];
+        }
       }
     }
   }
