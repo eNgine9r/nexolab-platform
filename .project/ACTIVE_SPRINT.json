@@ -79,7 +79,7 @@
       "issue": 2279
     },
     "next_work_package": {
-      "issue": 2276
+      "issue": 2282
     },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
@@ -14099,9 +14099,8 @@
     {
       "issue": 2276,
       "title": "SL-04 Smart Layout: marker details and density acceptance",
-      "branch": "feat/2276-marker-details",
-      "lifecycle": "in_progress",
-      "scope": "Part 1 merged in #2300 (f2f227b4): details on hover, focus and selection from existing data, chart link, clamped placement. Part 2: browser acceptance with 60 and 120 markers."
+      "lifecycle": "needs_validation",
+      "scope": "Part 1 #2300 (f2f227b4) and part 2 #2303 (c7cf791b) merged: details on hover, focus and selection; density acceptance on the canvas (6–120 markers, live updates in place); controller and input from a confirmed Dixell designation. Real-browser, touch and Pi evidence unverified; a scheme holds at most 48 sensors."
     },
     {
       "issue": 2279,
@@ -14109,6 +14108,12 @@
       "branch": "feat/2279-fast-mode",
       "lifecycle": "review",
       "scope": "Parser and executor over the AI-01 tools: periods, comparisons, follow-ups, alarms; refuses forbidden requests; never substitutes another statistic. PR #2296."
+    },
+    {
+      "issue": 2282,
+      "title": "AI-05 AI Lite: intent and tool orchestration",
+      "lifecycle": "ready",
+      "scope": "Owner rule 2026-12-11: Fast Mode stays the planner and the guard; a model may only phrase results Fast Mode fetched, behind a runtime numeric check; no model is accepted for the Pi. Depends on AI-02 (#2296)."
     }
   ],
   "maintenance_actions": [
