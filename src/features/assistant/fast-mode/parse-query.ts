@@ -773,10 +773,26 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       previous &&
       UNSUPPORTED_COMPARISON.has(previous.intent);
     if ((named && UNSUPPORTED_COMPARISON.has(named)) || unsupportedFollowUp) {
+      const compared = named && UNSUPPORTED_COMPARISON.has(named) ? named : (previous as FastPlan).intent;
+      // #2279 review: alarms and data quality can be read but not compared in Fast Mode; the comparison is
+      // handed on as a comparison, never answered as a single reading of the journal or of one period
+      if (compared === "active_alerts" || compared === "alert_history" || compared === "data_quality") {
+        return plan({
+          intent: "analysis",
+          lang,
+          needsLlm: true,
+          equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
+          reason: "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
+        });
+      }
+      return plan({ intent: compared, lang, equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null });
+    }
+    if (PRESSURE.test(text) && TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text)) {
+      // #2279 review: a comparison of two quantities is not answered for one of them
       return plan({
-        intent: named && UNSUPPORTED_COMPARISON.has(named) ? named : (previous as FastPlan).intent,
+        intent: "clarify",
         lang,
-        equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
+        reason: "Уточніть, будь ласка, одну величину для порівняння: температуру чи тиск.",
       });
     }
     const target =

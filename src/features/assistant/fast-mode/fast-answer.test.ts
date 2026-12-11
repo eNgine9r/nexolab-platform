@@ -413,4 +413,24 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     );
     expect(statistics.mode).toBe("clarification");
   });
+
+  it("never answers a comparison of alarms, data quality or two quantities as something else (#2279 review)", async () => {
+    for (const question of [
+      "compare active alarms today with yesterday",
+      "compare data quality of CoolesSlim today with yesterday",
+    ]) {
+      const { run, calls } = fakeTools();
+      const result = await answerFastQuery(question, run, OPTIONS);
+      expect(result.mode).toBe("needs_llm");
+      expect(calls).toEqual([]);
+    }
+    const both = fakeTools();
+    const result = await answerFastQuery(
+      "compare temperature and pressure of CoolesSlim today with yesterday",
+      both.run,
+      OPTIONS,
+    );
+    expect(result.mode).toBe("clarification");
+    expect(both.calls).toEqual([]);
+  });
 });
