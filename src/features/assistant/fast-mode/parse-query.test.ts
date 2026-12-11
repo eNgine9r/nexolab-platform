@@ -861,6 +861,15 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads «since yesterday» to now and asks about several alarm states (#2279 review)", () => {
+    expect(parseQuery("average temperature of CoolesSlim since yesterday", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-09T22:00:00.000Z",
+      to: "2026-12-11T12:00:00.000Z",
+    });
+    expect(parseQuery("How many resolved and closed alarms?", CONTEXT).intent).toBe("clarify");
+    expect(parseQuery("How many resolved alarms?", CONTEXT).alertState).toBe("resolved");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

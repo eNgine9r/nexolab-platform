@@ -477,4 +477,15 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     );
     expect(calls).toEqual([]);
   });
+
+  it("does not answer a threshold count with summary statistics (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const result = await answerFastQuery(
+      "How many times did temperature of CoolesSlim exceed 8 °C yesterday?",
+      run,
+      OPTIONS,
+    );
+    expect(result.mode).toBe("not_supported");
+    expect(calls).toEqual([]);
+  });
 });

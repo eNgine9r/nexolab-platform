@@ -649,6 +649,16 @@ function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
 }
 
 /** «resolved / вирішені», «acknowledged / квитовані», «closed / закриті» alarms. */
+/** How many different alarm states a question names («resolved and closed» = 2). */
+function alertStateCount(text: string): number {
+  return [
+    stems("квитован", "підтверджен", "acknowledged"),
+    stems("вирішен", "усунен", "resolved"),
+    stems("закрит", "closed"),
+    stems("активн", "active", "open", "відкрит"),
+  ].filter((pattern) => pattern.test(text)).length;
+}
+
 function alertStateOf(text: string): FastPlan["alertState"] {
   if (stems("квитован", "підтверджен", "acknowledged").test(text)) return "acknowledged";
   if (stems("вирішен", "усунен", "resolved").test(text)) return "resolved";
@@ -748,6 +758,10 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
   if (dates.length) return dates[0];
   if (stems("вчора", "учора", "yesterday").test(text)) {
     const from = zonedMidnight(now, timeZone, 1);
+    if (/(?:^|[\s,(])(?:since|from|з|із|від|починаючи з)\s+(?:вчора|учора|yesterday)/iu.test(text)) {
+      // #2279 review: «since yesterday» runs from yesterday's midnight to now
+      return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "з учора" };
+    }
     const to = zonedMidnight(now, timeZone, 0);
     return { type: "absolute", from: from.toISOString(), to: to.toISOString(), label: "вчора" };
   }
@@ -1152,6 +1166,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     });
   }
   const intent = metricIntent(text, aggregations, period);
+  if ((intent === "active_alerts" || intent === "alert_history") && alertStateCount(text) > 1) {
+    // #2279 review: the journal tool reads one state at a time; several states are asked about, never reduced to one
+    return plan({ intent: "clarify", lang, reason: "Уточніть, будь ласка, один стан тривог." });
+  }
   if (intent) {
     const statistic = STATISTIC_INTENTS.has(intent);
     const alerts = intent === "active_alerts" || intent === "alert_history";

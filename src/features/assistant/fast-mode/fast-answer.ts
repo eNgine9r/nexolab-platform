@@ -285,6 +285,21 @@ export async function answerFastQuery(
         : "This question needs analysis; Fast Mode does not phrase it.",
     );
   }
+  if (
+    plan.aggregation.includes("count") &&
+    (plan.intent === "temperature_statistics" ||
+      plan.intent === "pressure_statistics" ||
+      plan.intent === "compare_periods")
+  ) {
+    // #2279 review: «how many times did it exceed 8 °C» is a threshold count; summary statistics are not its answer
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Підрахунок перевищень порогу асистент ще не виконує. Значення не підмінюється іншою статистикою."
+        : "The assistant cannot count threshold exceedances yet. No other statistic is given instead.",
+    );
+  }
   if (NOT_IN_FAST_MODE.has(plan.intent)) {
     return answer(
       "not_supported",
