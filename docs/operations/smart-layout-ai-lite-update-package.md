@@ -1,0 +1,101 @@
+# Smart Layout and AI Lite update package (E7/E8)
+
+Status on 2026-12-11: **planned, not built, not deployed.** Every production step below needs the Product Owner's
+separate approval for `prepare` and for `execute`. Nothing in this document authorises a cutover.
+
+## Why a separate package
+
+The prepared release `0f810ee5` (Offline Bundle run `48808672202`, plan
+`docs/operations/backend-agent-activation-after-dr-1428.md`) was built before Smart Layout and AI Lite were merged.
+None of the commits below are ancestors of `0f810ee5`:
+
+| WP | Merge | Layer | User-visible |
+| --- | --- | --- | --- |
+| SL-01 #2273 | `94723f62` (#2289) | frontend | compact two-line markers with an explicit state |
+| SL-02 #2274 | `c0bea96a` (#2294) | frontend + Telemetry Service migration `20261211_0046` | marker size 50–150 % per scheme; a viewer's own size |
+| SL-03 #2275 | `1c36159a` (#2297) | frontend (stored with SL-02 settings) | an individual marker size |
+| SL-04 #2276 | `f2f227b4` (#2300), part 2 #2303 | frontend | marker details on hover, focus and selection |
+| AI-00 #2277 | `33356b01` (#2290) | documentation | none |
+| AI-01 #2278 | `e0b51121` (#2292) | frontend server code | **none: not wired to any page or API** |
+| AI-02 #2279 | #2296 (in review) | frontend code | **none: not wired to any page or API** |
+| AI-03 #2280 | #2293, #2298, #2299, #2301 | development benchmark only | none; no model is accepted |
+
+## Package split
+
+### S1 — Smart Layout (frontend LAN and `:443`, Telemetry Service with migration `0046`)
+
+- **Source:** one SHA `X` on `main` after #2303 and #2296 are merged, with exact-head GREEN.
+- **Frontend:** one Frontend Release Artifact run at `X` with `api_base_url=same-origin`,
+  `websocket_url=same-origin` and the existing `external_origin`. It produces the LAN artifact and the `:443` artifact
+  at the same SHA.
+- **Backend:** an Offline Bundle run at `X`. It carries migration `20261211_0046` (additive, nullable
+  `display_settings` on layout drafts and revisions).
+- **Order:** S1 goes **after** the `0f810ee5` backend activation has passed its post-checks. Its backend part is the
+  same procedure as `0f810ee5`, with the bundle from `X`. The frontend follows its backend, as in every release.
+- **Frontend before backend.** The frontend at `X` works against a backend without `0046`:
+  - a draft without `display` hides the scheme size and the individual size (`schemeMarkerSizeSupported`);
+  - a viewer's own size stays in the browser;
+  - SL-01 and SL-04 work fully.
+
+  The rest of the frontend at `X` also includes the Dixell identity changes of `0f810ee5`. Those are not verified
+  against the deployed backend `ffdefc45`, so **frontend-first is not recommended** without a bench run against that
+  backend.
+
+### S2 — AI Lite
+
+**No package yet.** AI Lite has no page, no API and no accepted model; its code at `X` is dormant and reachable from
+nowhere. Its own package is AI-11 (#2288): disable switch, update and rollback. It comes after:
+
+- AI-07: the «AI Асистент» page;
+- AI-09: RBAC and the injection acceptance;
+- AI-10: Pi resource acceptance.
+
+Under the owner's rule of 2026-12-11, Fast Mode is the planner. A model may only phrase results, behind the AI-05
+numeric check, and none is accepted for the Pi. No model file is part of any package.
+
+## Preconditions
+
+1. **DR #1428 completed:** `backup.start` (≥ 28 GiB free), backup verification, an independent restore, then the
+   `0f810ee5` activation and its post-checks.
+2. **Space.** Free space was 21.90 GiB on 2026-12-11.
+   - The LAN frontend `prepare` needs about 23.67 GiB with its ZIP in the inbox. Run
+     `storage.cleanup-regenerable build_cache=all-unused` between `prepare` and `execute`.
+   - `:443` needs about 20.79 GiB.
+   - The backend bundle needs the space of the `0f810ee5` plan.
+   - The two clean manifests `642cb75f…` and `6d782e2d…` give about 1.6 GiB; more needs an owner decision (#2004).
+3. **Builds:** Offline Bundle at `X` succeeded (build, load, disconnected runtime). The Frontend Release Artifact
+   contract shows `same-origin` for LAN and the external origin for `:443`. Record the digests.
+4. **Security:** the #1447 exception covers the Telemetry Service tuples through 2026-12-24 only. A build or
+   activation after that date needs the findings fixed, never an automatic renewal.
+
+## Steps (each `prepare`/`execute` with owner approval)
+
+1. Verify the bundle and frontend artifacts: SHA, digest, contract and expiry.
+2. Backend: activate the bundle from `X` by the `0f810ee5` procedure (migration `0046` runs before readiness).
+   Check:
+   - `/health/ready`;
+   - migration head `20261211_0046`;
+   - a layout draft returns `display`.
+3. Stage the ZIPs as `~/operator-inbox/<sha256>.zip` (mode 444).
+4. LAN: `deploy.lan-frontend` with `phase=prepare`, then the build-cache cleanup, then `phase=execute`.
+5. `:443`: check the OAuth gate (`127.0.0.1:4180/ping`), then `deploy.https-frontend` with `phase=prepare` and then
+   `phase=execute`.
+
+## Rollback
+
+- **Frontend.** LAN `execute` rolls back by itself on a failed check. The manual rollback targets the live identities
+  at that moment (on 2026-12-11: LAN `ce27c7ff` / `WbQZ3lI3gD-0bA_qrpmvw`, `:443` `ce27c7ff` / `3NNd0NPEC4wprBm_V4JN7`).
+- **Backend.** Use the image rollback of the `0f810ee5` procedure. Migration `0046` is additive and nullable, so an
+  earlier backend image ignores the columns and **no downgrade is needed**. The Alembic downgrade would drop only the
+  marker size settings; placements, images, bindings and history stay.
+
+## Post-release checks
+
+- Versions on LAN and `:443`: source `X` and the build IDs.
+- Live data: the scheme markers show compact names (for example «115-1») with live values. Stale readings are never
+  shown as live.
+- SL-02/SL-03: the editor saves a scheme size and an individual size, and both survive a reload.
+- SL-04: the details card opens on hover, tap and keyboard; «Відкрити графік» leads to the chart.
+- No change to Modbus, polling, bindings or alert rules.
+- Unverified until done on the installation: real-browser and touch evidence (desktop, tablet, phone), work without
+  WAN (A6), and the 60/120-marker density beyond the 48-sensor scheme limit (a canvas stress run only).
