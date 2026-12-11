@@ -448,6 +448,15 @@ function offsetAt(instant: number, timeZone: string): number {
  * #2279 review: an aggregation the statistics tool does not compute (median, percentile, quantile, standard deviation,
  * variance) is never replaced by minimum, maximum and average.
  */
+/** #2279 review: the measured families a question names, so a reading of both is still restricted to them. */
+export function namedQuantities(text: string): Array<"temperature" | "pressure"> {
+  const normalized = normalizeQuery(text);
+  return [
+    ...(TEMPERATURE.test(normalized) ? (["temperature"] as const) : []),
+    ...(PRESSURE.test(normalized) ? (["pressure"] as const) : []),
+  ];
+}
+
 export function hasUnsupportedAggregation(text: string): boolean {
   return /(?<![\p{L}])(?:median\p{L}*|медіан\p{L}*|percentil\p{L}*|перцентил\p{L}*|процентил\p{L}*|quantil\p{L}*|квантил\p{L}*|standard deviation|std\.?\s?dev\p{L}*|stdev|variance|дисперс\p{L}*|стандартн\p{L}*\s+відхил\p{L}*|середньоквадратичн\p{L}*)/iu.test(
     text,

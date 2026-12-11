@@ -550,4 +550,29 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
     }
   });
+
+  it("keeps «temperature and pressure» restricted to those quantities (#2279 review)", async () => {
+    const mixed = () => ({
+      status: "available",
+      items: [
+        reading("115-1", 4.2),
+        { ...reading("115-2", 3.1), metric: "pressure.process", unit: "bar" },
+        { ...reading("115-3", 42), metric: "energy.active_power", unit: "W" },
+      ],
+    });
+    const sensor = await answerFastQuery(
+      "current temperature and pressure of sensor 115-3",
+      fakeTools({ get_current_readings: mixed }).run,
+      OPTIONS,
+    );
+    expect(sensor.mode).toBe("unavailable");
+    const equipment = await answerFastQuery(
+      "current temperature and pressure of CoolesSlim",
+      fakeTools({ get_current_readings: mixed }).run,
+      OPTIONS,
+    );
+    expect(equipment.text).toContain("115-1");
+    expect(equipment.text).toContain("115-2");
+    expect(equipment.text).not.toContain("42.0 W");
+  });
 });

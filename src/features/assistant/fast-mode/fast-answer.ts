@@ -1,5 +1,5 @@
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
-import { hasUnsupportedAggregation, hasValueCondition, parseQuery } from "./parse-query";
+import { hasUnsupportedAggregation, hasValueCondition, namedQuantities, parseQuery } from "./parse-query";
 
 /**
  * #2279 (AI-02): Fast Engineering Mode — answers simple questions from the read-only tools of AI-01 with fixed
@@ -424,15 +424,22 @@ export async function answerFastQuery(
   // answered in watts)
   const sensorMetric = target.reading?.metric;
   const sensorFamily = sensorMetric ? metricFamily(sensorMetric) : null;
+  // #2279 review: «temperature and pressure» keeps both families as the restriction (the plan's metric is then null)
+  const named = namedQuantities(question);
+  const wanted: Array<"temperature" | "pressure"> = plan.metric
+    ? [plan.metric]
+    : named.length === 2
+      ? named
+      : [];
   // an «unknown» metric (a legacy channel) is not a mismatch: the statistics tool resolves it from the catalog
   if (
     target.reading &&
-    plan.metric &&
+    wanted.length &&
     sensorMetric &&
     sensorMetric !== "unknown" &&
-    !metricMatches(sensorMetric, plan.metric)
+    !wanted.some((family) => metricMatches(sensorMetric, family))
   ) {
-    const asked = QUANTITY_TEXT[lang][plan.metric];
+    const asked = wanted.map((family) => QUANTITY_TEXT[lang][family]).join(lang === "uk" ? " чи " : " or ");
     const measured = (sensorFamily ? QUANTITY_TEXT[lang][sensorFamily] : null) ?? sensorMetric;
     return answer(
       "unavailable",
@@ -450,8 +457,10 @@ export async function answerFastQuery(
   if (plan.intent === "current_readings" || plan.intent === "current_reading") {
     // #2279 review: «current pressure» shows the pressure readings only
     // #2279 review: a metric family matches its dotted ids («temperature.probe», «pressure.process»)
-    const shown = plan.metric
-      ? target.readings.filter((reading) => metricMatches(reading.metric ?? "temperature", plan.metric))
+    const shown = wanted.length
+      ? target.readings.filter((reading) =>
+          wanted.some((family) => metricMatches(reading.metric ?? "temperature", family)),
+        )
       : target.readings;
     const lines = shown.map((reading) => readingLine(reading, timeZone, lang));
     const empty =
