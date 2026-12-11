@@ -979,6 +979,65 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_a_retry_right_after_the_rollback_releases_the_locks_finds_it_rolled_back(self):
+        """Codex P2 on PR #2245: the rollback's outcome is recorded before the operation locks are released."""
+        from unittest.mock import patch
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+            agent = case.agent
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                return device.profile_version, [
+                    t.lifecycle for t in registry.document.targets if t.device_id == device.device_id
+                ]
+
+            assert agent.commissioning_activation(request("two", 2))["state"] == "active"
+            journal = agent._commissioning_activation_journal
+            real_save = journal.save
+
+            def failing_save(activation_id, fingerprint, journal_state, document):
+                if journal_state == "prepared":
+                    raise RuntimeError("stopped before the prepared record was written")
+                return real_save(activation_id, fingerprint, journal_state, document)
+
+            with patch.object(journal, "save", side_effect=failing_save):
+                with self.assertRaisesRegex(RuntimeError, "stopped before"):
+                    agent.commissioning_activation(request("four", 4))
+            assert journal.load("four")["state"] == "reprofiling"
+
+            # the scheduler is reconciled after the rollback released its locks; a retry of the same request
+            # arrives exactly then
+            retries = []
+            real_reconcile = agent.scheduler.reconcile
+
+            def reconcile_with_a_retry(snapshot):
+                real_reconcile(snapshot)
+                if not retries:
+                    retries.append(agent.commissioning_activation(request("four", 4)))
+
+            with patch.object(agent.scheduler, "reconcile", side_effect=reconcile_with_a_retry):
+                rolled = agent.commissioning_activation(request("four", 4, action="rollback"))
+
+            assert rolled["state"] == "rolled_back"
+            assert retries and retries[0]["state"] == "rolled_back"
+            # nothing was reactivated behind the rollback's back, and the record says so
+            assert state() == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+            assert journal.load("four")["state"] == "rolled_back"
+        finally:
+            case.tearDown()
+
 
 if __name__ == "__main__":
     unittest.main()

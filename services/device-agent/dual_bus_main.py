@@ -1016,10 +1016,12 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             if journal["state"] in {"rolled_back", "recovery_required"}:
                 return self._activation_response(request, journal)
             state, document, registry_changed = self._rollback_under_locks(request, journal)
+            # #2236: the outcome is recorded before the locks are released. A retry of this activation that
+            # takes the locks next must find it rolled back, not resume it from «reprofiling» or «prepared».
+            self._commissioning_activation_journal.save(request.activation_id, fingerprint, state, document)
         # the scheduler takes the registry lock itself, so it is reconciled only after the locks are released
         if registry_changed:
             self.scheduler.reconcile(self._registry_snapshot())
-        self._commissioning_activation_journal.save(request.activation_id, fingerprint, state, document)
         return self._activation_response(request, {**document, "state": state})
 
     def _rollback_under_locks(
