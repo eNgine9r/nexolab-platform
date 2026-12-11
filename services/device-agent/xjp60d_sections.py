@@ -15,6 +15,13 @@ def connected_count(version: str) -> int | None:
     return int(value)
 
 
+def is_attached_count_increase(existing_version: str, requested_version: str) -> bool:
+    """#2236: both are section profiles and the request declares more attached probes than are enrolled."""
+    existing = connected_count(existing_version)
+    requested = connected_count(requested_version)
+    return existing is not None and requested is not None and requested > existing
+
+
 def section_units(base: int) -> range:
     if isinstance(base, bool) or not isinstance(base, int) or not 1 <= base <= 242:
         raise ValueError("Six section addresses must fit within 1..247")

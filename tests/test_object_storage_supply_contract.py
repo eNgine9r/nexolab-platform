@@ -20,6 +20,9 @@ def test_versitygw_source_and_fixed_sdk_are_exact_for_both_architectures() -> No
     assert "GOTOOLCHAIN=local" in DOCKERFILE
     assert "CGO_ENABLED=0" in DOCKERFILE
     assert "golang.org/x/net@v0.62.0" in DOCKERFILE
+    # #2269: CVE-2026-116591 is fixed in klauspost/compress 1.20.2; the built binary is checked for that version
+    assert "github.com/klauspost/compress@v1.20.2" in DOCKERFILE
+    assert "github.com/klauspost/compress[[:space:]]+v1\\.20\\.2[[:space:]]" in DOCKERFILE
     assert "go mod verify" in DOCKERFILE
     assert "go mod download" in DOCKERFILE
     assert "-o /out/versitygw ./cmd/versitygw" in DOCKERFILE

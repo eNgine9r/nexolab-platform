@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 EquipmentHealthStatus = Literal["normal", "warning", "alarm", "offline"]
@@ -102,9 +102,22 @@ class RefrigerationEquipmentResponse(BaseModel):
     total_sensors: int
     active_alarms: int
     last_seen_at: datetime | None
+    # #2239: UTC end of the operator-declared «Поза роботою» window; null when not declared.
+    out_of_service_until: datetime | None = None
     version: int
     created_at: datetime
     updated_at: datetime
+
+
+class EquipmentOutOfServiceUpdate(BaseModel):
+    """#2239: declare or end the «Поза роботою» window of one cabinet.
+
+    `until` is the timezone-aware end of the window; null ends the mode at once.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    until: AwareDatetime | None
 
 
 class RefrigerationEquipmentListResponse(BaseModel):

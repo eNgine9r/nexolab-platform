@@ -798,6 +798,66 @@ class AcquisitionRegistry:
         )
         return _validate_document(document), changes, affected
 
+    def with_xjp60d_section_profile(
+        self, bus_id: str, unit_id: int, *, profile_version: str
+    ) -> tuple[RegistryDocument, list[dict[str, str]]]:
+        """#2236: change the declared attached-probe count of an enrolled section instrument in place.
+
+        The device, its six targets and their telemetry channel identifiers stay the same, so bindings and
+        history keep pointing at them. A newly declared input leaves `reserve` for the non-polling
+        `discovery_only`; only an activation makes it polled. An input that is declared unattached again
+        returns to `reserve`, and that is refused while it is still polled.
+        """
+        count = connected_count(profile_version)
+        if count is None:
+            raise ValueError("A section profile is required")
+        device = next(
+            (item for item in self.document.devices if item.bus_id == bus_id and item.unit_id == unit_id), None
+        )
+        previous = connected_count(device.profile_version) if device is not None else None
+        if device is None or previous is None or device.device_family != "xjp60d":
+            raise ValueError("No enrolled section instrument at this bus and first address")
+        if previous == count:
+            return self.document, []
+        changes = [
+            {
+                "entity": "device_profile",
+                "id": device.device_id,
+                "from": device.profile_version,
+                "to": profile_version,
+            }
+        ]
+        targets: list[RegistryTarget] = []
+        for target in self.document.targets:
+            if target.device_id != device.device_id:
+                targets.append(target)
+                continue
+            channel = int(target.key.split("-")[-1])
+            lifecycle = target.lifecycle
+            if channel > count:
+                if lifecycle == "active":
+                    raise ValueError("A polled section input cannot be declared unattached; stop it first")
+                lifecycle = "reserve"
+            elif channel > previous and lifecycle == "reserve":
+                lifecycle = "discovery_only"
+            if lifecycle != target.lifecycle:
+                changes.append(
+                    {"entity": "target", "id": target.target_id, "from": target.lifecycle, "to": lifecycle}
+                )
+            targets.append(replace(target, profile_version=profile_version, lifecycle=lifecycle))
+        devices = tuple(
+            replace(item, profile_version=profile_version) if item.device_id == device.device_id else item
+            for item in self.document.devices
+        )
+        document = replace(
+            self.document,
+            revision=self.document.revision + 1,
+            devices=devices,
+            targets=tuple(targets),
+            updated_at=_now(),
+        )
+        return _validate_document(document), changes
+
     def with_xjp60d_enrollment(
         self, unit_ids: Iterable[int], *, profile_version: str = XJP60D_PROFILE_VERSION,
         bus_for_unit: Callable[[int], str] | None = None,
@@ -1815,6 +1875,32 @@ class AcquisitionRegistryStore:
     ) -> AcquisitionRegistry:
         document, changes = registry.with_xjp60d_enrollment(
             unit_ids, profile_version=profile_version, bus_for_unit=bus_for_unit
+        )
+        if not changes:
+            return registry
+        return self._commit_candidate(
+            registry,
+            document,
+            changes,
+            expected_revision=expected_revision,
+            actor=actor,
+            reason=reason,
+        )
+
+    def reprofile_xjp60d_sections(
+        self,
+        registry: AcquisitionRegistry,
+        *,
+        expected_revision: int,
+        bus_id: str,
+        unit_id: int,
+        profile_version: str,
+        actor: str,
+        reason: str,
+    ) -> AcquisitionRegistry:
+        """#2236: persist an in-place change of a section instrument's attached-probe count, with an audit row."""
+        document, changes = registry.with_xjp60d_section_profile(
+            bus_id, unit_id, profile_version=profile_version
         )
         if not changes:
             return registry

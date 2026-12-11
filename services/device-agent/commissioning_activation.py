@@ -101,14 +101,47 @@ class CommissioningActivationJournal:
         document = json.loads(str(row[2]))
         if not isinstance(document, dict):
             raise RuntimeError("activation journal document is invalid")
-        return {"fingerprint_sha256": str(row[0]), "state": str(row[1]), **document}
+        # the journal's own columns are authoritative: a document saved from an earlier read must not bring
+        # that read's state back
+        return {**document, "fingerprint_sha256": str(row[0]), "state": str(row[1])}
 
-    def open_for_device(self, device_id: str) -> list[str]:
-        """Activation ids whose outcome is still undecided for one registry device."""
+    def holding(self) -> list[dict[str, Any]]:
+        """Every activation that holds something in the registry: active ones and those that were journaled
+        but are not finished (`reprofiling`, `prepared`), with its identifier and its place in the journal.
+
+        `sequence` is the order in which activations were first journaled. It is the row's own number: an
+        update keeps it and rows are never deleted, so it tells two activations apart even when neither
+        changed the registry.
+        """
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT activation_id, rowid, document FROM commissioning_activation_journal "
+                "WHERE state IN ('active', 'prepared', 'reprofiling')"
+            ).fetchall()
+        documents = []
+        for activation_id, sequence, encoded in rows:
+            document = json.loads(str(encoded))
+            if isinstance(document, dict):
+                documents.append({**document, "activation_id": str(activation_id), "sequence": int(sequence)})
+        return documents
+
+    def sequence(self, activation_id: str) -> int | None:
+        with self._lock:
+            row = self._connection.execute(
+                "SELECT rowid FROM commissioning_activation_journal WHERE activation_id = ?", (activation_id,)
+            ).fetchone()
+        return int(row[0]) if row is not None else None
+
+    def open_for_device(self, device_id: str, *, bus_id: str | None = None, unit_id: int | None = None) -> list[str]:
+        """Activation ids whose outcome is still undecided for one registry device.
+
+        A journal names the device by its id, or, while a count increase is being written (`reprofiling`,
+        #2236), by its bus and first address only. An unreadable journal counts as undecided.
+        """
         with self._lock:
             rows = self._connection.execute(
                 "SELECT activation_id, document FROM commissioning_activation_journal "
-                "WHERE state IN ('prepared', 'recovery_required') ORDER BY activation_id"
+                "WHERE state IN ('prepared', 'reprofiling', 'recovery_required') ORDER BY activation_id"
             ).fetchall()
         result = []
         for activation_id, encoded in rows:
@@ -117,11 +150,17 @@ class CommissioningActivationJournal:
             except json.JSONDecodeError:
                 result.append(str(activation_id))
                 continue
-            if not isinstance(document, dict) or document.get("device_id") == device_id:
+            if (
+                not isinstance(document, dict)
+                or document.get("device_id") == device_id
+                or (bus_id is not None and document.get("bus_id") == bus_id and document.get("unit_id") == unit_id)
+            ):
                 result.append(str(activation_id))
         return result
 
     def save(self, activation_id: str, fingerprint: str, state: str, document: dict[str, Any]) -> None:
+        # the state and the fingerprint live in their own columns; a copy inside the document would go stale
+        document = {key: value for key, value in document.items() if key not in ("state", "fingerprint_sha256")}
         encoded = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         with self._lock, self._connection:
             self._connection.execute(

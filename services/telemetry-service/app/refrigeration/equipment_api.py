@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime
 from typing import Callable
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
@@ -12,6 +13,7 @@ from app.refrigeration.equipment_repository import (
     EquipmentLifecycleConflictError,
     EquipmentNodeNotFoundError,
     EquipmentNotFoundError,
+    EquipmentOutOfServiceWindowError,
     EquipmentRepositoryError,
     EquipmentVersionConflictError,
     PostgresRefrigerationEquipmentRepository,
@@ -20,6 +22,7 @@ from app.refrigeration.models import RefrigerationEquipmentRecord
 from app.refrigeration.schemas import (
     ApiErrorDetail,
     ApiErrorResponse,
+    EquipmentOutOfServiceUpdate,
     RefrigerationEquipmentCreate,
     RefrigerationEquipmentListResponse,
     RefrigerationEquipmentResponse,
@@ -168,6 +171,55 @@ def create_refrigeration_equipment_router(
         response.headers["ETag"] = equipment_etag(item.version)
         return equipment_response(item)
 
+    @router.put(
+        "/{equipment_id}/out-of-service",
+        response_model=RefrigerationEquipmentResponse,
+        responses={
+            404: {"model": ApiErrorResponse},
+            409: {"model": ApiErrorResponse},
+            422: {"model": ApiErrorResponse},
+            428: {"model": ApiErrorResponse},
+        },
+    )
+    def set_equipment_out_of_service(
+        equipment_id: str,
+        payload: EquipmentOutOfServiceUpdate,
+        request: Request,
+        response: Response,
+        if_match: str = Header(alias="If-Match"),
+        audit_reason: str | None = Header(
+            default=None,
+            alias="X-Audit-Reason",
+            max_length=1024,
+        ),
+        authorized: AuthorizedRequest = Depends(manage_access),
+    ) -> RefrigerationEquipmentResponse:
+        """#2239: declare or end the «Поза роботою» window; nothing else of the passport changes."""
+        try:
+            item = repository.set_out_of_service(
+                equipment_id,
+                payload.until,
+                expected_version=parse_equipment_if_match(if_match),
+                organization_id=authorized.principal.organization_id,
+                audit_repository=security_repository,
+                audit_event=_audit_event(
+                    authorized,
+                    request,
+                    action=(
+                        "equipment.out_of_service.ended"
+                        if payload.until is None
+                        else "equipment.out_of_service.declared"
+                    ),
+                    entity_type="refrigeration_equipment",
+                    entity_id=equipment_id,
+                    reason=audit_reason,
+                ),
+            )
+        except EquipmentRepositoryError as error:
+            raise _repository_http_error(error) from error
+        response.headers["ETag"] = equipment_etag(item.version)
+        return equipment_response(item)
+
     @router.delete(
         "/{equipment_id}",
         status_code=status.HTTP_204_NO_CONTENT,
@@ -244,10 +296,20 @@ def equipment_response(
         total_sensors=item.total_sensors,
         active_alarms=item.active_alarms,
         last_seen_at=item.last_seen_at,
+        out_of_service_until=_as_utc(item.out_of_service_until),
         version=item.version,
         created_at=item.created_at,
         updated_at=item.updated_at,
     )
+
+
+def _as_utc(value: datetime | None) -> datetime | None:
+    """The deadline is stored in UTC; a driver that returns it without an offset still means UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=UTC)
+    return value.astimezone(UTC)
 
 
 def _access_dependency(
@@ -330,7 +392,7 @@ def _repository_http_error(error: EquipmentRepositoryError) -> HTTPException:
         ),
     ):
         return _api_http_error(409, error.code, str(error))
-    if isinstance(error, EquipmentNodeNotFoundError):
+    if isinstance(error, (EquipmentNodeNotFoundError, EquipmentOutOfServiceWindowError)):
         return _api_http_error(422, error.code, str(error))
     if isinstance(error, EquipmentNotFoundError):
         return _api_http_error(404, error.code, str(error))

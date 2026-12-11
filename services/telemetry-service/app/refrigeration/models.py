@@ -108,6 +108,8 @@ class RefrigerationEquipmentRecord(Base):
     total_sensors: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     active_alarms: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # #2239: operator-declared «Поза роботою» window. NULL = not declared; a past value = expired.
+    out_of_service_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(

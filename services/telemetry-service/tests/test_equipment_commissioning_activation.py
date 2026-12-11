@@ -502,6 +502,466 @@ def test_section_activation_plan_has_new_identity_and_rejects_range_overlap(tmp_
             assert plan["binding_kind"] == "standalone_instrument"
 
 
+def _section_pair(database: Database, *, enrolled: int, requested: int, **peer_overrides: object) -> None:
+    """`peer` is the active registration of a section instrument; `session-1` asks for another count."""
+    with Session(database.engine) as db, db.begin():
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        row.profile_id = f"dixell-xjp60d-sections-{requested}"
+        row.profile_version = f"dixell-xjp60d-sections-v1-{requested}"
+        row.manufacturer = "Dixell"
+        row.model = "XJP60D"
+        row.unit_id = 7
+        row.display_name = "K.120"
+        row.target_equipment_key = None
+        fields = {column.name: getattr(row, column.name) for column in row.__table__.columns}
+        fields.update(
+            id="peer", create_idempotency_key="peer", lifecycle="active",
+            profile_id=f"dixell-xjp60d-sections-{enrolled}",
+            profile_version=f"dixell-xjp60d-sections-v1-{enrolled}",
+        )
+        fields.update(peer_overrides)
+        db.add(EquipmentCommissioningSession(**fields))
+
+
+def test_plan_accepts_the_same_section_instrument_with_more_attached_probes(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=6)
+    with Session(database.engine) as db:
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        plan = CommissioningActivationRepository._plan(db, row, preflight, ORG)
+    # the same telemetry identity as before: channels, bindings and history stay where they are
+    assert plan["telemetry_equipment_id"] == "XJP60D-S:rs485-main:7"
+    assert plan["supersedes_session_ids"] == ["peer"]
+
+
+@pytest.mark.parametrize(
+    "enrolled,requested,overrides,message",
+    [
+        (6, 2, {}, "address range"),  # fewer probes than are registered
+        (4, 4, {}, "address range"),  # the same count is a second registration, not a change
+        (2, 6, {"unit_id": 8}, "address range"),  # another instrument inside the requested range
+        (2, 6, {"stable_transport_identifier": "/dev/serial/by-id/usb-other"}, "address range"),
+    ],
+)
+def test_plan_still_refuses_everything_but_a_count_increase_of_the_same_instrument(
+    tmp_path: Path, enrolled: int, requested: int, overrides: dict[str, object], message: str
+) -> None:
+    from app.commissioning.activation_repository import CommissioningActivationConflictError
+
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=enrolled, requested=requested, **overrides)
+    with Session(database.engine) as db:
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        with pytest.raises(CommissioningActivationConflictError, match=message):
+            CommissioningActivationRepository._plan(db, row, preflight, ORG)
+
+
+def _section_attempt(database: Database) -> None:
+    from app.commissioning.models import EquipmentCommissioningActivationAttempt
+
+    with Session(database.engine) as db, db.begin():
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        plan = CommissioningActivationRepository._plan(db, row, preflight, ORG)
+        row.lifecycle = "pending_activation"
+        db.add(
+            EquipmentCommissioningActivationAttempt(
+                id="attempt-sections", organization_id=ORG, session_id="session-1",
+                preflight_attempt_id="preflight-1", idempotency_key="attempt-sections",
+                command_sha256="2" * 64, session_version=row.version, state="pending_activation",
+                plan=plan, evidence=None, actor_subject="engineer",
+                started_at=datetime.now(UTC), completed_at=None,
+            )
+        )
+
+
+def test_confirmed_count_increase_closes_the_earlier_registration_with_an_audit_entry(tmp_path: Path) -> None:
+    from sqlalchemy import select
+
+    from app.security.models import SecurityAuditEvent
+
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=6)
+    _section_attempt(database)
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+
+    repository.complete(
+        "attempt-sections", organization_id=ORG, state="active", evidence={},
+        audit_event=_audit("equipment.commissioning.activation.completed"),
+    )
+
+    with Session(database.engine) as db:
+        current = db.get(EquipmentCommissioningSession, "session-1")
+        earlier = db.get(EquipmentCommissioningSession, "peer")
+        assert current.lifecycle == "active"
+        # one active registration per instrument: the earlier one is closed, not left as a duplicate
+        assert earlier.lifecycle == "cancelled" and earlier.cancelled_at is not None
+        events = db.scalars(
+            select(SecurityAuditEvent).where(
+                SecurityAuditEvent.action == "equipment.commissioning.session.superseded"
+            )
+        ).all()
+        assert [event.entity_id for event in events] == ["peer"]
+        assert events[0].after_snapshot["superseded_by_session_id"] == "session-1"
+        assert events[0].after_snapshot["modbus_writes"] == "none"
+
+
+@pytest.mark.parametrize("state", ["rolled_back", "activation_failed", "recovery_required"])
+def test_unconfirmed_count_increase_leaves_the_earlier_registration_active(tmp_path: Path, state: str) -> None:
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=6)
+    _section_attempt(database)
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+
+    repository.complete(
+        "attempt-sections", organization_id=ORG, state=state, evidence={},
+        audit_event=_audit("equipment.commissioning.activation.completed"),
+    )
+
+    with Session(database.engine) as db:
+        earlier = db.get(EquipmentCommissioningSession, "peer")
+        assert earlier.lifecycle == "active" and earlier.cancelled_at is None
+
+
+def test_registration_changed_after_the_plan_is_not_closed(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=6)
+    _section_attempt(database)
+    # between the plan and its confirmation the earlier registration stopped describing this instrument
+    with Session(database.engine) as db, db.begin():
+        db.get(EquipmentCommissioningSession, "peer").unit_id = 20
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+
+    repository.complete(
+        "attempt-sections", organization_id=ORG, state="active", evidence={},
+        audit_event=_audit("equipment.commissioning.activation.completed"),
+    )
+
+    with Session(database.engine) as db:
+        assert db.get(EquipmentCommissioningSession, "peer").lifecycle == "active"
+
+
+def test_two_count_increases_verified_at_once_leave_one_active_registration(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=6)
+    _section_attempt(database)
+    # a four-probe registration of the same instrument was planned at the same time and confirmed first: the
+    # plan of the six-probe one does not know it
+    with Session(database.engine) as db, db.begin():
+        peer = db.get(EquipmentCommissioningSession, "peer")
+        fields = {column.name: getattr(peer, column.name) for column in peer.__table__.columns}
+        fields.update(
+            id="middle", create_idempotency_key="middle", lifecycle="active",
+            profile_id="dixell-xjp60d-sections-4", profile_version="dixell-xjp60d-sections-v1-4",
+        )
+        db.add(EquipmentCommissioningSession(**fields))
+        # and another instrument on the same bus, which must not be touched
+        fields.update(id="other", create_idempotency_key="other", unit_id=20)
+        db.add(EquipmentCommissioningSession(**fields))
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+
+    repository.complete(
+        "attempt-sections", organization_id=ORG, state="active", evidence={},
+        audit_event=_audit("equipment.commissioning.activation.completed"),
+    )
+
+    with Session(database.engine) as db:
+        lifecycles = {
+            name: db.get(EquipmentCommissioningSession, name).lifecycle
+            for name in ("session-1", "peer", "middle", "other")
+        }
+    assert lifecycles == {"session-1": "active", "peer": "cancelled", "middle": "cancelled", "other": "active"}
+
+
+def test_smaller_registration_confirmed_after_a_larger_one_is_the_one_that_closes(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=4)
+    _section_attempt(database)
+    with Session(database.engine) as db, db.begin():
+        peer = db.get(EquipmentCommissioningSession, "peer")
+        fields = {column.name: getattr(peer, column.name) for column in peer.__table__.columns}
+        fields.update(
+            id="larger", create_idempotency_key="larger", lifecycle="active",
+            profile_id="dixell-xjp60d-sections-6", profile_version="dixell-xjp60d-sections-v1-6",
+        )
+        db.add(EquipmentCommissioningSession(**fields))
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+
+    repository.complete(
+        "attempt-sections", organization_id=ORG, state="active", evidence={},
+        audit_event=_audit("equipment.commissioning.activation.completed"),
+    )
+
+    from sqlalchemy import select
+
+    from app.security.models import SecurityAuditEvent
+
+    with Session(database.engine) as db:
+        # the six-probe registration is what the agent polls: it stays, and it stays alone
+        assert db.get(EquipmentCommissioningSession, "larger").lifecycle == "active"
+        assert db.get(EquipmentCommissioningSession, "session-1").lifecycle == "cancelled"
+        assert db.get(EquipmentCommissioningSession, "peer").lifecycle == "cancelled"
+        events = db.scalars(
+            select(SecurityAuditEvent).where(
+                SecurityAuditEvent.action == "equipment.commissioning.session.superseded"
+            )
+        ).all()
+        assert sorted(event.entity_id for event in events) == ["peer", "session-1"]
+        assert {event.after_snapshot["superseded_by_session_id"] for event in events} == {"larger"}
+
+
+def test_plan_refuses_an_address_range_whose_activation_is_still_being_verified(tmp_path: Path) -> None:
+    from app.commissioning.activation_repository import CommissioningActivationConflictError
+
+    database = _database(tmp_path)
+    _section_pair(database, enrolled=2, requested=6)
+    with Session(database.engine) as db, db.begin():
+        peer = db.get(EquipmentCommissioningSession, "peer")
+        fields = {column.name: getattr(peer, column.name) for column in peer.__table__.columns}
+        fields.update(
+            id="verifying", create_idempotency_key="verifying", lifecycle="pending_activation",
+            profile_id="dixell-xjp60d-sections-4", profile_version="dixell-xjp60d-sections-v1-4",
+        )
+        db.add(EquipmentCommissioningSession(**fields))
+    with Session(database.engine) as db:
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        with pytest.raises(CommissioningActivationConflictError, match="still being verified"):
+            CommissioningActivationRepository._plan(db, row, preflight, ORG)
+    # once that activation is finished either way, the count change can be planned
+    with Session(database.engine) as db, db.begin():
+        db.get(EquipmentCommissioningSession, "verifying").lifecycle = "rolled_back"
+    with Session(database.engine) as db:
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        assert CommissioningActivationRepository._plan(db, row, preflight, ORG)["supersedes_session_ids"] == ["peer"]
+
+
+class FakeSectionAgent:
+    """A section instrument on a simulated Device Agent: it keeps the declared probe count of the instrument,
+    polls that many inputs and restores the earlier count on a rollback."""
+
+    def __init__(self, database: Database, *, report_telemetry: bool = True) -> None:
+        self.database = database
+        self.report_telemetry = report_telemetry
+        self.calls: list[DeviceAgentActivationCommand] = []
+        self.polled = 0
+        self._before: dict[str, int] = {}
+        self._samples = 500
+
+    def execute(self, command: DeviceAgentActivationCommand) -> dict[str, object]:
+        self.calls.append(command)
+        count = int(command.profile_id.rsplit("-", 1)[1])
+        if command.action == "activate":
+            self._before[command.activation_id] = self.polled
+            self.polled = count
+            state = "active"
+            if self.report_telemetry:
+                now = datetime.now(UTC)
+                self._samples += 1
+                with Session(self.database.engine) as session, session.begin():
+                    session.add(
+                        TelemetryLatest(
+                            sample_id=self._samples, event_id=str(uuid4()), node_id=command.node_id,
+                            captured_at=now, metric="temperature", value=4.2, unit="celsius", quality="valid",
+                            source="dixell-xjp60d-sections",
+                            equipment_id=f"XJP60D-S:{command.bus_id}:{command.unit_id}",
+                            channel_id=f"{command.bus_id}:{command.unit_id}-S{count:02d}-{self._samples}",
+                            alarm=None, raw_value=42, raw_status=None, stale_after_seconds=30.0, received_at=now,
+                        )
+                    )
+        else:
+            self.polled = self._before.get(command.activation_id, self.polled)
+            state = "rolled_back"
+        return {
+            "schema_version": 1, "activation_id": command.activation_id, "state": state,
+            "node_id": command.node_id, "bus_id": command.bus_id,
+            "stable_transport_identifier": command.stable_transport_identifier, "unit_id": command.unit_id,
+            "profile_id": command.profile_id, "profile_version": command.profile_version,
+            "device_id": f"xjp60d-sections:{command.bus_id}:{command.unit_id}",
+            "target_ids": [f"{command.bus_id}:{command.unit_id}-S{index:02d}" for index in range(1, self.polled + 1)],
+            "registry_revision": 5 + len(self.calls),
+            "telemetry_source": "dixell-xjp60d-sections",
+            "telemetry_equipment_id": f"XJP60D-S:{command.bus_id}:{command.unit_id}",
+            "polling_mode": "read_only_fc03", "modbus_writes": "none", "hardware_writes": "none", "reason": None,
+        }
+
+    def health(self, *, node_id: str, target_ids: list[str]) -> dict[str, object]:
+        return {
+            "status": "ok", "node_id": node_id, "mqtt_connected": True, "workers_healthy": True,
+            "expected_bus_workers": 1, "active_bus_workers": 1, "target_ids": target_ids,
+        }
+
+
+def _section_registration(database: Database, session_id: str, count: int) -> None:
+    """A verified registration of the section instrument at address 7 with a fresh matching preflight."""
+    profile = {"profile_id": f"dixell-xjp60d-sections-{count}", "profile_version": f"dixell-xjp60d-sections-v1-{count}"}
+    with Session(database.engine) as db, db.begin():
+        template = db.get(EquipmentCommissioningSession, "session-1")
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        intent = dict(
+            profile, manufacturer="Dixell", model="XJP60D", unit_id=7, display_name="K.120",
+            target_equipment_key=None, lifecycle="verified",
+        )
+        evidence = {**preflight.evidence, **profile, "unit_id": 7, "read_method": "modbus_rtu_fc03"}
+        if session_id == "session-1":
+            for key, value in intent.items():
+                setattr(template, key, value)
+            preflight.evidence = evidence
+            return
+        fields = {column.name: getattr(template, column.name) for column in template.__table__.columns}
+        fields.update(intent, id=session_id, create_idempotency_key=session_id)
+        db.add(EquipmentCommissioningSession(**fields))
+        db.flush()
+        attempt = {column.name: getattr(preflight, column.name) for column in preflight.__table__.columns}
+        attempt.update(
+            id=f"preflight-{session_id}", session_id=session_id, idempotency_key=f"preflight-{session_id}",
+            command_sha256="3" * 64, evidence=evidence,
+        )
+        db.add(EquipmentCommissioningPreflightAttempt(**attempt))
+
+
+def _run_section_activation(service: CommissioningActivationService, session_id: str):
+    return service.run(
+        session_id, organization_id=ORG, expected_version=2, idempotency_key=f"activate-{session_id}",
+        actor_subject="engineer",
+        started_audit_event=_audit("equipment.commissioning.activation.started"),
+        completed_audit_event=_audit("equipment.commissioning.activation.completed"),
+        binding_audit_event=_audit("equipment.controller_binding.updated"),
+    )
+
+
+def test_whole_path_two_probes_then_six_keeps_one_registration_and_the_telemetry_identity(tmp_path: Path) -> None:
+    from sqlalchemy import select
+
+    from app.security.models import SecurityAuditEvent
+
+    database = _database(tmp_path)
+    agent = FakeSectionAgent(database)
+    service = _service(database, agent)  # type: ignore[arg-type]
+
+    _section_registration(database, "session-1", 2)
+    first = _run_section_activation(service, "session-1")
+    assert first.state == "active" and agent.polled == 2
+    assert first.plan["supersedes_session_ids"] == []
+
+    # four more probes are attached: the operator registers the same instrument with six
+    _section_registration(database, "six", 6)
+    second = _run_section_activation(service, "six")
+
+    assert second.state == "active" and agent.polled == 6
+    assert second.plan["supersedes_session_ids"] == ["session-1"]
+    # the same telemetry identity: channels, bindings and history stay where they are
+    assert second.plan["telemetry_equipment_id"] == first.plan["telemetry_equipment_id"] == "XJP60D-S:rs485-main:7"
+    assert second.evidence["binding"]["kind"] == "standalone_instrument"
+    assert second.evidence["modbus_writes"] == "none" and second.evidence["hardware_writes"] == "none"
+    # the agent was asked to activate twice and never to roll back
+    assert [(call.action, call.profile_id) for call in agent.calls] == [
+        ("activate", "dixell-xjp60d-sections-2"),
+        ("activate", "dixell-xjp60d-sections-6"),
+    ]
+    with Session(database.engine) as db:
+        assert db.get(EquipmentCommissioningSession, "six").lifecycle == "active"
+        assert db.get(EquipmentCommissioningSession, "session-1").lifecycle == "cancelled"
+        assert db.query(RefrigerationControllerBinding).count() == 0
+        superseded = db.scalars(
+            select(SecurityAuditEvent).where(
+                SecurityAuditEvent.action == "equipment.commissioning.session.superseded"
+            )
+        ).all()
+        assert [event.entity_id for event in superseded] == ["session-1"]
+        assert superseded[0].after_snapshot["superseded_by_session_id"] == "six"
+
+
+def test_whole_path_count_increase_without_new_telemetry_is_rolled_back_to_two_probes(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    agent = FakeSectionAgent(database)
+    service = _service(database, agent)  # type: ignore[arg-type]
+    _section_registration(database, "session-1", 2)
+    assert _run_section_activation(service, "session-1").state == "active"
+
+    _section_registration(database, "six", 6)
+    agent.report_telemetry = False
+    # the reading of the first activation must not count as evidence for the second one
+    with Session(database.engine) as db, db.begin():
+        for row in db.query(TelemetryLatest).all():
+            row.received_at = datetime.now(UTC) - timedelta(minutes=5)
+    failed = _run_section_activation(service, "six")
+
+    assert failed.state == "rolled_back"
+    assert [call.action for call in agent.calls] == ["activate", "activate", "rollback"]
+    # the instrument is back at two polled inputs and its registration is untouched
+    assert agent.polled == 2
+    with Session(database.engine) as db:
+        assert db.get(EquipmentCommissioningSession, "session-1").lifecycle == "active"
+        assert db.get(EquipmentCommissioningSession, "six").lifecycle == "rolled_back"
+
+
+def test_bus_ownership_lock_key_is_stable_and_distinct_per_bus() -> None:
+    from app.commissioning.activation_repository import bus_ownership_lock_id
+
+    key = bus_ownership_lock_id(ORG, "edge-01", "rs485-main")
+    assert key == bus_ownership_lock_id(ORG, "edge-01", "rs485-main")
+    assert -(2**63) <= key < 2**63
+    assert len({
+        key,
+        bus_ownership_lock_id(ORG, "edge-01", "rs485-other"),
+        bus_ownership_lock_id(ORG, "edge-02", "rs485-main"),
+        bus_ownership_lock_id("00000000-0000-0000-0000-000000000002", "edge-01", "rs485-main"),
+    }) == 4
+
+
+def test_prepare_refuses_an_intent_that_moved_to_another_bus_while_it_waited(tmp_path: Path, monkeypatch) -> None:
+    from app.commissioning.activation_repository import CommissioningActivationConflictError
+
+    database = _database(tmp_path)
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+    real = repository._serialize_bus_ownership
+
+    def moved_meanwhile(db, session_id, organization_id):
+        real(db, session_id, organization_id)
+        # the serialisation was taken for another bus than the one the registration is on now
+        return ("edge-01", "rs485-elsewhere")
+
+    monkeypatch.setattr(repository, "_serialize_bus_ownership", moved_meanwhile)
+    with pytest.raises(CommissioningActivationConflictError, match="intent changed"):
+        repository.prepare(
+            "session-1", organization_id=ORG, expected_version=2, idempotency_key="moved",
+            actor_subject="engineer", freshness_seconds=60.0,
+            audit_event=_audit("equipment.commissioning.activation.started"),
+        )
+
+
+@pytest.mark.integration
+def test_postgres_bus_ownership_lock_makes_a_second_transaction_wait() -> None:
+    import os
+
+    from sqlalchemy import text
+
+    from app.commissioning.activation_repository import bus_ownership_lock_id
+
+    database_url = os.environ.get("DATABASE_URL", "")
+    if not database_url.startswith("postgresql"):
+        pytest.skip("PostgreSQL integration database is not configured")
+    database = Database(database_url)
+    node = f"lock-{uuid4()}"
+    key = bus_ownership_lock_id(ORG, node, "rs485-main")
+    other = bus_ownership_lock_id(ORG, node, "rs485-other")
+    probe = text("SELECT pg_try_advisory_xact_lock(:lock_id)")
+
+    with Session(database.engine) as first, first.begin():
+        CommissioningActivationRepository._lock_bus(first, ORG, node, "rs485-main")
+        with Session(database.engine) as second, second.begin():
+            # the same bus is taken, another bus of the same node is free
+            assert second.execute(probe, {"lock_id": key}).scalar_one() is False
+            assert second.execute(probe, {"lock_id": other}).scalar_one() is True
+    # released with the transaction that took it
+    with Session(database.engine) as third, third.begin():
+        assert third.execute(probe, {"lock_id": key}).scalar_one() is True
+
+
 def test_active_session_carries_the_identity_reported_at_activation(tmp_path: Path) -> None:
     from app.commissioning.api import _response
     from app.commissioning.repository import CommissioningRepository

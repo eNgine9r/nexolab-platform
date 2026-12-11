@@ -51,6 +51,14 @@ class EquipmentBindingConflictError(EquipmentRepositoryError):
     code = "equipment_binding_conflict"
 
 
+class EquipmentOutOfServiceWindowError(EquipmentRepositoryError):
+    code = "equipment_out_of_service_window_invalid"
+
+
+# #2239: an open-ended pause would hide a cabinet's deviations for good; a declared window is short by nature.
+MAX_OUT_OF_SERVICE_WINDOW = timedelta(days=30)
+
+
 class EquipmentVersionConflictError(EquipmentRepositoryError):
     code = "equipment_version_conflict"
 
@@ -589,6 +597,63 @@ class PostgresRefrigerationEquipmentRepository:
             meter.unbound_by = actor_id.strip()
             meter.unbound_at = now
 
+    def set_out_of_service(
+        self,
+        equipment_id: str,
+        until: datetime | None,
+        *,
+        expected_version: int,
+        organization_id: str = DEFAULT_ORGANIZATION_ID,
+        audit_repository: SecurityRepository | None = None,
+        audit_event: AuditEventInput | None = None,
+        now: datetime | None = None,
+    ) -> RefrigerationEquipmentRecord:
+        """#2239: declare (`until`) or end (None) the «Поза роботою» window of one cabinet.
+
+        Only the deadline, `updated_at` and the version change; the lifecycle, the bindings and
+        every measurement stay as they are.
+        """
+        moment = now or datetime.now(UTC)
+        deadline: datetime | None = None
+        if until is not None:
+            if until.tzinfo is None or until.utcoffset() is None:
+                raise EquipmentOutOfServiceWindowError(
+                    "out-of-service deadline must be timezone-aware"
+                )
+            deadline = until.astimezone(UTC)
+            if deadline <= moment:
+                raise EquipmentOutOfServiceWindowError(
+                    "out-of-service deadline must be in the future"
+                )
+            if deadline > moment + MAX_OUT_OF_SERVICE_WINDOW:
+                raise EquipmentOutOfServiceWindowError(
+                    "out-of-service deadline must be within "
+                    f"{MAX_OUT_OF_SERVICE_WINDOW.days} days"
+                )
+        with Session(self._engine, expire_on_commit=False) as session:
+            with session.begin():
+                record = self._locked_record(session, organization_id, equipment_id)
+                self._check_version(record, expected_version)
+                if record.lifecycle_status == "retired":
+                    raise EquipmentLifecycleConflictError("retired equipment is read-only")
+                before = _equipment_snapshot(record)
+                record.out_of_service_until = deadline
+                record.updated_at = moment
+                record.version += 1
+                session.flush()
+                if audit_repository is not None and audit_event is not None:
+                    audit_repository.append_audit_event(
+                        replace(
+                            audit_event,
+                            entity_id=record.id,
+                            before_snapshot=before,
+                            after_snapshot=_equipment_snapshot(record),
+                        ),
+                        session=session,
+                    )
+            session.expunge(record)
+            return record
+
     @staticmethod
     def _locked_record(
         session: Session,
@@ -693,6 +758,9 @@ def _equipment_snapshot(
         "serviced_at": record.serviced_at.isoformat() if record.serviced_at else None,
         "lifecycle_status": record.lifecycle_status,
         "status": record.status,
+        "out_of_service_until": (
+            record.out_of_service_until.isoformat() if record.out_of_service_until else None
+        ),
         "total_sensors": record.total_sensors,
         "version": record.version,
         "created_by": record.created_by,
