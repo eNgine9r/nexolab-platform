@@ -673,4 +673,17 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     });
     expect(fresh.mode).toBe("answer");
   });
+
+  it("keeps a value condition that came with a median (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const first = await answerFastQuery(
+      "median temperature of CoolesSlim above 8 °C yesterday",
+      run,
+      OPTIONS,
+    );
+    expect(first.plan.unsupported).toEqual(["aggregation", "condition"]);
+    const maximum = await answerFastQuery("And maximum?", run, { ...OPTIONS, previous: first.plan });
+    expect(maximum.mode).toBe("not_supported");
+    expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+  });
 });

@@ -70,7 +70,7 @@ export type FastPlan = {
    * restricted by a value); kept for follow-ups that only change the period, so they are not answered with other
    * statistics.
    */
-  unsupported?: "aggregation" | "condition";
+  unsupported?: Array<"aggregation" | "condition">;
 };
 
 export type ParseContext = {
@@ -1271,18 +1271,24 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   // only a follow-up inherits: a question that names its own sensor or equipment starts afresh
   const followUp =
     previous !== null && !sensorReference(question) && !equipmentReferences(text, context).length;
-  const unsupported: FastPlan["unsupported"] = hasUnsupportedAggregation(question)
-    ? "aggregation"
-    : hasValueCondition(question) && !result.aggregation.includes("count")
-      ? "condition"
-      : // #2279 review: a value condition stays until the question names another condition («And maximum?» keeps
-        // «above 8 °C»); an unsupported aggregation stays until a supported one is named
-        followUp && previous?.unsupported === "condition"
-        ? "condition"
-        : followUp && previous?.unsupported === "aggregation" && !aggregationsOf(text).length
-          ? "aggregation"
-          : undefined;
-  return unsupported ? { ...result, unsupported } : result;
+  // #2279 review: the two restrictions are kept independently. A value condition stays until the question names
+  // another condition («And maximum?» keeps «above 8 °C»); an unsupported aggregation stays until a supported one is
+  // named.
+  const inherited = followUp ? (previous?.unsupported ?? []) : [];
+  const unsupported: Array<"aggregation" | "condition"> = [];
+  if (
+    hasUnsupportedAggregation(question) ||
+    (inherited.includes("aggregation") && !aggregationsOf(text).length)
+  ) {
+    unsupported.push("aggregation");
+  }
+  if (
+    (hasValueCondition(question) && !result.aggregation.includes("count")) ||
+    (inherited.includes("condition") && !hasValueCondition(question))
+  ) {
+    unsupported.push("condition");
+  }
+  return unsupported.length ? { ...result, unsupported } : result;
 }
 
 function withQuantities(result: FastPlan, question: string, context: ParseContext): FastPlan {

@@ -285,7 +285,7 @@ export async function answerFastQuery(
         : "This question needs analysis; Fast Mode does not phrase it.",
     );
   }
-  if (plan.unsupported === "aggregation") {
+  if (plan.unsupported?.includes("aggregation")) {
     // #2279 review: a median, percentile or deviation is not answered with minimum, maximum and average, nor with the
     // current reading when no period is named
     return answer(
@@ -297,7 +297,7 @@ export async function answerFastQuery(
     );
   }
   // #2279 review: a value condition is refused on every path; readings are never listed unfiltered for it either
-  if (plan.unsupported === "condition") {
+  if (plan.unsupported?.includes("condition")) {
     // #2279 review: «average when above 8 °C» is a conditional statistic; the unconditional one is not its answer
     return answer(
       "not_supported",
