@@ -7,14 +7,15 @@ green. No Modbus write, no poll-cadence change, no hardware change.
 
 | Component         | Running now                                                                    | Target                                                                  |
 | ----------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| Telemetry Service | image `recovery-75ceb4654afb` (source `75ceb465`, schema head `20261116_0039`) | image built in CI from a pinned `main` SHA, schema head `20261201_0044` |
+| Telemetry Service | image `recovery-75ceb4654afb` (source `75ceb465`, schema head `20261116_0039`) | image built in CI from a pinned `main` SHA, schema head `20261210_0045` |
 | Device Agent      | `nexolab/quick-agent:1490`                                                     | image built in CI from the same SHA                                     |
 | Frontend          | `7353d995` (deployed separately through the broker grant)                      | unchanged; it already contains the matching UI                          |
 
 User-visible result: sensors from any location on a node (#1969), freshness from the declared poll interval
-(#1992/#1993), energy meters linked to a cabinet (#1995; the card appears by itself), image hardening (#1979).
+(#1992/#1993), energy meters linked to a cabinet (#1995; the card appears by itself), image hardening (#1979), the
+time-limited «Поза роботою» mode of a cabinet (#2239; until this activation the frontend names it as unavailable).
 
-Schema change from `0039` to `0044`, all with a downgrade:
+Schema change from `0039` to `0045`, all with a downgrade:
 
 | Revision | Change                                                             | Downgrade loses                             |
 | -------- | ------------------------------------------------------------------ | ------------------------------------------- |
@@ -23,6 +24,7 @@ Schema change from `0039` to `0044`, all with a downgrade:
 | 0042     | table `telemetry_committed_receipts`                               | committed-receipt records                   |
 | 0043     | evidence immutability triggers, context FK `RESTRICT` (PostgreSQL) | nothing (rules only)                        |
 | 0044     | table `refrigeration_energy_meter_bindings`                        | meter links                                 |
+| 0045     | nullable column `refrigeration_equipment.out_of_service_until`     | declared «Поза роботою» windows (they end)  |
 
 0043 matters for rollback: the old image may update session evidence, which the new triggers reject. Rolling back to
 the old image therefore **requires** the schema downgrade to `0039` first.
@@ -42,7 +44,7 @@ head` on the restored database; record the duration; the refrigeration browser a
 
 1. **Backup**: `backup.start`; keep the receipt id.
 2. **Backend**: stop the Telemetry Service only and switch the image; migrations run before readiness
-   (`0039 → 0044`). Whether readings taken during this stop are kept depends on the ingestion mode and must be
+   (`0039 → 0045`). Whether readings taken during this stop are kept depends on the ingestion mode and must be
    confirmed in the rehearsal (gate 2): with committed receipts (manual acknowledgement) the backend keeps a persistent
    MQTT session and the agent holds unacknowledged readings in its SQLite outbox (Committed Receipt Acceptance covers
    an ingestion outage); without that mode the backend uses a clean session and readings published during the stop can
@@ -59,7 +61,9 @@ head` on the restored database; record the duration; the refrigeration browser a
 
 Forward fixes come first. A rollback to the previous backend needs the schema back at `0039`, and the downgrades
 **never discard operator data**: `0040` (channel names), `0041` (saved dashboard views), `0042` (committed-receipt
-outbox) and `0044` (meter links) refuse while their data exists. Preflight, read-only:
+outbox) and `0044` (meter links) refuse while their data exists. `0045` does not refuse: dropping the deadline only
+ends the declared «Поза роботою» windows, so the cabinets' flags show again and nothing measured is lost. Preflight,
+read-only:
 
 ```sql
 SELECT 'channel_names', count(*) FROM commissioned_channel_names
@@ -77,7 +81,8 @@ UNION ALL SELECT 'meter_links', count(*) FROM refrigeration_energy_meter_binding
 
 The rehearsal (gate 2) runs this path on the restored copy **with** a channel name, a saved view and a meter link
 present: the refusal, the export, the clear, the downgrade and the old image starting. CI covers the `0044` refusal and
-the round trip `0044 → 0039 → 0044` with existing cabinets (`tests/test_energy_meter_binding_migration_postgres.py`).
+the round trip `0044 → 0039 → 0044` with existing cabinets (`tests/test_energy_meter_binding_migration_postgres.py`),
+and the `0045` round trip (`tests/test_equipment_out_of_service_migration_postgres.py`).
 
 ## Not part of this activation
 

@@ -2758,67 +2758,185 @@ test("acceptance A6: the Overview names a lost connection, keeps the last readin
   await page.screenshot({ path: path.join(evidenceDirectory, "issue-2158-overview-recovered-pc.png") });
 });
 
-test("«Поза роботою» on a server that cannot store it: the control is named as unavailable, every flag stays (#2239)", async ({
+test("«Поза роботою»: one cabinet's high/low flags leave the Overview for a declared time and return (#2239)", async ({
   page,
+  request,
 }) => {
-  // The backend of this bench does not send the deadline yet (its part of #2239 is a separate change). That is
-  // the state of an installation whose frontend was released first: nothing may be paused, and nothing may
-  // pretend to work.
-  test.setTimeout(240_000);
+  test.setTimeout(420_000);
   mkdirSync(evidenceDirectory, { recursive: true });
   const rowOf = (channelId: string) =>
     page.locator(`[data-testid="overview-sensor-row"][data-series-key*="${channelId}"]`);
+  const deviationOf = (channelId: string) =>
+    page.getByTestId("overview-deviation").and(page.locator(`[data-series-key*="${channelId}"]`));
+  const groupOf = (channelId: string) =>
+    page.getByTestId("overview-sensor-group").filter({ has: rowOf(channelId) });
   const upper = rowOf(pilotChannels.upper);
-  const deviation = page
-    .getByTestId("overview-deviation")
-    .and(page.locator(`[data-series-key*="${pilotChannels.upper}"]`));
+  const lower = rowOf(pilotChannels.lower);
+  const upperNote = groupOf(pilotChannels.upper).getByTestId("overview-group-out-of-service");
+  const lowerNote = groupOf(pilotChannels.lower).getByTestId("overview-group-out-of-service");
+  // a fresh flagged reading of both pilot cabinets, as a controller reports it; repeated, because a reading
+  // turns stale by its own contract while the scenario waits
+  const publishFlagged = () => {
+    publishPilotMeasurement(pilotChannels.upper, 12.4, "valid", "high");
+    publishPilotMeasurement(pilotChannels.lower, -31.5, "valid", "low");
+  };
+  const openOverview = async () => {
+    await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+    await expect(lower).toBeVisible({ timeout: 60_000 });
+  };
 
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
-  await expect(upper).toBeVisible({ timeout: 60_000 });
-  // a reading above its limit, as the controller reports it: flagged in words, with its value and a card
+  await openOverview();
+
+  // 1. Before: both cabinets are flagged, each with its words, its reading and a card in «Потребує уваги».
   await expect(async () => {
-    publishPilotMeasurement(pilotChannels.upper, 12.4, "valid", "high");
+    publishFlagged();
     await expect(upper).toContainText("Вище межі", { timeout: 10_000 });
+    await expect(lower).toContainText("Нижче межі", { timeout: 10_000 });
   }).toPass({ timeout: 90_000 });
   await expect(upper).toContainText(/12[,.]4 °C/);
-  await expect(deviation).toHaveCount(1);
+  await expect(deviationOf(pilotChannels.upper)).toHaveCount(1);
+  await expect(deviationOf(pilotChannels.lower)).toHaveCount(1);
   await expect(page.getByTestId("overview-group-out-of-service")).toHaveCount(0);
 
-  // the cabinet screen names the control as unavailable instead of offering a button that cannot work
-  const cabinetHref = await page
-    .getByTestId("overview-sensor-group")
-    .filter({ has: upper })
-    .getByRole("link")
-    .first()
-    .getAttribute("href");
+  // the cabinet of the upper sensor, by the link the Overview gives it
+  const cabinetHref = await groupOf(pilotChannels.upper).getByRole("link").first().getAttribute("href");
   const cabinetId = decodeURIComponent(/\/refrigeration\/([^/?]+)/.exec(cabinetHref ?? "")?.[1] ?? "");
   expect(cabinetId).not.toBe("");
+  const readCabinets = async () => {
+    const response = await request.get(`${apiBaseUrl}/api/v1/equipment`);
+    expect(response.status()).toBe(200);
+    return (
+      (await response.json()) as { items: Array<EquipmentPayload & { out_of_service_until?: string | null }> }
+    ).items;
+  };
+  for (const item of await readCabinets()) expect(item.out_of_service_until ?? null).toBeNull();
+
+  // 2. The operator declares «Поза роботою» for one hour on the cabinet screen.
   await page.goto(absoluteRoute(`/refrigeration/${encodeURIComponent(cabinetId)}`), {
     waitUntil: "domcontentloaded",
   });
-  // nothing is added above the scheme; the reason is in the equipment passport, where the control would be
-  await expect(page.getByRole("button", { name: "Відкрити паспорт обладнання" })).toBeVisible({
+  const passport = page.getByRole("button", { name: "Відкрити паспорт обладнання" });
+  const banner = page.getByTestId("equipment-out-of-service-banner");
+  await expect(passport).toBeVisible({ timeout: 60_000 });
+  await expect(banner).toHaveCount(0);
+  await passport.click();
+  const panel = page.getByTestId("equipment-out-of-service");
+  await expect(panel).toHaveAttribute("data-state", "inactive", { timeout: 60_000 });
+  await panel.getByTestId("equipment-out-of-service-open").click();
+  await expect(panel.getByTestId("equipment-out-of-service-submit")).toBeDisabled();
+  await panel.getByTestId("equipment-out-of-service-preset").first().click();
+  await expect(panel.getByTestId("equipment-out-of-service-preview")).toContainText("Режим діятиме до");
+  await panel.getByTestId("equipment-out-of-service-submit").click();
+  await expect(panel).toHaveAttribute("data-state", "active", { timeout: 30_000 });
+  await expect(panel.getByTestId("equipment-out-of-service-status")).toContainText(
+    /Поза роботою до (\d{2}\.\d{2}, )?\d{2}:\d{2}/,
+  );
+  await expect(panel.getByTestId("equipment-out-of-service-status")).toContainText(
+    "сигнали «Вище межі» й «Нижче межі» цієї вітрини призупинено",
+  );
+  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2239-cabinet-out-of-service-pc.png") });
+
+  // only this cabinet carries the deadline, about an hour ahead; the other cabinets are untouched
+  const declared = await readCabinets();
+  const deadline = Date.parse(declared.find((item) => item.id === cabinetId)?.out_of_service_until ?? "");
+  expect(deadline).toBeGreaterThan(Date.now() + 55 * 60_000);
+  expect(deadline).toBeLessThan(Date.now() + 62 * 60_000);
+  for (const item of declared.filter((entry) => entry.id !== cabinetId))
+    expect(item.out_of_service_until ?? null).toBeNull();
+
+  // 3. The Overview: the declared state stands with the cabinet; its «Вище межі» flag and card are gone, the
+  //    reading is still there; the other cabinet keeps «Нижче межі» and its card.
+  await openOverview();
+  await expect(upperNote).toContainText(/поза роботою до (\d{2}\.\d{2}, )?\d{2}:\d{2}/i, {
     timeout: 60_000,
   });
-  await expect(page.getByTestId("equipment-out-of-service-banner")).toHaveCount(0);
-  await page.getByRole("button", { name: "Відкрити паспорт обладнання" }).click();
-  await expect(page.getByTestId("equipment-out-of-service-unsupported")).toContainText(
-    "Режим «Поза роботою» недоступний: сервер цієї версії його ще не підтримує.",
-    { timeout: 60_000 },
-  );
-  await expect(page.getByTestId("equipment-out-of-service")).toHaveCount(0);
-  await expect(page.getByTestId("equipment-out-of-service-open")).toHaveCount(0);
-  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2239-cabinet-unsupported-pc.png") });
-
-  // back on the Overview the flag and its card are still there
-  await page.goto(absoluteRoute("/"), { waitUntil: "domcontentloaded" });
+  await expect(upperNote).toContainText("Сигнали «Вище межі» й «Нижче межі» цієї вітрини призупинено");
+  await expect(lowerNote).toHaveCount(0);
   await expect(async () => {
-    publishPilotMeasurement(pilotChannels.upper, 12.4, "valid", "high");
+    publishFlagged();
+    await expect(upper).toContainText(/12[,.]4 °C/, { timeout: 10_000 });
+    await expect(upper).toHaveAttribute("data-state", "current");
+    await expect(lower).toContainText("Нижче межі", { timeout: 10_000 });
+  }).toPass({ timeout: 90_000 });
+  await expect(upper).not.toContainText("Вище межі");
+  await expect(deviationOf(pilotChannels.upper)).toHaveCount(0);
+  await expect(deviationOf(pilotChannels.lower)).toHaveCount(1);
+  await page.screenshot({ path: path.join(evidenceDirectory, "issue-2239-overview-out-of-service-pc.png") });
+
+  // a sensor fault of the paused cabinet is still shown and still asks for attention
+  publishPilotMeasurement(pilotChannels.upper, 12.4, "sensor_error");
+  await expect(upper).toHaveAttribute("data-state", "sensor_error", { timeout: 30_000 });
+  await expect(upper).toContainText("Помилка датчика");
+  await expect(deviationOf(pilotChannels.upper)).toHaveCount(1);
+  await expect(upperNote).toBeVisible();
+
+  // 4. A reload keeps the declared state: it lives on the server, not in the page.
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(upperNote).toBeVisible({ timeout: 60_000 });
+  await expect(async () => {
+    publishFlagged();
+    await expect(upper).toContainText(/12[,.]4 °C/, { timeout: 10_000 });
+    await expect(upper).toHaveAttribute("data-state", "current");
+  }).toPass({ timeout: 90_000 });
+  await expect(upper).not.toContainText("Вище межі");
+  await expect(deviationOf(pilotChannels.upper)).toHaveCount(0);
+
+  // 5. The cabinet screen names the declared window above the scheme; ending it there brings the flag and its
+  //    card back.
+  await page.goto(absoluteRoute(`/refrigeration/${encodeURIComponent(cabinetId)}`), {
+    waitUntil: "domcontentloaded",
+  });
+  await expect(banner).toContainText(/Поза роботою до (\d{2}\.\d{2}, )?\d{2}:\d{2}/, { timeout: 60_000 });
+  await banner.getByTestId("equipment-out-of-service-end").click();
+  await expect(banner).toHaveCount(0, { timeout: 30_000 });
+  await openOverview();
+  await expect(async () => {
+    publishFlagged();
     await expect(upper).toContainText("Вище межі", { timeout: 10_000 });
   }).toPass({ timeout: 90_000 });
-  await expect(deviation).toHaveCount(1);
+  await expect(deviationOf(pilotChannels.upper)).toHaveCount(1);
+  await expect(page.getByTestId("overview-group-out-of-service")).toHaveCount(0);
 
-  // leave the bench as the other scenarios expect it: an ordinary reading without a flag
+  // 6. The window ends by itself: a deadline a few seconds ahead, then no reload — the flag returns in the page
+  //    that was already open.
+  const current = await request.get(`${apiBaseUrl}/api/v1/equipment/${encodeURIComponent(cabinetId)}`);
+  expect(current.status()).toBe(200);
+  const soon = new Date(Date.now() + 45_000).toISOString();
+  const brief = await request.put(
+    `${apiBaseUrl}/api/v1/equipment/${encodeURIComponent(cabinetId)}/out-of-service`,
+    {
+      headers: { "If-Match": current.headers().etag, "X-Audit-Reason": "Browser acceptance: automatic end" },
+      data: { until: soon },
+    },
+  );
+  expect(brief.status()).toBe(200);
+  // a deadline in the past and a stale version are refused, and change nothing
+  const past = await request.put(
+    `${apiBaseUrl}/api/v1/equipment/${encodeURIComponent(cabinetId)}/out-of-service`,
+    {
+      headers: { "If-Match": brief.headers().etag },
+      data: { until: new Date(Date.now() - 1_000).toISOString() },
+    },
+  );
+  expect(past.status()).toBe(422);
+  const stale = await request.put(
+    `${apiBaseUrl}/api/v1/equipment/${encodeURIComponent(cabinetId)}/out-of-service`,
+    { headers: { "If-Match": current.headers().etag }, data: { until: null } },
+  );
+  expect(stale.status()).toBe(409);
+  await openOverview();
+  await expect(upperNote).toBeVisible({ timeout: 30_000 });
+  publishFlagged();
+  await expect(upperNote).toHaveCount(0, { timeout: 90_000 });
+  await expect(async () => {
+    publishFlagged();
+    await expect(upper).toContainText("Вище межі", { timeout: 10_000 });
+  }).toPass({ timeout: 60_000 });
+  await expect(deviationOf(pilotChannels.upper)).toHaveCount(1);
+  await expectNoDocumentOverflow(page, 1366);
+
+  // leave the bench as the other scenarios expect it: ordinary readings without a flag
   publishPilotMeasurement(pilotChannels.upper, 5.5);
+  publishPilotMeasurement(pilotChannels.lower, 6.5);
 });
