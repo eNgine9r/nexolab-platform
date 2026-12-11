@@ -1,5 +1,5 @@
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
-import { hasUnsupportedAggregation, hasValueCondition, namedQuantities, parseQuery } from "./parse-query";
+import { hasUnsupportedAggregation, hasValueCondition, parseQuery } from "./parse-query";
 
 /**
  * #2279 (AI-02): Fast Engineering Mode — answers simple questions from the read-only tools of AI-01 with fixed
@@ -425,11 +425,10 @@ export async function answerFastQuery(
   const sensorMetric = target.reading?.metric;
   const sensorFamily = sensorMetric ? metricFamily(sensorMetric) : null;
   // #2279 review: «temperature and pressure» keeps both families as the restriction (the plan's metric is then null)
-  const named = namedQuantities(question);
   const wanted: Array<"temperature" | "pressure"> = plan.metric
     ? [plan.metric]
-    : named.length === 2
-      ? named
+    : plan.quantities?.length === 2
+      ? plan.quantities
       : [];
   // an «unknown» metric (a legacy channel) is not a mismatch: the statistics tool resolves it from the catalog
   if (
@@ -481,28 +480,10 @@ export async function answerFastQuery(
 
   // statistics: temperature, pressure, data quality, comparison
   const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
-  // #2279 review: data quality of «temperature and pressure» covers those channels only (the tool takes one metric)
-  const unionChannels =
-    plan.intent === "data_quality" && !target.reading && !plan.metric && wanted.length === 2
-      ? target.readings
-          .filter(
-            (reading) =>
-              reading.metric === "unknown" ||
-              wanted.some((family) => metricMatches(reading.metric ?? "temperature", family)),
-          )
-          .map((reading) => reading.channelId)
-      : undefined;
-  if (unionChannels && !unionChannels.length) {
-    return answer(
-      "unavailable",
-      plan,
-      lang === "uk"
-        ? "Датчиків температури чи тиску на цьому обладнанні немає."
-        : "No temperature or pressure sensors on this equipment.",
-      evidence,
-    );
-  }
-  const channelIds = target.reading ? [target.reading.channelId] : unionChannels;
+  // #2279 review: data quality of «temperature and pressure» is asked per family (the tool takes one metric and
+  // batches any number of channels itself), never for every quantity
+  const perFamily = plan.intent === "data_quality" && !target.reading && wanted.length === 2 ? wanted : null;
+  const channelIds = target.reading ? [target.reading.channelId] : undefined;
   // a question about a sensor that names no quantity uses the sensor's own (a pressure sensor → pressure)
   const pressure =
     plan.intent === "pressure_statistics" ||
@@ -546,7 +527,21 @@ export async function answerFastQuery(
         };
   let result: unknown;
   try {
-    result = await run(tool, params);
+    if (perFamily) {
+      const parts: ToolList<Statistics>[] = [];
+      for (const family of perFamily) {
+        const familyParams = { ...params, metric: family };
+        const part = (await run(tool, familyParams)) as ToolList<Statistics>;
+        evidence.push({ tool, params: familyParams, result: part });
+        parts.push(part);
+      }
+      const available = parts.filter((part) => part.status === "available");
+      result = available.length
+        ? { status: "available", items: available.flatMap((part) => part.items) }
+        : parts[0];
+    } else {
+      result = await run(tool, params);
+    }
   } catch (error) {
     // #2279 review: parameters the tools refuse are an answer about the question, never a failed promise
     if ((error as { code?: unknown } | null)?.code === "invalid_parameters") {
@@ -561,7 +556,7 @@ export async function answerFastQuery(
     }
     throw error;
   }
-  evidence.push({ tool, params, result });
+  if (!perFamily) evidence.push({ tool, params, result });
 
   const assumed = plan.assumedPeriod
     ? lang === "uk"

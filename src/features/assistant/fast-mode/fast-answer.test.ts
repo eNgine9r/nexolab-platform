@@ -589,8 +589,22 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       get_current_readings: mixed,
       get_data_quality: () => ({ status: "available", items: [statistics("115-1", 2.1, 6.84, 4.05)] }),
     });
-    await answerFastQuery("data quality of temperature and pressure of CoolesSlim yesterday", run, OPTIONS);
-    const quality = calls.find((call) => call.name === "get_data_quality");
-    expect(quality?.params.channelIds).toEqual(["rs485:115-1", "rs485:115-2"]);
+    const first = await answerFastQuery(
+      "data quality of temperature and pressure of CoolesSlim yesterday",
+      run,
+      OPTIONS,
+    );
+    // one call per family, each filtered by its metric (the tool batches channels itself)
+    const quality = () => calls.filter((call) => call.name === "get_data_quality");
+    expect(quality().map((call) => call.params.metric)).toEqual(["temperature", "pressure"]);
+    expect(quality().every((call) => call.params.channelIds === undefined)).toBe(true);
+    // a follow-up that only changes the period keeps both families (#2279 review)
+    await answerFastQuery("And today?", run, { ...OPTIONS, previous: first.plan });
+    expect(quality().map((call) => call.params.metric)).toEqual([
+      "temperature",
+      "pressure",
+      "temperature",
+      "pressure",
+    ]);
   });
 });

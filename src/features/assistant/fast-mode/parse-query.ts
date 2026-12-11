@@ -60,6 +60,11 @@ export type FastPlan = {
   alertState: "acknowledged" | "resolved" | "closed" | null;
   /** A severity the alarm question names («critical», «попереджувальні»); the journal tool cannot filter it yet. */
   alertSeverity: "critical" | "warning" | null;
+  /**
+   * #2279 review: both families a question names («temperature and pressure»), kept when `metric` is null so the
+   * answer stays restricted to them; inherited by follow-ups that name no quantity.
+   */
+  quantities?: Array<"temperature" | "pressure">;
 };
 
 export type ParseContext = {
@@ -1217,6 +1222,20 @@ function metricIntent(
 
 /** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
+  const result = parsePlan(question, context);
+  const named = namedQuantities(question);
+  const previous = context.previous ?? null;
+  const { quantities: _inherited, ...rest } = result;
+  void _inherited;
+  if (named.length === 2) return { ...rest, quantities: named };
+  // a follow-up that names no quantity and keeps the intent («And today?») keeps the union; naming one replaces it
+  if (!named.length && rest.metric === null && previous?.quantities && previous.intent === rest.intent) {
+    return { ...rest, quantities: previous.quantities };
+  }
+  return rest;
+}
+
+function parsePlan(question: string, context: ParseContext): FastPlan {
   const text = normalizeQuery(question);
   const lang = language(text);
   const refused = refusal(text);
