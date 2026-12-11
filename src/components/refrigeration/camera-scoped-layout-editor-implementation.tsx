@@ -71,6 +71,8 @@ export type CameraScopedLayoutEditorProps = {
    */
   onCurrentVersionAccepted?: (equipment: RefrigerationEquipment) => void;
   onRefreshChannels?: () => void | Promise<void>;
+  /** #2276: opens a sensor's chart from its marker details. */
+  onOpenChart?: (sensorId: string) => void;
 };
 
 /** #2173: the scheme another operator saved, read for a look; the operator's own staged work is untouched. */
@@ -102,6 +104,7 @@ export function CameraScopedLayoutEditor({
   onDraftChange,
   onCurrentVersionAccepted,
   onRefreshChannels,
+  onOpenChart,
 }: CameraScopedLayoutEditorProps) {
   const [draft, setDraft] = useState<RefrigerationLayoutDraft | null>(null);
   const [persisted, setPersisted] = useState<StagedSensorConfiguration[]>([]);
@@ -825,6 +828,7 @@ export function CameraScopedLayoutEditor({
           onPlaceAtPoint={shownCurrent ? ignore : placePendingChannel}
           onImageDimensions={() => undefined}
           markerSize={markerSize}
+          onOpenChart={onOpenChart}
         />
       </div>
     </div>
