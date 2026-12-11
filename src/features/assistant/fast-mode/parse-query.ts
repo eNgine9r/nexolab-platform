@@ -346,6 +346,12 @@ function sensorReferenceCount(original: string): number {
   )) {
     found.add(`${Number(match[1])}-${Number(match[2])}`);
   }
+  // «датчик 115 1 і датчик 115 2»: the spaced form that sensorReference accepts
+  for (const match of stripped.matchAll(
+    /(?:датчик\p{L}*|sensor|сенсор\p{L}*)\s+(\d{2,4})\s+(\d{1,2})(?![\p{N}])/giu,
+  )) {
+    found.add(`${Number(match[1])}-${Number(match[2])}`);
+  }
   return found.size;
 }
 
@@ -466,6 +472,13 @@ function distinctPeriodMentions(text: string): number {
     /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
   )) {
     found.add(`${match[1].replace(",", ".")}:${match[2].slice(0, 3).toLowerCase()}`);
+  }
+  // explicit dates are periods too («today with 2026-12-08»)
+  for (const iso of text.matchAll(/(?<![\p{N}])\d{4}-\d{2}-\d{2}(?![\p{N}])/gu)) found.add(`date:${iso[0]}`);
+  for (const dotted of text.matchAll(
+    /(?<![\p{N}.,])\d{2}\.\d{2}(?:\.\d{4})?(?![\p{N}]|[.,]\d|\s*(?:год|hour|h\b|доб|дн|day|°|bar|бар|%|k\b|к\b))/giu,
+  )) {
+    found.add(`date:${dotted[0]}`);
   }
   const withoutNumbers = text.replace(/\d+(?:[.,]\d{1,2})?\s*\p{L}+/gu, " ");
   if (stems("тижн", "тиждень", "week").test(withoutNumbers)) found.add("week");

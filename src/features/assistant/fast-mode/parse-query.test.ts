@@ -526,6 +526,17 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("Порівняй цю добу вітрини з попередньою", CONTEXT).intent).toBe("compare_periods");
   });
 
+  it("counts dates as comparison periods and spaced sensor names as targets (#2279 review)", () => {
+    expect(parseQuery("compare temperature of CoolesSlim today with 2026-12-08", CONTEXT).intent).toBe(
+      "clarify",
+    );
+    expect(parseQuery("compare sensor 115 1 and sensor 115 2 today", CONTEXT)).toMatchObject({
+      intent: "analysis",
+      needsLlm: true,
+    });
+    expect(parseQuery("температура датчика 115 1", CONTEXT).sensorRef).toBe("115-1");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
