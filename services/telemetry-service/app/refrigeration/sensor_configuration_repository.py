@@ -529,8 +529,14 @@ class PostgresSensorConfigurationRepository:
                         for item in payload.bindings
                     ]
                     placements_changed = placements != list(draft.placements)
-                    if placements_changed:
-                        draft.placements = placements
+                    # #2274: absent display settings keep the stored ones
+                    display = payload.display.model_dump() if payload.display is not None else None
+                    display_changed = display is not None and display != (draft.display_settings or None)
+                    if placements_changed or display_changed:
+                        if placements_changed:
+                            draft.placements = placements
+                        if display_changed:
+                            draft.display_settings = display
                         draft.version += 1
                         draft.updated_at = now
                     if bindings_changed:
@@ -552,7 +558,7 @@ class PostgresSensorConfigurationRepository:
                     if (
                         audit_repository is not None
                         and audit_event is not None
-                        and (bindings_changed or placements_changed)
+                        and (bindings_changed or placements_changed or display_changed)
                     ):
                         audit_repository.append_audit_event(
                             replace(

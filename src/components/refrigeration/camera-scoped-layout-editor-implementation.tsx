@@ -38,6 +38,14 @@ import {
   MAX_SENSOR_SLOT_CAPACITY,
   type StagedSensorConfiguration,
 } from "@/features/refrigeration/sensor-configuration";
+import {
+  DEFAULT_LAYOUT_DISPLAY,
+  clampMarkerSize,
+  layoutDisplayEqual,
+  readViewerMarkerSize,
+  writeViewerMarkerSize,
+  type LayoutDisplaySettings,
+} from "@/features/refrigeration/marker-size";
 import { isLeaveConfirmed, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
 export type CameraScopedLayoutEditorProps = {
@@ -94,6 +102,12 @@ export function CameraScopedLayoutEditor({
 }: CameraScopedLayoutEditorProps) {
   const [draft, setDraft] = useState<RefrigerationLayoutDraft | null>(null);
   const [persisted, setPersisted] = useState<StagedSensorConfiguration[]>([]);
+  // #2274 (SL-02): the scheme's marker size, edited with the draft, and the viewer's own size (browser only)
+  const [display, setDisplay] = useState<LayoutDisplaySettings>(DEFAULT_LAYOUT_DISPLAY);
+  const [viewerMarkerSize, setViewerMarkerSize] = useState<{ equipmentId: string; size: number | null }>({
+    equipmentId: "",
+    size: null,
+  });
   const [configuration, setConfiguration] = useState<StagedSensorConfiguration[]>([]);
   const [editingSensorId, setEditingSensorId] = useState<string | null>(null);
   const [pendingChannelId, setPendingChannelId] = useState<string | null>(null);
@@ -121,7 +135,11 @@ export function CameraScopedLayoutEditor({
   const bindingsRef = useRef(bindings);
   const hydratedBindingKeyRef = useRef<string | null>(null);
 
-  const dirty = !configurationsEqual(configuration, persisted);
+  const persistedDisplay = draft?.display ?? DEFAULT_LAYOUT_DISPLAY;
+  // an older Telemetry Service does not keep the size; then the control changes only the viewer's own size
+  const schemeMarkerSizeSupported = draft?.display !== undefined;
+  const displayDirty = schemeMarkerSizeSupported && !layoutDisplayEqual(display, persistedDisplay);
+  const dirty = !configurationsEqual(configuration, persisted) || displayDirty;
   const bindingHydrationKey = useMemo(() => sensorBindingHydrationKey(bindings), [bindings]);
 
   useEffect(() => {
@@ -156,6 +174,7 @@ export function CameraScopedLayoutEditor({
         );
         hydratedBindingKeyRef.current = bindingHydrationKey;
         setDraft(result.value);
+        setDisplay(result.value.display ?? DEFAULT_LAYOUT_DISPLAY);
         setPersisted(next);
         setConfiguration(next);
         setState("ready");
@@ -218,6 +237,37 @@ export function CameraScopedLayoutEditor({
       ? { draft: currentView.draft, sensors: currentConfiguration }
       : null;
   const viewingCurrent = shownCurrent !== null;
+
+  // #2274: a viewer's own marker size for this scheme, read after mount (the browser storage may be blocked)
+  useEffect(() => {
+    setViewerMarkerSize({ equipmentId: equipment.id, size: readViewerMarkerSize(equipment.id) });
+  }, [equipment.id]);
+  const ownViewerSize = viewerMarkerSize.equipmentId === equipment.id ? viewerMarkerSize.size : null;
+  const editsSchemeMarkerSize = mode === "edit" && !viewingCurrent && schemeMarkerSizeSupported;
+  const shownDisplay = shownCurrent
+    ? (shownCurrent.draft.display ?? DEFAULT_LAYOUT_DISPLAY)
+    : editsSchemeMarkerSize
+      ? display
+      : persistedDisplay;
+  const markerSize = {
+    scope: editsSchemeMarkerSize ? ("scheme" as const) : ("view" as const),
+    percent: editsSchemeMarkerSize
+      ? display.markerSizePercent
+      : (ownViewerSize ?? shownDisplay.markerSizePercent),
+    schemePercent: shownDisplay.markerSizePercent,
+    overrides: shownDisplay.markerSizeOverrides,
+    onChange: (percent: number) => {
+      const size = clampMarkerSize(percent);
+      if (editsSchemeMarkerSize) {
+        setDisplay((current) => ({ ...current, markerSizePercent: size }));
+        return;
+      }
+      // the viewer's own size; the scheme's size itself means «follow the scheme»
+      const own = size === shownDisplay.markerSizePercent ? null : size;
+      setViewerMarkerSize({ equipmentId: equipment.id, size: own });
+      writeViewerMarkerSize(equipment.id, own);
+    },
+  };
 
   // #1918: in-app navigation (back link, tabs, sidebar) asks before discarding these edits
   useUnsavedChanges(dirty);
@@ -285,7 +335,10 @@ export function CameraScopedLayoutEditor({
   /** Takes the saved version as the scheme to work on. Writes nothing to the server. */
   const acceptCurrentVersion = () => {
     if (currentView?.state !== "open" || state === "saving") return;
-    const discardsOwnWork = dirty && !configurationsEqual(configuration, currentView.configuration);
+    const discardsOwnWork =
+      dirty &&
+      (!configurationsEqual(configuration, currentView.configuration) ||
+        (displayDirty && !layoutDisplayEqual(display, currentView.draft.display ?? DEFAULT_LAYOUT_DISPLAY)));
     if (
       discardsOwnWork &&
       !window.confirm(
@@ -298,6 +351,7 @@ export function CameraScopedLayoutEditor({
     const acceptedDraft = currentView.draft;
     const equipmentVersion = conflict?.equipmentVersion ?? equipment.version;
     setDraft(acceptedDraft);
+    setDisplay(acceptedDraft.display ?? DEFAULT_LAYOUT_DISPLAY);
     setPersisted(next);
     setConfiguration(next);
     setEditingSensorId(null);
@@ -338,9 +392,11 @@ export function CameraScopedLayoutEditor({
             expected.equipment,
             expected.draft,
             configurationPayload(visibleConfiguration),
+            displayDirty ? display : undefined,
           );
           const next = buildStagedSensorConfiguration(result.bindings, channels, result.draft.placements);
           setDraft(result.draft);
+          setDisplay(result.draft.display ?? DEFAULT_LAYOUT_DISPLAY);
           setPersisted(next);
           setConfiguration(next);
           setEditingSensorId(null);
@@ -404,6 +460,7 @@ export function CameraScopedLayoutEditor({
       return;
     }
     setConfiguration(persisted.map((sensor) => ({ ...sensor, trend: [...sensor.trend] })));
+    setDisplay(persistedDisplay);
     setEditingSensorId(null);
     setPendingChannelId(null);
     setError(null);
@@ -758,6 +815,7 @@ export function CameraScopedLayoutEditor({
           suggestedPlacement={shownCurrent ? null : (placementSnapSlots[0] ?? null)}
           onPlaceAtPoint={shownCurrent ? ignore : placePendingChannel}
           onImageDimensions={() => undefined}
+          markerSize={markerSize}
         />
       </div>
     </div>

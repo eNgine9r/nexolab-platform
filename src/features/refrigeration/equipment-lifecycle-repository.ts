@@ -2,6 +2,7 @@ import type { EquipmentImageMetadata, RefrigerationEquipment, SensorSide } from 
 
 import { equipmentEtag, parseEquipment } from "./equipment-repository";
 import { draftEtag, type RefrigerationLayoutDraft } from "./layout-repository";
+import { layoutDisplayPayload, parseLayoutDisplay, type LayoutDisplaySettings } from "./marker-size";
 
 export type EquipmentNodeOption = {
   nodeId: string;
@@ -91,6 +92,8 @@ export interface EquipmentLifecycleRepository {
     expectedEquipmentVersion: number,
     expectedDraftVersion: number,
     bindings: readonly SensorConfigurationItem[],
+    /** #2274: the scheme's marker display settings; omitted keeps the stored ones. */
+    display?: LayoutDisplaySettings,
   ): Promise<SensorConfigurationMutation>;
   bindSensor(
     equipmentId: string,
@@ -190,6 +193,7 @@ export class HttpEquipmentLifecycleRepository implements EquipmentLifecycleRepos
     expectedEquipmentVersion: number,
     expectedDraftVersion: number,
     bindings: readonly SensorConfigurationItem[],
+    display?: LayoutDisplaySettings,
   ): Promise<SensorConfigurationMutation> {
     const payload = asRecord(
       await this.json(`/api/v1/equipment/${encodeURIComponent(equipmentId)}/sensor-configuration`, {
@@ -211,6 +215,7 @@ export class HttpEquipmentLifecycleRepository implements EquipmentLifecycleRepos
             x: item.x,
             y: item.y,
           })),
+          ...(display ? { display: layoutDisplayPayload(display) } : {}),
         }),
       }),
     );
@@ -402,6 +407,7 @@ function parseDraft(value: unknown, equipmentId: string): RefrigerationLayoutDra
     imageId: image?.id ?? null,
     image,
     placements,
+    ...(record.display !== undefined ? { display: parseLayoutDisplay(record.display) } : {}),
     createdAt,
     updatedAt,
   };

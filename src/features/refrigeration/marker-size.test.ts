@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  DEFAULT_LAYOUT_DISPLAY,
+  clampMarkerSize,
+  effectiveMarkerSize,
+  isValidMarkerSize,
+  layoutDisplayEqual,
+  layoutDisplayPayload,
+  parseLayoutDisplay,
+  readViewerMarkerSize,
+  writeViewerMarkerSize,
+} from "./marker-size";
+
+function memoryStorage(): Storage {
+  const values = new Map<string, string>();
+  return {
+    get length() {
+      return values.size;
+    },
+    clear: () => values.clear(),
+    getItem: (key) => values.get(key) ?? null,
+    key: (index) => [...values.keys()][index] ?? null,
+    removeItem: (key) => void values.delete(key),
+    setItem: (key, value) => void values.set(key, String(value)),
+  };
+}
+
+describe("marker size (#2274, SL-02)", () => {
+  it("allows 50–150 % in steps of 5 %", () => {
+    for (const size of [50, 55, 75, 100, 125, 145, 150]) expect(isValidMarkerSize(size)).toBe(true);
+    for (const size of [45, 49, 51, 99, 151, 155, 100.5, Number.NaN])
+      expect(isValidMarkerSize(size)).toBe(false);
+    expect(isValidMarkerSize("100")).toBe(false);
+  });
+
+  it("brings any number to the nearest allowed size", () => {
+    expect(clampMarkerSize(10)).toBe(50);
+    expect(clampMarkerSize(500)).toBe(150);
+    expect(clampMarkerSize(77)).toBe(75);
+    expect(clampMarkerSize(78)).toBe(80);
+    expect(clampMarkerSize(Number.NaN)).toBe(100);
+  });
+
+  it("reads an old scheme or a damaged value as the defaults", () => {
+    expect(parseLayoutDisplay(undefined)).toEqual(DEFAULT_LAYOUT_DISPLAY);
+    expect(parseLayoutDisplay(null)).toEqual(DEFAULT_LAYOUT_DISPLAY);
+    expect(parseLayoutDisplay({ marker_size_percent: 7 }).markerSizePercent).toBe(100);
+    expect(
+      parseLayoutDisplay({
+        marker_mode: "compact",
+        marker_size_percent: 85,
+        marker_size_overrides: { "sensor-1": 120, "sensor-2": 13, " ": 100 },
+      }),
+    ).toEqual({ markerMode: "compact", markerSizePercent: 85, markerSizeOverrides: { "sensor-1": 120 } });
+  });
+
+  it("writes the API shape and compares settings by value", () => {
+    const settings = {
+      markerMode: "compact" as const,
+      markerSizePercent: 70,
+      markerSizeOverrides: { a: 110 },
+    };
+    expect(layoutDisplayPayload(settings)).toEqual({
+      marker_mode: "compact",
+      marker_size_percent: 70,
+      marker_size_overrides: { a: 110 },
+    });
+    expect(layoutDisplayEqual(settings, { ...settings, markerSizeOverrides: { a: 110 } })).toBe(true);
+    expect(layoutDisplayEqual(settings, { ...settings, markerSizePercent: 75 })).toBe(false);
+    expect(layoutDisplayEqual(settings, { ...settings, markerSizeOverrides: {} })).toBe(false);
+  });
+
+  it("draws a marker at its own size when it has one, otherwise at the shown size", () => {
+    expect(effectiveMarkerSize("a", 80)).toBe(80);
+    expect(effectiveMarkerSize("a", 80, { a: 120 })).toBe(120);
+    expect(effectiveMarkerSize("b", 80, { a: 120 })).toBe(80);
+  });
+
+  it("keeps a viewer's own size per scheme in their browser only, and survives blocked storage", () => {
+    const storage = memoryStorage();
+    expect(readViewerMarkerSize("cab-1", storage)).toBeNull();
+    writeViewerMarkerSize("cab-1", 130, storage);
+    expect(readViewerMarkerSize("cab-1", storage)).toBe(130);
+    expect(readViewerMarkerSize("cab-2", storage)).toBeNull();
+    writeViewerMarkerSize("cab-1", null, storage);
+    expect(readViewerMarkerSize("cab-1", storage)).toBeNull();
+    storage.setItem("nexolab:scheme-marker-size:cab-3", "999");
+    expect(readViewerMarkerSize("cab-3", storage)).toBeNull();
+
+    const blocked = {
+      getItem: () => {
+        throw new Error("SecurityError");
+      },
+      setItem: () => {
+        throw new Error("SecurityError");
+      },
+      removeItem: () => {
+        throw new Error("SecurityError");
+      },
+    } as unknown as Storage;
+    expect(readViewerMarkerSize("cab-1", blocked)).toBeNull();
+    expect(() => writeViewerMarkerSize("cab-1", 120, blocked)).not.toThrow();
+    expect(readViewerMarkerSize("cab-1", null)).toBeNull();
+  });
+});

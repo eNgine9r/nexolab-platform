@@ -1,0 +1,121 @@
+/**
+ * #2274 (Smart Layout SL-02): the size of the sensor markers on a scheme, separate from the photo zoom.
+ *
+ * The scheme keeps one size for everybody (saved with the draft, published and restored with it). A viewer may make
+ * the markers larger or smaller for themselves; that choice stays in their browser and is never sent. SL-03 adds
+ * individual sizes per marker (`markerSizeOverrides`), which the canvas already honours.
+ */
+
+export const MARKER_SIZE_MIN = 50;
+export const MARKER_SIZE_MAX = 150;
+export const MARKER_SIZE_STEP = 5;
+export const MARKER_SIZE_DEFAULT = 100;
+export const MARKER_SIZE_PRESETS = [50, 75, 100, 125, 150] as const;
+
+export type LayoutDisplaySettings = {
+  markerMode: "compact";
+  markerSizePercent: number;
+  markerSizeOverrides: Readonly<Record<string, number>>;
+};
+
+export const DEFAULT_LAYOUT_DISPLAY: LayoutDisplaySettings = Object.freeze({
+  markerMode: "compact",
+  markerSizePercent: MARKER_SIZE_DEFAULT,
+  markerSizeOverrides: Object.freeze({}),
+});
+
+export function isValidMarkerSize(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= MARKER_SIZE_MIN &&
+    value <= MARKER_SIZE_MAX &&
+    value % MARKER_SIZE_STEP === 0
+  );
+}
+
+/** Any number to the nearest allowed size: 50–150 % in steps of 5 %. */
+export function clampMarkerSize(value: number): number {
+  if (!Number.isFinite(value)) return MARKER_SIZE_DEFAULT;
+  const stepped = Math.round(value / MARKER_SIZE_STEP) * MARKER_SIZE_STEP;
+  return Math.min(MARKER_SIZE_MAX, Math.max(MARKER_SIZE_MIN, stepped));
+}
+
+/** The API's `display` (snake_case); anything missing or invalid reads as the defaults, never as an error. */
+export function parseLayoutDisplay(value: unknown): LayoutDisplaySettings {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return DEFAULT_LAYOUT_DISPLAY;
+  const record = value as Record<string, unknown>;
+  const size = isValidMarkerSize(record.marker_size_percent)
+    ? record.marker_size_percent
+    : MARKER_SIZE_DEFAULT;
+  const overrides: Record<string, number> = {};
+  const rawOverrides = record.marker_size_overrides;
+  if (rawOverrides && typeof rawOverrides === "object" && !Array.isArray(rawOverrides)) {
+    for (const [sensorId, override] of Object.entries(rawOverrides as Record<string, unknown>)) {
+      if (sensorId.trim() && isValidMarkerSize(override)) overrides[sensorId.trim()] = override;
+    }
+  }
+  return { markerMode: "compact", markerSizePercent: size, markerSizeOverrides: overrides };
+}
+
+/** The settings as the API writes them. */
+export function layoutDisplayPayload(settings: LayoutDisplaySettings) {
+  return {
+    marker_mode: settings.markerMode,
+    marker_size_percent: clampMarkerSize(settings.markerSizePercent),
+    marker_size_overrides: Object.fromEntries(
+      Object.entries(settings.markerSizeOverrides).map(([sensorId, size]) => [
+        sensorId,
+        clampMarkerSize(size),
+      ]),
+    ),
+  };
+}
+
+export function layoutDisplayEqual(left: LayoutDisplaySettings, right: LayoutDisplaySettings): boolean {
+  if (left.markerMode !== right.markerMode || left.markerSizePercent !== right.markerSizePercent)
+    return false;
+  const leftKeys = Object.keys(left.markerSizeOverrides);
+  if (leftKeys.length !== Object.keys(right.markerSizeOverrides).length) return false;
+  return leftKeys.every((key) => left.markerSizeOverrides[key] === right.markerSizeOverrides[key]);
+}
+
+/** The size one marker is drawn at: its own size when it has one (SL-03), otherwise the shown scheme size. */
+export function effectiveMarkerSize(
+  sensorId: string,
+  shownSize: number,
+  overrides: Readonly<Record<string, number>> = {},
+): number {
+  const own = overrides[sensorId];
+  return isValidMarkerSize(own) ? own : clampMarkerSize(shownSize);
+}
+
+const VIEWER_KEY_PREFIX = "nexolab:scheme-marker-size:";
+
+/** A viewer's own size for one scheme, or null when they follow the scheme. Storage may be missing or blocked. */
+export function readViewerMarkerSize(equipmentId: string, storage?: Storage | null): number | null {
+  try {
+    const store = storage === undefined ? globalThis.localStorage : storage;
+    const raw = store?.getItem(VIEWER_KEY_PREFIX + equipmentId);
+    if (raw === null || raw === undefined) return null;
+    const value = Number(raw);
+    return isValidMarkerSize(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeViewerMarkerSize(
+  equipmentId: string,
+  size: number | null,
+  storage?: Storage | null,
+): void {
+  try {
+    const store = storage === undefined ? globalThis.localStorage : storage;
+    if (!store) return;
+    if (size === null) store.removeItem(VIEWER_KEY_PREFIX + equipmentId);
+    else store.setItem(VIEWER_KEY_PREFIX + equipmentId, String(clampMarkerSize(size)));
+  } catch {
+    // a private window or blocked storage: the size simply is not remembered
+  }
+}

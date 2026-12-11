@@ -119,3 +119,80 @@ def test_publish_rejects_missing_image_and_duplicate_sensors(tmp_path: Path) -> 
             placements=[placement(), placement()],
         )
     assert "duplicate_sensor:sensor-1" in duplicate.value.issues
+
+
+def test_marker_display_settings_are_saved_published_and_restored_with_the_scheme(tmp_path: Path) -> None:
+    """#2274 (SL-02): the scheme's marker size is versioned like the placements."""
+    store = repository(tmp_path)
+    store.get_or_create_draft("equipment-1")
+    image_id = add_image(store)
+    sized = {"marker_mode": "compact", "marker_size_percent": 75, "marker_size_overrides": {"sensor-1": 120}}
+    saved = store.save_draft(
+        equipment_id="equipment-1",
+        expected_version=1,
+        image_id=image_id,
+        placements=[placement()],
+        display=sized,
+    )
+    assert saved.display_settings == sized
+
+    # an older client that sends no settings keeps the stored ones
+    kept = store.save_draft(
+        equipment_id="equipment-1",
+        expected_version=saved.version,
+        image_id=image_id,
+        placements=[placement(x=0.5)],
+    )
+    assert kept.display_settings == sized
+
+    published = store.publish(equipment_id="equipment-1", expected_version=kept.version, actor_id="operator-1")
+    assert published.published.display_settings == sized
+
+    resized = store.save_draft(
+        equipment_id="equipment-1",
+        expected_version=published.draft.version,
+        image_id=image_id,
+        placements=[placement(x=0.5)],
+        display={**sized, "marker_size_percent": 140},
+    )
+    assert resized.display_settings["marker_size_percent"] == 140
+    restored = store.restore(
+        equipment_id="equipment-1",
+        revision_id=published.published.id,
+        expected_version=resized.version,
+    )
+    assert restored.display_settings == sized
+
+
+def test_a_stale_draft_version_never_overwrites_the_marker_size(tmp_path: Path) -> None:
+    store = repository(tmp_path)
+    store.get_or_create_draft("equipment-1")
+    first = store.save_draft(
+        equipment_id="equipment-1",
+        expected_version=1,
+        image_id=None,
+        placements=[],
+        display={"marker_size_percent": 80},
+    )
+    with pytest.raises(LayoutVersionConflictError):
+        store.save_draft(
+            equipment_id="equipment-1",
+            expected_version=1,
+            image_id=None,
+            placements=[],
+            display={"marker_size_percent": 150},
+        )
+    assert store.get_draft("equipment-1").display_settings == first.display_settings
+    assert first.display_settings == {"marker_mode": "compact", "marker_size_percent": 80, "marker_size_overrides": {}}
+
+
+def test_invalid_marker_settings_never_reach_the_store(tmp_path: Path) -> None:
+    store = repository(tmp_path)
+    store.get_or_create_draft("equipment-1")
+    for display in ({"marker_size_percent": 155}, {"marker_size_percent": 82}, {"marker_mode": "huge"}):
+        with pytest.raises(LayoutValidationError) as captured:
+            store.save_draft(
+                equipment_id="equipment-1", expected_version=1, image_id=None, placements=[], display=display
+            )
+        assert captured.value.issues == ["display_settings_invalid"]
+    assert store.get_draft("equipment-1").display_settings is None

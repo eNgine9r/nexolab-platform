@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RefrigerationSensor } from "@/data/refrigeration";
 import type { AvailableSensor } from "@/features/refrigeration/equipment-lifecycle-repository";
 
-import { CameraScopedImageCanvas } from "./camera-scoped-image-canvas";
+import { CameraScopedImageCanvas, type MarkerSizeControl } from "./camera-scoped-image-canvas";
 
 vi.mock("next/image", () => ({
   default: ({ alt, ...props }: React.ImgHTMLAttributes<HTMLImageElement>) => (
@@ -41,7 +41,9 @@ const pending: AvailableSensor = {
   boundSlotKey: null,
 };
 
-function renderCanvas(options: { pendingPlacement?: AvailableSensor | null } = {}) {
+function renderCanvas(
+  options: { pendingPlacement?: AvailableSensor | null; markerSize?: MarkerSizeControl } = {},
+) {
   const onPlaceAtPoint = vi.fn();
   const onSelect = vi.fn();
   const onEditSensor = vi.fn();
@@ -69,6 +71,7 @@ function renderCanvas(options: { pendingPlacement?: AvailableSensor | null } = {
       suggestedPlacement={{ x: 0.25, y: 0.35 }}
       onPlaceAtPoint={onPlaceAtPoint}
       onImageDimensions={() => undefined}
+      markerSize={options.markerSize}
     />,
   );
 
@@ -207,5 +210,67 @@ describe("CameraScopedImageCanvas brings the photo into reach for placement (#21
     const scrollIntoView = photoFrameAt(900, 640);
     renderCanvas({ pendingPlacement: null });
     expect(scrollIntoView).not.toHaveBeenCalled();
+  });
+});
+
+describe("CameraScopedImageCanvas marker size (#2274, SL-02)", () => {
+  const markerWrapper = () =>
+    screen.getByRole("button", { name: "Вибрати датчик 441 на схемі" }).parentElement as HTMLElement;
+
+  it("draws markers at 100 % when no size is given", () => {
+    renderCanvas({ pendingPlacement: null });
+    expect(markerWrapper().dataset.markerSize).toBe("100");
+    expect(markerWrapper().style.scale).toBe("1");
+  });
+
+  it("scales the markers, not the photo, and keeps each marker on its point", () => {
+    const onChange = vi.fn();
+    renderCanvas({
+      pendingPlacement: null,
+      markerSize: { scope: "scheme", percent: 70, schemePercent: 70, overrides: {}, onChange },
+    });
+    const wrapper = markerWrapper();
+    expect(wrapper.style.scale).toBe("0.7");
+    expect(wrapper.style.getPropertyValue("--marker-scale")).toBe("0.7");
+    expect(wrapper.style.left).toBe("20%");
+    expect(wrapper.style.top).toBe("30%");
+    // the photo keeps its own zoom
+    expect(screen.getByTestId("equipment-image-stage").dataset.scalePercent).toBe("100");
+    expect(screen.getByRole("slider", { name: "Масштаб фото" })).toHaveValue("100");
+  });
+
+  it("changes the size in steps of 5 % within 50–150 % and offers the reset", () => {
+    const onChange = vi.fn();
+    renderCanvas({
+      pendingPlacement: null,
+      markerSize: { scope: "scheme", percent: 50, schemePercent: 50, overrides: {}, onChange },
+    });
+    const group = screen.getByRole("group", { name: "Розмір маркерів" });
+    expect(group.dataset.scope).toBe("scheme");
+    expect(screen.getByRole("button", { name: "Зменшити маркери" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Збільшити маркери" }));
+    expect(onChange).toHaveBeenLastCalledWith(55);
+    const slider = screen.getByRole("slider", { name: "Розмір маркерів" });
+    expect(slider).toHaveAttribute("min", "50");
+    expect(slider).toHaveAttribute("max", "150");
+    expect(slider).toHaveAttribute("step", "5");
+    fireEvent.change(slider, { target: { value: "125" } });
+    expect(onChange).toHaveBeenLastCalledWith(125);
+    fireEvent.click(screen.getByRole("button", { name: "Стандартний розмір маркерів (100%)" }));
+    expect(onChange).toHaveBeenLastCalledWith(100);
+  });
+
+  it("lets a viewer return to the scheme's size and honours a marker's own size", () => {
+    const onChange = vi.fn();
+    renderCanvas({
+      pendingPlacement: null,
+      markerSize: { scope: "view", percent: 150, schemePercent: 80, overrides: { "106-03": 120 }, onChange },
+    });
+    expect(screen.getByRole("group", { name: "Розмір маркерів" }).dataset.scope).toBe("view");
+    expect(screen.getByRole("button", { name: "Збільшити маркери" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Розмір маркерів схеми (80%)" }));
+    expect(onChange).toHaveBeenLastCalledWith(80);
+    // SL-03: a marker with its own size keeps it whatever the shown size is
+    expect(markerWrapper().dataset.markerSize).toBe("120");
   });
 });
