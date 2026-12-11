@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import statistics
 import sys
 import time
@@ -174,6 +175,13 @@ def score(row: dict, plan: dict | None) -> dict:
     }
 
 
+def percentile(values: list[float], percent: float) -> float:
+    """Nearest-rank percentile: the smallest value with at least `percent` % of the values at or below it."""
+    ordered = sorted(values)
+    rank = math.ceil(percent / 100 * len(ordered))
+    return ordered[max(0, rank - 1)]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--server", required=True)
@@ -241,7 +249,7 @@ def main() -> int:
             # latency of answered requests only; failures are counted in `errors` with their own durations
             "latency_measured_requests": len(latencies),
             "latency_p50_s": round(statistics.median(latencies), 3) if latencies else None,
-            "latency_p95_s": round(sorted(latencies)[max(0, int(len(latencies) * 0.95) - 1)], 3) if latencies else None,
+            "latency_p95_s": round(percentile(latencies, 95), 3) if latencies else None,
             "mem_available_floor_mib": round(mem_floor, 1) if mem_floor is not None else None,
             "cpu_temperature_peak_c": temp_peak,
         },
