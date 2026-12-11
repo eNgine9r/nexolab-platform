@@ -444,6 +444,16 @@ function offsetAt(instant: number, timeZone: string): number {
  * the read-only tools cannot filter by value, so such a statistic is never answered unconditionally. A duration
  * («over 24 hours», «понад 2 години») is not a value condition.
  */
+/**
+ * #2279 review: an aggregation the statistics tool does not compute (median, percentile, quantile, standard deviation,
+ * variance) is never replaced by minimum, maximum and average.
+ */
+export function hasUnsupportedAggregation(text: string): boolean {
+  return /(?<![\p{L}])(?:median\p{L}*|медіан\p{L}*|percentil\p{L}*|перцентил\p{L}*|процентил\p{L}*|quantil\p{L}*|квантил\p{L}*|standard deviation|std\.?\s?dev\p{L}*|stdev|variance|дисперс\p{L}*|стандартн\p{L}*\s+відхил\p{L}*|середньоквадратичн\p{L}*)/iu.test(
+    text,
+  );
+}
+
 export function hasValueCondition(text: string): boolean {
   const number = String.raw`[-−]?\d+(?:[.,]\d+)?`;
   const notDuration = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів))`;

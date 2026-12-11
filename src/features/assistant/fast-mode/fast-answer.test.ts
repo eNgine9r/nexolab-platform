@@ -537,4 +537,17 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).not.toBe("unavailable");
     expect(calls.map((call) => call.name)).toContain("get_temperature_statistics");
   });
+
+  it("does not answer a median or a percentile with other statistics (#2279 review)", async () => {
+    for (const question of [
+      "median temperature of CoolesSlim yesterday",
+      "95th percentile temperature of CoolesSlim yesterday",
+      "медіана температури вітрини за вчора",
+    ]) {
+      const { run, calls } = fakeTools();
+      const result = await answerFastQuery(question, run, OPTIONS);
+      expect(result.mode).toBe("not_supported");
+      expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+    }
+  });
 });

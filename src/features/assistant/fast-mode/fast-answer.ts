@@ -1,5 +1,5 @@
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
-import { hasValueCondition, parseQuery } from "./parse-query";
+import { hasUnsupportedAggregation, hasValueCondition, parseQuery } from "./parse-query";
 
 /**
  * #2279 (AI-02): Fast Engineering Mode — answers simple questions from the read-only tools of AI-01 with fixed
@@ -283,6 +283,21 @@ export async function answerFastQuery(
       lang === "uk"
         ? "Це питання потребує аналізу; швидкий режим його не формулює."
         : "This question needs analysis; Fast Mode does not phrase it.",
+    );
+  }
+  if (
+    (plan.intent === "temperature_statistics" ||
+      plan.intent === "pressure_statistics" ||
+      plan.intent === "compare_periods") &&
+    hasUnsupportedAggregation(question)
+  ) {
+    // #2279 review: a median, percentile or deviation is not answered with minimum, maximum and average
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Медіану, перцентилі та відхилення асистент ще не рахує. Інша статистика замість них не підставляється."
+        : "The assistant cannot compute medians, percentiles or deviations yet. No other statistic is given instead.",
     );
   }
   if (
