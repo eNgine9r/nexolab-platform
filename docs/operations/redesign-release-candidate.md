@@ -33,6 +33,24 @@ The same procedure deployed `c3420ffc` and `3ac0322f` (Operator Broker receipts 
 | Owner approvals | **Given on 2026-12-10** by the owner in the session: `storage.cleanup-regenerable` and the activation of `8a162f49`, the LAN first, then `:443`, with automatic rollback. Removal of anything (`storage.remove-*`) always needs its own approval                                                                                     |
 | DR #1428        | Not affected: frontend only, no backend or Device Agent activation                                                                                                                                                                                                                                                                   |
 
+## Next candidate: `284ff067` (prepared 2026-12-10, not released)
+
+Built from `284ff067e966eee246b9dfa27a80bae5b26479ed` (`main` after #2243; CI on that commit is GREEN) by «Frontend Release Artifact», run 48671984847. GitHub keeps the artifacts until 2026-12-17.
+
+| Artifact | GitHub artifact | Build id                | SHA-256 of the ZIP                                                 | Public contract             |
+| -------- | --------------- | ----------------------- | ------------------------------------------------------------------ | --------------------------- |
+| LAN      | 16468375952     | `k6sLcCa4jWHAS_ce0fmLs` | `b6ec6e5d2bc64f57c432d2855757a03e3ac23edc3262cb11d53e25795e404af6` | `PASS`, same-origin         |
+| `:443`   | 16466904463     | `IwS9EZ2s-YPUzC4CZY75r` | `8e19d755d42c03ae5dba31b700e96dfeaee4942c07800e9c1634b79b99d252d5` | `PASS`, the external origin |
+
+- **Verified** on the development host, one ZIP at a time, without unpacking: file digest equals the GitHub digest, CRC, source commit, inner checksums, contracts. The copies were removed.
+- **What it adds to the live `13496544`:** the Overview power card for commissioned meters (#2235, PR #2238); the frontend of «Поза роботою» (#2239, PR #2243); «Енергомоніторинг» no longer opens in «Помилка телеметрії» when the meter list arrives during startup (#2247, PR #2248); text typed into «Пошук» on «Графіки» right after the page opens is no longer lost (#2249, PR #2250).
+- **What it does not do:** «Поза роботою» stays unavailable on the installation. The deadline is stored by the Telemetry Service (PR #2241, not merged; activation behind DR #1428). With this frontend the equipment passport names the mode as unavailable and no flag is paused.
+- **What it replaces:** LAN `13496544` / `aFeKNqyDVztv8ZgI9-5aj`, `:443` `13496544` / `y_Sh4-BApPSXvEN04KCLW`. After the release these become the rollback targets; `8a162f49` moves one step down.
+- **Calls:** as in «Execution», with `expect_current_source=13496544e11e99289a89f6b1247d3fbfef8537de`, `expect_current_build=aFeKNqyDVztv8ZgI9-5aj` for the LAN and `expect_current_build=y_Sh4-BApPSXvEN04KCLW` for `:443`; `storage.cleanup-regenerable build_cache=all-unused` between the LAN `prepare` and `execute`.
+- **Space:** 21.58 GiB free on 2026-12-10, 23:29 UTC; the LAN `prepare` needs 23.88 GiB before its ZIP. Owner package 6 (`owner-package-release-space-6-20261211.sh`) frees the difference; it has not been run.
+- **Approval:** the production activation needs the owner's approval for this candidate. Not requested for execution before the space is there.
+- **Checks after it:** section 10 of `docs/operations/redesign-site-checks-2026-12.md`, plus: the Overview power card shows the commissioned meter's live power; «Енергомоніторинг» opens with its meters on a cold load; a search typed on «Графіки» at once stays; the equipment passport names «Поза роботою» as unavailable.
+
 ## Release of `13496544` executed on 2026-12-10 (personal Overview, #2224)
 
 Both interfaces run `13496544e11e99289a89f6b1247d3fbfef8537de`. The owner confirmed the activation: the LAN first, `:443` after a successful check, the standard automatic rollback on a failed check. No rollback was needed.
