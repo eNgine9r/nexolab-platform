@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Check, Grid3X3, LoaderCircle, Pencil, Save, X } from "lucide-react";
 
 import { CameraScopedImageCanvas } from "@/components/refrigeration/camera-scoped-image-canvas";
+import { MarkerSizeOverride } from "@/components/refrigeration/marker-size-override";
 import {
   compareLayoutVersions,
   layoutVersionDifferenceText,
@@ -42,8 +43,11 @@ import {
   DEFAULT_LAYOUT_DISPLAY,
   clampMarkerSize,
   layoutDisplayEqual,
+  pruneMarkerSizeOverrides,
+  withMarkerSizeOverride,
   type LayoutDisplaySettings,
 } from "@/features/refrigeration/marker-size";
+import { compactSensorLabel } from "@/features/refrigeration/compact-sensor-label";
 import { useViewerMarkerSize } from "@/features/refrigeration/use-viewer-marker-size";
 import { isLeaveConfirmed, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
@@ -134,7 +138,12 @@ export function CameraScopedLayoutEditor({
   const persistedDisplay = draft?.display ?? DEFAULT_LAYOUT_DISPLAY;
   // an older Telemetry Service does not keep the size; then the control changes only the viewer's own size
   const schemeMarkerSizeSupported = draft?.display !== undefined;
-  const displayDirty = schemeMarkerSizeSupported && !layoutDisplayEqual(display, persistedDisplay);
+  // #2275: own sizes of markers no longer on the scheme are dropped, also when only the markers changed
+  const displayToSave = pruneMarkerSizeOverrides(
+    display,
+    configuration.map((sensor) => sensor.id),
+  );
+  const displayDirty = schemeMarkerSizeSupported && !layoutDisplayEqual(displayToSave, persistedDisplay);
   const dirty = !configurationsEqual(configuration, persisted) || displayDirty;
   const bindingHydrationKey = useMemo(() => sensorBindingHydrationKey(bindings), [bindings]);
 
@@ -185,6 +194,7 @@ export function CameraScopedLayoutEditor({
     () => refreshStagedSensorChannelMetadata(configuration, channels),
     [channels, configuration],
   );
+  const editingSensor = visibleConfiguration.find((sensor) => sensor.id === editingSensorId) ?? null;
   const placementBySensorId = useMemo<ReadonlyMap<string, LayoutPlacement>>(
     () =>
       new Map(
@@ -381,7 +391,7 @@ export function CameraScopedLayoutEditor({
             expected.equipment,
             expected.draft,
             configurationPayload(visibleConfiguration),
-            displayDirty ? display : undefined,
+            displayDirty ? displayToSave : undefined,
           );
           const next = buildStagedSensorConfiguration(result.bindings, channels, result.draft.placements);
           setDraft(result.draft);
@@ -670,6 +680,16 @@ export function CameraScopedLayoutEditor({
               onSelect={onSelect}
               onRefreshChannels={onRefreshChannels}
             />
+            {editingSensor && schemeMarkerSizeSupported ? (
+              <MarkerSizeOverride
+                sensorLabel={compactSensorLabel(editingSensor.label)}
+                schemePercent={display.markerSizePercent}
+                override={display.markerSizeOverrides[editingSensor.id] ?? null}
+                onChange={(size) =>
+                  setDisplay((current) => withMarkerSizeOverride(current, editingSensor.id, size))
+                }
+              />
+            ) : null}
           </div>
         ) : null}
 

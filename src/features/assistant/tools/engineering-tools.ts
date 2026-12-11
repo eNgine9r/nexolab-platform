@@ -1,0 +1,552 @@
+/**
+ * #2278 (AI-01): typed, read-only engineering tools of NEXOLAB AI Lite (ADR 0012).
+ *
+ * Each tool validates its parameters, reads existing NEXOLAB endpoints through `createReadOnlyFetch` with the
+ * signed-in user's credentials, and returns structured values with provenance. Numbers are never produced by a
+ * language model: every value here comes from an API response. A missing source is `unavailable` with a reason.
+ */
+import { compactSensorLabel } from "@/features/refrigeration/compact-sensor-label";
+import { cabinetSeriesBounds, cabinetSeriesKeys } from "@/features/refrigeration/cabinet-series";
+import { HttpEquipmentLifecycleRepository } from "@/features/refrigeration/equipment-lifecycle-repository";
+import { HttpRefrigerationEquipmentRepository } from "@/features/refrigeration/equipment-repository";
+import {
+  CHANNEL_TELEMETRY_LABELS,
+  channelTelemetryLabel,
+  channelWithCurrentReading,
+} from "@/features/refrigeration/sensor-configuration";
+import {
+  HttpRefrigerationStructuralSnapshotRepository,
+  clearStructuralSnapshotScope,
+  type StructuralChannel,
+} from "@/features/refrigeration/structural-snapshot-repository";
+import { AlertApiClient } from "@/lib/alerts/api-client";
+import type { HistoryAggregateSeries, HistorySeriesKey } from "@/lib/telemetry/history-aggregate";
+import { TelemetryRestClient } from "@/lib/telemetry/rest-client";
+import type { TelemetrySample } from "@/lib/telemetry/types";
+
+import { AssistantToolError, createReadOnlyFetch, type AssistantCredentials } from "./read-only-fetch";
+import { resolveTimeRange, type ResolvedTimeRange } from "./time-range";
+
+export const TOOL_ALGORITHM_VERSION = "assistant-tools/v1";
+
+export type ToolStatus = "available" | "unavailable";
+
+export type Provenance = {
+  source: string;
+  period?: { from: string; to: string; label: string };
+  /** The sensor joined this equipment inside the period; its statistics start here (#2278 review). */
+  boundToEquipmentSince?: string | null;
+  recordCount?: number;
+  coveragePercent?: number | null;
+  gapCount?: number;
+  gapTotalSeconds?: number;
+  quality?: string;
+  algorithm: string;
+  kind: "measured" | "calculated" | "estimated";
+};
+
+export type SensorSummary = {
+  channelId: string;
+  label: string;
+  compactLabel: string;
+  metric: string;
+  unit: string;
+  value: number | null;
+  quality: string;
+  capturedAt: string | null;
+  fresh: boolean;
+};
+
+export type SeriesStatistics = {
+  channelId: string;
+  label: string;
+  compactLabel: string;
+  metric: string;
+  unit: string | null;
+  minimum: number | null;
+  maximum: number | null;
+  /** Mean of the valid samples (not time-weighted), as the chart statistics define it. */
+  average: number | null;
+  validCount: number;
+  invalidCount: number;
+  provenance: Provenance;
+};
+
+export type ToolContext = {
+  apiBaseUrl: string;
+  credentials: AssistantCredentials;
+  fetchImpl?: typeof fetch;
+  now?: () => Date;
+  signal?: AbortSignal;
+};
+
+type Clients = {
+  /** Status of the last response, for clients that report a failure without it. */
+  lastStatus: () => number;
+  equipment: HttpRefrigerationEquipmentRepository;
+  snapshots: HttpRefrigerationStructuralSnapshotRepository;
+  /** Read only: the guarded fetch refuses every method of it except the binding history GET. */
+  lifecycle: HttpEquipmentLifecycleRepository;
+  telemetry: TelemetryRestClient;
+  alerts: AlertApiClient;
+  dispose: () => void;
+};
+
+let scopeCounter = 0;
+
+function clients(context: ToolContext): Clients {
+  const guarded = createReadOnlyFetch({
+    apiBaseUrl: context.apiBaseUrl,
+    credentials: context.credentials,
+    fetchImpl: context.fetchImpl,
+  });
+  let lastStatus = 0;
+  const fetchImpl: typeof fetch = async (input, init) => {
+    const response = await guarded(input, init);
+    lastStatus = response.status;
+    return response;
+  };
+  // a scope of its own: nothing read for one user is served to another from the shared snapshot cache
+  scopeCounter += 1;
+  const scope = `assistant:${Date.now().toString(36)}:${scopeCounter}`;
+  return {
+    lastStatus: () => lastStatus,
+    equipment: new HttpRefrigerationEquipmentRepository({ apiBaseUrl: context.apiBaseUrl, fetchImpl }),
+    snapshots: new HttpRefrigerationStructuralSnapshotRepository({
+      apiBaseUrl: context.apiBaseUrl,
+      scope,
+      fetchImpl,
+    }),
+    lifecycle: new HttpEquipmentLifecycleRepository({ apiBaseUrl: context.apiBaseUrl, fetchImpl }),
+    telemetry: new TelemetryRestClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
+    alerts: new AlertApiClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
+    dispose: () => clearStructuralSnapshotScope(scope),
+  };
+}
+
+async function withClients<T>(context: ToolContext, run: (api: Clients) => Promise<T>): Promise<T> {
+  const api = clients(context);
+  try {
+    return await run(api);
+  } catch (error) {
+    throw toolError(error, api.lastStatus());
+  } finally {
+    api.dispose();
+  }
+}
+
+/** The reused clients wrap fetch failures; the assistant's own refusal or a 401/403 stays visible as such. */
+function toolError(error: unknown, lastStatus = 0): AssistantToolError {
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current; depth += 1) {
+    if (current instanceof AssistantToolError) return current;
+    current = current instanceof Error ? current.cause : undefined;
+  }
+  const reported = (error as { status?: unknown } | null)?.status;
+  const status = typeof reported === "number" ? reported : lastStatus;
+  if (status === 404)
+    return new AssistantToolError("not_found", "The requested equipment or data does not exist");
+  if (status === 401) return new AssistantToolError("unauthenticated", "Sign in again to use the assistant");
+  if (status === 403) return new AssistantToolError("denied", "No permission for this data");
+  return new AssistantToolError("upstream_error", error instanceof Error ? error.message : "Request failed");
+}
+
+function requireEquipmentId(params: Record<string, unknown>): string {
+  const value = params.equipmentId;
+  if (typeof value !== "string" || !/^[A-Za-z0-9._:-]{1,64}$/.test(value)) {
+    throw new AssistantToolError("invalid_parameters", "equipmentId is required");
+  }
+  return value;
+}
+
+function optionalMetric(params: Record<string, unknown>): string | null {
+  const value = params.metric;
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !/^[a-z0-9_.]{1,64}$/.test(value)) {
+    throw new AssistantToolError("invalid_parameters", "metric is a lowercase metric id");
+  }
+  return value;
+}
+
+function optionalChannels(params: Record<string, unknown>): Set<string> | null {
+  const value = params.channelIds;
+  if (value === undefined || value === null) return null;
+  if (
+    !Array.isArray(value) ||
+    value.length === 0 ||
+    value.length > 24 ||
+    value.some((item) => typeof item !== "string")
+  ) {
+    throw new AssistantToolError("invalid_parameters", "channelIds is 1–24 channel ids");
+  }
+  return new Set(value as string[]);
+}
+
+function matchesMetric(metric: string, wanted: string | null): boolean {
+  if (!wanted) return true;
+  return metric === wanted || metric.startsWith(`${wanted}.`);
+}
+
+/** `list_equipment`: the equipment the user may see. */
+export async function listEquipment(context: ToolContext) {
+  return withClients(context, async (api) => {
+    const items = await api.equipment.list();
+    return {
+      status: "available" as ToolStatus,
+      items: items.map((item) => ({
+        id: item.id,
+        code: item.code,
+        name: item.name,
+        location: item.location,
+      })),
+      provenance: {
+        source: "GET /api/v1/equipment",
+        algorithm: TOOL_ALGORITHM_VERSION,
+        kind: "measured" as const,
+      },
+    };
+  });
+}
+
+/**
+ * #2278 review: a value is current only when the scheme would show it as current. With a validity deadline the
+ * deadline decides; without one the value must be known, of good quality and captured within the live window
+ * (the same rules as the scheme, `channelWithCurrentReading` and `channelTelemetryLabel`). Stale telemetry is never
+ * presented as live (AGENTS.md).
+ */
+function currentReading(channel: StructuralChannel, now: number): { value: number | null; quality: string } {
+  if (channel.sampleState !== "known" || channel.latestValue === null) {
+    return { value: null, quality: channel.sampleState === "stale" ? "stale" : channel.quality };
+  }
+  const checked = channelWithCurrentReading(channel, now);
+  if (checked.latestValue === null) return { value: null, quality: "stale" };
+  if (channel.sampleValidUntil != null) return { value: checked.latestValue, quality: checked.quality };
+  return channelTelemetryLabel(checked, now) === CHANNEL_TELEMETRY_LABELS.live
+    ? { value: checked.latestValue, quality: checked.quality }
+    : { value: null, quality: "stale" };
+}
+
+async function sensorsOf(
+  api: Clients,
+  equipmentId: string,
+  now: number,
+): Promise<{ sensors: SensorSummary[]; nodeOf: Map<string, string> }> {
+  const snapshot = await api.snapshots.get(equipmentId);
+  const channels = new Map(snapshot.channels.map((channel) => [channel.channelId, channel]));
+  const nodeOf = new Map<string, string>();
+  const sensors = snapshot.bindings
+    .filter((binding) => binding.unboundAt === null)
+    .map((binding): SensorSummary => {
+      nodeOf.set(binding.channelId, binding.nodeId);
+      const channel = channels.get(binding.channelId);
+      const label = binding.label.trim() || binding.channelId;
+      const reading = channel ? currentReading(channel, now) : { value: null, quality: "no-data" };
+      return {
+        channelId: binding.channelId,
+        label,
+        compactLabel: compactSensorLabel(label),
+        metric: channel?.metric ?? "unknown",
+        unit: channel?.unit ?? "",
+        value: reading.value,
+        quality: reading.quality,
+        capturedAt: channel?.capturedAt ?? null,
+        fresh: reading.value !== null,
+      };
+    });
+  return { sensors, nodeOf };
+}
+
+/** `history/aggregate` accepts at most this many series in one request. */
+const AGGREGATE_SERIES_LIMIT = 24;
+
+/** The Telemetry API pages its latest-sample catalog; at most this many pages are read for one answer. */
+const CATALOG_PAGE_SIZE = 1000;
+const CATALOG_MAX_PAGES = 50;
+
+/** #2278 review: the complete latest-series catalog, following `next_offset`; a partial catalog is an error. */
+async function latestCatalog(api: Clients, signal: AbortSignal | undefined): Promise<TelemetrySample[]> {
+  const items: TelemetrySample[] = [];
+  let offset: number | null = 0;
+  for (let page = 0; offset !== null; page += 1) {
+    if (page >= CATALOG_MAX_PAGES) {
+      throw new AssistantToolError("unavailable", "The telemetry series catalog is too large to read");
+    }
+    const response = await api.telemetry.latest({ limit: CATALOG_PAGE_SIZE, offset }, signal);
+    items.push(...(response.items as TelemetrySample[]));
+    offset = response.next_offset;
+  }
+  return items;
+}
+
+/** `list_sensors` / `get_current_readings`: bound sensors of one piece of equipment with their current reading. */
+export async function getCurrentReadings(context: ToolContext, params: Record<string, unknown>) {
+  const equipmentId = requireEquipmentId(params);
+  const metric = optionalMetric(params);
+  return withClients(context, async (api) => {
+    const { sensors } = await sensorsOf(api, equipmentId, (context.now?.() ?? new Date()).getTime());
+    const items = sensors.filter((sensor) => matchesMetric(sensor.metric, metric));
+    return {
+      status: (items.length ? "available" : "unavailable") as ToolStatus,
+      reason: items.length ? undefined : "no bound sensor of this kind on the equipment",
+      equipmentId,
+      items,
+      provenance: {
+        source: `GET /api/v1/equipment/${equipmentId}/structural-snapshot`,
+        algorithm: TOOL_ALGORITHM_VERSION,
+        kind: "measured" as const,
+      },
+    };
+  });
+}
+
+function coveragePercent(series: HistoryAggregateSeries, range: ResolvedTimeRange): number | null {
+  const statistics = series.statistics;
+  if (!statistics || statistics.first_valid_ms === null || statistics.last_valid_ms === null) return null;
+  const from = range.from.getTime();
+  const to = range.to.getTime();
+  const covered = Math.max(
+    0,
+    Math.min(statistics.last_valid_ms, to) - Math.max(statistics.first_valid_ms, from),
+  );
+  const observed = Math.max(0, covered - statistics.gap_total_ms);
+  return Math.round((observed / (to - from)) * 1000) / 10;
+}
+
+/**
+ * `get_temperature_statistics`, `get_pressure_statistics`, `get_data_quality`: whole-window statistics of the bound
+ * sensors from the original rows (server-side, never from chart points).
+ */
+export async function getStatistics(context: ToolContext, params: Record<string, unknown>) {
+  const equipmentId = requireEquipmentId(params);
+  const metric = optionalMetric(params);
+  const wantedChannels = optionalChannels(params);
+  const range = resolveTimeRange(params.timeRange, context.now?.() ?? new Date());
+  return withClients(context, async (api) => {
+    const { sensors, nodeOf } = await sensorsOf(api, equipmentId, range.to.getTime());
+    // #2278 review: the snapshot may not know a legacy sensor's metric ("unknown"); such a sensor is kept until its
+    // series in the telemetry catalog says what it measures (the series filter below applies the metric)
+    const chosen = sensors.filter(
+      (sensor) =>
+        (sensor.metric === "unknown" || matchesMetric(sensor.metric, metric)) &&
+        (!wantedChannels || wantedChannels.has(sensor.channelId)),
+    );
+    if (!chosen.length) {
+      return {
+        status: "unavailable" as ToolStatus,
+        reason: "no bound sensor of this kind",
+        equipmentId,
+        items: [],
+      };
+    }
+    const catalog = await latestCatalog(api, context.signal);
+    const keys = cabinetSeriesKeys(
+      chosen.map((sensor) => ({
+        nodeId: nodeOf.get(sensor.channelId) ?? "",
+        channelId: sensor.channelId,
+        unboundAt: null,
+      })),
+      catalog,
+    );
+    // a catalog key is node|equipment|channel|metric|unit (liveChannelKey); the API addresses the first four
+    const series = keys
+      .map((catalogKey) => {
+        const [node_id, equipment_id, channel_id, seriesMetric] = catalogKey
+          .split("|")
+          .map((part) => decodeURIComponent(part));
+        const key: HistorySeriesKey = { node_id, equipment_id, channel_id, metric: seriesMetric };
+        return { catalogKey, key };
+      })
+      .filter(({ key }) => matchesMetric(key.metric, metric));
+    if (!series.length) {
+      return {
+        status: "unavailable" as ToolStatus,
+        reason: "no stored telemetry series for these sensors",
+        equipmentId,
+        items: [],
+      };
+    }
+    // #2278 review: a sensor that came from another cabinet brings no earlier readings into this one. Each series
+    // starts at the beginning of its uninterrupted binding here (same rule as the cabinet charts, #1955/#2089).
+    // The binding history (closed bindings too) tells a rename in place from a move between cabinets.
+    const chosenChannels = new Set(chosen.map((sensor) => sensor.channelId));
+    const history = await api.lifecycle.listBindings(equipmentId, true);
+    const bounds = cabinetSeriesBounds(
+      history.filter((binding) => chosenChannels.has(binding.channelId)),
+      catalog,
+    );
+    const groups = new Map<number, HistorySeriesKey[]>();
+    const joinedLater: string[] = [];
+    const requested = new Set<string>();
+    for (const { catalogKey, key } of series) {
+      // two units of one series (a unit change) are one API series
+      const apiKey = [key.node_id, key.equipment_id, key.channel_id, key.metric].join("\u0000");
+      if (requested.has(apiKey)) continue;
+      requested.add(apiKey);
+      const bound = bounds.get(catalogKey);
+      const fromMs = Math.max(range.from.getTime(), bound ?? Number.NEGATIVE_INFINITY);
+      if (fromMs >= range.to.getTime()) {
+        joinedLater.push(key.channel_id);
+        continue;
+      }
+      groups.set(fromMs, [...(groups.get(fromMs) ?? []), key]);
+    }
+    const answered: {
+      item: HistoryAggregateSeries;
+      range: ResolvedTimeRange;
+      boundedSince: string | null;
+    }[] = [];
+    for (const [fromMs, group] of [...groups.entries()].sort(([a], [b]) => a - b)) {
+      const bounded = fromMs > range.from.getTime();
+      const seriesRange: ResolvedTimeRange = bounded
+        ? {
+            from: new Date(fromMs),
+            to: range.to,
+            label: `${range.label}, з ${new Date(fromMs).toISOString()}`,
+          }
+        : range;
+      // #2278 review: the API takes at most 24 series per request; a scheme may bind 48, none is dropped
+      for (let start = 0; start < group.length; start += AGGREGATE_SERIES_LIMIT) {
+        const response = await api.telemetry.historyAggregate(
+          {
+            from: seriesRange.from,
+            to: seriesRange.to,
+            series: group.slice(start, start + AGGREGATE_SERIES_LIMIT),
+            buckets: 60,
+            statistics: true,
+          },
+          context.signal,
+        );
+        for (const item of response.series) {
+          answered.push({
+            item,
+            range: seriesRange,
+            boundedSince: bounded ? seriesRange.from.toISOString() : null,
+          });
+        }
+      }
+    }
+    const byChannel = new Map(chosen.map((sensor) => [sensor.channelId, sensor]));
+    const items: SeriesStatistics[] = answered.map(({ item, range: seriesRange, boundedSince }) => {
+      const sensor = byChannel.get(item.channel_id);
+      const statistics = item.statistics;
+      const label = sensor?.label ?? item.channel_id;
+      return {
+        channelId: item.channel_id,
+        label,
+        compactLabel: compactSensorLabel(label),
+        metric: item.metric,
+        unit: item.unit,
+        minimum: statistics?.minimum ?? null,
+        maximum: statistics?.maximum ?? null,
+        average:
+          statistics && statistics.valid_count > 0 ? statistics.valid_sum / statistics.valid_count : null,
+        validCount: statistics?.valid_count ?? item.validCount,
+        invalidCount: statistics?.invalid_count ?? item.count - item.validCount,
+        provenance: {
+          source: "GET /api/v1/telemetry/history/aggregate",
+          period: {
+            from: seriesRange.from.toISOString(),
+            to: seriesRange.to.toISOString(),
+            label: seriesRange.label,
+          },
+          boundToEquipmentSince: boundedSince,
+          recordCount: item.count,
+          coveragePercent: coveragePercent(item, seriesRange),
+          gapCount: statistics?.gap_count ?? 0,
+          gapTotalSeconds: Math.round((statistics?.gap_total_ms ?? 0) / 1000),
+          algorithm: TOOL_ALGORITHM_VERSION,
+          kind: "measured" as const,
+        },
+      };
+    });
+    // #2278 review: an entry with no readings is not an answer; it stays in `items` for data-quality reporting
+    const measured = items.some((item) => item.validCount > 0);
+    return {
+      status: (measured ? "available" : "unavailable") as ToolStatus,
+      reason: measured
+        ? undefined
+        : joinedLater.length && !items.length
+          ? "the sensors were bound to this equipment after the period"
+          : "no stored readings in the period",
+      equipmentId,
+      items,
+      joinedAfterPeriod: joinedLater,
+    };
+  });
+}
+
+/** `compare_periods`: the same statistics for two periods, same series and method on both sides. */
+export async function comparePeriods(context: ToolContext, params: Record<string, unknown>) {
+  const first = await getStatistics(context, { ...params, timeRange: params.firstRange });
+  const second = await getStatistics(context, { ...params, timeRange: params.secondRange });
+  return {
+    status: first.status === "available" && second.status === "available" ? "available" : "unavailable",
+    first,
+    second,
+  };
+}
+
+/** `get_active_alerts` / `get_alert_history`: the alert journal as the Alerts screen reads it. */
+export async function getAlerts(context: ToolContext, params: Record<string, unknown>) {
+  const state = params.state;
+  if (
+    state !== undefined &&
+    state !== "active" &&
+    state !== "acknowledged" &&
+    state !== "resolved" &&
+    state !== "closed"
+  ) {
+    throw new AssistantToolError("invalid_parameters", "state is active, acknowledged, resolved or closed");
+  }
+  const limit =
+    typeof params.limit === "number" && Number.isInteger(params.limit)
+      ? Math.min(Math.max(params.limit, 1), 100)
+      : 50;
+  return withClients(context, async (api) => {
+    const page = await api.alerts.listAlerts(
+      { state: state as "active" | undefined, limit, offset: 0 },
+      context.signal,
+    );
+    return {
+      status: "available" as ToolStatus,
+      items: page.items,
+      total: page.count,
+      provenance: {
+        source: "GET /api/v1/alerts",
+        algorithm: TOOL_ALGORITHM_VERSION,
+        kind: "measured" as const,
+      },
+    };
+  });
+}
+
+/** The allow-list of tools; anything else is refused. Control of equipment does not exist here. */
+export const ASSISTANT_TOOLS = {
+  list_equipment: (context: ToolContext) => listEquipment(context),
+  list_sensors: getCurrentReadings,
+  get_current_readings: getCurrentReadings,
+  get_temperature_statistics: (context: ToolContext, params: Record<string, unknown>) =>
+    getStatistics(context, { ...params, metric: params.metric ?? "temperature" }),
+  get_pressure_statistics: (context: ToolContext, params: Record<string, unknown>) =>
+    getStatistics(context, { ...params, metric: params.metric ?? "pressure" }),
+  get_data_quality: getStatistics,
+  compare_periods: comparePeriods,
+  get_active_alerts: (context: ToolContext, params: Record<string, unknown>) =>
+    getAlerts(context, { ...params, state: "active" }),
+  get_alert_history: getAlerts,
+} as const;
+
+export type AssistantToolName = keyof typeof ASSISTANT_TOOLS;
+
+export function isAssistantToolName(value: unknown): value is AssistantToolName {
+  return typeof value === "string" && Object.hasOwn(ASSISTANT_TOOLS, value);
+}
+
+export async function runAssistantTool(name: unknown, context: ToolContext, params: unknown = {}) {
+  if (!isAssistantToolName(name))
+    throw new AssistantToolError("forbidden_request", "Unknown or forbidden tool");
+  if (params === null || typeof params !== "object" || Array.isArray(params)) {
+    throw new AssistantToolError("invalid_parameters", "Parameters are an object");
+  }
+  return ASSISTANT_TOOLS[name](context, params as Record<string, unknown>);
+}

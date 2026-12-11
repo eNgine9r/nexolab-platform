@@ -80,3 +80,20 @@ changes only the viewer's own size, and nothing is sent, because an older servic
 - a reset button: to 100 % for the scheme, or to the scheme's size for a viewer.
 
 The group's description says whether the size belongs to the scheme or only to this browser.
+
+## SL-03: individual marker size (#2275)
+
+In edit mode, the selected marker gets a «Розмір маркера» panel next to the placement manager:
+
+- **Як у схемі ({n}%)** follows the scheme's size.
+- **Власний** gives this marker its own size: 50–150 % in steps of 5, with a slider and the value.
+- **The reset button** returns the marker to the scheme's size.
+
+The own size **replaces** the scheme's size for that marker, so the two are never multiplied. A viewer's own size (SL-02)
+changes the markers that follow the scheme; a marker with its own size keeps it.
+
+**Storage.** The size is kept in the same versioned contract as SL-02: `display.marker_size_overrides`, keyed by the
+sensor id of the placement. The server enforces 50–150 % in steps of 5, at most 120 entries. Own sizes of markers
+removed from the scheme are not saved. Older schemes and clients without the field read as «no own sizes». Like any
+other scheme change, an own size is saved with «Зберегти», cancelled with «Скасувати», and published and restored with
+the scheme.

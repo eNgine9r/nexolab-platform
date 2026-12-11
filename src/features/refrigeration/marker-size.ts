@@ -90,6 +90,29 @@ export function effectiveMarkerSize(
   return isValidMarkerSize(own) ? own : clampMarkerSize(shownSize);
 }
 
+/** #2275 (SL-03): set (a size) or clear (null) one marker's own size; the scheme size is unchanged. */
+export function withMarkerSizeOverride(
+  settings: LayoutDisplaySettings,
+  sensorId: string,
+  size: number | null,
+): LayoutDisplaySettings {
+  const overrides = { ...settings.markerSizeOverrides };
+  if (size === null) delete overrides[sensorId];
+  else overrides[sensorId] = clampMarkerSize(size);
+  return { ...settings, markerSizeOverrides: overrides };
+}
+
+/** Own sizes of markers no longer on the scheme are not kept. */
+export function pruneMarkerSizeOverrides(
+  settings: LayoutDisplaySettings,
+  sensorIds: Iterable<string>,
+): LayoutDisplaySettings {
+  const keep = new Set(sensorIds);
+  const entries = Object.entries(settings.markerSizeOverrides).filter(([sensorId]) => keep.has(sensorId));
+  if (entries.length === Object.keys(settings.markerSizeOverrides).length) return settings;
+  return { ...settings, markerSizeOverrides: Object.fromEntries(entries) };
+}
+
 const VIEWER_KEY_PREFIX = "nexolab:scheme-marker-size:";
 
 /** Used only when the browser storage is missing or refuses access (a private window, blocked site data). */
