@@ -535,10 +535,14 @@ export async function answerFastQuery(
         evidence.push({ tool, params: familyParams, result: part });
         parts.push(part);
       }
-      const available = parts.filter((part) => part.status === "available");
-      result = available.length
-        ? { status: "available", items: available.flatMap((part) => part.items) }
-        : parts[0];
+      // #2279 review: a family without a valid sample still reports its invalid counts, coverage and gaps
+      result = {
+        status: parts.some((part) => part.status === "available") ? "available" : "unavailable",
+        ...(parts.every((part) => part.status !== "available") && parts[0]?.reason
+          ? { reason: parts[0].reason }
+          : {}),
+        items: parts.flatMap((part) => part.items ?? []),
+      };
     } else {
       result = await run(tool, params);
     }

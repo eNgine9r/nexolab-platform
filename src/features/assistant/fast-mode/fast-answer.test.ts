@@ -607,4 +607,20 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "pressure",
     ]);
   });
+
+  it("keeps a family without valid samples in a combined quality report (#2279 review)", async () => {
+    const { run } = fakeTools({
+      get_data_quality: (params) =>
+        params.metric === "pressure"
+          ? { status: "unavailable", items: [{ ...statistics("115-2", 0, 0, 0), validCount: 0 }] }
+          : { status: "available", items: [statistics("115-1", 2.1, 6.84, 4.05)] },
+    });
+    const result = await answerFastQuery(
+      "data quality of temperature and pressure of CoolesSlim yesterday",
+      run,
+      OPTIONS,
+    );
+    expect(result.text).toContain("115-1");
+    expect(result.text).toContain("115-2");
+  });
 });

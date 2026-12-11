@@ -1619,7 +1619,10 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
                   ? "pressure"
                   : TEMPERATURE.test(text)
                     ? "temperature"
-                    : null
+                    : // #2279 review: a quality follow-up that names no quantity keeps the previous one
+                      intent === "data_quality" && previous?.intent === "data_quality"
+                      ? previous.metric
+                      : null
               : null,
     });
   }

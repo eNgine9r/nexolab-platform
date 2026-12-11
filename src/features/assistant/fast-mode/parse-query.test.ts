@@ -1105,6 +1105,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("keeps the quantity of a data-quality follow-up (#2279 review)", () => {
+    const first = parseQuery("data quality of temperature of CoolesSlim yesterday", CONTEXT);
+    expect(parseQuery("And data quality today?", { ...CONTEXT, previous: first })).toMatchObject({
+      intent: "data_quality",
+      metric: "temperature",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
