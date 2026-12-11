@@ -1,3 +1,30 @@
+## 2026-12-11 (10) — #1447 approved; #2244, #2241, #2245, #2264, #2266 merged; release prepared, not started
+
+- **#1447 decision (owner, 2026-12-11):** 17 exact telemetry-service tuples through 2026-12-24 inclusive, CI and merge only, no renewal. Recorded in #1447 and `security/vulnerability-exceptions.json`; PR #2244 merged `3812e26b`, which also fixes object-storage CVE-2026-116591 (#2269, closed).
+- **Merged after exact-head GREEN:**
+  - #2241 `89dfe979` — «Поза роботою», migration 0045. A runner proxy error was rerun.
+  - #2245 `a70f70a7` — #2236. Additions before merge:
+    - a paused section instrument is never taken for a new controller at its address;
+    - Codex P2 fixed: the rollback records its outcome under the locks; a regression test fails on the old code.
+  - #2264 `40398c91` — #2261, merged with #2236. The move also waits for a count increase that is being written (`reprofiling`).
+  - #2266 `0f810ee5` — #2265, merged with both:
+    - the inventory accepts the `.N` identity and labels by the current address;
+    - the registry names a controller by its reported identity;
+    - a controller without probes gets its first probes in place (0 → 2, test).
+- **Issues:** #2261 reopened (closes after the move is verified on the installation); #2265 stays open for the same reason.
+- **Release prepared** (`docs/operations/backend-agent-activation-after-dr-1428.md`):
+  - target `0f810ee5`;
+  - arm64 Offline Bundle run `48808672202` (upgrade from `20261116_0039`);
+  - gates;
+  - frontend after the backend;
+  - Dixell steps D0–D6 with rollback.
+- **DR #1428, read-only:** `backup.health` reports config and unit installed, timer absent, no bundle, 22.36 GiB free. `backup.start` needs ≥ 28 GiB, and the window needs about 33 GiB. Package `dr-a-20261126T102935Z` is intact and identical to `main`.
+- **Space, read-only:**
+  - Docker 13.3 GB reclaimable.
+  - `storage.image-references` (manifest `108cc5ef…`): only `dashboard:wp2c-stage2-8a162f49` (1.27 GB) has archived-history references only. Six `issue-16xx/1522` images carry rollback references of superseded releases and need the owner's review.
+  - Workspaces under review include `unified-update-c296c58f3cb2` 5.5 GiB and `nexolab-1560-ui-release-staging` 1.2 GiB.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-11 (9) — #1447: PR #2244 ready for the owner's decision; object-storage CVE fixed (#2269)
 
 - **PR #2244 head `63d5af69` (draft, not merged):** all 38 required checks pass, including the vulnerability policy and the Merge Gate. Codex: no major issues.

@@ -1,19 +1,23 @@
 # Backend and Device Agent activation after DR #1428 (#2004)
 
-Status: **plan; not started.** Owner-run on `nexolab-edge-01`. Nothing here may start before every DR gate below is
-green. No Modbus write, no poll-cadence change, no hardware change.
+Status: **prepared; not started** (updated 2026-12-11). Owner-run on `nexolab-edge-01`. Target source: `main`
+`0f810ee5074a352cdb5ccd9e1f8ee8b78b539171` (#2241, #2245, #2264, #2266 merged after exact-head GREEN); arm64 offline
+bundle built in CI from that SHA (Offline Bundle run `48808672202`, upgrade path from `20261116_0039`). Nothing here may
+start before every gate below is green. No Modbus write, no poll-cadence change, no hardware change.
 
 ## What is activated
 
-| Component         | Running now                                                                    | Target                                                                  |
-| ----------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| Telemetry Service | image `recovery-75ceb4654afb` (source `75ceb465`, schema head `20261116_0039`) | image built in CI from a pinned `main` SHA, schema head `20261210_0045` |
-| Device Agent      | `nexolab/quick-agent:1490`                                                     | image built in CI from the same SHA                                     |
-| Frontend          | `7353d995` (deployed separately through the broker grant)                      | unchanged; it already contains the matching UI                          |
+| Component         | Running now                                                                    | Target                                                                       |
+| ----------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| Telemetry Service | image `recovery-75ceb4654afb` (source `75ceb465`, schema head `20261116_0039`) | image built in CI from a pinned `main` SHA, schema head `20261210_0045`      |
+| Device Agent      | `nexolab/quick-agent:1490`                                                     | image built in CI from the same SHA                                          |
+| Frontend          | `ce27c7ff` on LAN and `:443` (broker grant)                                    | built from the same SHA, released **after** the backend (section «Frontend») |
 
 User-visible result: sensors from any location on a node (#1969), freshness from the declared poll interval
 (#1992/#1993), energy meters linked to a cabinet (#1995; the card appears by itself), image hardening (#1979), the
-time-limited «Поза роботою» mode of a cabinet (#2239; until this activation the frontend names it as unavailable).
+time-limited «Поза роботою» mode of a cabinet (#2239; until this activation the frontend names it as unavailable), and
+for the Dixell line (#2230): the move of К.120 to 31–36 with its identity (#2261), controllers registered without probes
+as «Без датчиків» (#2265), probes added later to an enrolled controller in place (#2236).
 
 Schema change from `0039` to `0045`, all with a downgrade:
 
@@ -31,14 +35,13 @@ the old image therefore **requires** the schema downgrade to `0039` first.
 
 ## Gates (all required)
 
-1. DR #1428 recovered: site backup installed, first encrypted backup, off-device copy (#1631) **and** isolated restore
-   (#1632) passed — `dr-site-activation-1428.md`, `dr-1428-owner-checklist.md`.
-2. Isolated rehearsal on a restored copy of production (not synthetic data): the target image runs `alembic upgrade
-head` on the restored database; record the duration; the refrigeration browser acceptance passes against it.
-3. CI evidence on the pinned SHA: supply-chain gate green (the #1447 exception ends 2026-12-08 — after that a fresh
-   decision or fixes are needed), Device Agent Fleet Acceptance with the freshness assertion, the PostgreSQL migration
-   round-trip `0044 → 0039 → 0044` (#2005), refrigeration browser acceptance incl. the energy-meter link.
-4. A fresh `backup.start` receipt taken immediately before the window; free space `free − 8 GiB ≥ 20 GiB`.
+| #   | Gate                                                                                                                                                                                                                                                                                                                                                                                                                                   | State on 2026-12-11 (read-only through the Operator Broker)                                                                                                              |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 0   | Free space: `backup.start` needs ≥ 28 GiB; the window needs `free − 8 GiB ≥ 20 GiB` plus ~5 GiB for the bundle (archive ~0.6 GiB, extracted images, loaded layers) — about **33 GiB**                                                                                                                                                                                                                                                  | **22.36 GiB** free                                                                                                                                                       |
+| 1   | DR #1428: first encrypted backup (A2), key custody (B), off-device copy (C, #1631), isolated restore (D, #1632) — `dr-1428-owner-checklist.md`                                                                                                                                                                                                                                                                                         | config and `nexolab-dr-backup.service` installed, timer absent, **no bundle**; package `dr-a-20261126T102935Z` intact (`SHA256SUMS` `aec18fc9…`) and identical to `main` |
+| 2   | Rehearsal on the restored copy: `alembic upgrade head` (`0039 → 0045`) timed; the rollback path below exercised; the refrigeration browser acceptance against it; **the new Device Agent started on a copy of the production `edge.db` with the same environment keeps registry revision 57, the 6 К.115 targets, the paused К.120 record and every identifier** (`quick-agent:1490` is a site build, so this is checked, not assumed) | needs gate 1                                                                                                                                                             |
+| 3   | CI on the pinned SHA: supply chain GREEN (the #1447 exception is valid **through 2026-12-24**, CI and merge only; build the bundle before then), Device Agent Fleet Acceptance, migration round trips, refrigeration browser acceptance                                                                                                                                                                                                | merged after exact-head GREEN; bundle run `48808672202`                                                                                                                  |
+| 4   | A fresh `backup.start` receipt immediately before the window                                                                                                                                                                                                                                                                                                                                                                           | —                                                                                                                                                                        |
 
 ## Activation (one window, about 30 minutes)
 
@@ -56,6 +59,30 @@ head` on the restored database; record the duration; the refrigeration browser a
    is set for new rows (for example XJP60D sections and SDM120M).
 5. **Operator checks**: cabinet Overview shows «Електролічильники»; link one SDM120M to a cabinet and see its power;
    remove the 7 obsolete bindings listed in `inventory/obsolete-bindings-2026-12-01.md`.
+
+## Frontend
+
+After the backend and the agent are verified: LAN `deploy.lan-frontend` then `:443` `deploy.https-frontend` through the
+broker grant, artifacts built from the same SHA (same-origin for LAN, `external_origin` for `:443`). Order matters: the
+new frontend opens a Dixell Live link only with the identity that the new backend reports, so before the backend it
+would show no link rather than a wrong one. Rollback: `phase=rollback` to `ce27c7ff`.
+
+## Dixell after the window (each step approved separately)
+
+Runbook `dixell-k115-k125-commissioning.md` section 14. The agent verifies every step read-only.
+
+| Step | Action                                                                                             | Verified                                                                 |
+| ---- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| D0   | Baseline 15 min of К.115                                                                           | no exhausted retries, value age ≤ interval                               |
+| D1   | К.120: registry `section_address_change` 7 → 31 (user with `equipment.manage`)                     | read of 31–36 passed, audit `device_address 7 → 31`, record still paused |
+| D2   | If К.120 has a wizard session: `POST /api/v1/equipment/commissioning/sessions/{id}/address` 7 → 31 | session at 31, same `telemetry_equipment_id`                             |
+| D3   | Resume К.120 (registry lifecycle `active`)                                                         | `rs485-sdm120:7-S01/S02` fresh from 31/32; nothing polled at 7           |
+| D4   | К.117–К.119, К.121–К.125: wizard profile «0 — без датчиків», one at a time                         | six addresses answer, 0 polling targets, registry row «Без датчиків»     |
+| D5   | К.116 at 7, same profile                                                                           | own identity `XJP60D-S:rs485-sdm120:7.2`; `7-S0x` keep following К.120   |
+| D6   | Signed-in check of «Реєстр обладнання» (11 controllers), «Огляд», scheme and chart of К.120        | operator                                                                 |
+
+Rollback: D1/D2 `rollback: true` (no read at 7, stays paused) and the reverse session call; D3 pause К.120; D4/D5
+the activation rollback of that controller. History is never deleted or rewritten.
 
 ## Rollback
 
