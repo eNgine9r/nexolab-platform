@@ -1226,8 +1226,18 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       });
     }
     if (historyFollowUp && previous?.intent === "compare_periods") {
-      // #2279 review: «And pressure?» after a comparison compares the new quantity over the same two periods
-      return plan({ ...previous, lang, metric, reason: null });
+      // #2279 review: «And pressure?» after a comparison compares the new quantity over the same two periods; a
+      // follow-up that also names a period or aggregation applies them (a new period derives the window before it)
+      return plan({
+        ...previous,
+        lang,
+        metric: metric ?? previous.metric,
+        timeRange: period ?? previous.timeRange,
+        comparisonRange: period ? null : previous.comparisonRange,
+        assumedPeriod: period ? false : previous.assumedPeriod,
+        aggregation: aggregations.length ? aggregations : previous.aggregation,
+        reason: null,
+      });
     }
     if (
       (sensorTarget || equipment) &&
