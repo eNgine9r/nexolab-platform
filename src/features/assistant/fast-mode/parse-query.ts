@@ -533,6 +533,17 @@ function zonedTimestamps(text: string, now: Date): PlanTimeRange | InvalidDate |
 function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
   const zoned = zonedTimestamps(text, now);
   if (zoned) return zoned;
+  // #2279 review: an impossible clock time («25:00», «10:75») is refused, never dropped from the interval
+  const impossibleTime = [...text.matchAll(/(?<![\p{N}:.])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\p{N}])/gu)].find(
+    (match) => Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] ?? 0) > 59,
+  );
+  if (impossibleTime) {
+    return {
+      type: "invalid_date",
+      label: impossibleTime[0],
+      reason: `Час ${impossibleTime[0]} неможливий. Уточніть, будь ласка, період.`,
+    };
+  }
   const times = [
     // #2279 review: «10:00:30» is a time with seconds, never skipped (which would widen the request to the day)
     ...text.matchAll(/(?<![\p{N}:.])([01]?\d|2[0-3])[:.]([0-5]\d)(?::([0-5]\d))?(?![\p{N}:])(?!\.\d)/gu),
@@ -737,7 +748,8 @@ const DATE_RANGE = stems(
 );
 
 /** A named date that is not a real past or present day: the question is answered as such, never as «now». */
-type InvalidDate = { type: "invalid_date"; label: string };
+/** An impossible or unreadable period; `reason` replaces the default «not a past day» wording when given. */
+type InvalidDate = { type: "invalid_date"; label: string; reason?: string };
 
 function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
   const now = context.now ?? new Date();
@@ -771,6 +783,31 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     // #2279 review: «since 2026-12-01» runs from that day's local midnight to now, never just that day
     if (now.getTime() - Date.parse(first.from) > MAX_PERIOD_HOURS * 3_600_000) {
       return { type: "invalid_date", label: `з ${first.label} (понад 31 добу)` };
+    }
+    // #2279 review: a range with a relative end («from 2026-12-01 to yesterday») ends there, never at now
+    const relativeEnd =
+      /(?:^|\s)(?:to|until|till|по|до)\s+(вчора|учора|yesterday|сьогодні|today|now|зараз)(?![\p{L}])/iu.exec(
+        text,
+      );
+    if (relativeEnd) {
+      const end = /вчора|учора|yesterday/iu.test(relativeEnd[1]) ? zonedMidnight(now, timeZone, 0) : now;
+      if (Date.parse(first.from) >= end.getTime())
+        return { type: "invalid_date", label: `${first.label}–${relativeEnd[1]}` };
+      return {
+        type: "absolute",
+        from: first.from,
+        to: end.toISOString(),
+        label: `${first.label}–${relativeEnd[1].toLowerCase()}`,
+      };
+    }
+    if (DATE_RANGE.test(text)) {
+      // an end the parser cannot read is asked about, never replaced by now
+      return {
+        type: "invalid_date",
+        label: first.label,
+        reason:
+          "Кінець періоду не розпізнано. Назвіть його датою («по 07.12») або словом «учора» чи «сьогодні».",
+      };
     }
     return { type: "absolute", from: first.from, to: now.toISOString(), label: `з ${first.label}` };
   }
@@ -966,7 +1003,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     return plan({
       intent: "unavailable_or_invalid",
       lang,
-      reason: `Дата ${parsedPeriod.label} не є минулим або сьогоднішнім днем; даних за неї немає.`,
+      reason:
+        parsedPeriod.reason ??
+        `Дата ${parsedPeriod.label} не є минулим або сьогоднішнім днем; даних за неї немає.`,
     });
   }
   const period: PlanTimeRange | null = parsedPeriod;
