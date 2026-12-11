@@ -97,3 +97,27 @@ sensor id of the placement. The server enforces 50–150 % in steps of 5, at mos
 removed from the scheme are not saved. Older schemes and clients without the field read as «no own sizes». Like any
 other scheme change, an own size is saved with «Зберегти», cancelled with «Скасувати», and published and restored with
 the scheme.
+
+## SL-04: marker details (#2276)
+
+In view mode a marker shows a details card next to it:
+
+- **How it opens.** Mouse hover or keyboard focus shows a preview, and the pointer can move onto the card. Selecting
+  the marker (click, tap, Enter or Space) pins the card. Escape on the marker, or «Закрити», closes it; selecting the
+  marker again reopens it.
+- **What it shows.**
+  - the compact and the full name;
+  - the value with its unit, or «немає значення»;
+  - the state, with the same names as the marker (SL-01);
+  - the measurement time in Europe/Kyiv;
+  - the channel id, the description when it differs from the name, and the place (side · shelf · position);
+  - «Відкрити графік», which opens the cabinet's «Графіки» tab, with the unsaved-changes guard as for any tab switch.
+- **No extra polling.** The card reads only the sensor that the scheme already renders, so its value and state follow
+  the live data without re-mounting the marker.
+- **Placement.** The card is placed beside the marker and flipped near the right or bottom edge of the photo.
+- **Edit mode.** The card is not shown while the scheme is edited, so it never covers editing.
+- **Not shown yet.** The controller, model and Modbus address of a sensor are not part of the scheme's sensor data;
+  they are shown on the «Контролер» tab and remain there.
+
+Browser acceptance (desktop/tablet/phone, fullscreen, browser zoom, 6/24/48/60 markers and the 120-marker stress run)
+is the next part of SL-04.

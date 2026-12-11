@@ -51,6 +51,8 @@ type SecurityAwareLayoutWorkspaceProps = {
   onEquipmentChange?: (equipment: RefrigerationEquipment) => void;
   onConfigurationSaved?: () => void;
   onRefreshChannels?: () => void | Promise<void>;
+  /** #2276: opens a sensor's chart from its marker details. */
+  onOpenChart?: (sensorId: string) => void;
   onCapabilitiesChange?: (capabilities: LayoutCapabilities) => void;
 };
 
@@ -84,6 +86,7 @@ export function SecurityAwareRefrigerationLayoutWorkspace({
   onEquipmentChange,
   onConfigurationSaved,
   onRefreshChannels,
+  onOpenChart,
   onCapabilitiesChange,
 }: SecurityAwareLayoutWorkspaceProps) {
   const account = useRefrigerationAccount();
@@ -347,6 +350,7 @@ export function SecurityAwareRefrigerationLayoutWorkspace({
           channels={effectiveChannels}
           bindings={bindings}
           onRefreshChannels={onRefreshChannels}
+          onOpenChart={onOpenChart}
           onEquipmentChange={(updated) => {
             onEquipmentChange?.(updated);
             configurationChanged();

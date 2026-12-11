@@ -42,7 +42,13 @@ const pending: AvailableSensor = {
 };
 
 function renderCanvas(
-  options: { pendingPlacement?: AvailableSensor | null; markerSize?: MarkerSizeControl } = {},
+  options: {
+    pendingPlacement?: AvailableSensor | null;
+    markerSize?: MarkerSizeControl;
+    mode?: "view" | "edit";
+    selectedId?: string | null;
+    onOpenChart?: (sensorId: string) => void;
+  } = {},
 ) {
   const onPlaceAtPoint = vi.fn();
   const onSelect = vi.fn();
@@ -57,8 +63,8 @@ function renderCanvas(
       image={null}
       visibleSensors={[sensor]}
       placementBySensorId={new Map([[sensor.id, { sensorId: sensor.id, x: sensor.x, y: sensor.y }]])}
-      selectedId={null}
-      mode="edit"
+      selectedId={options.selectedId ?? null}
+      mode={options.mode ?? "edit"}
       snapMode="none"
       stageRef={stageRef}
       onSelect={onSelect}
@@ -72,6 +78,7 @@ function renderCanvas(
       onPlaceAtPoint={onPlaceAtPoint}
       onImageDimensions={() => undefined}
       markerSize={options.markerSize}
+      onOpenChart={options.onOpenChart}
     />,
   );
 
@@ -272,5 +279,48 @@ describe("CameraScopedImageCanvas marker size (#2274, SL-02)", () => {
     expect(onChange).toHaveBeenLastCalledWith(80);
     // SL-03: a marker with its own size keeps it whatever the shown size is
     expect(markerWrapper().dataset.markerSize).toBe("120");
+  });
+});
+
+describe("CameraScopedImageCanvas marker details (#2276, SL-04)", () => {
+  const marker = () => screen.getByRole("button", { name: "Вибрати датчик 441 на схемі" });
+
+  it("pins the details of a marker the operator selects, from the data it already has, and closes them", () => {
+    const onOpenChart = vi.fn();
+    renderCanvas({ pendingPlacement: null, mode: "view", selectedId: sensor.id, onOpenChart });
+    // the screen's default selection opens nothing by itself
+    expect(screen.queryByTestId("sensor-marker-details")).not.toBeInTheDocument();
+    fireEvent.click(marker());
+    const details = screen.getByTestId("sensor-marker-details");
+    expect(details).toHaveAccessibleName("Деталі датчика 441");
+    expect(screen.getByTestId("sensor-marker-details-value")).toHaveTextContent("4.2°");
+    expect(screen.getByTestId("sensor-marker-details-state")).toHaveTextContent("Актуально");
+    expect(details).toHaveTextContent("106-03");
+    expect(details).toHaveTextContent("фронт · полиця 1 · позиція 1");
+    expect(details).toHaveTextContent("10.09 10:00:00");
+
+    fireEvent.click(screen.getByRole("button", { name: "Відкрити графік" }));
+    expect(onOpenChart).toHaveBeenCalledWith("106-03");
+
+    fireEvent.click(screen.getByRole("button", { name: "Закрити деталі датчика 441" }));
+    expect(screen.queryByTestId("sensor-marker-details")).not.toBeInTheDocument();
+    // selecting the marker again brings them back
+    fireEvent.click(marker());
+    expect(screen.getByTestId("sensor-marker-details")).toBeInTheDocument();
+  });
+
+  it("previews on keyboard focus and closes with Escape", () => {
+    renderCanvas({ pendingPlacement: null, mode: "view" });
+    expect(screen.queryByTestId("sensor-marker-details")).not.toBeInTheDocument();
+    fireEvent.focus(marker());
+    expect(screen.getByTestId("sensor-marker-details")).toBeInTheDocument();
+    fireEvent.keyDown(marker(), { key: "Escape" });
+    expect(screen.queryByTestId("sensor-marker-details")).not.toBeInTheDocument();
+  });
+
+  it("stays out of the way while the scheme is edited", () => {
+    renderCanvas({ pendingPlacement: null, mode: "edit", selectedId: sensor.id });
+    fireEvent.focus(marker());
+    expect(screen.queryByTestId("sensor-marker-details")).not.toBeInTheDocument();
   });
 });
