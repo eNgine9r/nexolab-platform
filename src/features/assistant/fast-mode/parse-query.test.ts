@@ -1113,6 +1113,17 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("asks for one quantity when a two-quantity reading turns into statistics, and refuses two intervals (#2279 review)", () => {
+    const first = parseQuery("current temperature and pressure of CoolesSlim", CONTEXT);
+    expect(parseQuery("And yesterday?", { ...CONTEXT, previous: first }).intent).toBe("clarify");
+    expect(
+      parseQuery(
+        "average temperature of CoolesSlim from 2026-12-01 to 2026-12-03 and from 2026-12-08 to 2026-12-10",
+        CONTEXT,
+      ),
+    ).toMatchObject({ intent: "unavailable_or_invalid", timeRange: null });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

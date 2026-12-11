@@ -952,6 +952,14 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
   if (invalid) return invalid;
   const first = dates[0];
   const last = dates.at(-1);
+  if (dates.length > 2 && DATE_RANGE.test(text) && !COMPARE.test(text)) {
+    // #2279 review: two intervals («01–03.12 and 08–10.12») are never collapsed into one with the days between
+    return {
+      type: "invalid_date",
+      label: "кілька інтервалів",
+      reason: "Швидкий режим рахує один інтервал. Назвіть, будь ласка, один період («з 01.12 по 03.12»).",
+    };
+  }
   if (dates.length >= 2 && DATE_RANGE.test(text) && first?.type === "absolute" && last?.type === "absolute") {
     // #2279 review: «from 08.12 to 10.12» is the whole interval, never its first day
     if (Date.parse(first.from) >= Date.parse(last.to))
@@ -1228,9 +1236,26 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const { quantities: _inherited, ...rest } = result;
   void _inherited;
   if (named.length === 2) return { ...rest, quantities: named };
-  // a follow-up that names no quantity and keeps the intent («And today?») keeps the union; naming one replaces it
-  if (!named.length && rest.metric === null && previous?.quantities && previous.intent === rest.intent) {
-    return { ...rest, quantities: previous.quantities };
+  if (!named.length && previous?.quantities?.length === 2) {
+    // #2279 review: a follow-up that turns a two-quantity question into statistics («And yesterday?» after current
+    // temperature and pressure) asks for one quantity, the same as the explicit request
+    if (["temperature_statistics", "pressure_statistics", "compare_periods"].includes(rest.intent)) {
+      return plan({
+        intent: "clarify",
+        lang: rest.lang,
+        reason:
+          rest.lang === "uk"
+            ? "Уточніть, будь ласка, одну величину: температуру чи тиск."
+            : "Please name one quantity: temperature or pressure.",
+      });
+    }
+    // a follow-up that names no quantity keeps the union where it restricts the answer; naming one replaces it
+    if (
+      rest.metric === null &&
+      ["current_reading", "current_readings", "data_quality"].includes(rest.intent)
+    ) {
+      return { ...rest, quantities: previous.quantities };
+    }
   }
   return rest;
 }
