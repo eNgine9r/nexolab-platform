@@ -964,6 +964,30 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads a range from yesterday to today in every wording, or asks (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim between yesterday and today",
+      "average temperature of CoolesSlim from yesterday to now",
+      "середня температура вітрини з учора по сьогодні",
+    ]) {
+      expect(parseQuery(question, CONTEXT).timeRange).toMatchObject({
+        from: "2026-12-09T22:00:00.000Z",
+        to: "2026-12-11T12:00:00.000Z",
+      });
+    }
+    expect(
+      parseQuery("average temperature of CoolesSlim from yesterday to last week", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+    // «since yesterday» without a second bound still runs to now
+    expect(parseQuery("average temperature of CoolesSlim since yesterday", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-09T22:00:00.000Z",
+      to: "2026-12-11T12:00:00.000Z",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

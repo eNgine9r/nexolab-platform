@@ -908,6 +908,14 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
   if (dates.length) return dates[0];
   if (stems("вчора", "учора", "yesterday").test(text)) {
     const from = zonedMidnight(now, timeZone, 1);
+    if (DATE_RANGE.test(text)) {
+      // #2279 review: a range from yesterday («between yesterday and today», «з учора по сьогодні») ends at now when
+      // it names today or now; any other second bound is asked about, never dropped for yesterday alone
+      if (stems("сьогодн", "today").test(text) || /(?:^|[\s,(])(?:now|зараз)(?![\p{L}])/iu.test(text)) {
+        return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "учора–сьогодні" };
+      }
+      return { type: "invalid_date", label: "вчора", reason: BOTH_BOUNDS_REASON };
+    }
     if (/(?:^|[\s,(])(?:since|from|з|із|від|починаючи з)\s+(?:вчора|учора|yesterday)/iu.test(text)) {
       // #2279 review: «since yesterday» runs from yesterday's midnight to now
       return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "з учора" };
