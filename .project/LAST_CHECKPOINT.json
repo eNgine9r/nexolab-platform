@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T06:56:00Z",
+  "timestamp": "2026-12-11T07:18:00Z",
   "actor": "codex",
   "event": "Released ce27c7ff on LAN (receipt 980) and :443 (receipts 983/984); no rollback; post-release reads PASS without credentials.",
   "baselines": {
@@ -6538,7 +6538,7 @@
   "dixell_commissioning_2230": {
     "issue": 2230,
     "runbook": "docs/operations/dixell-k115-k125-commissioning.md",
-    "stage": "address map, cabinet checklist and K120 pilot merged (#2242, #2246); stage 0 (programming at the cabinet) waits for the owner",
+    "stage": "address map v2 and checklist ready; programming at the cabinet waits for the owner; K120 move waits for WP #2261",
     "read_at": "2026-12-10T18:44:42Z",
     "registry_revision": 56,
     "monitored": {
@@ -6601,11 +6601,11 @@
     "interval_table": "30 s up to 5 controllers on the line, 60 s up to 10, about 90 s for all 11 (gate 75 %, request budget 0.367 s, two requests per input)",
     "address_map": {
       "K115": 1,
-      "K116": 13,
-      "K117": 19,
-      "K118": 25,
-      "K119": 31,
-      "K120": 7,
+      "K116": 7,
+      "K117": 13,
+      "K118": 19,
+      "K119": 25,
+      "K120": 31,
       "K121": 37,
       "K122": 43,
       "K123": 49,
@@ -6613,7 +6613,10 @@
       "K125": 61
     },
     "checklist": "docs/operations/dixell-programming-checklist.md",
-    "freshness_note": "running server: fixed 30 s freshness for the scheme and the cabinet card; a 90 s line is piloted on K120 only; pause up to T+15 s, loss above 2T+15 s or a connection/sensor fault record"
+    "freshness_note": "running server: fixed 30 s freshness for the scheme and the cabinet card; a 90 s line is piloted on K120 only; pause up to T+15 s, loss above 2T+15 s or a connection/sensor fault record",
+    "address_map_decided": "owner 2026-12-11; the map of 2026-12-10 (K116 13 ... K119 31) is superseded",
+    "k120_move": "7-12 -> 31-36 with stable identity: WP #2261; K116 to 7 only after the verified move; until then K120 stays at 7 and K116 off the line",
+    "can_proceed": "K117-K119, K121-K125 at 13, 19, 25, 37, 43, 49, 55, 61 through the standard wizard"
   },
   "out_of_service_2239": {
     "issue": 2239,

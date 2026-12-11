@@ -1,3 +1,11 @@
+## 2026-12-11 (5) — Dixell: owner's address map in marking order; К.120 move needs its own WP (#2261)
+
+- **Owner decision:** К.115 → 1, К.116 → 7, К.117 → 13, К.118 → 19, К.119 → 25, К.120 → 31, К.121 → 37, К.122 → 43, К.123 → 49, К.124 → 55, К.125 → 61. К.120 moves from 7–12 to 31–36; К.116 takes 7–12 only after the move is verified. The map of 2026-12-10 (runbook sections 9–10, the earlier checklist) is marked superseded; nothing was programmed by it.
+- **Finding:** the standard path cannot move К.120 and keep it. Identity is built from the address (`rs485-sdm120:7-S01`, `XJP60D-S:rs485-sdm120:7`), the agent derives the published equipment from the current address, and the frontend and server recognise a section probe only when the two agree. Shown with the registry code: an address-only change gives `XJP60D-S:…:31` with `…:7-S01`; a second enrolment at 7 with the same count changes nothing, so К.116 would be read into К.120's channels; #2245 would accept six probes at 7 as К.120 with more probes.
+- **Work Package #2261:** stable identity separate from the address, a re-address operation with read-only preflight, journal and rollback, a distinct identity for the new instrument at a vacated base, the #2236 rule on stored identity, tests, switch order and rollback. Gates: #1447 for merging, DR #1428 and the owner's approval for the installation.
+- **Can proceed now:** К.117–К.119 and К.121–К.125 at 13, 19, 25, 37, 43, 49, 55, 61 (free addresses, no identity overlap). К.120 stays at 7; К.116 stays off the line; 31 is reserved.
+- **Nothing changed** on the installation: registry, RS-485, polling untouched; no Modbus write.
+
 ## 2026-12-11 (4) — Released: LAN and `:443` on `ce27c7ff`; no rollback
 
 - **Owner's approval** of the activation on 2026-12-11. LAN `execute` (receipt 980, 06:51 UTC): `STAGE2_FRONTEND_GREEN`. `:443` `prepare`/`execute` (receipts 983/984, 06:54–06:55 UTC): `HTTPS_FRONTEND_PREPARE_PASS`, `HTTPS_FRONTEND_GREEN`.
