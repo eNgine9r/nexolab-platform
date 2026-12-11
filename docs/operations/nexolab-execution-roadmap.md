@@ -174,6 +174,50 @@ _Queue:_ Після надійного базового моніторингу.
 | [#1300 — [UX AUDIT] Production operator Wave 2: Sessions to Reports read-only journey](https://github.com/eNgine9r/nexolab-platform/issues/1300)  | `untracked`           |
 | [#1571 — [CAMERA][DISCOVERY] Ajax local video feasibility and door-test evidence pilot](https://github.com/eNgine9r/nexolab-platform/issues/1571) | `untracked`           |
 
+### E7 — NEXOLAB Smart Layout (Product Owner brief 2026-12-11)
+
+_Outcome:_ compact, scalable sensor markers on equipment schemes that stay readable with 40–60 sensors, without any
+change to sensor identity, history, bindings or alert rules. Coordinated with the open editor audit #1918 (same
+editor; no second editor is created).
+
+| WP    | Issue | Depends on | Result                                                                                                                                                                                                 |
+| ----- | ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| SL-01 | #2273 | —          | compact presentation label (`115-1`) from the confirmed controller designation and channel, never from the Modbus address; two-line marker (label, value), «—» for no value, state not by colour alone |
+| SL-02 | #2274 | SL-01      | marker size 50–150 % (step 5 %) per scheme, independent of the image zoom; saved with the scheme through the existing versioned draft/publish contract; personal view size for viewers                 |
+| SL-03 | #2275 | SL-02      | per-marker size override (50–150 %, no multiplication), same contract                                                                                                                                  |
+| SL-04 | #2276 | SL-03      | browser acceptance: desktop/tablet/phone, touch, keyboard, fullscreen, browser zoom, 60 markers and a 120-marker stress run, live updates without re-mount                                             |
+
+### E8 — NEXOLAB AI Lite — local engineering assistant (Product Owner brief 2026-12-11)
+
+_Outcome:_ a local, offline, read-only engineering assistant that answers from real NEXOLAB data with deterministic
+numbers and evidence, under hard resource limits that protect monitoring. Monitoring stability has priority over
+the assistant.
+
+| WP    | Issue | Depends on   | Result                                                                                                                                                        |
+| ----- | ----- | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| AI-00 | #2277 | —            | ADR: architecture, reuse of existing APIs/MCP/thermodynamics, threat model, resource budget, model candidates and licences                                    |
+| AI-01 | #2278 | AI-00        | typed read-only engineering tools on top of existing endpoints, server-side validation and RBAC per call                                                      |
+| AI-02 | #2279 | AI-01        | Fast Engineering Mode: deterministic intents/entities/time ranges (uk/en) without an LLM                                                                      |
+| AI-03 | #2280 | AI-00        | reproducible local model benchmark (≥ 100 queries uk/en) on the Raspberry Pi under hard limits; pinned engine/model/SHA-256                                   |
+| AI-04 | #2281 | AI-03        | isolated on-demand runtime (llama.cpp) with cgroup limits and a Resource Governor; never a dependency of monitoring                                           |
+| AI-05 | #2282 | AI-02, AI-04 | intent and tool orchestration: the model produces only a validated query plan                                                                                 |
+| AI-06 | #2283 | AI-05        | engineering analytics: temperature, compressor duty, pressures, superheat/subcooling via the existing engine, energy, defrost (only where data are confirmed) |
+| AI-07 | #2284 | AI-05        | «AI Асистент» page and the per-cabinet entry point                                                                                                            |
+| AI-08 | #2285 | AI-07        | evidence cards, tables and charts through the existing chart system and exports                                                                               |
+| AI-09 | #2286 | AI-07        | RBAC, prompt-injection and forbidden-operation acceptance                                                                                                     |
+| AI-10 | #2287 | AI-04, AI-09 | offline, resource and endurance acceptance on the Raspberry Pi                                                                                                |
+| AI-11 | #2288 | AI-09, AI-10 | release readiness: documentation, disable switch, update and rollback                                                                                         |
+
+**Ordering against current work.** The Dixell release (#2230, #2261, #2265) and DR #1428 stay first for the
+installation. Smart Layout and the AI work are source work that changes nothing on the Pi; they run one
+implementation at a time (max three Ready). SL-01 starts first (no dependency, small surface, immediate operator
+value); AI-00 next. **Disk is the shared constraint:** 22.36 GiB free on 2026-12-11 and PostgreSQL grows about
+0.45 GiB a day, so model files are only placed on the Pi inside the 20 GiB reserve rule and after the space plan of
+the release; AI-03 measurements on the Pi run under a transient cgroup (CPU ≤ 1 core, memory ≤ 1 GiB, no swap) and stop
+if monitoring degrades.
+
+Coordination parent: #2272. Added 2026-12-11; the snapshot above remains the dated 2026-11-19 inventory.
+
 ## Open PR portfolio snapshot (all 46)
 
 These are **unmerged proposals**. Inclusion in an Epic is not a review approval, CI result or hardware verification. A separate exact-head check must precede each merge. Do not automatically convert old draft PRs to Ready.
