@@ -296,12 +296,8 @@ export async function answerFastQuery(
         : "The assistant cannot compute medians, percentiles or deviations yet. No other statistic is given instead.",
     );
   }
-  if (
-    (plan.intent === "temperature_statistics" ||
-      plan.intent === "pressure_statistics" ||
-      plan.intent === "compare_periods") &&
-    plan.unsupported === "condition"
-  ) {
+  // #2279 review: a value condition is refused on every path; readings are never listed unfiltered for it either
+  if (plan.unsupported === "condition") {
     // #2279 review: «average when above 8 °C» is a conditional statistic; the unconditional one is not its answer
     return answer(
       "not_supported",

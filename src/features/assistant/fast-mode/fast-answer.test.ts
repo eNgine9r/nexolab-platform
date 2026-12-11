@@ -642,4 +642,17 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     });
     expect(average.mode).toBe("answer");
   });
+
+  it("refuses a value condition on current readings and hour-only clock comparisons (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const readings = await answerFastQuery("current temperatures of CoolesSlim above 8 °C", run, OPTIONS);
+    expect(readings.mode).toBe("not_supported");
+    const comparison = await answerFastQuery(
+      "compare temperature of CoolesSlim today 8 AM with yesterday 10 AM",
+      run,
+      OPTIONS,
+    );
+    expect(comparison.mode).toBe("clarification");
+    expect(calls.map((call) => call.name)).not.toContain("compare_periods");
+  });
 });

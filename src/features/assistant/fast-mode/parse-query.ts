@@ -1475,8 +1475,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     // compared with the window before it; only without one are they two periods («today with yesterday»)
     const rangeOfDays = DATE_RANGE.test(text);
     const both = today && yesterday && !rangeOfDays;
-    if (/(?<![\p{N}])\d{1,2}:\d{2}(?![\p{N}])/u.test(text)) {
-      // #2279 review: clock-bounded comparison periods are asked about, never widened to whole days
+    if (/(?<![\p{N}])\d{1,2}:\d{2}(?![\p{N}])/u.test(withHourOnlyClocks(text))) {
+      // #2279 review: clock-bounded comparison periods are asked about, never widened to whole days (hour-only
+      // meridiem times such as «8 AM» included)
       return plan({
         intent: "clarify",
         lang,
