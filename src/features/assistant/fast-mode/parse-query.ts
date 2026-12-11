@@ -1266,14 +1266,22 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const parsed = withQuantities(parsePlan(question, context), question, context);
   const { unsupported: _previousUnsupported, ...result } = parsed;
   void _previousUnsupported;
-  const aggregationNamed = aggregationsOf(normalizeQuery(question)).length > 0;
+  const text = normalizeQuery(question);
+  const previous = context.previous?.unsupported ? context.previous : null;
+  // only a follow-up inherits: a question that names its own sensor or equipment starts afresh
+  const followUp =
+    previous !== null && !sensorReference(question) && !equipmentReferences(text, context).length;
   const unsupported: FastPlan["unsupported"] = hasUnsupportedAggregation(question)
     ? "aggregation"
     : hasValueCondition(question) && !result.aggregation.includes("count")
       ? "condition"
-      : !aggregationNamed && context.previous?.unsupported
-        ? context.previous.unsupported
-        : undefined;
+      : // #2279 review: a value condition stays until the question names another condition («And maximum?» keeps
+        // «above 8 °C»); an unsupported aggregation stays until a supported one is named
+        followUp && previous?.unsupported === "condition"
+        ? "condition"
+        : followUp && previous?.unsupported === "aggregation" && !aggregationsOf(text).length
+          ? "aggregation"
+          : undefined;
   return unsupported ? { ...result, unsupported } : result;
 }
 

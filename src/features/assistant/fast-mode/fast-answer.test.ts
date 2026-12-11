@@ -655,4 +655,22 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(comparison.mode).toBe("clarification");
     expect(calls.map((call) => call.name)).not.toContain("compare_periods");
   });
+
+  it("keeps a value condition across follow-ups and drops it for a new question (#2279 review)", async () => {
+    const { run } = fakeTools();
+    const first = await answerFastQuery(
+      "average temperature of CoolesSlim above 8 °C yesterday",
+      run,
+      OPTIONS,
+    );
+    expect(first.mode).toBe("not_supported");
+    const maximum = await answerFastQuery("And maximum?", run, { ...OPTIONS, previous: first.plan });
+    expect(maximum.mode).toBe("not_supported");
+    // a question that names its own equipment starts afresh
+    const fresh = await answerFastQuery("current temperature of CoolesSlim", run, {
+      ...OPTIONS,
+      previous: first.plan,
+    });
+    expect(fresh.mode).toBe("answer");
+  });
 });
