@@ -32,6 +32,10 @@ export interface RefrigerationSensor {
   status: SensorStatus;
   updatedAt: string;
   trend: number[];
+  /** #2273: telemetry quality of the current reading, when the sensor is built from a live channel. */
+  quality?: string | null;
+  /** #2273: unit of the current reading (`degC` when absent). */
+  unit?: string;
 }
 
 export interface RefrigerationEquipment {

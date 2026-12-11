@@ -16,6 +16,8 @@ import type { AvailableSensor } from "@/features/refrigeration/equipment-lifecyc
 import type { LayoutPlacement, NormalizedPoint, SnapMode } from "@/features/refrigeration/layout-editor";
 import { useExternalAuthenticatedImage } from "@/features/refrigeration/use-external-authenticated-image";
 
+import { SensorMarkerContent, sensorMarkerDescription } from "./sensor-marker-content";
+
 export function CameraScopedImageCanvas({
   equipmentId,
   equipmentName,
@@ -59,6 +61,7 @@ export function CameraScopedImageCanvas({
 }) {
   const authenticatedImageUrl = useExternalAuthenticatedImage(equipmentId, image);
   const sliderId = useId();
+  const markerDescriptionPrefix = useId();
   const workspaceRef = useRef<HTMLDivElement>(null);
   const photoFrameRef = useRef<HTMLDivElement>(null);
   const placementGestureRef = useRef<{
@@ -349,7 +352,7 @@ export function CameraScopedImageCanvas({
             ) : null}
 
             <div data-testid="sensor-marker-layer" className="pointer-events-none absolute inset-0 z-40">
-              {visibleSensors.map((sensor) => {
+              {visibleSensors.map((sensor, index) => {
                 const placement = placementBySensorId.get(sensor.id);
                 if (!placement) return null;
                 return (
@@ -383,6 +386,8 @@ export function CameraScopedImageCanvas({
                     <button
                       type="button"
                       aria-label={`Вибрати датчик ${sensor.label} на схемі`}
+                      aria-describedby={`${markerDescriptionPrefix}-${index}`}
+                      title={sensorMarkerDescription(sensor)}
                       aria-pressed={sensor.id === selectedId}
                       data-x={placement.x.toFixed(4)}
                       data-y={placement.y.toFixed(4)}
@@ -396,7 +401,7 @@ export function CameraScopedImageCanvas({
                       onPointerUp={onMarkerPointerUp}
                       onPointerCancel={onMarkerPointerUp}
                       className={clsx(
-                        "pointer-events-auto relative min-w-10 rounded-md border px-1.5 py-1 text-center text-[8px] leading-tight font-bold backdrop-blur-md transition-[transform,box-shadow] focus:z-20 focus:ring-2 focus:ring-cyan-200 focus:outline-none",
+                        "pointer-events-auto relative min-w-8 rounded-[5px] border px-1 py-0.5 text-center leading-tight backdrop-blur-md transition-[transform,box-shadow] focus:z-20 focus:ring-2 focus:ring-cyan-200 focus:outline-none",
                         markerTone[sensor.status],
                         sensor.id === selectedId && "scale-110 ring-2 ring-white/90",
                         mode === "edit"
@@ -404,8 +409,10 @@ export function CameraScopedImageCanvas({
                           : "cursor-pointer hover:scale-110",
                       )}
                     >
-                      <span className="block">{sensor.label}</span>
-                      <span className="block font-semibold">{formatTemperature(sensor.temperatureC)}</span>
+                      <SensorMarkerContent sensor={sensor} />
+                      <span id={`${markerDescriptionPrefix}-${index}`} className="sr-only">
+                        {sensorMarkerDescription(sensor)}
+                      </span>
                     </button>
                   </div>
                 );
@@ -433,10 +440,6 @@ function PhotoPlaceholder({ equipmentName }: { equipmentName: string }) {
       </div>
     </div>
   );
-}
-
-function formatTemperature(value: number | null): string {
-  return value === null ? "—" : `${value.toFixed(1)}°`;
 }
 
 const markerTone = {
