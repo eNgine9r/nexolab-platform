@@ -257,7 +257,8 @@ def main() -> int:
     }
     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report["summary"], ensure_ascii=False))
-    return 0
+    # a run in which no request was answered measured nothing; it fails instead of reporting 0 %
+    return 0 if latencies else 2
 
 
 if __name__ == "__main__":
