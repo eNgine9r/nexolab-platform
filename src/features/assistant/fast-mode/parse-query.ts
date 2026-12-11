@@ -1017,13 +1017,45 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     ),
   ];
   if (parts.length) {
-    let hours = durationHours(parts[0]);
-    for (let index = 1; index < parts.length; index += 1) {
+    // adjacent parts form one duration; separate durations are separate groups
+    const groups: Array<{ hours: number; end: number }> = [];
+    for (let index = 0; index < parts.length; index += 1) {
+      const part = parts[index];
+      const end = (part.index ?? 0) + part[0].length;
       const previous = parts[index - 1];
-      const between = text.slice((previous.index ?? 0) + previous[0].length, parts[index].index ?? 0);
-      if (!/^[\s,]*(?:(?:і|й|та|and)\s+)?$/iu.test(between)) break;
-      hours += durationHours(parts[index]);
+      const between = previous
+        ? text.slice((previous.index ?? 0) + previous[0].length, part.index ?? 0)
+        : null;
+      if (groups.length && between !== null && /^[\s,]*(?:(?:і|й|та|and)\s+)?$/iu.test(between)) {
+        groups[groups.length - 1].hours += durationHours(part);
+        groups[groups.length - 1].end = end;
+      } else {
+        groups.push({ hours: durationHours(part), end });
+      }
     }
+    // #2279 review: «from 2 hours ago to 1 hour ago» is the window between the two moments; a range with only one
+    // readable «ago» bound is asked about, never widened to the last N hours
+    const ago = groups.filter((group) => /^\s*(?:ago|тому|назад)(?![\p{L}])/iu.test(text.slice(group.end)));
+    if (ago.length >= 2 || (ago.length === 1 && DATE_RANGE.test(text))) {
+      if (ago.length === 1) {
+        // «from 2 hours ago to now» is the last two hours; any other end is asked about
+        const end = relativeEndOf(text, now, timeZone);
+        if (end && end.at.getTime() === now.getTime()) return { type: "relative", hours: ago[0].hours };
+        return { type: "invalid_date", label: "межі «тому»", reason: BOTH_BOUNDS_REASON };
+      }
+      if (ago.length !== 2) return { type: "invalid_date", label: "межі «тому»", reason: BOTH_BOUNDS_REASON };
+      const longer = Math.max(ago[0].hours, ago[1].hours);
+      const shorter = Math.min(ago[0].hours, ago[1].hours);
+      if (longer === shorter || longer > MAX_PERIOD_HOURS)
+        return { type: "invalid_date", label: "межі «тому»", reason: BOTH_BOUNDS_REASON };
+      return {
+        type: "absolute",
+        from: new Date(now.getTime() - longer * 3_600_000).toISOString(),
+        to: new Date(now.getTime() - shorter * 3_600_000).toISOString(),
+        label: `${longer} год тому–${shorter} год тому`,
+      };
+    }
+    const hours = groups[0].hours;
     return hours > 0 ? { type: "relative", hours } : null;
   }
   if (stems("годин", "hour").test(text)) return { type: "relative", hours: 1 };
@@ -1425,11 +1457,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   }
   if (
     (intent === "active_alerts" || intent === "alert_history") &&
-    PRESSURE.test(text) &&
-    TEMPERATURE.test(text)
+    ((PRESSURE.test(text) && TEMPERATURE.test(text)) || ENERGY.test(text))
   ) {
-    // #2279 review: the journal cannot be filtered by quantity; a question about several is never answered with the
-    // whole journal (one named quantity reaches the executor's scope guard through `metric`)
+    // #2279 review: the journal cannot be filtered by quantity; a question about several quantities, or about one
+    // the plan cannot carry (energy, power), is never answered with the whole journal (temperature or pressure alone
+    // reaches the executor's scope guard through `metric`)
     return plan({
       intent: "clarify",
       lang,

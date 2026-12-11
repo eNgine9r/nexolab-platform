@@ -1041,6 +1041,34 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     }
   });
 
+  it("reads a window between two «ago» moments and keeps energy alarms scoped (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2 hours ago to 1 hour ago", CONTEXT).timeRange,
+    ).toMatchObject({ from: "2026-12-11T10:00:00.000Z", to: "2026-12-11T11:00:00.000Z" });
+    expect(
+      parseQuery("середня температура вітрини з 2 годин тому до 1 години тому", CONTEXT).timeRange,
+    ).toMatchObject({
+      from: "2026-12-11T10:00:00.000Z",
+      to: "2026-12-11T11:00:00.000Z",
+    });
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2 hours ago to now", CONTEXT).timeRange,
+    ).toEqual({
+      type: "relative",
+      hours: 2,
+    });
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2 hours ago to yesterday", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+    });
+    expect(parseQuery("average temperature of CoolesSlim over the last 2 hours", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 2,
+    });
+    expect(parseQuery("How many energy alarms are active?", CONTEXT).intent).toBe("clarify");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
