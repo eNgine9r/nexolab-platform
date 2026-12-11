@@ -1,5 +1,5 @@
 import { createRef } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { RefrigerationSensor } from "@/data/refrigeration";
@@ -316,6 +316,23 @@ describe("CameraScopedImageCanvas marker details (#2276, SL-04)", () => {
     expect(screen.getByTestId("sensor-marker-details")).toBeInTheDocument();
     fireEvent.keyDown(marker(), { key: "Escape" });
     expect(screen.queryByTestId("sensor-marker-details")).not.toBeInTheDocument();
+  });
+
+  it("keeps a focus preview open while the keyboard is inside the card (#2276 review)", () => {
+    vi.useFakeTimers();
+    try {
+      renderCanvas({ pendingPlacement: null, mode: "view" });
+      fireEvent.focus(marker());
+      const close = screen.getByRole("button", { name: "Закрити деталі датчика 441" });
+      fireEvent.blur(marker(), { relatedTarget: close });
+      fireEvent.focus(close);
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(screen.getByTestId("sensor-marker-details")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("stays out of the way while the scheme is edited", () => {

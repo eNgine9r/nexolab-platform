@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { LineChart, X } from "lucide-react";
 
 import type { RefrigerationSensor } from "@/data/refrigeration";
@@ -35,7 +35,8 @@ export function markerTime(iso: string | null | undefined, timeZone = "Europe/Ky
  */
 export function SensorMarkerDetails({
   sensor,
-  style,
+  x,
+  y,
   onClose,
   onOpenChart,
   timeZone,
@@ -43,13 +44,40 @@ export function SensorMarkerDetails({
   onPointerLeave,
 }: {
   sensor: RefrigerationSensor;
-  style?: CSSProperties;
+  /** The marker's normalised position on the photo. */
+  x: number;
+  y: number;
   onPointerEnter?: () => void;
   onPointerLeave?: () => void;
   onClose: () => void;
   onOpenChart?: (sensorId: string) => void;
   timeZone?: string;
 }) {
+  const ref = useRef<HTMLDivElement>(null);
+  // #2276 review: placed against the space the photo really has — beside the marker when it fits, otherwise on the
+  // other side, and always clamped inside the photo so a phone shows the whole card and its buttons
+  useLayoutEffect(() => {
+    const card = ref.current;
+    const area = card?.offsetParent as HTMLElement | null;
+    if (!card || !area) return;
+    const margin = 8;
+    const gap = 18;
+    const width = area.clientWidth;
+    const height = area.clientHeight;
+    card.style.maxWidth = `${Math.max(0, width - 2 * margin)}px`;
+    const cardWidth = card.offsetWidth;
+    const cardHeight = card.offsetHeight;
+    const markerX = x * width;
+    const markerY = y * height;
+    let left = markerX + gap;
+    if (left + cardWidth > width - margin) left = markerX - gap - cardWidth;
+    left = Math.max(margin, Math.min(left, width - cardWidth - margin));
+    let top = markerY - 12;
+    if (top + cardHeight > height - margin) top = markerY + 12 - cardHeight;
+    top = Math.max(margin, Math.min(top, height - cardHeight - margin));
+    card.style.left = `${left}px`;
+    card.style.top = `${top}px`;
+  });
   const state = sensorMarkerState(sensor);
   const fullName = sensor.label.trim() || sensor.id;
   const compact = compactSensorLabel(fullName);
@@ -60,11 +88,17 @@ export function SensorMarkerDetails({
       aria-label={`Деталі датчика ${fullName}`}
       data-testid="sensor-marker-details"
       data-sensor-id={sensor.id}
-      style={style}
+      ref={ref}
+      style={{ left: `${x * 100}%`, top: `${y * 100}%` }}
       className="pointer-events-auto absolute z-50 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-white/15 bg-[#06142a]/95 p-3 text-xs text-slate-200 shadow-2xl backdrop-blur-md"
       onPointerDown={(event) => event.stopPropagation()}
       onPointerEnter={onPointerEnter}
       onPointerLeave={onPointerLeave}
+      // #2276 review: focus inside the card (its close and chart buttons) keeps the preview open
+      onFocus={onPointerEnter}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) onPointerLeave?.();
+      }}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
@@ -124,13 +158,4 @@ export function SensorMarkerDetails({
       ) : null}
     </div>
   );
-}
-
-/** Beside the marker, flipped to stay inside the photo near the right and bottom edges. */
-export function markerDetailsPosition(x: number, y: number): CSSProperties {
-  return {
-    left: `${x * 100}%`,
-    top: `${y * 100}%`,
-    transform: `translate(${x > 0.6 ? "calc(-100% - 18px)" : "18px"}, ${y > 0.6 ? "calc(-100% + 12px)" : "-12px"})`,
-  };
 }

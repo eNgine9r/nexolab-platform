@@ -37,7 +37,7 @@ import {
 import { useExternalAuthenticatedImage } from "@/features/refrigeration/use-external-authenticated-image";
 
 import { SensorMarkerContent, sensorMarkerDescription } from "./sensor-marker-content";
-import { SensorMarkerDetails, markerDetailsPosition } from "./sensor-marker-details";
+import { SensorMarkerDetails } from "./sensor-marker-details";
 
 /**
  * #2274 (Smart Layout SL-02): the marker size shown on the canvas. `scheme`: an editor changes the scheme's size in
@@ -525,7 +525,8 @@ export function CameraScopedImageCanvas({
               {detailsSensor && detailsPlacement ? (
                 <SensorMarkerDetails
                   sensor={detailsSensor}
-                  style={markerDetailsPosition(detailsPlacement.x, detailsPlacement.y)}
+                  x={detailsPlacement.x}
+                  y={detailsPlacement.y}
                   onPointerEnter={() => showPreview(detailsSensor.id)}
                   onPointerLeave={hidePreviewSoon}
                   onClose={() => {
