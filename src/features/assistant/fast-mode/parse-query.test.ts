@@ -846,7 +846,12 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
     expect(
       parseQuery("average temperature of CoolesSlim yesterday from 08:00 PM to 10:00 PM", CONTEXT).timeRange,
-    ).toMatchObject({ from: "2026-12-10T18:00:00.000Z", to: "2026-12-10T20:00:00.000Z" });
+    ).toMatchObject({
+      from: "2026-12-10T18:00:00.000Z",
+      to: "2026-12-10T20:00:00.000Z",
+      // #2279 review: the label names the evening, never «08:00–10:00»
+      label: "10.12.2026 20:00–22:00",
+    });
     expect(
       parseQuery("температура вітрини вчора з 8:00 вечора до 10:00 вечора", CONTEXT).timeRange,
     ).toMatchObject({

@@ -502,6 +502,12 @@ function clockHour(text: string, match: RegExpMatchArray): number {
   return hour;
 }
 
+/** #2279 review: a clock time as the 24-hour time it was read as («08:00 PM» → «20:00»), for labels. */
+function clockLabel(text: string, match: RegExpMatchArray): string {
+  const hour = String(clockHour(text, match)).padStart(2, "0");
+  return `${hour}:${match[2]}${match[3] ? `:${match[3]}` : ""}`;
+}
+
 /** A real calendar date (no 30 February, no month 13). */
 function isCalendarDate([year, month, day]: [number, number, number]): boolean {
   return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -665,7 +671,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
       Number(times[1][3] ?? 0),
     );
     const end = to.getTime() > now.getTime() ? now : to;
-    const label = `${first[2]}.${first[1]} ${times[0][0]}–${second[2]}.${second[1]} ${times[1][0]}`;
+    const label = `${first[2]}.${first[1]} ${clockLabel(text, times[0])}–${second[2]}.${second[1]} ${clockLabel(text, times[1])}`;
     if (
       !wallClockExists(
         from,
@@ -692,7 +698,11 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     // #2279 review: two clock times with several named days («from yesterday 08:00 to today 10:00») would need a
     // day per endpoint; they are asked for as dates, never both placed on one day (a comparison names its second
     // period separately and is guarded where comparisons are planned)
-    return { type: "invalid_date", label: times.map((t) => t[0]).join("–"), reason: BOTH_BOUNDS_REASON };
+    return {
+      type: "invalid_date",
+      label: times.map((t) => clockLabel(text, t)).join("–"),
+      reason: BOTH_BOUNDS_REASON,
+    };
   }
   let [year, month, day] = localParts(now.getTime(), timeZone);
   if (dates.length === 1) [year, month, day] = dates[0];
@@ -713,7 +723,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
       Number(match[3] ?? 0),
     );
     if (!wallClockExists(instant, [year, month, day, clockHour(text, match), Number(match[2])], timeZone))
-      missingTime = match[0];
+      missingTime = clockLabel(text, match);
     return instant;
   };
   const dayLabel = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
@@ -732,7 +742,11 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     // stands after the end word belongs to the end («from yesterday to today 10:00»): asked, never read as the start
     const endBound = /(?:^|[\s,(])(?:to|until|till|по|до)\s/iu.exec(text);
     if (endBound && (times[0].index ?? 0) > endBound.index) {
-      return { type: "invalid_date", label: `${dayLabel} ${times[0][0]}`, reason: BOTH_BOUNDS_REASON };
+      return {
+        type: "invalid_date",
+        label: `${dayLabel} ${clockLabel(text, times[0])}`,
+        reason: BOTH_BOUNDS_REASON,
+      };
     }
     from = at(times[0]);
     const end = relativeEndOf(text, now, timeZone);
@@ -740,12 +754,16 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
       to = end.at;
       endWord = end.word;
     } else if (DATE_RANGE.test(text)) {
-      return { type: "invalid_date", label: `${dayLabel} ${times[0][0]}`, reason: BOTH_BOUNDS_REASON };
+      return {
+        type: "invalid_date",
+        label: `${dayLabel} ${clockLabel(text, times[0])}`,
+        reason: BOTH_BOUNDS_REASON,
+      };
     } else {
       to = now;
     }
     if (to.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000)
-      return { type: "invalid_date", label: `${dayLabel} ${times[0][0]}` };
+      return { type: "invalid_date", label: `${dayLabel} ${clockLabel(text, times[0])}` };
   } else {
     return { type: "invalid_date", label: "час без меж періоду" };
   }
@@ -758,12 +776,12 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
   }
   const end = to.getTime() > now.getTime() ? now : to;
   if (from.getTime() >= end.getTime())
-    return { type: "invalid_date", label: `${dayLabel} ${times.map((t) => t[0]).join("–")}` };
+    return { type: "invalid_date", label: `${dayLabel} ${times.map((t) => clockLabel(text, t)).join("–")}` };
   return {
     type: "absolute",
     from: from.toISOString(),
     to: end.toISOString(),
-    label: `${dayLabel} ${times.map((t) => t[0].replace(".", ":")).join("–")}${times.length === 1 ? `–${endWord}` : ""}`,
+    label: `${dayLabel} ${times.map((t) => clockLabel(text, t)).join("–")}${times.length === 1 ? `–${endWord}` : ""}`,
   };
 }
 
