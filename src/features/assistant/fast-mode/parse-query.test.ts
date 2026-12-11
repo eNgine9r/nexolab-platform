@@ -674,6 +674,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
   });
 
+  it("keeps the history and period when a follow-up only changes the quantity (#2279 review)", () => {
+    const first = parseQuery("temperature of CoolesSlim yesterday", CONTEXT);
+    expect(parseQuery("And pressure?", { ...CONTEXT, previous: first })).toMatchObject({
+      intent: "pressure_statistics",
+      metric: "pressure",
+      timeRange: { type: "absolute", label: "вчора" },
+      assumedPeriod: false,
+    });
+    // an explicit «now» still asks for live values
+    expect(parseQuery("And the current pressure?", { ...CONTEXT, previous: first }).intent).toBe(
+      "current_readings",
+    );
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

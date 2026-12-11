@@ -1026,19 +1026,32 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // #2279 review: «maximum of sensor 115-1 over the last hour» asks for history, not for the current value;
     // the sensor's own quantity decides the tool when the question names none (see answerFastQuery)
     // #2279 review: a period or aggregation asks for history, for a sensor or for the whole equipment
+    // #2279 review: «And pressure?» after a question about yesterday stays about yesterday, unless it asks for now
+    const historyFollowUp =
+      inherit &&
+      (previous?.intent === "temperature_statistics" || previous?.intent === "pressure_statistics") &&
+      !stems("поточн", "зараз", "now", "current", "live", "актуальн").test(text);
     if (
       (sensorTarget || equipment) &&
-      (period || aggregations.some((value) => value !== "current") || STATISTICS.test(text))
+      (period ||
+        aggregations.some((value) => value !== "current") ||
+        STATISTICS.test(text) ||
+        historyFollowUp)
     ) {
+      const carried = historyFollowUp ? (previous?.timeRange ?? null) : null;
       return plan({
         intent: metric === "pressure" ? "pressure_statistics" : "temperature_statistics",
         lang,
         sensorRef: sensorTarget,
         equipmentRef: equipment,
         // #2279 review: a follow-up that only changes the aggregation keeps the conversation's named period
-        timeRange: period ?? inheritedPeriod ?? { type: "relative", hours: 24 },
-        assumedPeriod: !period && !inheritedPeriod,
-        aggregation: aggregations.length ? aggregations : ["minimum", "maximum", "average"],
+        timeRange: period ?? inheritedPeriod ?? carried ?? { type: "relative", hours: 24 },
+        assumedPeriod: !period && !inheritedPeriod && !(carried && !previous?.assumedPeriod),
+        aggregation: aggregations.length
+          ? aggregations
+          : historyFollowUp && previous?.aggregation.length
+            ? previous.aggregation
+            : ["minimum", "maximum", "average"],
         metric,
       });
     }
