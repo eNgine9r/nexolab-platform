@@ -92,30 +92,62 @@ export function effectiveMarkerSize(
 
 const VIEWER_KEY_PREFIX = "nexolab:scheme-marker-size:";
 
-/** A viewer's own size for one scheme, or null when they follow the scheme. Storage may be missing or blocked. */
-export function readViewerMarkerSize(equipmentId: string, storage?: Storage | null): number | null {
+/** Used only when the browser storage is missing or refuses access (a private window, blocked site data). */
+const unsavedViewerSizes = new Map<string, number | null>();
+const viewerSizeListeners = new Set<() => void>();
+
+function viewerStorage(storage: Storage | null | undefined): Storage | null {
+  if (storage !== undefined) return storage;
   try {
-    const store = storage === undefined ? globalThis.localStorage : storage;
-    const raw = store?.getItem(VIEWER_KEY_PREFIX + equipmentId);
-    if (raw === null || raw === undefined) return null;
-    const value = Number(raw);
-    return isValidMarkerSize(value) ? value : null;
+    return globalThis.localStorage ?? null;
   } catch {
     return null;
   }
 }
 
+/** A viewer's own size for one scheme, or null when they follow the scheme. Storage may be missing or blocked. */
+export function readViewerMarkerSize(equipmentId: string, storage?: Storage | null): number | null {
+  const store = viewerStorage(storage);
+  try {
+    if (!store) throw new Error("no storage");
+    const raw = store.getItem(VIEWER_KEY_PREFIX + equipmentId);
+    if (raw === null) return null;
+    const value = Number(raw);
+    return isValidMarkerSize(value) ? value : null;
+  } catch {
+    return unsavedViewerSizes.get(equipmentId) ?? null;
+  }
+}
+
+/** Keeps the viewer's own size (null: follow the scheme) and tells the subscribed screens. */
 export function writeViewerMarkerSize(
   equipmentId: string,
   size: number | null,
   storage?: Storage | null,
 ): void {
+  const value = size === null ? null : clampMarkerSize(size);
+  const store = viewerStorage(storage);
   try {
-    const store = storage === undefined ? globalThis.localStorage : storage;
-    if (!store) return;
-    if (size === null) store.removeItem(VIEWER_KEY_PREFIX + equipmentId);
-    else store.setItem(VIEWER_KEY_PREFIX + equipmentId, String(clampMarkerSize(size)));
+    if (!store) throw new Error("no storage");
+    if (value === null) store.removeItem(VIEWER_KEY_PREFIX + equipmentId);
+    else store.setItem(VIEWER_KEY_PREFIX + equipmentId, String(value));
+    unsavedViewerSizes.delete(equipmentId);
   } catch {
-    // a private window or blocked storage: the size simply is not remembered
+    // the size is kept for this page only
+    unsavedViewerSizes.set(equipmentId, value);
   }
+  for (const listener of viewerSizeListeners) listener();
+}
+
+/** For `useSyncExternalStore`: changes from this page and from other tabs of the same browser. */
+export function subscribeViewerMarkerSize(listener: () => void): () => void {
+  viewerSizeListeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key.startsWith(VIEWER_KEY_PREFIX)) listener();
+  };
+  globalThis.addEventListener?.("storage", onStorage);
+  return () => {
+    viewerSizeListeners.delete(listener);
+    globalThis.removeEventListener?.("storage", onStorage);
+  };
 }

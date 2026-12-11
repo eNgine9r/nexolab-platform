@@ -42,10 +42,9 @@ import {
   DEFAULT_LAYOUT_DISPLAY,
   clampMarkerSize,
   layoutDisplayEqual,
-  readViewerMarkerSize,
-  writeViewerMarkerSize,
   type LayoutDisplaySettings,
 } from "@/features/refrigeration/marker-size";
+import { useViewerMarkerSize } from "@/features/refrigeration/use-viewer-marker-size";
 import { isLeaveConfirmed, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
 export type CameraScopedLayoutEditorProps = {
@@ -104,10 +103,7 @@ export function CameraScopedLayoutEditor({
   const [persisted, setPersisted] = useState<StagedSensorConfiguration[]>([]);
   // #2274 (SL-02): the scheme's marker size, edited with the draft, and the viewer's own size (browser only)
   const [display, setDisplay] = useState<LayoutDisplaySettings>(DEFAULT_LAYOUT_DISPLAY);
-  const [viewerMarkerSize, setViewerMarkerSize] = useState<{ equipmentId: string; size: number | null }>({
-    equipmentId: "",
-    size: null,
-  });
+  const [ownViewerSize, setOwnViewerSize] = useViewerMarkerSize(equipment.id);
   const [configuration, setConfiguration] = useState<StagedSensorConfiguration[]>([]);
   const [editingSensorId, setEditingSensorId] = useState<string | null>(null);
   const [pendingChannelId, setPendingChannelId] = useState<string | null>(null);
@@ -238,11 +234,6 @@ export function CameraScopedLayoutEditor({
       : null;
   const viewingCurrent = shownCurrent !== null;
 
-  // #2274: a viewer's own marker size for this scheme, read after mount (the browser storage may be blocked)
-  useEffect(() => {
-    setViewerMarkerSize({ equipmentId: equipment.id, size: readViewerMarkerSize(equipment.id) });
-  }, [equipment.id]);
-  const ownViewerSize = viewerMarkerSize.equipmentId === equipment.id ? viewerMarkerSize.size : null;
   const editsSchemeMarkerSize = mode === "edit" && !viewingCurrent && schemeMarkerSizeSupported;
   const shownDisplay = shownCurrent
     ? (shownCurrent.draft.display ?? DEFAULT_LAYOUT_DISPLAY)
@@ -263,9 +254,7 @@ export function CameraScopedLayoutEditor({
         return;
       }
       // the viewer's own size; the scheme's size itself means «follow the scheme»
-      const own = size === shownDisplay.markerSizePercent ? null : size;
-      setViewerMarkerSize({ equipmentId: equipment.id, size: own });
-      writeViewerMarkerSize(equipment.id, own);
+      setOwnViewerSize(size === shownDisplay.markerSizePercent ? null : size);
     },
   };
 

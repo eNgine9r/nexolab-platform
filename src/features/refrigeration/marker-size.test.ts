@@ -9,6 +9,7 @@ import {
   layoutDisplayPayload,
   parseLayoutDisplay,
   readViewerMarkerSize,
+  subscribeViewerMarkerSize,
   writeViewerMarkerSize,
 } from "./marker-size";
 
@@ -99,8 +100,25 @@ describe("marker size (#2274, SL-02)", () => {
         throw new Error("SecurityError");
       },
     } as unknown as Storage;
-    expect(readViewerMarkerSize("cab-1", blocked)).toBeNull();
-    expect(() => writeViewerMarkerSize("cab-1", 120, blocked)).not.toThrow();
-    expect(readViewerMarkerSize("cab-1", null)).toBeNull();
+    expect(readViewerMarkerSize("cab-9", blocked)).toBeNull();
+    // blocked storage: nothing throws, and the size is kept for this page only
+    expect(() => writeViewerMarkerSize("cab-9", 120, blocked)).not.toThrow();
+    expect(readViewerMarkerSize("cab-9", blocked)).toBe(120);
+    expect(readViewerMarkerSize("cab-9", null)).toBe(120);
+    writeViewerMarkerSize("cab-9", null, null);
+    expect(readViewerMarkerSize("cab-9", null)).toBeNull();
+  });
+
+  it("tells subscribers about a change and stops after unsubscribing", () => {
+    const storage = memoryStorage();
+    let calls = 0;
+    const unsubscribe = subscribeViewerMarkerSize(() => {
+      calls += 1;
+    });
+    writeViewerMarkerSize("cab-1", 90, storage);
+    expect(calls).toBe(1);
+    unsubscribe();
+    writeViewerMarkerSize("cab-1", 95, storage);
+    expect(calls).toBe(1);
   });
 });
