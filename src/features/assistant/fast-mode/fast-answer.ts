@@ -234,6 +234,10 @@ function qualityLine(item: Statistics, lang: "uk" | "en"): string {
   return `${item.compactLabel}: records ${records}, valid ${item.validCount}, invalid ${item.invalidCount}; coverage ${coverageText}; gaps ${gaps}${gapText}${none}`;
 }
 
+const ALERT_STATE_TEXT = {
+  uk: { acknowledged: "квитовано", resolved: "вирішено", closed: "закрито" },
+} as const;
+
 const QUANTITY_TEXT: Record<"uk" | "en", Record<string, string>> = {
   uk: { temperature: "температуру", pressure: "тиск" },
   en: { temperature: "temperature", pressure: "pressure" },
@@ -305,7 +309,10 @@ export async function answerFastQuery(
           : "The assistant cannot filter the alarm journal by equipment, sensor or period yet; open Alerts with a filter.",
       );
     }
-    const params = plan.intent === "active_alerts" ? {} : { limit: 50 };
+    const params: Record<string, unknown> =
+      plan.intent === "active_alerts"
+        ? {}
+        : { limit: 50, ...(plan.alertState ? { state: plan.alertState } : {}) };
     const tool = plan.intent === "active_alerts" ? "get_active_alerts" : "get_alert_history";
     const result = (await run(tool, params)) as {
       items: { title?: string; severity?: string }[];
@@ -322,9 +329,13 @@ export async function answerFastQuery(
           : count === 0
             ? "No active alarms (in the whole journal you can see)."
             : `Active alarms in the journal you can see: ${count}.`
-        : lang === "uk"
-          ? `Записів у доступному вам журналі тривог: ${count}.`
-          : `Entries in the alarm journal you can see: ${count}.`;
+        : plan.alertState
+          ? lang === "uk"
+            ? `Тривог зі станом «${ALERT_STATE_TEXT.uk[plan.alertState]}» у доступному вам журналі: ${count}.`
+            : `Alarms in state «${plan.alertState}» in the journal you can see: ${count}.`
+          : lang === "uk"
+            ? `Записів у доступному вам журналі тривог: ${count}.`
+            : `Entries in the alarm journal you can see: ${count}.`;
     return answer("answer", plan, text, evidence);
   }
 

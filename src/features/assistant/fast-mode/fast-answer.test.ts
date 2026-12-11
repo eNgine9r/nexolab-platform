@@ -433,4 +433,17 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).toBe("clarification");
     expect(both.calls).toEqual([]);
   });
+
+  it("counts alarms in the state the question names, never active ones in their place (#2279 review)", async () => {
+    const { run, calls } = fakeTools({
+      get_alert_history: () => ({ status: "available", items: [], total: 4 }),
+    });
+    const result = await answerFastQuery("How many resolved alarms?", run, OPTIONS);
+    expect(calls).toEqual([{ name: "get_alert_history", params: { limit: 50, state: "resolved" } }]);
+    expect(result.text).toBe("Alarms in state «resolved» in the journal you can see: 4.");
+    const uk = fakeTools({ get_alert_history: () => ({ status: "available", items: [], total: 2 }) });
+    const answerUk = await answerFastQuery("Скільки квитованих тривог?", uk.run, OPTIONS);
+    expect(uk.calls[0].params).toMatchObject({ state: "acknowledged" });
+    expect(answerUk.text).toBe("Тривог зі станом «квитовано» у доступному вам журналі: 2.");
+  });
 });

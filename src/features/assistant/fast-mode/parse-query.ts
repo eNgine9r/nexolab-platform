@@ -56,6 +56,8 @@ export type FastPlan = {
   metric: "temperature" | "pressure" | null;
   /** The second period of a comparison when the question names it («сьогодні з учора»). */
   comparisonRange: PlanTimeRange | null;
+  /** The alarm state an alarm question names («resolved», «квитовані»); null for active or unnamed. */
+  alertState: "acknowledged" | "resolved" | "closed" | null;
 };
 
 export type ParseContext = {
@@ -463,6 +465,14 @@ function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
   return new Date(instant);
 }
 
+/** «resolved / вирішені», «acknowledged / квитовані», «closed / закриті» alarms. */
+function alertStateOf(text: string): FastPlan["alertState"] {
+  if (stems("квитован", "підтверджен", "acknowledged").test(text)) return "acknowledged";
+  if (stems("вирішен", "усунен", "resolved").test(text)) return "resolved";
+  if (stems("закрит", "closed").test(text)) return "closed";
+  return null;
+}
+
 /** How many different periods a question names («today», «last week», «24 hours», a date…). */
 function distinctPeriodMentions(text: string): number {
   const found = new Set<string>();
@@ -590,6 +600,7 @@ function plan(partial: Partial<FastPlan> & Pick<FastPlan, "intent" | "lang">): F
     reason: null,
     metric: null,
     comparisonRange: null,
+    alertState: null,
     ...partial,
   };
 }
@@ -652,6 +663,8 @@ function metricIntent(
   if (QUALITY.test(text)) return "data_quality";
   // #2279 review: «active pressure alarms» is about alarms; the quantity only qualifies them
   if (ALERTS.test(text)) {
+    // #2279 review: a named non-active state is read from the journal with that state, never as «active»
+    if (alertStateOf(text)) return "alert_history";
     return HISTORY.test(text) || (period !== null && !ACTIVE.test(text)) ? "alert_history" : "active_alerts";
   }
   if (SUPERHEAT.test(text)) return "superheat";
@@ -915,6 +928,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       lang,
       sensorRef: sensor,
       equipmentRef: equipment,
+      alertState: alerts ? alertStateOf(text) : null,
       timeRange: alerts ? period : statistic ? (statisticPeriod ?? { type: "relative", hours: 24 }) : period,
       assumedPeriod: !alerts && statistic && !statisticPeriod,
       aggregation: aggregations.length
