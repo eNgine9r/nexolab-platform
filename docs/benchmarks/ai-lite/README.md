@@ -71,6 +71,6 @@ and latency** are measured on the Pi itself with `ai-lite-benchmark-pi.sh`, only
 
 ## Runs
 
-| Date | Host | Engine | Model (SHA-256) | Limits | Result              |
-| ---- | ---- | ------ | --------------- | ------ | ------------------- |
-| —    | —    | —      | —               | —      | no measured run yet |
+| Date       | Host                    | Engine           | Model (SHA-256)                                                                | Limits | Result                                                                                                                                                                                                                                                                               |
+| ---------- | ----------------------- | ---------------- | ------------------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-11 | GitHub ubuntu-24.04-arm | llama.cpp b12793 | Qwen3-0.6B Q4_K_M `9acfc1e0…`, Q8_0 `9465e63a…`; Qwen3-1.7B Q4_K_M `72c5c3cb…` | runner | **invalid: nothing measured** — the server did not start (`--no-mmap` is not a b12793 flag), so all 110 requests were refused (runs 48835980825, 48835986196, 48835990621). Fixed with `--load-mode none`; the workflow and the harness now fail such a run instead of reporting 0 % |
