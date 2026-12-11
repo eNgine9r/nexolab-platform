@@ -610,6 +610,53 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_a_rolled_back_interrupted_count_increase_is_not_resumed_by_a_retry(self):
+        from unittest.mock import patch
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                return device.profile_version, [
+                    t.lifecycle for t in registry.document.targets if t.device_id == device.device_id
+                ]
+
+            assert case.agent.commissioning_activation(request("two", 2))["state"] == "active"
+            journal = case.agent._commissioning_activation_journal
+            real_save = journal.save
+
+            def failing_save(activation_id, fingerprint, journal_state, document):
+                if journal_state == "prepared":
+                    raise RuntimeError("stopped before the prepared record was written")
+                return real_save(activation_id, fingerprint, journal_state, document)
+
+            with patch.object(journal, "save", side_effect=failing_save):
+                with self.assertRaisesRegex(RuntimeError, "stopped before"):
+                    case.agent.commissioning_activation(request("six", 6))
+            assert case.agent.commissioning_activation(request("six", 6, action="rollback"))["state"] == "rolled_back"
+            restored = state()
+            assert restored == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+            # the record says what happened last, not what an earlier read of it said
+            assert journal.load("six")["state"] == "rolled_back"
+
+            # a retry of the rolled-back request is answered from the record and changes nothing
+            again = case.agent.commissioning_activation(request("six", 6))
+            assert again["state"] == "rolled_back"
+            assert state() == restored
+        finally:
+            case.tearDown()
+
     def test_a_stop_between_the_count_increase_and_its_journal_can_still_be_rolled_back(self):
         from unittest.mock import patch
         from test_dual_bus_main import CommissioningActivationRuntimeTests

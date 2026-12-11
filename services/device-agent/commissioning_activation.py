@@ -101,7 +101,9 @@ class CommissioningActivationJournal:
         document = json.loads(str(row[2]))
         if not isinstance(document, dict):
             raise RuntimeError("activation journal document is invalid")
-        return {"fingerprint_sha256": str(row[0]), "state": str(row[1]), **document}
+        # the journal's own columns are authoritative: a document saved from an earlier read must not bring
+        # that read's state back
+        return {**document, "fingerprint_sha256": str(row[0]), "state": str(row[1])}
 
     def holding(self) -> list[dict[str, Any]]:
         """Every activation that holds something in the registry: active ones and those that were journaled
@@ -131,6 +133,8 @@ class CommissioningActivationJournal:
         return int(row[0]) if row is not None else None
 
     def save(self, activation_id: str, fingerprint: str, state: str, document: dict[str, Any]) -> None:
+        # the state and the fingerprint live in their own columns; a copy inside the document would go stale
+        document = {key: value for key, value in document.items() if key not in ("state", "fingerprint_sha256")}
         encoded = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         with self._lock, self._connection:
             self._connection.execute(
