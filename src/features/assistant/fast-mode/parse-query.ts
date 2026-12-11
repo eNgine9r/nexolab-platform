@@ -591,8 +591,11 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     times.length === 1 &&
     (words("з", "із", "від").test(text) || stems("since", "from", "after", "після").test(text))
   ) {
+    // #2279 review: one bounded time («since yesterday 08:00») is open-ended; it runs to now, never to midnight
     from = at(times[0]);
-    to = localMidnight(year, month, day + 1, timeZone);
+    to = now;
+    if (now.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000)
+      return { type: "invalid_date", label: `${dayLabel} ${times[0][0]}` };
   } else {
     return { type: "invalid_date", label: "час без меж періоду" };
   }
@@ -603,7 +606,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     type: "absolute",
     from: from.toISOString(),
     to: end.toISOString(),
-    label: `${dayLabel} ${times.map((t) => t[0].replace(".", ":")).join("–")}`,
+    label: `${dayLabel} ${times.map((t) => t[0].replace(".", ":")).join("–")}${times.length === 1 ? "–зараз" : ""}`,
   };
 }
 
@@ -702,6 +705,15 @@ function distinctPeriodMentions(text: string): number {
   if (stems("місяц", "month").test(withoutNumbers)) found.add("month");
   if (stems("годин", "hour").test(withoutNumbers)) found.add("hour");
   return found.size;
+}
+
+/** How many days a question names: «today», «yesterday» and calendar dates. */
+function dayMentions(text: string, now: Date, timeZone: string): number {
+  return (
+    (stems("сьогодн", "today").test(text) ? 1 : 0) +
+    (stems("вчора", "учора", "yesterday").test(text) ? 1 : 0) +
+    explicitDates(text, now, timeZone).length
+  );
 }
 
 /** Hours of one «N unit» duration. */
@@ -959,11 +971,12 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   }
   const period: PlanTimeRange | null = parsedPeriod;
   if (
-    explicitDates(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv").length >= 2 &&
+    dayMentions(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv") >= 2 &&
     !COMPARE.test(text) &&
     !DATE_RANGE.test(text)
   ) {
-    // #2279 review: two dates that are neither a range nor a comparison are not reduced to the first one
+    // #2279 review: two days («today and yesterday», two dates) that are neither a range nor a comparison are not
+    // reduced to one of them
     return plan({
       intent: "clarify",
       lang,
