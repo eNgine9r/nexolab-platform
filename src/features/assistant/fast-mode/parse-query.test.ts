@@ -348,6 +348,35 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads whole decimal periods and keeps follow-ups honest about quantity and comparison (#2279 review)", () => {
+    expect(parseQuery("temperature of CoolesSlim over the last 1.5 hours", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 1.5,
+    });
+    expect(parseQuery("температура вітрини за 1,5 години", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 1.5,
+    });
+    expect(parseQuery("середня температура вітрини за 2,5 доби", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 60,
+    });
+
+    const reading = parseQuery("current reading of sensor 115-1", CONTEXT);
+    expect(reading.metric).toBeNull();
+    expect(
+      parseQuery("And the maximum over the last hour?", { ...CONTEXT, previous: reading }).metric,
+    ).toBeNull();
+
+    const comparison = parseQuery("compare CoolesSlim today with yesterday", CONTEXT);
+    expect(comparison.comparisonRange).not.toBeNull();
+    expect(parseQuery("And last week?", { ...CONTEXT, previous: comparison })).toMatchObject({
+      intent: "compare_periods",
+      timeRange: { type: "relative", hours: 168 },
+      comparisonRange: null,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

@@ -390,12 +390,13 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | null {
     const from = zonedMidnight(now, timeZone, 0);
     return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "сьогодні" };
   }
+  // #2279 review: the whole number, decimals included («1.5 hours», «1,5 години»); never its integer tail
   const number =
-    /(\d{1,3})\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?)/iu.exec(
+    /(?<![\p{N}.,])(\d{1,3}(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?)/iu.exec(
       text,
     );
   if (number) {
-    const count = Number(number[1]);
+    const count = Number(number[1].replace(",", "."));
     const unit = number[2];
     const hours = /^(?:доб|дн|день|day)/iu.test(unit)
       ? count * HOURS_PER_DAY
@@ -705,7 +706,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   if (previous && (period || aggregations.length)) {
     // #2279 review: «and the maximum over the last hour?» after a current reading asks for history
     const fromReading = previous.intent === "current_reading" || previous.intent === "current_readings";
-    const metric = previous.metric ?? (fromReading ? "temperature" : null);
+    // #2279 review: an unnamed quantity stays unnamed, so the sensor's own decides (a pressure sensor → pressure)
+    const metric = previous.metric;
     // #2279 review: equipment named in the follow-up replaces the previous one, and its sensor is not inherited
     const changedEquipment = equipmentRef !== null && equipmentRef !== previous.equipmentRef;
     return plan({
@@ -719,6 +721,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
         : previous.intent,
       lang,
       timeRange: period ?? previous.timeRange ?? { type: "relative", hours: 24 },
+      // #2279 review: a new period replaces the comparison too; its previous window is derived again
+      comparisonRange: period ? null : previous.comparisonRange,
       assumedPeriod: period ? false : fromReading ? true : previous.assumedPeriod,
       aggregation: aggregations.length
         ? aggregations

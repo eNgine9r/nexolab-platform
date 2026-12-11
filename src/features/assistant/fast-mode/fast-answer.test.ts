@@ -323,4 +323,17 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       channelIds: ["rs485:115-1"],
     });
   });
+
+  it("follows a pressure sensor's reading with its pressure history (#2279 review)", async () => {
+    const { run, calls } = fakeTools({
+      get_current_readings: () => ({
+        status: "available",
+        items: [{ ...reading("115-1", 3.1), metric: "pressure.process", unit: "bar" }],
+      }),
+      get_pressure_statistics: () => ({ status: "available", items: [] }),
+    });
+    const first = await answerFastQuery("current reading of sensor 115-1", run, OPTIONS);
+    await answerFastQuery("And the maximum over the last hour?", run, { ...OPTIONS, previous: first.plan });
+    expect(calls.map((call) => call.name)).toContain("get_pressure_statistics");
+  });
 });
