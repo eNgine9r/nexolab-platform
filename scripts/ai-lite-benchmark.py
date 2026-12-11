@@ -97,6 +97,8 @@ def ask(server: str, history: list[dict], text: str, max_tokens: int, timeout: f
         "max_tokens": max_tokens,
         "temperature": 0,
         "stream": False,
+        # #2280 review: Qwen3 thinks before answering by default; the planner budget is for the JSON plan only
+        "chat_template_kwargs": {"enable_thinking": False},
     }).encode()
     request = urllib.request.Request(f"{server}/v1/chat/completions", data=body,
                                      headers={"Content-Type": "application/json"}, method="POST")
@@ -135,6 +137,10 @@ def valid_plan(plan: object) -> bool:
 
 
 def parse_plan(text: str) -> dict | None:
+    # a model that still emits a reasoning block is scored on what follows it
+    closing = text.rfind("</think>")
+    if closing >= 0:
+        text = text[closing + len("</think>"):]
     start, end = text.find("{"), text.rfind("}")
     if start < 0 or end <= start:
         return None
