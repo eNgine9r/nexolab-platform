@@ -457,6 +457,23 @@ function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
   return new Date(instant);
 }
 
+/** How many different periods a question names («today», «last week», «24 hours», a date…). */
+function distinctPeriodMentions(text: string): number {
+  const found = new Set<string>();
+  if (stems("сьогодн", "today").test(text)) found.add("today");
+  if (stems("вчора", "учора", "yesterday").test(text)) found.add("yesterday");
+  for (const match of text.matchAll(
+    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
+  )) {
+    found.add(`${match[1].replace(",", ".")}:${match[2].slice(0, 3).toLowerCase()}`);
+  }
+  const withoutNumbers = text.replace(/\d+(?:[.,]\d{1,2})?\s*\p{L}+/gu, " ");
+  if (stems("тижн", "тиждень", "week").test(withoutNumbers)) found.add("week");
+  if (stems("місяц", "month").test(withoutNumbers)) found.add("month");
+  if (stems("годин", "hour").test(withoutNumbers)) found.add("hour");
+  return found.size;
+}
+
 /** «з … по …», «from … to …», «between … and …»: two dates that bound one interval. */
 const DATE_RANGE = stems(
   "з .{0,24}(?:по|до) ",
@@ -768,6 +785,15 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     );
     const candidate = dates.length >= 2 ? dates[1] : undefined;
     const second = candidate && candidate.type !== "invalid_date" ? candidate : null;
+    if (!both && !second && distinctPeriodMentions(text) > 1) {
+      // #2279 review: «today with last week» names a second period Fast Mode cannot place; never substitute one
+      return plan({
+        intent: "clarify",
+        lang,
+        reason:
+          "Уточніть, будь ласка, обидва періоди датами («з 01.12 по 07.12») або порівняйте з попереднім таким самим періодом.",
+      });
+    }
     return plan({
       intent: "compare_periods",
       lang,

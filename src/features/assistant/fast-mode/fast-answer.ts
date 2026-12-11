@@ -145,7 +145,7 @@ async function resolveTarget(
   plan: FastPlan,
   run: ToolRunner,
   evidence: FastAnswer["evidence"],
-): Promise<{ equipment: Equipment; reading: Reading | null; readings: Reading[] } | null> {
+): Promise<{ equipment: Equipment; reading: Reading | null; readings: Reading[] } | "search_limit" | null> {
   const all = await equipmentList(run, evidence);
   const named = plan.equipmentRef
     ? all.filter((item) => item.name.toLowerCase() === plan.equipmentRef?.toLowerCase())
@@ -156,7 +156,8 @@ async function resolveTarget(
     const reading = readings.items.find((item) => item.compactLabel === plan.sensorRef);
     if (reading) return { equipment, reading, readings: readings.items };
   }
-  return null;
+  // #2279 review: a search cut at the limit has not shown that the sensor does not exist
+  return !plan.equipmentRef && all.length > MAX_EQUIPMENT_SEARCHED ? "search_limit" : null;
 }
 
 function answer(
@@ -338,6 +339,16 @@ export async function answerFastQuery(
     );
   }
   const target = await resolveTarget(plan, run, evidence);
+  if (target === "search_limit") {
+    return answer(
+      "clarification",
+      plan,
+      lang === "uk"
+        ? `Датчик ${plan.sensorRef} не знайдено серед перших ${MAX_EQUIPMENT_SEARCHED} одиниць обладнання. Уточніть, будь ласка, обладнання.`
+        : `Sensor ${plan.sensorRef} is not among the first ${MAX_EQUIPMENT_SEARCHED} pieces of equipment. Please name the equipment.`,
+      evidence,
+    );
+  }
   if (!target) {
     const what = plan.sensorRef ?? plan.equipmentRef ?? "";
     return answer(

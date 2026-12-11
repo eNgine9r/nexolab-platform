@@ -513,6 +513,19 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("asks instead of substituting a second comparison period it cannot place (#2279 review)", () => {
+    expect(parseQuery("compare temperature of CoolesSlim today with last week", CONTEXT).intent).toBe(
+      "clarify",
+    );
+    expect(
+      parseQuery(
+        "compare temperature of CoolesSlim over the last 24 hours with the previous 24 hours",
+        CONTEXT,
+      ).intent,
+    ).toBe("compare_periods");
+    expect(parseQuery("Порівняй цю добу вітрини з попередньою", CONTEXT).intent).toBe("compare_periods");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

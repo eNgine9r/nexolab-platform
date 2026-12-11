@@ -355,4 +355,29 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       metric: "pressure",
     });
   });
+
+  it("asks for the equipment when the sensor search stopped at its limit (#2279 review)", async () => {
+    const many = Array.from({ length: 21 }, (_, index) => ({
+      id: `cab-${index + 1}`,
+      name: `Cabinet ${index + 1}`,
+    }));
+    const limited = fakeTools({
+      list_equipment: () => ({ status: "available", items: many }),
+      get_current_readings: (params) => ({
+        status: "available",
+        items: params.equipmentId === "cab-21" ? [reading("115-1", 4.2)] : [reading("200-1", 1)],
+      }),
+    });
+    const result = await answerFastQuery("current temperature of sensor 115-1", limited.run, OPTIONS);
+    expect(result.mode).toBe("clarification");
+    expect(result.text).toContain("Please name the equipment");
+
+    const few = fakeTools({
+      list_equipment: () => ({ status: "available", items: many.slice(0, 3) }),
+      get_current_readings: () => ({ status: "available", items: [reading("200-1", 1)] }),
+    });
+    expect((await answerFastQuery("current temperature of sensor 115-1", few.run, OPTIONS)).mode).toBe(
+      "unavailable",
+    );
+  });
 });
