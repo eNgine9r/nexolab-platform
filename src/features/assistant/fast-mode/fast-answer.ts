@@ -285,13 +285,9 @@ export async function answerFastQuery(
         : "This question needs analysis; Fast Mode does not phrase it.",
     );
   }
-  if (
-    (plan.intent === "temperature_statistics" ||
-      plan.intent === "pressure_statistics" ||
-      plan.intent === "compare_periods") &&
-    plan.unsupported === "aggregation"
-  ) {
-    // #2279 review: a median, percentile or deviation is not answered with minimum, maximum and average
+  if (plan.unsupported === "aggregation") {
+    // #2279 review: a median, percentile or deviation is not answered with minimum, maximum and average, nor with the
+    // current reading when no period is named
     return answer(
       "not_supported",
       plan,

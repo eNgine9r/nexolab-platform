@@ -543,11 +543,15 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "median temperature of CoolesSlim yesterday",
       "95th percentile temperature of CoolesSlim yesterday",
       "медіана температури вітрини за вчора",
+      // without a period the plan is a reading; the calculation is still not substituted (#2279 review)
+      "median temperature of CoolesSlim",
+      "95th percentile temperature of CoolesSlim",
     ]) {
       const { run, calls } = fakeTools();
       const result = await answerFastQuery(question, run, OPTIONS);
       expect(result.mode).toBe("not_supported");
       expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+      expect(calls.map((call) => call.name)).not.toContain("get_current_readings");
     }
   });
 
