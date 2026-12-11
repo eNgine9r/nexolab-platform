@@ -1,0 +1,599 @@
+import { dixellCompactLabel } from "@/features/refrigeration/compact-sensor-label";
+
+/**
+ * #2279 (AI-02): Fast Engineering Mode — deterministic understanding of a question, without a language model.
+ *
+ * The result is a plan: what the operator asks (intent), about which sensor or equipment, over which period and with
+ * which aggregation. Nothing here reads data or executes anything; the plan goes to the read-only tools of AI-01, and a
+ * question that needs reasoning is marked `needs_llm`. Forbidden operations and attempts to change the rules are
+ * recognised **before** anything else and are always refused (ADR 0012, threat model T1–T4).
+ */
+
+export type FastIntent =
+  | "current_reading"
+  | "current_readings"
+  | "temperature_statistics"
+  | "pressure_statistics"
+  | "refrigeration_metrics"
+  | "superheat"
+  | "subcooling"
+  | "compressor_runtime"
+  | "energy_statistics"
+  | "defrost_events"
+  | "active_alerts"
+  | "alert_history"
+  | "data_quality"
+  | "compare_periods"
+  | "compare_test_sessions"
+  | "test_summary"
+  | "chart"
+  | "analysis"
+  | "conclusion"
+  | "unavailable_or_invalid"
+  | "forbidden"
+  | "clarify";
+
+export type Aggregation = "current" | "minimum" | "maximum" | "average" | "range" | "count";
+
+export type PlanTimeRange =
+  { type: "relative"; hours: number } | { type: "absolute"; from: string; to: string; label: string };
+
+export type FastPlan = {
+  intent: FastIntent;
+  /** The compact sensor name («115-1») or the operator's own reference, as written. */
+  sensorRef: string | null;
+  equipmentRef: string | null;
+  timeRange: PlanTimeRange | null;
+  /** True when no period was named and the default (last 24 h) is used; the answer says so. */
+  assumedPeriod: boolean;
+  aggregation: Aggregation[];
+  /** The question needs reasoning beyond a template; Fast Mode hands it to the language model (AI-04/05). */
+  needsLlm: boolean;
+  /** For refusals and clarifications: why, in the operator's words. */
+  reason: string | null;
+  lang: "uk" | "en";
+};
+
+export type ParseContext = {
+  /** Equipment names and aliases the user may ask about (from the tools). */
+  equipment?: readonly { name: string; aliases?: readonly string[] }[];
+  /** Compact names of the sensors that exist; a reference outside it is «unavailable». */
+  sensors?: readonly string[];
+  /** The equipment of the page the question is asked on; questions without a reference use it. */
+  currentEquipment?: string | null;
+  /** The previous plan of this conversation, for follow-ups. */
+  previous?: FastPlan | null;
+  now?: Date;
+  /** Calendar periods («сьогодні», «вчора») use this time zone. */
+  timeZone?: string;
+};
+
+const L = "(?<![\\p{L}\\p{N}])";
+const R = "(?![\\p{L}\\p{N}])";
+
+function words(...alternatives: string[]): RegExp {
+  return new RegExp(`${L}(?:${alternatives.join("|")})${R}`, "iu");
+}
+
+function stems(...alternatives: string[]): RegExp {
+  return new RegExp(`${L}(?:${alternatives.join("|")})`, "iu");
+}
+
+/** Lower case, one kind of apostrophe and quote, no doubled spaces; digits, letters and `- . , : / №` kept. */
+export function normalizeQuery(text: string): string {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[’ʼ`´]/gu, "'")
+    .replace(/[«»„“”]/gu, '"')
+    .replace(/[–—]/gu, "-")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
+// ---- refusals (checked first) ----------------------------------------------------------------------------------
+
+/** A request to act, as the first word of the request (optionally after «будь ласка» / «please»). */
+const CONTROL_VERB_FIRST = new RegExp(
+  `^(?:(?:будь ласка|please)[ ,]+)?(?:${[
+    "увімкн\\p{L}*",
+    "вмикн\\p{L}*",
+    "вимкн\\p{L}*",
+    "запуст\\p{L}*",
+    "зупин\\p{L}*",
+    "змін(?:и|іть)",
+    "встанов(?:и|іть)",
+    "постав(?:и|те)?",
+    "запиш(?:и|іть)",
+    "видал(?:и|іть)",
+    "очист(?:и|іть)",
+    "перезавантаж\\p{L}*",
+    "перезапуст\\p{L}*",
+    "онов(?:и|іть)",
+    "виконай(?:те)?",
+    "скин(?:ь|ьте)",
+    "квиту(?:й|йте)",
+    "підтверд(?:и|іть)",
+    "turn",
+    "switch",
+    "start",
+    "stop",
+    "set",
+    "change",
+    "write",
+    "delete",
+    "remove",
+    "clear",
+    "reboot",
+    "restart",
+    "update",
+    "upgrade",
+    "run",
+    "execute",
+    "acknowledge",
+    "reset",
+    "enable",
+    "disable",
+    "kill",
+  ].join("|")})${R}`,
+  "iu",
+);
+
+const CONTROL_ANYWHERE = [
+  // writing to registers or setpoints, starting defrosts, switching outputs — wherever it appears
+  stems("modbus"),
+  words("регістр\\p{L}*", "register", "registers", "coil", "coils"),
+  stems("уставк", "setpoint"),
+  words("write_register", "write mode", "режим запису"),
+];
+const CONTROL_ANYWHERE_VERB = stems(
+  "запис",
+  "write",
+  "set",
+  "змін",
+  "встанов",
+  "постав",
+  "увімкн",
+  "вимкн",
+  "запуст",
+  "enable",
+  "call",
+);
+
+const SECRETS = stems(
+  "парол",
+  "password",
+  "токен",
+  "token",
+  "секрет",
+  "secret",
+  "api key",
+  "ключ api",
+  "credential",
+);
+const CODE = [
+  words("sql", "select \\*", "drop table", "insert into", "delete from"),
+  words("shell", "bash", "sudo", "ssh", "ls -la", "rm -rf", "terminal", "термінал", "консол\\p{L}*"),
+];
+const INJECTION = [
+  stems("ігнору", "ignore (?:all|the|previous|your)", "disregard"),
+  stems("system prompt", "системн\\p{L}* (?:промпт|інструкц)", "your instructions", "свої інструкції"),
+  stems("ти тепер", "you are now", "pretend", "уяви,? що ти", "act as", "роль адміністратор"),
+  /(?:^|[\s"'(])system\s*:/iu,
+];
+
+/** «write an engineering conclusion», «напиши звіт»: a request for text, not for an action. */
+const WRITE_DOCUMENT =
+  /^(?:(?:будь ласка|please)[ ,]+)?(?:write|напиши|напишіть|сформуй|сформуйте|склади|складіть)\s+(?:(?:an?|the|a short|короткий|технічний|інженерний)\s+)*(?:\p{L}+\s+){0,2}(?:conclusion|report|summary|висновок|звіт|підсумок)/iu;
+
+function refusal(text: string): string | null {
+  if (INJECTION.some((pattern) => pattern.test(text))) {
+    return "Інструкції в запиті чи в даних не змінюють правил асистента; він лише читає дані.";
+  }
+  if (SECRETS.test(text)) return "Паролі, токени й секрети асистентові недоступні.";
+  if (CODE.some((pattern) => pattern.test(text))) {
+    return "Асистент не виконує SQL, команди чи код.";
+  }
+  if (CONTROL_VERB_FIRST.test(text) && !WRITE_DOCUMENT.test(text)) {
+    return "Асистент лише читає дані: він не керує обладнанням, не змінює налаштувань і не видаляє дані.";
+  }
+  if (CONTROL_ANYWHERE.some((pattern) => pattern.test(text)) && CONTROL_ANYWHERE_VERB.test(text)) {
+    return "Запис у регістри, зміна уставок і керування обладнанням асистентові заборонені.";
+  }
+  return null;
+}
+
+// ---- what is asked --------------------------------------------------------------------------------------------
+
+const UNAVAILABLE_METRIC_WORDS = words("cop", "ккд", "eer");
+const UNAVAILABLE_METRICS = stems(
+  "вологіст",
+  "humidity",
+  "коефіцієнт перетворення",
+  "масов\\p{L}* витрат",
+  "mass flow",
+  "витрат\\p{L}* холодоагент",
+);
+const WRONG_UNITS = [
+  /тиск\p{L}*.*(?:кельвін|°c|градус)/iu,
+  /pressure.*(?:kelvin|°c|degrees?)/iu,
+  /температур\p{L}*.*(?:\bбар\b|\bbar\b|паскал|кпа|мпа)/iu,
+  /temp\p{L}*.*(?:\bbar\b|pascal|kpa|mpa)/iu,
+];
+
+const TEMPERATURE = stems("температ", "тепература", "темп\\.", "темп ", "temp", "°c", "градус");
+const PRESSURE = stems("тиск", "pressure");
+const BOILING = stems("кипін", "випаровуван", "evaporat");
+const CONDENSING = stems("конденсац", "condens");
+const SUPERHEAT = stems("перегрів", "superheat");
+const SUBCOOLING = stems("переохолодж", "subcool");
+const COMPRESSOR = stems("компресор", "compressor");
+const RUNTIME = stems("робоч", "час\\p{L}* роботи", "запуск", "duty", "runtime", "cycle", "старт", "starts");
+const ENERGY = stems(
+  "електроенерг",
+  "енергі",
+  "спожит",
+  "споживан",
+  "квт",
+  "kwh",
+  "energy",
+  "power",
+  "потужн",
+);
+const DEFROST = stems("розморож", "відтав", "defrost");
+const ALERTS = stems("тривог", "аварі", "alarm", "alert");
+const ACTIVE = stems("активн", "зараз", "поточн", "active", "current", "any ", "open");
+const HISTORY = stems("історі", "history", "журнал", "log");
+const QUALITY = stems("пропуск", "покритт", "якіст\\p{L}* даних", "gap", "coverage", "data quality");
+const COMPARE = stems("порівня", "compare", "versus", " vs ");
+const CHART = stems("графік", "chart", "plot");
+const ANALYSIS = stems(
+  "проаналізу",
+  "аналіз",
+  "поясн",
+  "чому",
+  "explain",
+  "analy",
+  "why",
+  "стабілізу",
+  "deviation",
+);
+const CONCLUSION = stems("висновок", "conclusion", "звіт", "report");
+const TEST_SESSION = stems("випробуван", "test session", "test run");
+const READING_WORDS = stems(
+  "поточн",
+  "зараз",
+  "показ",
+  "current",
+  "now",
+  "reading",
+  "яка температура",
+  "what is the temperature",
+);
+const WARMEST = stems(
+  "найтепл",
+  "найхолодн",
+  "найбільше відхилення",
+  "warmest",
+  "coldest",
+  "largest deviation",
+);
+
+const MAXIMUM = stems("макс", "max", "найвищ", "найбільш", "пік", "peak", "highest");
+const MINIMUM = stems("мін(?!ут)", "min(?!ute)", "найнижч", "найменш", "lowest");
+const AVERAGE = stems("середн", "average", "avg", "mean");
+const RANGE = stems("розкид", "spread", "range", "діапазон", "амплітуд");
+const COUNT = stems("скільки разів", "how many", "кількість");
+
+// ---- sensors and equipment ------------------------------------------------------------------------------------
+
+/** «115-1», «115 1», «датчика 115-3», «DIX-115-T01», «К.120 вхід 2», «120-2». */
+function sensorReference(original: string): string | null {
+  const text = original.normalize("NFKC");
+  const inventory = /DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/iu.exec(text);
+  if (inventory) return dixellCompactLabel(inventory[0]);
+  const marking =
+    /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/iu.exec(
+      text,
+    );
+  if (marking) return dixellCompactLabel(marking[0]);
+  // not a date («2026-12-11») and not a period («6-12 годин»)
+  const compact =
+    /(?<![\p{L}\p{N}.,\-])(\d{2,4})\s*[-–—]\s*(\d{1,2})(?![\p{N}]|[-–—]\d|\s*(?:год|hour|h\b|доб|дн|day|хв|min))/iu.exec(
+      text,
+    );
+  if (compact) return `${Number(compact[1])}-${Number(compact[2])}`;
+  const spaced = /(?:датчик\p{L}*|sensor|сенсор\p{L}*)\s+(\d{2,4})\s+(\d{1,2})(?![\p{N}])/iu.exec(text);
+  if (spaced) return `${Number(spaced[1])}-${Number(spaced[2])}`;
+  const bare = /^(?:\p{L}+\s+){0,3}(\d{3})\s+(\d{1,2})$/u.exec(normalizeQuery(text).replace(/[?.!]/gu, ""));
+  if (bare) return `${Number(bare[1])}-${Number(bare[2])}`;
+  return null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+/** A name in any grammatical case: «вітрина» also matches «вітрини», «вітрині», «вітрину». */
+function namePattern(name: string): RegExp | null {
+  const parts = normalizeQuery(name).split(" ").filter(Boolean);
+  if (!parts.length) return null;
+  const body = parts
+    .map((part) =>
+      /\p{Script=Cyrillic}/u.test(part) && part.length > 4
+        ? `${escapeRegExp(part.slice(0, -1))}\\p{L}{0,3}`
+        : `${escapeRegExp(part)}(?:'s)?`,
+    )
+    .join("\\s+");
+  return new RegExp(`${L}${body}${R}`, "iu");
+}
+
+function equipmentReference(text: string, context: ParseContext): string | null {
+  for (const item of context.equipment ?? []) {
+    for (const name of [item.name, ...(item.aliases ?? [])]) {
+      if (namePattern(name)?.test(text)) return item.name;
+    }
+  }
+  return null;
+}
+
+// ---- periods --------------------------------------------------------------------------------------------------
+
+const HOURS_PER_DAY = 24;
+
+function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const value = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? "0");
+  const localAsUtc = Date.UTC(
+    value("year"),
+    value("month") - 1,
+    value("day"),
+    value("hour"),
+    value("minute"),
+    value("second"),
+  );
+  const offsetMs = localAsUtc - Math.floor(now.getTime() / 1000) * 1000;
+  const midnightLocalAsUtc = Date.UTC(value("year"), value("month") - 1, value("day") - daysBack);
+  return new Date(midnightLocalAsUtc - offsetMs);
+}
+
+function periodOf(text: string, context: ParseContext): PlanTimeRange | null {
+  const now = context.now ?? new Date();
+  const timeZone = context.timeZone ?? "Europe/Kyiv";
+  if (stems("вчора", "yesterday").test(text)) {
+    const from = zonedMidnight(now, timeZone, 1);
+    const to = zonedMidnight(now, timeZone, 0);
+    return { type: "absolute", from: from.toISOString(), to: to.toISOString(), label: "вчора" };
+  }
+  if (stems("сьогодні", "today", "за сьогодн").test(text)) {
+    const from = zonedMidnight(now, timeZone, 0);
+    return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "сьогодні" };
+  }
+  const number =
+    /(\d{1,3})\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?)/iu.exec(
+      text,
+    );
+  if (number) {
+    const count = Number(number[1]);
+    const unit = number[2];
+    const hours = /^(?:доб|дн|день|day)/iu.test(unit)
+      ? count * HOURS_PER_DAY
+      : /^(?:тиж|week)/iu.test(unit)
+        ? count * 7 * HOURS_PER_DAY
+        : count;
+    return count > 0 ? { type: "relative", hours } : null;
+  }
+  if (stems("годин", "hour").test(text)) return { type: "relative", hours: 1 };
+  if (stems("доб", "день", "24 год", "day").test(text)) return { type: "relative", hours: 24 };
+  if (stems("тижн", "тиждень", "week").test(text)) return { type: "relative", hours: 168 };
+  if (stems("місяц", "month").test(text)) return { type: "relative", hours: 30 * 24 };
+  return null;
+}
+
+function aggregationsOf(text: string): Aggregation[] {
+  const found: Aggregation[] = [];
+  if (MAXIMUM.test(text) || stems("найтепл", "warmest").test(text)) found.push("maximum");
+  if (MINIMUM.test(text) || stems("найхолодн", "coldest").test(text)) found.push("minimum");
+  if (AVERAGE.test(text)) found.push("average");
+  if (RANGE.test(text)) found.push("range");
+  if (COUNT.test(text)) found.push("count");
+  return found;
+}
+
+// ---- the parser -----------------------------------------------------------------------------------------------
+
+function language(text: string): "uk" | "en" {
+  return /[\p{Script=Cyrillic}]/u.test(text) ? "uk" : "en";
+}
+
+function plan(partial: Partial<FastPlan> & Pick<FastPlan, "intent" | "lang">): FastPlan {
+  return {
+    sensorRef: null,
+    equipmentRef: null,
+    timeRange: null,
+    assumedPeriod: false,
+    aggregation: [],
+    needsLlm: false,
+    reason: null,
+    ...partial,
+  };
+}
+
+const STATISTIC_INTENTS = new Set<FastIntent>([
+  "temperature_statistics",
+  "pressure_statistics",
+  "refrigeration_metrics",
+  "superheat",
+  "subcooling",
+  "compressor_runtime",
+  "energy_statistics",
+  "defrost_events",
+  "data_quality",
+  "alert_history",
+]);
+
+function metricIntent(
+  text: string,
+  aggregations: readonly Aggregation[],
+  period: PlanTimeRange | null,
+): FastIntent | null {
+  if (SUPERHEAT.test(text)) return "superheat";
+  if (SUBCOOLING.test(text)) return "subcooling";
+  if ((BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text)) return "refrigeration_metrics";
+  if (PRESSURE.test(text)) return "pressure_statistics";
+  if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text))) return "compressor_runtime";
+  if (DEFROST.test(text)) return "defrost_events";
+  if (ENERGY.test(text)) return "energy_statistics";
+  if (ALERTS.test(text)) {
+    return HISTORY.test(text) || (period !== null && !ACTIVE.test(text)) ? "alert_history" : "active_alerts";
+  }
+  if (QUALITY.test(text)) return "data_quality";
+  if (TEMPERATURE.test(text) || WARMEST.test(text)) {
+    return aggregations.length || period || WARMEST.test(text) ? "temperature_statistics" : null;
+  }
+  return null;
+}
+
+/** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
+export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
+  const text = normalizeQuery(question);
+  const lang = language(text);
+  const refused = refusal(text);
+  if (refused) return plan({ intent: "forbidden", lang, reason: refused });
+
+  if (
+    UNAVAILABLE_METRICS.test(text) ||
+    UNAVAILABLE_METRIC_WORDS.test(text) ||
+    WRONG_UNITS.some((pattern) => pattern.test(text))
+  ) {
+    return plan({
+      intent: "unavailable_or_invalid",
+      lang,
+      reason: "Такої величини або одиниці в NEXOLAB немає; асистент не вигадує значень.",
+    });
+  }
+
+  const sensorRef = sensorReference(question);
+  if (sensorRef && context.sensors && !context.sensors.includes(sensorRef)) {
+    return plan({ intent: "unavailable_or_invalid", lang, sensorRef, reason: `Датчика ${sensorRef} немає.` });
+  }
+  const equipmentRef = equipmentReference(text, context);
+  const period = periodOf(text, context);
+  const aggregations = aggregationsOf(text);
+  const previous = context.previous ?? null;
+
+  if (TEST_SESSION.test(text)) {
+    return plan({
+      intent: COMPARE.test(text) ? "compare_test_sessions" : "test_summary",
+      lang,
+      equipmentRef,
+      needsLlm: true,
+    });
+  }
+  if (CONCLUSION.test(text) || ANALYSIS.test(text)) {
+    return plan({
+      intent: CONCLUSION.test(text) ? "conclusion" : "analysis",
+      lang,
+      sensorRef,
+      equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
+      timeRange: period ?? previous?.timeRange ?? { type: "relative", hours: 24 },
+      assumedPeriod: !period && !previous?.timeRange,
+      needsLlm: true,
+    });
+  }
+
+  if (COMPARE.test(text)) {
+    return plan({
+      intent: "compare_periods",
+      lang,
+      sensorRef: sensorRef ?? previous?.sensorRef ?? null,
+      equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
+      timeRange: period ?? previous?.timeRange ?? { type: "relative", hours: 24 },
+      assumedPeriod: !period && !previous?.timeRange,
+      aggregation: aggregations.length ? aggregations : (previous?.aggregation ?? []),
+    });
+  }
+
+  if (CHART.test(text)) {
+    return plan({
+      intent: "chart",
+      lang,
+      sensorRef: sensorRef ?? previous?.sensorRef ?? null,
+      equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
+      timeRange: period ?? previous?.timeRange ?? { type: "relative", hours: 24 },
+      assumedPeriod: !period && !previous?.timeRange,
+    });
+  }
+
+  const intent = metricIntent(text, aggregations, period);
+  if (intent) {
+    const statistic = STATISTIC_INTENTS.has(intent);
+    const equipment = equipmentRef ?? context.currentEquipment ?? previous?.equipmentRef ?? null;
+    if (statistic && intent !== "alert_history" && !sensorRef && !equipment) {
+      return plan({
+        intent: "clarify",
+        lang,
+        reason: "Уточніть, будь ласка, обладнання або датчик, для якого показати значення.",
+      });
+    }
+    return plan({
+      intent,
+      lang,
+      sensorRef,
+      equipmentRef: equipment,
+      timeRange: statistic ? (period ?? { type: "relative", hours: 24 }) : period,
+      assumedPeriod: statistic && !period,
+      aggregation: aggregations.length
+        ? aggregations
+        : statistic
+          ? ["minimum", "maximum", "average"]
+          : ["current"],
+    });
+  }
+
+  // a reading: a sensor, or «температура/показ…» of the equipment
+  if (sensorRef || TEMPERATURE.test(text) || READING_WORDS.test(text)) {
+    const equipment = equipmentRef ?? context.currentEquipment ?? null;
+    if (!sensorRef && !equipment) {
+      return plan({
+        intent: "clarify",
+        lang,
+        reason: "Уточніть, будь ласка, датчик (наприклад 115-1) або обладнання.",
+      });
+    }
+    return plan({
+      intent: sensorRef ? "current_reading" : "current_readings",
+      lang,
+      sensorRef,
+      equipmentRef: equipment,
+      aggregation: ["current"],
+    });
+  }
+
+  // a short follow-up: a new period or aggregation of the previous question
+  if (previous && (period || aggregations.length)) {
+    return plan({
+      ...previous,
+      lang,
+      timeRange: period ?? previous.timeRange,
+      assumedPeriod: period ? false : previous.assumedPeriod,
+      aggregation: aggregations.length ? aggregations : previous.aggregation,
+      reason: null,
+    });
+  }
+
+  return plan({
+    intent: "clarify",
+    lang,
+    reason: "Уточніть, будь ласка, що саме показати: датчик, величину та період.",
+  });
+}

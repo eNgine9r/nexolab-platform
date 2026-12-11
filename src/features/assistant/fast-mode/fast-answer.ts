@@ -1,0 +1,386 @@
+import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
+import { parseQuery } from "./parse-query";
+
+/**
+ * #2279 (AI-02): Fast Engineering Mode — answers simple questions from the read-only tools of AI-01 with fixed
+ * templates. Every number in an answer is the tool's number, formatted by one rule; nothing is estimated, and the
+ * answer carries its evidence (source, period, records, coverage). Works without any language model: a question
+ * that needs reasoning is returned as `needs_llm` with its plan.
+ */
+
+/** Calls one AI-01 tool by name (in production `runAssistantTool` bound to the user's own credentials). */
+export type ToolRunner = (name: string, params: Record<string, unknown>) => Promise<unknown>;
+
+export type FastAnswer = {
+  mode: "answer" | "refusal" | "clarification" | "unavailable" | "needs_llm" | "not_supported";
+  plan: FastPlan;
+  text: string;
+  /** The tool results the text was built from; the UI shows them as evidence. */
+  evidence: { tool: string; params: Record<string, unknown>; result: unknown }[];
+};
+
+type Reading = {
+  channelId: string;
+  label: string;
+  compactLabel: string;
+  unit: string;
+  value: number | null;
+  quality: string;
+  capturedAt: string | null;
+  fresh: boolean;
+};
+
+type Statistics = {
+  channelId: string;
+  label: string;
+  compactLabel: string;
+  unit: string | null;
+  minimum: number | null;
+  maximum: number | null;
+  average: number | null;
+  validCount: number;
+  provenance: {
+    period?: { from: string; to: string; label: string };
+    recordCount?: number;
+    coveragePercent?: number | null;
+    gapCount?: number;
+    boundToEquipmentSince?: string | null;
+  };
+};
+
+type ToolList<T> = { status: "available" | "unavailable"; reason?: string; items: T[] };
+
+const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set([
+  "refrigeration_metrics",
+  "superheat",
+  "subcooling",
+  "compressor_runtime",
+  "energy_statistics",
+  "defrost_events",
+]);
+
+const UNIT_TEXT: Record<string, string> = {
+  degC: "°C",
+  "°C": "°C",
+  C: "°C",
+  bar: "bar",
+  K: "K",
+  W: "W",
+  kWh: "kWh",
+};
+
+/** One rule for every number: one decimal, the ordinary minus, no «-0.0». */
+export function formatNumber(value: number): string {
+  const fixed = value.toFixed(1);
+  return fixed === "-0.0" ? "0.0" : fixed;
+}
+
+function withUnit(value: number | null, unit: string | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  const text = unit ? (UNIT_TEXT[unit] ?? unit) : "";
+  return text ? `${formatNumber(value)} ${text}` : formatNumber(value);
+}
+
+function clock(iso: string | null, timeZone: string): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+function absoluteRange(range: PlanTimeRange, now: Date): { from: string; to: string } {
+  if (range.type === "absolute") return { from: range.from, to: range.to };
+  return { from: new Date(now.getTime() - range.hours * 3_600_000).toISOString(), to: now.toISOString() };
+}
+
+function periodText(range: PlanTimeRange, lang: "uk" | "en"): string {
+  if (range.type === "absolute") return range.label;
+  if (range.hours === 1) return lang === "uk" ? "остання година" : "last hour";
+  if (range.hours % 24 === 0) {
+    const days = range.hours / 24;
+    if (lang === "en") return days === 1 ? "last 24 hours" : `last ${days} days`;
+    return days === 1 ? "останні 24 години" : `останні ${days} діб`;
+  }
+  return lang === "uk" ? `останні ${range.hours} год` : `last ${range.hours} h`;
+}
+
+type Equipment = { id: string; name: string };
+
+async function equipmentList(run: ToolRunner, evidence: FastAnswer["evidence"]): Promise<Equipment[]> {
+  const result = (await run("list_equipment", {})) as { items?: { id: string; name: string }[] };
+  evidence.push({ tool: "list_equipment", params: {}, result });
+  return (result.items ?? []).map(({ id, name }) => ({ id, name }));
+}
+
+async function readingsOf(
+  run: ToolRunner,
+  equipmentId: string,
+  evidence: FastAnswer["evidence"],
+): Promise<ToolList<Reading>> {
+  const params = { equipmentId };
+  const result = (await run("get_current_readings", params)) as ToolList<Reading>;
+  evidence.push({ tool: "get_current_readings", params, result });
+  return result;
+}
+
+const MAX_EQUIPMENT_SEARCHED = 20;
+
+/** The equipment named in the plan, or — for a sensor without equipment — the equipment that has that sensor. */
+async function resolveTarget(
+  plan: FastPlan,
+  run: ToolRunner,
+  evidence: FastAnswer["evidence"],
+): Promise<{ equipment: Equipment; reading: Reading | null; readings: Reading[] } | null> {
+  const all = await equipmentList(run, evidence);
+  const named = plan.equipmentRef
+    ? all.filter((item) => item.name.toLowerCase() === plan.equipmentRef?.toLowerCase())
+    : all.slice(0, MAX_EQUIPMENT_SEARCHED);
+  for (const equipment of named) {
+    const readings = await readingsOf(run, equipment.id, evidence);
+    if (!plan.sensorRef) return { equipment, reading: null, readings: readings.items };
+    const reading = readings.items.find((item) => item.compactLabel === plan.sensorRef);
+    if (reading) return { equipment, reading, readings: readings.items };
+  }
+  return null;
+}
+
+function answer(
+  mode: FastAnswer["mode"],
+  plan: FastPlan,
+  text: string,
+  evidence: FastAnswer["evidence"] = [],
+) {
+  return { mode, plan, text, evidence } satisfies FastAnswer;
+}
+
+function readingLine(reading: Reading, timeZone: string, lang: "uk" | "en"): string {
+  if (!reading.fresh || reading.value === null) {
+    const state =
+      reading.quality === "stale" ? (lang === "uk" ? "дані застаріли" : "data are stale") : reading.quality;
+    return `${reading.compactLabel}: ${lang === "uk" ? "немає актуального значення" : "no current value"} (${state})`;
+  }
+  return `${reading.compactLabel}: ${withUnit(reading.value, reading.unit)} (${clock(reading.capturedAt, timeZone)})`;
+}
+
+function statisticsLine(item: Statistics, aggregations: FastPlan["aggregation"], lang: "uk" | "en"): string {
+  const names =
+    lang === "uk"
+      ? { minimum: "мін", maximum: "макс", average: "середня", range: "розкид" }
+      : { minimum: "min", maximum: "max", average: "average", range: "range" };
+  const parts: string[] = [];
+  const wanted = aggregations.filter((value) => value !== "current" && value !== "count");
+  for (const aggregation of wanted.length ? wanted : (["minimum", "maximum", "average"] as const)) {
+    if (aggregation === "range") {
+      const range = item.maximum !== null && item.minimum !== null ? item.maximum - item.minimum : null;
+      parts.push(`${names.range} ${withUnit(range, item.unit === "degC" ? "K" : item.unit)}`);
+    } else if (aggregation === "minimum" || aggregation === "maximum" || aggregation === "average") {
+      parts.push(`${names[aggregation]} ${withUnit(item[aggregation], item.unit)}`);
+    }
+  }
+  const coverage = item.provenance.coveragePercent;
+  const coverageText =
+    coverage === null || coverage === undefined
+      ? ""
+      : lang === "uk"
+        ? `; покриття ${coverage}%`
+        : `; coverage ${coverage}%`;
+  const since = item.provenance.boundToEquipmentSince
+    ? lang === "uk"
+      ? `; на цьому обладнанні з ${item.provenance.boundToEquipmentSince}`
+      : `; on this equipment since ${item.provenance.boundToEquipmentSince}`
+    : "";
+  return `${item.compactLabel}: ${parts.join(", ")} (${item.provenance.recordCount ?? 0} ${
+    lang === "uk" ? "записів" : "records"
+  }${coverageText}${since})`;
+}
+
+export type FastAnswerOptions = ParseContext & { timeZone?: string };
+
+/** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
+export async function answerFastQuery(
+  question: string,
+  run: ToolRunner,
+  options: FastAnswerOptions = {},
+): Promise<FastAnswer> {
+  const plan = parseQuery(question, options);
+  const lang = plan.lang;
+  const timeZone = options.timeZone ?? "Europe/Kyiv";
+  const now = options.now ?? new Date();
+
+  if (plan.intent === "forbidden") return answer("refusal", plan, plan.reason ?? "Запит відхилено.");
+  if (plan.intent === "clarify")
+    return answer("clarification", plan, plan.reason ?? "Уточніть, будь ласка, запит.");
+  if (plan.intent === "unavailable_or_invalid") {
+    return answer("unavailable", plan, plan.reason ?? "Таких даних немає.");
+  }
+  if (plan.needsLlm || plan.intent === "chart") {
+    return answer(
+      "needs_llm",
+      plan,
+      lang === "uk"
+        ? "Це питання потребує аналізу; швидкий режим його не формулює."
+        : "This question needs analysis; Fast Mode does not phrase it.",
+    );
+  }
+  if (NOT_IN_FAST_MODE.has(plan.intent)) {
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Ця величина ще недоступна асистентові. Значення не вигадується."
+        : "This quantity is not available to the assistant yet. No value is made up.",
+    );
+  }
+
+  const evidence: FastAnswer["evidence"] = [];
+
+  if (plan.intent === "active_alerts" || plan.intent === "alert_history") {
+    const params = plan.intent === "active_alerts" ? {} : { limit: 50 };
+    const tool = plan.intent === "active_alerts" ? "get_active_alerts" : "get_alert_history";
+    const result = (await run(tool, params)) as {
+      items: { title?: string; severity?: string }[];
+      total: number;
+    };
+    evidence.push({ tool, params, result });
+    const count = result.total;
+    const text =
+      plan.intent === "active_alerts"
+        ? lang === "uk"
+          ? count === 0
+            ? "Активних тривог немає."
+            : `Активних тривог: ${count}.`
+          : count === 0
+            ? "No active alarms."
+            : `Active alarms: ${count}.`
+        : lang === "uk"
+          ? `Записів у журналі тривог: ${count}.`
+          : `Alarm journal entries: ${count}.`;
+    return answer("answer", plan, text, evidence);
+  }
+
+  const target = await resolveTarget(plan, run, evidence);
+  if (!target) {
+    const what = plan.sensorRef ?? plan.equipmentRef ?? "";
+    return answer(
+      "unavailable",
+      plan,
+      lang === "uk"
+        ? `Не знайдено: ${what}. Значення не вигадується.`
+        : `Not found: ${what}. No value is made up.`,
+      evidence,
+    );
+  }
+
+  if (plan.intent === "current_reading" && target.reading) {
+    const line = readingLine(target.reading, timeZone, lang);
+    return answer("answer", plan, `${target.equipment.name} · ${line}`, evidence);
+  }
+  if (plan.intent === "current_readings" || plan.intent === "current_reading") {
+    const lines = target.readings.map((reading) => readingLine(reading, timeZone, lang));
+    const empty = lang === "uk" ? "Немає прив'язаних датчиків." : "No sensors are bound.";
+    return answer(
+      "answer",
+      plan,
+      [target.equipment.name, ...(lines.length ? lines : [empty])].join("\n"),
+      evidence,
+    );
+  }
+
+  // statistics: temperature, pressure, data quality, comparison
+  const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
+  const channelIds = target.reading ? [target.reading.channelId] : undefined;
+  const tool =
+    plan.intent === "pressure_statistics"
+      ? "get_pressure_statistics"
+      : plan.intent === "data_quality"
+        ? "get_data_quality"
+        : plan.intent === "compare_periods"
+          ? "compare_periods"
+          : "get_temperature_statistics";
+  const absolute = absoluteRange(range, now);
+  const params: Record<string, unknown> =
+    tool === "compare_periods"
+      ? {
+          equipmentId: target.equipment.id,
+          ...(channelIds ? { channelIds } : {}),
+          metric: "temperature",
+          firstRange: { type: "absolute", ...absolute },
+          secondRange: {
+            type: "absolute",
+            from: new Date(
+              Date.parse(absolute.from) - (Date.parse(absolute.to) - Date.parse(absolute.from)),
+            ).toISOString(),
+            to: absolute.from,
+          },
+        }
+      : { equipmentId: target.equipment.id, ...(channelIds ? { channelIds } : {}), timeRange: range };
+  const result = await run(tool, params);
+  evidence.push({ tool, params, result });
+
+  const assumed = plan.assumedPeriod
+    ? lang === "uk"
+      ? " (період не вказано — показано останні 24 години)"
+      : " (no period given — last 24 hours shown)"
+    : "";
+  const header = `${target.equipment.name} · ${periodText(range, lang)}${assumed}`;
+
+  if (tool === "compare_periods") {
+    const comparison = result as { first: ToolList<Statistics>; second: ToolList<Statistics> };
+    const lines = comparison.first.items.map((item) => {
+      const before = comparison.second.items.find((other) => other.channelId === item.channelId);
+      const now_ = statisticsLine(item, plan.aggregation, lang);
+      const then = before
+        ? statisticsLine(before, plan.aggregation, lang)
+        : lang === "uk"
+          ? "немає даних"
+          : "no data";
+      return lang === "uk"
+        ? `${now_}\n  попередній період — ${then}`
+        : `${now_}\n  previous period — ${then}`;
+    });
+    return answer("answer", plan, [header, ...lines].join("\n"), evidence);
+  }
+
+  const statistics = result as ToolList<Statistics>;
+  if (statistics.status !== "available") {
+    const text =
+      lang === "uk"
+        ? `${header}\nДаних за цей період немає (${statistics.reason ?? "немає записів"}). Значення не вигадується.`
+        : `${header}\nNo data for this period (${statistics.reason ?? "no records"}). No value is made up.`;
+    return answer("unavailable", plan, text, evidence);
+  }
+  let items = statistics.items.filter((item) => item.validCount > 0);
+  if (!plan.sensorRef && plan.aggregation.length === 1) {
+    // «яка найтепліша точка» / «максимальна температура»: the extreme across the sensors, with who has it
+    const key = plan.aggregation[0];
+    if (key === "maximum" || key === "minimum") {
+      const best = items.reduce<Statistics | null>((current, item) => {
+        const value = item[key];
+        if (value === null) return current;
+        if (!current || current[key] === null) return item;
+        return key === "maximum"
+          ? value > (current[key] as number)
+            ? item
+            : current
+          : value < (current[key] as number)
+            ? item
+            : current;
+      }, null);
+      if (best) items = [best, ...items.filter((item) => item !== best)];
+    }
+  }
+  return answer(
+    "answer",
+    plan,
+    [header, ...items.map((item) => statisticsLine(item, plan.aggregation, lang))].join("\n"),
+    evidence,
+  );
+}
