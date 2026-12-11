@@ -589,8 +589,9 @@ function metricOf(text: string, previous: FastPlan | null): FastPlan["metric"] {
   if (PRESSURE.test(text)) return "pressure";
   if (TEMPERATURE.test(text)) return "temperature";
   if (previous?.metric) return previous.metric;
+  // #2279 review: an unnamed quantity stays unnamed so the sensor's own decides (a temperature_statistics plan
+  // with metric null came from a sensor question that named none)
   if (previous?.intent === "pressure_statistics") return "pressure";
-  if (previous?.intent === "temperature_statistics") return "temperature";
   return null;
 }
 
@@ -640,6 +641,10 @@ function metricIntent(
 ): FastIntent | null {
   // #2279 review: a data-quality question about pressure sensors is about quality, not pressure values
   if (QUALITY.test(text)) return "data_quality";
+  // #2279 review: «active pressure alarms» is about alarms; the quantity only qualifies them
+  if (ALERTS.test(text)) {
+    return HISTORY.test(text) || (period !== null && !ACTIVE.test(text)) ? "alert_history" : "active_alerts";
+  }
   if (SUPERHEAT.test(text)) return "superheat";
   if (SUBCOOLING.test(text)) return "subcooling";
   if ((BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text)) return "refrigeration_metrics";
@@ -648,10 +653,6 @@ function metricIntent(
   if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text))) return "compressor_runtime";
   if (DEFROST.test(text)) return "defrost_events";
   if (ENERGY.test(text)) return "energy_statistics";
-  if (ALERTS.test(text)) {
-    return HISTORY.test(text) || (period !== null && !ACTIVE.test(text)) ? "alert_history" : "active_alerts";
-  }
-  if (QUALITY.test(text)) return "data_quality";
   if (TEMPERATURE.test(text) || WARMEST.test(text)) {
     return aggregations.length || period || WARMEST.test(text) ? "temperature_statistics" : null;
   }

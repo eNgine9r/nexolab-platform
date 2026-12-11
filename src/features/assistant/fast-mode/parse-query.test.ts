@@ -553,6 +553,23 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toBe("clarify");
   });
 
+  it("puts alarms before their quantity and keeps an unnamed quantity in comparison follow-ups (#2279 review)", () => {
+    expect(parseQuery("active pressure alarms on CoolesSlim", CONTEXT)).toMatchObject({
+      intent: "active_alerts",
+      equipmentRef: "CoolesSlim VCC L1250",
+    });
+    expect(parseQuery("pressure alarms on CoolesSlim yesterday", CONTEXT).intent).toBe("alert_history");
+    const statistics = parseQuery("maximum of sensor 115-1 CoolesSlim yesterday", CONTEXT);
+    expect(statistics.metric).toBeNull();
+    expect(
+      parseQuery("And compare with the previous period?", { ...CONTEXT, previous: statistics }),
+    ).toMatchObject({
+      intent: "compare_periods",
+      sensorRef: "115-1",
+      metric: null,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

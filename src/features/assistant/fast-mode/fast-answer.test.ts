@@ -380,4 +380,11 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "unavailable",
     );
   });
+
+  it("does not answer a scoped pressure-alarm question with pressure values (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const result = await answerFastQuery("active pressure alarms on CoolesSlim", run, OPTIONS);
+    expect(result.mode).toBe("not_supported");
+    expect(calls).toEqual([]);
+  });
 });
