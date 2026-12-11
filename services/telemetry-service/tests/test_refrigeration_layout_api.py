@@ -188,3 +188,58 @@ def test_external_stage_does_not_return_private_s3_signed_urls(tmp_path: Path, m
     response = api.get(expected)
     assert response.status_code == 200
     assert response.content == png_bytes()
+
+
+def test_marker_display_settings_round_trip_defaults_validation_and_publish(tmp_path: Path) -> None:
+    """#2274 (Smart Layout SL-02): the scheme's marker size travels with the draft and the published revision."""
+    api, _, _ = client(tmp_path)
+
+    draft = api.get("/api/v1/equipment/showcase-1/layout/draft")
+    assert draft.json()["display"] == {
+        "marker_mode": "compact",
+        "marker_size_percent": 100,
+        "marker_size_overrides": {},
+    }
+    image = api.post(
+        "/api/v1/equipment/showcase-1/images",
+        headers={"X-Actor-Id": "operator-1"},
+        files={"file": ("showcase.png", png_bytes(), "image/png")},
+    ).json()
+
+    refused = api.put(
+        "/api/v1/equipment/showcase-1/layout/draft",
+        headers={"If-Match": draft.headers["etag"]},
+        json={"image_id": image["id"], "placements": [], "display": {"marker_size_percent": 47}},
+    )
+    assert refused.status_code == 422
+
+    saved = api.put(
+        "/api/v1/equipment/showcase-1/layout/draft",
+        headers={"If-Match": draft.headers["etag"]},
+        json={
+            "image_id": image["id"],
+            "placements": [{"sensor_id": "sensor-1", "x": 0.25, "y": 0.5}],
+            "display": {"marker_size_percent": 70},
+        },
+    )
+    assert saved.status_code == 200
+    assert saved.json()["display"]["marker_size_percent"] == 70
+
+    # an older client without the field keeps the size
+    kept = api.put(
+        "/api/v1/equipment/showcase-1/layout/draft",
+        headers={"If-Match": saved.headers["etag"]},
+        json={"image_id": image["id"], "placements": [{"sensor_id": "sensor-1", "x": 0.3, "y": 0.5}]},
+    )
+    assert kept.json()["display"]["marker_size_percent"] == 70
+
+    published = api.post(
+        "/api/v1/equipment/showcase-1/layout/publish",
+        headers={"If-Match": kept.headers["etag"]},
+        json={"actor_id": "operator-1"},
+    )
+    assert published.status_code == 201
+    assert published.json()["published"]["display"]["marker_size_percent"] == 70
+    current = api.get("/api/v1/equipment/showcase-1/layout/published")
+    assert current.status_code == 200
+    assert current.json()["display"]["marker_size_percent"] == 70

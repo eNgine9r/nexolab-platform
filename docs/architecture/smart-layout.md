@@ -37,3 +37,46 @@ depends on colour: «Попередження», «Тривога», «Недо�
 **Accessibility.** The marker's accessible name stays «Вибрати датчик {full name} на схемі»; its description is
 «{full name}: {value}, {state}», also shown as the native tooltip. Full details (controller, channel, address, time,
 location, chart link) are SL-04.
+
+## SL-02: marker size on the scheme (#2274)
+
+**What it changes.** The size of the markers only: 50–150 %, in steps of 5 %, default 100 %. The photo zoom (60–180 %) is
+a separate control and stays as it is. A marker keeps its normalised position and stays centred on its point at every
+size. Label, value, padding, icon and corner radius scale together (CSS `scale` on the marker, `--marker-scale`). At small
+sizes an invisible margin of about 6 px keeps the marker easy to press or tap.
+
+**Who changes what.**
+
+| Who                                                     | Control changes                     | Where it is kept                                         |
+| ------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------- |
+| Editor in edit mode (`equipment.manage`, draft editing) | the scheme's size, in the draft     | Telemetry Service, saved with «Зберегти», versioned      |
+| Anybody in view mode                                    | their own size for this scheme only | the browser (`localStorage`), never sent; reset → scheme |
+
+A size change alone is unsaved work: «Зберегти» becomes available, «Скасувати» returns to the saved size, and leaving
+the page asks first. Conflicts follow the existing draft-version path, so a size is never written over another
+operator's newer scheme without the usual choice.
+
+**Contract (Telemetry Service, migration `20261211_0046`).**
+
+- `display_settings` (JSON, nullable) is added to `refrigeration_layout_drafts` and `refrigeration_layout_revisions`.
+- API field `display`: `{marker_mode: "compact", marker_size_percent, marker_size_overrides: {sensor_id: percent}}`.
+  - Both sizes follow the 50–150 / 5 rule, with at most 120 individual sizes, which belong to SL-03.
+  - Unknown fields are refused with 422.
+- `PUT …/layout/draft` and `PUT …/sensor-configuration` accept an optional `display`. **When it is absent, the stored
+  value is kept**, so a client older than SL-02 never resets the size.
+- Draft and revision responses always carry `display`; a scheme saved before SL-02 reads as the defaults. Publishing
+  copies the value, and restoring a revision restores it.
+- The rollback (`downgrade` to `20261210_0045`) drops only the two columns. Placements, images, bindings and history stay,
+  and the markers return to 100 %.
+
+**Mixed versions.** A frontend with SL-02 against an older Telemetry Service receives no `display`. The control then
+changes only the viewer's own size, and nothing is sent, because an older service would ignore the field.
+
+**Controls.** In the canvas toolbar, next to the photo controls, there is a «Розмір маркерів» group:
+
+- «Зменшити маркери» and «Збільшити маркери» buttons;
+- a slider with ticks at 50/75/100/125/150, whose value is announced in per cent;
+- the value shown in %;
+- a reset button: to 100 % for the scheme, or to the scheme's size for a viewer.
+
+The group's description says whether the size belongs to the scheme or only to this browser.
