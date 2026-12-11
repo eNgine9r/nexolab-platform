@@ -23,12 +23,18 @@ function positiveInteger(value: string): number | null {
  * The compact form «115-1» of a Dixell sensor name, or `null` when the name carries no explicit controller
  * designation and input number.
  */
-export function dixellCompactLabel(name: string): string | null {
+/** #2276: the Dixell controller number and input a confirmed designation names («DIX-115-T01» → 115, input 1). */
+export function dixellReference(name: string): { controller: number; input: number } | null {
   const match = DIXELL_INVENTORY.exec(name) ?? DIXELL_MARKING.exec(name);
   if (!match) return null;
   const controller = positiveInteger(match[1]);
   const input = positiveInteger(match[2]);
-  return controller === null || input === null ? null : `${controller}-${input}`;
+  return controller === null || input === null ? null : { controller, input };
+}
+
+export function dixellCompactLabel(name: string): string | null {
+  const reference = dixellReference(name);
+  return reference ? `${reference.controller}-${reference.input}` : null;
 }
 
 /**
