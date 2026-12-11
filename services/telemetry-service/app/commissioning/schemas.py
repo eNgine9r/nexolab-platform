@@ -157,6 +157,13 @@ class CommissioningSessionResponse(BaseModel):
     telemetry_equipment_id: str | None = None
 
 
+class CommissioningAddressMoveWrite(BaseModel):
+    """The first address before and after a section instrument was re-addressed (#2261)."""
+
+    previous_address: int = Field(ge=1, le=242)
+    new_address: int = Field(ge=1, le=242)
+
+
 class CommissioningSessionListResponse(BaseModel):
     items: list[CommissioningSessionResponse]
 

@@ -13,7 +13,9 @@ from sqlalchemy.orm import Session
 
 from app.commissioning.catalog import (
     profile_matches_identity,
+    profile_unit_ids,
     resolve_supported_profile,
+    section_probe_count,
     supported_profile,
 )
 from app.commissioning.models import (
@@ -268,6 +270,98 @@ class CommissioningRepository:
                         before_snapshot=before,
                         after_snapshot=_snapshot(row),
                     ),
+                    session=session,
+                )
+            session.expunge(row)
+            return row
+
+    def follow_section_address(
+        self,
+        session_id: str,
+        *,
+        organization_id: str,
+        expected_version: int,
+        previous_address: int,
+        new_address: int,
+        agent_registry: dict[str, Any],
+        actor_subject: str,
+        audit_event: AuditEventInput,
+    ) -> EquipmentCommissioningSession:
+        """Move the address of an active section instrument after the Device Agent moved it (#2261).
+
+        The Device Agent is the authority: the session follows only when the agent's registry
+        already holds the instrument, under the identity it reported at activation, at the new
+        address. Identity, bindings and history do not change. The same call with the addresses
+        swapped follows the agent's rollback.
+        """
+        with Session(self._engine, expire_on_commit=False) as session:
+            with session.begin():
+                row = self._locked_row(session, session_id, organization_id=organization_id)
+                if row.lifecycle != "active" or section_probe_count(row.profile_id) is None:
+                    raise CommissioningLifecycleConflictError(
+                        "Only an active section-addressed instrument can follow an address move"
+                    )
+                if row.unit_id == new_address:
+                    return row  # the move was already followed; a repeated request changes nothing
+                self._check_version(row, expected_version)
+                if row.unit_id != previous_address:
+                    raise CommissioningLifecycleConflictError("The instrument address changed since the request")
+                attempt = session.scalar(
+                    select(EquipmentCommissioningActivationAttempt)
+                    .where(
+                        EquipmentCommissioningActivationAttempt.organization_id == organization_id,
+                        EquipmentCommissioningActivationAttempt.session_id == row.id,
+                        EquipmentCommissioningActivationAttempt.state == "active",
+                    )
+                    .order_by(
+                        EquipmentCommissioningActivationAttempt.completed_at.desc(),
+                        EquipmentCommissioningActivationAttempt.id.desc(),
+                    )
+                    .limit(1)
+                )
+                evidence = attempt.evidence if attempt is not None and isinstance(attempt.evidence, dict) else {}
+                activation = evidence.get("activation") if isinstance(evidence.get("activation"), dict) else {}
+                device_id = activation.get("device_id")
+                devices = agent_registry.get("devices") if isinstance(agent_registry, dict) else None
+                device = next(
+                    (item for item in devices or [] if isinstance(item, dict) and item.get("device_id") == device_id),
+                    None,
+                )
+                if (
+                    not isinstance(device_id, str)
+                    or device is None
+                    or device.get("bus_id") != row.bus_id
+                    or device.get("unit_id") != new_address
+                ):
+                    raise CommissioningLifecycleConflictError(
+                        "The Device Agent has not moved this instrument to the requested address"
+                    )
+                requested = set(profile_unit_ids(row.profile_id, new_address))
+                peers = session.scalars(
+                    select(EquipmentCommissioningSession).where(
+                        EquipmentCommissioningSession.organization_id == organization_id,
+                        EquipmentCommissioningSession.id != row.id,
+                        EquipmentCommissioningSession.node_id == row.node_id,
+                        EquipmentCommissioningSession.bus_id == row.bus_id,
+                        EquipmentCommissioningSession.lifecycle == "active",
+                    )
+                ).all()
+                if any(
+                    peer.unit_id is not None
+                    and requested.intersection(profile_unit_ids(peer.profile_id, peer.unit_id))
+                    for peer in peers
+                ):
+                    raise CommissioningLifecycleConflictError(
+                        "Another instrument owns part of the new Modbus address range"
+                    )
+                before = _snapshot(row)
+                row.unit_id = new_address
+                row.version += 1
+                row.updated_by = actor_subject
+                row.updated_at = datetime.now(UTC)
+                session.flush()
+                self._security_repository.append_audit_event(
+                    replace(audit_event, entity_id=row.id, before_snapshot=before, after_snapshot=_snapshot(row)),
                     session=session,
                 )
             session.expunge(row)

@@ -521,3 +521,97 @@ def test_active_session_carries_the_identity_reported_at_activation(tmp_path: Pa
     listed = repository.list_sessions(organization_id=ORG)
     assert [getattr(item, "telemetry_equipment_id") for item in listed] == ["EMBRACO-2"]
     assert _response(repository.get_session("session-1", organization_id=ORG)).telemetry_equipment_id == "EMBRACO-2"
+
+
+class FakeSectionActivationClient(FakeActivationClient):
+    """A section instrument at address 7 with two probes; telemetry arrives under its identity."""
+
+    def execute(self, command: DeviceAgentActivationCommand) -> dict[str, object]:
+        self.calls.append(command)
+        identity = f"XJP60D-S:{command.bus_id}:{command.unit_id}"
+        if command.action == "activate":
+            now = datetime.now(UTC)
+            with Session(self.database.engine) as session, session.begin():
+                session.add(TelemetryLatest(
+                    sample_id=200, event_id=str(uuid4()), node_id="edge-01", captured_at=now,
+                    metric="temperature.probe", value=4.2, unit="degC", quality="valid",
+                    source="dixell-xjp60d-sections", equipment_id=identity,
+                    channel_id=f"{command.bus_id}:{command.unit_id}-S01", alarm=None, raw_value=42,
+                    raw_status=None, stale_after_seconds=90.0, received_at=now,
+                ))
+        return {
+            "schema_version": 1, "activation_id": command.activation_id,
+            "state": "rolled_back" if command.action == "rollback" else "active",
+            "node_id": command.node_id, "bus_id": command.bus_id,
+            "stable_transport_identifier": command.stable_transport_identifier, "unit_id": command.unit_id,
+            "profile_id": command.profile_id, "profile_version": command.profile_version,
+            "device_id": f"xjp60d-sections:{command.bus_id}:{command.unit_id}",
+            "target_ids": [f"xjp60d-sections:{command.bus_id}:{command.unit_id}-S01"],
+            "registry_revision": 57, "telemetry_source": "dixell-xjp60d-sections",
+            "telemetry_equipment_id": identity, "polling_mode": "read_only_fc03",
+            "modbus_writes": "none", "hardware_writes": "none", "reason": None,
+        }
+
+
+def test_session_follows_an_address_move_only_after_the_device_agent_made_it(tmp_path: Path) -> None:
+    from app.commissioning.repository import CommissioningRepository
+
+    database = _database(tmp_path)
+    with Session(database.engine) as db, db.begin():
+        row = db.get(EquipmentCommissioningSession, "session-1")
+        row.profile_id, row.profile_version = "dixell-xjp60d-sections-2", "dixell-xjp60d-sections-v1-2"
+        row.manufacturer, row.model, row.unit_id = "Dixell", "XJP60D", 7
+        row.display_name, row.target_equipment_key = "К.120", None
+        preflight = db.get(EquipmentCommissioningPreflightAttempt, "preflight-1")
+        preflight.evidence = {**preflight.evidence, "unit_id": 7, "profile_id": "dixell-xjp60d-sections-2",
+                              "profile_version": "dixell-xjp60d-sections-v1-2"}
+    result = _service(database, FakeSectionActivationClient(database)).run(
+        "session-1", organization_id=ORG, expected_version=2,
+        idempotency_key="activate-k120", actor_subject="engineer",
+        started_audit_event=_audit("equipment.commissioning.activation.started"),
+        completed_audit_event=_audit("equipment.commissioning.activation.completed"),
+        binding_audit_event=_audit("equipment.controller_binding.updated"),
+    )
+    assert result.state == "active"
+    repository = CommissioningRepository(database)
+    version = repository.get_session("session-1", organization_id=ORG).version
+
+    def registry(unit: int) -> dict[str, object]:
+        return {"devices": [{"device_id": "xjp60d-sections:rs485-main:7", "bus_id": "rs485-main", "unit_id": unit}]}
+
+    def follow(previous: int, new: int, unit_in_agent: int, expected: int):
+        return repository.follow_section_address(
+            "session-1", organization_id=ORG, expected_version=expected,
+            previous_address=previous, new_address=new, agent_registry=registry(unit_in_agent),
+            actor_subject="engineer", audit_event=_audit("equipment.commissioning.address_moved"),
+        )
+
+    # the agent has not moved the instrument yet: the session does not move
+    with pytest.raises(CommissioningLifecycleConflictError, match="has not moved"):
+        follow(7, 31, 7, version)
+    moved = follow(7, 31, 31, version)
+    assert (moved.unit_id, moved.version) == (31, version + 1)
+    # identity is unchanged: the Live link still opens К.120's history
+    assert getattr(repository.get_session("session-1", organization_id=ORG), "telemetry_equipment_id") == (
+        "XJP60D-S:rs485-main:7"
+    )
+    # a repeated request after an interruption changes nothing
+    assert follow(7, 31, 31, version).version == version + 1
+
+    # the vacated address no longer blocks a new controller's plan
+    with Session(database.engine) as db, db.begin():
+        k120 = db.get(EquipmentCommissioningSession, "session-1")
+        fields = {c.name: getattr(k120, c.name) for c in k120.__table__.columns}
+        fields.update(id="k116", create_idempotency_key="k116", lifecycle="verified", unit_id=7,
+                      display_name="К.116", version=1)
+        db.add(EquipmentCommissioningSession(**fields))
+        db.flush()
+        plan = CommissioningActivationRepository._plan(
+            db, db.get(EquipmentCommissioningSession, "k116"),
+            db.get(EquipmentCommissioningPreflightAttempt, "preflight-1"), ORG,
+        )
+        assert plan["unit_id"] == 7
+
+    # the rollback is the same call with the addresses swapped, after the agent's rollback
+    back = follow(31, 7, 7, version + 1)
+    assert back.unit_id == 7

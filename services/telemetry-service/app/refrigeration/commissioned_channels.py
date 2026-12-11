@@ -115,6 +115,10 @@ class LocalCommissionedTemperatureReader:
         self._base_url = validated_device_agent_base_url(base_url)
         self._opener = build_opener(ProxyHandler({}), _NoRedirect())
 
+    def registry(self) -> dict:
+        """The Device Agent's acquisition registry, read-only (raises on failure)."""
+        return self._read("/api/v1/acquisition-registry")
+
     def __call__(self) -> CommissionedTemperatureInventory | None:
         try:
             registry = self._read("/api/v1/acquisition-registry")
