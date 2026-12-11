@@ -4,7 +4,11 @@ import { useLayoutEffect, useRef } from "react";
 import { LineChart, X } from "lucide-react";
 
 import type { RefrigerationSensor } from "@/data/refrigeration";
-import { compactSensorLabel, formatMarkerValue } from "@/features/refrigeration/compact-sensor-label";
+import {
+  compactSensorLabel,
+  dixellReference,
+  formatMarkerValue,
+} from "@/features/refrigeration/compact-sensor-label";
 
 import { sensorMarkerState } from "./sensor-marker-content";
 
@@ -81,6 +85,8 @@ export function SensorMarkerDetails({
   const state = sensorMarkerState(sensor);
   const fullName = sensor.label.trim() || sensor.id;
   const compact = compactSensorLabel(fullName);
+  // the controller and its input as the confirmed designation names them; nothing is guessed for other names
+  const controller = dixellReference(fullName);
   const value = formatMarkerValue(sensor.temperatureC, sensor.unit);
   return (
     <div
@@ -126,6 +132,14 @@ export function SensorMarkerDetails({
         <dd data-testid="sensor-marker-details-state">{state.label}</dd>
         <dt className="text-slate-500">Виміряно</dt>
         <dd className="tabular-nums">{markerTime(sensor.updatedAt, timeZone)}</dd>
+        {controller ? (
+          <>
+            <dt className="text-slate-500">Контролер</dt>
+            <dd data-testid="sensor-marker-details-controller">
+              {controller.controller} · вхід {controller.input}
+            </dd>
+          </>
+        ) : null}
         <dt className="text-slate-500">Канал</dt>
         <dd className="truncate font-mono text-[11px]" title={sensor.id}>
           {sensor.id}
