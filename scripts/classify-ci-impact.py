@@ -363,6 +363,9 @@ ISOLATED_ACCEPTANCE_TOOL_PATHS = {
     "scripts/energy-history-export-benchmark.py",
     "scripts/check-frontend-entrypoint-parity.py",
     "scripts/tests/test_frontend_entrypoint_parity.py",
+    # #2280 (AI-03): local model benchmark; loopback llama.cpp only, read-only health probes, no product runtime
+    "scripts/ai-lite-benchmark.py",
+    "scripts/ai-lite-benchmark-pi.sh",
 }
 
 COMMITTED_RECEIPT_WORKFLOW = "Committed Receipt Acceptance"
