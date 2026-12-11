@@ -9,16 +9,16 @@ The prepared release `0f810ee5` (Offline Bundle run `48808672202`, plan
 `docs/operations/backend-agent-activation-after-dr-1428.md`) was built before Smart Layout and AI Lite were merged.
 None of the commits below are ancestors of `0f810ee5`:
 
-| WP | Merge | Layer | User-visible |
-| --- | --- | --- | --- |
-| SL-01 #2273 | `94723f62` (#2289) | frontend | compact two-line markers with an explicit state |
-| SL-02 #2274 | `c0bea96a` (#2294) | frontend + Telemetry Service migration `20261211_0046` | marker size 50–150 % per scheme; a viewer's own size |
-| SL-03 #2275 | `1c36159a` (#2297) | frontend (stored with SL-02 settings) | an individual marker size |
-| SL-04 #2276 | `f2f227b4` (#2300), part 2 #2303 | frontend | marker details on hover, focus and selection |
-| AI-00 #2277 | `33356b01` (#2290) | documentation | none |
-| AI-01 #2278 | `e0b51121` (#2292) | frontend server code | **none: not wired to any page or API** |
-| AI-02 #2279 | #2296 (in review) | frontend code | **none: not wired to any page or API** |
-| AI-03 #2280 | #2293, #2298, #2299, #2301 | development benchmark only | none; no model is accepted |
+| WP          | Merge                            | Layer                                                  | User-visible                                         |
+| ----------- | -------------------------------- | ------------------------------------------------------ | ---------------------------------------------------- |
+| SL-01 #2273 | `94723f62` (#2289)               | frontend                                               | compact two-line markers with an explicit state      |
+| SL-02 #2274 | `c0bea96a` (#2294)               | frontend + Telemetry Service migration `20261211_0046` | marker size 50–150 % per scheme; a viewer's own size |
+| SL-03 #2275 | `1c36159a` (#2297)               | frontend (stored with SL-02 settings)                  | an individual marker size                            |
+| SL-04 #2276 | `f2f227b4` (#2300), part 2 #2303 | frontend                                               | marker details on hover, focus and selection         |
+| AI-00 #2277 | `33356b01` (#2290)               | documentation                                          | none                                                 |
+| AI-01 #2278 | `e0b51121` (#2292)               | frontend server code                                   | **none: not wired to any page or API**               |
+| AI-02 #2279 | #2296 (in review)                | frontend code                                          | **none: not wired to any page or API**               |
+| AI-03 #2280 | #2293, #2298, #2299, #2301       | development benchmark only                             | none; no model is accepted                           |
 
 ## Package split
 
