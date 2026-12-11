@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-# #1447, PR #2244: the term proposed on the fresh scan of 2026-12-10 (14 days, CI and merge only).
-# It replaces the term that ended on 2026-12-08; it takes effect only with the Product Owner's approval.
+# #1447, PR #2244: Product Owner decision of 2026-12-11 on the fresh scan of 2026-12-10: through 2026-12-24
+# inclusive (14 days), CI and merge only, no automatic renewal. Replaces the term that ended on 2026-12-08.
 CURRENT_REVIEW_DATE = date(2026, 12, 10)
 CURRENT_EXPIRY = "2026-12-24"
 OPENSSL_QUIC_CVE = "CVE-2026-124709"
@@ -685,7 +685,7 @@ def test_current_approval_is_bound_to_eighteen_reviewed_telemetry_versions() -> 
         "CVE-2026-119373", "CVE-2026-119374", "CVE-2026-119379",
     }
     # Product Owner decision 2026-12-01 (#1447, PR #1998): 7 days, CI and merge only, same 18 exact tuples.
-    # Proposal 2026-12-10 (#1447, PR #2244): 14 days on the same 17 remaining tuples, CI and merge only.
+    # Product Owner decision 2026-12-11 (#1447, PR #2244): 14 days on the same 17 remaining tuples, CI and merge only.
     assert date.fromisoformat(CURRENT_EXPIRY) - CURRENT_REVIEW_DATE == timedelta(days=14)
     assert hashlib.sha256(json.dumps(keys, separators=(",", ":")).encode()).hexdigest() == "2c8689931b1405f2ffd681a9a32f0d945b97a70fe82a5184d27103ca4a4b70fc"
     assert all("run 43859841072" in item["reason"] for item in entries)
@@ -714,15 +714,15 @@ def test_openssl_quic_exceptions_are_retired_after_the_debian_fix() -> None:
     assert entries == []
 
 
-
-def test_2026_12_proposal_keeps_every_per_finding_rationale_and_is_enforced() -> None:
-    """#1447, PR #2244: one decision text per tuple, the earlier per-finding rationale kept in full."""
+def test_2026_12_11_decision_keeps_every_per_finding_rationale_and_is_enforced() -> None:
+    """#1447, PR #2244: the decision of 2026-12-11 per tuple, the earlier per-finding rationale kept in full."""
     path = ROOT / "security/vulnerability-exceptions.json"
     entries = json.loads(path.read_text())["exceptions"]
     assert len(entries) == 17
     for item in entries:
         reason = item["reason"]
-        assert "issue #1447" in reason and "PR #2244" in reason
+        assert "Product Owner approved on 2026-12-11 in issue #1447 (PR #2244)" in reason
+        assert "PROPOSED" not in reason
         assert "through 2026-12-24 inclusive, for source CI and merge only" in reason
         assert "no deployment authorization" in reason and "DR #1428" in reason
         assert "run 48648124418" in reason

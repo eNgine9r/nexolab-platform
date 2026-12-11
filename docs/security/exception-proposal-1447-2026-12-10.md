@@ -1,8 +1,9 @@
-# Proposal: 14-day temporary vulnerability exception (#1447), 2026-12-10, revalidated 2026-12-11
+# Decision: 14-day temporary vulnerability exception (#1447), proposed 2026-12-10, approved 2026-12-11
 
-**Status: PROPOSED. Not approved. The agent does not merge this change without an explicit Product Owner decision in
-#1447.** The exception that was approved on 2026-12-01 ended on 2026-12-08, as decided; this is a new decision on a
-fresh scan, not a renewal.
+**Status: APPROVED by the Product Owner on 2026-12-11 in #1447** — «Погоджую #1447 до 24.12.2026 включно для 17
+точних винятків telemetry-service, лише для CI та злиття, без автоподовження.» The exception that was approved on
+2026-12-01 ended on 2026-12-08, as decided; this is a new decision on a fresh scan, not a renewal. It does not authorize
+a deployment: DR #1428 and a separate approval gate every backend or Device Agent release.
 
 ## Why
 
@@ -88,11 +89,10 @@ Read from the scanner's own descriptions and from what the image runs; not a pen
   or Device Agent rollout.
 - No wildcard, no new package, no automatic renewal. On 2026-12-24 the agent re-scans and reports; it does not renew.
 
-## Decision needed
+## Decision (2026-12-11)
 
-In #1447: **approve 14 days**, **approve another term** (up to 45 days) or **reject**.
+Approved: the 17 exact tuples above, through 2026-12-24 inclusive, CI and merge only, no automatic renewal.
 
-- On approval the draft pull request that carries this file is updated with the decision, marked ready and merged
-  after exact-head GREEN CI; then #2241, #2245, #2264 and #2266 are rebased and merged one by one after their own exact-head GREEN.
-- On rejection the backend of «Поза роботою» and the Device Agent change stay unmerged until Debian ships fixes or the
-  image is rebuilt; frontend releases continue.
+- This pull request carries the decision and is merged after exact-head GREEN CI; then #2241, #2245, #2264 and #2266
+  are rebased and merged one by one after their own exact-head GREEN.
+- On 2026-12-24 the agent re-scans and reports; a further term needs a new decision.
