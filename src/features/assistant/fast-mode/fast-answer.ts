@@ -297,7 +297,13 @@ export async function answerFastQuery(
     );
   }
   // #2279 review: a value condition is refused on every path; readings are never listed unfiltered for it either
-  if (plan.unsupported?.includes("condition")) {
+  // (a threshold count keeps its own, more specific answer below)
+  const thresholdCount =
+    plan.aggregation.includes("count") &&
+    (plan.intent === "temperature_statistics" ||
+      plan.intent === "pressure_statistics" ||
+      plan.intent === "compare_periods");
+  if (plan.unsupported?.includes("condition") && !thresholdCount) {
     // #2279 review: «average when above 8 °C» is a conditional statistic; the unconditional one is not its answer
     return answer(
       "not_supported",

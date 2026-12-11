@@ -1298,7 +1298,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     unsupported.push("aggregation");
   }
   if (
-    (hasValueCondition(question) && !result.aggregation.includes("count")) ||
+    // a threshold count records its condition too, so a follow-up that changes the aggregation keeps it
+    hasValueCondition(question) ||
     (inherited.includes("condition") && !hasValueCondition(question))
   ) {
     unsupported.push("condition");

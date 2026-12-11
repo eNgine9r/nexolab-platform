@@ -686,4 +686,21 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(maximum.mode).toBe("not_supported");
     expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
   });
+
+  it("keeps the threshold of a count question for follow-ups (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const first = await answerFastQuery(
+      "How many times was the temperature of CoolesSlim above 8 °C yesterday?",
+      run,
+      OPTIONS,
+    );
+    expect(first.mode).toBe("not_supported");
+    expect(first.text).toContain("threshold");
+    const maximum = await answerFastQuery("And maximum?", run, { ...OPTIONS, previous: first.plan });
+    expect(maximum.mode).toBe("not_supported");
+    // a count of current readings above a value is refused as well, never a list of every reading
+    const sensors = await answerFastQuery("How many sensors of CoolesSlim are above 8 °C?", run, OPTIONS);
+    expect(sensors.mode).toBe("not_supported");
+    expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+  });
 });
