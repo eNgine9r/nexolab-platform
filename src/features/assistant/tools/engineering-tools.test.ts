@@ -449,6 +449,52 @@ describe("engineering tools (#2278)", () => {
     expect(late.calls.some((call) => call.url.pathname.endsWith("/history/aggregate"))).toBe(false);
   });
 
+  it("asks for more than 24 series in several requests and drops none (#2278 review)", async () => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    const channels = Array.from({ length: 30 }, (_, index) => `rs485-sdm120:${index + 1}-S01`);
+    const telemetryId = (channel: string) => `XJP60D-S:${channel.split("-S")[0]}`;
+    const { context, calls } = fakeApi({
+      [`/api/v1/equipment/${equipmentId}/structural-snapshot`]: () =>
+        json({
+          ...snapshot(),
+          bindings: channels.map((channel, index) => binding(channel, `DIX-1${index}-T01`)),
+          channels: channels.map((channel) => ({ ...snapshot().channels[0], channel_id: channel })),
+        }),
+      [`/api/v1/equipment/${equipmentId}/sensor-bindings`]: () =>
+        json({ items: channels.map((channel, index) => binding(channel, `DIX-1${index}-T01`)) }),
+      "/api/v1/telemetry/latest": () =>
+        json({
+          items: channels.map((channel) => sample(channel, telemetryId(channel))),
+          count: channels.length,
+          limit: 1000,
+          offset: 0,
+          next_offset: null,
+          snapshot_at: "2026-12-11T12:00:00Z",
+        }),
+      "/api/v1/telemetry/history/aggregate": (url) =>
+        json({
+          from_ms: 0,
+          to_ms: 1,
+          bucket_ms: 1,
+          bucket_count: 60,
+          snapshot_at: "2026-12-11T12:00:00Z",
+          series: url.searchParams.getAll("series").map((key) => {
+            const [, equipment, channel] = key.split("|");
+            return aggregateSeries(channel, equipment);
+          }),
+        }),
+    });
+    const result = (await runAssistantTool("get_temperature_statistics", context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    })) as Awaited<ReturnType<(typeof ASSISTANT_TOOLS)["get_temperature_statistics"]>>;
+    const requests = calls.filter((call) => call.url.pathname.endsWith("/history/aggregate"));
+    expect(requests.map((call) => call.url.searchParams.getAll("series").length)).toEqual([24, 6]);
+    expect(result.items).toHaveLength(30);
+    expect(new Set(result.items.map((item) => item.channelId))).toEqual(new Set(channels));
+  });
+
   it("is honest when no sensor or series exists", async () => {
     const { context } = fakeApi();
     const pressure = await runAssistantTool("get_pressure_statistics", context, {

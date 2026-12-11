@@ -230,6 +230,9 @@ async function sensorsOf(
   return { sensors, nodeOf };
 }
 
+/** `history/aggregate` accepts at most this many series in one request. */
+const AGGREGATE_SERIES_LIMIT = 24;
+
 /** The Telemetry API pages its latest-sample catalog; at most this many pages are read for one answer. */
 const CATALOG_PAGE_SIZE = 1000;
 const CATALOG_MAX_PAGES = 50;
@@ -247,12 +250,6 @@ async function latestCatalog(api: Clients, signal: AbortSignal | undefined): Pro
     offset = response.next_offset;
   }
   return items;
-}
-
-function seriesKeyOf(series: Pick<HistorySeriesKey, "node_id" | "equipment_id" | "channel_id" | "metric">) {
-  return [series.node_id, series.equipment_id, series.channel_id, series.metric]
-    .map((part) => encodeURIComponent(part))
-    .join("|");
 }
 
 /** `list_sensors` / `get_current_readings`: bound sensors of one piece of equipment with their current reading. */
@@ -321,16 +318,16 @@ export async function getStatistics(context: ToolContext, params: Record<string,
       })),
       catalog,
     );
-    const series: HistorySeriesKey[] = keys
-      .map((key) => key.split("|").map((part) => decodeURIComponent(part)))
-      .map(([node_id, equipment_id, channel_id, seriesMetric]) => ({
-        node_id,
-        equipment_id,
-        channel_id,
-        metric: seriesMetric,
-      }))
-      .filter((key) => matchesMetric(key.metric, metric))
-      .slice(0, 24);
+    // a catalog key is node|equipment|channel|metric|unit (liveChannelKey); the API addresses the first four
+    const series = keys
+      .map((catalogKey) => {
+        const [node_id, equipment_id, channel_id, seriesMetric] = catalogKey
+          .split("|")
+          .map((part) => decodeURIComponent(part));
+        const key: HistorySeriesKey = { node_id, equipment_id, channel_id, metric: seriesMetric };
+        return { catalogKey, key };
+      })
+      .filter(({ key }) => matchesMetric(key.metric, metric));
     if (!series.length) {
       return {
         status: "unavailable" as ToolStatus,
@@ -350,8 +347,13 @@ export async function getStatistics(context: ToolContext, params: Record<string,
     );
     const groups = new Map<number, HistorySeriesKey[]>();
     const joinedLater: string[] = [];
-    for (const key of series) {
-      const bound = bounds.get(seriesKeyOf(key));
+    const requested = new Set<string>();
+    for (const { catalogKey, key } of series) {
+      // two units of one series (a unit change) are one API series
+      const apiKey = [key.node_id, key.equipment_id, key.channel_id, key.metric].join("\u0000");
+      if (requested.has(apiKey)) continue;
+      requested.add(apiKey);
+      const bound = bounds.get(catalogKey);
       const fromMs = Math.max(range.from.getTime(), bound ?? Number.NEGATIVE_INFINITY);
       if (fromMs >= range.to.getTime()) {
         joinedLater.push(key.channel_id);
@@ -373,16 +375,25 @@ export async function getStatistics(context: ToolContext, params: Record<string,
             label: `${range.label}, з ${new Date(fromMs).toISOString()}`,
           }
         : range;
-      const response = await api.telemetry.historyAggregate(
-        { from: seriesRange.from, to: seriesRange.to, series: group, buckets: 60, statistics: true },
-        context.signal,
-      );
-      for (const item of response.series) {
-        answered.push({
-          item,
-          range: seriesRange,
-          boundedSince: bounded ? seriesRange.from.toISOString() : null,
-        });
+      // #2278 review: the API takes at most 24 series per request; a scheme may bind 48, none is dropped
+      for (let start = 0; start < group.length; start += AGGREGATE_SERIES_LIMIT) {
+        const response = await api.telemetry.historyAggregate(
+          {
+            from: seriesRange.from,
+            to: seriesRange.to,
+            series: group.slice(start, start + AGGREGATE_SERIES_LIMIT),
+            buckets: 60,
+            statistics: true,
+          },
+          context.signal,
+        );
+        for (const item of response.series) {
+          answered.push({
+            item,
+            range: seriesRange,
+            boundedSince: bounded ? seriesRange.from.toISOString() : null,
+          });
+        }
       }
     }
     const byChannel = new Map(chosen.map((sensor) => [sensor.channelId, sensor]));
@@ -421,7 +432,11 @@ export async function getStatistics(context: ToolContext, params: Record<string,
     });
     return {
       status: (items.length ? "available" : "unavailable") as ToolStatus,
-      reason: items.length ? undefined : "the sensors were bound to this equipment after the period",
+      reason: items.length
+        ? undefined
+        : joinedLater.length
+          ? "the sensors were bound to this equipment after the period"
+          : "no stored readings in the period",
       equipmentId,
       items,
       joinedAfterPeriod: joinedLater,
