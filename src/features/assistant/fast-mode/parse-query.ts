@@ -918,7 +918,12 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   // #2279 review: «temperature and pressure» names two quantities; readings show both, statistics ask for one
   const bothQuantities =
     PRESSURE.test(text) && TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text);
-  if (bothQuantities && (period || aggregations.some((value) => value !== "current")) && !ALERTS.test(text)) {
+  if (
+    bothQuantities &&
+    (period || aggregations.some((value) => value !== "current") || STATISTICS.test(text)) &&
+    !ALERTS.test(text) &&
+    !QUALITY.test(text)
+  ) {
     return plan({
       intent: "clarify",
       lang,

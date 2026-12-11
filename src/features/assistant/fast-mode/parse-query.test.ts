@@ -647,6 +647,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       });
     }
     expect(parseQuery("pressure statistics of CoolesSlim", CONTEXT).intent).toBe("pressure_statistics");
+    expect(parseQuery("Show temperature and pressure statistics of CoolesSlim", CONTEXT).intent).toBe(
+      "clarify",
+    );
+    // data quality of both quantities stays one answer covering both
+    expect(
+      parseQuery("data quality statistics of temperature and pressure sensors on CoolesSlim", CONTEXT),
+    ).toMatchObject({ intent: "data_quality", metric: null });
     expect(parseQuery("statistics of sensor 115-1", CONTEXT)).toMatchObject({
       intent: "temperature_statistics",
       sensorRef: "115-1",
