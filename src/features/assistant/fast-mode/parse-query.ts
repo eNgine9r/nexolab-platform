@@ -712,6 +712,20 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     }
     return { type: "absolute", from: first.from, to: last.to, label: `${first.label}–${last.label}` };
   }
+  if (
+    dates.length === 1 &&
+    first?.type === "absolute" &&
+    // the bound word stands right before the date («з 01.12», «since 2026-12-01»), not elsewhere («з датчика …»)
+    /(?:^|[\s,(])(?:з|із|від|since|from|after|після|починаючи з)\s+(?:\d{4}-\d{2}-\d{2}|\d{2}\.\d{2})/iu.test(
+      text,
+    )
+  ) {
+    // #2279 review: «since 2026-12-01» runs from that day's local midnight to now, never just that day
+    if (now.getTime() - Date.parse(first.from) > MAX_PERIOD_HOURS * 3_600_000) {
+      return { type: "invalid_date", label: `з ${first.label} (понад 31 добу)` };
+    }
+    return { type: "absolute", from: first.from, to: now.toISOString(), label: `з ${first.label}` };
+  }
   if (dates.length) return dates[0];
   if (stems("вчора", "учора", "yesterday").test(text)) {
     const from = zonedMidnight(now, timeZone, 1);
@@ -1021,6 +1035,14 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     const today = stems("сьогодн", "today").test(text);
     const yesterday = stems("вчора", "учора", "yesterday").test(text);
     const both = today && yesterday;
+    if (/(?<![\p{N}])\d{1,2}:\d{2}(?![\p{N}])/u.test(text)) {
+      // #2279 review: clock-bounded comparison periods are asked about, never widened to whole days
+      return plan({
+        intent: "clarify",
+        lang,
+        reason: "Порівняння з межами за часом доби швидкий режим ще не виконує; уточніть періоди датами.",
+      });
+    }
     // #2279 review: two named dates are compared exactly («10.12 з 08.12»)
     const dates = explicitDates(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv").map(
       (date) => dayRange(date, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv"),
