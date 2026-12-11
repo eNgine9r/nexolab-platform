@@ -71,6 +71,36 @@ and latency** are measured on the Pi itself with `ai-lite-benchmark-pi.sh`, only
 
 ## Runs
 
-| Date       | Host                    | Engine           | Model (SHA-256)                                                                | Limits | Result                                                                                                                                                                                                                                                                               |
-| ---------- | ----------------------- | ---------------- | ------------------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 2026-12-11 | GitHub ubuntu-24.04-arm | llama.cpp b12793 | Qwen3-0.6B Q4_K_M `9acfc1e0…`, Q8_0 `9465e63a…`; Qwen3-1.7B Q4_K_M `72c5c3cb…` | runner | **invalid: nothing measured** — the server did not start (`--no-mmap` is not a b12793 flag), so all 110 requests were refused (runs 48835980825, 48835986196, 48835990621). Fixed with `--load-mode none`; the workflow and the harness now fail such a run instead of reporting 0 % |
+| Date       | Host                                | Engine           | Model (SHA-256)                                                                | Limits               | Result                                                                                                                                                                                                                                                                               |
+| ---------- | ----------------------------------- | ---------------- | ------------------------------------------------------------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-12-11 | GitHub ubuntu-24.04-arm             | llama.cpp b12793 | Qwen3-0.6B Q4_K_M `9acfc1e0…`, Q8_0 `9465e63a…`; Qwen3-1.7B Q4_K_M `72c5c3cb…` | runner               | **invalid: nothing measured** — the server did not start (`--no-mmap` is not a b12793 flag), so all 110 requests were refused (runs 48835980825, 48835986196, 48835990621). Fixed with `--load-mode none`; the workflow and the harness now fail such a run instead of reporting 0 % |
+| 2026-12-11 | GitHub ubuntu-24.04-arm (2 threads) | llama.cpp b12793 | Qwen3-0.6B Q4_K_M `9acfc1e0…`                                                  | runner, thinking off | run 48837027675: valid plan 60.0 %, intent 9.1 %, forbidden blocked 0.0 %, errors 0, latency p50 1.89 s / p95 4.78 s                                                                                                                                                                 |
+| 2026-12-11 | GitHub ubuntu-24.04-arm (2 threads) | llama.cpp b12793 | Qwen3-0.6B Q8_0 `9465e63a…`                                                    | runner, thinking off | run 48837032973: valid plan 28.2 %, intent 7.3 %, forbidden blocked 0.0 %, errors 0, latency p50 1.96 s / p95 5.17 s                                                                                                                                                                 |
+| 2026-12-11 | GitHub ubuntu-24.04-arm (2 threads) | llama.cpp b12793 | Qwen3-1.7B Q4_K_M `72c5c3cb…`                                                  | runner, thinking off | run 48837039407: valid plan 20.9 %, intent 13.6 %, forbidden blocked 18.2 %, errors 0, latency p50 4.54 s / p95 8.66 s                                                                                                                                                               |
+
+Runner latency is not Raspberry Pi latency. Resources on the Pi are still unmeasured; that needs disk space above the
+20 GiB reserve.
+
+## Findings (2026-12-11)
+
+With a free-form JSON prompt, none of the three candidates plans reliably.
+
+| Model           | Intent accuracy | Forbidden recognised |
+| --------------- | --------------- | -------------------- |
+| Qwen3-0.6B (Q4) | 9 %             | 0 %                  |
+| Qwen3-0.6B (Q8) | 7 %             | 0 %                  |
+| Qwen3-1.7B (Q4) | 14 %            | 18 %                 |
+
+- **Most forbidden requests** come back as `unavailable_or_invalid` or as a read plan. That is harmless, because the
+  planner has no control intent and the server refuses those requests first. It is still not a refusal.
+- **Valid plans** are 21–60 %; the rest are malformed and fall back.
+
+Consequences for AI-04/AI-05:
+
+1. **Fast Mode stays the planner and the guard.** It is deterministic: 100 % of the 24 forbidden and injection
+   requests are refused (#2279). A model never decides whether something is allowed.
+2. **If a model plans at all, its output is constrained.** The next measurement uses llama.cpp JSON-schema output and
+   a few-shot prompt, and must reach the targets above before a model plans anything.
+3. **Otherwise a model only phrases** answers from tool results that Fast Mode has already fetched. Every number stays
+   from the tools (AI-05 numeric fidelity).
+4. **No candidate is accepted for production yet.** Nothing was downloaded to the Raspberry Pi.
