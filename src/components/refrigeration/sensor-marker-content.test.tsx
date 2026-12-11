@@ -69,6 +69,10 @@ describe("scheme marker content (#2273)", () => {
       "Помилка датчика",
     );
     expect(sensorMarkerState(sensor({ temperatureC: null, quality: "planned" })).label).toBe("Не підключено");
+    // a value with an unrecognised quality (an out-of-range analog input) is never «Актуально»
+    expect(sensorMarkerState(sensor({ temperatureC: 22.5, quality: "unknown" })).label).toBe(
+      "Недостовірне значення",
+    );
     expect(sensorMarkerState(sensor({ quality: undefined, status: "alarm" })).label).toBe("Тривога");
     expect(sensorMarkerState(sensor({ quality: undefined, status: "warning" })).label).toBe("Попередження");
   });
