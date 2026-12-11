@@ -1,4 +1,4 @@
-## 2026-12-11 — Candidate `5785f55d` (replaces `284ff067`): three owner steps; backend changes wait for the exception decision
+## 2026-12-11 — Candidate `ce27c7ff` (replaces `5785f55d` and `284ff067`): three owner steps; backend changes wait for the exception decision
 
 - **Space for the release (owner):** 21.58 GiB free, the LAN `prepare` needs 23.88 GiB. Owner package 6 in `~nexolab-dev/owner-outbox/owner-package-release-space-6-20261211.sh` (SHA-256 `1245805c857be6c0a97101d7a0e1ec4f285d306f0a5954696c604cc4692ec855`): a report by default, `--apply` removes ten superseded build-input directories and issues the two Broker approvals. Not run yet.
 - **Approval of the candidate (owner):** every production activation needs the owner's approval for that candidate. Not asked for execution until the space is there.
