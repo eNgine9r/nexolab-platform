@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T00:55:00Z",
+  "timestamp": "2026-12-11T06:47:00Z",
   "actor": "codex",
-  "event": "Frontend candidate rebuilt as ce27c7ff with the second focus fix #2255 and verified (not released); 5785f55d and 284ff067 superseded. Site remains on 13496544.",
+  "event": "Owner package 6 applied; approved removals done; LAN of ce27c7ff prepared to PREVIEW_GREEN (receipt 976); production unchanged on 13496544.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner: run owner package 6 and approve the candidate ce27c7ff; Product Owner: decide #1447 (draft #2244). Agent: follow the reviews of #2241 and #2245; watch the Overview dialog scenario; keep #2230 ready for the cabinet steps. After the release: sheet section 10 plus the checks listed with the candidate; «Поза роботою» stays unavailable on the installation until the backend is activated.",
+  "next_action": "Owner: approve deploy.lan-frontend phase=execute for ce27c7ff (artifact 164b3cf0…, expect_current 13496544 / aFeKNqyDVztv8ZgI9-5aj), then the :443 step. Product Owner: decide #1447. Agent: execute only after that approval, then post-release checks.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6662,8 +6662,8 @@
       "#2256 focus kept inside a module across a layout change"
     ],
     "supersedes": "candidates 5785f55d (run 48678724288) and 284ff067 (run 48671984847), verified and never released",
-    "status": "not released; waits for owner package 6 (space) and the owner's approval",
-    "free_space_gib": 21.58,
+    "status": "LAN prepared to PREVIEW_GREEN (receipt 976); execute waits for the owner's approval",
+    "free_space_gib": 23.15,
     "required_for_lan_prepare_gib": 23.88,
     "replaces": "LAN 13496544 build aFeKNqyDVztv8ZgI9-5aj; :443 13496544 build y_Sh4-BApPSXvEN04KCLW"
   }
