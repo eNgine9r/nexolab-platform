@@ -927,6 +927,25 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("never places two endpoints of different days on one day (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim from yesterday 08:00 to today 10:00", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2026-12-01T08:00Z to yesterday", CONTEXT).timeRange,
+    ).toMatchObject({ from: "2026-12-01T08:00:00.000Z", to: "2026-12-10T22:00:00.000Z" });
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2026-12-01T08:00Z to last week", CONTEXT).intent,
+    ).toBe("unavailable_or_invalid");
+    // one day with two times stays answerable
+    expect(
+      parseQuery("average temperature of CoolesSlim yesterday from 08:00 to 10:00", CONTEXT).timeRange,
+    ).toMatchObject({ from: "2026-12-10T06:00:00.000Z", to: "2026-12-10T08:00:00.000Z" });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

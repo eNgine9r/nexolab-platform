@@ -485,7 +485,7 @@ function isCalendarDate([year, month, day]: [number, number, number]): boolean {
  * #2279 review: timestamps that carry their own zone («2026-12-10T10:00Z», «…+02:00») are taken exactly as written;
  * a clock time qualified by a zone word («10:00 UTC») is not silently read in the local zone.
  */
-function zonedTimestamps(text: string, now: Date): PlanTimeRange | InvalidDate | null {
+function zonedTimestamps(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
   const stamps = [
     ...text.matchAll(/(\d{4}-\d{2}-\d{2})t(\d{2}:\d{2}(?::\d{2})?)(z|[+-]\d{2}:?\d{2})(?![\p{N}])/giu),
   ];
@@ -517,7 +517,16 @@ function zonedTimestamps(text: string, now: Date): PlanTimeRange | InvalidDate |
       return { type: "invalid_date", label };
     }
     const from = instants[0];
-    const to = instants.length === 2 ? instants[1] : now;
+    let to = instants.length === 2 ? instants[1] : now;
+    if (instants.length === 1) {
+      // #2279 review: one timestamp with a named end («…T08:00Z to yesterday») ends there; an end or a day that
+      // cannot be read with it is asked about, never replaced by now
+      const end = relativeEndOf(text, now, timeZone);
+      if (end) to = end.at;
+      else if (DATE_RANGE.test(text) || stems("вчора", "учора", "yesterday", "сьогодн", "today").test(rest)) {
+        return { type: "invalid_date", label, reason: BOTH_BOUNDS_REASON };
+      }
+    }
     const end = to.getTime() > now.getTime() ? now : to;
     if (from.getTime() >= end.getTime() || end.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000) {
       return { type: "invalid_date", label };
@@ -571,7 +580,7 @@ function relativeStartOf(
 }
 
 function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
-  const zoned = zonedTimestamps(text, now);
+  const zoned = zonedTimestamps(text, now, timeZone);
   if (zoned) return zoned;
   // #2279 review: an impossible clock time («25:00», «10:75») is refused, never dropped from the interval
   const impossibleTime = [...text.matchAll(/(?<![\p{N}:.])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\p{N}])/gu)].find(
@@ -622,6 +631,12 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     if (from.getTime() >= end.getTime()) return { type: "invalid_date", label };
     if (end.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000) return { type: "invalid_date", label };
     return { type: "absolute", from: from.toISOString(), to: end.toISOString(), label };
+  }
+  if (times.length === 2 && dayMentions(text, now, timeZone) >= 2 && !COMPARE.test(text)) {
+    // #2279 review: two clock times with several named days («from yesterday 08:00 to today 10:00») would need a
+    // day per endpoint; they are asked for as dates, never both placed on one day (a comparison names its second
+    // period separately and is guarded where comparisons are planned)
+    return { type: "invalid_date", label: times.map((t) => t[0]).join("–"), reason: BOTH_BOUNDS_REASON };
   }
   let [year, month, day] = localParts(now.getTime(), timeZone);
   if (dates.length === 1) [year, month, day] = dates[0];
