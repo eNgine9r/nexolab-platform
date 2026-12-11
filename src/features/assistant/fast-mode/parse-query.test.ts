@@ -946,6 +946,24 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toMatchObject({ from: "2026-12-10T06:00:00.000Z", to: "2026-12-10T08:00:00.000Z" });
   });
 
+  it("keeps a lone time on its own endpoint and reads fractional-second timestamps (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim from yesterday to today 10:00", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+    expect(
+      parseQuery("average temperature of CoolesSlim since 2026-12-10T10:00:00.000Z", CONTEXT).timeRange,
+    ).toMatchObject({ from: "2026-12-10T10:00:00.000Z", to: "2026-12-11T12:00:00.000Z" });
+    expect(
+      parseQuery("average temperature of CoolesSlim since 2026-12-10 10:00:00.500", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

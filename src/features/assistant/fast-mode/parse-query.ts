@@ -487,7 +487,10 @@ function isCalendarDate([year, month, day]: [number, number, number]): boolean {
  */
 function zonedTimestamps(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
   const stamps = [
-    ...text.matchAll(/(\d{4}-\d{2}-\d{2})t(\d{2}:\d{2}(?::\d{2})?)(z|[+-]\d{2}:?\d{2})(?![\p{N}])/giu),
+    // #2279 review: fractional seconds («…10:00:00.000Z») belong to the timestamp, never drop it
+    ...text.matchAll(
+      /(\d{4}-\d{2}-\d{2})t(\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?)(z|[+-]\d{2}:?\d{2})(?![\p{N}])/giu,
+    ),
   ];
   if (stamps.length) {
     const label = stamps.map((stamp) => stamp[0].toUpperCase()).join("–");
@@ -582,6 +585,15 @@ function relativeStartOf(
 function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
   const zoned = zonedTimestamps(text, now, timeZone);
   if (zoned) return zoned;
+  // #2279 review: a local time with fractional seconds is refused, never dropped for a whole-day bound
+  const fractional = /(?<![\p{N}:])\d{1,2}:\d{2}:\d{2}\.\d/u.exec(text);
+  if (fractional) {
+    return {
+      type: "invalid_date",
+      label: fractional[0],
+      reason: "Час із частками секунди не підтримується. Вкажіть його до секунди («10:00:00»).",
+    };
+  }
   // #2279 review: an impossible clock time («25:00», «10:75») is refused, never dropped from the interval
   const impossibleTime = [...text.matchAll(/(?<![\p{N}:.])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\p{N}])/gu)].find(
     (match) => Number(match[1]) > 23 || Number(match[2]) > 59 || Number(match[3] ?? 0) > 59,
@@ -659,7 +671,12 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     (words("з", "із", "від").test(text) || stems("since", "from", "after", "після").test(text))
   ) {
     // #2279 review: one bounded time («since yesterday 08:00») is open-ended; it runs to now, never to midnight —
-    // unless the range names its end («… to yesterday»); an end that cannot be read is asked about
+    // unless the range names its end («… to yesterday»); an end that cannot be read is asked about. A time that
+    // stands after the end word belongs to the end («from yesterday to today 10:00»): asked, never read as the start
+    const endBound = /(?:^|[\s,(])(?:to|until|till|по|до)\s/iu.exec(text);
+    if (endBound && (times[0].index ?? 0) > endBound.index) {
+      return { type: "invalid_date", label: `${dayLabel} ${times[0][0]}`, reason: BOTH_BOUNDS_REASON };
+    }
     from = at(times[0]);
     const end = relativeEndOf(text, now, timeZone);
     if (end) {
