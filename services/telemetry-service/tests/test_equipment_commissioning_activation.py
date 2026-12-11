@@ -898,3 +898,66 @@ def test_whole_path_count_increase_without_new_telemetry_is_rolled_back_to_two_p
         assert db.get(EquipmentCommissioningSession, "session-1").lifecycle == "active"
         assert db.get(EquipmentCommissioningSession, "six").lifecycle == "rolled_back"
 
+
+def test_bus_ownership_lock_key_is_stable_and_distinct_per_bus() -> None:
+    from app.commissioning.activation_repository import bus_ownership_lock_id
+
+    key = bus_ownership_lock_id(ORG, "edge-01", "rs485-main")
+    assert key == bus_ownership_lock_id(ORG, "edge-01", "rs485-main")
+    assert -(2**63) <= key < 2**63
+    assert len({
+        key,
+        bus_ownership_lock_id(ORG, "edge-01", "rs485-other"),
+        bus_ownership_lock_id(ORG, "edge-02", "rs485-main"),
+        bus_ownership_lock_id("00000000-0000-0000-0000-000000000002", "edge-01", "rs485-main"),
+    }) == 4
+
+
+def test_prepare_refuses_an_intent_that_moved_to_another_bus_while_it_waited(tmp_path: Path, monkeypatch) -> None:
+    from app.commissioning.activation_repository import CommissioningActivationConflictError
+
+    database = _database(tmp_path)
+    repository = CommissioningActivationRepository(database, security_repository=SecurityRepository(database))
+    real = repository._serialize_bus_ownership
+
+    def moved_meanwhile(db, session_id, organization_id):
+        real(db, session_id, organization_id)
+        # the serialisation was taken for another bus than the one the registration is on now
+        return ("edge-01", "rs485-elsewhere")
+
+    monkeypatch.setattr(repository, "_serialize_bus_ownership", moved_meanwhile)
+    with pytest.raises(CommissioningActivationConflictError, match="intent changed"):
+        repository.prepare(
+            "session-1", organization_id=ORG, expected_version=2, idempotency_key="moved",
+            actor_subject="engineer", freshness_seconds=60.0,
+            audit_event=_audit("equipment.commissioning.activation.started"),
+        )
+
+
+@pytest.mark.integration
+def test_postgres_bus_ownership_lock_makes_a_second_transaction_wait() -> None:
+    import os
+
+    from sqlalchemy import text
+
+    from app.commissioning.activation_repository import bus_ownership_lock_id
+
+    database_url = os.environ.get("DATABASE_URL", "")
+    if not database_url.startswith("postgresql"):
+        pytest.skip("PostgreSQL integration database is not configured")
+    database = Database(database_url)
+    node = f"lock-{uuid4()}"
+    key = bus_ownership_lock_id(ORG, node, "rs485-main")
+    other = bus_ownership_lock_id(ORG, node, "rs485-other")
+    probe = text("SELECT pg_try_advisory_xact_lock(:lock_id)")
+
+    with Session(database.engine) as first, first.begin():
+        CommissioningActivationRepository._lock_bus(first, ORG, node, "rs485-main")
+        with Session(database.engine) as second, second.begin():
+            # the same bus is taken, another bus of the same node is free
+            assert second.execute(probe, {"lock_id": key}).scalar_one() is False
+            assert second.execute(probe, {"lock_id": other}).scalar_one() is True
+    # released with the transaction that took it
+    with Session(database.engine) as third, third.begin():
+        assert third.execute(probe, {"lock_id": key}).scalar_one() is True
+

@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, text
 from sqlalchemy.orm import Session
 
 from app.commissioning.catalog import supported_profile
@@ -88,9 +88,14 @@ class CommissioningActivationRepository:
         normalized_key = _idempotency_key(idempotency_key)
         now = datetime.now(UTC)
         with Session(self._engine, expire_on_commit=False) as db, db.begin():
+            place = self._serialize_bus_ownership(db, session_id, organization_id)
             commissioning = self._locked_commissioning(
                 db, session_id, organization_id
             )
+            if place is not None and place != (commissioning.node_id, commissioning.bus_id):
+                raise CommissioningActivationConflictError(
+                    "Commissioning intent changed while the activation was being prepared"
+                )
             if commissioning.version != expected_version:
                 raise CommissioningVersionConflictError(
                     expected_version=expected_version,
@@ -217,6 +222,15 @@ class CommissioningActivationRepository:
             raise ValueError("unsupported activation completion state")
         now = datetime.now(UTC)
         with Session(self._engine, expire_on_commit=False) as db, db.begin():
+            # #2236: the same serialisation as in `prepare`, taken before any row lock
+            owner_session_id = db.scalar(
+                select(EquipmentCommissioningActivationAttempt.session_id).where(
+                    EquipmentCommissioningActivationAttempt.id == attempt_id,
+                    EquipmentCommissioningActivationAttempt.organization_id == organization_id,
+                )
+            )
+            if owner_session_id is not None:
+                self._serialize_bus_ownership(db, owner_session_id, organization_id)
             attempt = db.scalar(
                 select(EquipmentCommissioningActivationAttempt)
                 .where(
@@ -285,6 +299,41 @@ class CommissioningActivationRepository:
                 )
             db.expunge(attempt)
             return attempt
+
+    def _serialize_bus_ownership(
+        self, db: Session, session_id: str, organization_id: str
+    ) -> tuple[str | None, str | None] | None:
+        """#2236: one ownership decision at a time for a bus of a node.
+
+        `prepare` decides whether an address range is free and claims it; `complete` decides which
+        registration of an instrument stays. Row locks on the registrations involved are not enough for that on
+        PostgreSQL: two transactions each lock their own registration and neither sees what the other has not
+        committed. Both therefore take one transaction-scoped advisory lock for the bus before any row lock and
+        hold it until they commit, so the second one reads what the first one decided. Returns the node and bus
+        the lock was taken for (None when the registration is unknown).
+        """
+        place = db.execute(
+            select(EquipmentCommissioningSession.node_id, EquipmentCommissioningSession.bus_id).where(
+                EquipmentCommissioningSession.id == session_id,
+                EquipmentCommissioningSession.organization_id == organization_id,
+            )
+        ).first()
+        if place is None:
+            return None
+        node_id, bus_id = place
+        if node_id and bus_id:
+            self._lock_bus(db, organization_id, str(node_id), str(bus_id))
+        return node_id, bus_id
+
+    @staticmethod
+    def _lock_bus(db: Session, organization_id: str, node_id: str, bus_id: str) -> None:
+        # other databases (the SQLite of unit tests) have a single writer and need no lock
+        if db.get_bind().dialect.name != "postgresql":
+            return
+        db.execute(
+            text("SELECT pg_advisory_xact_lock(:lock_id)"),
+            {"lock_id": bus_ownership_lock_id(organization_id, node_id, bus_id)},
+        )
 
     def _settle_section_ownership(
         self,
@@ -691,6 +740,12 @@ class CommissioningActivationRepository:
         if row is None:
             raise CommissioningNotFoundError(session_id)
         return row
+
+
+def bus_ownership_lock_id(organization_id: str, node_id: str, bus_id: str) -> int:
+    """A stable signed 64-bit key of the advisory lock that serialises ownership decisions for one bus."""
+    digest = hashlib.sha256(f"commissioning-bus-ownership:{organization_id}:{node_id}:{bus_id}".encode()).digest()
+    return int.from_bytes(digest[:8], "big", signed=True)
 
 
 def _is_same_section_instrument(

@@ -994,6 +994,15 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         if journal["state"] == "recovery_required":
             return self._activation_response(request, journal)
         with self._bus_operation_lock, self._registry_lock:
+            # #2236: read again under the locks. A retry of this activation may have completed meanwhile; the
+            # earlier read would then lack the lifecycles to return to.
+            journal = self._commissioning_activation_journal.load(request.activation_id)
+            if journal is None:
+                raise ValueError("activation rollback journal was not found")
+            if journal["fingerprint_sha256"] != fingerprint:
+                raise ValueError("activation_id was already used for a different commissioning identity")
+            if journal["state"] in {"rolled_back", "recovery_required"}:
+                return self._activation_response(request, journal)
             state, document, registry_changed = self._rollback_under_locks(request, journal)
         # the scheduler takes the registry lock itself, so it is reconciled only after the locks are released
         if registry_changed:
