@@ -1446,6 +1446,23 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       reason: "Уточніть, будь ласка, одну величину: температуру чи тиск.",
     });
   }
+  if (
+    ENERGY.test(text) &&
+    (PRESSURE.test(text) || TEMPERATURE.test(text)) &&
+    !ALERTS.test(text) &&
+    !QUALITY.test(text)
+  ) {
+    // #2279 review: energy with temperature or pressure («average pressure and energy») is never answered for one of
+    // them as if it were the whole question
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "uk"
+          ? "Уточніть, будь ласка, одну величину: енергію, температуру чи тиск."
+          : "Please name one quantity: energy, temperature or pressure.",
+    });
+  }
   const intent = metricIntent(text, aggregations, period);
   if ((intent === "active_alerts" || intent === "alert_history") && alertStateCount(text) > 1) {
     // #2279 review: the journal tool reads one state at a time; several states are asked about, never reduced to one

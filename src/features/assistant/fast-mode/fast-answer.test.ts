@@ -507,4 +507,11 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).toBe("not_supported");
     expect(calls).toEqual([]);
   });
+
+  it("asks instead of answering one of energy and pressure (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const result = await answerFastQuery("average pressure and energy of CoolesSlim yesterday", run, OPTIONS);
+    expect(result.mode).toBe("clarification");
+    expect(calls).toEqual([]);
+  });
 });
