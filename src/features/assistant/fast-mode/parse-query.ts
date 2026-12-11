@@ -1416,6 +1416,22 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     });
   }
 
+  if (
+    /(?<![\p{L}])(?:except|excluding|other than|apart from|besides|крім|окрім|за винятком)(?![\p{L}])/iu.test(
+      text,
+    )
+  ) {
+    // #2279 review: an exclusion («except sensor 115-1») is never turned into a selection of the excluded sensor
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "uk"
+          ? "Виключення датчиків швидкий режим ще не підтримує. Назвіть, будь ласка, потрібний датчик або все обладнання."
+          : "Fast Mode cannot exclude sensors yet. Please name the sensor you want, or the whole equipment.",
+    });
+  }
+
   if (TIME_WEIGHTED.test(text)) {
     // #2279 review: the statistics tool gives the sample mean; a time-weighted mean is a different calculation
     return plan({

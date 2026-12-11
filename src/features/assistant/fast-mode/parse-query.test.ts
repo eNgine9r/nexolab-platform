@@ -1247,6 +1247,15 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("середня температура вітрини за вчора", CONTEXT).intent).toBe("temperature_statistics");
   });
 
+  it("asks about excluded sensors instead of selecting them (#2279 review)", () => {
+    for (const question of [
+      "current temperatures of CoolesSlim except sensor 115-1",
+      "температура вітрини, крім датчика 115-1",
+    ]) {
+      expect(parseQuery(question, CONTEXT).intent).toBe("clarify");
+    }
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
