@@ -1,3 +1,14 @@
+## 2026-12-11 (8) — Checkpoint: PRs #2264 and #2266 complete; merge waits for #1447
+
+- **PR #2264 (#2261)** head `8e294d94`:
+  - A third Codex finding is fixed: an active wizard session follows the move (`POST /api/v1/equipment/commissioning/sessions/{id}/address`). It moves only after the Device Agent's registry holds the instrument at the new address; it is audited, If-Match, idempotent, and the reverse call follows a rollback. Runbook step 14.2 (2a).
+  - CI: all checks pass except `Enforce vulnerability acceptance policy` and the Merge Gate that depends on it. No open review threads.
+- **PR #2266 (#2265)** head `ac4e0d32`: two server test expectations were updated (catalogue with profile 0; the inventory's `controllers` field). CI: everything passes except the vulnerability policy. No open review threads.
+- **Next for the owner:**
+  1. Decision on #1447. Then merge #2264, #2266 (rebasing the second) and #2241/#2245.
+  2. DR #1428 and approval of a new Device Agent and Telemetry Service release.
+  3. Registry steps per runbook section 14, each separately approved.
+
 ## 2026-12-11 (7) — Dixell after programming: К.120 move (#2261, PR #2264), nine controllers «Без датчиків» (#2265, PR #2266), К.115 errors explained (#2227)
 
 - **Owner's brief (#2230, 11:09 UTC):** all controllers programmed to the map 1, 7 … 61. The owner's read-only preflight at 13:04 Kyiv got an answer from all 66 addresses and 8 `valid` readings. Registry revision 57: К.115 active at 1; the old К.120 record at 7 `disabled` with 0 polling targets; К.120 physically at 31–32; К.116 (no probes) at 7.

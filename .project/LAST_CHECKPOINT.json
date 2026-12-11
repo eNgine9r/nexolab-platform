@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T11:45:00Z",
+  "timestamp": "2026-12-11T12:15:00Z",
   "actor": "codex",
-  "event": "Dixell after programming: K120 move code (PR #2264), controllers without probes (PR #2266), K115 errors explained (#2227); merges wait for #1447, installation for DR #1428 and approval.",
+  "event": "PRs #2264 (K120 move with identity, session follow) and #2266 (controllers without probes) complete; CI green except the #1447 vulnerability policy.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6619,7 +6619,11 @@
     "can_proceed": "K117-K119, K121-K125 at 13, 19, 25, 37, 43, 49, 55, 61 through the standard wizard",
     "after_restart_2026_12_11": "host restart 08:42 UTC: K115 input 1 reads; K115 inputs 2-4 and K120 input 2 only protocol errors; agent unchanged; owner asked about line changes",
     "sensorless": "PR #2266 (#2265): profile dixell-xjp60d-sections-0, zero polling targets, registry state «Без датчиків»",
-    "k115_errors_2227": "2026-12-11 11:18-11:33 UTC: 0 exhausted retries, first-attempt timeouts 4.3-17.5 %, value age <= 5 s; cause was the address conflict"
+    "k115_errors_2227": "2026-12-11 11:18-11:33 UTC: 0 exhausted retries, first-attempt timeouts 4.3-17.5 %, value age <= 5 s; cause was the address conflict",
+    "prs": {
+      "2264": "8e294d94 green except #1447",
+      "2266": "ac4e0d32 green except #1447"
+    }
   },
   "out_of_service_2239": {
     "issue": 2239,
