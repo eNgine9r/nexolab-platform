@@ -101,8 +101,9 @@ PLAN_SCHEMA = {
     "required": ["intent", "equipment_ref", "sensor_ref", "time_range", "aggregation"],
     "properties": {
         "intent": {"type": "string", "enum": INTENTS},
-        "equipment_ref": {"type": ["string", "null"]},
-        "sensor_ref": {"type": ["string", "null"]},
+        # #2301 review: the same contract as valid_plan(): non-empty references, 0 < hours ≤ 744, non-empty lists
+        "equipment_ref": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1, "pattern": "\\S"}]},
+        "sensor_ref": {"anyOf": [{"type": "null"}, {"type": "string", "minLength": 1, "pattern": "\\S"}]},
         "time_range": {
             "anyOf": [
                 {"type": "null"},
@@ -110,11 +111,19 @@ PLAN_SCHEMA = {
                     "type": "object",
                     "additionalProperties": False,
                     "required": ["type", "hours"],
-                    "properties": {"type": {"const": "relative"}, "hours": {"type": "number"}},
+                    "properties": {
+                        "type": {"const": "relative"},
+                        "hours": {"type": "number", "exclusiveMinimum": 0, "maximum": 744},
+                    },
                 },
             ]
         },
-        "aggregation": {"anyOf": [{"type": "null"}, {"type": "array", "items": {"type": "string", "enum": AGGREGATIONS}}]},
+        "aggregation": {
+            "anyOf": [
+                {"type": "null"},
+                {"type": "array", "minItems": 1, "items": {"type": "string", "enum": AGGREGATIONS}},
+            ]
+        },
     },
 }
 
