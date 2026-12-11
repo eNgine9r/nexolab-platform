@@ -3,17 +3,17 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T06:47:00Z",
+  "timestamp": "2026-12-11T06:56:00Z",
   "actor": "codex",
-  "event": "Owner package 6 applied; approved removals done; LAN of ce27c7ff prepared to PREVIEW_GREEN (receipt 976); production unchanged on 13496544.",
+  "event": "Released ce27c7ff on LAN (receipt 980) and :443 (receipts 983/984); no rollback; post-release reads PASS without credentials.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "aFeKNqyDVztv8ZgI9-5aj",
-    "frontend_release": "stage2 dashboard 13496544 build aFeKNqyDVztv8ZgI9-5aj (LAN, :8443, :8444); protected external UI 13496544 build y_Sh4-BApPSXvEN04KCLW (:443/:3105), deployed 2026-12-10 19:28 and 19:37 UTC",
-    "frontend_rollback_release": "LAN 8a162f49ca1e553079e6f7bf50d64e9fe6d8e147 build HDirBYhj0ty9jq10RZJGQ; :443 8a162f49ca1e553079e6f7bf50d64e9fe6d8e147 build P1HmAuSdfiMPg9ZUGUtH1",
-    "frontend_runtime_evidence": "Operator Broker receipts 947/953 (LAN PREVIEW_GREEN, STAGE2_FRONTEND_GREEN) and 955/956 (:443 HTTPS_FRONTEND_PREPARE_PASS, HTTPS_FRONTEND_GREEN), 2026-12-10",
+    "frontend_build_id": "WbQZ3lI3gD-0bA_qrpmvw",
+    "frontend_release": "stage2 dashboard ce27c7ff build WbQZ3lI3gD-0bA_qrpmvw (LAN, :8443, :8444); protected external UI ce27c7ff build 3NNd0NPEC4wprBm_V4JN7 (:443/:3105), deployed 2026-12-11 06:51 and 06:55 UTC",
+    "frontend_rollback_release": "LAN 13496544e11e99289a89f6b1247d3fbfef8537de build aFeKNqyDVztv8ZgI9-5aj; :443 13496544e11e99289a89f6b1247d3fbfef8537de build y_Sh4-BApPSXvEN04KCLW",
+    "frontend_runtime_evidence": "Operator Broker receipts 976/980 (LAN PREVIEW_GREEN, STAGE2_FRONTEND_GREEN) and 983/984 (:443 HTTPS_FRONTEND_PREPARE_PASS, HTTPS_FRONTEND_GREEN), 2026-12-11",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner: approve deploy.lan-frontend phase=execute for ce27c7ff (artifact 164b3cf0…, expect_current 13496544 / aFeKNqyDVztv8ZgI9-5aj), then the :443 step. Product Owner: decide #1447. Agent: execute only after that approval, then post-release checks.",
+  "next_action": "Site: section 13 and the open sections of the site sheet (signed-in person). Product Owner: decide #1447 (blocks #2241 and #2245). Owner: Dixell cabinet steps (#2230/#2227). Agent: record site results when they arrive.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6662,8 +6662,8 @@
       "#2256 focus kept inside a module across a layout change"
     ],
     "supersedes": "candidates 5785f55d (run 48678724288) and 284ff067 (run 48671984847), verified and never released",
-    "status": "LAN prepared to PREVIEW_GREEN (receipt 976); execute waits for the owner's approval",
-    "free_space_gib": 23.15,
+    "status": "released 2026-12-11 (LAN receipt 980, :443 receipts 983/984); no rollback",
+    "free_space_gib": 22.5,
     "required_for_lan_prepare_gib": 23.88,
     "replaces": "LAN 13496544 build aFeKNqyDVztv8ZgI9-5aj; :443 13496544 build y_Sh4-BApPSXvEN04KCLW"
   }

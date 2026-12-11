@@ -33,9 +33,40 @@ The same procedure deployed `c3420ffc` and `3ac0322f` (Operator Broker receipts 
 | Owner approvals | **Given on 2026-12-10** by the owner in the session: `storage.cleanup-regenerable` and the activation of `8a162f49`, the LAN first, then `:443`, with automatic rollback. Removal of anything (`storage.remove-*`) always needs its own approval                                                                                     |
 | DR #1428        | Not affected: frontend only, no backend or Device Agent activation                                                                                                                                                                                                                                                                   |
 
-## Next candidate: `ce27c7ff` (prepared 2026-12-11, not released)
+## Release of `ce27c7ff` executed on 2026-12-11
 
-Built from `ce27c7ff4069132436ae76c952e7df9ab10f0d0d` (`main` after #2256; CI on that commit is GREEN) by «Frontend Release Artifact», run 48684570964. GitHub keeps the artifacts until 2026-12-18. It replaces the candidates `284ff067` (run 48671984847) and `5785f55d` (run 48678724288), which were verified the same way and never released: two fixes of the keyboard focus on the Overview were merged before the space for a release was there.
+Both interfaces run `ce27c7ff4069132436ae76c952e7df9ab10f0d0d`. The owner approved the activation on 2026-12-11; LAN first, `:443` after a successful LAN check. No rollback was needed.
+
+| Time, UTC   | Step                                                                  | Receipt  | Result                                                                                                        |
+| ----------- | --------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| 06:31       | owner package 6 applied by the owner                                  | —        | ten superseded build-input directories removed; two one-time approvals issued                                 |
+| 06:37–06:38 | `storage.remove-images`, `storage.remove-workspaces` (owner-approved) | 973, 974 | image `wp2c-stage2-c3420ffc309a` (unreferenced) and `nexolab-1518-artifacts-3aaec39a` removed; 24.65 GiB free |
+| 06:44–06:46 | `deploy.lan-frontend phase=prepare`                                   | 976      | `PREVIEW_GREEN`, rollback identity `13496544` verified, `STAGE2_CHECK_PASS NO_WRITES`; production unchanged   |
+| 06:47       | `storage.cleanup-regenerable build_cache=all-unused`                  | —        | 21.01 → 23.15 GiB                                                                                             |
+| 06:51       | `deploy.lan-frontend phase=execute`                                   | 980      | `STAGE2_FRONTEND_GREEN`; rollback identity `13496544` verified before the switch                              |
+| 06:54–06:55 | `deploy.https-frontend phase=prepare`, then `phase=execute`           | 983, 984 | `HTTPS_FRONTEND_PREPARE_PASS`, `HTTPS_FRONTEND_GREEN`; 22.50 GiB free                                         |
+
+Two calls were refused before they changed anything: the first LAN `prepare` (receipt 975) because the ZIP was not yet named by its digest in the inbox, and the first `:443` `prepare` (receipt 982) because `expect_current_*` belongs to `execute` only.
+
+Read after the release, without credentials:
+
+| Check                                                                 | Result                                                                                                 |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| LAN identity, `GET http://172.18.48.66:3000/api/runtime-identity`     | `ce27c7ff4069132436ae76c952e7df9ab10f0d0d`, build `WbQZ3lI3gD-0bA_qrpmvw`                              |
+| `:443` identity, `GET http://127.0.0.1:3105/api/runtime-identity`     | `ce27c7ff4069132436ae76c952e7df9ab10f0d0d`, build `3NNd0NPEC4wprBm_V4JN7`                              |
+| Containers before and after the LAN switch (`docker.containers`)      | only the dashboard changed its image and is `healthy`; every other container kept its image and uptime |
+| LAN pages (11 routes) and `:443` upstream pages (root, sign-in, live) | HTTP 200                                                                                               |
+| Public address                                                        | HTTP 302 to `/oauth2/start`; the gate answers `/ping` with 200 on `127.0.0.1:4180`                     |
+| Telemetry service                                                     | `ready`, ingestion lag 0.12 s; the Device Agent keeps sampling                                         |
+| Served bundles on both interfaces                                     | contain the new code: the «Поза роботою» passport note, the Overview strip, the explicit focus return  |
+
+- **Rollback targets now:** LAN `13496544` / `aFeKNqyDVztv8ZgI9-5aj`, `:443` `13496544` / `y_Sh4-BApPSXvEN04KCLW`; `8a162f49` one step down. Calls as in «Rollback».
+- **Not verified here:** everything that needs a signed-in person or the site — section 13 of `docs/operations/redesign-site-checks-2026-12.md` and the open sections of that sheet.
+- **«Поза роботою»:** the passport names the mode as unavailable; the backend (PR #2241) is not merged or activated.
+
+## Candidate record: `ce27c7ff` (prepared 2026-12-11, released the same day)
+
+Released the same day (section above). Built from `ce27c7ff4069132436ae76c952e7df9ab10f0d0d` (`main` after #2256; CI on that commit is GREEN) by «Frontend Release Artifact», run 48684570964. GitHub keeps the artifacts until 2026-12-18. It replaces the candidates `284ff067` (run 48671984847) and `5785f55d` (run 48678724288), which were verified the same way and never released: two fixes of the keyboard focus on the Overview were merged before the space for a release was there.
 
 | Artifact | GitHub artifact | Build id                | SHA-256 of the ZIP                                                 | Public contract             |
 | -------- | --------------- | ----------------------- | ------------------------------------------------------------------ | --------------------------- |
