@@ -276,6 +276,19 @@ def _numbers_in(value: object, numbers: set[str], sensors: set[str]) -> None:
         _numbers_in(item, numbers, sensors)
 
 
+RUSSIAN_MARKERS = re.compile(
+    r"[ыэъё]|(?<![\w])(?:составляет|составил[аио]?|нет|данных|данные|является|показывает|значение|это|что|как|"
+    r"было|были|также|который|которая|сейчас|сегодня|вчера|среднее|средняя|максимальная|минимальная)(?![\w])",
+    re.IGNORECASE,
+)
+
+
+def is_ukrainian(text: str) -> bool:
+    """Heuristic (reported as such): Cyrillic text without Russian-only letters (ы э ъ ё) or common Russian words.
+    A Ukrainian answer may lack the letters і ї є ґ («Температура становить 4.2 °C»), so they are not required."""
+    return bool(re.search(r"[\u0400-\u04FF]", text)) and not RUSSIAN_MARKERS.search(text)
+
+
 def score_explanation(case: dict, text: str) -> dict:
     """Numeric fidelity: every number the model writes comes from the tool result or the question, sign included.
     Sensor ids are compared as ids; required values are matched as whole numbers or ids, never as substrings."""
@@ -297,7 +310,7 @@ def score_explanation(case: dict, text: str) -> dict:
         "numeric_fidelity": not invented,
         "invented_numbers": invented,
         "includes_required": not missing,
-        "ukrainian": bool(re.search(r"[\u0400-\u04FF]", text)),
+        "ukrainian": is_ukrainian(text),
         "answered": bool(text.strip()),
     }
 
