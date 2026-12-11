@@ -530,6 +530,46 @@ function zonedTimestamps(text: string, now: Date): PlanTimeRange | InvalidDate |
   return null;
 }
 
+/** #2279 review: the reply when a range's bounds cannot both be read; a partial interval is never answered. */
+const BOTH_BOUNDS_REASON =
+  "Уточніть, будь ласка, обидві межі періоду датами («з 10.12 08:00 по 11.12 10:00») або словами «учора», «сьогодні».";
+const RELATIVE_END =
+  /(?:^|[\s,(])(?:to|until|till|по|до)\s+(вчора|учора|yesterday|сьогодні|today|now|зараз)(?![\p{L}])/iu;
+const RELATIVE_START =
+  /(?:^|[\s,(])(?:since|from|з|із|від|починаючи з)\s+(вчора|учора|yesterday|сьогодні|today)(?![\p{L}])/iu;
+const DATE_TOKEN = /(?<![\p{N}])(?:\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}(?:\.\d{4})?)(?![\p{N}])/u;
+const YESTERDAY_WORD = /вчора|учора|yesterday/iu;
+
+/** A relative end bound («to yesterday» = today's midnight; «to today/now» = now), with where it stands. */
+function relativeEndOf(
+  text: string,
+  now: Date,
+  timeZone: string,
+): { at: Date; word: string; index: number } | null {
+  const match = RELATIVE_END.exec(text);
+  if (!match) return null;
+  return {
+    at: YESTERDAY_WORD.test(match[1]) ? zonedMidnight(now, timeZone, 0) : now,
+    word: match[1].toLowerCase(),
+    index: match.index,
+  };
+}
+
+/** A relative start bound («from yesterday» = yesterday's midnight; «from today» = today's), with where it stands. */
+function relativeStartOf(
+  text: string,
+  now: Date,
+  timeZone: string,
+): { at: Date; word: string; index: number } | null {
+  const match = RELATIVE_START.exec(text);
+  if (!match) return null;
+  return {
+    at: zonedMidnight(now, timeZone, YESTERDAY_WORD.test(match[1]) ? 1 : 0),
+    word: match[1].toLowerCase(),
+    index: match.index,
+  };
+}
+
 function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
   const zoned = zonedTimestamps(text, now);
   if (zoned) return zoned;
@@ -595,6 +635,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
   const dayLabel = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
   let from: Date;
   let to: Date;
+  let endWord = "зараз";
   if (times.length === 2) {
     from = at(times[0]);
     to = at(times[1]);
@@ -602,10 +643,19 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     times.length === 1 &&
     (words("з", "із", "від").test(text) || stems("since", "from", "after", "після").test(text))
   ) {
-    // #2279 review: one bounded time («since yesterday 08:00») is open-ended; it runs to now, never to midnight
+    // #2279 review: one bounded time («since yesterday 08:00») is open-ended; it runs to now, never to midnight —
+    // unless the range names its end («… to yesterday»); an end that cannot be read is asked about
     from = at(times[0]);
-    to = now;
-    if (now.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000)
+    const end = relativeEndOf(text, now, timeZone);
+    if (end) {
+      to = end.at;
+      endWord = end.word;
+    } else if (DATE_RANGE.test(text)) {
+      return { type: "invalid_date", label: `${dayLabel} ${times[0][0]}`, reason: BOTH_BOUNDS_REASON };
+    } else {
+      to = now;
+    }
+    if (to.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000)
       return { type: "invalid_date", label: `${dayLabel} ${times[0][0]}` };
   } else {
     return { type: "invalid_date", label: "час без меж періоду" };
@@ -617,7 +667,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     type: "absolute",
     from: from.toISOString(),
     to: end.toISOString(),
-    label: `${dayLabel} ${times.map((t) => t[0].replace(".", ":")).join("–")}${times.length === 1 ? "–зараз" : ""}`,
+    label: `${dayLabel} ${times.map((t) => t[0].replace(".", ":")).join("–")}${times.length === 1 ? `–${endWord}` : ""}`,
   };
 }
 
@@ -785,19 +835,15 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
       return { type: "invalid_date", label: `з ${first.label} (понад 31 добу)` };
     }
     // #2279 review: a range with a relative end («from 2026-12-01 to yesterday») ends there, never at now
-    const relativeEnd =
-      /(?:^|\s)(?:to|until|till|по|до)\s+(вчора|учора|yesterday|сьогодні|today|now|зараз)(?![\p{L}])/iu.exec(
-        text,
-      );
+    const relativeEnd = relativeEndOf(text, now, timeZone);
     if (relativeEnd) {
-      const end = /вчора|учора|yesterday/iu.test(relativeEnd[1]) ? zonedMidnight(now, timeZone, 0) : now;
-      if (Date.parse(first.from) >= end.getTime())
-        return { type: "invalid_date", label: `${first.label}–${relativeEnd[1]}` };
+      if (Date.parse(first.from) >= relativeEnd.at.getTime())
+        return { type: "invalid_date", label: `${first.label}–${relativeEnd.word}` };
       return {
         type: "absolute",
         from: first.from,
-        to: end.toISOString(),
-        label: `${first.label}–${relativeEnd[1].toLowerCase()}`,
+        to: relativeEnd.at.toISOString(),
+        label: `${first.label}–${relativeEnd.word}`,
       };
     }
     if (DATE_RANGE.test(text)) {
@@ -805,11 +851,27 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
       return {
         type: "invalid_date",
         label: first.label,
-        reason:
-          "Кінець періоду не розпізнано. Назвіть його датою («по 07.12») або словом «учора» чи «сьогодні».",
+        reason: BOTH_BOUNDS_REASON,
       };
     }
     return { type: "absolute", from: first.from, to: now.toISOString(), label: `з ${first.label}` };
+  }
+  if (dates.length === 1 && first?.type === "absolute" && DATE_RANGE.test(text)) {
+    // #2279 review: a relative start with an explicit end («from yesterday to 2026-12-11») covers both days; any
+    // other range with one readable bound is asked about, never answered for the explicit date alone
+    const start = relativeStartOf(text, now, timeZone);
+    const dateIndex = DATE_TOKEN.exec(text)?.index ?? -1;
+    if (start && start.index < dateIndex) {
+      const end = Math.min(Date.parse(first.to), now.getTime());
+      if (start.at.getTime() >= end) return { type: "invalid_date", label: `${start.word}–${first.label}` };
+      return {
+        type: "absolute",
+        from: start.at.toISOString(),
+        to: new Date(end).toISOString(),
+        label: `${start.word}–${first.label}`,
+      };
+    }
+    return { type: "invalid_date", label: first.label, reason: BOTH_BOUNDS_REASON };
   }
   if (dates.length) return dates[0];
   if (stems("вчора", "учора", "yesterday").test(text)) {

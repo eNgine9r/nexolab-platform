@@ -911,6 +911,22 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     }
   });
 
+  it("reads mixed relative and explicit range bounds, or asks (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim from yesterday to 2026-12-11", CONTEXT).timeRange,
+    ).toMatchObject({ from: "2026-12-09T22:00:00.000Z", to: "2026-12-11T12:00:00.000Z" });
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2026-12-01 08:00 to yesterday", CONTEXT).timeRange,
+    ).toMatchObject({ from: "2026-12-01T06:00:00.000Z", to: "2026-12-10T22:00:00.000Z" });
+    // the clock time cannot be placed on the right day: asked, never answered for another interval
+    expect(
+      parseQuery("average temperature of CoolesSlim from yesterday 08:00 to 2026-12-11", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
