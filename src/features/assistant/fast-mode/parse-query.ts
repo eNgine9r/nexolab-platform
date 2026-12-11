@@ -1162,6 +1162,23 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       ? equipmentRef
       : (equipmentRef ?? (inherit ? previous?.equipmentRef : null) ?? context.currentEquipment ?? null);
     const statisticPeriod = period ?? inheritedPeriod;
+    if (
+      inherit &&
+      previous?.intent === "compare_periods" &&
+      (intent === "temperature_statistics" || intent === "pressure_statistics")
+    ) {
+      // #2279 review: «And maximum pressure?» after a comparison stays a comparison of the same periods
+      return plan({
+        ...previous,
+        lang,
+        metric: intent === "pressure_statistics" ? "pressure" : "temperature",
+        timeRange: period ?? previous.timeRange,
+        comparisonRange: period ? null : previous.comparisonRange,
+        assumedPeriod: period ? false : previous.assumedPeriod,
+        aggregation: aggregations.length ? aggregations : previous.aggregation,
+        reason: null,
+      });
+    }
     if (statistic && intent !== "alert_history" && !sensor && !equipment) {
       return plan({
         intent: "clarify",
@@ -1188,8 +1205,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
           ? "pressure"
           : intent === "temperature_statistics"
             ? "temperature"
-            : intent === "data_quality"
-              ? // #2279 review: quality of both quantities is not narrowed to one
+            : intent === "data_quality" || alerts
+              ? // #2279 review: quality of both quantities is not narrowed to one; an alarm question keeps the
+                // quantity it names so the scope guard can see it
                 PRESSURE.test(text) && TEMPERATURE.test(text)
                 ? null
                 : PRESSURE.test(text)

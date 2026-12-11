@@ -300,7 +300,8 @@ export async function answerFastQuery(
   if (plan.intent === "active_alerts" || plan.intent === "alert_history") {
     // #2279 review: the journal tool does not filter by equipment or period; a scoped question is not answered
     // with the count of the whole journal
-    if (plan.equipmentRef || plan.sensorRef || plan.timeRange || plan.alertSeverity) {
+    // a quantity («pressure alarms»), like equipment, sensor, period or severity, is a filter the journal tool lacks
+    if (plan.equipmentRef || plan.sensorRef || plan.timeRange || plan.alertSeverity || plan.metric) {
       return answer(
         "not_supported",
         plan,

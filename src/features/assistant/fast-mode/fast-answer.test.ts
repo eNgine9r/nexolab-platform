@@ -469,4 +469,12 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(calls.map((call) => call.name)).toEqual(["get_active_alerts"]);
     expect(result.text).toBe("No active alarms (in the whole journal you can see).");
   });
+
+  it("does not answer a quantity-scoped alarm question with the whole journal (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    expect((await answerFastQuery("How many pressure alarms are active?", run, OPTIONS)).mode).toBe(
+      "not_supported",
+    );
+    expect(calls).toEqual([]);
+  });
 });

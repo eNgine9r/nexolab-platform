@@ -851,6 +851,16 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toMatchObject({ from: "2026-12-09T22:30:00.000Z", to: "2026-12-09T23:30:00.000Z" });
   });
 
+  it("keeps a comparison for quantity-and-aggregation follow-ups (#2279 review)", () => {
+    const comparison = parseQuery("compare temperature of CoolesSlim today with yesterday", CONTEXT);
+    expect(parseQuery("And maximum pressure?", { ...CONTEXT, previous: comparison })).toMatchObject({
+      intent: "compare_periods",
+      metric: "pressure",
+      aggregation: ["maximum"],
+      comparisonRange: { label: "вчора" },
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
