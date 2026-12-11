@@ -315,8 +315,15 @@ const STATISTICS = stems("статистик", "statistic", "stats", "зведе
 // ---- sensors and equipment ------------------------------------------------------------------------------------
 
 /** «115-1», «115 1», «датчика 115-3», «DIX-115-T01», «К.120 вхід 2», «120-2». */
+/** Timestamps, clock times and their zone offsets are not sensor names («…T10:00-02:00» is not «0-2»). */
+function withoutTimes(text: string): string {
+  return text
+    .replace(/\d{4}-\d{2}-\d{2}[tT ]\d{1,2}:\d{2}(?::\d{2})?(?:[zZ]|[+-]\d{2}:?\d{2})?/gu, " ")
+    .replace(/\d{1,2}:\d{2}(?::\d{2})?(?:\s*[+-]\d{2}:?\d{2})?/gu, " ");
+}
+
 function sensorReference(original: string): string | null {
-  const text = original.normalize("NFKC");
+  const text = withoutTimes(original.normalize("NFKC"));
   const inventory = /DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/iu.exec(text);
   if (inventory) return dixellCompactLabel(inventory[0]);
   const marking =
@@ -339,7 +346,7 @@ function sensorReference(original: string): string | null {
 
 /** #2279 review: every distinct sensor a question names («115-1 and 115-2»), by the same rules. */
 function sensorReferenceCount(original: string): number {
-  const text = original.normalize("NFKC");
+  const text = withoutTimes(original.normalize("NFKC"));
   const found = new Set<string>();
   for (const match of text.matchAll(/DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/giu)) {
     const label = dixellCompactLabel(match[0]);
@@ -1168,7 +1175,27 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const intent = metricIntent(text, aggregations, period);
   if ((intent === "active_alerts" || intent === "alert_history") && alertStateCount(text) > 1) {
     // #2279 review: the journal tool reads one state at a time; several states are asked about, never reduced to one
-    return plan({ intent: "clarify", lang, reason: "Уточніть, будь ласка, один стан тривог." });
+    return plan({
+      intent: "clarify",
+      lang,
+      reason: lang === "uk" ? "Уточніть, будь ласка, один стан тривог." : "Please name one alarm state.",
+    });
+  }
+  if (
+    (intent === "active_alerts" || intent === "alert_history") &&
+    PRESSURE.test(text) &&
+    TEMPERATURE.test(text)
+  ) {
+    // #2279 review: the journal cannot be filtered by quantity; a question about several is never answered with the
+    // whole journal (one named quantity reaches the executor's scope guard through `metric`)
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "uk"
+          ? "Журнал тривог поки не розрізняє величини. Запитайте про всі тривоги без уточнення величини."
+          : "The alarm journal cannot be filtered by quantity yet. Ask about all alarms without naming a quantity.",
+    });
   }
   if (intent) {
     const statistic = STATISTIC_INTENTS.has(intent);
@@ -1225,7 +1252,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
             ? "temperature"
             : intent === "data_quality" || alerts
               ? // #2279 review: quality of both quantities is not narrowed to one; an alarm question keeps the
-                // quantity it names so the scope guard can see it
+                // quantity it names so the scope guard can see it (two named quantities are handled above)
                 PRESSURE.test(text) && TEMPERATURE.test(text)
                 ? null
                 : PRESSURE.test(text)

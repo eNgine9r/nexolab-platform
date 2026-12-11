@@ -870,6 +870,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("How many resolved alarms?", CONTEXT).alertState).toBe("resolved");
   });
 
+  it("never reads a timestamp offset as a sensor (#2279 review)", () => {
+    const plan = parseQuery(
+      "average temperature of CoolesSlim from 2026-12-10T10:00-02:00 to 2026-12-10T12:00-02:00",
+      CONTEXT,
+    );
+    expect(plan.sensorRef).toBeNull();
+    expect(plan.timeRange).toMatchObject({
+      from: "2026-12-10T12:00:00.000Z",
+      to: "2026-12-10T14:00:00.000Z",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

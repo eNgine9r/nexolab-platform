@@ -488,4 +488,12 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).toBe("not_supported");
     expect(calls).toEqual([]);
   });
+
+  it("keeps a two-quantity alarm question scoped (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    expect(
+      (await answerFastQuery("How many temperature and pressure alarms are active?", run, OPTIONS)).mode,
+    ).toBe("clarification");
+    expect(calls).toEqual([]);
+  });
 });
