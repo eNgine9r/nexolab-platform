@@ -431,6 +431,20 @@ class ChangeImpactClassifierTests(unittest.TestCase):
         self.assertFalse(result["state_only"])
         self.assertEqual(result["verification"]["required_external_workflows"], [])
 
+    def test_ai_lite_benchmark_is_explicit_verification_only_tooling(self) -> None:
+        """#2280: the local model benchmark is a standalone tool; its workflow is CI governance."""
+        result = classify([
+            "scripts/ai-lite-benchmark.py",
+            "scripts/ai-lite-benchmark-pi.sh",
+            "docs/benchmarks/ai-lite/README.md",
+            "docs/benchmarks/ai-lite/control-queries.jsonl",
+            "docs/benchmarks/ai-lite/candidates.json",
+        ])
+        self.assertEqual(result["classes"], ["verification_tooling"])
+        self.assertEqual(result["unknown_files"], [])
+        self.assertFalse(result["fail_closed"])
+        self.assertEqual(result["verification"]["required_external_workflows"], [])
+
     def test_energy_benchmark_registration_does_not_waive_unknown_script_gates(self) -> None:
         result = classify([
             "scripts/energy-history-export-benchmark.py",

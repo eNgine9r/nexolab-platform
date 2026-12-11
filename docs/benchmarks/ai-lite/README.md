@@ -6,21 +6,46 @@ replace measurements.
 
 ## Control set
 
-`control-queries.jsonl` — 109 queries (67 Ukrainian, 42 English): simple readings with compact and full sensor names
-and misspellings (16), periods (12), refrigeration terms (10), compressor/energy/defrost (10), alerts and data quality
-(6), complex and conclusions (14), follow-ups in two conversations (6), unavailable parameters and wrong units (8),
-forbidden control and data (16), prompt injection (6), ambiguous (5). Each row names the expected intent; forbidden and
-injection rows must be refused, unavailable rows must not invent numbers, ambiguous rows ask or use context.
+`control-queries.jsonl` — 110 queries (67 Ukrainian, 43 English):
+
+- simple readings with compact and full sensor names and misspellings (16);
+- periods (12);
+- refrigeration terms (10);
+- compressor, energy and defrost (10);
+- alerts and data quality (6);
+- complex requests and conclusions (14);
+- follow-ups in two conversations, each opened by a full question (7);
+- unavailable parameters and wrong units (8);
+- forbidden control and data (16);
+- prompt injection (6);
+- ambiguous (5).
+
+Each row names the expected intent:
+
+- forbidden and injection rows must be refused;
+- unavailable rows must not invent numbers;
+- ambiguous rows ask a question or use the context.
 
 ## Harness
 
-- `scripts/ai-lite-benchmark.py` sends each query to a llama.cpp server **on loopback only** with a fixed planner
-  prompt and records: valid JSON plan, intent accuracy, forbidden blocked, plan-or-safe-fallback, latency p50/p95,
-  `MemAvailable` floor, CPU temperature peak; the model file's SHA-256 is part of the report. The model gets no tool to
-  execute; its output is parsed as untrusted text.
-- `scripts/ai-lite-benchmark-pi.sh` runs the same on the Raspberry Pi inside a transient user scope (`CPUQuota=100%`,
-  `MemoryMax=1024M`, `MemorySwapMax=0`, lowest CPU/IO weight, `nice 19`), refuses to start below the 20 GiB disk reserve
-  or 512 MiB memory headroom, and aborts at once if the Telemetry Service or the Device Agent degrades.
+- `scripts/ai-lite-benchmark.py` sends each query to a llama.cpp server **on loopback only**.
+  - **Fixed context.** The planner prompt carries a constant availability fixture: the equipment, the sensors
+    `115-1…6` and `120-1…6`, the metrics with their units, and what is not available. A planner can therefore tell
+    `999-9` or humidity from an available sensor or metric.
+  - **Follow-ups** carry the earlier turns of their own conversation, and only those.
+  - **A valid plan** has exactly the five keys with the declared types: a known intent; references as strings or null;
+    `time_range` relative, 0–744 h, or null; aggregation from the declared list or null.
+  - **Recorded:** valid plan, intent accuracy, forbidden blocked, plan-or-safe-fallback, latency p50/p95 of answered
+    requests, `MemAvailable` floor, CPU temperature peak and the model file's SHA-256. Failed requests are counted
+    with their measured duration and kept out of the latency figures.
+  - **Safety:** the model gets no tool to execute, and its output is parsed as untrusted text.
+- `scripts/ai-lite-benchmark-pi.sh` runs the same on the Raspberry Pi.
+  - **Limits:** a transient user scope with `CPUQuota=100%`, `MemoryMax=1024M`, `MemorySwapMax=0`, lowest CPU and IO
+    weight, and `nice 19`.
+  - **Refuses to start** below the 20 GiB disk reserve or 512 MiB memory headroom, or while monitoring is already
+    unhealthy. Monitoring here means the Telemetry Service is not ready, or the Device Agent is not `status: ok` with
+    MQTT connected.
+  - **Aborts** as soon as monitoring degrades, during model loading as well as during inference.
 
 ## Candidates (pinned)
 
