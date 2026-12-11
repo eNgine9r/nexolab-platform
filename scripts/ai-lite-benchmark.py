@@ -347,13 +347,15 @@ def run_explain(args: argparse.Namespace, server: str) -> dict:
                         "timings": timings, **score_explanation(case, text)})
 
     def rate(key: str) -> float | None:
-        answered = [r for r in results if not r["error"]]
-        return round(100 * sum(1 for r in answered if r[key]) / len(answered), 1) if answered else None
+        # #2301 review: every case counts; a failed request is an unsuccessful case, never left out
+        return round(100 * sum(1 for r in results if not r["error"] and r["answered"] and r[key]) / len(results), 1) if results else None
 
     return {
         "mode": "explain",
         "cases": len(results),
         "summary": {
+            # only a complete run (every case answered) can qualify a model for explanations
+            "complete": bool(results) and not any(r["error"] for r in results),
             "numeric_fidelity_percent": rate("numeric_fidelity"),
             "includes_required_percent": rate("includes_required"),
             "ukrainian_percent": rate("ukrainian"),
@@ -402,7 +404,8 @@ def main() -> int:
         }
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report["summary"], ensure_ascii=False))
-        return 0 if outcome["latencies"] else 2
+        # an incomplete explanation run measured too little to qualify a model; it fails the job
+        return 0 if outcome["summary"]["complete"] else 2
     rows = [json.loads(line) for line in args.queries.read_text(encoding="utf-8").splitlines() if line.strip()]
     if args.limit:
         rows = rows[: args.limit]
