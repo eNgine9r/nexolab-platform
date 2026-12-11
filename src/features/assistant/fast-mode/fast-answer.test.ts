@@ -575,4 +575,22 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(equipment.text).toContain("115-2");
     expect(equipment.text).not.toContain("42.0 W");
   });
+
+  it("limits data quality of «temperature and pressure» to those channels (#2279 review)", async () => {
+    const mixed = () => ({
+      status: "available",
+      items: [
+        reading("115-1", 4.2),
+        { ...reading("115-2", 3.1), metric: "pressure.process", unit: "bar" },
+        { ...reading("115-3", 42), metric: "energy.active_power", unit: "W" },
+      ],
+    });
+    const { run, calls } = fakeTools({
+      get_current_readings: mixed,
+      get_data_quality: () => ({ status: "available", items: [statistics("115-1", 2.1, 6.84, 4.05)] }),
+    });
+    await answerFastQuery("data quality of temperature and pressure of CoolesSlim yesterday", run, OPTIONS);
+    const quality = calls.find((call) => call.name === "get_data_quality");
+    expect(quality?.params.channelIds).toEqual(["rs485:115-1", "rs485:115-2"]);
+  });
 });

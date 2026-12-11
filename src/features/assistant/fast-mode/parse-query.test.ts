@@ -1092,6 +1092,19 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("data quality of CoolesSlim yesterday", CONTEXT).intent).toBe("data_quality");
   });
 
+  it("asks about a duration inside a named day (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim for the first 2 hours of yesterday", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+    expect(parseQuery("average temperature of CoolesSlim over the last 2 hours", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 2,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

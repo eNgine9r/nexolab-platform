@@ -481,7 +481,28 @@ export async function answerFastQuery(
 
   // statistics: temperature, pressure, data quality, comparison
   const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
-  const channelIds = target.reading ? [target.reading.channelId] : undefined;
+  // #2279 review: data quality of «temperature and pressure» covers those channels only (the tool takes one metric)
+  const unionChannels =
+    plan.intent === "data_quality" && !target.reading && !plan.metric && wanted.length === 2
+      ? target.readings
+          .filter(
+            (reading) =>
+              reading.metric === "unknown" ||
+              wanted.some((family) => metricMatches(reading.metric ?? "temperature", family)),
+          )
+          .map((reading) => reading.channelId)
+      : undefined;
+  if (unionChannels && !unionChannels.length) {
+    return answer(
+      "unavailable",
+      plan,
+      lang === "uk"
+        ? "Датчиків температури чи тиску на цьому обладнанні немає."
+        : "No temperature or pressure sensors on this equipment.",
+      evidence,
+    );
+  }
+  const channelIds = target.reading ? [target.reading.channelId] : unionChannels;
   // a question about a sensor that names no quantity uses the sensor's own (a pressure sensor → pressure)
   const pressure =
     plan.intent === "pressure_statistics" ||

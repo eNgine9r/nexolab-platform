@@ -1007,6 +1007,21 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     }
     return { type: "invalid_date", label: first.label, reason: BOTH_BOUNDS_REASON };
   }
+  // #2279 review: a duration inside a named day («the first 2 hours of yesterday») is not the whole day; it is asked
+  // about, never answered for the day
+  if (
+    (dates.length > 0 || stems("вчора", "учора", "yesterday", "сьогодн", "today").test(text)) &&
+    /(?<![\p{N}.,])\d+(?:[.,]\d{1,2})?\s*(?:годин|год\.?|hours?|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu.test(
+      text,
+    )
+  ) {
+    return {
+      type: "invalid_date",
+      label: "тривалість у межах дня",
+      reason:
+        "Уточніть, будь ласка, період межами за часом («учора з 00:00 до 02:00») або лише тривалістю («за останні 2 години»).",
+    };
+  }
   if (dates.length) return dates[0];
   if (stems("вчора", "учора", "yesterday").test(text)) {
     const from = zonedMidnight(now, timeZone, 1);
