@@ -332,8 +332,19 @@ export async function answerFastQuery(
     return answer("answer", plan, `${target.equipment.name} · ${line}`, evidence);
   }
   if (plan.intent === "current_readings" || plan.intent === "current_reading") {
-    const lines = target.readings.map((reading) => readingLine(reading, timeZone, lang));
-    const empty = lang === "uk" ? "Немає прив'язаних датчиків." : "No sensors are bound.";
+    // #2279 review: «current pressure» shows the pressure readings only
+    const shown = plan.metric
+      ? target.readings.filter((reading) => (reading.metric ?? "temperature") === plan.metric)
+      : target.readings;
+    const lines = shown.map((reading) => readingLine(reading, timeZone, lang));
+    const empty =
+      plan.metric === "pressure"
+        ? lang === "uk"
+          ? "Датчиків тиску на цьому обладнанні немає."
+          : "No pressure sensors on this equipment."
+        : lang === "uk"
+          ? "Немає прив'язаних датчиків."
+          : "No sensors are bound.";
     return answer(
       "answer",
       plan,
@@ -391,6 +402,31 @@ export async function answerFastQuery(
 
   if (tool === "compare_periods") {
     const comparison = result as { first: ToolList<Statistics>; second: ToolList<Statistics> };
+    // #2279 review: a period without data is said so, never shown as an empty comparison
+    const missing = (part: ToolList<Statistics>) =>
+      part.status !== "available" || !part.items.some((item) => item.validCount > 0);
+    if (missing(comparison.first) || missing(comparison.second)) {
+      const which =
+        missing(comparison.first) && missing(comparison.second)
+          ? lang === "uk"
+            ? "за обидва періоди"
+            : "for both periods"
+          : missing(comparison.first)
+            ? lang === "uk"
+              ? "за перший період"
+              : "for the first period"
+            : lang === "uk"
+              ? "за попередній період"
+              : "for the previous period";
+      return answer(
+        "unavailable",
+        plan,
+        lang === "uk"
+          ? `${header}\nДаних ${which} немає — порівняння неможливе. Значення не вигадується.`
+          : `${header}\nNo data ${which} — no comparison is possible. No value is made up.`,
+        evidence,
+      );
+    }
     const lines = comparison.first.items.map((item) => {
       const before = comparison.second.items.find((other) => other.channelId === item.channelId);
       const now_ = statisticsLine(item, plan.aggregation, lang);

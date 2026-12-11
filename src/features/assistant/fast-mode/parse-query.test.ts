@@ -111,7 +111,8 @@ const CASES: [string, FastIntent, Partial<FastPlan>?][] = [
     },
   ],
   // refrigeration terms
-  ["Який тиск кипіння вітрини?", "pressure_statistics"],
+  ["Який тиск кипіння вітрини?", "current_readings", { metric: "pressure" }],
+  ["current pressure of CoolesSlim", "current_readings", { metric: "pressure" }],
   ["Покажи тиск всмоктування CoolesSlim за добу", "pressure_statistics"],
   ["Яка температура кипіння вітрини зараз?", "refrigeration_metrics"],
   ["Яка температура конденсації CoolesSlim?", "refrigeration_metrics"],
@@ -220,9 +221,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       equipmentRef: "CoolesSlim VCC L1250",
     });
     expect(parseQuery("Покажи тиск", page)).toMatchObject({
+      intent: "current_readings",
+      metric: "pressure",
+      equipmentRef: "CoolesSlim VCC L1250",
+    });
+    expect(parseQuery("Покажи тиск за добу", page)).toMatchObject({
       intent: "pressure_statistics",
       timeRange: { type: "relative", hours: 24 },
-      assumedPeriod: true,
+      assumedPeriod: false,
     });
   });
 
@@ -309,6 +315,23 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(autumnYesterday.timeRange).toMatchObject({
       from: "2026-10-24T21:00:00.000Z",
       to: "2026-10-25T22:00:00.000Z",
+    });
+  });
+
+  it("takes equipment named in a follow-up and does not carry the old sensor over (#2279 review)", () => {
+    const context = {
+      ...CONTEXT,
+      equipment: [...(CONTEXT.equipment ?? []), { name: "CoolJet 2", aliases: ["CoolJet"] }],
+    };
+    const first = parseQuery("temperature of sensor 115-1 CoolesSlim", context);
+    expect(first).toMatchObject({ sensorRef: "115-1", equipmentRef: "CoolesSlim VCC L1250" });
+    expect(
+      parseQuery("And maximum of CoolJet over the last hour?", { ...context, previous: first }),
+    ).toMatchObject({
+      intent: "temperature_statistics",
+      equipmentRef: "CoolJet 2",
+      sensorRef: null,
+      aggregation: ["maximum"],
     });
   });
 

@@ -498,7 +498,8 @@ function metricIntent(
   if (SUPERHEAT.test(text)) return "superheat";
   if (SUBCOOLING.test(text)) return "subcooling";
   if ((BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text)) return "refrigeration_metrics";
-  if (PRESSURE.test(text)) return "pressure_statistics";
+  // #2279 review: «current pressure of …» is a reading; statistics only with a period or an aggregation
+  if (PRESSURE.test(text)) return aggregations.length || period ? "pressure_statistics" : null;
   if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text))) return "compressor_runtime";
   if (DEFROST.test(text)) return "defrost_events";
   if (ENERGY.test(text)) return "energy_statistics";
@@ -652,8 +653,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     });
   }
 
-  // a reading: a sensor, or «температура/показ…» of the equipment
-  if (sensorRef || TEMPERATURE.test(text) || READING_WORDS.test(text)) {
+  // a reading: a sensor, or «температура/тиск/показ…» of the equipment
+  if (sensorRef || TEMPERATURE.test(text) || PRESSURE.test(text) || READING_WORDS.test(text)) {
     const equipment = equipmentRef ?? context.currentEquipment ?? null;
     if (!sensorRef && !equipment) {
       return plan({
@@ -692,8 +693,12 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // #2279 review: «and the maximum over the last hour?» after a current reading asks for history
     const fromReading = previous.intent === "current_reading" || previous.intent === "current_readings";
     const metric = previous.metric ?? (fromReading ? "temperature" : null);
+    // #2279 review: equipment named in the follow-up replaces the previous one, and its sensor is not inherited
+    const changedEquipment = equipmentRef !== null && equipmentRef !== previous.equipmentRef;
     return plan({
       ...previous,
+      equipmentRef: equipmentRef ?? previous.equipmentRef,
+      sensorRef: sensorRef ?? (changedEquipment ? null : previous.sensorRef),
       intent: fromReading
         ? metric === "pressure"
           ? "pressure_statistics"

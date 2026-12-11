@@ -263,4 +263,29 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).toBe("clarification");
     expect(unscoped.calls).toEqual([]);
   });
+
+  it("says which compared period has no data instead of an empty comparison (#2279 review)", async () => {
+    const { run } = fakeTools({
+      compare_periods: () => ({
+        status: "unavailable",
+        first: { status: "unavailable", reason: "no stored readings in the period", items: [] },
+        second: { status: "available", items: [statistics("115-1", 2, 6, 4)] },
+      }),
+    });
+    const result = await answerFastQuery("compare CoolesSlim today with yesterday", run, OPTIONS);
+    expect(result.mode).toBe("unavailable");
+    expect(result.text).toContain("No data for the first period");
+  });
+
+  it("shows only the pressure readings for «current pressure» (#2279 review)", async () => {
+    const { run, calls } = fakeTools({
+      get_current_readings: () => ({
+        status: "available",
+        items: [reading("115-1", 4.2), { ...reading("115-5", 2.46), metric: "pressure", unit: "bar" }],
+      }),
+    });
+    const result = await answerFastQuery("current pressure of CoolesSlim", run, OPTIONS);
+    expect(result.text).toBe("CoolesSlim VCC L1250\n115-5: 2.5 bar (11.12, 13:59:55)");
+    expect(calls.map((call) => call.name)).toEqual(["list_equipment", "get_current_readings"]);
+  });
 });
