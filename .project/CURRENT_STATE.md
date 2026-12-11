@@ -11,6 +11,7 @@
   - The MCP gateway uses one service identity, so it does not suit per-user RBAC for the assistant.
   - No AI code exists.
 - **Constraint:** SSD 22.36 GiB free with about 0.45 GiB of growth per day. Any model file on the Pi must respect the 20 GiB reserve.
+
 ## 2026-12-11 (10) — #1447 approved; #2244, #2241, #2245, #2264, #2266 merged; release prepared, not started
 
 - **#1447 decision (owner, 2026-12-11):** 17 exact telemetry-service tuples through 2026-12-24 inclusive, CI and merge only, no renewal. Recorded in #1447 and `security/vulnerability-exceptions.json`; PR #2244 merged `3812e26b`, which also fixes object-storage CVE-2026-116591 (#2269, closed).
