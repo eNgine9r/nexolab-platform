@@ -398,6 +398,61 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_an_interrupted_count_increase_is_not_resumed_after_a_later_activation_completed(self):
+        from unittest.mock import patch
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                targets = [t.lifecycle for t in registry.document.targets if t.device_id == device.device_id]
+                return device.profile_version, targets
+
+            assert case.agent.commissioning_activation(request("two", 2))["state"] == "active"
+            journal = case.agent._commissioning_activation_journal
+            real_save = journal.save
+
+            def failing_save(activation_id, fingerprint, journal_state, document):
+                if journal_state == "prepared":
+                    raise RuntimeError("stopped before the prepared record was written")
+                return real_save(activation_id, fingerprint, journal_state, document)
+
+            # «first» is interrupted after it was journaled; «second» then completes for the same instrument
+            with patch.object(journal, "save", side_effect=failing_save):
+                with self.assertRaisesRegex(RuntimeError, "stopped before"):
+                    case.agent.commissioning_activation(request("first", 4))
+            assert case.agent.commissioning_activation(request("second", 4))["state"] == "active"
+            owned = state()
+            assert owned == ("dixell-xjp60d-sections-v1-4", ["active"] * 4 + ["reserve"] * 2)
+
+            # the interrupted one is neither resumed nor allowed to undo what the later one owns
+            with self.assertRaisesRegex(ValueError, "later activation of this instrument completed"):
+                case.agent.commissioning_activation(request("first", 4))
+            assert journal.load("first")["state"] == "reprofiling"
+            with self.assertRaisesRegex(ValueError, "later activation of this instrument is active"):
+                case.agent.commissioning_activation(request("first", 4, action="rollback"))
+            assert state() == owned
+
+            # newest first; then the interrupted one restores the count it started from
+            assert case.agent.commissioning_activation(request("second", 4, action="rollback"))["state"] == "rolled_back"
+            assert state()[0] == "dixell-xjp60d-sections-v1-4" and state()[1][:2] == ["active"] * 2
+            assert "active" not in state()[1][2:]
+            assert case.agent.commissioning_activation(request("first", 4, action="rollback"))["state"] == "rolled_back"
+            assert state() == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+        finally:
+            case.tearDown()
+
     def test_a_stop_between_the_count_increase_and_its_journal_can_still_be_rolled_back(self):
         from unittest.mock import patch
         from test_dual_bus_main import CommissioningActivationRuntimeTests

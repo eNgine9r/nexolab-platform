@@ -680,6 +680,8 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         enrolled_profile: str | None = None
         with self._bus_operation_lock, self._registry_lock:
             current = self._registry
+            if journal is not None:
+                self._require_activation_not_superseded(request)
             if journal is not None and journal["state"] == "prepared":
                 state = self._prepared_activation_state(current, journal)
                 if state == "active":
@@ -857,6 +859,29 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             if superseded:
                 raise ValueError(
                     "a later activation changed the attached-probe count; roll that activation back first"
+                )
+
+    def _require_activation_not_superseded(self, request: CommissioningActivationRequest) -> None:
+        """#2236: an interrupted activation of a section instrument is not resumed after a later one completed.
+
+        It would become active with its old place in the journal, behind the activation that owns the
+        instrument now, and that one's rollback would then stop inputs the resumed one reports active. The
+        operator starts a new activation instead; the interrupted one can be rolled back in its turn.
+        """
+        if connected_count(request.profile_version) is None:
+            return
+        mine = self._commissioning_activation_journal.sequence(request.activation_id)
+        if mine is None:
+            return
+        for other in self._commissioning_activation_journal.active():
+            if (
+                other["sequence"] > mine
+                and other.get("bus_id") == request.bus_id
+                and other.get("unit_id") == request.unit_id
+            ):
+                raise ValueError(
+                    "a later activation of this instrument completed since this one was started; "
+                    "start a new activation"
                 )
 
     def _require_rollback_owner(self, request: CommissioningActivationRequest, journal: dict[str, Any]) -> None:
