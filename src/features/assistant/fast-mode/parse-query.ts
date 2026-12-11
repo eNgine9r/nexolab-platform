@@ -644,7 +644,18 @@ function relativeStartOf(
   };
 }
 
-function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
+/**
+ * #2279 review: an hour without minutes and with a meridiem («8 AM», «10 p.m.», «8 вечора») is the clock time on the
+ * hour; it is never skipped in favour of the whole day. («дня» is left alone: «1 дня» is also «one day».)
+ */
+function withHourOnlyClocks(text: string): string {
+  return text
+    .replace(/(?<![\p{N}:.,])(\d{1,2})\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![\p{L}])/giu, "$1:00 $2")
+    .replace(/(?<![\p{N}:.,])(\d{1,2})\s+(ранку|вечора|ночі)(?![\p{L}])/giu, "$1:00 $2");
+}
+
+function clockPeriod(original: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
+  const text = withHourOnlyClocks(original);
   const zoned = zonedTimestamps(text, now, timeZone);
   if (zoned) return zoned;
   // #2279 review: a local time with fractional seconds is refused, never dropped for a whole-day bound
@@ -953,12 +964,25 @@ const DURATION =
 function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
   const now = context.now ?? new Date();
   const timeZone = context.timeZone ?? "Europe/Kyiv";
+  // #2279 review: a duration in a unit the assistant cannot query (seconds, years) is refused, never replaced by the
+  // 24-hour default
+  const unsupportedUnit =
+    /(?<![\p{N}.,])\d+(?:[.,]\d+)?\s*(?:seconds?|secs?(?![\p{L}])|s(?![\p{L}])|секунд\p{L}*|сек\.?(?![\p{L}])|years?|yrs?(?![\p{L}])|рок\p{L}*|рік(?![\p{L}]))/iu.exec(
+      text,
+    );
+  if (unsupportedUnit) {
+    return {
+      type: "invalid_date",
+      label: unsupportedUnit[0],
+      reason: `Період «${unsupportedUnit[0]}» асистент не запитує: від 1 хвилини до 31 доби. Уточніть, будь ласка, період.`,
+    };
+  }
   // #2279 review: a duration together with a named day or a clock bound («the first 2 hours of yesterday», «from
   // 2026-12-01 for 2 hours», «from 08:00 for 2 hours») is neither the whole day nor an open range; it is asked about
   const namedDay =
     DATE_TOKEN.test(text) ||
     stems("вчора", "учора", "yesterday", "сьогодн", "today").test(text) ||
-    /(?<![\p{N}:.])\d{1,2}:\d{2}/u.test(text);
+    /(?<![\p{N}:.])\d{1,2}:\d{2}/u.test(withHourOnlyClocks(text));
   if (namedDay && DURATION.test(text) && !/(?:ago|тому|назад)(?![\p{L}])/iu.test(text)) {
     return {
       type: "invalid_date",

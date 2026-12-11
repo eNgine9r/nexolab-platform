@@ -1128,6 +1128,29 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     for (const question of [
       "average temperature of CoolesSlim from 2026-12-01 for 2 hours",
       "average temperature of CoolesSlim from 08:00 for 2 hours",
+      "average temperature of CoolesSlim from 8 AM for 2 hours",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
+  });
+
+  it("reads hour-only meridiem bounds and refuses unsupported duration units (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim yesterday 8 AM to 10 AM", CONTEXT).timeRange,
+    ).toMatchObject({
+      from: "2026-12-10T06:00:00.000Z",
+      to: "2026-12-10T08:00:00.000Z",
+    });
+    expect(parseQuery("температура вітрини вчора з 8 вечора до 10 вечора", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-10T18:00:00.000Z",
+      to: "2026-12-10T20:00:00.000Z",
+    });
+    for (const question of [
+      "average temperature of CoolesSlim over the last 30 seconds",
+      "average temperature of CoolesSlim over the last 2 years",
     ]) {
       expect(parseQuery(question, CONTEXT)).toMatchObject({
         intent: "unavailable_or_invalid",
