@@ -138,7 +138,12 @@ export function CameraScopedLayoutEditor({
   const persistedDisplay = draft?.display ?? DEFAULT_LAYOUT_DISPLAY;
   // an older Telemetry Service does not keep the size; then the control changes only the viewer's own size
   const schemeMarkerSizeSupported = draft?.display !== undefined;
-  const displayDirty = schemeMarkerSizeSupported && !layoutDisplayEqual(display, persistedDisplay);
+  // #2275: own sizes of markers no longer on the scheme are dropped, also when only the markers changed
+  const displayToSave = pruneMarkerSizeOverrides(
+    display,
+    configuration.map((sensor) => sensor.id),
+  );
+  const displayDirty = schemeMarkerSizeSupported && !layoutDisplayEqual(displayToSave, persistedDisplay);
   const dirty = !configurationsEqual(configuration, persisted) || displayDirty;
   const bindingHydrationKey = useMemo(() => sensorBindingHydrationKey(bindings), [bindings]);
 
@@ -386,13 +391,7 @@ export function CameraScopedLayoutEditor({
             expected.equipment,
             expected.draft,
             configurationPayload(visibleConfiguration),
-            displayDirty
-              ? // #2275: own sizes of markers removed from the scheme are not saved
-                pruneMarkerSizeOverrides(
-                  display,
-                  visibleConfiguration.map((sensor) => sensor.id),
-                )
-              : undefined,
+            displayDirty ? displayToSave : undefined,
           );
           const next = buildStagedSensorConfiguration(result.bindings, channels, result.draft.placements);
           setDraft(result.draft);

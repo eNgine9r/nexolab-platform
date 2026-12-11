@@ -698,7 +698,7 @@ describe("CameraScopedLayoutEditor marker size (#2274, SL-02)", () => {
 describe("CameraScopedLayoutEditor individual marker size (#2275, SL-03)", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  function setup() {
+  function setup(overrides: Record<string, number> = {}) {
     const draft = {
       ...createLayoutDraft({
         id: "draft-showcase-kk2",
@@ -706,7 +706,7 @@ describe("CameraScopedLayoutEditor individual marker size (#2275, SL-03)", () =>
         placements: [{ sensorId: "106-03", x: 0.2, y: 0.3 }],
         createdAt: "2026-09-10T16:00:00.000Z",
       }),
-      display: { markerMode: "compact" as const, markerSizePercent: 90, markerSizeOverrides: {} },
+      display: { markerMode: "compact" as const, markerSizePercent: 90, markerSizeOverrides: overrides },
     };
     const repository = new InMemoryRefrigerationLayoutRepository({ drafts: [draft] });
     const replace = vi.fn<EquipmentLifecycleRepository["replaceSensorConfiguration"]>(async () => ({
@@ -751,6 +751,15 @@ describe("CameraScopedLayoutEditor individual marker size (#2275, SL-03)", () =>
       markerSizePercent: 90,
       markerSizeOverrides: { "106-03": 125 },
     });
+  });
+
+  it("drops a removed marker's saved own size even when no size control was touched", async () => {
+    const { replace } = setup({ "106-03": 130 });
+    await screen.findByTestId("mock-placement-manager");
+    fireEvent.click(screen.getByRole("button", { name: "remove all sensors" }));
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти всі зміни" }));
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    expect(replace.mock.calls[0][4]).toMatchObject({ markerSizePercent: 90, markerSizeOverrides: {} });
   });
 
   it("returns a marker to the scheme size", async () => {
