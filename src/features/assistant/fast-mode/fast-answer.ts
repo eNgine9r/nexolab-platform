@@ -229,6 +229,19 @@ function qualityLine(item: Statistics, lang: "uk" | "en"): string {
   return `${item.compactLabel}: records ${records}, valid ${item.validCount}, invalid ${item.invalidCount}; coverage ${coverageText}; gaps ${gaps}${gapText}${none}`;
 }
 
+const QUANTITY_TEXT: Record<"uk" | "en", Record<string, string>> = {
+  uk: { temperature: "температуру", pressure: "тиск" },
+  en: { temperature: "temperature", pressure: "pressure" },
+};
+
+/** «temperature.probe» → «temperature»; quantities other than temperature and pressure → null (not compared). */
+function metricFamily(metric: string | undefined): "temperature" | "pressure" | null {
+  if (!metric) return null;
+  if (metricMatches(metric, "temperature")) return "temperature";
+  if (metricMatches(metric, "pressure")) return "pressure";
+  return null;
+}
+
 /** The same rule as the AI-01 tools (`matchesMetric`): the family itself or one of its dotted ids. */
 function metricMatches(metric: string, wanted: string | null): boolean {
   if (!wanted) return true;
@@ -333,6 +346,20 @@ export async function answerFastQuery(
     );
   }
 
+  // #2279 review: a sensor that measures another quantity than the one asked is not answered with that quantity
+  const sensorFamily = target.reading ? metricFamily(target.reading.metric) : null;
+  if (target.reading && plan.metric && sensorFamily && sensorFamily !== plan.metric) {
+    const asked = QUANTITY_TEXT[lang][plan.metric];
+    const measured = QUANTITY_TEXT[lang][sensorFamily] ?? sensorFamily;
+    return answer(
+      "unavailable",
+      plan,
+      lang === "uk"
+        ? `Датчик ${target.reading.compactLabel} вимірює ${measured}, а не ${asked}. Значення не підмінюється.`
+        : `Sensor ${target.reading.compactLabel} measures ${measured}, not ${asked}. No other quantity is given instead.`,
+      evidence,
+    );
+  }
   if (plan.intent === "current_reading" && target.reading) {
     const line = readingLine(target.reading, timeZone, lang);
     return answer("answer", plan, `${target.equipment.name} · ${line}`, evidence);
@@ -383,7 +410,8 @@ export async function answerFastQuery(
           equipmentId: target.equipment.id,
           ...(channelIds ? { channelIds } : {}),
           // #2279 review: the quantity the question names (or the previous question's), temperature otherwise
-          metric: plan.metric ?? "temperature",
+          // the named quantity, else the sensor's own, else temperature for equipment-wide comparisons
+          metric: plan.metric ?? sensorFamily ?? "temperature",
           firstRange: { type: "absolute", ...absolute },
           // #2279 review: a second period the question names is used as named
           secondRange: plan.comparisonRange

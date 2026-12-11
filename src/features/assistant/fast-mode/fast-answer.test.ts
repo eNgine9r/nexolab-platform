@@ -302,4 +302,25 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     const result = await answerFastQuery("current temperature of CoolesSlim", run, OPTIONS);
     expect(result.text).toBe("CoolesSlim VCC L1250\n115-1: 4.2 °C (11.12, 13:59:55)");
   });
+
+  it("never answers a question about one quantity with a sensor of another (#2279 review)", async () => {
+    const pressureSensor = () => ({
+      status: "available",
+      items: [{ ...reading("115-1", 3.1), metric: "pressure.process", unit: "bar" }],
+    });
+    const mismatch = fakeTools({ get_current_readings: pressureSensor });
+    const result = await answerFastQuery("current temperature of sensor 115-1", mismatch.run, OPTIONS);
+    expect(result).toMatchObject({ mode: "unavailable" });
+    expect(result.text).toContain("measures pressure, not temperature");
+
+    const compare = fakeTools({
+      get_current_readings: pressureSensor,
+      compare_periods: () => ({ status: "available", first: { items: [] }, second: { items: [] } }),
+    });
+    await answerFastQuery("compare sensor 115-1 today with yesterday", compare.run, OPTIONS);
+    expect(compare.calls.find((call) => call.name === "compare_periods")?.params).toMatchObject({
+      metric: "pressure",
+      channelIds: ["rs485:115-1"],
+    });
+  });
 });
