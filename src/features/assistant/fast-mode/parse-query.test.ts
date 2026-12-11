@@ -1124,6 +1124,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toMatchObject({ intent: "unavailable_or_invalid", timeRange: null });
   });
 
+  it("asks about a duration together with an explicit date or a clock bound (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim from 2026-12-01 for 2 hours",
+      "average temperature of CoolesSlim from 08:00 for 2 hours",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

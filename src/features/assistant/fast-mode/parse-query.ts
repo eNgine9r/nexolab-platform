@@ -65,6 +65,12 @@ export type FastPlan = {
    * answer stays restricted to them; inherited by follow-ups that name no quantity.
    */
   quantities?: Array<"temperature" | "pressure">;
+  /**
+   * #2279 review: a calculation the tools cannot do that the question asked for (a median or percentile, or a statistic
+   * restricted by a value); kept for follow-ups that only change the period, so they are not answered with other
+   * statistics.
+   */
+  unsupported?: "aggregation" | "condition";
 };
 
 export type ParseContext = {
@@ -940,9 +946,27 @@ const DATE_RANGE = stems(
 /** An impossible or unreadable period; `reason` replaces the default «not a past day» wording when given. */
 type InvalidDate = { type: "invalid_date"; label: string; reason?: string };
 
+/** A duration in the question («2 hours», «3 доби», «30 хв»). */
+const DURATION =
+  /(?<![\p{N}.,])\d+(?:[.,]\d{1,2})?\s*(?:годин|год\.?|hours?|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu;
+
 function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
   const now = context.now ?? new Date();
   const timeZone = context.timeZone ?? "Europe/Kyiv";
+  // #2279 review: a duration together with a named day or a clock bound («the first 2 hours of yesterday», «from
+  // 2026-12-01 for 2 hours», «from 08:00 for 2 hours») is neither the whole day nor an open range; it is asked about
+  const namedDay =
+    DATE_TOKEN.test(text) ||
+    stems("вчора", "учора", "yesterday", "сьогодн", "today").test(text) ||
+    /(?<![\p{N}:.])\d{1,2}:\d{2}/u.test(text);
+  if (namedDay && DURATION.test(text) && !/(?:ago|тому|назад)(?![\p{L}])/iu.test(text)) {
+    return {
+      type: "invalid_date",
+      label: "тривалість разом із датою чи часом",
+      reason:
+        "Уточніть, будь ласка, період межами («учора з 00:00 до 02:00») або лише тривалістю («за останні 2 години»).",
+    };
+  }
   const clock = clockPeriod(text, now, timeZone);
   if (clock) return clock;
   // #2279 review: an explicitly dated question reads that calendar day, never the current values;
@@ -1019,21 +1043,6 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
       };
     }
     return { type: "invalid_date", label: first.label, reason: BOTH_BOUNDS_REASON };
-  }
-  // #2279 review: a duration inside a named day («the first 2 hours of yesterday») is not the whole day; it is asked
-  // about, never answered for the day
-  if (
-    (dates.length > 0 || stems("вчора", "учора", "yesterday", "сьогодн", "today").test(text)) &&
-    /(?<![\p{N}.,])\d+(?:[.,]\d{1,2})?\s*(?:годин|год\.?|hours?|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu.test(
-      text,
-    )
-  ) {
-    return {
-      type: "invalid_date",
-      label: "тривалість у межах дня",
-      reason:
-        "Уточніть, будь ласка, період межами за часом («учора з 00:00 до 02:00») або лише тривалістю («за останні 2 години»).",
-    };
   }
   if (dates.length) return dates[0];
   if (stems("вчора", "учора", "yesterday").test(text)) {
@@ -1230,7 +1239,21 @@ function metricIntent(
 
 /** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
-  const result = parsePlan(question, context);
+  const parsed = withQuantities(parsePlan(question, context), question, context);
+  const { unsupported: _previousUnsupported, ...result } = parsed;
+  void _previousUnsupported;
+  const aggregationNamed = aggregationsOf(normalizeQuery(question)).length > 0;
+  const unsupported: FastPlan["unsupported"] = hasUnsupportedAggregation(question)
+    ? "aggregation"
+    : hasValueCondition(question) && !result.aggregation.includes("count")
+      ? "condition"
+      : !aggregationNamed && context.previous?.unsupported
+        ? context.previous.unsupported
+        : undefined;
+  return unsupported ? { ...result, unsupported } : result;
+}
+
+function withQuantities(result: FastPlan, question: string, context: ParseContext): FastPlan {
   const named = namedQuantities(question);
   const previous = context.previous ?? null;
   const { quantities: _inherited, ...rest } = result;

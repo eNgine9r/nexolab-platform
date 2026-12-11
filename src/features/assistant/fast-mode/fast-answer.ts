@@ -1,5 +1,5 @@
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
-import { hasUnsupportedAggregation, hasValueCondition, parseQuery } from "./parse-query";
+import { parseQuery } from "./parse-query";
 
 /**
  * #2279 (AI-02): Fast Engineering Mode — answers simple questions from the read-only tools of AI-01 with fixed
@@ -289,7 +289,7 @@ export async function answerFastQuery(
     (plan.intent === "temperature_statistics" ||
       plan.intent === "pressure_statistics" ||
       plan.intent === "compare_periods") &&
-    hasUnsupportedAggregation(question)
+    plan.unsupported === "aggregation"
   ) {
     // #2279 review: a median, percentile or deviation is not answered with minimum, maximum and average
     return answer(
@@ -304,8 +304,7 @@ export async function answerFastQuery(
     (plan.intent === "temperature_statistics" ||
       plan.intent === "pressure_statistics" ||
       plan.intent === "compare_periods") &&
-    hasValueCondition(question) &&
-    !plan.aggregation.includes("count")
+    plan.unsupported === "condition"
   ) {
     // #2279 review: «average when above 8 °C» is a conditional statistic; the unconditional one is not its answer
     return answer(

@@ -623,4 +623,19 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.text).toContain("115-1");
     expect(result.text).toContain("115-2");
   });
+
+  it("keeps an unsupported calculation in period-only follow-ups (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    const first = await answerFastQuery("median temperature of CoolesSlim yesterday", run, OPTIONS);
+    expect(first.mode).toBe("not_supported");
+    const followUp = await answerFastQuery("And today?", run, { ...OPTIONS, previous: first.plan });
+    expect(followUp.mode).toBe("not_supported");
+    expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+    // naming a supported calculation lifts it
+    const average = await answerFastQuery("And the average today?", run, {
+      ...OPTIONS,
+      previous: first.plan,
+    });
+    expect(average.mode).toBe("answer");
+  });
 });
