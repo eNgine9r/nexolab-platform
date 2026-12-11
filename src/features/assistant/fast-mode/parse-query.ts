@@ -458,6 +458,31 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
   );
   if (!times.length) return null;
   const dates = explicitDates(text, now, timeZone);
+  if (dates.length === 2 && times.length === 2) {
+    // «from 2026-12-10 10:00 to 2026-12-11 06:00»: each time belongs to its own date
+    const [first, second] = dates;
+    const from = localInstant(
+      first[0],
+      first[1],
+      first[2],
+      Number(times[0][1]),
+      Number(times[0][2]),
+      timeZone,
+    );
+    const to = localInstant(
+      second[0],
+      second[1],
+      second[2],
+      Number(times[1][1]),
+      Number(times[1][2]),
+      timeZone,
+    );
+    const end = to.getTime() > now.getTime() ? now : to;
+    const label = `${first[2]}.${first[1]} ${times[0][0]}–${second[2]}.${second[1]} ${times[1][0]}`;
+    if (from.getTime() >= end.getTime()) return { type: "invalid_date", label };
+    if (end.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000) return { type: "invalid_date", label };
+    return { type: "absolute", from: from.toISOString(), to: end.toISOString(), label };
+  }
   let [year, month, day] = localParts(now.getTime(), timeZone);
   if (dates.length === 1) [year, month, day] = dates[0];
   else if (dates.length > 1) return { type: "invalid_date", label: "кілька дат із часом" };
@@ -947,6 +972,14 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
         reason: interval
           ? "Уточніть, будь ласка: швидкий режим порівнює один інтервал із попереднім таким самим."
           : "Уточніть, будь ласка: швидкий режим порівнює два періоди, а названо більше.",
+      });
+    }
+    // #2279 review: more periods than the two a comparison holds are asked about, also with «today/yesterday»
+    if (distinctPeriodMentions(text) - (interval ? 1 : 0) > 2) {
+      return plan({
+        intent: "clarify",
+        lang,
+        reason: "Уточніть, будь ласка: швидкий режим порівнює два періоди, а названо більше.",
       });
     }
     const candidate = !interval && dates.length >= 2 ? dates[1] : undefined;
