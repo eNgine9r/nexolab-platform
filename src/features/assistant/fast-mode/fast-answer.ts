@@ -409,7 +409,14 @@ export async function answerFastQuery(
   // answered in watts)
   const sensorMetric = target.reading?.metric;
   const sensorFamily = sensorMetric ? metricFamily(sensorMetric) : null;
-  if (target.reading && plan.metric && sensorMetric && !metricMatches(sensorMetric, plan.metric)) {
+  // an «unknown» metric (a legacy channel) is not a mismatch: the statistics tool resolves it from the catalog
+  if (
+    target.reading &&
+    plan.metric &&
+    sensorMetric &&
+    sensorMetric !== "unknown" &&
+    !metricMatches(sensorMetric, plan.metric)
+  ) {
     const asked = QUANTITY_TEXT[lang][plan.metric];
     const measured = (sensorFamily ? QUANTITY_TEXT[lang][sensorFamily] : null) ?? sensorMetric;
     return answer(

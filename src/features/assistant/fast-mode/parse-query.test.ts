@@ -1084,6 +1084,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toMatchObject({ from: "2026-12-10T08:00:00.000Z", to: "2026-12-10T10:00:00.000Z" });
   });
 
+  it("asks about energy mixed into comparisons and about energy-only data quality (#2279 review)", () => {
+    expect(
+      parseQuery("compare average pressure and energy of CoolesSlim today with yesterday", CONTEXT).intent,
+    ).toBe("clarify");
+    expect(parseQuery("data quality of energy of CoolesSlim yesterday", CONTEXT).intent).toBe("clarify");
+    expect(parseQuery("data quality of CoolesSlim yesterday", CONTEXT).intent).toBe("data_quality");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

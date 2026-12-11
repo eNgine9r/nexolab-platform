@@ -526,4 +526,15 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).toBe("clarification");
     expect(calls).toEqual([]);
   });
+
+  it("lets a legacy channel with an unknown metric reach the statistics tool (#2279 review)", async () => {
+    const legacy = () => ({
+      status: "available",
+      items: [{ ...reading("115-1", 4.2), metric: "unknown" }],
+    });
+    const { run, calls } = fakeTools({ get_current_readings: legacy });
+    const result = await answerFastQuery("average temperature of sensor 115-1 yesterday", run, OPTIONS);
+    expect(result.mode).not.toBe("unavailable");
+    expect(calls.map((call) => call.name)).toContain("get_temperature_statistics");
+  });
 });

@@ -1322,8 +1322,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       }
       return plan({ intent: compared, lang, equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null });
     }
-    if (PRESSURE.test(text) && TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text)) {
-      // #2279 review: a comparison of two quantities is not answered for one of them
+    if (
+      (PRESSURE.test(text) && TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text)) ||
+      (ENERGY.test(text) && (PRESSURE.test(text) || TEMPERATURE.test(text)))
+    ) {
+      // #2279 review: a comparison of two quantities (energy included) is not answered for one of them
       return plan({
         intent: "clarify",
         lang,
@@ -1465,6 +1468,18 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     });
   }
   const intent = metricIntent(text, aggregations, period);
+  if (intent === "data_quality" && ENERGY.test(text)) {
+    // #2279 review: the plan carries only temperature or pressure as a quality filter; the quality of energy alone is
+    // asked about, never answered with every quantity's coverage
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "uk"
+          ? "Якість даних лише енергії швидкий режим ще не показує. Запитайте про температуру, тиск або про всі величини."
+          : "Fast Mode cannot show the data quality of energy alone yet. Ask about temperature, pressure or all quantities.",
+    });
+  }
   if ((intent === "active_alerts" || intent === "alert_history") && alertStateCount(text) > 1) {
     // #2279 review: the journal tool reads one state at a time; several states are asked about, never reduced to one
     return plan({
