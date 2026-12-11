@@ -21,6 +21,7 @@ export type FastAnswer = {
 
 type Reading = {
   channelId: string;
+  metric?: string;
   label: string;
   compactLabel: string;
   unit: string;
@@ -303,6 +304,16 @@ export async function answerFastQuery(
     return answer("answer", plan, text, evidence);
   }
 
+  if (!plan.equipmentRef && !plan.sensorRef) {
+    // #2279 review: no question is answered for whichever equipment the list returns first
+    return answer(
+      "clarification",
+      plan,
+      lang === "uk"
+        ? "Уточніть, будь ласка, обладнання або датчик."
+        : "Please name the equipment or the sensor.",
+    );
+  }
   const target = await resolveTarget(plan, run, evidence);
   if (!target) {
     const what = plan.sensorRef ?? plan.equipmentRef ?? "";
@@ -334,14 +345,19 @@ export async function answerFastQuery(
   // statistics: temperature, pressure, data quality, comparison
   const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
   const channelIds = target.reading ? [target.reading.channelId] : undefined;
-  const tool =
-    plan.intent === "pressure_statistics"
-      ? "get_pressure_statistics"
-      : plan.intent === "data_quality"
-        ? "get_data_quality"
-        : plan.intent === "compare_periods"
-          ? "compare_periods"
-          : "get_temperature_statistics";
+  // a question about a sensor that names no quantity uses the sensor's own (a pressure sensor → pressure)
+  const pressure =
+    plan.intent === "pressure_statistics" ||
+    (plan.intent === "temperature_statistics" &&
+      plan.metric === null &&
+      target.reading?.metric === "pressure");
+  const tool = pressure
+    ? "get_pressure_statistics"
+    : plan.intent === "data_quality"
+      ? "get_data_quality"
+      : plan.intent === "compare_periods"
+        ? "compare_periods"
+        : "get_temperature_statistics";
   const absolute = absoluteRange(range, now);
   const params: Record<string, unknown> =
     tool === "compare_periods"

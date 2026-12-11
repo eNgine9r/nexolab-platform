@@ -345,7 +345,7 @@ function equipmentReference(text: string, context: ParseContext): string | null 
 
 const HOURS_PER_DAY = 24;
 
-function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
+function localParts(instant: number, timeZone: string): number[] {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -355,19 +355,27 @@ function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
     minute: "2-digit",
     second: "2-digit",
     hourCycle: "h23",
-  }).formatToParts(now);
+  }).formatToParts(new Date(instant));
   const value = (type: string) => Number(parts.find((part) => part.type === type)?.value ?? "0");
-  const localAsUtc = Date.UTC(
-    value("year"),
-    value("month") - 1,
-    value("day"),
-    value("hour"),
-    value("minute"),
-    value("second"),
-  );
-  const offsetMs = localAsUtc - Math.floor(now.getTime() / 1000) * 1000;
-  const midnightLocalAsUtc = Date.UTC(value("year"), value("month") - 1, value("day") - daysBack);
-  return new Date(midnightLocalAsUtc - offsetMs);
+  return [value("year"), value("month"), value("day"), value("hour"), value("minute"), value("second")];
+}
+
+/** The zone's UTC offset at one instant (local wall time read as UTC, minus the instant). */
+function offsetAt(instant: number, timeZone: string): number {
+  const [year, month, day, hour, minute, second] = localParts(instant, timeZone);
+  return Date.UTC(year, month - 1, day, hour, minute, second) - Math.floor(instant / 1000) * 1000;
+}
+
+/**
+ * The instant of local midnight `daysBack` days before today in `timeZone`. #2279 review: the offset is the one in
+ * force at that midnight, not at `now`, so a daylight-saving change between them never shifts the day by an hour.
+ */
+function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
+  const [year, month, day] = localParts(now.getTime(), timeZone);
+  const wall = Date.UTC(year, month - 1, day - daysBack);
+  let instant = wall - offsetAt(wall, timeZone);
+  instant = wall - offsetAt(instant, timeZone);
+  return new Date(instant);
 }
 
 function periodOf(text: string, context: ParseContext): PlanTimeRange | null {
@@ -568,6 +576,16 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
         equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
       });
     }
+    const target =
+      sensorRef ?? previous?.sensorRef ?? equipmentRef ?? previous?.equipmentRef ?? context.currentEquipment;
+    if (!target) {
+      // #2279 review: a comparison of nothing in particular is never run on whichever equipment comes first
+      return plan({
+        intent: "clarify",
+        lang,
+        reason: "Уточніть, будь ласка, обладнання або датчик для порівняння.",
+      });
+    }
     // #2279 review: «сьогодні з учора» names both periods; otherwise the second is the window just before
     const today = stems("сьогодн", "today").test(text);
     const yesterday = stems("вчора", "учора", "yesterday").test(text);
@@ -644,13 +662,28 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
         reason: "Уточніть, будь ласка, датчик (наприклад 115-1) або обладнання.",
       });
     }
+    const metric = PRESSURE.test(text) ? "pressure" : TEMPERATURE.test(text) ? "temperature" : null;
+    // #2279 review: «maximum of sensor 115-1 over the last hour» asks for history, not for the current value;
+    // the sensor's own quantity decides the tool when the question names none (see answerFastQuery)
+    if (sensorRef && (period || aggregations.some((value) => value !== "current"))) {
+      return plan({
+        intent: metric === "pressure" ? "pressure_statistics" : "temperature_statistics",
+        lang,
+        sensorRef,
+        equipmentRef: equipment,
+        timeRange: period ?? { type: "relative", hours: 24 },
+        assumedPeriod: !period,
+        aggregation: aggregations.length ? aggregations : ["minimum", "maximum", "average"],
+        metric,
+      });
+    }
     return plan({
       intent: sensorRef ? "current_reading" : "current_readings",
       lang,
       sensorRef,
       equipmentRef: equipment,
       aggregation: ["current"],
-      metric: PRESSURE.test(text) ? "pressure" : TEMPERATURE.test(text) ? "temperature" : null,
+      metric,
     });
   }
 

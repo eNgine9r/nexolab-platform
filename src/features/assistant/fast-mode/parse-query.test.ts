@@ -266,6 +266,52 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("routes a sensor question with a period or aggregation to history (#2279 review)", () => {
+    expect(parseQuery("maximum of sensor 115-1 over the last hour", CONTEXT)).toMatchObject({
+      intent: "temperature_statistics",
+      sensorRef: "115-1",
+      aggregation: ["maximum"],
+      timeRange: { type: "relative", hours: 1 },
+      metric: null,
+    });
+  });
+
+  it("asks what to compare when nothing is named (#2279 review)", () => {
+    expect(parseQuery("Compare today with yesterday", CONTEXT).intent).toBe("clarify");
+    expect(
+      parseQuery("Compare today with yesterday", { ...CONTEXT, currentEquipment: "CoolesSlim VCC L1250" })
+        .intent,
+    ).toBe("compare_periods");
+  });
+
+  it("finds calendar days by the offset in force at each midnight, across daylight-saving changes (#2279 review)", () => {
+    const spring = parseQuery("temperature of CoolesSlim yesterday", {
+      ...CONTEXT,
+      now: new Date("2026-03-29T12:00:00.000Z"),
+    });
+    expect(spring.timeRange).toMatchObject({
+      from: "2026-03-27T22:00:00.000Z",
+      to: "2026-03-28T22:00:00.000Z",
+    });
+    const autumn = parseQuery("temperature of CoolesSlim today", {
+      ...CONTEXT,
+      now: new Date("2026-10-25T12:00:00.000Z"),
+    });
+    expect(autumn.timeRange).toMatchObject({
+      from: "2026-10-24T21:00:00.000Z",
+      to: "2026-10-25T12:00:00.000Z",
+    });
+    const autumnYesterday = parseQuery("temperature of CoolesSlim yesterday", {
+      ...CONTEXT,
+      now: new Date("2026-10-26T12:00:00.000Z"),
+    });
+    // 25 October lasts 25 hours in Kyiv
+    expect(autumnYesterday.timeRange).toMatchObject({
+      from: "2026-10-24T21:00:00.000Z",
+      to: "2026-10-25T22:00:00.000Z",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

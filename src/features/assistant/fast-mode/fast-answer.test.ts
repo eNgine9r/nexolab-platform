@@ -246,4 +246,21 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "115-2: записів 120, достовірних 0, недостовірних 120; покриття —; пропусків 1 (разом 1 год 0 хв) — достовірних даних немає",
     ]);
   });
+
+  it("uses a sensor's own quantity when the question names none, and never picks equipment by list order (#2279 review)", async () => {
+    const pressure = fakeTools({
+      get_current_readings: () => ({
+        status: "available",
+        items: [{ ...reading("115-1", 3.1), metric: "pressure", unit: "bar" }],
+      }),
+      get_pressure_statistics: () => ({ status: "available", items: [] }),
+    });
+    await answerFastQuery("maximum of sensor 115-1 over the last hour", pressure.run, OPTIONS);
+    expect(pressure.calls.map((call) => call.name)).toContain("get_pressure_statistics");
+
+    const unscoped = fakeTools();
+    const result = await answerFastQuery("Compare today with yesterday", unscoped.run, OPTIONS);
+    expect(result.mode).toBe("clarification");
+    expect(unscoped.calls).toEqual([]);
+  });
 });
