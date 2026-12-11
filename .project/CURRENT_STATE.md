@@ -1,3 +1,25 @@
+## 2026-12-11 (13) — Smart Layout SL-02…SL-04 part 1 and AI-01/AI-03 merged; no model accepted; space approval cannot reach the target
+
+- **Merged after exact-head GREEN:**
+  - #2294 SL-02 `c0bea96a`: marker size 50–150 % per scheme (migration `0046`, nullable `display_settings`);
+  - #2297 SL-03 `1c36159a`: an individual marker size replaces the scheme size; orphaned overrides are pruned;
+  - #2300 SL-04 part 1 `f2f227b4`: marker details on hover, focus and selection from the data the scheme already has;
+  - #2292 AI-01 `e0b51121`: read-only engineering tools with the user's own credentials;
+  - #2293 `76cdfc11`, #2298 `0ba30dd7`, #2299 `493d99f4`, #2301 `67c33cd8`: AI-03 benchmark, its fixes and the measured results.
+- **In review:** #2296 AI-02, the deterministic Fast Engineering Mode (parser and executor; about 45 Codex rounds fixed with tests).
+- **AI-03 decision (owner 2026-12-11: «do not accept a model with unsatisfactory results»).** ARM64 runner, llama.cpp b12793:
+  - planning with constrained output plus few-shot reaches intent 64.5 % (Qwen3-0.6B) and 80.9 % (Qwen3-1.7B), forbidden 90.9 % and 86.4 %, below ≥ 95 % and 100 %;
+  - as an explainer, Qwen3-0.6B drops a sign (fidelity 94.7 %, rejected). Qwen3-1.7B keeps every number (100 %, 19 cases) but exceeds the Pi's 1 GiB runtime limit;
+  - **no model is accepted for the Pi; Fast Mode stays the planner and the guard.** 1.7B is a candidate only for an optional LAN node behind the AI-05 runtime check. Nothing was downloaded to the Pi.
+- **Release contents:** `0f810ee5` (bundle run `48808672202`) contains none of Smart Layout or AI Lite; all of them merged after it. They need their own verified update package. SL-02 brings migration `0046`.
+- **Space (owner approval 2026-12-11 for items a–e, through the Operator Broker):**
+  - checked item by item; almost all large items are protected recovery bundles with evidence or rollback-referenced images;
+  - only two clean manifests: image `wp2c-stage2-8a162f49` 1.27 GB (`642cb75f…`) and two c296c58f frontend copies 0.39 GiB (`6d782e2d…`);
+  - the broker needs an owner approval ID per manifest; requested in #2004 (comment 7633221871);
+  - 35–38 GiB cannot be reached under the stated conditions; the rest (about 12 GB of rollback-referenced old UI images) or DR to external media needs an owner decision;
+  - free space 21.90 GiB at 22:20 local time.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-11 (12) — SL-01, AI-00 and the roadmap merged; the release bundle is built; space is the first blocker
 
 - **Merged after exact-head GREEN:**
