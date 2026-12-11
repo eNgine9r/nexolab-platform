@@ -1231,6 +1231,22 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ]);
   });
 
+  it("asks about periods named in words it does not read (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim last Monday",
+      "середня температура вітрини 10 грудня",
+      "середня температура вітрини позавчора",
+      "average temperature of CoolesSlim last night",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
+    // «середня» (average) is not «середа» (Wednesday)
+    expect(parseQuery("середня температура вітрини за вчора", CONTEXT).intent).toBe("temperature_statistics");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

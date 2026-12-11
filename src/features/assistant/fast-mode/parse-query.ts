@@ -970,6 +970,20 @@ const DURATION =
 function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
   const now = context.now ?? new Date();
   const timeZone = context.timeZone ?? "Europe/Kyiv";
+  // #2279 review: a period named in words Fast Mode does not read (weekdays, month names such as «10 грудня», «the day
+  // before yesterday», parts of the day) is asked about; it is never treated as an omitted period and the 24-hour
+  // default («середа» is Wednesday; «середня» — average — is not matched)
+  const unreadPeriod =
+    /(?<![\p{L}])(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
+      text,
+    );
+  if (unreadPeriod) {
+    return {
+      type: "invalid_date",
+      label: unreadPeriod[0],
+      reason: `Період «${unreadPeriod[0]}» швидкий режим ще не розбирає. Назвіть, будь ласка, дату («09.12» або «2026-12-09») чи межі за часом.`,
+    };
+  }
   // #2279 review: a duration in a unit the assistant cannot query (seconds, years) is refused, never replaced by the
   // 24-hour default
   const unsupportedUnit =
