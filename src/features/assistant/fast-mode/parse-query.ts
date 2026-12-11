@@ -314,6 +314,34 @@ function sensorReference(original: string): string | null {
   return null;
 }
 
+/** #2279 review: every distinct sensor a question names («115-1 and 115-2»), by the same rules. */
+function sensorReferenceCount(original: string): number {
+  const text = original.normalize("NFKC");
+  const found = new Set<string>();
+  for (const match of text.matchAll(/DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/giu)) {
+    const label = dixellCompactLabel(match[0]);
+    if (label) found.add(label);
+  }
+  for (const match of text.matchAll(
+    /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/giu,
+  )) {
+    const label = dixellCompactLabel(match[0]);
+    if (label) found.add(label);
+  }
+  const stripped = text
+    .replace(/DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/giu, " ")
+    .replace(
+      /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/giu,
+      " ",
+    );
+  for (const match of stripped.matchAll(
+    /(?<![\p{L}\p{N}.,\-])(\d{2,4})\s*[-–—]\s*(\d{1,2})(?![\p{N}]|[-–—]\d|\s*(?:год|hour|h\b|доб|дн|day|хв|min))/giu,
+  )) {
+    found.add(`${Number(match[1])}-${Number(match[2])}`);
+  }
+  return found.size;
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
@@ -373,6 +401,30 @@ function offsetAt(instant: number, timeZone: string): number {
  * The instant of local midnight `daysBack` days before today in `timeZone`. #2279 review: the offset is the one in
  * force at that midnight, not at `now`, so a daylight-saving change between them never shifts the day by an hour.
  */
+/** Local midnight of a calendar date in `timeZone` (the offset in force at that midnight). */
+function localMidnight(year: number, month: number, day: number, timeZone: string): Date {
+  const wall = Date.UTC(year, month - 1, day);
+  let instant = wall - offsetAt(wall, timeZone);
+  instant = wall - offsetAt(instant, timeZone);
+  return new Date(instant);
+}
+
+/** «2026-12-10», «10.12.2026», «10.12»: the calendar date named in a question, or null. */
+function explicitDate(text: string, now: Date, timeZone: string): [number, number, number] | null {
+  const iso = /(?<![\p{N}])(\d{4})-(\d{2})-(\d{2})(?![\p{N}])/u.exec(text);
+  if (iso) return [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  // two-digit day and month, never a decimal value («4.5 °C», «1.5 години»)
+  const dotted =
+    /(?<![\p{N}.,])(\d{2})\.(\d{2})(?:\.(\d{4}))?(?![\p{N}]|[.,]\d|\s*(?:год|hour|h\b|доб|дн|day|°|bar|бар|%|k\b|к\b))/iu.exec(
+      text,
+    );
+  if (dotted) {
+    const [year] = localParts(now.getTime(), timeZone);
+    return [dotted[3] ? Number(dotted[3]) : year, Number(dotted[2]), Number(dotted[1])];
+  }
+  return null;
+}
+
 function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
   const [year, month, day] = localParts(now.getTime(), timeZone);
   const wall = Date.UTC(year, month - 1, day - daysBack);
@@ -381,9 +433,26 @@ function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
   return new Date(instant);
 }
 
-function periodOf(text: string, context: ParseContext): PlanTimeRange | null {
+/** A named date that is not a real past or present day: the question is answered as such, never as «now». */
+type InvalidDate = { type: "invalid_date"; label: string };
+
+function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
   const now = context.now ?? new Date();
   const timeZone = context.timeZone ?? "Europe/Kyiv";
+  const date = explicitDate(text, now, timeZone);
+  if (date) {
+    // #2279 review: an explicitly dated question reads that calendar day, never the current values
+    const [year, month, day] = date;
+    const label = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
+    const valid =
+      month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+    if (!valid) return { type: "invalid_date", label };
+    const from = localMidnight(year, month, day, timeZone);
+    if (from.getTime() >= now.getTime()) return { type: "invalid_date", label };
+    const end = localMidnight(year, month, day + 1, timeZone);
+    const to = end.getTime() > now.getTime() ? now : end;
+    return { type: "absolute", from: from.toISOString(), to: to.toISOString(), label };
+  }
   if (stems("вчора", "yesterday").test(text)) {
     const from = zonedMidnight(now, timeZone, 1);
     const to = zonedMidnight(now, timeZone, 0);
@@ -395,7 +464,7 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | null {
   }
   // #2279 review: the whole number, decimals included («1.5 hours», «1,5 години»); never its integer tail
   const number =
-    /(?<![\p{N}.,])(\d{1,3}(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?)/iu.exec(
+    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?)/iu.exec(
       text,
     );
   if (number) {
@@ -543,7 +612,26 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     return plan({ intent: "unavailable_or_invalid", lang, sensorRef, reason: `Датчика ${sensorRef} немає.` });
   }
   const named = equipmentReferences(text, context);
-  const period = periodOf(text, context);
+  const parsedPeriod = periodOf(text, context);
+  if (parsedPeriod?.type === "invalid_date") {
+    return plan({
+      intent: "unavailable_or_invalid",
+      lang,
+      reason: `Дата ${parsedPeriod.label} не є минулим або сьогоднішнім днем; даних за неї немає.`,
+    });
+  }
+  const period: PlanTimeRange | null = parsedPeriod;
+  if (sensorReferenceCount(question) > 1) {
+    // #2279 review: two sensors are never answered as one; comparing them needs the analysis path
+    return plan({
+      intent: COMPARE.test(text) ? "analysis" : "clarify",
+      lang,
+      needsLlm: COMPARE.test(text),
+      reason: COMPARE.test(text)
+        ? "Порівняння кількох датчиків потребує аналізу; швидкий режим порівнює періоди одного датчика."
+        : "Уточніть, будь ласка, один датчик.",
+    });
+  }
   if (named.length > 1) {
     // #2279 review: two pieces of equipment are never answered as one; comparing them needs the analysis path
     return plan({

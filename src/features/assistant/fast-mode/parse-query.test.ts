@@ -399,6 +399,36 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
   });
 
+  it("does not answer two sensors as one, long numeric periods or a dated question as now (#2279 review)", () => {
+    expect(parseQuery("compare sensor 115-1 and sensor 115-2 today", CONTEXT)).toMatchObject({
+      intent: "analysis",
+      needsLlm: true,
+    });
+    expect(parseQuery("temperature of 115-1 and 115-2", CONTEXT).intent).toBe("clarify");
+    expect(parseQuery("temperature of CoolesSlim last 1000 hours", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+    expect(parseQuery("temperature of CoolesSlim on 2026-12-10", CONTEXT)).toMatchObject({
+      intent: "temperature_statistics",
+      timeRange: { type: "absolute", from: "2026-12-09T22:00:00.000Z", to: "2026-12-10T22:00:00.000Z" },
+      assumedPeriod: false,
+    });
+    expect(parseQuery("температура вітрини 10.12.2026", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-09T22:00:00.000Z",
+    });
+    expect(parseQuery("temperature of CoolesSlim on 2026-12-25", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+    expect(parseQuery("temperature of CoolesSlim on 2026-02-30", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+    // a decimal value or period is not a date
+    expect(parseQuery("температура вітрини за 1.5 години", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 1.5,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
