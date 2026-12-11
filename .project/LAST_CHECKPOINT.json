@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T09:05:00Z",
+  "timestamp": "2026-12-11T13:20:00Z",
   "actor": "codex",
-  "event": "Released ce27c7ff on LAN (receipt 980) and :443 (receipts 983/984); no rollback; post-release reads PASS without credentials.",
+  "event": "PR #2244 (#1447) ready for the owner's decision: GREEN, 17 exact telemetry tuples to 2026-12-24 with per-finding rationale; object-storage CVE-2026-116591 fixed (#2269).",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6538,9 +6538,9 @@
   "dixell_commissioning_2230": {
     "issue": 2230,
     "runbook": "docs/operations/dixell-k115-k125-commissioning.md",
-    "stage": "address map v2 and checklist ready; programming at the cabinet waits for the owner; K120 move waits for WP #2261",
+    "stage": "all 11 programmed (owner preflight 66/66); K120 old record at 7 disabled; move code PR #2264, sensorless registration PR #2266; waits for #1447, DR #1428 and owner approval",
     "read_at": "2026-12-10T18:44:42Z",
-    "registry_revision": 56,
+    "registry_revision": 57,
     "monitored": {
       "K115": {
         "bus": "rs485-sdm120",
@@ -6615,9 +6615,15 @@
     "checklist": "docs/operations/dixell-programming-checklist.md",
     "freshness_note": "running server: fixed 30 s freshness for the scheme and the cabinet card; a 90 s line is piloted on K120 only; pause up to T+15 s, loss above 2T+15 s or a connection/sensor fault record",
     "address_map_decided": "owner 2026-12-11; the map of 2026-12-10 (K116 13 ... K119 31) is superseded",
-    "k120_move": "7-12 -> 31-36 with stable identity: WP #2261; K116 to 7 only after the verified move; until then K120 stays at 7 and K116 off the line",
+    "k120_move": "PR #2264 (#2261): re-address keeps identity; old record at 7 must stay disabled until the move; K116 at 7 only after",
     "can_proceed": "K117-K119, K121-K125 at 13, 19, 25, 37, 43, 49, 55, 61 through the standard wizard",
-    "after_restart_2026_12_11": "host restart 08:42 UTC: K115 input 1 reads; K115 inputs 2-4 and K120 input 2 only protocol errors; agent unchanged; owner asked about line changes"
+    "after_restart_2026_12_11": "host restart 08:42 UTC: K115 input 1 reads; K115 inputs 2-4 and K120 input 2 only protocol errors; agent unchanged; owner asked about line changes",
+    "sensorless": "PR #2266 (#2265): profile dixell-xjp60d-sections-0, zero polling targets, registry state «Без датчиків»",
+    "k115_errors_2227": "2026-12-11 11:18-11:33 UTC: 0 exhausted retries, first-attempt timeouts 4.3-17.5 %, value age <= 5 s; cause was the address conflict",
+    "prs": {
+      "2264": "8e294d94 green except #1447",
+      "2266": "ac4e0d32 green except #1447"
+    }
   },
   "out_of_service_2239": {
     "issue": 2239,
@@ -6636,10 +6642,16 @@
     "evidence": "CI: Device Agent suite and a service-level whole-path test (two probes, six, rollback) with a simulated agent"
   },
   "vulnerability_exception_1447": {
-    "expired": "2026-12-08",
-    "scan": "run 48648124418: telemetry-service 17 HIGH, 0 CRITICAL, none with a fixed version; four other images clean",
-    "proposal": "draft PR #2244: the 17 exact findings until 2026-12-24, CI and merging only",
-    "decision": "Product Owner, pending; not renewed by the agent"
+    "pr": 2244,
+    "head": "63d5af69",
+    "state": "draft, all checks green, awaiting owner decision",
+    "term_proposed": "2026-12-24",
+    "tuples": 17,
+    "scan_runs": [
+      48782519634,
+      48783645409
+    ],
+    "object_storage_fix": 2269
   },
   "release_candidate_ce27c7ff": {
     "source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",

@@ -1,3 +1,49 @@
+## 2026-12-11 (9) — #1447: PR #2244 ready for the owner's decision; object-storage CVE fixed (#2269)
+
+- **PR #2244 head `63d5af69` (draft, not merged):** all 38 required checks pass, including the vulnerability policy and the Merge Gate. Codex: no major issues.
+- **Fresh scan** (runs `48782519634`, `48783645409`; Trivy 0.70.0, Debian 13.8):
+  - telemetry-service: 132 findings, 17 HIGH, 0 CRITICAL. They are the same 17 tuples, all without a Debian fix.
+  - object-storage: a new HIGH CVE-2026-116591 in `klauspost/compress` v1.19.2. It is fixed in the same PR (#2269) by `go get …@v1.20.2` and a version check in the built binary; result 0 HIGH.
+  - Other images: 0 HIGH.
+- **Exceptions:**
+  - 17 exact tuples, through 2026-12-24, CI and merge only.
+  - Each entry keeps its full earlier rationale and decision chain, plus a tuple basis of 2026-12-11.
+  - The test failures came from the generic reason text, which dropped the per-finding history. They are fixed without removing any check: the term constants follow the proposal, the day-after check is derived from the term, and a new test pins the proposal and the cJSON evidence.
+- **cJSON residual risk** (Debian trixie mosquitto 2.0.21-1, arm64 and amd64):
+  - `mosquitto_ctrl` links only `libcjson.so.1` and imports 21 core symbols, without `cJSONUtils_*`, `cJSON_Compare` or `cJSON_PrintBuffered`.
+  - 29036, 67215 and 87933 are not reachable; 67216 is not called; 16554 is 32-bit only.
+  - Remaining: libraries on disk, and the core parser on replies of the own authenticated broker.
+- **Waiting for:** the owner's decision in #1447. After it: the decision text in the reasons, merge, then #2241, #2245, #2264, #2266. A release on the Pi is a separate approval.
+
+## 2026-12-11 (8) — Checkpoint: PRs #2264 and #2266 complete; merge waits for #1447
+
+- **PR #2264 (#2261)** head `8e294d94`:
+  - A third Codex finding is fixed: an active wizard session follows the move (`POST /api/v1/equipment/commissioning/sessions/{id}/address`). It moves only after the Device Agent's registry holds the instrument at the new address; it is audited, If-Match, idempotent, and the reverse call follows a rollback. Runbook step 14.2 (2a).
+  - CI: all checks pass except `Enforce vulnerability acceptance policy` and the Merge Gate that depends on it. No open review threads.
+- **PR #2266 (#2265)** head `ac4e0d32`: two server test expectations were updated (catalogue with profile 0; the inventory's `controllers` field). CI: everything passes except the vulnerability policy. No open review threads.
+- **Next for the owner:**
+  1. Decision on #1447. Then merge #2264, #2266 (rebasing the second) and #2241/#2245.
+  2. DR #1428 and approval of a new Device Agent and Telemetry Service release.
+  3. Registry steps per runbook section 14, each separately approved.
+
+## 2026-12-11 (7) — Dixell after programming: К.120 move (#2261, PR #2264), nine controllers «Без датчиків» (#2265, PR #2266), К.115 errors explained (#2227)
+
+- **Owner's brief (#2230, 11:09 UTC):** all controllers programmed to the map 1, 7 … 61. The owner's read-only preflight at 13:04 Kyiv got an answer from all 66 addresses and 8 `valid` readings. Registry revision 57: К.115 active at 1; the old К.120 record at 7 `disabled` with 0 polling targets; К.120 physically at 31–32; К.116 (no probes) at 7.
+- **#2261 / PR #2264 (draft, Device Agent + Telemetry Service + frontend):**
+  - The re-address operation keeps device, equipment and channel identity. It is refused while the instrument is active, when the block is busy, when the address is statically configured for another bus, or while an activation is open. A replay after an interruption changes nothing.
+  - Rollback returns the address without reading it and stays paused.
+  - A new wizard activation at the address of a paused section instrument is refused, so К.116 is never read into К.120's channels. A new controller at the vacated address gets identity `…:7.2`.
+  - Live links use the identity reported at activation.
+  - Agent suite 456 passed. Codex findings fixed (2). CI green except the vulnerability policy (#1447).
+- **#2265 / PR #2266 (draft):**
+  - Profile `dixell-xjp60d-sections-0`. Preflight: six addresses answer, no valid probe required. Activation: six reserve inputs, 0 polling targets; the server confirms it without waiting for telemetry.
+  - The inventory lists controllers. «Реєстр обладнання» shows one row per controller with «Без датчиків» and no connection, fault or alarm state.
+  - Agent suite 454 passed; frontend tests pass; server tests run in CI.
+- **#2227 (15 min, 11:18–11:33 UTC, read-only):** all six К.115 inputs complete every read. First-attempt timeouts are 4.3–17.5 % and the retry absorbs them; exhausted retries 0; frame errors 1; value age ≤ 5 s. Input 1 reads again. Cause: the physical address conflict, now removed. No software change. The «degraded» agent status comes from Embraco 2, disconnected on purpose.
+- **Runbook:** section 14 of `docs/operations/dixell-k115-k125-commissioning.md` gives the state, the switch order of the move with its rollback, the registration of the nine controllers and the gates. **The old К.120 record at 7 must not be resumed:** К.116 now answers there.
+- **Blockers:** #1447 to merge PRs #2264/#2266 (and #2241/#2245). On the Pi: DR #1428 and the owner's approval for a new agent/server; then a separately approved registry change for each step.
+- **Nothing changed on the installation by the agent:** no registry, polling, RS-485 or Modbus write.
+
 ## 2026-12-11 (6) — Host restart at 08:42 UTC; Dixell line degraded after it; nothing changed by the agent
 
 - **Recovery:** the Pi restarted on its own; the development session recovered from repository state. No interrupted operation or incomplete cleanup: `main` `c75d8293`, state validation passes, open PRs #2241/#2245/#2244 on the same heads, 23 GiB free.

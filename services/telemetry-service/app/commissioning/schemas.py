@@ -153,6 +153,15 @@ class CommissioningSessionResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     cancelled_at: datetime | None
+    # The identity the Device Agent reported when the instrument was activated (#2261).
+    telemetry_equipment_id: str | None = None
+
+
+class CommissioningAddressMoveWrite(BaseModel):
+    """The first address before and after a section instrument was re-addressed (#2261)."""
+
+    previous_address: int = Field(ge=1, le=242)
+    new_address: int = Field(ge=1, le=242)
 
 
 class CommissioningSessionListResponse(BaseModel):
@@ -214,6 +223,8 @@ class CommissioningActivationPlanResponse(BaseModel):
     polling_mode: Literal["read_only_fc03", "read_only_fc04", "read_only_fc03_fc04"]
     binding_kind: Literal["refrigeration_controller", "commissioning_target", "standalone_instrument"]
     warnings: list[str]
+    # #2236: active registrations of the same instrument with fewer attached probes that this one replaces
+    supersedes_session_ids: list[str] = []
     will_not_perform: list[str]
 
 

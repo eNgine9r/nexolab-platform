@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
-CURRENT_REVIEW_DATE = date(2026, 12, 1)
-CURRENT_EXPIRY = "2026-12-08"
+# #1447, PR #2244: Product Owner decision of 2026-12-11 on the fresh scan of 2026-12-10: through 2026-12-24
+# inclusive (14 days), CI and merge only, no automatic renewal. Replaces the term that ended on 2026-12-08.
+CURRENT_REVIEW_DATE = date(2026, 12, 10)
+CURRENT_EXPIRY = "2026-12-24"
 OPENSSL_QUIC_CVE = "CVE-2026-124709"
 # Product Owner approved 2026-11-25 (#1743), exact entries pinned by a dedicated test below.
 OPENSSL_QUIC_RETIRE_CVE = "CVE-2026-107494"
@@ -682,8 +684,9 @@ def test_current_approval_is_bound_to_eighteen_reviewed_telemetry_versions() -> 
     assert {item["vulnerability"] for item in entries if item["package"] == "libsqlite3-0"} == {
         "CVE-2026-119373", "CVE-2026-119374", "CVE-2026-119379",
     }
-    # Product Owner decision 2026-12-01 (#1447, PR #1998): 7 days, CI and merge only, same 18 exact tuples
-    assert date.fromisoformat(CURRENT_EXPIRY) - CURRENT_REVIEW_DATE == timedelta(days=7)
+    # Product Owner decision 2026-12-01 (#1447, PR #1998): 7 days, CI and merge only, same 18 exact tuples.
+    # Product Owner decision 2026-12-11 (#1447, PR #2244): 14 days on the same 17 remaining tuples, CI and merge only.
+    assert date.fromisoformat(CURRENT_EXPIRY) - CURRENT_REVIEW_DATE == timedelta(days=14)
     assert hashlib.sha256(json.dumps(keys, separators=(",", ":")).encode()).hexdigest() == "2c8689931b1405f2ffd681a9a32f0d945b97a70fe82a5184d27103ca4a4b70fc"
     assert all("run 43859841072" in item["reason"] for item in entries)
     assert all("163584bb22e1b51cf92f8cbd0a3acba806e6a905cb543578c051eaa349f9d297" in item["reason"] for item in entries)
@@ -694,7 +697,7 @@ def test_current_approval_is_bound_to_eighteen_reviewed_telemetry_versions() -> 
     MODULE.validate_exceptions(path, CURRENT_REVIEW_DATE)
     MODULE.validate_exceptions(path, date(2026, 12, 8))
     with pytest.raises(ValidationFailure, match="expired"):
-        MODULE.validate_exceptions(path, date(2026, 12, 9))
+        MODULE.validate_exceptions(path, date.fromisoformat(CURRENT_EXPIRY) + timedelta(days=1))
 
 
 def test_openssl_quic_exceptions_are_retired_after_the_debian_fix() -> None:
@@ -710,3 +713,35 @@ def test_openssl_quic_exceptions_are_retired_after_the_debian_fix() -> None:
     ]
     assert entries == []
 
+
+def test_2026_12_11_decision_keeps_every_per_finding_rationale_and_is_enforced() -> None:
+    """#1447, PR #2244: the decision of 2026-12-11 per tuple, the earlier per-finding rationale kept in full."""
+    path = ROOT / "security/vulnerability-exceptions.json"
+    entries = json.loads(path.read_text())["exceptions"]
+    assert len(entries) == 17
+    for item in entries:
+        reason = item["reason"]
+        assert "Product Owner approved on 2026-12-11 in issue #1447 (PR #2244)" in reason
+        assert "PROPOSED" not in reason
+        assert "through 2026-12-24 inclusive, for source CI and merge only" in reason
+        assert "no deployment authorization" in reason and "DR #1428" in reason
+        assert "run 48648124418" in reason
+        # fresh scan of the proposal head: exactly these 17 HIGH, 0 CRITICAL
+        assert "run 48782519634" in reason
+        assert "d630e71958668b459df404cc8488ed86435fb3879303d2f65e0f2f4157b54164" in reason
+        assert "17 HIGH, 0 CRITICAL" in reason
+        # the tuple-specific basis and the whole earlier decision chain stay in each entry
+        assert "Basis 2026-12-11:" in reason
+        assert "Previous decision and provenance: Product Owner approved on 2026-12-01" in reason
+        assert "run 46652884510" in reason and "run 43859841072" in reason
+    cjson = [item for item in entries if item["package"] == "libcjson1"]
+    assert {item["vulnerability"] for item in cjson} == {
+        "CVE-2026-16554", "CVE-2026-29036", "CVE-2026-67215", "CVE-2026-67216", "CVE-2026-87933",
+    }
+    for item in cjson:
+        assert "DT_NEEDED lists libcjson.so.1 and not libcjson_utils.so.1" in item["reason"]
+        assert "no cJSONUtils_*, cJSON_Compare or cJSON_PrintBuffered symbol" in item["reason"]
+    # the term is enforced: valid through the last day, refused the day after
+    MODULE.validate_exceptions(path, date(2026, 12, 24))
+    with pytest.raises(ValidationFailure, match="expired"):
+        MODULE.validate_exceptions(path, date(2026, 12, 25))

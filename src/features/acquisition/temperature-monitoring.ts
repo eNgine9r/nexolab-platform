@@ -50,14 +50,15 @@ export function monitoredTemperatureChannels(value: unknown): string[] {
     if (target.metric !== "temperature.probe" || target.unit !== "degC") continue;
     const channel = target.telemetry_channel_id;
     if (typeof channel !== "string") continue;
-    const section = /^([a-zA-Z0-9_-]+):([1-9]\d{0,2})-S0([1-6])$/.exec(channel);
+    const section = /^([a-zA-Z0-9_-]+):(([1-9]\d{0,2})(?:\.[1-9]\d*)?)-S0([1-6])$/.exec(channel);
     const legacy = /^([1-9]\d{0,2})-0([1-6])$/.exec(channel);
     const sectionMatches =
       section &&
       section[1] === device.bus_id &&
-      Number(section[2]) === unit &&
-      device.device_id === `xjp60d-sections:${device.bus_id}:${unit}` &&
-      target.target_id === `${device.device_id}-S0${section[3]}`;
+      unit <= 242 &&
+      Number(section[3]) <= 247 &&
+      device.device_id === `xjp60d-sections:${device.bus_id}:${section[2]}` &&
+      target.target_id === `${device.device_id}-S0${section[4]}`;
     const legacyMatches =
       legacy &&
       Number(legacy[1]) === unit &&

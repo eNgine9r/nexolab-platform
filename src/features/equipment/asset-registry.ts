@@ -357,16 +357,21 @@ export function normalizeEquipmentRegistry(
       const key = `${activeNodeId}/${controller.equipmentId}`;
       const channels = controllers.get(key) ?? [];
       controllers.delete(key);
-      const marking = commissioningSessions
-        .find(
-          (session) =>
-            session.lifecycle === "active" &&
-            sectionProbeCount(session.profileId) !== null &&
-            session.nodeId === activeNodeId &&
-            session.busId === controller.busId &&
-            session.unitId === controller.firstAddress,
+      // #2261: the identity reported at activation names the instrument; the address is only a fallback
+      // for a session without it, and never matches a session that reports another identity
+      const activeSections = commissioningSessions.filter(
+        (session) =>
+          session.lifecycle === "active" &&
+          sectionProbeCount(session.profileId) !== null &&
+          session.nodeId === activeNodeId &&
+          session.busId === controller.busId,
+      );
+      const marking = (
+        activeSections.find((session) => session.telemetryEquipmentId === controller.equipmentId) ??
+        activeSections.find(
+          (session) => !session.telemetryEquipmentId && session.unitId === controller.firstAddress,
         )
-        ?.displayName?.trim();
+      )?.displayName?.trim();
       assets.push(normalizeSectionController(controller, channels, activeNodeId, marking || null));
     }
   }

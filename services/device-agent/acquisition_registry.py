@@ -798,6 +798,66 @@ class AcquisitionRegistry:
         )
         return _validate_document(document), changes, affected
 
+    def with_xjp60d_section_profile(
+        self, bus_id: str, unit_id: int, *, profile_version: str
+    ) -> tuple[RegistryDocument, list[dict[str, str]]]:
+        """#2236: change the declared attached-probe count of an enrolled section instrument in place.
+
+        The device, its six targets and their telemetry channel identifiers stay the same, so bindings and
+        history keep pointing at them. A newly declared input leaves `reserve` for the non-polling
+        `discovery_only`; only an activation makes it polled. An input that is declared unattached again
+        returns to `reserve`, and that is refused while it is still polled.
+        """
+        count = connected_count(profile_version)
+        if count is None:
+            raise ValueError("A section profile is required")
+        device = next(
+            (item for item in self.document.devices if item.bus_id == bus_id and item.unit_id == unit_id), None
+        )
+        previous = connected_count(device.profile_version) if device is not None else None
+        if device is None or previous is None or device.device_family != "xjp60d":
+            raise ValueError("No enrolled section instrument at this bus and first address")
+        if previous == count:
+            return self.document, []
+        changes = [
+            {
+                "entity": "device_profile",
+                "id": device.device_id,
+                "from": device.profile_version,
+                "to": profile_version,
+            }
+        ]
+        targets: list[RegistryTarget] = []
+        for target in self.document.targets:
+            if target.device_id != device.device_id:
+                targets.append(target)
+                continue
+            channel = int(target.key.split("-")[-1])
+            lifecycle = target.lifecycle
+            if channel > count:
+                if lifecycle == "active":
+                    raise ValueError("A polled section input cannot be declared unattached; stop it first")
+                lifecycle = "reserve"
+            elif channel > previous and lifecycle == "reserve":
+                lifecycle = "discovery_only"
+            if lifecycle != target.lifecycle:
+                changes.append(
+                    {"entity": "target", "id": target.target_id, "from": target.lifecycle, "to": lifecycle}
+                )
+            targets.append(replace(target, profile_version=profile_version, lifecycle=lifecycle))
+        devices = tuple(
+            replace(item, profile_version=profile_version) if item.device_id == device.device_id else item
+            for item in self.document.devices
+        )
+        document = replace(
+            self.document,
+            revision=self.document.revision + 1,
+            devices=devices,
+            targets=tuple(targets),
+            updated_at=_now(),
+        )
+        return _validate_document(document), changes
+
     def with_xjp60d_enrollment(
         self, unit_ids: Iterable[int], *, profile_version: str = XJP60D_PROFILE_VERSION,
         bus_for_unit: Callable[[int], str] | None = None,
@@ -862,26 +922,35 @@ class AcquisitionRegistry:
         targets = list(self.document.targets)
         buses = {bus.bus_id for bus in self.document.buses}
         changes = []
+        occupied_identities = {device.device_id for device in devices}
         for base in sorted(set(unit_ids)):
             units = set(section_units(base))
             bus = BUS_ID if bus_for_unit is None else bus_for_unit(base)
             if bus not in buses:
                 raise ValueError("Unknown section bus")
-            device_id = f"xjp60d-sections:{bus}:{base}"
-            existing = next((d for d in devices if d.device_id == device_id), None)
+            existing = next((d for d in devices if d.bus_id == bus and d.unit_id == base), None)
             if existing is not None and existing.profile_version == profile_version:
                 continue
             for other in devices:
                 occupied = set(section_units(other.unit_id)) if connected_count(other.profile_version) is not None else {other.unit_id}
                 if other.bus_id == bus and units & occupied:
                     raise ValueError(f"Overlapping Modbus section ownership on {bus}: {base}")
+            stem = f"xjp60d-sections:{bus}:{base}"
+            identity = str(base)
+            device_id = stem
+            generation = 2
+            while device_id in occupied_identities:
+                identity = f"{base}.{generation}"
+                device_id = f"xjp60d-sections:{bus}:{identity}"
+                generation += 1
+            occupied_identities.add(device_id)
             devices.append(RegistryDevice(device_id, bus, "xjp60d", base, profile_version, "discovery_only"))
             changes.append({"entity": "device", "id": device_id, "from": "absent", "to": "discovery_only"})
             for channel in range(1, 7):
-                identity = f"{bus}:{base}-S{channel:02d}"
+                channel_id = f"{bus}:{identity}-S{channel:02d}"
                 target = RegistryTarget(
-                    target_id=f"xjp60d-sections:{identity}", device_id=device_id,
-                    kind="channel", key=f"section-{channel:02d}", telemetry_channel_id=identity,
+                    target_id=f"xjp60d-sections:{channel_id}", device_id=device_id,
+                    kind="channel", key=f"section-{channel:02d}", telemetry_channel_id=channel_id,
                     metric="temperature.probe", unit="degC", profile_version=profile_version,
                     lifecycle="discovery_only" if channel <= count else "reserve",
                     function=3, addresses=(256, 257),
@@ -893,6 +962,34 @@ class AcquisitionRegistry:
         doc = replace(self.document, revision=self.document.revision+1, devices=tuple(devices), targets=tuple(targets),
                       cadence=ensure_defaults_for_devices(self.document.cadence, devices), updated_at=_now())
         return _validate_document(doc), changes
+
+    def with_section_address_change(
+        self,
+        device_id: str,
+        *,
+        previous_address: int,
+        new_address: int,
+    ) -> tuple[RegistryDocument, list[dict[str, str]]]:
+        section_units(previous_address)
+        section_units(new_address)
+        device = self._devices.get(device_id)
+        if device is None or device.device_family != "xjp60d" or connected_count(device.profile_version) is None:
+            raise ValueError("An existing section-addressed XJP60D is required")
+        if device.unit_id != previous_address:
+            raise ValueError("The XJP60D address changed since preparation")
+        if device.lifecycle != "disabled":
+            raise ValueError("Pause XJP60D polling before changing its address")
+        if previous_address == new_address:
+            raise ValueError("The new XJP60D address must differ from the current address")
+        moved = replace(device, unit_id=new_address)
+        document = replace(
+            self.document,
+            devices=tuple(moved if item.device_id == device_id else item for item in self.document.devices),
+            revision=self.revision + 1,
+            updated_at=_now(),
+        )
+        audit = {"entity": "device_address", "id": device_id, "from": str(previous_address), "to": str(new_address)}
+        return _validate_document(document), [audit]
 
     def with_le01mp_enrollment(
         self,
@@ -1725,6 +1822,46 @@ class AcquisitionRegistryStore:
             reason=reason,
         )
 
+    def change_section_address(
+        self,
+        registry: AcquisitionRegistry,
+        device_id: str,
+        *,
+        expected_revision: int,
+        previous_address: int,
+        new_address: int,
+        actor: str,
+        reason: str,
+    ) -> AcquisitionRegistry:
+        document, changes = registry.with_section_address_change(
+            device_id, previous_address=previous_address, new_address=new_address,
+        )
+        return self._commit_candidate(
+            registry,
+            document,
+            changes,
+            expected_revision=expected_revision,
+            actor=actor,
+            reason=reason,
+        )
+
+    def last_section_address_change(self, device_id: str) -> dict[str, str] | None:
+        """Return the newest audited address change of one section device, if any."""
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT changes FROM acquisition_registry_audit WHERE changes LIKE ? ORDER BY id DESC",
+                ('%"device_address"%',),
+            ).fetchall()
+        for (encoded,) in rows:
+            try:
+                changes = json.loads(str(encoded))
+            except json.JSONDecodeError:
+                continue
+            for change in changes if isinstance(changes, list) else []:
+                if isinstance(change, dict) and change.get("entity") == "device_address" and change.get("id") == device_id:
+                    return {"from": str(change.get("from")), "to": str(change.get("to"))}
+        return None
+
     def enroll_xjp60d(
         self,
         registry: AcquisitionRegistry,
@@ -1738,6 +1875,32 @@ class AcquisitionRegistryStore:
     ) -> AcquisitionRegistry:
         document, changes = registry.with_xjp60d_enrollment(
             unit_ids, profile_version=profile_version, bus_for_unit=bus_for_unit
+        )
+        if not changes:
+            return registry
+        return self._commit_candidate(
+            registry,
+            document,
+            changes,
+            expected_revision=expected_revision,
+            actor=actor,
+            reason=reason,
+        )
+
+    def reprofile_xjp60d_sections(
+        self,
+        registry: AcquisitionRegistry,
+        *,
+        expected_revision: int,
+        bus_id: str,
+        unit_id: int,
+        profile_version: str,
+        actor: str,
+        reason: str,
+    ) -> AcquisitionRegistry:
+        """#2236: persist an in-place change of a section instrument's attached-probe count, with an audit row."""
+        document, changes = registry.with_xjp60d_section_profile(
+            bus_id, unit_id, profile_version=profile_version
         )
         if not changes:
             return registry

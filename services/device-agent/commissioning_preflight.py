@@ -3,7 +3,7 @@ from __future__ import annotations
 import time
 from dataclasses import dataclass
 from typing import Any, Protocol
-from xjp60d_sections import connected_count
+from xjp60d_sections import connected_count, is_attached_count_increase
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,7 +257,15 @@ def execute_preflight(
     if owner is not None and owner != request.bus_id:
         return failed("unit_id_conflict", "unit_identity", f"Unit ID {request.unit_id} is assigned to another physical bus")
     registry_identity = runtime.preflight_registry_identity(request.bus_id, request.unit_id)
-    if registry_identity is not None and registry_identity != (profile.device_family, profile.profile_version):
+    if (
+        registry_identity is not None
+        and registry_identity != (profile.device_family, profile.profile_version)
+        # #2236: the same enrolled section instrument with more attached probes is not a conflict
+        and not (
+            registry_identity[0] == profile.device_family
+            and is_attached_count_increase(registry_identity[1], profile.profile_version)
+        )
+    ):
         return failed("unit_id_conflict", "unit_identity", "Existing acquisition registry identity conflicts with the commissioning profile")
     passed("unit_identity", f"Unit ID {request.unit_id} has no conflicting bus/profile ownership")
 

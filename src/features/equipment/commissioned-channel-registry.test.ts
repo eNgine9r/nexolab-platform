@@ -164,6 +164,53 @@ describe("Dixell controllers without probes (#2265)", () => {
     expect(new Set(rows.map((row) => row.key)).size).toBe(11);
   });
 
+  it("names a moved controller by the identity reported at activation, not by its old address (#2261)", async () => {
+    // К.120 keeps the identity of address 7 at address 31; К.116 now answers at 7 with its own identity
+    const moved = [
+      { ...controllers[5], equipmentId: "XJP60D-S:rs485-sdm120:7", firstAddress: 31, lastAddress: 36 },
+      { ...controllers[1], equipmentId: "XJP60D-S:rs485-sdm120:7.2", firstAddress: 7, lastAddress: 12 },
+    ];
+    const sessions = [
+      {
+        id: "k120",
+        lifecycle: "active",
+        displayName: "К.120",
+        profileId: "dixell-xjp60d-sections-2",
+        nodeId: "edge-01",
+        busId: "rs485-sdm120",
+        unitId: 31,
+        telemetryEquipmentId: "XJP60D-S:rs485-sdm120:7",
+      },
+      {
+        id: "k116",
+        lifecycle: "active",
+        displayName: "К.116",
+        profileId: "dixell-xjp60d-sections-0",
+        nodeId: "edge-01",
+        busId: "rs485-sdm120",
+        unitId: 7,
+        telemetryEquipmentId: "XJP60D-S:rs485-sdm120:7.2",
+      },
+    ];
+    const result = await loadEquipmentRegistry({
+      equipmentRepository: { list: vi.fn(async () => []) } as unknown as RefrigerationEquipmentRepository,
+      climateCatalogRepository: {
+        listChambers: vi.fn(async () => []),
+      } as unknown as ClimateCatalogRepository,
+      commissioningRepository: {
+        listSessions: vi.fn(async () => sessions),
+        listProfiles: vi.fn(async () => []),
+      } as never,
+      channelNameRepository: {
+        list: vi.fn(async () => ({ state: "available", nodeId: "edge-01", items: [], controllers: moved })),
+        setName: vi.fn(),
+      } as unknown as ChannelNameRepository,
+    });
+    const rows = result.assets.filter(isActiveCommissionedControllerAsset);
+    expect(rows.find((row) => row.id === "XJP60D-S:rs485-sdm120:7")?.displayName).toBe("К.120");
+    expect(rows.find((row) => row.id === "XJP60D-S:rs485-sdm120:7.2")?.displayName).toBe("К.116");
+  });
+
   it("parses the controller list and rejects a malformed block", async () => {
     const body = (controller: Record<string, unknown>) => ({
       state: "available",
