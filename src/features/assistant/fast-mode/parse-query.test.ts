@@ -610,6 +610,17 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("keeps the conversation's quantity in equipment-wide reading follow-ups (#2279 review)", () => {
+    const first = parseQuery("pressure of CoolesSlim yesterday", CONTEXT);
+    expect(first).toMatchObject({ intent: "pressure_statistics", metric: "pressure" });
+    expect(parseQuery("And readings over the last hour?", { ...CONTEXT, previous: first })).toMatchObject({
+      intent: "pressure_statistics",
+      metric: "pressure",
+      equipmentRef: "CoolesSlim VCC L1250",
+      timeRange: { type: "relative", hours: 1 },
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

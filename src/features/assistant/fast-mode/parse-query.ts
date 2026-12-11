@@ -953,13 +953,17 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
         reason: "Уточніть, будь ласка, датчик (наприклад 115-1) або обладнання.",
       });
     }
+    // #2279 review: a follow-up that names no quantity keeps the conversation's («pressure … yesterday» →
+    // «And readings over the last hour?» is still pressure)
     const metric = bothQuantities
       ? null
       : PRESSURE.test(text)
         ? "pressure"
         : TEMPERATURE.test(text)
           ? "temperature"
-          : null;
+          : inherit
+            ? (previous?.metric ?? (previous?.intent === "pressure_statistics" ? "pressure" : null))
+            : null;
     // #2279 review: «maximum of sensor 115-1 over the last hour» asks for history, not for the current value;
     // the sensor's own quantity decides the tool when the question names none (see answerFastQuery)
     // #2279 review: a period or aggregation asks for history, for a sensor or for the whole equipment
