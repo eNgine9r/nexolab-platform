@@ -530,7 +530,7 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     return { type: "absolute", from: first.from, to: last.to, label: `${first.label}–${last.label}` };
   }
   if (dates.length) return dates[0];
-  if (stems("вчора", "yesterday").test(text)) {
+  if (stems("вчора", "учора", "yesterday").test(text)) {
     const from = zonedMidnight(now, timeZone, 1);
     const to = zonedMidnight(now, timeZone, 0);
     return { type: "absolute", from: from.toISOString(), to: to.toISOString(), label: "вчора" };
@@ -973,8 +973,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
         lang,
         sensorRef: sensorTarget,
         equipmentRef: equipment,
-        timeRange: period ?? { type: "relative", hours: 24 },
-        assumedPeriod: !period,
+        // #2279 review: a follow-up that only changes the aggregation keeps the conversation's named period
+        timeRange: period ?? inheritedPeriod ?? { type: "relative", hours: 24 },
+        assumedPeriod: !period && !inheritedPeriod,
         aggregation: aggregations.length ? aggregations : ["minimum", "maximum", "average"],
         metric,
       });

@@ -621,6 +621,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("keeps the named period in reading-word aggregation follow-ups and reads «учора» (#2279 review)", () => {
+    const first = parseQuery("reading of sensor 115-1 CoolesSlim yesterday", CONTEXT);
+    expect(parseQuery("And the maximum reading?", { ...CONTEXT, previous: first })).toMatchObject({
+      sensorRef: "115-1",
+      aggregation: ["maximum"],
+      timeRange: { type: "absolute", label: "вчора" },
+      assumedPeriod: false,
+    });
+    expect(parseQuery("температура CoolesSlim учора", CONTEXT)).toMatchObject({
+      intent: "temperature_statistics",
+      timeRange: { type: "absolute", label: "вчора" },
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
