@@ -14,6 +14,7 @@ import {
   type UploadEquipmentImageInput,
   type PublishLayoutDraftInput,
 } from "./layout-repository";
+import { parseLayoutDisplay } from "./marker-size";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 
@@ -285,6 +286,7 @@ function parseDraftResult(
       imageId: image?.id ?? null,
       image,
       placements,
+      ...(record.display !== undefined ? { display: parseLayoutDisplay(record.display) } : {}),
       createdAt,
       updatedAt,
     },
@@ -332,6 +334,7 @@ function parseRevisionResult(
       imageId: image.id,
       image,
       placements,
+      ...(record.display !== undefined ? { display: parseLayoutDisplay(record.display) } : {}),
       publishedBy,
       publishedAt,
     },

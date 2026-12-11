@@ -553,3 +553,43 @@ def test_section_controllers_are_listed_also_without_active_probes() -> None:
     assert [(c.first_address, c.attached_probes, c.equipment_id) for c in inventory.controllers] == [
         (1, 6, "XJP60D-S:rs485:1"), (7, 2, "XJP60D-S:rs485:7"), (13, 0, "XJP60D-S:rs485:13"),
     ]
+
+
+def test_sensor_configuration_saves_the_scheme_marker_size_and_keeps_it_when_absent(tmp_path: Path) -> None:
+    """#2274 (SL-02): the size travels with the production save path; an older client never resets it."""
+    channels = ("rs485:1-S01",)
+    registry = CommissionedTemperatureInventory(
+        KK2, tuple(section_temperature(channel) for channel in channels)
+    )
+    api, _, _ = build_client(tmp_path, lambda: registry)
+    created = api.post("/api/v1/equipment", json=equipment_payload(node_id=None))
+    path = f"/api/v1/equipment/{created.json()['id']}"
+    sized = configuration(("front-01", channels[0], 0.22, 0.31))
+    sized["display"] = {"marker_size_percent": 85}
+    first = api.put(path + "/sensor-configuration", headers={"If-Match": created.headers["etag"]}, json=sized)
+    assert first.status_code == 200, first.text
+    assert first.json()["draft"]["display"]["marker_size_percent"] == 85
+    version = first.json()["draft"]["version"]
+
+    unchanged = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": first.headers["etag"]},
+        json=configuration(("front-01", channels[0], 0.22, 0.31), expected_draft_version=version),
+    )
+    assert unchanged.status_code == 200, unchanged.text
+    # nothing changed: no new draft version, and the size is kept
+    assert unchanged.json()["draft"]["version"] == version
+    assert unchanged.json()["draft"]["display"]["marker_size_percent"] == 85
+
+    resized = configuration(("front-01", channels[0], 0.22, 0.31), expected_draft_version=version)
+    resized["display"] = {"marker_size_percent": 120}
+    changed = api.put(path + "/sensor-configuration", headers={"If-Match": unchanged.headers["etag"]}, json=resized)
+    assert changed.status_code == 200, changed.text
+    # a size change alone is a new draft version
+    assert changed.json()["draft"]["version"] == version + 1
+    assert changed.json()["draft"]["display"]["marker_size_percent"] == 120
+
+    invalid = configuration(("front-01", channels[0], 0.22, 0.31), expected_draft_version=version + 1)
+    invalid["display"] = {"marker_size_percent": 160}
+    refused = api.put(path + "/sensor-configuration", headers={"If-Match": changed.headers["etag"]}, json=invalid)
+    assert refused.status_code == 422

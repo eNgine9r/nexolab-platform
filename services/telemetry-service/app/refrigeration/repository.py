@@ -15,7 +15,7 @@ from app.refrigeration.models import (
     RefrigerationLayoutDraft,
     RefrigerationLayoutRevision,
 )
-from app.refrigeration.schemas import SensorPlacementPayload
+from app.refrigeration.schemas import LayoutDisplaySettings, SensorPlacementPayload
 from app.security.repository import AuditEventInput, SecurityRepository
 
 DEFAULT_ORGANIZATION_ID = "00000000-0000-0000-0000-000000000001"
@@ -128,11 +128,13 @@ class PostgresRefrigerationLayoutRepository:
         expected_version: int,
         image_id: str | None,
         placements: Iterable[SensorPlacementPayload | dict[str, Any]],
+        display: dict[str, Any] | None = None,
         organization_id: str = DEFAULT_ORGANIZATION_ID,
         audit_repository: SecurityRepository | None = None,
         audit_event: AuditEventInput | None = None,
     ) -> RefrigerationLayoutDraft:
         normalized = _validated_placements(placements, require_non_empty=False)
+        display_settings = _validated_display(display)
         now = datetime.now(UTC)
         with Session(self._engine, expire_on_commit=False) as session:
             with session.begin():
@@ -150,6 +152,9 @@ class PostgresRefrigerationLayoutRepository:
                     )
                 draft.image_id = image_id
                 draft.placements = normalized
+                if display_settings is not None:
+                    # #2274: absent settings keep the stored ones
+                    draft.display_settings = display_settings
                 draft.version += 1
                 draft.updated_at = now
                 self._append_audit(
@@ -206,6 +211,7 @@ class PostgresRefrigerationLayoutRepository:
                     source_draft_version=draft.version,
                     image_id=draft.image_id,
                     placements=placements,
+                    display_settings=dict(draft.display_settings) if draft.display_settings else None,
                     published_by=actor_id.strip(),
                     published_at=now,
                 )
@@ -304,6 +310,7 @@ class PostgresRefrigerationLayoutRepository:
                 )
                 draft.image_id = revision.image_id
                 draft.placements = [dict(item) for item in revision.placements]
+                draft.display_settings = dict(revision.display_settings) if revision.display_settings else None
                 draft.version += 1
                 draft.updated_at = now
                 self._append_audit(
@@ -534,6 +541,7 @@ def _draft_snapshot(draft: RefrigerationLayoutDraft) -> dict[str, Any]:
         "version": draft.version,
         "image_id": draft.image_id,
         "placements": [dict(item) for item in draft.placements],
+        "display_settings": dict(draft.display_settings) if draft.display_settings else None,
         "updated_at": draft.updated_at.isoformat(),
     }
 
@@ -547,6 +555,7 @@ def _revision_snapshot(revision: RefrigerationLayoutRevision) -> dict[str, Any]:
         "source_draft_version": revision.source_draft_version,
         "image_id": revision.image_id,
         "placements": [dict(item) for item in revision.placements],
+        "display_settings": dict(revision.display_settings) if revision.display_settings else None,
         "published_by": revision.published_by,
         "published_at": revision.published_at.isoformat(),
     }
@@ -568,6 +577,16 @@ def _image_snapshot(image: EquipmentImage) -> dict[str, Any]:
         "retired_by": image.retired_by,
         "retired_at": image.retired_at.isoformat() if image.retired_at else None,
     }
+
+
+def _validated_display(display: dict[str, Any] | None) -> dict[str, Any] | None:
+    """#2274: a complete, valid set of marker display settings, or None to keep the stored one."""
+    if display is None:
+        return None
+    try:
+        return LayoutDisplaySettings.model_validate(display).model_dump()
+    except ValueError as error:
+        raise LayoutValidationError(["display_settings_invalid"]) from error
 
 
 def _validated_placements(

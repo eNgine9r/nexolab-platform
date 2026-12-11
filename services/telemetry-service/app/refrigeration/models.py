@@ -370,6 +370,8 @@ class RefrigerationLayoutDraft(Base):
     placements: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list, server_default=text("'[]'")
     )
+    # #2274 (SL-02): marker display settings of the scheme; NULL means the defaults
+    display_settings: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -419,6 +421,8 @@ class RefrigerationLayoutRevision(Base):
         nullable=False,
     )
     placements: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    # #2274 (SL-02): the scheme's marker display settings as published; NULL means the defaults
+    display_settings: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     published_by: Mapped[str] = mapped_column(String(128), nullable=False)
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
