@@ -31,7 +31,7 @@ history, alert rules, chart settings, calibration, reports and exports keep thei
 **Marker.** Two lines: the compact label (small) and the current value (dominant). The value uses the unit of the
 channel (temperature as `°`, otherwise its unit), one decimal, the ordinary minus sign, `—` when there is no value (never
 `0 °C`). A state other than «Актуально» also shows an icon, and the accessible description names it, so the state never
-depends on colour: «Попередження», «Тривога», «Дані застаріли», «Немає зв’язку», «Помилка датчика», «Не підключено»,
+depends on colour: «Попередження», «Тривога», «Недостовірне значення» (a value whose quality is not a recognised good one, e.g. `unknown` for an out-of-range analog input — never «Актуально»), «Дані застаріли», «Немає зв’язку», «Помилка датчика», «Не підключено»,
 «Немає даних». The semantic colours of the states are unchanged.
 
 **Accessibility.** The marker's accessible name stays «Вибрати датчик {full name} на схемі»; its description is

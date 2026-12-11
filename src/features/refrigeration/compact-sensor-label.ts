@@ -41,7 +41,7 @@ export function compactSensorLabel(fullLabel: string): string {
 }
 
 export type MarkerStateKind =
-  "live" | "warning" | "alarm" | "stale" | "offline" | "fault" | "planned" | "no-data";
+  "live" | "warning" | "alarm" | "unverified" | "stale" | "offline" | "fault" | "planned" | "no-data";
 
 export type MarkerState = { kind: MarkerStateKind; label: string };
 
@@ -50,12 +50,16 @@ export const MARKER_STATE_LABELS: Record<MarkerStateKind, string> = {
   live: "Актуально",
   warning: "Попередження",
   alarm: "Тривога",
+  unverified: "Недостовірне значення",
   stale: "Дані застаріли",
   offline: "Немає зв’язку",
   fault: "Помилка датчика",
   planned: "Не підключено",
   "no-data": "Немає даних",
 };
+
+/** The same good qualities as the channel states of #2031 (`sensor-configuration.ts`). */
+const GOOD_QUALITIES = new Set(["good", "ok", "valid"]);
 
 function state(kind: MarkerStateKind): MarkerState {
   return { kind, label: MARKER_STATE_LABELS[kind] };
@@ -84,7 +88,9 @@ export function markerState(
   if (quality.includes("alarm") || quality.includes("critical") || quality.includes("error"))
     return state("alarm");
   if (quality.includes("warning") || quality.includes("uncertain")) return state("warning");
-  return state("live");
+  // only a recognised good quality is current; a value with another quality (for example `unknown` for an
+  // out-of-range analog input) is shown, but never as «Актуально»
+  return GOOD_QUALITIES.has(quality) ? state("live") : state("unverified");
 }
 
 const UNIT_SUFFIX: Record<string, string> = {

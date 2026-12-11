@@ -1,4 +1,4 @@
-import { AlertTriangle, Ban, CircleDashed, Clock3, Siren, Unplug, WifiOff } from "lucide-react";
+import { AlertTriangle, Ban, CircleDashed, Clock3, ShieldAlert, Siren, Unplug, WifiOff } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import type { RefrigerationSensor, SensorStatus } from "@/data/refrigeration";
@@ -34,6 +34,7 @@ export function sensorMarkerState(
 const STATE_ICON: Partial<Record<MarkerStateKind, LucideIcon>> = {
   warning: AlertTriangle,
   alarm: Siren,
+  unverified: ShieldAlert,
   stale: Clock3,
   offline: WifiOff,
   fault: Ban,
