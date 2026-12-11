@@ -299,6 +299,15 @@ const MINIMUM = stems(
 const AVERAGE = stems("середн", "average", "avg", "mean");
 const RANGE = stems("розкид", "spread", "range", "діапазон", "амплітуд");
 const COUNT = stems("скільки разів", "how many", "кількість");
+/** «time-weighted average», «середнє зважене за часом», «інтегральне середнє». */
+const TIME_WEIGHTED = stems(
+  "time[- ]weighted",
+  "time[- ]averaged",
+  "зважен\\p{L}* за час",
+  "зважен\\p{L}* в час",
+  "середньозважен",
+  "інтегральн\\p{L}* середн",
+);
 /** «статистика», «statistics», «stats»: a request for history even without an aggregation or a period. */
 const STATISTICS = stems("статистик", "statistic", "stats", "зведен", "summary");
 
@@ -715,6 +724,16 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       intent: "unavailable_or_invalid",
       lang,
       reason: "Такої величини або одиниці в NEXOLAB немає; асистент не вигадує значень.",
+    });
+  }
+
+  if (TIME_WEIGHTED.test(text)) {
+    // #2279 review: the statistics tool gives the sample mean; a time-weighted mean is a different calculation
+    return plan({
+      intent: "unavailable_or_invalid",
+      lang,
+      reason:
+        "Середнє, зважене за часом, асистент ще не обчислює; доступне середнє за вимірюваннями. Значення не підмінюється.",
     });
   }
 

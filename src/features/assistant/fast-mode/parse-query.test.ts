@@ -662,6 +662,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("does not answer a time-weighted mean with the sample mean (#2279 review)", () => {
+    for (const question of [
+      "time-weighted average temperature of CoolesSlim yesterday",
+      "середня зважена за часом температура вітрини за добу",
+    ]) {
+      expect(parseQuery(question, CONTEXT).intent).toBe("unavailable_or_invalid");
+    }
+    expect(parseQuery("average temperature of CoolesSlim yesterday", CONTEXT).intent).toBe(
+      "temperature_statistics",
+    );
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
