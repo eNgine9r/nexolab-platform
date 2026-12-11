@@ -175,6 +175,75 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
 
   it("reports active alerts from the journal count", async () => {
     const { run } = fakeTools();
-    expect((await answerFastQuery("any active alarms?", run, OPTIONS)).text).toBe("No active alarms.");
+    expect((await answerFastQuery("any active alarms?", run, OPTIONS)).text).toBe(
+      "No active alarms (in the whole journal you can see).",
+    );
+  });
+
+  it("compares the two periods a question names, for the quantity it names (#2279 review)", async () => {
+    const both = fakeTools({
+      compare_periods: () => ({ status: "available", first: { items: [] }, second: { items: [] } }),
+    });
+    await answerFastQuery("compare CoolesSlim today with yesterday", both.run, OPTIONS);
+    const params = both.calls.find((call) => call.name === "compare_periods")?.params;
+    expect(params).toMatchObject({
+      metric: "temperature",
+      firstRange: { type: "absolute", from: "2026-12-10T22:00:00.000Z", to: NOW.toISOString() },
+      secondRange: { type: "absolute", from: "2026-12-09T22:00:00.000Z", to: "2026-12-10T22:00:00.000Z" },
+    });
+
+    const pressure = fakeTools({
+      compare_periods: () => ({ status: "available", first: { items: [] }, second: { items: [] } }),
+    });
+    await answerFastQuery("compare pressure of CoolesSlim over the last 24 hours", pressure.run, OPTIONS);
+    expect(pressure.calls.find((call) => call.name === "compare_periods")?.params).toMatchObject({
+      metric: "pressure",
+    });
+
+    const superheat = fakeTools();
+    const result = await answerFastQuery(
+      "Порівняй перегрів вітрини сьогодні з учора",
+      superheat.run,
+      OPTIONS,
+    );
+    expect(result.mode).toBe("not_supported");
+    expect(superheat.calls).toEqual([]);
+  });
+
+  it("does not answer a scoped alert question with the whole journal (#2279 review)", async () => {
+    for (const question of ["alarm history of CoolesSlim last week", "Покажи історію тривог за тиждень"]) {
+      const { run, calls } = fakeTools();
+      expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("not_supported");
+      expect(calls).toEqual([]);
+    }
+  });
+
+  it("keeps a sensor without valid readings in a data-quality answer, with invalid counts and gaps (#2279 review)", async () => {
+    const lost = {
+      ...statistics("115-2", 0, 0, 0),
+      minimum: null,
+      maximum: null,
+      average: null,
+      validCount: 0,
+      invalidCount: 120,
+      provenance: { recordCount: 120, coveragePercent: null, gapCount: 1, gapTotalSeconds: 3600 },
+    };
+    const quality = fakeTools({
+      get_data_quality: () => ({
+        status: "available",
+        items: [
+          {
+            ...statistics("115-1", 2, 6, 4),
+            provenance: { recordCount: 8640, coveragePercent: 99, gapCount: 2, gapTotalSeconds: 864 },
+          },
+          lost,
+        ],
+      }),
+    });
+    const result = await answerFastQuery("Чи є пропуски даних вітрини за добу?", quality.run, OPTIONS);
+    expect(result.text.split("\n").slice(1)).toEqual([
+      "115-1: записів 8640, достовірних 8600, недостовірних 0; покриття 99%; пропусків 2 (разом 14 хв 24 с)",
+      "115-2: записів 120, достовірних 0, недостовірних 120; покриття —; пропусків 1 (разом 1 год 0 хв) — достовірних даних немає",
+    ]);
   });
 });

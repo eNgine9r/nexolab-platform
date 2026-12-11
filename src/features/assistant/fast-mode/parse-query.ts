@@ -52,6 +52,10 @@ export type FastPlan = {
   /** For refusals and clarifications: why, in the operator's words. */
   reason: string | null;
   lang: "uk" | "en";
+  /** The measured quantity of statistics and comparisons; null when the question does not name one. */
+  metric: "temperature" | "pressure" | null;
+  /** The second period of a comparison when the question names it («сьогодні з учора»). */
+  comparisonRange: PlanTimeRange | null;
 };
 
 export type ParseContext = {
@@ -424,9 +428,46 @@ function plan(partial: Partial<FastPlan> & Pick<FastPlan, "intent" | "lang">): F
     aggregation: [],
     needsLlm: false,
     reason: null,
+    metric: null,
+    comparisonRange: null,
     ...partial,
   };
 }
+
+function metricOf(text: string, previous: FastPlan | null): FastPlan["metric"] {
+  if (PRESSURE.test(text)) return "pressure";
+  if (TEMPERATURE.test(text)) return "temperature";
+  if (previous?.metric) return previous.metric;
+  if (previous?.intent === "pressure_statistics") return "pressure";
+  if (previous?.intent === "temperature_statistics") return "temperature";
+  return null;
+}
+
+function calendarDay(daysBack: 0 | 1, context: ParseContext): PlanTimeRange {
+  const now = context.now ?? new Date();
+  const timeZone = context.timeZone ?? "Europe/Kyiv";
+  const from = zonedMidnight(now, timeZone, daysBack);
+  const to = daysBack === 0 ? now : zonedMidnight(now, timeZone, 0);
+  return {
+    type: "absolute",
+    from: from.toISOString(),
+    to: to.toISOString(),
+    label: daysBack === 0 ? "сьогодні" : "вчора",
+  };
+}
+
+/** Quantities Fast Mode has no tool for yet; comparisons of them are not answered with another quantity. */
+const UNSUPPORTED_COMPARISON = new Set<FastIntent>([
+  "refrigeration_metrics",
+  "superheat",
+  "subcooling",
+  "compressor_runtime",
+  "energy_statistics",
+  "defrost_events",
+  "active_alerts",
+  "alert_history",
+  "data_quality",
+]);
 
 const STATISTIC_INTENTS = new Set<FastIntent>([
   "temperature_statistics",
@@ -512,14 +553,37 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   }
 
   if (COMPARE.test(text)) {
+    // #2279 review: a comparison of a quantity Fast Mode cannot read is that quantity's «not supported»,
+    // never a temperature comparison in its place
+    const named = metricIntent(text, aggregations, period);
+    const unsupportedFollowUp =
+      !PRESSURE.test(text) &&
+      !TEMPERATURE.test(text) &&
+      previous &&
+      UNSUPPORTED_COMPARISON.has(previous.intent);
+    if ((named && UNSUPPORTED_COMPARISON.has(named)) || unsupportedFollowUp) {
+      return plan({
+        intent: named && UNSUPPORTED_COMPARISON.has(named) ? named : (previous as FastPlan).intent,
+        lang,
+        equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
+      });
+    }
+    // #2279 review: «сьогодні з учора» names both periods; otherwise the second is the window just before
+    const today = stems("сьогодн", "today").test(text);
+    const yesterday = stems("вчора", "учора", "yesterday").test(text);
+    const both = today && yesterday;
     return plan({
       intent: "compare_periods",
       lang,
       sensorRef: sensorRef ?? previous?.sensorRef ?? null,
-      equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
-      timeRange: period ?? previous?.timeRange ?? { type: "relative", hours: 24 },
-      assumedPeriod: !period && !previous?.timeRange,
+      equipmentRef: equipmentRef ?? previous?.equipmentRef ?? context.currentEquipment ?? null,
+      timeRange: both
+        ? calendarDay(0, context)
+        : (period ?? previous?.timeRange ?? { type: "relative", hours: 24 }),
+      comparisonRange: both ? calendarDay(1, context) : null,
+      assumedPeriod: !both && !period && !previous?.timeRange,
       aggregation: aggregations.length ? aggregations : (previous?.aggregation ?? []),
+      metric: metricOf(text, previous),
     });
   }
 
@@ -537,7 +601,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const intent = metricIntent(text, aggregations, period);
   if (intent) {
     const statistic = STATISTIC_INTENTS.has(intent);
-    const equipment = equipmentRef ?? context.currentEquipment ?? previous?.equipmentRef ?? null;
+    const alerts = intent === "active_alerts" || intent === "alert_history";
+    // #2279 review: an alert question is scoped only by what it names; the page does not narrow it silently
+    const equipment = alerts
+      ? equipmentRef
+      : (equipmentRef ?? context.currentEquipment ?? previous?.equipmentRef ?? null);
     if (statistic && intent !== "alert_history" && !sensorRef && !equipment) {
       return plan({
         intent: "clarify",
@@ -550,13 +618,19 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       lang,
       sensorRef,
       equipmentRef: equipment,
-      timeRange: statistic ? (period ?? { type: "relative", hours: 24 }) : period,
-      assumedPeriod: statistic && !period,
+      timeRange: alerts ? period : statistic ? (period ?? { type: "relative", hours: 24 }) : period,
+      assumedPeriod: !alerts && statistic && !period,
       aggregation: aggregations.length
         ? aggregations
         : statistic
           ? ["minimum", "maximum", "average"]
           : ["current"],
+      metric:
+        intent === "pressure_statistics"
+          ? "pressure"
+          : intent === "temperature_statistics"
+            ? "temperature"
+            : null,
     });
   }
 
@@ -576,17 +650,31 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       sensorRef,
       equipmentRef: equipment,
       aggregation: ["current"],
+      metric: PRESSURE.test(text) ? "pressure" : TEMPERATURE.test(text) ? "temperature" : null,
     });
   }
 
   // a short follow-up: a new period or aggregation of the previous question
   if (previous && (period || aggregations.length)) {
+    // #2279 review: «and the maximum over the last hour?» after a current reading asks for history
+    const fromReading = previous.intent === "current_reading" || previous.intent === "current_readings";
+    const metric = previous.metric ?? (fromReading ? "temperature" : null);
     return plan({
       ...previous,
+      intent: fromReading
+        ? metric === "pressure"
+          ? "pressure_statistics"
+          : "temperature_statistics"
+        : previous.intent,
       lang,
-      timeRange: period ?? previous.timeRange,
-      assumedPeriod: period ? false : previous.assumedPeriod,
-      aggregation: aggregations.length ? aggregations : previous.aggregation,
+      timeRange: period ?? previous.timeRange ?? { type: "relative", hours: 24 },
+      assumedPeriod: period ? false : fromReading ? true : previous.assumedPeriod,
+      aggregation: aggregations.length
+        ? aggregations
+        : fromReading
+          ? ["minimum", "maximum", "average"]
+          : previous.aggregation,
+      metric,
       reason: null,
     });
   }

@@ -39,11 +39,13 @@ type Statistics = {
   maximum: number | null;
   average: number | null;
   validCount: number;
+  invalidCount: number;
   provenance: {
     period?: { from: string; to: string; label: string };
     recordCount?: number;
     coveragePercent?: number | null;
     gapCount?: number;
+    gapTotalSeconds?: number;
     boundToEquipmentSince?: string | null;
   };
 };
@@ -202,6 +204,30 @@ function statisticsLine(item: Statistics, aggregations: FastPlan["aggregation"],
   }${coverageText}${since})`;
 }
 
+function duration(seconds: number, lang: "uk" | "en"): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = Math.round(seconds % 60);
+  const [h, m, s] = lang === "uk" ? ["год", "хв", "с"] : ["h", "min", "s"];
+  return hours ? `${hours} ${h} ${minutes} ${m}` : minutes ? `${minutes} ${m} ${rest} ${s}` : `${rest} ${s}`;
+}
+
+function qualityLine(item: Statistics, lang: "uk" | "en"): string {
+  const coverage = item.provenance.coveragePercent;
+  const coverageText = coverage === null || coverage === undefined ? "—" : `${coverage}%`;
+  const gaps = item.provenance.gapCount ?? 0;
+  const gapText = gaps
+    ? ` (${lang === "uk" ? "разом" : "total"} ${duration(item.provenance.gapTotalSeconds ?? 0, lang)})`
+    : "";
+  const records = item.provenance.recordCount ?? 0;
+  if (lang === "uk") {
+    const none = item.validCount === 0 ? " — достовірних даних немає" : "";
+    return `${item.compactLabel}: записів ${records}, достовірних ${item.validCount}, недостовірних ${item.invalidCount}; покриття ${coverageText}; пропусків ${gaps}${gapText}${none}`;
+  }
+  const none = item.validCount === 0 ? " — no valid data" : "";
+  return `${item.compactLabel}: records ${records}, valid ${item.validCount}, invalid ${item.invalidCount}; coverage ${coverageText}; gaps ${gaps}${gapText}${none}`;
+}
+
 export type FastAnswerOptions = ParseContext & { timeZone?: string };
 
 /** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
@@ -243,6 +269,17 @@ export async function answerFastQuery(
   const evidence: FastAnswer["evidence"] = [];
 
   if (plan.intent === "active_alerts" || plan.intent === "alert_history") {
+    // #2279 review: the journal tool does not filter by equipment or period; a scoped question is not answered
+    // with the count of the whole journal
+    if (plan.equipmentRef || plan.timeRange) {
+      return answer(
+        "not_supported",
+        plan,
+        lang === "uk"
+          ? "Журнал тривог асистент поки не фільтрує за обладнанням чи періодом; відкрийте розділ «Тривоги» з фільтром."
+          : "The assistant cannot filter the alarm journal by equipment or period yet; open Alerts with a filter.",
+      );
+    }
     const params = plan.intent === "active_alerts" ? {} : { limit: 50 };
     const tool = plan.intent === "active_alerts" ? "get_active_alerts" : "get_alert_history";
     const result = (await run(tool, params)) as {
@@ -255,14 +292,14 @@ export async function answerFastQuery(
       plan.intent === "active_alerts"
         ? lang === "uk"
           ? count === 0
-            ? "Активних тривог немає."
-            : `Активних тривог: ${count}.`
+            ? "Активних тривог немає (у всьому доступному вам журналі)."
+            : `Активних тривог у доступному вам журналі: ${count}.`
           : count === 0
-            ? "No active alarms."
-            : `Active alarms: ${count}.`
+            ? "No active alarms (in the whole journal you can see)."
+            : `Active alarms in the journal you can see: ${count}.`
         : lang === "uk"
-          ? `Записів у журналі тривог: ${count}.`
-          : `Alarm journal entries: ${count}.`;
+          ? `Записів у доступному вам журналі тривог: ${count}.`
+          : `Entries in the alarm journal you can see: ${count}.`;
     return answer("answer", plan, text, evidence);
   }
 
@@ -311,15 +348,19 @@ export async function answerFastQuery(
       ? {
           equipmentId: target.equipment.id,
           ...(channelIds ? { channelIds } : {}),
-          metric: "temperature",
+          // #2279 review: the quantity the question names (or the previous question's), temperature otherwise
+          metric: plan.metric ?? "temperature",
           firstRange: { type: "absolute", ...absolute },
-          secondRange: {
-            type: "absolute",
-            from: new Date(
-              Date.parse(absolute.from) - (Date.parse(absolute.to) - Date.parse(absolute.from)),
-            ).toISOString(),
-            to: absolute.from,
-          },
+          // #2279 review: a second period the question names is used as named
+          secondRange: plan.comparisonRange
+            ? { type: "absolute", ...absoluteRange(plan.comparisonRange, now) }
+            : {
+                type: "absolute",
+                from: new Date(
+                  Date.parse(absolute.from) - (Date.parse(absolute.to) - Date.parse(absolute.from)),
+                ).toISOString(),
+                to: absolute.from,
+              },
         }
       : { equipmentId: target.equipment.id, ...(channelIds ? { channelIds } : {}), timeRange: range };
   const result = await run(tool, params);
@@ -350,6 +391,11 @@ export async function answerFastQuery(
   }
 
   const statistics = result as ToolList<Statistics>;
+  if (plan.intent === "data_quality" && statistics.items.length) {
+    // #2279 review: every series is kept (a sensor with no valid reading is the answer), with invalid counts and gaps
+    const lines = statistics.items.map((item) => qualityLine(item, lang));
+    return answer("answer", plan, [header, ...lines].join("\n"), evidence);
+  }
   if (statistics.status !== "available") {
     const text =
       lang === "uk"

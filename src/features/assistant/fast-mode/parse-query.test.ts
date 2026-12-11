@@ -253,6 +253,19 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("Show it as a chart", { ...CONTEXT, previous: english }).intent).toBe("chart");
   });
 
+  it("turns a follow-up with a period or aggregation after a current reading into history (#2279 review)", () => {
+    const reading = parseQuery("current temperature of sensor 115-1", CONTEXT);
+    expect(reading.intent).toBe("current_reading");
+    expect(
+      parseQuery("And the maximum over the last hour?", { ...CONTEXT, previous: reading }),
+    ).toMatchObject({
+      intent: "temperature_statistics",
+      sensorRef: "115-1",
+      aggregation: ["maximum"],
+      timeRange: { type: "relative", hours: 1 },
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
