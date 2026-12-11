@@ -76,10 +76,10 @@
   },
   "selection": {
     "active_work_package": {
-      "issue": 2273
+      "issue": 2274
     },
     "next_work_package": {
-      "issue": 2277
+      "issue": 2278
     },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
@@ -165,20 +165,21 @@
       "issue": 2273,
       "title": "SL-01 Smart Layout: compact sensor label and two-line marker",
       "branch": "feat/2273-compact-sensor-label",
-      "lifecycle": "in_progress",
-      "scope": "Frontend presentation only: compact label from the confirmed controller designation (never the Modbus address), two-line marker, explicit state; no backend or schema change."
+      "lifecycle": "needs_validation",
+      "scope": "Frontend presentation only: compact label from the confirmed controller designation (never the Modbus address), two-line marker, explicit state; no backend or schema change. Merged in #2289 (f6a1f937) after exact-head GREEN; production evidence comes with the next frontend release."
     },
     {
       "issue": 2277,
       "title": "AI-00 AI Lite: architecture discovery, ADR, threat model, resource budget",
-      "lifecycle": "queued",
-      "scope": "ADR 0012 and architecture docs; no runtime code."
+      "lifecycle": "completed",
+      "scope": "ADR 0012 and architecture docs; no runtime code. Merged in #2290 (ab10851d)."
     },
     {
       "issue": 2274,
       "title": "SL-02 Smart Layout: global marker size per scheme",
-      "lifecycle": "queued",
-      "scope": "Depends on SL-01; versioned scheme contract extension."
+      "lifecycle": "review",
+      "scope": "Marker size 50–150 % per scheme (migration 0046, display settings on drafts and revisions; editor scheme size, viewer own size). PR #2294.",
+      "branch": "feat/2274-marker-size"
     },
     {
       "issue": 2235,
@@ -14074,6 +14075,20 @@
         "merged": "#1990 `089dcab4`, #1996 `7353d995`",
         "merged_2026_12_01": "PR #1995/#1996 merged after the PO exception decision (#1447); not activated in production (DR #1428)"
       }
+    },
+    {
+      "issue": 2278,
+      "title": "AI-01 AI Lite: read-only engineering tools",
+      "branch": "feat/2278-assistant-read-only-tools",
+      "lifecycle": "review",
+      "scope": "Server-side read-only tools with the user's own credentials, GET allow-list, bounded periods, whole-window statistics bound to each sensor's binding period, freshness by the scheme's rules. PR #2292."
+    },
+    {
+      "issue": 2280,
+      "title": "AI-03 AI Lite: local model benchmark",
+      "branch": "feat/2280-ai-lite-benchmark",
+      "lifecycle": "in_progress",
+      "scope": "Control set (110 uk/en queries), loopback-only harness, guarded Pi wrapper, pinned llama.cpp b12793 and Qwen3 GGUF candidates, manual ARM64 quality workflow. PR #2293 is part 1; the WP closes after a measured run. No model on the Pi without the disk reserve."
     }
   ],
   "maintenance_actions": [

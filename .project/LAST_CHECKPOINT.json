@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T16:10:00Z",
-  "actor": "codex",
-  "event": "Programme E7 Smart Layout / E8 AI Lite registered (#2272; SL-01..04 #2273-#2276, AI-00..11 #2277-#2288); SL-01 active, AI-00 next. Release on 0f810ee5 prepared, owner gates open.",
+  "timestamp": "2026-12-11T16:40:00Z",
+  "actor": "claude",
+  "event": "SL-01 (#2289), AI-00 (#2290) and the roadmap (#2291) merged; SL-02 #2294, AI-01 #2292 and AI-03 #2293 in review. Offline Bundle 48808672202 for 0f810ee5 SUCCESS (arm64 artifact 576 MiB, expires 2026-12-14 15:45 UTC). Free space 22.16 GiB at 15:59 UTC: owner request for space, DR #1428 and the release window pending.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Site: section 13 and the open sections of the site sheet (signed-in person). Product Owner: decide #1447 (blocks #2241 and #2245). Owner: Dixell cabinet steps (#2230/#2227). Agent: record site results when they arrive.",
+  "next_action": "Owner: free space (≥ 28 GiB for backup.start, about 33 GiB for the window), then DR #1428 A2–D, the rehearsal and the release window on 0f810ee5 (rebuild the bundle if the window is after 2026-12-14). Agent: merge SL-02, AI-01, AI-03 part 1 after exact-head GREEN; continue SL-03 and AI-02.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6680,8 +6680,14 @@
     "source": "0f810ee5074a352cdb5ccd9e1f8ee8b78b539171",
     "bundle_run": 48808672202,
     "plan": "docs/operations/backend-agent-activation-after-dr-1428.md",
-    "free_gib": 22.36,
+    "free_gib": 22.16,
     "needs_gib": 33,
-    "dr_1428": "A2 not run (space); B, C, D owner"
+    "dr_1428": "A2 not run (space); B, C, D owner",
+    "bundle_conclusion": "success (build, load and prove disconnected runtime)",
+    "bundle_artifact": "nexolab-offline-arm64-runtime-0f810ee5074a-tooling-0f810ee5074a",
+    "bundle_artifact_bytes_mib": 576,
+    "bundle_artifact_digest": "sha256:6219c1c68d371c5dc33530d042d0b25fa811cedbdca95ff860a77dd7a636af42",
+    "bundle_artifact_expires": "2026-12-14T15:45:09Z",
+    "free_measured_at": "2026-12-11T15:59:36Z"
   }
 }
