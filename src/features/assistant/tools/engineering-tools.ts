@@ -6,7 +6,8 @@
  * language model: every value here comes from an API response. A missing source is `unavailable` with a reason.
  */
 import { compactSensorLabel } from "@/features/refrigeration/compact-sensor-label";
-import { cabinetSeriesKeys } from "@/features/refrigeration/cabinet-series";
+import { cabinetSeriesBounds, cabinetSeriesKeys } from "@/features/refrigeration/cabinet-series";
+import { HttpEquipmentLifecycleRepository } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { HttpRefrigerationEquipmentRepository } from "@/features/refrigeration/equipment-repository";
 import {
   HttpRefrigerationStructuralSnapshotRepository,
@@ -27,6 +28,8 @@ export type ToolStatus = "available" | "unavailable";
 export type Provenance = {
   source: string;
   period?: { from: string; to: string; label: string };
+  /** The sensor joined this equipment inside the period; its statistics start here (#2278 review). */
+  boundToEquipmentSince?: string | null;
   recordCount?: number;
   coveragePercent?: number | null;
   gapCount?: number;
@@ -76,6 +79,8 @@ type Clients = {
   lastStatus: () => number;
   equipment: HttpRefrigerationEquipmentRepository;
   snapshots: HttpRefrigerationStructuralSnapshotRepository;
+  /** Read only: the guarded fetch refuses every method of it except the binding history GET. */
+  lifecycle: HttpEquipmentLifecycleRepository;
   telemetry: TelemetryRestClient;
   alerts: AlertApiClient;
   dispose: () => void;
@@ -106,6 +111,7 @@ function clients(context: ToolContext): Clients {
       scope,
       fetchImpl,
     }),
+    lifecycle: new HttpEquipmentLifecycleRepository({ apiBaseUrl: context.apiBaseUrl, fetchImpl }),
     telemetry: new TelemetryRestClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
     alerts: new AlertApiClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
     dispose: () => clearStructuralSnapshotScope(scope),
@@ -224,6 +230,31 @@ async function sensorsOf(
   return { sensors, nodeOf };
 }
 
+/** The Telemetry API pages its latest-sample catalog; at most this many pages are read for one answer. */
+const CATALOG_PAGE_SIZE = 1000;
+const CATALOG_MAX_PAGES = 50;
+
+/** #2278 review: the complete latest-series catalog, following `next_offset`; a partial catalog is an error. */
+async function latestCatalog(api: Clients, signal: AbortSignal | undefined): Promise<TelemetrySample[]> {
+  const items: TelemetrySample[] = [];
+  let offset: number | null = 0;
+  for (let page = 0; offset !== null; page += 1) {
+    if (page >= CATALOG_MAX_PAGES) {
+      throw new AssistantToolError("unavailable", "The telemetry series catalog is too large to read");
+    }
+    const response = await api.telemetry.latest({ limit: CATALOG_PAGE_SIZE, offset }, signal);
+    items.push(...(response.items as TelemetrySample[]));
+    offset = response.next_offset;
+  }
+  return items;
+}
+
+function seriesKeyOf(series: Pick<HistorySeriesKey, "node_id" | "equipment_id" | "channel_id" | "metric">) {
+  return [series.node_id, series.equipment_id, series.channel_id, series.metric]
+    .map((part) => encodeURIComponent(part))
+    .join("|");
+}
+
 /** `list_sensors` / `get_current_readings`: bound sensors of one piece of equipment with their current reading. */
 export async function getCurrentReadings(context: ToolContext, params: Record<string, unknown>) {
   const equipmentId = requireEquipmentId(params);
@@ -281,7 +312,7 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         items: [],
       };
     }
-    const catalog = (await api.telemetry.latest({ limit: 1000 }, context.signal)).items as TelemetrySample[];
+    const catalog = await latestCatalog(api, context.signal);
     const keys = cabinetSeriesKeys(
       chosen.map((sensor) => ({
         nodeId: nodeOf.get(sensor.channelId) ?? "",
@@ -308,12 +339,54 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         items: [],
       };
     }
-    const response = await api.telemetry.historyAggregate(
-      { from: range.from, to: range.to, series, buckets: 60, statistics: true },
-      context.signal,
+    // #2278 review: a sensor that came from another cabinet brings no earlier readings into this one. Each series
+    // starts at the beginning of its uninterrupted binding here (same rule as the cabinet charts, #1955/#2089).
+    // The binding history (closed bindings too) tells a rename in place from a move between cabinets.
+    const chosenChannels = new Set(chosen.map((sensor) => sensor.channelId));
+    const history = await api.lifecycle.listBindings(equipmentId, true);
+    const bounds = cabinetSeriesBounds(
+      history.filter((binding) => chosenChannels.has(binding.channelId)),
+      catalog,
     );
+    const groups = new Map<number, HistorySeriesKey[]>();
+    const joinedLater: string[] = [];
+    for (const key of series) {
+      const bound = bounds.get(seriesKeyOf(key));
+      const fromMs = Math.max(range.from.getTime(), bound ?? Number.NEGATIVE_INFINITY);
+      if (fromMs >= range.to.getTime()) {
+        joinedLater.push(key.channel_id);
+        continue;
+      }
+      groups.set(fromMs, [...(groups.get(fromMs) ?? []), key]);
+    }
+    const answered: {
+      item: HistoryAggregateSeries;
+      range: ResolvedTimeRange;
+      boundedSince: string | null;
+    }[] = [];
+    for (const [fromMs, group] of [...groups.entries()].sort(([a], [b]) => a - b)) {
+      const bounded = fromMs > range.from.getTime();
+      const seriesRange: ResolvedTimeRange = bounded
+        ? {
+            from: new Date(fromMs),
+            to: range.to,
+            label: `${range.label}, з ${new Date(fromMs).toISOString()}`,
+          }
+        : range;
+      const response = await api.telemetry.historyAggregate(
+        { from: seriesRange.from, to: seriesRange.to, series: group, buckets: 60, statistics: true },
+        context.signal,
+      );
+      for (const item of response.series) {
+        answered.push({
+          item,
+          range: seriesRange,
+          boundedSince: bounded ? seriesRange.from.toISOString() : null,
+        });
+      }
+    }
     const byChannel = new Map(chosen.map((sensor) => [sensor.channelId, sensor]));
-    const items: SeriesStatistics[] = response.series.map((item) => {
+    const items: SeriesStatistics[] = answered.map(({ item, range: seriesRange, boundedSince }) => {
       const sensor = byChannel.get(item.channel_id);
       const statistics = item.statistics;
       const label = sensor?.label ?? item.channel_id;
@@ -331,9 +404,14 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         invalidCount: statistics?.invalid_count ?? item.count - item.validCount,
         provenance: {
           source: "GET /api/v1/telemetry/history/aggregate",
-          period: { from: range.from.toISOString(), to: range.to.toISOString(), label: range.label },
+          period: {
+            from: seriesRange.from.toISOString(),
+            to: seriesRange.to.toISOString(),
+            label: seriesRange.label,
+          },
+          boundToEquipmentSince: boundedSince,
           recordCount: item.count,
-          coveragePercent: coveragePercent(item, range),
+          coveragePercent: coveragePercent(item, seriesRange),
           gapCount: statistics?.gap_count ?? 0,
           gapTotalSeconds: Math.round((statistics?.gap_total_ms ?? 0) / 1000),
           algorithm: TOOL_ALGORITHM_VERSION,
@@ -341,7 +419,13 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         },
       };
     });
-    return { status: (items.length ? "available" : "unavailable") as ToolStatus, equipmentId, items };
+    return {
+      status: (items.length ? "available" : "unavailable") as ToolStatus,
+      reason: items.length ? undefined : "the sensors were bound to this equipment after the period",
+      equipmentId,
+      items,
+      joinedAfterPeriod: joinedLater,
+    };
   });
 }
 

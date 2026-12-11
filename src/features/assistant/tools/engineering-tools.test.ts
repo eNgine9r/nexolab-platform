@@ -172,6 +172,9 @@ function fakeApi(overrides: Partial<Record<string, (url: URL) => Response>> = {}
     if (override) return override(url);
     if (url.pathname === "/api/v1/equipment") return json({ items: [equipment()] });
     if (url.pathname === `/api/v1/equipment/${equipmentId}/structural-snapshot`) return json(snapshot());
+    if (url.pathname === `/api/v1/equipment/${equipmentId}/sensor-bindings`) {
+      return json({ items: snapshot().bindings });
+    }
     if (url.pathname === "/api/v1/telemetry/latest") {
       return json({
         items: [
@@ -237,6 +240,10 @@ describe("read-only access (#2278)", () => {
     expect(calls).toHaveLength(1);
     expect(isAllowedAssistantPath("/api/v1/telemetry/history/aggregate")).toBe(true);
     expect(isAllowedAssistantPath("/api/v1/device-agent/registry")).toBe(false);
+    expect(isAllowedAssistantPath(`/api/v1/equipment/${equipmentId}/sensor-bindings`)).toBe(true);
+    await expect(
+      guarded(`${API}/api/v1/equipment/${equipmentId}/sensor-bindings`, { method: "POST", body: "{}" }),
+    ).rejects.toMatchObject({ code: "forbidden_request" });
   });
 
   it("maps 401 and 403 to explicit errors instead of empty results", async () => {
@@ -345,6 +352,101 @@ describe("engineering tools (#2278)", () => {
       "edge-01|XJP60D-S:rs485-sdm120:1|rs485-sdm120:1-S01|temperature",
     ]);
     expect(aggregate.url.searchParams.get("statistics")).toBe("true");
+  });
+
+  it("reads the whole latest-series catalog, page by page (#2278 review)", async () => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    const { context, calls } = fakeApi({
+      "/api/v1/telemetry/latest": (url) => {
+        const offset = Number(url.searchParams.get("offset") ?? "0");
+        const first = offset === 0;
+        return json({
+          items: [
+            first
+              ? sample("rs485-sdm120:7-S01", "XJP60D-S:rs485-sdm120:7")
+              : sample("rs485-sdm120:1-S01", "XJP60D-S:rs485-sdm120:1"),
+          ],
+          count: 1,
+          limit: 1000,
+          offset,
+          next_offset: first ? 1000 : null,
+          snapshot_at: "2026-12-11T12:00:00Z",
+        });
+      },
+    });
+    const result = (await runAssistantTool("get_temperature_statistics", context, {
+      equipmentId,
+      channelIds: ["rs485-sdm120:1-S01"],
+      timeRange: { type: "relative", hours: 24 },
+    })) as Awaited<ReturnType<(typeof ASSISTANT_TOOLS)["get_temperature_statistics"]>>;
+    expect(result.status).toBe("available");
+    const pages = calls.filter((call) => call.url.pathname === "/api/v1/telemetry/latest");
+    expect(pages.map((call) => call.url.searchParams.get("offset") ?? "0")).toEqual(["0", "1000"]);
+  });
+
+  it("counts a moved sensor's readings only from when it joined this equipment (#2278 review)", async () => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    type Binding = Omit<ReturnType<typeof binding>, "unbound_at" | "unbound_by"> & {
+      unbound_at: string | null;
+      unbound_by: string | null;
+    };
+    const scheme = (open: Binding[], history: Binding[] = open) => ({
+      [`/api/v1/equipment/${equipmentId}/structural-snapshot`]: () => json({ ...snapshot(), bindings: open }),
+      [`/api/v1/equipment/${equipmentId}/sensor-bindings`]: (url: URL) => {
+        expect(url.searchParams.get("include_history")).toBe("true");
+        return json({ items: history });
+      },
+    });
+    const moved: Binding = {
+      ...binding("rs485-sdm120:1-S01", "DIX-115-T01"),
+      bound_at: "2026-12-11T06:00:00Z",
+    };
+    const { context, calls } = fakeApi(scheme([moved]));
+    const result = (await runAssistantTool("get_temperature_statistics", context, {
+      equipmentId,
+      channelIds: ["rs485-sdm120:1-S01"],
+      timeRange: { type: "relative", hours: 24 },
+    })) as Awaited<ReturnType<(typeof ASSISTANT_TOOLS)["get_temperature_statistics"]>>;
+    const aggregate = calls.find((call) => call.url.pathname.endsWith("/history/aggregate"))!;
+    expect(new Date(aggregate.url.searchParams.get("from")!).toISOString()).toBe("2026-12-11T06:00:00.000Z");
+    expect(result.items[0].provenance).toMatchObject({
+      boundToEquipmentSince: "2026-12-11T06:00:00.000Z",
+      period: { from: "2026-12-11T06:00:00.000Z" },
+    });
+
+    // renaming in place closes and reopens the binding in one save: the sensor never left, the period is whole
+    const renamedAt = "2026-12-11T06:00:00Z";
+    const before: Binding = {
+      ...binding("rs485-sdm120:1-S01", "old name"),
+      id: "b-old",
+      bound_at: "2026-12-01T00:00:00Z",
+      unbound_at: renamedAt,
+      unbound_by: "operator",
+    };
+    const renamed = fakeApi(scheme([moved], [before, moved]));
+    await runAssistantTool("get_temperature_statistics", renamed.context, {
+      equipmentId,
+      channelIds: ["rs485-sdm120:1-S01"],
+      timeRange: { type: "relative", hours: 24 },
+    });
+    const whole = renamed.calls.find((call) => call.url.pathname.endsWith("/history/aggregate"))!;
+    expect(new Date(whole.url.searchParams.get("from")!).toISOString()).toBe("2026-12-10T12:00:00.000Z");
+
+    // a sensor that joined after the period has no readings for this equipment in it
+    const late = fakeApi(scheme([moved]));
+    const empty = await runAssistantTool("get_temperature_statistics", late.context, {
+      equipmentId,
+      channelIds: ["rs485-sdm120:1-S01"],
+      timeRange: { type: "absolute", from: "2026-12-10T00:00:00Z", to: "2026-12-11T00:00:00Z" },
+    });
+    expect(empty).toMatchObject({
+      status: "unavailable",
+      items: [],
+      joinedAfterPeriod: ["rs485-sdm120:1-S01"],
+    });
+    expect(late.calls.some((call) => call.url.pathname.endsWith("/history/aggregate"))).toBe(false);
   });
 
   it("is honest when no sensor or series exists", async () => {

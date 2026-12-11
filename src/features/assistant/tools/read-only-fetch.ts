@@ -28,6 +28,7 @@ const READ_PATHS: readonly RegExp[] = [
   /^\/api\/v1\/equipment$/,
   /^\/api\/v1\/equipment\/[^/]+$/,
   /^\/api\/v1\/equipment\/[^/]+\/structural-snapshot$/,
+  /^\/api\/v1\/equipment\/[^/]+\/sensor-bindings$/,
   /^\/api\/v1\/telemetry\/latest$/,
   /^\/api\/v1\/telemetry\/history\/aggregate$/,
   /^\/api\/v1\/alerts$/,
