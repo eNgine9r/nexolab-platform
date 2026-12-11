@@ -761,6 +761,19 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads clock times with seconds instead of widening to the whole day (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2026-12-10 10:00:30 to 2026-12-10 12:00:30", CONTEXT)
+        .timeRange,
+    ).toMatchObject({ type: "absolute", from: "2026-12-10T08:00:30.000Z", to: "2026-12-10T10:00:30.000Z" });
+    expect(
+      parseQuery("temperature of CoolesSlim today from 08:00:15 to 09:30:45", CONTEXT).timeRange,
+    ).toMatchObject({
+      from: "2026-12-11T06:00:15.000Z",
+      to: "2026-12-11T07:30:45.000Z",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

@@ -438,8 +438,9 @@ function localInstant(
   hour: number,
   minute: number,
   timeZone: string,
+  second = 0,
 ): Date {
-  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  const wall = Date.UTC(year, month - 1, day, hour, minute, second);
   let instant = wall - offsetAt(wall, timeZone);
   instant = wall - offsetAt(instant, timeZone);
   return new Date(instant);
@@ -507,7 +508,8 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
   const zoned = zonedTimestamps(text, now);
   if (zoned) return zoned;
   const times = [
-    ...text.matchAll(/(?<![\p{N}:.])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\p{N}:])(?!\.\d)/gu),
+    // #2279 review: «10:00:30» is a time with seconds, never skipped (which would widen the request to the day)
+    ...text.matchAll(/(?<![\p{N}:.])([01]?\d|2[0-3])[:.]([0-5]\d)(?::([0-5]\d))?(?![\p{N}:])(?!\.\d)/gu),
   ].filter(
     // a dotted «08.12» is a date, not a time
     (match) => match[0].includes(":"),
@@ -527,6 +529,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
       Number(times[0][1]),
       Number(times[0][2]),
       timeZone,
+      Number(times[0][3] ?? 0),
     );
     const to = localInstant(
       second[0],
@@ -535,6 +538,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
       Number(times[1][1]),
       Number(times[1][2]),
       timeZone,
+      Number(times[1][3] ?? 0),
     );
     const end = to.getTime() > now.getTime() ? now : to;
     const label = `${first[2]}.${first[1]} ${times[0][0]}–${second[2]}.${second[1]} ${times[1][0]}`;
@@ -550,7 +554,7 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
     [year, month, day] = yesterday;
   }
   const at = (match: RegExpMatchArray) =>
-    localInstant(year, month, day, Number(match[1]), Number(match[2]), timeZone);
+    localInstant(year, month, day, Number(match[1]), Number(match[2]), timeZone, Number(match[3] ?? 0));
   const dayLabel = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
   let from: Date;
   let to: Date;
