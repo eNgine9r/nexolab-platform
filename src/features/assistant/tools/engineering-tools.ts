@@ -430,11 +430,13 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         },
       };
     });
+    // #2278 review: an entry with no readings is not an answer; it stays in `items` for data-quality reporting
+    const measured = items.some((item) => item.validCount > 0);
     return {
-      status: (items.length ? "available" : "unavailable") as ToolStatus,
-      reason: items.length
+      status: (measured ? "available" : "unavailable") as ToolStatus,
+      reason: measured
         ? undefined
-        : joinedLater.length
+        : joinedLater.length && !items.length
           ? "the sensors were bound to this equipment after the period"
           : "no stored readings in the period",
       equipmentId,

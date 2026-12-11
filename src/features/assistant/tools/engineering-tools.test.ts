@@ -495,6 +495,49 @@ describe("engineering tools (#2278)", () => {
     expect(new Set(result.items.map((item) => item.channelId))).toEqual(new Set(channels));
   });
 
+  it("is unavailable when the period holds no readings, and keeps the empty series for data quality (#2278 review)", async () => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    const empty = {
+      ...aggregateSeries("rs485-sdm120:1-S01", "XJP60D-S:rs485-sdm120:1"),
+      count: 0,
+      valid_count: 0,
+      minimum: null,
+      maximum: null,
+      average: null,
+      first_ms: null,
+      last_ms: null,
+      statistics: null,
+    };
+    const { context } = fakeApi({
+      "/api/v1/telemetry/history/aggregate": () =>
+        json({
+          from_ms: 0,
+          to_ms: 1,
+          bucket_ms: 1,
+          bucket_count: 60,
+          snapshot_at: "2026-12-11T12:00:00Z",
+          series: [empty],
+        }),
+    });
+    const params = { equipmentId, channelIds: ["rs485-sdm120:1-S01"] };
+    const result = await runAssistantTool("get_data_quality", context, {
+      ...params,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(result).toMatchObject({
+      status: "unavailable",
+      reason: "no stored readings in the period",
+      items: [{ channelId: "rs485-sdm120:1-S01", validCount: 0, provenance: { recordCount: 0 } }],
+    });
+    const comparison = await runAssistantTool("compare_periods", context, {
+      ...params,
+      firstRange: { type: "relative", hours: 24 },
+      secondRange: { type: "relative", hours: 48 },
+    });
+    expect(comparison).toMatchObject({ status: "unavailable" });
+  });
+
   it("is honest when no sensor or series exists", async () => {
     const { context } = fakeApi();
     const pressure = await runAssistantTool("get_pressure_statistics", context, {
