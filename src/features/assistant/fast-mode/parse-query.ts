@@ -409,20 +409,37 @@ function localMidnight(year: number, month: number, day: number, timeZone: strin
   return new Date(instant);
 }
 
-/** «2026-12-10», «10.12.2026», «10.12»: the calendar date named in a question, or null. */
-function explicitDate(text: string, now: Date, timeZone: string): [number, number, number] | null {
-  const iso = /(?<![\p{N}])(\d{4})-(\d{2})-(\d{2})(?![\p{N}])/u.exec(text);
-  if (iso) return [Number(iso[1]), Number(iso[2]), Number(iso[3])];
-  // two-digit day and month, never a decimal value («4.5 °C», «1.5 години»)
-  const dotted =
-    /(?<![\p{N}.,])(\d{2})\.(\d{2})(?:\.(\d{4}))?(?![\p{N}]|[.,]\d|\s*(?:год|hour|h\b|доб|дн|day|°|bar|бар|%|k\b|к\b))/iu.exec(
-      text,
-    );
-  if (dotted) {
-    const [year] = localParts(now.getTime(), timeZone);
-    return [dotted[3] ? Number(dotted[3]) : year, Number(dotted[2]), Number(dotted[1])];
+/** «2026-12-10», «10.12.2026», «10.12»: every calendar date named in a question, in the order written. */
+function explicitDates(text: string, now: Date, timeZone: string): [number, number, number][] {
+  const found: { at: number; date: [number, number, number] }[] = [];
+  for (const iso of text.matchAll(/(?<![\p{N}])(\d{4})-(\d{2})-(\d{2})(?![\p{N}])/gu)) {
+    found.push({ at: iso.index ?? 0, date: [Number(iso[1]), Number(iso[2]), Number(iso[3])] });
   }
-  return null;
+  // two-digit day and month, never a decimal value («4.5 °C», «1.5 години»)
+  for (const dotted of text.matchAll(
+    /(?<![\p{N}.,])(\d{2})\.(\d{2})(?:\.(\d{4}))?(?![\p{N}]|[.,]\d|\s*(?:год|hour|h\b|доб|дн|day|°|bar|бар|%|k\b|к\b))/giu,
+  )) {
+    const [year] = localParts(now.getTime(), timeZone);
+    found.push({
+      at: dotted.index ?? 0,
+      date: [dotted[3] ? Number(dotted[3]) : year, Number(dotted[2]), Number(dotted[1])],
+    });
+  }
+  return found.sort((left, right) => left.at - right.at).map((item) => item.date);
+}
+
+/** One named calendar day as a period: the local day, cut at now; a future or impossible date is invalid. */
+function dayRange(date: [number, number, number], now: Date, timeZone: string): PlanTimeRange | InvalidDate {
+  const [year, month, day] = date;
+  const label = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
+  const valid =
+    month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+  if (!valid) return { type: "invalid_date", label };
+  const from = localMidnight(year, month, day, timeZone);
+  if (from.getTime() >= now.getTime()) return { type: "invalid_date", label };
+  const end = localMidnight(year, month, day + 1, timeZone);
+  const to = end.getTime() > now.getTime() ? now : end;
+  return { type: "absolute", from: from.toISOString(), to: to.toISOString(), label };
 }
 
 function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
@@ -439,20 +456,12 @@ type InvalidDate = { type: "invalid_date"; label: string };
 function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
   const now = context.now ?? new Date();
   const timeZone = context.timeZone ?? "Europe/Kyiv";
-  const date = explicitDate(text, now, timeZone);
-  if (date) {
-    // #2279 review: an explicitly dated question reads that calendar day, never the current values
-    const [year, month, day] = date;
-    const label = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
-    const valid =
-      month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
-    if (!valid) return { type: "invalid_date", label };
-    const from = localMidnight(year, month, day, timeZone);
-    if (from.getTime() >= now.getTime()) return { type: "invalid_date", label };
-    const end = localMidnight(year, month, day + 1, timeZone);
-    const to = end.getTime() > now.getTime() ? now : end;
-    return { type: "absolute", from: from.toISOString(), to: to.toISOString(), label };
-  }
+  // #2279 review: an explicitly dated question reads that calendar day, never the current values;
+  // every named date must be a real past or present day
+  const dates = explicitDates(text, now, timeZone).map((date) => dayRange(date, now, timeZone));
+  const invalid = dates.find((range) => range.type === "invalid_date");
+  if (invalid) return invalid;
+  if (dates.length) return dates[0];
   if (stems("вчора", "yesterday").test(text)) {
     const from = zonedMidnight(now, timeZone, 1);
     const to = zonedMidnight(now, timeZone, 0);
@@ -464,7 +473,7 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
   }
   // #2279 review: the whole number, decimals included («1.5 hours», «1,5 години»); never its integer tail
   const number =
-    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?)/iu.exec(
+    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?)/iu.exec(
       text,
     );
   if (number) {
@@ -474,7 +483,9 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
       ? count * HOURS_PER_DAY
       : /^(?:тиж|week)/iu.test(unit)
         ? count * 7 * HOURS_PER_DAY
-        : count;
+        : /^(?:місяц|month)/iu.test(unit)
+          ? count * 30 * HOURS_PER_DAY
+          : count;
     return count > 0 ? { type: "relative", hours } : null;
   }
   if (stems("годин", "hour").test(text)) return { type: "relative", hours: 1 };
@@ -705,6 +716,12 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     const today = stems("сьогодн", "today").test(text);
     const yesterday = stems("вчора", "учора", "yesterday").test(text);
     const both = today && yesterday;
+    // #2279 review: two named dates are compared exactly («10.12 з 08.12»)
+    const dates = explicitDates(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv").map(
+      (date) => dayRange(date, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv"),
+    );
+    const candidate = dates.length >= 2 ? dates[1] : undefined;
+    const second = candidate && candidate.type !== "invalid_date" ? candidate : null;
     return plan({
       intent: "compare_periods",
       lang,
@@ -713,7 +730,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       timeRange: both
         ? calendarDay(0, context)
         : (period ?? previous?.timeRange ?? { type: "relative", hours: 24 }),
-      comparisonRange: both ? calendarDay(1, context) : null,
+      comparisonRange: both ? calendarDay(1, context) : second,
       assumedPeriod: !both && !period && !previous?.timeRange,
       aggregation: aggregations.length ? aggregations : (previous?.aggregation ?? []),
       metric: metricOf(text, previous),

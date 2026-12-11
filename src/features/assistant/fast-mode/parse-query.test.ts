@@ -429,6 +429,26 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("compares two named dates exactly and reads numeric months whole (#2279 review)", () => {
+    expect(
+      parseQuery("compare temperature of CoolesSlim on 2026-12-10 with 2026-12-08", CONTEXT),
+    ).toMatchObject({
+      intent: "compare_periods",
+      timeRange: { type: "absolute", from: "2026-12-09T22:00:00.000Z", to: "2026-12-10T22:00:00.000Z" },
+      comparisonRange: { type: "absolute", from: "2026-12-07T22:00:00.000Z", to: "2026-12-08T22:00:00.000Z" },
+    });
+    expect(
+      parseQuery("compare temperature of CoolesSlim on 2026-12-10 with 2026-12-30", CONTEXT).intent,
+    ).toBe("unavailable_or_invalid");
+    expect(parseQuery("temperature of CoolesSlim last 2 months", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+    expect(parseQuery("temperature of CoolesSlim last 1 month", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 720,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
