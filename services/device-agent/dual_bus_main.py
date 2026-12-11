@@ -17,7 +17,7 @@ from typing import Any
 
 from acquisition_capacity import BusCapacityProfile
 from akcc25 import AKCC25ProReader
-from acquisition_registry import AcquisitionRegistry, DeviceLifecycleMutation, LifecycleMutation
+from acquisition_registry import AcquisitionRegistry, DeviceLifecycleMutation, LifecycleMutation, RegistryRevisionConflict
 from commissioning_connections import connection_inventory, resolve_commissioning_adapter
 from commissioning_search import parse_search_request, run_search
 from commissioning_activation import (
@@ -779,6 +779,10 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
     @staticmethod
     def _prepared_activation_state(current: AcquisitionRegistry, journal: dict[str, Any]) -> str:
         device_id = str(journal.get("device_id", ""))
+        if device_id.startswith("xjp60d-sections:"):
+            device = next((row for row in current.document.devices if row.device_id == device_id), None)
+            if device is None or (device.bus_id, device.unit_id) != (journal.get("bus_id"), journal.get("unit_id")):
+                return "conflict"
         target_ids = tuple(str(value) for value in journal.get("target_ids", []))
         rollback = journal.get("rollback", {})
         devices = {item.device_id: item.lifecycle for item in current.document.devices}
@@ -844,7 +848,11 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         equipment_id = {"xjp60d": f"K{request.unit_id}", "le01mp": f"LE01MP-{request.unit_id}", "embraco": f"EMBRACO-{request.unit_id}", "sdm120": f"SDM120M:{request.bus_id}:{request.unit_id}" if request.bus_id.startswith("commissioning-") else f"SDM120M-{request.unit_id}", "waveshare_8ai": f"WAVESHARE-8AI:{request.bus_id}:{request.unit_id}" if request.bus_id.startswith("commissioning-") else f"WAVESHARE-8AI-{request.unit_id}"}[profile.device_family]
         if connected_count(request.profile_version) is not None:
             source = SECTION_SOURCE
-            equipment_id = section_equipment_id(request.bus_id, request.unit_id)
+            device_id = str(journal.get("device_id", ""))
+            identity = device_id.removeprefix(f"xjp60d-sections:{request.bus_id}:")
+            equipment_id = section_equipment_id(
+                request.bus_id, identity if identity and identity != device_id else request.unit_id,
+            )
         return {
             "schema_version": 1,
             "activation_id": request.activation_id,
@@ -868,6 +876,50 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
 
     def commissioning_preflight(self, request: CommissioningPreflightRequest) -> dict[str, Any]:
         return execute_preflight(request, self)
+
+    def update_registry(self, payload: dict[str, Any], *, actor: str) -> dict[str, Any]:
+        if "section_address_change" not in payload:
+            return super().update_registry(payload, actor=actor)
+        change = payload["section_address_change"]
+        expected_revision = payload.get("expected_revision")
+        reason = payload.get("reason")
+        if (
+            set(payload) != {"section_address_change", "expected_revision", "reason"}
+            or not isinstance(change, dict)
+            or set(change) != {"device_id", "previous_address", "new_address"}
+            or not isinstance(change["device_id"], str)
+            or type(expected_revision) is not int
+            or not isinstance(reason, str)
+            or not reason.strip()
+        ):
+            raise ValueError("A section address change requires one device, both addresses, a revision and a reason")
+        device_id = change["device_id"]
+        previous_address = change["previous_address"]
+        new_address = change["new_address"]
+        registry = self._registry_snapshot()
+        if registry.revision != expected_revision:
+            raise RegistryRevisionConflict("Registry changed before XJP60D address verification")
+        # Reject an active source and an occupied destination before making any wire requests.
+        registry.with_section_address_change(device_id, previous_address=previous_address, new_address=new_address)
+        device = next(item for item in registry.document.devices if item.device_id == device_id)
+        count = connected_count(device.profile_version)
+        profile = PROFILES[f"dixell-xjp60d-sections-{count}"]
+        try:
+            self.preflight_read_profile(
+                profile, bus_id=device.bus_id, unit_id=new_address,
+                deadline_monotonic=time.monotonic() + 10.0,
+            )
+        except PreflightExecutionError as error:
+            raise ValueError(f"XJP60D address verification failed: {error}") from error
+
+        with self._bus_operation_lock, self._registry_lock:
+            self._registry = self._registry_store.change_section_address(
+                self._registry, device_id, expected_revision=expected_revision,
+                previous_address=previous_address, new_address=new_address, actor=actor, reason=reason,
+            )
+            self._sync_legacy_xjp60d_state(self._registry)
+        self.scheduler.reconcile(self._registry_snapshot())
+        return self.registry_configuration()
 
     def acquisition_snapshot(self) -> dict[str, Any]:
         payload = super().acquisition_snapshot()

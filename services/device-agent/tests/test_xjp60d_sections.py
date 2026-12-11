@@ -63,6 +63,45 @@ class Xjp60dSectionTests(unittest.TestCase):
         assert len(registry.eligible_targets("xjp60d")) == 2
         assert registry.eligible_xjp60d_points() == ()
 
+    def test_readdress_keeps_targets_and_never_reuses_the_moved_identity(self):
+        from test_acquisition_registry import settings
+        from acquisition_registry import AcquisitionRegistry, build_initial_document, DeviceLifecycleMutation
+
+        profile = "dixell-xjp60d-sections-v1-2"
+        registry = AcquisitionRegistry(build_initial_document(settings(), discovery_units=(), legacy_active_points=()))
+        enrolled, _ = registry.with_xjp60d_enrollment([7, 37], profile_version=profile)
+        old = next(device for device in enrolled.devices if device.unit_id == 7)
+        registry = AcquisitionRegistry(enrolled)
+        with self.assertRaisesRegex(ValueError, "Pause"):
+            registry.with_section_address_change(old.device_id, previous_address=7, new_address=31)
+
+        paused, _ = registry.with_mutations(
+            device_mutations=[DeviceLifecycleMutation(old.device_id, "disabled")],
+            target_mutations=[],
+        )
+        registry = AcquisitionRegistry(paused)
+        with self.assertRaisesRegex(ValueError, "changed since preparation"):
+            registry.with_section_address_change(old.device_id, previous_address=13, new_address=31)
+        with self.assertRaisesRegex(ValueError, "Duplicate Modbus"):
+            registry.with_section_address_change(old.device_id, previous_address=7, new_address=32)
+
+        moved, audit = registry.with_section_address_change(old.device_id, previous_address=7, new_address=31)
+        assert moved.targets == paused.targets
+        assert moved.cadence == paused.cadence
+        assert audit == [{"entity": "device_address", "id": old.device_id, "from": "7", "to": "31"}]
+        moved_device = next(device for device in moved.devices if device.device_id == old.device_id)
+        assert moved_device.unit_id == 31 and moved_device.lifecycle == "disabled"
+
+        registry = AcquisitionRegistry(moved)
+        same, changes = registry.with_xjp60d_enrollment([31], profile_version=profile)
+        assert same == moved and changes == []
+        new, _ = registry.with_xjp60d_enrollment([7], profile_version=profile)
+        replacement = next(device for device in new.devices if device.unit_id == 7)
+        assert replacement.device_id != old.device_id
+        assert {t.telemetry_channel_id for t in new.targets if t.device_id == replacement.device_id} == {
+            f"{old.bus_id}:7.2-S{channel:02d}" for channel in range(1, 7)
+        }
+
 
     def test_actual_scheduled_section_dispatch_preserves_physical_group(self):
         from contextlib import nullcontext
@@ -73,16 +112,19 @@ class Xjp60dSectionTests(unittest.TestCase):
         agent = object.__new__(DualBusAdaptiveRegistryDeviceAgent)
         agent.settings = SimpleNamespace(node_id="edge-01")
         agent.rs485_topology = SimpleNamespace(explicit=True, commissioned_bus_ids=frozenset())
-        reader = XJP60DReader(SimpleNamespace(read_holding_register=lambda unit, address: 217 if address==256 else 0x1100))
+        register = Mock(side_effect=lambda unit, address: 217 if address == 256 else 0x1100)
+        reader = XJP60DReader(SimpleNamespace(read_holding_register=register))
         client = SimpleNamespace(instrumentation_scope=lambda **kw: nullcontext())
         agent._bus_clients = {"rs485-test":client}
         agent._bus_xjp60d_readers = {"rs485-test":reader}
-        target = SchedulerTarget("sections:7:2","rs485-test","group7","xjp60d",7,"section-02","rs485-test:7-S02","temperature.probe","degC","high",60)
+        target = SchedulerTarget("sections:7:2","rs485-test","group7","xjp60d",31,"section-02","rs485-test:7-S02","temperature.probe","degC","high",60)
         result = agent._read_scheduled_target(target)
         assert not result.communication_failed
         assert result.record.quality == "valid"
         assert result.record.equipment_id == "XJP60D-S:rs485-test:7"
+        assert result.record.channel_id == "rs485-test:7-S02"
         assert result.record.source == "dixell-xjp60d-sections"
+        assert [call.args for call in register.call_args_list] == [(32, 256), (32, 257)]
         self.assertAlmostEqual(result.record.value, 21.7)
 
 
@@ -111,6 +153,56 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             if restarted:
                 for client in restarted._bus_clients.values(): client.close()
+            case.tearDown()
+
+    def test_address_change_requires_preflight_and_keeps_the_record_paused(self):
+        from unittest.mock import patch
+        from commissioning_activation import CommissioningActivationRequest
+        from commissioning_preflight import PreflightExecutionError
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+            agent = case.agent
+            activation = CommissioningActivationRequest(
+                "section-move-test", "activate", "edge-01", "rs485-kk1",
+                "/dev/serial/by-id/usb-kk1", 7, "dixell-xjp60d-sections-2", "dixell-xjp60d-sections-v1-2",
+            )
+            result = agent.commissioning_activation(activation)
+            device_id = result["device_id"]
+            registry = agent.update_registry(
+                {"expected_revision": result["registry_revision"], "reason": "Pause", "devices": [
+                    {"device_id": device_id, "lifecycle": "disabled"},
+                ]},
+                actor="operator:test",
+            )
+            move = {
+                "expected_revision": registry["revision"],
+                "reason": "Confirmed wiring",
+                "section_address_change": {"device_id": device_id, "previous_address": 7, "new_address": 31},
+            }
+            with patch.object(agent, "preflight_read_profile", side_effect=PreflightExecutionError("no_answer", "No reply")):
+                with self.assertRaisesRegex(ValueError, "No reply"):
+                    agent.update_registry(move, actor="operator:test")
+            assert agent._registry_snapshot().revision == registry["revision"]
+            with patch.object(agent, "preflight_read_profile") as read:
+                updated = agent.update_registry(move, actor="operator:test")
+            read.assert_called_once()
+            assert read.call_args.kwargs["unit_id"] == 31
+            assert read.call_args.kwargs["bus_id"] == "rs485-kk1"
+            device = next(row for row in updated["devices"] if row["device_id"] == device_id)
+            assert (device["unit_id"], device["lifecycle"], device["poll_eligible_targets"]) == (31, "disabled", 0)
+            new_controller = agent.commissioning_activation(
+                CommissioningActivationRequest(
+                    "new-controller", "activate", "edge-01", "rs485-kk1",
+                    "/dev/serial/by-id/usb-kk1", 7, "dixell-xjp60d-sections-2", "dixell-xjp60d-sections-v1-2",
+                )
+            )
+            assert new_controller["telemetry_equipment_id"] == "XJP60D-S:rs485-kk1:7.2"
+            assert set(new_controller["target_ids"]).isdisjoint(result["target_ids"])
+        finally:
             case.tearDown()
 
 

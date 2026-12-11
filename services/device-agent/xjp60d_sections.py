@@ -1,6 +1,9 @@
 """Explicit section-addressed XJP profile; never infer it from one response."""
+import re
+
 PREFIX = "dixell-xjp60d-sections-v1-"
 SOURCE = "dixell-xjp60d-sections"
+_CHANNEL_SUFFIX = re.compile(r"([1-9][0-9]{0,2})(\.[1-9][0-9]*)?-S0[1-6]\Z")
 
 
 def connected_count(version: str) -> int | None:
@@ -18,8 +21,16 @@ def section_units(base: int) -> range:
     return range(base, base + 6)
 
 
-def section_equipment_id(bus: str, base: int) -> str:
-    return f"XJP60D-S:{bus}:{base}"
+def section_equipment_id(bus: str, identity: int | str) -> str:
+    return f"XJP60D-S:{bus}:{identity}"
+
+
+def section_channel_equipment_id(bus: str, channel_id: str) -> str:
+    suffix = channel_id.removeprefix(f"{bus}:")
+    match = _CHANNEL_SUFFIX.fullmatch(suffix)
+    if not match or int(match[1]) > 247 or suffix == channel_id:
+        raise ValueError("Invalid XJP60D section channel identity")
+    return section_equipment_id(bus, match[1] + (match[2] or ""))
 
 
 def read_section(reader, base: int, channel: int):
