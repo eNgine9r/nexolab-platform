@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T13:20:00Z",
+  "timestamp": "2026-12-11T15:20:00Z",
   "actor": "codex",
-  "event": "PR #2244 (#1447) ready for the owner's decision: GREEN, 17 exact telemetry tuples to 2026-12-24 with per-finding rationale; object-storage CVE-2026-116591 fixed (#2269).",
+  "event": "#1447 approved and recorded; #2244, #2241, #2245, #2264, #2266 merged after exact-head GREEN; backend/agent/Dixell release prepared on 0f810ee5 (bundle run 48808672202); gates: space, DR #1428, rehearsal.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6642,16 +6642,9 @@
     "evidence": "CI: Device Agent suite and a service-level whole-path test (two probes, six, rollback) with a simulated agent"
   },
   "vulnerability_exception_1447": {
+    "decision": "owner 2026-12-11: 17 exact tuples through 2026-12-24, CI and merge only, no renewal",
     "pr": 2244,
-    "head": "63d5af69",
-    "state": "draft, all checks green, awaiting owner decision",
-    "term_proposed": "2026-12-24",
-    "tuples": 17,
-    "scan_runs": [
-      48782519634,
-      48783645409
-    ],
-    "object_storage_fix": 2269
+    "merge": "3812e26b"
   },
   "release_candidate_ce27c7ff": {
     "source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
@@ -6682,5 +6675,13 @@
     "free_space_gib": 22.5,
     "required_for_lan_prepare_gib": 23.88,
     "replaces": "LAN 13496544 build aFeKNqyDVztv8ZgI9-5aj; :443 13496544 build y_Sh4-BApPSXvEN04KCLW"
+  },
+  "release_2026_12": {
+    "source": "0f810ee5074a352cdb5ccd9e1f8ee8b78b539171",
+    "bundle_run": 48808672202,
+    "plan": "docs/operations/backend-agent-activation-after-dr-1428.md",
+    "free_gib": 22.36,
+    "needs_gib": 33,
+    "dr_1428": "A2 not run (space); B, C, D owner"
   }
 }
