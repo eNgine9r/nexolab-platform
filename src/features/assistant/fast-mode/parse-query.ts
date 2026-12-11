@@ -463,11 +463,29 @@ function zonedTimestamps(text: string, now: Date): PlanTimeRange | InvalidDate |
     ...text.matchAll(/(\d{4}-\d{2}-\d{2})t(\d{2}:\d{2}(?::\d{2})?)(z|[+-]\d{2}:?\d{2})(?![\p{N}])/giu),
   ];
   if (stamps.length) {
+    const label = stamps.map((stamp) => stamp[0].toUpperCase()).join("–");
+    // #2279 review: every timestamp must be a real calendar date and time; JavaScript would roll 30 February over
+    const realDates = stamps.every((stamp) => {
+      const [year, month, day] = stamp[1].split("-").map(Number);
+      const [hour, minute] = stamp[2].split(":").map(Number);
+      return isCalendarDate([year, month, day]) && hour <= 23 && minute <= 59;
+    });
+    if (!realDates) return { type: "invalid_date", label };
+    // #2279 review: a zoned endpoint with a plain one («…T10:00Z to 2026-12-10 12:00») is not half-read
+    const rest = stamps.reduce((remaining, stamp) => remaining.replace(stamp[0], " "), text);
+    if (/(?<![\p{N}])\d{1,2}:\d{2}(?![\p{N}])/u.test(rest) || /\d{4}-\d{2}-\d{2}/u.test(rest)) {
+      return { type: "invalid_date", label: `${label} (змішаний формат меж)` };
+    }
+    if (
+      stamps.length === 1 &&
+      !(words("з", "із", "від").test(text) || stems("since", "from", "after", "після").test(text))
+    ) {
+      return { type: "invalid_date", label };
+    }
     const instants = stamps.map((stamp) => {
       const zone = stamp[3].toLowerCase() === "z" ? "Z" : stamp[3].replace(/^([+-]\d{2})(\d{2})$/u, "$1:$2");
       return new Date(`${stamp[1]}T${stamp[2]}${zone}`);
     });
-    const label = stamps.map((stamp) => stamp[0].toUpperCase()).join("–");
     if (instants.some((instant) => !Number.isFinite(instant.getTime())) || stamps.length > 2) {
       return { type: "invalid_date", label };
     }

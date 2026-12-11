@@ -747,6 +747,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
   });
 
+  it("validates zone-qualified timestamps and refuses mixed or open-ended timestamp bounds (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim from 2026-02-30T10:00Z to 2026-02-30T12:00Z",
+      "average temperature of CoolesSlim from 2026-12-10T10:00Z to 2026-12-10 12:00",
+      "temperature of CoolesSlim at 2026-12-10T10:00Z",
+    ]) {
+      expect(parseQuery(question, CONTEXT).intent).toBe("unavailable_or_invalid");
+    }
+    expect(parseQuery("temperature of CoolesSlim since 2026-12-11T08:00Z", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-11T08:00:00.000Z",
+      to: "2026-12-11T12:00:00.000Z",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
