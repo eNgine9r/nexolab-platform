@@ -434,8 +434,9 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
                 continue
             same_instrument = device.unit_id == base and (
                 device.profile_version == version
-                # #2236: more probes were attached to the same instrument; its range and identity stay
-                or is_attached_count_increase(device.profile_version, version)
+                # #2236: more probes were attached to the same instrument; its range and identity stay.
+                # A paused instrument is not taken for the controller that answers at its address now.
+                or (device.lifecycle != "disabled" and is_attached_count_increase(device.profile_version, version))
             )
             if not same_instrument:
                 raise ValueError("Overlapping Modbus section ownership")
@@ -785,6 +786,13 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             if len(matches) != 1:
                 raise ValueError("activation bus/Unit identity has ambiguous acquisition inventory")
             device = matches[0]
+            if connected_count(device.profile_version) is not None and device.lifecycle == "disabled":
+                # A paused section instrument still owns this address and its channels. A new activation here
+                # may be another controller (К.116 at the former address of К.120): neither a new enrolment nor
+                # «more probes» may read it into the paused instrument's channels.
+                raise ValueError(
+                    "activation address is held by a paused section instrument; move it or resume it in the registry"
+                )
             if device.device_family == family and is_attached_count_increase(
                 device.profile_version, request.profile_version
             ):

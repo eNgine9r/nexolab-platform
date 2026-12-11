@@ -736,6 +736,41 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_more_probes_are_refused_for_a_paused_instrument_at_the_same_address(self):
+        from commissioning_activation import CommissioningActivationRequest
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+            agent = case.agent
+
+            def request(activation_id, count):
+                return CommissioningActivationRequest(
+                    activation_id, "activate", "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            first = agent.commissioning_activation(request("k120", 2))
+            paused = agent.update_registry(
+                {"expected_revision": first["registry_revision"], "reason": "К.120 re-addressed at the cabinet",
+                 "devices": [{"device_id": first["device_id"], "lifecycle": "disabled"}]},
+                actor="operator:test",
+            )
+            # another controller now answers at 7: it is neither «К.120 with more probes» nor К.120 again
+            with self.assertRaisesRegex(ValueError, "Overlapping"):
+                agent.validate_section_claim("rs485-kk1", 7, "dixell-xjp60d-sections-v1-6")
+            for activation_id, count in (("k116-six", 6), ("k116-two", 2)):
+                with self.assertRaisesRegex(ValueError, "paused section instrument"):
+                    agent.commissioning_activation(request(activation_id, count))
+            registry = agent._registry_snapshot()
+            device = next(d for d in registry.document.devices if d.device_id == first["device_id"])
+            assert registry.revision == paused["revision"]
+            assert (device.lifecycle, device.profile_version) == ("disabled", "dixell-xjp60d-sections-v1-2")
+        finally:
+            case.tearDown()
+
 
 if __name__ == "__main__":
     unittest.main()
