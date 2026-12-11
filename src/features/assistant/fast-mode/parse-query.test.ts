@@ -537,6 +537,22 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("температура датчика 115 1", CONTEXT).sensorRef).toBe("115-1");
   });
 
+  it("compares a date interval with the preceding one, never with its own end date (#2279 review)", () => {
+    expect(
+      parseQuery(
+        "compare temperature of CoolesSlim from 2026-12-01 to 2026-12-03 with the previous period",
+        CONTEXT,
+      ),
+    ).toMatchObject({
+      intent: "compare_periods",
+      timeRange: { type: "absolute", from: "2026-11-30T22:00:00.000Z", to: "2026-12-03T22:00:00.000Z" },
+      comparisonRange: null,
+    });
+    expect(
+      parseQuery("compare CoolesSlim from 01.12 to 03.12 with from 05.12 to 07.12", CONTEXT).intent,
+    ).toBe("clarify");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

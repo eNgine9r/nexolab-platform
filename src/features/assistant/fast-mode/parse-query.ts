@@ -796,9 +796,19 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     const dates = explicitDates(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv").map(
       (date) => dayRange(date, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv"),
     );
-    const candidate = dates.length >= 2 ? dates[1] : undefined;
+    // #2279 review: «from 01.12 to 03.12 with the previous period» is one interval; its end date is not a
+    // second period. Two intervals cannot be placed and are asked about.
+    const interval = DATE_RANGE.test(text) && dates.length >= 2;
+    if (interval && dates.length > 2) {
+      return plan({
+        intent: "clarify",
+        lang,
+        reason: "Уточніть, будь ласка: швидкий режим порівнює один інтервал із попереднім таким самим.",
+      });
+    }
+    const candidate = !interval && dates.length >= 2 ? dates[1] : undefined;
     const second = candidate && candidate.type !== "invalid_date" ? candidate : null;
-    if (!both && !second && distinctPeriodMentions(text) > 1) {
+    if (!both && !second && distinctPeriodMentions(text) - (interval ? 1 : 0) > 1) {
       // #2279 review: «today with last week» names a second period Fast Mode cannot place; never substitute one
       return plan({
         intent: "clarify",
