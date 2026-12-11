@@ -580,6 +580,39 @@ describe("engineering tools (#2278)", () => {
     expect(comparison).toMatchObject({ status: "unavailable" });
   });
 
+  it("resolves a sensor the snapshot calls «unknown» from its telemetry series (#2278 review)", async () => {
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+    // the placeholder `_legacy_node_channels` builds for a binding outside its node's newest samples
+    const legacy = {
+      ...snapshot().channels[0],
+      metric: "unknown",
+      unit: "—",
+      latest_value: null,
+      quality: "no-data",
+      sample_state: "unknown",
+    };
+    const { context, calls } = fakeApi({
+      [`/api/v1/equipment/${equipmentId}/structural-snapshot`]: () =>
+        json({ ...snapshot(), bindings: [binding("rs485-sdm120:1-S01", "DIX-115-T01")], channels: [legacy] }),
+    });
+    const temperature = (await runAssistantTool("get_temperature_statistics", context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    })) as Awaited<ReturnType<(typeof ASSISTANT_TOOLS)["get_temperature_statistics"]>>;
+    expect(temperature.status).toBe("available");
+    expect(temperature.items).toEqual([
+      expect.objectContaining({ channelId: "rs485-sdm120:1-S01", maximum: 6.8 }),
+    ]);
+    expect(calls.some((call) => call.url.pathname.endsWith("/history/aggregate"))).toBe(true);
+    // its series is a temperature, so a pressure question still finds nothing to answer with
+    const pressure = await runAssistantTool("get_pressure_statistics", context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(pressure).toMatchObject({ status: "unavailable", items: [] });
+  });
+
   it("is honest when no sensor or series exists", async () => {
     const { context } = fakeApi();
     const pressure = await runAssistantTool("get_pressure_statistics", context, {

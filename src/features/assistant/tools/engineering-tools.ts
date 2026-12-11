@@ -323,9 +323,12 @@ export async function getStatistics(context: ToolContext, params: Record<string,
   const range = resolveTimeRange(params.timeRange, context.now?.() ?? new Date());
   return withClients(context, async (api) => {
     const { sensors, nodeOf } = await sensorsOf(api, equipmentId, range.to.getTime());
+    // #2278 review: the snapshot may not know a legacy sensor's metric ("unknown"); such a sensor is kept until its
+    // series in the telemetry catalog says what it measures (the series filter below applies the metric)
     const chosen = sensors.filter(
       (sensor) =>
-        matchesMetric(sensor.metric, metric) && (!wantedChannels || wantedChannels.has(sensor.channelId)),
+        (sensor.metric === "unknown" || matchesMetric(sensor.metric, metric)) &&
+        (!wantedChannels || wantedChannels.has(sensor.channelId)),
     );
     if (!chosen.length) {
       return {
