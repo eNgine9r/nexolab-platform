@@ -450,6 +450,15 @@ function zonedMidnight(now: Date, timeZone: string, daysBack: number): Date {
   return new Date(instant);
 }
 
+/** «з … по …», «from … to …», «between … and …»: two dates that bound one interval. */
+const DATE_RANGE = stems(
+  "з .{0,24}(?:по|до) ",
+  "від .{0,24}до ",
+  "from .{0,24}(?:to|until|till) ",
+  "between ",
+  "між ",
+);
+
 /** A named date that is not a real past or present day: the question is answered as such, never as «now». */
 type InvalidDate = { type: "invalid_date"; label: string };
 
@@ -461,6 +470,17 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
   const dates = explicitDates(text, now, timeZone).map((date) => dayRange(date, now, timeZone));
   const invalid = dates.find((range) => range.type === "invalid_date");
   if (invalid) return invalid;
+  const first = dates[0];
+  const last = dates.at(-1);
+  if (dates.length >= 2 && DATE_RANGE.test(text) && first?.type === "absolute" && last?.type === "absolute") {
+    // #2279 review: «from 08.12 to 10.12» is the whole interval, never its first day
+    if (Date.parse(first.from) >= Date.parse(last.to))
+      return { type: "invalid_date", label: `${first.label}–${last.label}` };
+    if (Date.parse(last.to) - Date.parse(first.from) > MAX_PERIOD_HOURS * 3_600_000) {
+      return { type: "invalid_date", label: `${first.label}–${last.label} (понад 31 добу)` };
+    }
+    return { type: "absolute", from: first.from, to: last.to, label: `${first.label}–${last.label}` };
+  }
   if (dates.length) return dates[0];
   if (stems("вчора", "yesterday").test(text)) {
     const from = zonedMidnight(now, timeZone, 1);
@@ -632,6 +652,18 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     });
   }
   const period: PlanTimeRange | null = parsedPeriod;
+  if (
+    explicitDates(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv").length >= 2 &&
+    !COMPARE.test(text) &&
+    !DATE_RANGE.test(text)
+  ) {
+    // #2279 review: two dates that are neither a range nor a comparison are not reduced to the first one
+    return plan({
+      intent: "clarify",
+      lang,
+      reason: "Уточніть, будь ласка: діапазон «з … по …» чи порівняння двох дат?",
+    });
+  }
   if (sensorReferenceCount(question) > 1) {
     // #2279 review: two sensors are never answered as one; comparing them needs the analysis path
     return plan({
@@ -821,7 +853,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     const metric = PRESSURE.test(text) ? "pressure" : TEMPERATURE.test(text) ? "temperature" : null;
     // #2279 review: «maximum of sensor 115-1 over the last hour» asks for history, not for the current value;
     // the sensor's own quantity decides the tool when the question names none (see answerFastQuery)
-    if (sensorRef && (period || aggregations.some((value) => value !== "current"))) {
+    // #2279 review: a period or aggregation asks for history, for a sensor or for the whole equipment
+    if ((sensorRef || equipment) && (period || aggregations.some((value) => value !== "current"))) {
       return plan({
         intent: metric === "pressure" ? "pressure_statistics" : "temperature_statistics",
         lang,

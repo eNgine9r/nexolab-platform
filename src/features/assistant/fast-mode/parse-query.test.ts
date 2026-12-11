@@ -471,6 +471,26 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("compare today with yesterday", { ...two, previous: first }).sensorRef).toBe("115-1");
   });
 
+  it("reads a date range whole and equipment readings for a past period as history (#2279 review)", () => {
+    const interval = { type: "absolute", from: "2026-12-07T22:00:00.000Z", to: "2026-12-10T22:00:00.000Z" };
+    expect(
+      parseQuery("temperature of CoolesSlim from 2026-12-08 to 2026-12-10", CONTEXT).timeRange,
+    ).toMatchObject(interval);
+    expect(parseQuery("температура вітрини з 08.12 по 10.12", CONTEXT).timeRange).toMatchObject(interval);
+    expect(parseQuery("temperature of CoolesSlim on 2026-12-08 and 2026-12-10", CONTEXT).intent).toBe(
+      "clarify",
+    );
+    expect(parseQuery("temperature of CoolesSlim from 2026-12-10 to 2026-12-08", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+    expect(parseQuery("readings of CoolesSlim yesterday", CONTEXT)).toMatchObject({
+      intent: "temperature_statistics",
+      equipmentRef: "CoolesSlim VCC L1250",
+      sensorRef: null,
+      timeRange: { type: "absolute", label: "вчора" },
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
