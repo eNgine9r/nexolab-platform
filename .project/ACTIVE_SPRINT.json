@@ -14113,7 +14113,17 @@
       "issue": 2282,
       "title": "AI-05 AI Lite: intent and tool orchestration",
       "lifecycle": "ready",
-      "scope": "Owner rule 2026-12-11: Fast Mode stays the planner and the guard; a model may only phrase results Fast Mode fetched, behind a runtime numeric check; no model is accepted for the Pi. Depends on AI-02 (#2296)."
+      "scope": "Owner rule 2026-12-11: Fast Mode stays the planner and the guard; a model may only phrase results Fast Mode fetched, behind a runtime numeric check; no model is accepted for the Pi. Depends on AI-02 (#2296).",
+      "branch": "feat/2282-ai-lite-orchestration",
+      "depends_on": [
+        2279
+      ],
+      "permitted_paths": [
+        "src/features/assistant/",
+        "docs/",
+        "e2e/",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [
