@@ -1105,10 +1105,22 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
       // #2279 review: «since yesterday» runs from yesterday's midnight to now
       return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "з учора" };
     }
+    if (
+      /(?:^|[\s,(])(?:before|until|till|up to|до|раніше за|раніше)\s+(?:вчора|учора|yesterday)/iu.test(text)
+    ) {
+      // #2279 review: «before yesterday» has no start and excludes yesterday; asked about, never read as that day
+      return { type: "invalid_date", label: "до вчора", reason: BOTH_BOUNDS_REASON };
+    }
     const to = zonedMidnight(now, timeZone, 0);
     return { type: "absolute", from: from.toISOString(), to: to.toISOString(), label: "вчора" };
   }
   if (stems("сьогодні", "today", "за сьогодн").test(text) && !agoBound) {
+    if (
+      /(?:^|[\s,(])(?:before|until|till|up to|до|раніше за|раніше)\s+(?:сьогодн\p{L}*|today)/iu.test(text)
+    ) {
+      // an end-only bound on today has no start either
+      return { type: "invalid_date", label: "до сьогодні", reason: BOTH_BOUNDS_REASON };
+    }
     const from = zonedMidnight(now, timeZone, 0);
     return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "сьогодні" };
   }
@@ -1738,10 +1750,17 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       alertSeverity: alerts ? alertSeverityOf(text) : null,
       timeRange: alerts ? period : statistic ? (statisticPeriod ?? { type: "relative", hours: 24 }) : period,
       assumedPeriod: !alerts && statistic && !statisticPeriod,
+      // #2279 review: a statistics follow-up that names a quantity but no calculation («And temperature today?» after
+      // «maximum temperature … yesterday») keeps the previous calculation
       aggregation: aggregations.length
         ? aggregations
         : statistic
-          ? ["minimum", "maximum", "average"]
+          ? inherit &&
+            previous &&
+            (previous.intent === "temperature_statistics" || previous.intent === "pressure_statistics") &&
+            previous.aggregation.length
+            ? previous.aggregation
+            : ["minimum", "maximum", "average"]
           : ["current"],
       metric:
         intent === "pressure_statistics"

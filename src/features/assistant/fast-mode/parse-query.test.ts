@@ -1215,6 +1215,22 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     }
   });
 
+  it("asks about end-only relative days and keeps the calculation in quantity follow-ups (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim before yesterday",
+      "середня температура вітрини до сьогодні",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
+    const first = parseQuery("maximum temperature of CoolesSlim yesterday", CONTEXT);
+    expect(parseQuery("And temperature today?", { ...CONTEXT, previous: first }).aggregation).toEqual([
+      "maximum",
+    ]);
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
