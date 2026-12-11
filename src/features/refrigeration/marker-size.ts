@@ -107,6 +107,8 @@ function viewerStorage(storage: Storage | null | undefined): Storage | null {
 
 /** A viewer's own size for one scheme, or null when they follow the scheme. Storage may be missing or blocked. */
 export function readViewerMarkerSize(equipmentId: string, storage?: Storage | null): number | null {
+  // a size the storage refused to keep (blocked, or quota exhausted) wins over what the storage still holds
+  if (unsavedViewerSizes.has(equipmentId)) return unsavedViewerSizes.get(equipmentId) ?? null;
   const store = viewerStorage(storage);
   try {
     if (!store) throw new Error("no storage");
@@ -115,7 +117,7 @@ export function readViewerMarkerSize(equipmentId: string, storage?: Storage | nu
     const value = Number(raw);
     return isValidMarkerSize(value) ? value : null;
   } catch {
-    return unsavedViewerSizes.get(equipmentId) ?? null;
+    return null;
   }
 }
 
@@ -143,7 +145,12 @@ export function writeViewerMarkerSize(
 export function subscribeViewerMarkerSize(listener: () => void): () => void {
   viewerSizeListeners.add(listener);
   const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key.startsWith(VIEWER_KEY_PREFIX)) listener();
+    if (event.key === null) unsavedViewerSizes.clear();
+    else if (event.key.startsWith(VIEWER_KEY_PREFIX)) {
+      // another tab saved a size: from now on the storage is the source again
+      unsavedViewerSizes.delete(event.key.slice(VIEWER_KEY_PREFIX.length));
+    } else return;
+    listener();
   };
   globalThis.addEventListener?.("storage", onStorage);
   return () => {
