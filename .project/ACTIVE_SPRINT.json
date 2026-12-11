@@ -76,10 +76,10 @@
   },
   "selection": {
     "active_work_package": {
-      "issue": 1962
+      "issue": 2273
     },
     "next_work_package": {
-      "issue": 1950
+      "issue": 2277
     },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
@@ -161,6 +161,25 @@
     }
   },
   "work_packages": [
+    {
+      "issue": 2273,
+      "title": "SL-01 Smart Layout: compact sensor label and two-line marker",
+      "branch": "feat/2273-compact-sensor-label",
+      "lifecycle": "in_progress",
+      "scope": "Frontend presentation only: compact label from the confirmed controller designation (never the Modbus address), two-line marker, explicit state; no backend or schema change."
+    },
+    {
+      "issue": 2277,
+      "title": "AI-00 AI Lite: architecture discovery, ADR, threat model, resource budget",
+      "lifecycle": "queued",
+      "scope": "ADR 0012 and architecture docs; no runtime code."
+    },
+    {
+      "issue": 2274,
+      "title": "SL-02 Smart Layout: global marker size per scheme",
+      "lifecycle": "queued",
+      "scope": "Depends on SL-01; versioned scheme contract extension."
+    },
     {
       "issue": 2235,
       "title": "Include commissioned meter power in the Overview",

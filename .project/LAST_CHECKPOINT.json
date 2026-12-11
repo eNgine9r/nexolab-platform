@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T15:20:00Z",
+  "timestamp": "2026-12-11T16:10:00Z",
   "actor": "codex",
-  "event": "#1447 approved and recorded; #2244, #2241, #2245, #2264, #2266 merged after exact-head GREEN; backend/agent/Dixell release prepared on 0f810ee5 (bundle run 48808672202); gates: space, DR #1428, rehearsal.",
+  "event": "Programme E7 Smart Layout / E8 AI Lite registered (#2272; SL-01..04 #2273-#2276, AI-00..11 #2277-#2288); SL-01 active, AI-00 next. Release on 0f810ee5 prepared, owner gates open.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",

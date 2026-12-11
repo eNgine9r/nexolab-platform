@@ -1,3 +1,16 @@
+## 2026-12-11 (11) — New programme: E7 Smart Layout and E8 AI Lite registered; SL-01 active
+
+- **Product Owner brief of 2026-12-11** («EXTENDED DEVELOPMENT SCOPE»): NEXOLAB Smart Layout (compact, scalable sensor markers) and NEXOLAB AI Lite (local, read-only engineering assistant). It adds to earlier work and does not replace it.
+- **Issues:** epic #2272; SL-01…SL-04 #2273–#2276; AI-00…AI-11 #2277–#2288. Roadmap E7/E8 in `docs/operations/nexolab-execution-roadmap.md`, with dependencies and order (SL-01 first, AI-00 next; one implementation at a time).
+- **Audit facts:**
+  - Markers are inline buttons in two canvases, fixed 8 px, showing the label and value; state is shown by colour only.
+  - There is no marker-size setting.
+  - Image zoom in the production editor is not saved.
+  - Live values come from one poll per equipment.
+  - `DIX-115-T01` is operator data (label or inventory number), not generated.
+  - The MCP gateway uses one service identity, so it does not suit per-user RBAC for the assistant.
+  - No AI code exists.
+- **Constraint:** SSD 22.36 GiB free with about 0.45 GiB of growth per day. Any model file on the Pi must respect the 20 GiB reserve.
 ## 2026-12-11 (10) — #1447 approved; #2244, #2241, #2245, #2264, #2266 merged; release prepared, not started
 
 - **#1447 decision (owner, 2026-12-11):** 17 exact telemetry-service tuples through 2026-12-24 inclusive, CI and merge only, no renewal. Recorded in #1447 and `security/vulnerability-exceptions.json`; PR #2244 merged `3812e26b`, which also fixes object-storage CVE-2026-116591 (#2269, closed).
