@@ -20,15 +20,19 @@ vi.mock("@/components/refrigeration/camera-scoped-image-canvas", () => ({
     placementBySensorId,
     mode,
     onMarkerKeyDown,
+    markerSize,
   }: {
     visibleSensors: readonly { id: string; label: string }[];
     placementBySensorId: ReadonlyMap<string, { x: number; y: number }>;
     mode: "view" | "edit";
     onMarkerKeyDown: (event: unknown, sensorId: string) => void;
+    markerSize?: { scope: string; percent: number; onChange: (percent: number) => void };
   }) => (
     <div
       data-testid="mock-camera-canvas"
       data-mode={mode}
+      data-marker-size={markerSize?.percent}
+      data-marker-scope={markerSize?.scope}
       data-labels={visibleSensors.map((sensor) => sensor.label).join("|")}
       data-x={visibleSensors.map((sensor) => placementBySensorId.get(sensor.id)?.x ?? "").join("|")}
     >
@@ -42,6 +46,9 @@ vi.mock("@/components/refrigeration/camera-scoped-image-canvas", () => ({
         }
       >
         nudge first marker
+      </button>
+      <button type="button" onClick={() => markerSize?.onChange(markerSize.percent + 5)}>
+        bigger markers
       </button>
     </div>
   ),
@@ -579,5 +586,103 @@ describe("CameraScopedLayoutEditor current version after a conflict (#2173)", ()
     expect(screen.getByRole("button", { name: "Переглянути актуальну схему" })).toBeInTheDocument();
     expect(screen.queryByTestId("layout-current-version")).not.toBeInTheDocument();
     expect(screen.getByTestId("mock-camera-canvas")).toHaveAttribute("data-labels", "Staged label");
+  });
+});
+
+describe("CameraScopedLayoutEditor marker size (#2274, SL-02)", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.clear();
+  });
+
+  function setup(options: { display?: boolean; mode?: "view" | "edit" } = {}) {
+    const base = createLayoutDraft({
+      id: "draft-showcase-kk2",
+      equipmentId: equipment.id,
+      placements: [{ sensorId: "106-03", x: 0.2, y: 0.3 }],
+      createdAt: "2026-09-10T16:00:00.000Z",
+    });
+    const draft =
+      options.display === false
+        ? base
+        : {
+            ...base,
+            display: { markerMode: "compact" as const, markerSizePercent: 75, markerSizeOverrides: {} },
+          };
+    const repository = new InMemoryRefrigerationLayoutRepository({ drafts: [draft] });
+    const replace = vi.fn<EquipmentLifecycleRepository["replaceSensorConfiguration"]>(async () => ({
+      equipment: { ...equipment, version: equipment.version + 1 },
+      draft: {
+        ...draft,
+        version: draft.version + 1,
+        display: { markerMode: "compact" as const, markerSizePercent: 80, markerSizeOverrides: {} },
+      },
+      bindings,
+    }));
+    render(
+      <CameraScopedLayoutEditor
+        {...editorProps([initialChannel])}
+        mode={options.mode ?? "edit"}
+        onModeChange={vi.fn()}
+        onSelect={vi.fn()}
+        onEquipmentChange={vi.fn()}
+        onDraftChange={vi.fn()}
+        repository={repository}
+        lifecycleRepository={
+          { replaceSensorConfiguration: replace } as unknown as EquipmentLifecycleRepository
+        }
+      />,
+    );
+    return { replace };
+  }
+
+  it("changes the scheme's size in the draft and saves it with the scheme", async () => {
+    const { replace } = setup();
+    const canvas = await screen.findByTestId("mock-camera-canvas");
+    await waitFor(() => expect(canvas).toHaveAttribute("data-marker-size", "75"));
+    expect(canvas).toHaveAttribute("data-marker-scope", "scheme");
+    expect(screen.getByRole("button", { name: "Зберегти всі зміни" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "bigger markers" }));
+    expect(canvas).toHaveAttribute("data-marker-size", "80");
+    // a size change alone is unsaved work
+    expect(screen.getByRole("button", { name: "Зберегти всі зміни" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти всі зміни" }));
+
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(1));
+    expect(replace.mock.calls[0][4]).toMatchObject({ markerSizePercent: 80 });
+    // nothing is kept in the browser for an editor's change: the scheme carries it
+    expect(window.localStorage.length).toBe(0);
+  });
+
+  it("returns to the saved size when the editor cancels", async () => {
+    setup();
+    const canvas = await screen.findByTestId("mock-camera-canvas");
+    await waitFor(() => expect(canvas).toHaveAttribute("data-marker-size", "75"));
+    fireEvent.click(screen.getByRole("button", { name: "bigger markers" }));
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати редагування" }));
+    await waitFor(() => expect(canvas).toHaveAttribute("data-marker-size", "75"));
+  });
+
+  it("lets a viewer change only their own size, kept in the browser and never sent", async () => {
+    const { replace } = setup({ mode: "view" });
+    const canvas = await screen.findByTestId("mock-camera-canvas");
+    await waitFor(() => expect(canvas).toHaveAttribute("data-marker-size", "75"));
+    expect(canvas).toHaveAttribute("data-marker-scope", "view");
+    fireEvent.click(screen.getByRole("button", { name: "bigger markers" }));
+    expect(canvas).toHaveAttribute("data-marker-size", "80");
+    expect(window.localStorage.getItem(`nexolab:scheme-marker-size:${equipment.id}`)).toBe("80");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("with a Telemetry Service that does not keep the size, changes only the own size", async () => {
+    const { replace } = setup({ display: false });
+    const canvas = await screen.findByTestId("mock-camera-canvas");
+    await waitFor(() => expect(canvas).toHaveAttribute("data-marker-size", "100"));
+    expect(canvas).toHaveAttribute("data-marker-scope", "view");
+    fireEvent.click(screen.getByRole("button", { name: "bigger markers" }));
+    expect(screen.getByRole("button", { name: "Зберегти всі зміни" })).toBeDisabled();
+    expect(replace).not.toHaveBeenCalled();
   });
 });

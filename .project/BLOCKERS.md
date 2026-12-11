@@ -1,3 +1,16 @@
+## 2026-12-11 (evening) — release prepared; owner gates; new programme E7/E8
+
+- **#1447: resolved 2026-12-11.** The owner approved 17 exact tuples through 2026-12-24, CI and merge only. #2241, #2245, #2264 and #2266 are merged. A rebuild of the controlled images after 2026-12-24 needs a new decision or a Debian fix.
+- **SSD (P0 watch):** 22.36 GiB free. PostgreSQL grows about 0.45 GiB a day, which reaches the 20 GiB reserve around 2026-12-16. Retention (#1551) is blocked by DR #1428. Owner levers:
+  - the clean image `dashboard:wp2c-stage2-8a162f49` (1.27 GB);
+  - six images with rollback references of superseded releases;
+  - workspaces under review.
+- **DR #1428 (owner):** A2 `backup.start` needs ≥ 28 GiB free. B, C and D (key custody, off-device copy, isolated restore) are physical owner steps.
+- **Backend/agent/Dixell release:** prepared on `0f810ee5` (`docs/operations/backend-agent-activation-after-dr-1428.md`). It waits for space, DR #1428, the rehearsal and the owner's approval.
+- **New programme (E7 Smart Layout, E8 AI Lite, #2272):**
+  - Source work only.
+  - Any model file on the Pi must respect the 20 GiB reserve. Measurements on the Pi run in a limited transient cgroup and stop if monitoring degrades.
+
 ## 2026-12-11 — Candidate `ce27c7ff` (replaces `5785f55d` and `284ff067`): three owner steps; backend changes wait for the exception decision
 
 - **Space for the release (owner): resolved 2026-12-11** — package 6 applied, LAN prepared (receipt 976), 23.15 GiB free. Was: 21.58 GiB free, the LAN `prepare` needs 23.88 GiB. Owner package 6 in `~nexolab-dev/owner-outbox/owner-package-release-space-6-20261211.sh` (SHA-256 `1245805c857be6c0a97101d7a0e1ec4f285d306f0a5954696c604cc4692ec855`): a report by default, `--apply` removes ten superseded build-input directories and issues the two Broker approvals. Not run yet.
