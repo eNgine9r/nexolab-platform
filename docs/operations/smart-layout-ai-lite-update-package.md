@@ -101,14 +101,32 @@ numeric check, and none is accepted for the Pi. No model file is part of any pac
   3. **Downgrade.** Stop the new backend, then run `alembic downgrade 20261210_0045` with the new image. It drops only
      the two columns; placements, images, bindings, history and telemetry stay.
   4. **Start the earlier image.** Start the `0f810ee5` backend; its `upgrade head` is then a no-op at `0045`.
-  5. **Re-apply after the next successful S1 activation.** Run one `UPDATE … SET display_settings = …` per exported
-     id. Rows whose scheme was deleted meanwhile are skipped and listed.
+  5. **Re-apply after the next successful S1 activation.**
+     - **Drafts** are mutable: one `UPDATE refrigeration_layout_drafts SET display_settings = … WHERE id = …` per
+       exported id. Rows whose scheme was deleted meanwhile are skipped and listed.
+     - **Published revisions are immutable.** Migration `20260724_0007` installs
+       `trg_refrigeration_layout_revisions_immutable`, which rejects every `UPDATE` and `DELETE`, and the downgrade
+       and upgrade leave it in place. The default path rewrites no history. The scheme's editor publishes the scheme
+       again, but only where the draft equals the latest revision. Publishing raises the draft version by one, so an
+       unchanged draft has `draft.version` equal to the revision's `source_draft_version + 1`. This creates a new
+       revision with the restored size. Older revisions stay at the default 100 %; that is cosmetic, and no
+       measurement, placement or binding changes.
+     - **Exact restoration of old revisions** is a separate, owner-approved database change, never part of a
+       rollback. It runs in one transaction:
+       `ALTER TABLE … DISABLE TRIGGER trg_refrigeration_layout_revisions_immutable`, then one `UPDATE … WHERE id = …
+AND display_settings IS NULL` per exported revision, then `ENABLE TRIGGER`, then `COMMIT`. Afterwards
+       `pg_trigger.tgenabled = 'O'` for the trigger proves the protection is back.
 - **Schema or data damage:** DR restore of the pre-window backup, then re-apply the export of step 2 if one exists.
 - **Evidence:**
-  - CI covers the round trip `0045 → 0046 → 0045 → 0046` with a scheme kept
-    (`services/telemetry-service/tests/test_layout_display_settings_migration_postgres.py`).
-  - **Rehearsal required before `execute`:** on the DR-restored copy, set a scheme size and an individual size, then
-    run steps 1–5 and confirm the earlier image's `telemetry-migrate` completes and the settings come back.
+  - CI covers the schema round trip `0045 → 0046 → 0045 → 0046` with a draft kept
+    (`services/telemetry-service/tests/test_layout_display_settings_migration_postgres.py`). It covers neither a
+    published revision nor the restoration of exported settings.
+  - **Rehearsal required before `execute`:** on the DR-restored copy, set a scheme size and an individual size on a
+    draft **and on a published revision**, then run steps 1–5. Confirm:
+    - the earlier image's `telemetry-migrate` completes;
+    - the draft settings come back;
+    - the republished revision carries the size;
+    - the immutability trigger is still enabled.
   - Until that rehearsal has run, this rollback path is unverified.
 
 ## Post-release checks
