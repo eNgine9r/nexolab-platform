@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T00:16:00Z",
+  "timestamp": "2026-12-11T00:55:00Z",
   "actor": "codex",
-  "event": "Frontend candidate rebuilt as 5785f55d with the focus fix #2252 and verified (not released); 284ff067 superseded; #2236 whole-path service acceptance passes in CI. Site remains on 13496544.",
+  "event": "Frontend candidate rebuilt as ce27c7ff with the second focus fix #2255 and verified (not released); 5785f55d and 284ff067 superseded. Site remains on 13496544.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner: run owner package 6 and approve the candidate 5785f55d; Product Owner: decide #1447 (draft #2244). Agent: follow the reviews of #2241 and #2245; keep #2230 ready for the cabinet steps. After the release: sheet section 10 plus the checks listed with the candidate; «Поза роботою» stays unavailable on the installation until the backend is activated.",
+  "next_action": "Owner: run owner package 6 and approve the candidate ce27c7ff; Product Owner: decide #1447 (draft #2244). Agent: follow the reviews of #2241 and #2245; watch the Overview dialog scenario; keep #2230 ready for the cabinet steps. After the release: sheet section 10 plus the checks listed with the candidate; «Поза роботою» stays unavailable on the installation until the backend is activated.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6637,19 +6637,19 @@
     "proposal": "draft PR #2244: the 17 exact findings until 2026-12-24, CI and merging only",
     "decision": "Product Owner, pending; not renewed by the agent"
   },
-  "release_candidate_5785f55d": {
-    "source_sha": "5785f55ddd570de9f474cb7bff62dbcf41694d93",
-    "built_by": "Frontend Release Artifact run 48678724288",
+  "release_candidate_ce27c7ff": {
+    "source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
+    "built_by": "Frontend Release Artifact run 48684570964",
     "lan": {
-      "github_artifact": 16472185465,
-      "build_id": "jp1Txy7cEPvBwn6SapI0q",
-      "zip_sha256": "4ae506af8bddc4718fa6d3a4db3f1edfc7a9bdd9e070156357333ec22af992b6",
+      "github_artifact": 16473714426,
+      "build_id": "WbQZ3lI3gD-0bA_qrpmvw",
+      "zip_sha256": "164b3cf071ba70130a89826ba43f287e98618fae554857afbb447fb503d0e54c",
       "contract": "PASS same-origin"
     },
     "https": {
-      "github_artifact": 16470961916,
-      "build_id": "6wFPclUWqHN7rQFJzRbYU",
-      "zip_sha256": "0e005a9b238c7bb406a3826d6dfccf403b7b4b6bfeed81aceecafa5084214852",
+      "github_artifact": 16472339761,
+      "build_id": "3NNd0NPEC4wprBm_V4JN7",
+      "zip_sha256": "20d6d3c348e0c2e660152be76332b7f539673f8e835984900db929b6a27c5467",
       "contract": "PASS external origin"
     },
     "verified": "development host, without unpacking: digest, CRC, source commit, inner checksums, contract",
@@ -6658,9 +6658,10 @@
       "#2243 frontend of «Поза роботою»",
       "#2248 Energy startup",
       "#2250 Live address state",
-      "#2253 focus returns to the opener of the Overview sensor dialog"
+      "#2253 focus returns to the opener of the Overview sensor dialog",
+      "#2256 focus kept inside a module across a layout change"
     ],
-    "supersedes": "candidate 284ff067 (run 48671984847), verified and never released",
+    "supersedes": "candidates 5785f55d (run 48678724288) and 284ff067 (run 48671984847), verified and never released",
     "status": "not released; waits for owner package 6 (space) and the owner's approval",
     "free_space_gib": 21.58,
     "required_for_lan_prepare_gib": 23.88,
