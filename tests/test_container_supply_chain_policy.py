@@ -726,6 +726,10 @@ def test_2026_12_proposal_keeps_every_per_finding_rationale_and_is_enforced() ->
         assert "through 2026-12-24 inclusive, for source CI and merge only" in reason
         assert "no deployment authorization" in reason and "DR #1428" in reason
         assert "run 48648124418" in reason
+        # fresh scan of the proposal head: exactly these 17 HIGH, 0 CRITICAL
+        assert "run 48782519634" in reason
+        assert "d630e71958668b459df404cc8488ed86435fb3879303d2f65e0f2f4157b54164" in reason
+        assert "17 HIGH, 0 CRITICAL" in reason
         # the tuple-specific basis and the whole earlier decision chain stay in each entry
         assert "Basis 2026-12-11:" in reason
         assert "Previous decision and provenance: Product Owner approved on 2026-12-01" in reason

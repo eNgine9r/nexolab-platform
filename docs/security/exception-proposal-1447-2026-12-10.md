@@ -1,4 +1,4 @@
-# Proposal: 14-day temporary vulnerability exception (#1447), 2026-12-10
+# Proposal: 14-day temporary vulnerability exception (#1447), 2026-12-10, revalidated 2026-12-11
 
 **Status: PROPOSED. Not approved. The agent does not merge this change without an explicit Product Owner decision in
 #1447.** The exception that was approved on 2026-12-01 ended on 2026-12-08, as decided; this is a new decision on a
@@ -10,45 +10,49 @@ Since 2026-12-09 the Container supply-chain policy fails every pull request that
 validator rejects any expired entry (`exceptions[0] expired on 2026-12-08`). One pull request waits on it today, a
 second will follow:
 
-| PR / issue | Change                                                                           |
-| ---------- | -------------------------------------------------------------------------------- |
-| #2241      | backend of the time-limited «Поза роботою» mode of a cabinet (#2239)             |
-| #2236      | Device Agent: change the number of attached inputs of an enrolled XJP60D (К.120) |
+| PR / issue | Change                                                                              |
+| ---------- | ----------------------------------------------------------------------------------- |
+| #2241      | backend of the time-limited «Поза роботою» mode of a cabinet (#2239)                |
+| #2245      | Device Agent: change the number of attached inputs of an enrolled XJP60D (#2236)    |
+| #2264      | move К.120 from address 7 to 31 and keep its identity, history and bindings (#2261) |
+| #2266      | register the nine Dixell controllers without probes as «Без датчиків» (#2265)       |
 
 Frontend-only pull requests are not affected.
 
 ## Is there an update that removes the cause? No.
 
-Fresh scan: Container Supply Chain run `48648124418` (PR #2241, source `649e5033fc8d9e965079c13c5f615253f8c2335e`),
-Trivy 0.70.0, Debian 13.8, 2026-12-10 21:11 UTC. telemetry-service image
-`sha256:75c889d63fcb6c22726d6a1a86cc2a3eb9ae6ec34ad966cffe13c2f3d385e6a3`, report SHA-256
-`c1c71255e3be80fdba2b1d82297976d7d00654e0a9e28ae1c9c9221361b4d253`.
+**Fresh scan of the proposal head (2026-12-11):**
 
-- **17 HIGH, 0 CRITICAL** in the telemetry-service image; **every one has no fixed version in Debian** (status
-  «affected»). The image already runs `apt-get upgrade` at build time, so no package update is being missed.
-- The 17 findings are exactly the 17 expired tuples: same packages, same installed versions, same CVEs. Nothing new
-  appeared and nothing was fixed since 2026-12-01.
-- device-agent, telegram-gateway, object-storage and mqtt-dynamic-security: 0 HIGH, 0 CRITICAL in the same run.
+- Container Supply Chain run `48782519634` (PR #2244, source `11e9a3170d04907c1763f607d15e658e59155c1e`), Trivy 0.70.0, Debian 13.8.
+- telemetry-service image `sha256:74ea2a12c3eec5ae2394e6402f43e17a48f31b1fa272de4c9ab3f4d36eb08b7b`, report SHA-256 `d630e71958668b459df404cc8488ed86435fb3879303d2f65e0f2f4157b54164`.
+- **132 findings, 17 HIGH, 0 CRITICAL.** Every HIGH has no fixed version in Debian (status «affected»). The image already runs `apt-get upgrade` at build time, so no package update is being missed. The 17 are exactly the 17 expired tuples, and the result matches run `48648124418` of 2026-12-10.
+- device-agent, telegram-gateway and mqtt-dynamic-security have 0 HIGH and 0 CRITICAL.
+- **object-storage has one new HIGH with a fix:** CVE-2026-116591 in `github.com/klauspost/compress` v1.19.2 inside the VersityGW binary, fixed in 1.20.2. It is **remediated, not excepted** (#2269, same pull request): the build upgrades the module and checks the version in the built binary.
 
-| Package                               | Installed version  | CVE                                                                            | Fix  |
-| ------------------------------------- | ------------------ | ------------------------------------------------------------------------------ | ---- |
-| libacl1                               | 2.3.2-2+b1         | CVE-2026-54369                                                                 | none |
-| libcjson1                             | 1.7.18-3.1+deb13u1 | CVE-2026-16554, CVE-2026-29036, CVE-2026-67215, CVE-2026-67216, CVE-2026-87933 | none |
-| libncursesw6, libtinfo6, ncurses-base | 6.5+20250216-2     | CVE-2025-69720                                                                 | none |
-| libsqlite3-0                          | 3.46.1-7+deb13u2   | CVE-2026-119373, CVE-2026-119374, CVE-2026-119379                              | none |
-| libsystemd0                           | 257.13-1~deb13u1   | CVE-2026-16742                                                                 | none |
-| libuuid1                              | 2.41.5-0+deb13u1   | CVE-2026-76642, CVE-2026-78408, CVE-2026-78409, CVE-2026-78410                 | none |
+### Exact list proposed for acceptance (17 tuples, image `telemetry-service`)
 
-**What a rebuild of the image could remove (a separate Work Package, not a quick update).** The Device Agent image is
-built on a minimal base and carries ten system packages instead of 76. The same construction for the backend would
-drop nine of the seventeen tuples (ncurses ×3, libacl1, libsystemd0, libuuid1 ×4). Eight would remain for now:
+|     # | Package                               | Installed version  | CVE                                                            | Why it is not reachable or not exploitable here                                                                                     |
+| ----: | ------------------------------------- | ------------------ | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+|   1–3 | libncursesw6, libtinfo6, ncurses-base | 6.5+20250216-2     | CVE-2025-69720                                                 | terminal-description handling; `ncurses-bin`, `login`, `mount`, `util-linux` are purged; no terminal program, no terminal interface |
+|     4 | libacl1                               | 2.3.2-2+b1         | CVE-2026-54369                                                 | ACL mutation; the service sets no ACLs, the tools are not in the image                                                              |
+|     5 | libcjson1                             | 1.7.18-3.1+deb13u1 | CVE-2026-16554                                                 | `print_string_ptr()` overflow only with a 32-bit `size_t`; images are linux/amd64 and linux/arm64                                   |
+|     6 | libcjson1                             | 1.7.18-3.1+deb13u1 | CVE-2026-29036                                                 | `decode_pointer_inplace()` via `cJSONUtils_ApplyPatches()` in `libcjson_utils`, which is not linked (below)                         |
+|     7 | libcjson1                             | 1.7.18-3.1+deb13u1 | CVE-2026-67215                                                 | recursion via `cJSONUtils_ApplyPatches()` in `libcjson_utils`, which is not linked                                                  |
+|     8 | libcjson1                             | 1.7.18-3.1+deb13u1 | CVE-2026-67216                                                 | `cJSON_Compare()` in the core library; the only consumer does not import it                                                         |
+|     9 | libcjson1                             | 1.7.18-3.1+deb13u1 | CVE-2026-87933                                                 | use-after-free in `cJSONUtils_MergePatch()` in `libcjson_utils`, which is not linked                                                |
+| 10–12 | libsqlite3-0                          | 3.46.1-7+deb13u2   | CVE-2026-119373, CVE-2026-119374, CVE-2026-119379              | FTS5/session code; the service uses neither and opens only files it creates                                                         |
+|    13 | libsystemd0                           | 257.13-1~deb13u1   | CVE-2026-16742                                                 | systemd-homed; homed, D-Bus and polkit are not in the image; the library stays for coreutils and PAM                                |
+| 14–17 | libuuid1                              | 2.41.5-0+deb13u1   | CVE-2026-76642, CVE-2026-78408, CVE-2026-78409, CVE-2026-78410 | util-linux library; the util-linux programs are purged                                                                              |
 
-- `libsqlite3-0` ×3 — the service uses SQLite for the export staging file and the durable spool, so the library
-  stays;
-- `libcjson1` ×5 — it comes with `mosquitto_ctrl`, which the broker administration script uses; it goes only when
-  that script is replaced by the service's own MQTT client.
+Each entry in `security/vulnerability-exceptions.json` carries its own text: the proposal, the tuple-specific basis of 2026-12-11 and **the whole earlier decision chain of that finding** («Previous decision and provenance»), unchanged.
 
-So an exception is needed in any case until Debian publishes fixes, with nine tuples fewer after the rebuild.
+### cJSON: what was verified on 2026-12-11
+
+- **Source of `libcjson1` in the image.** The image packages the unchanged `/usr/bin/mosquitto_ctrl` from Debian trixie `mosquitto` 2.0.21-1. Packages checked: arm64 `08e7c248…f856`, amd64 `7687db9c…abe7`; `libcjson1` 1.7.18-3.1+deb13u1 arm64 `f8a6ce78…fe707`; `libmosquitto1` 2.0.21-1 arm64 `1f768c32…1b61`.
+- **What `mosquitto_ctrl` links.** `DT_NEEDED`: `libmosquitto.so.1`, `libcrypto.so.3`, `libcjson.so.1`, `libc.so.6`. It does **not** link `libcjson_utils.so.1`, and `libmosquitto.so.1` does not link cJSON at all.
+- **What it imports.** 21 core symbols: `cJSON_ParseWithLength`, `cJSON_Print`, `cJSON_PrintUnformatted`, `cJSON_Create*`, `cJSON_Add*`, `cJSON_Get*`, `cJSON_Is*`, `cJSON_Delete`. It imports no `cJSONUtils_*`, no `cJSON_Compare` and no `cJSON_PrintBuffered`. The result is the same on amd64.
+- **Where the vulnerable code lives** (Debian Security Tracker descriptions): CVE-2026-29036, -67215 and -87933 sit in `cJSON_Utils.c` (`libcjson_utils.so.1.7.18`); CVE-2026-67216 in `cJSON_Compare()`; CVE-2026-16554 needs a 32-bit platform.
+- **When the service runs it.** Only through `nexolab-dynsec-admin`, when the server applies a broker command for a node. It runs fixed `dynsec` commands against the installation's own broker, authenticated with the admin account (TLS when configured), and parses that broker's replies.
 
 ## Residual risk
 
@@ -63,10 +67,15 @@ Read from the scanner's own descriptions and from what the image runs; not a pen
   scanner flags.
 - **SQLite (3 tuples):** full-text search (FTS5) and session changesets. The service code uses neither, and opens
   only database files it creates itself.
-- **cJSON (5 tuples), four of them with a network vector:** the library is used only by `mosquitto_ctrl`, which
-  parses the replies of the installation's own broker during administration. Whether `mosquitto_ctrl` calls the
-  affected JSON Patch and JSON Pointer functions was not verified. An attacker would first need to control that
-  broker's administrative replies.
+- **cJSON (5 tuples):**
+  - **Not reachable:** CVE-2026-29036, CVE-2026-67215 and CVE-2026-87933. The vulnerable code is in `libcjson_utils`, which nothing in the image links.
+  - **Not called:** CVE-2026-67216. `cJSON_Compare` is not imported by the only consumer.
+  - **Not exploitable here:** CVE-2026-16554, which needs a 32-bit platform.
+  - **Residual cJSON risk:**
+    - The two shared libraries stay on disk. A future change that links `libcjson_utils` or calls `cJSON_Compare` would make the findings reachable. The source sweep and this linkage check must be repeated on every review; the exception text names these conditions as removal triggers.
+    - The core parser (`cJSON_ParseWithLength`) does parse network input: the replies of the installation's own authenticated broker. None of the five CVEs is in that path. A not-yet-published parser flaw would need control of that broker's administrative replies.
+    - It does not apply to the controlled images' platforms, and only a security update of Debian `cjson` removes the findings.
+    - Rebuilding the image without `mosquitto_ctrl`, using the service's own MQTT client, would remove all five. That is a separate Work Package.
 - **Not reduced by this decision:** the libraries stay as they are in any backend image built before a Debian fix.
   The image that runs on the Raspberry Pi today is older and is not changed by this decision either.
 
@@ -84,6 +93,6 @@ Read from the scanner's own descriptions and from what the image runs; not a pen
 In #1447: **approve 14 days**, **approve another term** (up to 45 days) or **reject**.
 
 - On approval the draft pull request that carries this file is updated with the decision, marked ready and merged
-  after exact-head GREEN CI; then #2241 is rebased.
+  after exact-head GREEN CI; then #2241, #2245, #2264 and #2266 are rebased and merged one by one after their own exact-head GREEN.
 - On rejection the backend of «Поза роботою» and the Device Agent change stay unmerged until Debian ships fixes or the
   image is rebuilt; frontend releases continue.
