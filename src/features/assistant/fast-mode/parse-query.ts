@@ -857,11 +857,22 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const inheritedPeriod =
     inherit && previous?.timeRange && !previous.assumedPeriod ? previous.timeRange : null;
 
+  // #2279 review: «temperature and pressure» names two quantities; readings show both, statistics ask for one
+  const bothQuantities =
+    PRESSURE.test(text) && TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text);
+  if (bothQuantities && (period || aggregations.some((value) => value !== "current")) && !ALERTS.test(text)) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason: "Уточніть, будь ласка, одну величину: температуру чи тиск.",
+    });
+  }
   const intent = metricIntent(text, aggregations, period);
   if (intent) {
     const statistic = STATISTIC_INTENTS.has(intent);
     const alerts = intent === "active_alerts" || intent === "alert_history";
-    const sensor = alerts ? null : (sensorRef ?? (inherit ? (previous?.sensorRef ?? null) : null));
+    // #2279 review: a sensor named in an alarm question is kept, so the scope guard can see it
+    const sensor = alerts ? sensorRef : (sensorRef ?? (inherit ? (previous?.sensorRef ?? null) : null));
     // #2279 review: an alert question is scoped only by what it names; the page does not narrow it silently
     const equipment = alerts
       ? equipmentRef
@@ -912,7 +923,13 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
         reason: "Уточніть, будь ласка, датчик (наприклад 115-1) або обладнання.",
       });
     }
-    const metric = PRESSURE.test(text) ? "pressure" : TEMPERATURE.test(text) ? "temperature" : null;
+    const metric = bothQuantities
+      ? null
+      : PRESSURE.test(text)
+        ? "pressure"
+        : TEMPERATURE.test(text)
+          ? "temperature"
+          : null;
     // #2279 review: «maximum of sensor 115-1 over the last hour» asks for history, not for the current value;
     // the sensor's own quantity decides the tool when the question names none (see answerFastQuery)
     // #2279 review: a period or aggregation asks for history, for a sensor or for the whole equipment

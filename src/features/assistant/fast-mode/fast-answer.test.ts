@@ -387,4 +387,30 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).toBe("not_supported");
     expect(calls).toEqual([]);
   });
+
+  it("keeps a sensor-scoped alarm question scoped and shows both quantities when both are asked (#2279 review)", async () => {
+    const alarms = fakeTools();
+    const scoped = await answerFastQuery("active alarms of sensor 115-1", alarms.run, OPTIONS);
+    expect(scoped.mode).toBe("not_supported");
+    expect(alarms.calls).toEqual([]);
+
+    const both = fakeTools({
+      get_current_readings: () => ({
+        status: "available",
+        items: [
+          reading("115-1", 4.2),
+          { ...reading("115-5", 2.46), metric: "pressure.process", unit: "bar" },
+        ],
+      }),
+    });
+    const result = await answerFastQuery("current temperature and pressure of CoolesSlim", both.run, OPTIONS);
+    expect(result.text).toContain("115-1: 4.2 °C");
+    expect(result.text).toContain("115-5: 2.5 bar");
+    const statistics = await answerFastQuery(
+      "maximum temperature and pressure of CoolesSlim yesterday",
+      both.run,
+      OPTIONS,
+    );
+    expect(statistics.mode).toBe("clarification");
+  });
 });
