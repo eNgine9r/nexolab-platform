@@ -187,6 +187,42 @@ describe("OverviewModuleGrid (#2224)", () => {
     expect(document.activeElement).toBe(note);
   });
 
+  it("the focus survives the move in a browser that blurs a control before taking it out of the page", () => {
+    // Chromium blurs the focused control while it is still in the page, as if the operator had left it; the
+    // memory of the focused control that the grid keeps is cleared by that blur.
+    const removeChild = Reflect.get(Node.prototype, "removeChild") as (this: Node, child: Node) => Node;
+    const likeChromium = vi.spyOn(Node.prototype, "removeChild").mockImplementation(function (
+      this: Node,
+      child: Node,
+    ) {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && child.contains(active)) active.blur();
+      return removeChild.call(this, child);
+    } as typeof Node.prototype.removeChild);
+    try {
+      const { rerender } = render(<Harness editing={false} />);
+      const note = screen.getByLabelText("note-sensors");
+      note.focus();
+      rerender(<Harness editing={false} wide={false} />);
+      expect(screen.getByLabelText("note-sensors")).toBe(note);
+      expect(document.activeElement).toBe(note);
+      rerender(<Harness editing={false} />);
+      expect(document.activeElement).toBe(note);
+    } finally {
+      likeChromium.mockRestore();
+    }
+  });
+
+  it("a control the operator left is not focused again by a later move", () => {
+    const { rerender } = render(<Harness editing={false} />);
+    const note = screen.getByLabelText("note-sensors");
+    note.focus();
+    note.blur();
+    expect(document.activeElement).toBe(document.body);
+    rerender(<Harness editing={false} wide={false} />);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("a link inside a module asks before it leaves with unsaved work, and leaves freely without it", () => {
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
     const { rerender } = render(<Harness />);

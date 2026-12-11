@@ -91,12 +91,43 @@ function ModuleMount({ host }: { host: HTMLElement }) {
   useLayoutEffect(() => {
     const node = ref.current;
     if (!node) return;
+    const focused = focusCarriedBy(host);
     node.appendChild(host);
+    carriedFocus.delete(host);
+    // the browser dropped the focus when the content left its previous place; it continues where it was
+    if (
+      focused?.isConnected &&
+      (document.activeElement === null || document.activeElement === document.body)
+    ) {
+      focused.focus({ preventScroll: true });
+    }
     return () => {
-      if (host.parentNode === node) node.removeChild(host);
+      if (host.parentNode !== node) return;
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && host.contains(active)) {
+        carriedFocus.set(host, active);
+        // only for a move within this update: content that is taken away for good gives nothing back later
+        queueMicrotask(() => carriedFocus.delete(host));
+      }
+      node.removeChild(host);
     };
   }, [host]);
   return <div ref={ref} className="min-w-0" />;
+}
+
+/**
+ * The control with the keyboard focus inside a module's content while that content travels between two places.
+ * Taking the content out of the page drops the focus, and Chromium reports it as an ordinary blur of an element
+ * that is still in the page — it cannot be told from the operator leaving the control. So the place that gives
+ * the content away notes the focused control here, and the place that receives it focuses it again.
+ */
+const carriedFocus = new WeakMap<HTMLElement, HTMLElement>();
+
+function focusCarriedBy(host: HTMLElement): HTMLElement | null {
+  const carried = carriedFocus.get(host);
+  if (carried) return carried;
+  const active = document.activeElement;
+  return active instanceof HTMLElement && host.contains(active) ? active : null;
 }
 
 type DropTarget = { type: OverviewModuleType; position: "before" | "after" };
