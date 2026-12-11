@@ -12,7 +12,7 @@ For each acceptance scenario it lists the automated tests that give evidence, th
 
 ## Summary
 
-Status on 2026-12-10, after the release of `13496544` on the LAN and `:443`. «Bench» is CI on the acceptance stacks (it ran GREEN on `13496544`). «Site» is a check by a person on the installation; a cell says PASS only when a person reported it, with the release it was made on.
+Status on 2026-12-11, after the release of `ce27c7ff` on the LAN and `:443` (before it `13496544`, from the evening of 2026-12-10). «Bench» is CI on the acceptance stacks (it ran GREEN on `ce27c7ff`). «Site» is a check by a person on the installation; a cell says PASS only when a person reported it, with the release it was made on.
 
 | Scenario                                         | Bench                         | Site                                                                | Still open on site                                                       |
 | ------------------------------------------------ | ----------------------------- | ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -31,6 +31,7 @@ Status on 2026-12-10, after the release of `13496544` on the LAN and `:443`. «B
 - **Bench, A6 «partly»:** API loss, a sensor error and a partial reply are under test; «no WAN» cannot be shown on a bench. The static reading of the released bundle and runtime (no external host, same-origin contract) is in the A6 section below; it is not a substitute for the check with the WAN disconnected.
 - **Site evidence is on `8a162f49`.** The release of `13496544` rebuilt the Overview from modules with the same default arrangement. The owner's confirmations of A1, A2 and the phone half of A7 were made before it; the first item of sheet section 10 repeats the first-window look on the new release.
 - **Not a criterion of A1–A11:** the personal Overview (#2224) has its own nine checks in sheet section 10; none is reported yet.
+- **Release `ce27c7ff` (2026-12-11):** two fixes of the keyboard focus on the Overview (#2252, #2255) that belong to the keyboard half of A7, and the fixes #2247 (Energy startup) and #2249 («Графіки» search). Sheet section 13 lists the site checks for them; none is reported yet. No site evidence is reported on `13496544` or `ce27c7ff`.
 - The site sheet: `docs/operations/redesign-site-checks-2026-12.md`.
 
 ## Scenarios
@@ -114,6 +115,8 @@ Evidence:
 
 - On the installation after the release (2026-12-10, read by the agent, no credentials): the nine pages of the LAN interface (`/`, `/login`, `/live`, `/equipment`, `/energy`, `/alerts`, `/settings`, `/reports`, `/cameras`) answer 200 and their HTML names no other host in any `src` or `href`; the 36 script and style files they load at once contain no address of another host except XML namespaces, documentation links inside error texts and one `.invalid` placeholder. The LAN artifact's own contract says `same_origin_browser_bundle=no-absolute-host-origin`. This is a reading of files, not the WAN test: lazily loaded parts were not all reached, and nothing was disconnected.
 - Repeated on `13496544` the same evening (LAN interface, no credentials): twelve pages name no external host in any script, style, image or frame tag; the 47 script and style files they load contain other hosts only as text — XML namespace names (`www.w3.org`, `schemas.openxmlformats.org`, `purl.org`), documentation links inside library messages (`react.dev`, `github.com`) and the placeholder `nexolab.invalid`. None of them is a resource the page fetches. This is a reading of what is served, not a run with the WAN disconnected.
+
+- Repeated on `ce27c7ff` on 2026-12-11 (LAN interface, no credentials): the same twelve pages answer 200 and name no external host in any script, style, image or frame tag; the 48 script and style files they load contain other hosts only as text — XML namespace names (`www.w3.org`, `schemas.openxmlformats.org`, `purl.org`), documentation links in error messages (`nextjs.org`, `react.dev`, `github.com`) and local parsing bases (`localhost`, `nexolab.invalid`); no stylesheet imports or loads anything from another host. This is a reading of files, not a check with the WAN blocked.
 
 Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check — section 8 of `docs/operations/redesign-site-checks-2026-12.md`, after the owner agrees to the disconnection); a partial reply of the history request (some series of a chart missing).
 
@@ -260,7 +263,7 @@ All of this evidence is on the release `8a162f49`. Nothing is reported yet on `1
 
 ## Not verified outside CI
 
-- The redesign is on the Raspberry Pi since 2026-12-10. Since the evening of that day the LAN and `:443` both report `13496544` (builds `aFeKNqyDVztv8ZgI9-5aj` and `y_Sh4-BApPSXvEN04KCLW`); before, `8a162f49`. Pages answer, the sign-in gate answers, telemetry keeps storing readings, and the served bundles contain the released code. Receipts and reads: `docs/operations/redesign-release-candidate.md`, the two «executed» sections. These are reads without a signed-in person; they are not a scenario check.
+- The redesign is on the Raspberry Pi since 2026-12-10. Since 2026-12-11, 06:55 UTC the LAN and `:443` both report `ce27c7ff` (builds `WbQZ3lI3gD-0bA_qrpmvw` and `3NNd0NPEC4wprBm_V4JN7`); before, `13496544` from the evening of 2026-12-10, and `8a162f49` before that. Pages answer, the sign-in gate answers, telemetry keeps storing readings, and the served bundles contain the released code. Receipts and reads: `docs/operations/redesign-release-candidate.md`, the two «executed» sections. These are reads without a signed-in person; they are not a scenario check.
 - Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.
