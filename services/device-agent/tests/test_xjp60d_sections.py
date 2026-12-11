@@ -205,6 +205,79 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_address_move_replays_rolls_back_unread_and_refuses_open_activations(self):
+        from unittest.mock import patch
+        from commissioning_activation import CommissioningActivationRequest
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+            agent = case.agent
+
+            def request(activation_id, unit=7):
+                return CommissioningActivationRequest(
+                    activation_id, "activate", "edge-01", "rs485-kk1",
+                    "/dev/serial/by-id/usb-kk1", unit, "dixell-xjp60d-sections-2", "dixell-xjp60d-sections-v1-2",
+                )
+
+            first = agent.commissioning_activation(request("k120"))
+            device_id = first["device_id"]
+            paused = agent.update_registry(
+                {"expected_revision": first["registry_revision"], "reason": "Pause before the move",
+                 "devices": [{"device_id": device_id, "lifecycle": "disabled"}]},
+                actor="operator:test",
+            )
+
+            # a paused section instrument keeps its address: a new activation there is refused,
+            # so another controller at the same address is never read into its channels
+            with self.assertRaisesRegex(ValueError, "paused section instrument"):
+                agent.commissioning_activation(request("k116-too-early"))
+            assert agent._registry_snapshot().revision == paused["revision"]
+
+            def move(revision, previous, new, **extra):
+                return {"expected_revision": revision, "reason": "Owner re-addressed the controller",
+                        "section_address_change": {"device_id": device_id, "previous_address": previous,
+                                                   "new_address": new, **extra}}
+
+            # an undecided activation of the instrument blocks the move
+            journal = agent._commissioning_activation_journal
+            journal.save("k120-open", "f" * 64, "prepared", {"device_id": device_id})
+            with patch.object(agent, "preflight_read_profile") as read:
+                with self.assertRaisesRegex(ValueError, "open commissioning activation"):
+                    agent.update_registry(move(paused["revision"], 7, 31), actor="operator:test")
+            read.assert_not_called()
+            journal.save("k120-open", "f" * 64, "rolled_back", {"device_id": device_id})
+
+            # a rollback without a recorded move is refused
+            with self.assertRaisesRegex(ValueError, "address of its last move"):
+                agent.update_registry(move(paused["revision"], 7, 31, rollback=True), actor="operator:test")
+
+            with patch.object(agent, "preflight_read_profile") as read:
+                moved = agent.update_registry(move(paused["revision"], 7, 31), actor="operator:test")
+            read.assert_called_once()
+            assert moved["revision"] == paused["revision"] + 1
+
+            # the same request after an interruption changes nothing and reads nothing
+            with patch.object(agent, "preflight_read_profile") as read:
+                again = agent.update_registry(move(paused["revision"], 7, 31), actor="operator:test")
+            read.assert_not_called()
+            assert again["revision"] == moved["revision"]
+
+            # the rollback returns the address without reading it and leaves polling paused
+            with patch.object(agent, "preflight_read_profile") as read:
+                back = agent.update_registry(move(moved["revision"], 31, 7, rollback=True), actor="operator:test")
+                repeated = agent.update_registry(move(moved["revision"], 31, 7, rollback=True), actor="operator:test")
+            read.assert_not_called()
+            assert repeated["revision"] == back["revision"] == moved["revision"] + 1
+            device = next(row for row in back["devices"] if row["device_id"] == device_id)
+            assert (device["unit_id"], device["lifecycle"], device["poll_eligible_targets"]) == (7, "disabled", 0)
+            targets = [t for t in agent._registry_snapshot().document.targets if t.device_id == device_id]
+            assert [t.telemetry_channel_id for t in targets] == [f"rs485-kk1:7-S{n:02d}" for n in range(1, 7)]
+        finally:
+            case.tearDown()
+
 
 if __name__ == "__main__":
     unittest.main()

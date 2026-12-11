@@ -1785,6 +1785,23 @@ class AcquisitionRegistryStore:
             reason=reason,
         )
 
+    def last_section_address_change(self, device_id: str) -> dict[str, str] | None:
+        """Return the newest audited address change of one section device, if any."""
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT changes FROM acquisition_registry_audit WHERE changes LIKE ? ORDER BY id DESC",
+                ('%"device_address"%',),
+            ).fetchall()
+        for (encoded,) in rows:
+            try:
+                changes = json.loads(str(encoded))
+            except json.JSONDecodeError:
+                continue
+            for change in changes if isinstance(changes, list) else []:
+                if isinstance(change, dict) and change.get("entity") == "device_address" and change.get("id") == device_id:
+                    return {"from": str(change.get("from")), "to": str(change.get("to"))}
+        return None
+
     def enroll_xjp60d(
         self,
         registry: AcquisitionRegistry,

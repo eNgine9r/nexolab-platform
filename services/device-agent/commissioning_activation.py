@@ -103,6 +103,24 @@ class CommissioningActivationJournal:
             raise RuntimeError("activation journal document is invalid")
         return {"fingerprint_sha256": str(row[0]), "state": str(row[1]), **document}
 
+    def open_for_device(self, device_id: str) -> list[str]:
+        """Activation ids whose outcome is still undecided for one registry device."""
+        with self._lock:
+            rows = self._connection.execute(
+                "SELECT activation_id, document FROM commissioning_activation_journal "
+                "WHERE state IN ('prepared', 'recovery_required') ORDER BY activation_id"
+            ).fetchall()
+        result = []
+        for activation_id, encoded in rows:
+            try:
+                document = json.loads(str(encoded))
+            except json.JSONDecodeError:
+                result.append(str(activation_id))
+                continue
+            if not isinstance(document, dict) or document.get("device_id") == device_id:
+                result.append(str(activation_id))
+        return result
+
     def save(self, activation_id: str, fingerprint: str, state: str, document: dict[str, Any]) -> None:
         encoded = json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         with self._lock, self._connection:

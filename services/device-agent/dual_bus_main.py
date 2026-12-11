@@ -745,6 +745,13 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             device = matches[0]
             if device.device_family != family or device.profile_version != request.profile_version:
                 raise ValueError("activation identity conflicts with acquisition registry")
+            if connected_count(device.profile_version) is not None and device.lifecycle == "disabled":
+                # A paused section instrument still owns this address and its channels. A new
+                # activation here may be another controller (К.116 at the former address of
+                # К.120); its readings must never be stored under the paused instrument.
+                raise ValueError(
+                    "activation address is held by a paused section instrument; move it or resume it in the registry"
+                )
             return current
         kwargs = dict(
             expected_revision=current.revision,
@@ -886,8 +893,11 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         if (
             set(payload) != {"section_address_change", "expected_revision", "reason"}
             or not isinstance(change, dict)
-            or set(change) != {"device_id", "previous_address", "new_address"}
+            or not {"device_id", "previous_address", "new_address"} <= set(change) <= {"device_id", "previous_address", "new_address", "rollback"}
             or not isinstance(change["device_id"], str)
+            or type(change["previous_address"]) is not int
+            or type(change["new_address"]) is not int
+            or type(change.get("rollback", False)) is not bool
             or type(expected_revision) is not int
             or not isinstance(reason, str)
             or not reason.strip()
@@ -896,21 +906,40 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         device_id = change["device_id"]
         previous_address = change["previous_address"]
         new_address = change["new_address"]
+        rollback = change.get("rollback", False)
         registry = self._registry_snapshot()
+        device = next((item for item in registry.document.devices if item.device_id == device_id), None)
+        last = self._registry_store.last_section_address_change(device_id)
+        # A repeated request after an interruption: the move is already committed, nothing changes.
+        if (
+            device is not None
+            and device.unit_id == new_address
+            and last == {"from": str(previous_address), "to": str(new_address)}
+        ):
+            return self.registry_configuration()
         if registry.revision != expected_revision:
             raise RegistryRevisionConflict("Registry changed before XJP60D address verification")
         # Reject an active source and an occupied destination before making any wire requests.
         registry.with_section_address_change(device_id, previous_address=previous_address, new_address=new_address)
-        device = next(item for item in registry.document.devices if item.device_id == device_id)
-        count = connected_count(device.profile_version)
-        profile = PROFILES[f"dixell-xjp60d-sections-{count}"]
-        try:
-            self.preflight_read_profile(
-                profile, bus_id=device.bus_id, unit_id=new_address,
-                deadline_monotonic=time.monotonic() + 10.0,
-            )
-        except PreflightExecutionError as error:
-            raise ValueError(f"XJP60D address verification failed: {error}") from error
+        open_activations = self._commissioning_activation_journal.open_for_device(device_id)
+        if open_activations:
+            raise ValueError("Finish or roll back the open commissioning activation of this instrument first")
+        if rollback:
+            # Return to the address the instrument had before its last move, without reading it:
+            # another controller may answer there. The instrument stays paused; polling resumes
+            # only through a separate lifecycle change after the physical address is confirmed.
+            if last != {"from": str(new_address), "to": str(previous_address)}:
+                raise ValueError("A rollback can only return the instrument to the address of its last move")
+        else:
+            count = connected_count(device.profile_version)
+            profile = PROFILES[f"dixell-xjp60d-sections-{count}"]
+            try:
+                self.preflight_read_profile(
+                    profile, bus_id=device.bus_id, unit_id=new_address,
+                    deadline_monotonic=time.monotonic() + 10.0,
+                )
+            except PreflightExecutionError as error:
+                raise ValueError(f"XJP60D address verification failed: {error}") from error
 
         with self._bus_operation_lock, self._registry_lock:
             self._registry = self._registry_store.change_section_address(
