@@ -46,6 +46,24 @@ describe("canonical temperature monitoring", () => {
     fixture.devices[0].lifecycle = "discovery_only";
     expect(monitoredTemperatureChannels(fixture)).toEqual(["rs485-sdm120:7-S01", "rs485-sdm120:7-S02"]);
   });
+  it("keeps both the moved and newly enrolled XJP60D in the Overview", () => {
+    const fixture = registryFixture();
+    const moved = fixture.devices[1];
+    const replacement = { ...moved, device_id: `${moved.device_id}.2` };
+    moved.unit_id = 31;
+    fixture.devices.push(replacement);
+    fixture.targets.push({
+      ...fixture.targets[6],
+      device_id: replacement.device_id,
+      target_id: `${replacement.device_id}-S01`,
+      telemetry_channel_id: `${replacement.bus_id}:7.2-S01`,
+    });
+
+    expect(monitoredTemperatureChannels(fixture)).toEqual(
+      expect.arrayContaining(["rs485-sdm120:7-S01", "rs485-sdm120:7-S02", "rs485-sdm120:7.2-S01"]),
+    );
+    expect(monitoredTemperatureChannels(fixture)).toHaveLength(9);
+  });
   it.each(["disabled", "reserve", "retired"])("excludes %s targets", (lifecycle) => {
     const fixture = registryFixture();
     fixture.targets[0].lifecycle = lifecycle;
