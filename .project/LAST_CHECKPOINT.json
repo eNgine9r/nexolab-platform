@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T21:20:00Z",
+  "timestamp": "2026-12-12T00:30:00Z",
   "actor": "claude",
-  "event": "SL-02 #2294, SL-03 #2297, SL-04 part 1 #2300, AI-01 #2292 and the AI-03 benchmark (#2293, #2298, #2299, #2301) merged after exact-head GREEN; AI-02 #2296 in review. No local model accepted (owner rule); Fast Mode stays the planner. Space approval a–e checked: only 1.7 GiB is clean (manifests 642cb75f…, 6d782e2d…); owner approval IDs and a decision on the rest pending. Free 21.90 GiB.",
+  "event": "SL-04 part 2 #2303 (c7cf791b) and the Smart Layout / AI Lite update package plan #2304 (8650e007) merged after exact-head GREEN; AI-02 #2296 in review. Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: merge AI-02 #2296; SL-04 part 2; a separate update package for Smart Layout and AI Lite.",
+  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: merge AI-02 #2296; then AI-05 orchestration with Fast Mode as the planner (owner rule 2026-12-11).",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6704,7 +6704,8 @@
         "0ba30dd7",
         "493d99f4",
         "67c33cd8"
-      ]
+      ],
+      "SL-04_part_2": "c7cf791b"
     },
     "review": {
       "AI-02": 2296
@@ -6712,7 +6713,13 @@
     "model_decision": "none accepted (2026-12-11); planning below target; 0.6B rejected as explainer (sign); 1.7B 100 % fidelity but above the Pi 1 GiB limit; nothing on the Pi",
     "in_release_0f810ee5": false,
     "migration": "0046 (SL-02)",
-    "production": "not deployed; needs its own verified update package and owner approval"
+    "production": "not deployed; needs its own verified update package and owner approval",
+    "update_package_plan": {
+      "doc": "docs/operations/smart-layout-ai-lite-update-package.md",
+      "merge": "8650e007",
+      "backend_rollback": "schema downgrade to 0045 with the new image; rehearsal on the DR copy required"
+    },
+    "scheme_sensor_limit": 48
   },
   "space_cleanup_2026_12_11": {
     "approval": "owner 2026-12-11, items a–e through the Operator Broker with conditions",

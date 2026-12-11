@@ -1,3 +1,17 @@
+## 2026-12-12 (14) — SL-04 part 2 and the separate update package plan merged; AI-02 still in review
+
+- **Merged after exact-head GREEN:**
+  - #2303 SL-04 part 2 `c7cf791b`: density acceptance on the canvas with 6, 24, 48, 60 and 120 markers. Live updates keep the same markers, points and open details. The details card names the controller and input of a confirmed Dixell designation.
+  - #2304 `8650e007`: `docs/operations/smart-layout-ai-lite-update-package.md`.
+- **Plan of #2304:**
+  - S1 Smart Layout is frontend plus migration `0046`, after the `0f810ee5` backend activation.
+  - The backend rollback goes through the schema (export, `downgrade 20261210_0045` with the new image, then the earlier image). Published revisions are immutable, so the default restore republishes an unchanged draft. A rehearsal on the DR-restored copy is required before `execute`.
+  - S2 AI Lite has no package until AI-11.
+- **Finding:** a scheme holds at most 48 sensors (server and editor), so 60 and 120 are a canvas stress run only. A wider scheme is a product decision.
+- **#2296 AI-02:** about 55 Codex rounds fixed with tests (period bounds, mixed relative and explicit ranges, clock times, comparisons, alarms). Locally 118 parser and 29 executor tests pass; it is still in review.
+- **Space:** two more `:443` ZIPs in the inbox (0.42 GiB) are not removable: their CI artifacts have expired, so they are unique. Free space 21.90 GiB. The owner approval IDs for `642cb75f…` and `6d782e2d…` are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-11 (13) — Smart Layout SL-02…SL-04 part 1 and AI-01/AI-03 merged; no model accepted; space approval cannot reach the target
 
 - **Merged after exact-head GREEN:**
