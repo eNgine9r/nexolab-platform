@@ -58,6 +58,8 @@ export type FastPlan = {
   comparisonRange: PlanTimeRange | null;
   /** The alarm state an alarm question names («resolved», «квитовані»); null for active or unnamed. */
   alertState: "acknowledged" | "resolved" | "closed" | null;
+  /** A severity the alarm question names («critical», «попереджувальні»); the journal tool cannot filter it yet. */
+  alertSeverity: "critical" | "warning" | null;
 };
 
 export type ParseContext = {
@@ -473,6 +475,13 @@ function alertStateOf(text: string): FastPlan["alertState"] {
   return null;
 }
 
+/** «critical / критичні / аварійні», «warning / попереджувальні» alarms. */
+function alertSeverityOf(text: string): FastPlan["alertSeverity"] {
+  if (stems("критичн", "аварійн", "critical", "severe").test(text)) return "critical";
+  if (stems("попереджув", "попереджен", "warning", "minor").test(text)) return "warning";
+  return null;
+}
+
 /** How many different periods a question names («today», «last week», «24 hours», a date…). */
 function distinctPeriodMentions(text: string): number {
   const found = new Set<string>();
@@ -601,6 +610,7 @@ function plan(partial: Partial<FastPlan> & Pick<FastPlan, "intent" | "lang">): F
     metric: null,
     comparisonRange: null,
     alertState: null,
+    alertSeverity: null,
     ...partial,
   };
 }
@@ -838,11 +848,13 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // #2279 review: «from 01.12 to 03.12 with the previous period» is one interval; its end date is not a
     // second period. Two intervals cannot be placed and are asked about.
     const interval = DATE_RANGE.test(text) && dates.length >= 2;
-    if (interval && dates.length > 2) {
+    if (dates.length > 2) {
       return plan({
         intent: "clarify",
         lang,
-        reason: "Уточніть, будь ласка: швидкий режим порівнює один інтервал із попереднім таким самим.",
+        reason: interval
+          ? "Уточніть, будь ласка: швидкий режим порівнює один інтервал із попереднім таким самим."
+          : "Уточніть, будь ласка: швидкий режим порівнює два періоди, а названо більше.",
       });
     }
     const candidate = !interval && dates.length >= 2 ? dates[1] : undefined;
@@ -929,6 +941,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       sensorRef: sensor,
       equipmentRef: equipment,
       alertState: alerts ? alertStateOf(text) : null,
+      alertSeverity: alerts ? alertSeverityOf(text) : null,
       timeRange: alerts ? period : statistic ? (statisticPeriod ?? { type: "relative", hours: 24 }) : period,
       assumedPeriod: !alerts && statistic && !statisticPeriod,
       aggregation: aggregations.length

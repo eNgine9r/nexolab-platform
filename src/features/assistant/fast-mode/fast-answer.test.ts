@@ -446,4 +446,20 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(uk.calls[0].params).toMatchObject({ state: "acknowledged" });
     expect(answerUk.text).toBe("Тривог зі станом «квитовано» у доступному вам журналі: 2.");
   });
+
+  it("does not answer severity-scoped alarms or three compared dates with something else (#2279 review)", async () => {
+    for (const question of ["How many critical alarms are active?", "Скільки аварійних тривог?"]) {
+      const { run, calls } = fakeTools();
+      expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("not_supported");
+      expect(calls).toEqual([]);
+    }
+    const three = fakeTools();
+    const result = await answerFastQuery(
+      "compare temperature of CoolesSlim on 2026-12-01 with 2026-12-03 and 2026-12-05",
+      three.run,
+      OPTIONS,
+    );
+    expect(result.mode).toBe("clarification");
+    expect(three.calls).toEqual([]);
+  });
 });
