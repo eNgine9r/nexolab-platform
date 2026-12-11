@@ -22,6 +22,17 @@ injection rows must be refused, unavailable rows must not invent numbers, ambigu
   `MemoryMax=1024M`, `MemorySwapMax=0`, lowest CPU/IO weight, `nice 19`), refuses to start below the 20 GiB disk reserve
   or 512 MiB memory headroom, and aborts at once if the Telemetry Service or the Device Agent degrades.
 
+## Candidates (pinned)
+
+`candidates.json` pins the engine (llama.cpp `b12793`, 2026-11-26, MIT, ARM64 asset SHA-256) and the models by
+SHA-256 from their Hugging Face metadata (all Apache-2.0): Qwen3-0.6B Q4_K_M (462 MiB, primary), Qwen3-0.6B Q8_0
+(610 MiB), Qwen3-1.7B Q4_K_M (1223 MiB — its weights alone exceed the 1024 MiB runtime limit, so it is measured only
+as a candidate for an optional LAN inference node). Weights are never stored in Git.
+
+Model **quality** is measured on a GitHub ARM64 runner (`.github/workflows/ai-lite-benchmark.yml`, manual dispatch;
+development plane, not a release) so that no model file has to occupy the Raspberry Pi's SSD for that. **Resources
+and latency** are measured on the Pi itself with `ai-lite-benchmark-pi.sh`, only within the disk reserve.
+
 ## Targets (from the brief)
 
 | Measure                                   | Target                                                                    |

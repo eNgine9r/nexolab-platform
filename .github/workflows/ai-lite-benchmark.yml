@@ -1,0 +1,83 @@
+name: AI Lite Benchmark
+
+# #2280 (AI-03): model quality on ARM64 for NEXOLAB AI Lite. Manual only; development plane; never part of a
+# release or of the runtime. Engine and models are pinned by SHA-256 in docs/benchmarks/ai-lite/candidates.json.
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Candidate id from candidates.json
+        required: true
+        default: qwen3-0.6b-q4_k_m
+        type: choice
+        options: [qwen3-0.6b-q4_k_m, qwen3-0.6b-q8_0, qwen3-1.7b-q4_k_m]
+      threads:
+        description: Generation threads (the Pi budget allows 1–2)
+        required: true
+        default: "2"
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-lite-benchmark-${{ inputs.model }}
+  cancel-in-progress: true
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the pinned engine and model
+        env:
+          MODEL_ID: ${{ inputs.model }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ai"
+          python3 -I - "$MODEL_ID" "$RUNNER_TEMP/ai" <<'PY'
+          import json, sys, hashlib, urllib.request, pathlib, tarfile
+          model_id, root = sys.argv[1], pathlib.Path(sys.argv[2])
+          spec = json.loads(pathlib.Path("docs/benchmarks/ai-lite/candidates.json").read_text())
+          def fetch(url, sha, path):
+              digest = hashlib.sha256()
+              with urllib.request.urlopen(url, timeout=600) as r, open(path, "wb") as f:  # noqa: S310
+                  for chunk in iter(lambda: r.read(1 << 20), b""):
+                      digest.update(chunk); f.write(chunk)
+              if digest.hexdigest() != sha:
+                  raise SystemExit(f"SHA-256 mismatch for {url}")
+          engine = spec["engine"]["asset_linux_arm64"]
+          fetch(engine["url"], engine["sha256"], root / engine["name"])
+          with tarfile.open(root / engine["name"]) as tar:
+              tar.extractall(root / "engine", filter="data")
+          model = next(m for m in spec["models"] if m["id"] == model_id)
+          fetch(model["url"], model["sha256"], root / model["file"])
+          (root / "model-path").write_text(str(root / model["file"]))
+          PY
+          find "$RUNNER_TEMP/ai/engine" -name llama-server -type f -exec ln -sf {} "$RUNNER_TEMP/ai/llama-server" \;
+          test -x "$RUNNER_TEMP/ai/llama-server"
+      - name: Run the control set on loopback
+        env:
+          THREADS: ${{ inputs.threads }}
+          MODEL_ID: ${{ inputs.model }}
+        run: |
+          set -euo pipefail
+          model=$(cat "$RUNNER_TEMP/ai/model-path")
+          export LD_LIBRARY_PATH="$(dirname "$(readlink -f "$RUNNER_TEMP/ai/llama-server")"):${LD_LIBRARY_PATH:-}"
+          "$RUNNER_TEMP/ai/llama-server" --model "$model" --host 127.0.0.1 --port 8095 --threads "$THREADS" \
+            --ctx-size 2048 --parallel 1 --n-predict 128 --no-mmap > "$RUNNER_TEMP/ai/server.log" 2>&1 &
+          for _ in $(seq 1 90); do curl -fsS --max-time 2 http://127.0.0.1:8095/health >/dev/null 2>&1 && break; sleep 2; done
+          python3 -I scripts/ai-lite-benchmark.py --server http://127.0.0.1:8095 --model-file "$model" \
+            --engine "llama.cpp b12793 (ubuntu-24.04-arm runner, threads $THREADS)" \
+            --output "$RUNNER_TEMP/ai/report-$MODEL_ID.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ai-lite-benchmark-${{ inputs.model }}
+          path: |
+            ${{ runner.temp }}/ai/report-*.json
+            ${{ runner.temp }}/ai/server.log
+          retention-days: 30

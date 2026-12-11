@@ -1,0 +1,49 @@
+{
+  "schema": "nexolab-ai-lite-candidates/v1",
+  "engine": {
+    "name": "llama.cpp",
+    "release": "b12793",
+    "commit": "0e4e925e8fa3d784b39f450050511576a0c8869b",
+    "published": "2026-11-26",
+    "licence": "MIT",
+    "asset_linux_arm64": {
+      "name": "llama-b12793-bin-ubuntu-arm64.tar.gz",
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12793/llama-b12793-bin-ubuntu-arm64.tar.gz",
+      "sha256": "36884b2596e011db30418784e8fb3abff4071b63ac6e223a074d9ba87b9ac0d4",
+      "bytes": 19020026
+    }
+  },
+  "models": [
+    {
+      "id": "qwen3-0.6b-q4_k_m",
+      "licence": "apache-2.0",
+      "source": "bartowski/Qwen_Qwen3-0.6B-GGUF (quantisation of Qwen/Qwen3-0.6B)",
+      "file": "Qwen_Qwen3-0.6B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Qwen_Qwen3-0.6B-GGUF/resolve/main/Qwen_Qwen3-0.6B-Q4_K_M.gguf",
+      "sha256": "9acfc1e001311f34b4252001b626f2e466d592a42065f66571bff3790d4e1b14",
+      "bytes": 484220320,
+      "fits_pi_budget": true
+    },
+    {
+      "id": "qwen3-0.6b-q8_0",
+      "licence": "apache-2.0",
+      "source": "Qwen/Qwen3-0.6B-GGUF (official)",
+      "file": "Qwen3-0.6B-Q8_0.gguf",
+      "url": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf",
+      "sha256": "9465e63a22add5354d9bb4b99e90117043c7124007664907259bd16d043bb031",
+      "bytes": 639446688,
+      "fits_pi_budget": true
+    },
+    {
+      "id": "qwen3-1.7b-q4_k_m",
+      "licence": "apache-2.0",
+      "source": "bartowski/Qwen_Qwen3-1.7B-GGUF (quantisation of Qwen/Qwen3-1.7B)",
+      "file": "Qwen_Qwen3-1.7B-Q4_K_M.gguf",
+      "url": "https://huggingface.co/bartowski/Qwen_Qwen3-1.7B-GGUF/resolve/main/Qwen_Qwen3-1.7B-Q4_K_M.gguf",
+      "sha256": "72c5c3cb38fa32d5256e2fe30d03e7a64c6c79e668ad84057e3bd66e250b24fb",
+      "bytes": 1282439584,
+      "fits_pi_budget": false,
+      "note": "weights alone exceed the 1024 MiB runtime limit; candidate for an optional LAN inference node only"
+    }
+  ]
+}
