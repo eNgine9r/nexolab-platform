@@ -487,6 +487,17 @@ function distinctPeriodMentions(text: string): number {
   return found.size;
 }
 
+/** Hours of one «N unit» duration. */
+function durationHours(match: RegExpMatchArray): number {
+  const count = Number(match[1].replace(",", "."));
+  const unit = match[2];
+  if (/^(?:доб|дн|день|day)/iu.test(unit)) return count * HOURS_PER_DAY;
+  if (/^(?:тиж|week)/iu.test(unit)) return count * 7 * HOURS_PER_DAY;
+  if (/^(?:місяц|month)/iu.test(unit)) return count * 30 * HOURS_PER_DAY;
+  if (/^(?:хв|min)/iu.test(unit)) return count / 60;
+  return count;
+}
+
 /** «з … по …», «from … to …», «between … and …»: two dates that bound one interval. */
 const DATE_RANGE = stems(
   "з .{0,24}(?:по|до) ",
@@ -529,23 +540,21 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     return { type: "absolute", from: from.toISOString(), to: now.toISOString(), label: "сьогодні" };
   }
   // #2279 review: the whole number, decimals included («1.5 hours», «1,5 години»); never its integer tail
-  const number =
-    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/iu.exec(
-      text,
-    );
-  if (number) {
-    const count = Number(number[1].replace(",", "."));
-    const unit = number[2];
-    const hours = /^(?:доб|дн|день|day)/iu.test(unit)
-      ? count * HOURS_PER_DAY
-      : /^(?:тиж|week)/iu.test(unit)
-        ? count * 7 * HOURS_PER_DAY
-        : /^(?:місяц|month)/iu.test(unit)
-          ? count * 30 * HOURS_PER_DAY
-          : /^(?:хв|min)/iu.test(unit)
-            ? count / 60
-            : count;
-    return count > 0 ? { type: "relative", hours } : null;
+  // #2279 review: a compound duration («1 hour 30 minutes», «2 доби 3 години») is the sum of its adjacent parts
+  const parts = [
+    ...text.matchAll(
+      /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
+    ),
+  ];
+  if (parts.length) {
+    let hours = durationHours(parts[0]);
+    for (let index = 1; index < parts.length; index += 1) {
+      const previous = parts[index - 1];
+      const between = text.slice((previous.index ?? 0) + previous[0].length, parts[index].index ?? 0);
+      if (!/^[\s,]*(?:(?:і|й|та|and)\s+)?$/iu.test(between)) break;
+      hours += durationHours(parts[index]);
+    }
+    return hours > 0 ? { type: "relative", hours } : null;
   }
   if (stems("годин", "hour").test(text)) return { type: "relative", hours: 1 };
   if (stems("доб", "день", "24 год", "day").test(text)) return { type: "relative", hours: 24 };
@@ -919,11 +928,14 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
           : intent === "temperature_statistics"
             ? "temperature"
             : intent === "data_quality"
-              ? PRESSURE.test(text)
-                ? "pressure"
-                : TEMPERATURE.test(text)
-                  ? "temperature"
-                  : null
+              ? // #2279 review: quality of both quantities is not narrowed to one
+                PRESSURE.test(text) && TEMPERATURE.test(text)
+                ? null
+                : PRESSURE.test(text)
+                  ? "pressure"
+                  : TEMPERATURE.test(text)
+                    ? "temperature"
+                    : null
               : null,
     });
   }

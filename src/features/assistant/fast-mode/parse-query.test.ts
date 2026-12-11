@@ -570,6 +570,32 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("sums compound durations and keeps data quality of both quantities unfiltered (#2279 review)", () => {
+    expect(
+      parseQuery("temperature of CoolesSlim over the last 1 hour 30 minutes", CONTEXT).timeRange,
+    ).toEqual({
+      type: "relative",
+      hours: 1.5,
+    });
+    expect(parseQuery("температура вітрини за 2 доби і 3 години", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 51,
+    });
+    expect(
+      parseQuery("data quality of temperature and pressure sensors on CoolesSlim", CONTEXT),
+    ).toMatchObject({
+      intent: "data_quality",
+      metric: null,
+    });
+    // two separate durations in a comparison are not summed
+    expect(
+      parseQuery(
+        "compare temperature of CoolesSlim over the last 24 hours with the previous 24 hours",
+        CONTEXT,
+      ).timeRange,
+    ).toEqual({ type: "relative", hours: 24 });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
