@@ -229,6 +229,12 @@ function qualityLine(item: Statistics, lang: "uk" | "en"): string {
   return `${item.compactLabel}: records ${records}, valid ${item.validCount}, invalid ${item.invalidCount}; coverage ${coverageText}; gaps ${gaps}${gapText}${none}`;
 }
 
+/** The same rule as the AI-01 tools (`matchesMetric`): the family itself or one of its dotted ids. */
+function metricMatches(metric: string, wanted: string | null): boolean {
+  if (!wanted) return true;
+  return metric === wanted || metric.startsWith(`${wanted}.`);
+}
+
 export type FastAnswerOptions = ParseContext & { timeZone?: string };
 
 /** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
@@ -333,8 +339,9 @@ export async function answerFastQuery(
   }
   if (plan.intent === "current_readings" || plan.intent === "current_reading") {
     // #2279 review: «current pressure» shows the pressure readings only
+    // #2279 review: a metric family matches its dotted ids («temperature.probe», «pressure.process»)
     const shown = plan.metric
-      ? target.readings.filter((reading) => (reading.metric ?? "temperature") === plan.metric)
+      ? target.readings.filter((reading) => metricMatches(reading.metric ?? "temperature", plan.metric))
       : target.readings;
     const lines = shown.map((reading) => readingLine(reading, timeZone, lang));
     const empty =
@@ -361,7 +368,7 @@ export async function answerFastQuery(
     plan.intent === "pressure_statistics" ||
     (plan.intent === "temperature_statistics" &&
       plan.metric === null &&
-      target.reading?.metric === "pressure");
+      metricMatches(target.reading?.metric ?? "", "pressure"));
   const tool = pressure
     ? "get_pressure_statistics"
     : plan.intent === "data_quality"

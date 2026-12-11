@@ -617,15 +617,27 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     });
   }
 
+  // #2279 review: a follow-up that names a quantity but no sensor or equipment keeps the conversation's sensor,
+  // equipment and named period («…115-1 вчора» → «А максимальна температура?»)
+  const inherit =
+    previous !== null &&
+    !sensorRef &&
+    !equipmentRef &&
+    !["clarify", "forbidden", "unavailable_or_invalid"].includes(previous.intent);
+  const inheritedPeriod =
+    inherit && previous?.timeRange && !previous.assumedPeriod ? previous.timeRange : null;
+
   const intent = metricIntent(text, aggregations, period);
   if (intent) {
     const statistic = STATISTIC_INTENTS.has(intent);
     const alerts = intent === "active_alerts" || intent === "alert_history";
+    const sensor = alerts ? null : (sensorRef ?? (inherit ? (previous?.sensorRef ?? null) : null));
     // #2279 review: an alert question is scoped only by what it names; the page does not narrow it silently
     const equipment = alerts
       ? equipmentRef
-      : (equipmentRef ?? context.currentEquipment ?? previous?.equipmentRef ?? null);
-    if (statistic && intent !== "alert_history" && !sensorRef && !equipment) {
+      : (equipmentRef ?? (inherit ? previous?.equipmentRef : null) ?? context.currentEquipment ?? null);
+    const statisticPeriod = period ?? inheritedPeriod;
+    if (statistic && intent !== "alert_history" && !sensor && !equipment) {
       return plan({
         intent: "clarify",
         lang,
@@ -635,10 +647,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     return plan({
       intent,
       lang,
-      sensorRef,
+      sensorRef: sensor,
       equipmentRef: equipment,
-      timeRange: alerts ? period : statistic ? (period ?? { type: "relative", hours: 24 }) : period,
-      assumedPeriod: !alerts && statistic && !period,
+      timeRange: alerts ? period : statistic ? (statisticPeriod ?? { type: "relative", hours: 24 }) : period,
+      assumedPeriod: !alerts && statistic && !statisticPeriod,
       aggregation: aggregations.length
         ? aggregations
         : statistic
@@ -655,7 +667,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
 
   // a reading: a sensor, or «температура/тиск/показ…» of the equipment
   if (sensorRef || TEMPERATURE.test(text) || PRESSURE.test(text) || READING_WORDS.test(text)) {
-    const equipment = equipmentRef ?? context.currentEquipment ?? null;
+    const equipment =
+      equipmentRef ?? (inherit ? previous?.equipmentRef : null) ?? context.currentEquipment ?? null;
     if (!sensorRef && !equipment) {
       return plan({
         intent: "clarify",

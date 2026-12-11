@@ -288,4 +288,18 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.text).toBe("CoolesSlim VCC L1250\n115-5: 2.5 bar (11.12, 13:59:55)");
     expect(calls.map((call) => call.name)).toEqual(["list_equipment", "get_current_readings"]);
   });
+
+  it("matches metric families by their dotted ids (#2279 review)", async () => {
+    const { run } = fakeTools({
+      get_current_readings: () => ({
+        status: "available",
+        items: [
+          { ...reading("115-1", 4.2), metric: "temperature.probe" },
+          { ...reading("115-5", 2.46), metric: "pressure.process", unit: "bar" },
+        ],
+      }),
+    });
+    const result = await answerFastQuery("current temperature of CoolesSlim", run, OPTIONS);
+    expect(result.text).toBe("CoolesSlim VCC L1250\n115-1: 4.2 °C (11.12, 13:59:55)");
+  });
 });
