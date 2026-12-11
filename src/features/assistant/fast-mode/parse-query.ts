@@ -1136,6 +1136,18 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
         label: `${longer} год тому–${shorter} год тому`,
       };
     }
+    if (
+      ago.length === 1 &&
+      !/(?:^|[\s,(])(?:since|from|after|з|із|від|після|починаючи з)\s+\d/iu.test(text)
+    ) {
+      // #2279 review: «2 days ago» without «since» is a past moment or day, not the last two days; asked about
+      return {
+        type: "invalid_date",
+        label: "момент «тому»",
+        reason:
+          "Уточніть, будь ласка: останні N годин чи діб («за останні 2 доби») чи конкретний день («09.12»)?",
+      };
+    }
     const hours = groups[0].hours;
     return hours > 0 ? { type: "relative", hours } : null;
   }

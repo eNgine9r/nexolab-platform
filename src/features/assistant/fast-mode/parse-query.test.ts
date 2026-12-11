@@ -1159,6 +1159,17 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     }
   });
 
+  it("asks about a single «ago» moment and keeps «since N ago» (#2279 review)", () => {
+    expect(parseQuery("average temperature of CoolesSlim on the day 2 days ago", CONTEXT)).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+    expect(parseQuery("average temperature of CoolesSlim since 2 hours ago", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 2,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
