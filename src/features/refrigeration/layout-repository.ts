@@ -1,6 +1,7 @@
 import type { EquipmentImageMetadata } from "@/data/refrigeration";
 
 import type { LayoutPlacement } from "./layout-editor";
+import type { LayoutDisplaySettings } from "./marker-size";
 
 export type RefrigerationLayoutDraft = {
   id: string;
@@ -10,6 +11,8 @@ export type RefrigerationLayoutDraft = {
   imageId: string | null;
   image: EquipmentImageMetadata | null;
   placements: LayoutPlacement[];
+  /** #2274: how the scheme draws its markers; absent on a client or fixture older than SL-02 (= defaults). */
+  display?: LayoutDisplaySettings;
   createdAt: string;
   updatedAt: string;
 };
@@ -22,6 +25,7 @@ export type PublishedLayoutRevision = {
   imageId: string;
   image: EquipmentImageMetadata;
   placements: LayoutPlacement[];
+  display?: LayoutDisplaySettings;
   publishedBy: string;
   publishedAt: string;
 };

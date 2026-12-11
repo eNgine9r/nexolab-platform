@@ -3,6 +3,7 @@ import type { EquipmentImageMetadata, RefrigerationEquipment } from "@/data/refr
 import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repository";
 import { parseEquipment } from "./equipment-repository";
 import { draftEtag, type RefrigerationLayoutDraft } from "./layout-repository";
+import { parseLayoutDisplay } from "./marker-size";
 
 export type StructuralSampleState = "known" | "stale" | "unknown";
 
@@ -222,6 +223,7 @@ function parseDraft(value: unknown, equipmentId: string): RefrigerationLayoutDra
       if (!sensorId || x === null || y === null) throw invalidResponse();
       return { sensorId, x, y };
     }),
+    ...(record.display !== undefined ? { display: parseLayoutDisplay(record.display) } : {}),
     createdAt,
     updatedAt,
   };
