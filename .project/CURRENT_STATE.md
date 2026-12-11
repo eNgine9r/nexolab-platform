@@ -1,3 +1,11 @@
+## 2026-12-11 (6) — Host restart at 08:42 UTC; Dixell line degraded after it; nothing changed by the agent
+
+- **Recovery:** the Pi restarted on its own; the development session recovered from repository state. No interrupted operation or incomplete cleanup: `main` `c75d8293`, state validation passes, open PRs #2241/#2245/#2244 on the same heads, 23 GiB free.
+- **Production after the restart (read-only):** LAN `ce27c7ff` / `WbQZ3lI3gD-0bA_qrpmvw`, `:443` `ce27c7ff` / `3NNd0NPEC4wprBm_V4JN7`; telemetry `ready`, queue 0; SDM120 meters and the 8-channel analog module read normally.
+- **Dixell line (08:47–08:56 UTC, from the agent's own health report):** К.115 input 1 (#2227) now reads; К.115 inputs 2–4 and К.120 input 2 give only fast protocol errors (30–50 ms: something answers, the frame is not a valid reply); К.115 inputs 5–6 mostly in cooldown; К.120 input 1 reads with timeouts. Before the restart the pattern was the opposite (inputs 2–6 and both К.120 inputs fresh). Agent image, registry revision 56 and serial settings unchanged, so a change on the shared line is the likely cause. Details: #2230 comment of 2026-12-11.
+- **Asked the owner** whether anything was connected or re-addressed on the line around the restart; if the new controllers are on the line, checklist section А (disconnect all nine) comes first.
+- **Nothing changed** by the agent: no restart, no registry or polling change, no Modbus write.
+
 ## 2026-12-11 (5) — Dixell: owner's address map in marking order; К.120 move needs its own WP (#2261)
 
 - **Owner decision:** К.115 → 1, К.116 → 7, К.117 → 13, К.118 → 19, К.119 → 25, К.120 → 31, К.121 → 37, К.122 → 43, К.123 → 49, К.124 → 55, К.125 → 61. К.120 moves from 7–12 to 31–36; К.116 takes 7–12 only after the move is verified. The map of 2026-12-10 (runbook sections 9–10, the earlier checklist) is marked superseded; nothing was programmed by it.
