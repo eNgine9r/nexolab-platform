@@ -477,12 +477,18 @@ export function hasUnsupportedAggregation(text: string): boolean {
 export function hasValueCondition(text: string): boolean {
   const number = String.raw`[-−]?\d+(?:[.,]\d+)?`;
   const notDuration = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів))`;
-  const words = String.raw`(?:above|below|over|under|exceed\p{L}*|greater than|less than|higher than|lower than|more than|вище|нижче|більше|менше|понад|перевищ\p{L}*)`;
+  const words = String.raw`(?:above|below|over|under|exceed\p{L}*|greater than|less than|higher than|lower than|more than|at most|at least|up to|вище|нижче|більше|менше|понад|перевищ\p{L}*|щонайбільше|щонайменше)`;
+  // #2279 review: a bounded range of values («between 2 and 8 °C», «від 2 до 8 °C») is a condition too; a value unit
+  // is required so clock or duration ranges are not taken for one
+  const unit = String.raw`\s*(?:°\s*[CС]?|℃|bar|бар|kpa|кпа|psi)(?![\p{L}])`;
+  const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from)\s+${number}(?:${unit})?\s+(?:and|to|і|й|та|до|по)\s+${number}${unit}`;
   return (
     new RegExp(
       String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?${number}(?![\p{N}]|[.,]\p{N})${notDuration}`,
       "iu",
-    ).test(text) || new RegExp(String.raw`[<>≤≥]\s*${number}`, "u").test(text)
+    ).test(text) ||
+    new RegExp(range, "iu").test(text) ||
+    new RegExp(String.raw`[<>≤≥]\s*${number}`, "u").test(text)
   );
 }
 

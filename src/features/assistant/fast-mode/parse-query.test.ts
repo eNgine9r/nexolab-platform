@@ -1029,6 +1029,10 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim when above 8 °C yesterday",
       "середня температура вітрини, коли нижче -18",
       "max pressure where > 4 bar",
+      "current temperatures of CoolesSlim between 2 and 8 °C",
+      "current temperatures of CoolesSlim at most 8 °C",
+      "температура вітрини від 2 до 8 °C",
+      "датчики вітрини щонайменше 4 бар",
     ]) {
       expect(hasValueCondition(question)).toBe(true);
     }
@@ -1036,6 +1040,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim over 24 hours",
       "середня температура понад 2 години",
       "average temperature over the last week",
+      "average temperature of CoolesSlim yesterday from 08:00 to 10:00",
+      "середня температура з 2 до 4 годин тому",
     ]) {
       expect(hasValueCondition(question)).toBe(false);
     }
