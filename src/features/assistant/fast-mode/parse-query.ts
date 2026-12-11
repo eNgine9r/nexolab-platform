@@ -430,6 +430,69 @@ function offsetAt(instant: number, timeZone: string): number {
  * force at that midnight, not at `now`, so a daylight-saving change between them never shifts the day by an hour.
  */
 /** Local midnight of a calendar date in `timeZone` (the offset in force at that midnight). */
+/** A local wall-clock time in `timeZone` (the offset in force at that time). */
+function localInstant(
+  year: number,
+  month: number,
+  day: number,
+  hour: number,
+  minute: number,
+  timeZone: string,
+): Date {
+  const wall = Date.UTC(year, month - 1, day, hour, minute);
+  let instant = wall - offsetAt(wall, timeZone);
+  instant = wall - offsetAt(instant, timeZone);
+  return new Date(instant);
+}
+
+/**
+ * #2279 review: «today from 08:00 to 10:00», «вчора з 8:00 до 12:30», «since 06:00». Clock times bound the day
+ * they belong to (a named date, yesterday or today); they are never dropped in favour of the whole day.
+ */
+function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
+  const times = [
+    ...text.matchAll(/(?<![\p{N}:.])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\p{N}:])(?!\.\d)/gu),
+  ].filter(
+    // a dotted «08.12» is a date, not a time
+    (match) => match[0].includes(":"),
+  );
+  if (!times.length) return null;
+  const dates = explicitDates(text, now, timeZone);
+  let [year, month, day] = localParts(now.getTime(), timeZone);
+  if (dates.length === 1) [year, month, day] = dates[0];
+  else if (dates.length > 1) return { type: "invalid_date", label: "кілька дат із часом" };
+  else if (stems("вчора", "учора", "yesterday").test(text)) {
+    const yesterday = localParts(zonedMidnight(now, timeZone, 1).getTime() + 12 * 3_600_000, timeZone);
+    [year, month, day] = yesterday;
+  }
+  const at = (match: RegExpMatchArray) =>
+    localInstant(year, month, day, Number(match[1]), Number(match[2]), timeZone);
+  const dayLabel = `${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}.${year}`;
+  let from: Date;
+  let to: Date;
+  if (times.length === 2) {
+    from = at(times[0]);
+    to = at(times[1]);
+  } else if (
+    times.length === 1 &&
+    (words("з", "із", "від").test(text) || stems("since", "from", "after", "після").test(text))
+  ) {
+    from = at(times[0]);
+    to = localMidnight(year, month, day + 1, timeZone);
+  } else {
+    return { type: "invalid_date", label: "час без меж періоду" };
+  }
+  const end = to.getTime() > now.getTime() ? now : to;
+  if (from.getTime() >= end.getTime())
+    return { type: "invalid_date", label: `${dayLabel} ${times.map((t) => t[0]).join("–")}` };
+  return {
+    type: "absolute",
+    from: from.toISOString(),
+    to: end.toISOString(),
+    label: `${dayLabel} ${times.map((t) => t[0].replace(".", ":")).join("–")}`,
+  };
+}
+
 function localMidnight(year: number, month: number, day: number, timeZone: string): Date {
   const wall = Date.UTC(year, month - 1, day);
   let instant = wall - offsetAt(wall, timeZone);
@@ -543,6 +606,8 @@ type InvalidDate = { type: "invalid_date"; label: string };
 function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
   const now = context.now ?? new Date();
   const timeZone = context.timeZone ?? "Europe/Kyiv";
+  const clock = clockPeriod(text, now, timeZone);
+  if (clock) return clock;
   // #2279 review: an explicitly dated question reads that calendar day, never the current values;
   // every named date must be a real past or present day
   const dates = explicitDates(text, now, timeZone).map((date) => dayRange(date, now, timeZone));

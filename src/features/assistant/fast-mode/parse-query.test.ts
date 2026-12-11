@@ -688,6 +688,30 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
   });
 
+  it("bounds a day by the clock times named, with the offset in force at them (#2279 review)", () => {
+    expect(
+      parseQuery("temperature of CoolesSlim today from 08:00 to 10:00", CONTEXT).timeRange,
+    ).toMatchObject({
+      type: "absolute",
+      from: "2026-12-11T06:00:00.000Z",
+      to: "2026-12-11T08:00:00.000Z",
+    });
+    expect(parseQuery("температура вітрини вчора з 8:00 до 12:30", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-10T06:00:00.000Z",
+      to: "2026-12-10T10:30:00.000Z",
+    });
+    expect(parseQuery("temperature of CoolesSlim since 13:00", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-11T11:00:00.000Z",
+      to: "2026-12-11T12:00:00.000Z",
+    });
+    // later than now, reversed or a lone time without bounds is not silently replaced by the whole day
+    expect(parseQuery("temperature of CoolesSlim today from 18:00 to 20:00", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+    expect(parseQuery("temperature of CoolesSlim at 08:00", CONTEXT).intent).toBe("unavailable_or_invalid");
+    expect(parseQuery("температура вітрини зараз о 13:00", CONTEXT).intent).toBe("unavailable_or_invalid");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
