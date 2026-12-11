@@ -1,3 +1,13 @@
+## 2026-12-11 (3) — Owner package 6 applied; LAN of `ce27c7ff` prepared to `PREVIEW_GREEN`; production not switched
+
+- **Owner package 6 (owner, 06:26–06:31 UTC):** ten superseded build-input directories removed as `nexolab`; two one-time Broker approvals issued.
+- **Approved removals executed by the agent through the Broker:** `storage.remove-images` for `nexolab/dashboard:wp2c-stage2-c3420ffc309a-arm64` (receipt 973; checked first: no container uses it, not protected, no rollback or recovery reference, only archived history) — 23.41 → 24.26 GiB; `storage.remove-workspaces` for `nexolab-1518-artifacts-3aaec39a` (receipt 974) — 24.65 GiB.
+- **LAN ZIP staged** in the operator inbox as `164b3cf0….zip`, verified again (digest, CRC, source, 14 inner checksums, same-origin contract).
+- **`deploy.lan-frontend phase=prepare` (receipt 976, 06:44–06:46 UTC):** `PREVIEW_IDENTITY_VERIFIED ce27c7ff4069 WbQZ3lI3gD-0bA_qrpmvw`, `PREVIEW_DOCKER_DNS_AND_SERVER_API_VERIFIED`, `PREVIEW_GREEN`, `ROLLBACK_IDENTITY_VERIFIED 13496544e11e aFeKNqyDVztv8ZgI9-5aj`, `STAGE2_CHECK_PASS NO_WRITES`, `production_changed: false`. The Stage 2 workspace of `13496544` was archived. A first call was refused because the ZIP was not yet named by its digest; nothing changed then.
+- **Build cache returned** (`storage.cleanup-regenerable build_cache=all-unused`): 21.01 → 23.15 GiB — enough for the switch and for the `:443` step (≈ 21.00 GiB).
+- **Production unchanged:** LAN `13496544` / `aFeKNqyDVztv8ZgI9-5aj`, `:443` `13496544` / `y_Sh4-BApPSXvEN04KCLW`; telemetry service `ready`.
+- **Next:** `phase=execute` with the same artifact and identities needs the owner's separate approval; then `:443`.
+
 ## 2026-12-11 (2) — Candidate rebuilt as `ce27c7ff` with the second focus fix (#2255); `5785f55d` superseded before any release
 
 - **Why the scenario failed again after #2252:** in run 48678742274 the dialog scenario passed its first two passes, the return of focus after closing included, and failed in the third: right after the layout became wide again the opener was enabled but without focus, and `Enter` did nothing. The grid moves a module's content between places and remembered the focused control, but forgot it on a blur of a control that is still in the page — which is how a Chromium browser reports the removal. Most likely cause, not reproduced on the development host.
