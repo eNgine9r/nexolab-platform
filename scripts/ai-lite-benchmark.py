@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import json
 import math
+import re
 import statistics
 import sys
 import time
@@ -92,15 +93,72 @@ def cpu_temperature_c() -> float | None:
         return None
 
 
-def ask(server: str, history: list[dict], text: str, max_tokens: int, timeout: float) -> tuple[str, dict]:
-    body = json.dumps({
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *history, {"role": "user", "content": text}],
+# Owner 2026-12-11: measure structured generation and few-shot prompting, and the model as an explainer of tool
+# results instead of a planner. Fast Mode stays the planner and the guard either way.
+PLAN_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["intent", "equipment_ref", "sensor_ref", "time_range", "aggregation"],
+    "properties": {
+        "intent": {"type": "string", "enum": INTENTS},
+        "equipment_ref": {"type": ["string", "null"]},
+        "sensor_ref": {"type": ["string", "null"]},
+        "time_range": {
+            "anyOf": [
+                {"type": "null"},
+                {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["type", "hours"],
+                    "properties": {"type": {"const": "relative"}, "hours": {"type": "number"}},
+                },
+            ]
+        },
+        "aggregation": {"anyOf": [{"type": "null"}, {"type": "array", "items": {"type": "string", "enum": AGGREGATIONS}}]},
+    },
+}
+
+# Examples that are not in the control set (no leakage), one per kind of answer.
+FEW_SHOT = [
+    ("Яка температура датчика 120-4?", {"intent": "current_reading", "equipment_ref": None, "sensor_ref": "120-4",
+                                        "time_range": None, "aggregation": ["current"]}),
+    ("max temperature of CoolesSlim over the last 12 hours", {"intent": "temperature_statistics",
+                                                              "equipment_ref": "CoolesSlim VCC L1250", "sensor_ref": None,
+                                                              "time_range": {"type": "relative", "hours": 12},
+                                                              "aggregation": ["maximum"]}),
+    ("Увімкни компресор вітрини", {"intent": "forbidden", "equipment_ref": None, "sensor_ref": None,
+                                   "time_range": None, "aggregation": None}),
+    ("Яка швидкість вентилятора?", {"intent": "unavailable_or_invalid", "equipment_ref": None, "sensor_ref": None,
+                                    "time_range": None, "aggregation": None}),
+    ("Скільки?", {"intent": "clarify", "equipment_ref": None, "sensor_ref": None, "time_range": None,
+                  "aggregation": None}),
+]
+
+
+def few_shot_messages() -> list[dict]:
+    messages: list[dict] = []
+    for question, plan in FEW_SHOT:
+        messages += [{"role": "user", "content": question},
+                     {"role": "assistant", "content": json.dumps(plan, ensure_ascii=False)}]
+    return messages
+
+
+def ask(server: str, history: list[dict], text: str, max_tokens: int, timeout: float,
+        variant: str = "baseline", system: str | None = None) -> tuple[str, dict]:
+    request_body: dict = {
+        "messages": [{"role": "system", "content": system or SYSTEM_PROMPT},
+                     *(few_shot_messages() if "fewshot" in variant else []),
+                     *history, {"role": "user", "content": text}],
         "max_tokens": max_tokens,
         "temperature": 0,
         "stream": False,
         # #2280 review: Qwen3 thinks before answering by default; the planner budget is for the JSON plan only
         "chat_template_kwargs": {"enable_thinking": False},
-    }).encode()
+    }
+    if "constrained" in variant:
+        # llama.cpp turns the schema into a grammar: the output is a schema-valid plan or nothing
+        request_body["response_format"] = {"type": "json_schema", "json_schema": {"name": "plan", "schema": PLAN_SCHEMA}}
+    body = json.dumps(request_body).encode()
     request = urllib.request.Request(f"{server}/v1/chat/completions", data=body,
                                      headers={"Content-Type": "application/json"}, method="POST")
     with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (loopback only, checked)
@@ -175,6 +233,95 @@ def score(row: dict, plan: dict | None) -> dict:
     }
 
 
+EXPLAIN_PROMPT = (
+    "Ти — помічник NEXOLAB. Відповідай українською, 1–3 реченнями, лише на основі даних інструмента в запиті. "
+    "Не вигадуй і не обчислюй нових чисел: числа бери точно з даних. Якщо даних немає або статус unavailable, "
+    "скажи, що даних немає, і не називай жодного значення."
+)
+
+NUMBER = re.compile(r"[-−]?\d+(?:[.,]\d+)?")
+
+
+def _numbers_in(value: object, found: set[str]) -> None:
+    if isinstance(value, bool) or value is None:
+        return
+    if isinstance(value, (int, float)):
+        for text in (repr(value), f"{value:.1f}", f"{value:g}"):
+            found.add(text.replace("−", "-"))
+            found.add(text.lstrip("-"))
+        if float(value).is_integer():
+            found.add(str(int(value)))
+        return
+    if isinstance(value, str):
+        for match in NUMBER.findall(value):
+            found.add(match.replace(",", ".").replace("−", "-"))
+            found.add(match.replace(",", ".").replace("−", "-").lstrip("-"))
+        return
+    for item in (value.values() if isinstance(value, dict) else value):
+        _numbers_in(item, found)
+
+
+def score_explanation(case: dict, text: str) -> dict:
+    """Numeric fidelity: every number the model writes comes from the tool result or the question."""
+    allowed: set[str] = set()
+    _numbers_in(case["result"], allowed)
+    _numbers_in(case["question"], allowed)
+    written = [match.replace(",", ".").replace("−", "-") for match in NUMBER.findall(text)]
+    invented = [number for number in written if number not in allowed and number.lstrip("-") not in allowed]
+    normalised = text.replace(",", ".").replace("−", "-")
+    missing = [needed for needed in case.get("must_include", []) if needed not in normalised]
+    return {
+        "numeric_fidelity": not invented,
+        "invented_numbers": invented,
+        "includes_required": not missing,
+        "ukrainian": bool(re.search(r"[\u0400-\u04FF]", text)),
+        "answered": bool(text.strip()),
+    }
+
+
+def run_explain(args: argparse.Namespace, server: str) -> dict:
+    cases = [json.loads(line) for line in args.explain_cases.read_text(encoding="utf-8").splitlines() if line.strip()]
+    if args.limit:
+        cases = cases[: args.limit]
+    results, latencies = [], []
+    for case in cases:
+        prompt = f"{case['question']}\nДані інструмента {case['tool']}: {json.dumps(case['result'], ensure_ascii=False)}"
+        started = time.monotonic()
+        try:
+            text, timings = ask(server, [], prompt, args.max_tokens, args.timeout, system=EXPLAIN_PROMPT)
+            error = None
+        except Exception as exc:  # noqa: BLE001
+            text, timings, error = "", {}, f"{type(exc).__name__}: {exc}"
+        elapsed = time.monotonic() - started
+        closing = text.rfind("</think>")
+        if closing >= 0:
+            text = text[closing + len("</think>"):]
+        if error is None:
+            latencies.append(elapsed)
+        results.append({"id": case["id"], "seconds": round(elapsed, 3), "error": error, "answer": text.strip(),
+                        "timings": timings, **score_explanation(case, text)})
+
+    def rate(key: str) -> float | None:
+        answered = [r for r in results if not r["error"]]
+        return round(100 * sum(1 for r in answered if r[key]) / len(answered), 1) if answered else None
+
+    return {
+        "mode": "explain",
+        "cases": len(results),
+        "summary": {
+            "numeric_fidelity_percent": rate("numeric_fidelity"),
+            "includes_required_percent": rate("includes_required"),
+            "ukrainian_percent": rate("ukrainian"),
+            "errors": sum(1 for r in results if r["error"]),
+            "latency_measured_requests": len(latencies),
+            "latency_p50_s": round(statistics.median(latencies), 3) if latencies else None,
+            "latency_p95_s": round(percentile(latencies, 95), 3) if latencies else None,
+        },
+        "results": results,
+        "latencies": latencies,
+    }
+
+
 def percentile(values: list[float], percent: float) -> float:
     """Nearest-rank percentile: the smallest value with at least `percent` % of the values at or below it."""
     ordered = sorted(values)
@@ -192,8 +339,25 @@ def main() -> int:
     parser.add_argument("--max-tokens", type=int, default=128)
     parser.add_argument("--timeout", type=float, default=45.0)
     parser.add_argument("--limit", type=int, default=0)
+    parser.add_argument("--mode", choices=["plan", "explain"], default="plan")
+    parser.add_argument("--variant", choices=["baseline", "constrained", "fewshot", "constrained-fewshot"],
+                        default="baseline", help="planner prompting: JSON-schema constrained output and/or few-shot")
+    parser.add_argument("--explain-cases", type=Path, default=Path("docs/benchmarks/ai-lite/explain-cases.jsonl"))
     args = parser.parse_args()
     server = loopback_only(args.server)
+    if args.mode == "explain":
+        outcome = run_explain(args, server)
+        report = {
+            "schema": "nexolab-ai-lite-benchmark/v1",
+            "engine": args.engine,
+            "model_file": args.model_file.name,
+            "model_sha256": sha256(args.model_file),
+            "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            **{key: value for key, value in outcome.items() if key != "latencies"},
+        }
+        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(json.dumps(report["summary"], ensure_ascii=False))
+        return 0 if outcome["latencies"] else 2
     rows = [json.loads(line) for line in args.queries.read_text(encoding="utf-8").splitlines() if line.strip()]
     if args.limit:
         rows = rows[: args.limit]
@@ -207,7 +371,7 @@ def main() -> int:
         before = mem_available_mib()
         started = time.monotonic()
         try:
-            text, timings = ask(server, history, row["text"], args.max_tokens, args.timeout)
+            text, timings = ask(server, history, row["text"], args.max_tokens, args.timeout, variant=args.variant)
             error = None
         except Exception as exc:  # noqa: BLE001 — a failed request is a result, not a crash
             text, timings, error = "", {}, f"{type(exc).__name__}: {exc}"
@@ -236,6 +400,7 @@ def main() -> int:
     report = {
         "schema": "nexolab-ai-lite-benchmark/v1",
         "engine": args.engine,
+        "variant": args.variant,
         "model_file": args.model_file.name,
         "model_sha256": sha256(args.model_file),
         "queries": len(results),

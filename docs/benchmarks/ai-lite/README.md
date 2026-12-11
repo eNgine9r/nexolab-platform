@@ -58,6 +58,28 @@ Model **quality** is measured on a GitHub ARM64 runner (`.github/workflows/ai-li
 development plane, not a release) so that no model file has to occupy the Raspberry Pi's SSD for that. **Resources
 and latency** are measured on the Pi itself with `ai-lite-benchmark-pi.sh`, only within the disk reserve.
 
+## Variants and the explanation mode (owner decision 2026-12-11)
+
+The first runs showed that no small model plans reliably with a free-form JSON prompt. Fast Mode stays the planner and
+the guard. Two further questions are measured.
+
+**Can the planner be constrained?** `--variant`:
+
+- `constrained`: llama.cpp `response_format` with the JSON schema of a plan, so every answer is a schema-valid plan;
+- `fewshot`: five examples that are not in the control set;
+- `constrained-fewshot`: both.
+
+**Can the model explain instead of plan?** `--mode explain` runs `explain-cases.jsonl` (19 cases): a question plus the
+result of an AI-01 tool. The model writes one to three Ukrainian sentences. The run records:
+
+- **numeric fidelity:** every number written comes from the tool result or the question;
+- whether the required numbers are present;
+- the language;
+- latency.
+
+A model is used for explanations only if its numeric fidelity is 100 % on this set. Even then, AI-05 checks every
+answer again at runtime.
+
 ## Targets (from the brief)
 
 | Measure                                   | Target                                                                    |
