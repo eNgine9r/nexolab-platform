@@ -37,6 +37,7 @@ import {
 import { useExternalAuthenticatedImage } from "@/features/refrigeration/use-external-authenticated-image";
 
 import { SensorMarkerContent, sensorMarkerDescription } from "./sensor-marker-content";
+import { SensorMarkerDetails } from "./sensor-marker-details";
 
 /**
  * #2274 (Smart Layout SL-02): the marker size shown on the canvas. `scheme`: an editor changes the scheme's size in
@@ -79,6 +80,7 @@ export function CameraScopedImageCanvas({
   onPlaceAtPoint,
   onImageDimensions,
   markerSize = FIXED_MARKER_SIZE,
+  onOpenChart,
 }: {
   equipmentId: string;
   equipmentName: string;
@@ -100,6 +102,8 @@ export function CameraScopedImageCanvas({
   onPlaceAtPoint: (point: NormalizedPoint) => void;
   onImageDimensions: (widthPx: number, heightPx: number) => void;
   markerSize?: MarkerSizeControl;
+  /** #2276: opens the sensor's chart from its details card (view mode). */
+  onOpenChart?: (sensorId: string) => void;
 }) {
   const authenticatedImageUrl = useExternalAuthenticatedImage(equipmentId, image);
   const sliderId = useId();
@@ -115,6 +119,29 @@ export function CameraScopedImageCanvas({
     moved: boolean;
   } | null>(null);
   const [scalePercent, setScalePercent] = useState(100);
+  // #2276 (SL-04): marker details — a hover or focus preview, pinned by selecting the marker, closed by Escape
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  // pinned only by the operator's own selection on the canvas, never by the screen's default selection
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showPreview = (sensorId: string) => {
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    setPreviewId(sensorId);
+  };
+  const hidePreviewSoon = () => {
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    // long enough to move the pointer from the marker onto its card
+    previewTimer.current = setTimeout(() => setPreviewId(null), 150);
+  };
+  useEffect(
+    () => () => {
+      if (previewTimer.current) clearTimeout(previewTimer.current);
+    },
+    [],
+  );
+  const detailsId = mode === "view" ? (previewId ?? pinnedId) : null;
+  const detailsSensor = detailsId ? (visibleSensors.find((sensor) => sensor.id === detailsId) ?? null) : null;
+  const detailsPlacement = detailsSensor ? placementBySensorId.get(detailsSensor.id) : undefined;
   const [fitContour, setFitContour] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -414,6 +441,12 @@ export function CameraScopedImageCanvas({
                       sensor.id === selectedId && "z-20",
                     )}
                     data-marker-size={size}
+                    onPointerEnter={(event) => {
+                      if (event.pointerType === "mouse") showPreview(sensor.id);
+                    }}
+                    onPointerLeave={(event) => {
+                      if (event.pointerType === "mouse") hidePreviewSoon();
+                    }}
                     style={
                       {
                         left: `${placement.x * 100}%`,
@@ -448,8 +481,21 @@ export function CameraScopedImageCanvas({
                       aria-pressed={sensor.id === selectedId}
                       data-x={placement.x.toFixed(4)}
                       data-y={placement.y.toFixed(4)}
-                      onClick={() => onSelect(sensor.id)}
-                      onKeyDown={(event) => onMarkerKeyDown(event, sensor.id)}
+                      onClick={() => {
+                        setPinnedId(sensor.id);
+                        onSelect(sensor.id);
+                      }}
+                      onFocus={() => {
+                        if (mode === "view") showPreview(sensor.id);
+                      }}
+                      onBlur={hidePreviewSoon}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && mode === "view") {
+                          setPreviewId(null);
+                          setPinnedId(null);
+                        }
+                        onMarkerKeyDown(event, sensor.id);
+                      }}
                       onPointerDown={(event) => {
                         event.stopPropagation();
                         onMarkerPointerDown(event, sensor.id);
@@ -476,6 +522,20 @@ export function CameraScopedImageCanvas({
                   </div>
                 );
               })}
+              {detailsSensor && detailsPlacement ? (
+                <SensorMarkerDetails
+                  sensor={detailsSensor}
+                  x={detailsPlacement.x}
+                  y={detailsPlacement.y}
+                  onPointerEnter={() => showPreview(detailsSensor.id)}
+                  onPointerLeave={hidePreviewSoon}
+                  onClose={() => {
+                    setPreviewId(null);
+                    setPinnedId(null);
+                  }}
+                  onOpenChart={onOpenChart}
+                />
+              ) : null}
             </div>
           </div>
         </div>

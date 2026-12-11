@@ -740,6 +740,11 @@ export function RefrigerationDetailScreen({
                 }
                 onConfigurationSaved={() => setBindingEpoch((current) => current + 1)}
                 onRefreshChannels={refreshChannelSamples}
+                onOpenChart={() => {
+                  // #2276: the chart of the cabinet's sensors, from a marker's details
+                  if (!confirmLeaveIfUnsaved()) return;
+                  setActiveTab("graphs");
+                }}
                 forceReadOnly={retired}
                 toolbarTools={filterMenu}
                 toolbarTarget={headerToolbarTarget}
