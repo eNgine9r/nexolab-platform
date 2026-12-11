@@ -413,6 +413,7 @@ it("shows two physical section instruments with reserved input count and distinc
       unitId: 7,
       nodeId: "edge-01",
       busId: "bus-a",
+      telemetryEquipmentId: "XJP60D-S:bus-a:7",
     },
   ];
   render(

@@ -921,6 +921,14 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
             raise RegistryRevisionConflict("Registry changed before XJP60D address verification")
         # Reject an active source and an occupied destination before making any wire requests.
         registry.with_section_address_change(device_id, previous_address=previous_address, new_address=new_address)
+        topology = getattr(self, "rs485_topology", None)
+        if topology is not None and topology.explicit and device.bus_id not in topology.commissioned_bus_ids:
+            # Startup binds a statically configured address to its configured bus. A move onto an
+            # address configured only for another bus would put the instrument on that bus after a
+            # restart, under channels of this one.
+            candidates = tuple(topology.buses_for_unit(new_address))
+            if candidates and device.bus_id not in candidates:
+                raise ValueError("The new XJP60D address is configured for another RS-485 bus")
         open_activations = self._commissioning_activation_journal.open_for_device(device_id)
         if open_activations:
             raise ValueError("Finish or roll back the open commissioning activation of this instrument first")

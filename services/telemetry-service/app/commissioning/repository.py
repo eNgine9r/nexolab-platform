@@ -16,7 +16,10 @@ from app.commissioning.catalog import (
     resolve_supported_profile,
     supported_profile,
 )
-from app.commissioning.models import EquipmentCommissioningSession
+from app.commissioning.models import (
+    EquipmentCommissioningActivationAttempt,
+    EquipmentCommissioningSession,
+)
 from app.commissioning.schemas import CommissioningSessionPatch, CommissioningSessionWrite
 from app.db import Database
 from app.refrigeration.models import RefrigerationControllerBinding, RefrigerationEquipmentRecord
@@ -87,6 +90,7 @@ class CommissioningRepository:
                 rows,
                 organization_id=organization_id,
             )
+            self._apply_active_telemetry_identity(session, rows, organization_id=organization_id)
             session.expunge_all()
             return tuple(rows)
 
@@ -103,6 +107,7 @@ class CommissioningRepository:
                 [row],
                 organization_id=organization_id,
             )
+            self._apply_active_telemetry_identity(session, [row], organization_id=organization_id)
             session.expunge(row)
             return row
 
@@ -302,6 +307,45 @@ class CommissioningRepository:
                 raise CommissioningEquipmentReferenceError(
                     "Target equipment already has an active controller binding"
                 )
+
+    @staticmethod
+    def _apply_active_telemetry_identity(
+        session: Session,
+        rows: list[EquipmentCommissioningSession],
+        *,
+        organization_id: str,
+    ) -> None:
+        """Attach the identity the Device Agent reported for the active instrument.
+
+        The address alone no longer names an instrument: a Dixell moved to another address keeps
+        its identity and a new controller at the vacated address gets another one (#2261).
+        """
+        active = [row for row in rows if row.lifecycle == "active"]
+        for row in rows:
+            row.telemetry_equipment_id = None  # type: ignore[attr-defined]
+        if not active:
+            return
+        attempts = session.scalars(
+            select(EquipmentCommissioningActivationAttempt)
+            .where(
+                EquipmentCommissioningActivationAttempt.organization_id == organization_id,
+                EquipmentCommissioningActivationAttempt.session_id.in_([row.id for row in active]),
+                EquipmentCommissioningActivationAttempt.state == "active",
+            )
+            .order_by(
+                EquipmentCommissioningActivationAttempt.completed_at.desc(),
+                EquipmentCommissioningActivationAttempt.id.desc(),
+            )
+        )
+        identities: dict[str, str] = {}
+        for attempt in attempts:
+            evidence = attempt.evidence if isinstance(attempt.evidence, dict) else {}
+            activation = evidence.get("activation")
+            identity = activation.get("telemetry_equipment_id") if isinstance(activation, dict) else None
+            if isinstance(identity, str) and identity and attempt.session_id not in identities:
+                identities[attempt.session_id] = identity
+        for row in active:
+            row.telemetry_equipment_id = identities.get(row.id)  # type: ignore[attr-defined]
 
     @staticmethod
     def _apply_current_target_availability(

@@ -153,6 +153,8 @@ class CommissioningSessionResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     cancelled_at: datetime | None
+    # The identity the Device Agent reported when the instrument was activated (#2261).
+    telemetry_equipment_id: str | None = None
 
 
 class CommissioningSessionListResponse(BaseModel):

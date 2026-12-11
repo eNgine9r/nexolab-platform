@@ -278,6 +278,41 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_address_move_is_refused_onto_an_address_configured_for_another_bus(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from commissioning_activation import CommissioningActivationRequest
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+            agent = case.agent
+            first = agent.commissioning_activation(CommissioningActivationRequest(
+                "k120", "activate", "edge-01", "rs485-kk1",
+                "/dev/serial/by-id/usb-kk1", 7, "dixell-xjp60d-sections-2", "dixell-xjp60d-sections-v1-2",
+            ))
+            paused = agent.update_registry(
+                {"expected_revision": first["registry_revision"], "reason": "Pause",
+                 "devices": [{"device_id": first["device_id"], "lifecycle": "disabled"}]},
+                actor="operator:test",
+            )
+            agent.rs485_topology = SimpleNamespace(
+                explicit=True, commissioned_bus_ids=frozenset(),
+                buses_for_unit=lambda unit: ("rs485-other",) if unit == 31 else (),
+            )
+            move = {"expected_revision": paused["revision"], "reason": "Owner re-addressed",
+                    "section_address_change": {"device_id": first["device_id"],
+                                               "previous_address": 7, "new_address": 31}}
+            with patch.object(agent, "preflight_read_profile") as read:
+                with self.assertRaisesRegex(ValueError, "another RS-485 bus"):
+                    agent.update_registry(move, actor="operator:test")
+            read.assert_not_called()
+            assert agent._registry_snapshot().revision == paused["revision"]
+        finally:
+            case.tearDown()
+
 
 if __name__ == "__main__":
     unittest.main()

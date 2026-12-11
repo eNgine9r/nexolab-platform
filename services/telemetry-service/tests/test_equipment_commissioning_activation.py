@@ -500,3 +500,24 @@ def test_section_activation_plan_has_new_identity_and_rejects_range_overlap(tmp_
             assert plan["telemetry_source"] == "dixell-xjp60d-sections"
             assert plan["telemetry_equipment_id"] == "XJP60D-S:rs485-main:7"
             assert plan["binding_kind"] == "standalone_instrument"
+
+
+def test_active_session_carries_the_identity_reported_at_activation(tmp_path: Path) -> None:
+    from app.commissioning.api import _response
+    from app.commissioning.repository import CommissioningRepository
+
+    database = _database(tmp_path)
+    repository = CommissioningRepository(database)
+    before = repository.get_session("session-1", organization_id=ORG)
+    assert getattr(before, "telemetry_equipment_id") is None
+    _service(database, FakeActivationClient(database)).run(
+        "session-1", organization_id=ORG, expected_version=2,
+        idempotency_key="activate-identity", actor_subject="engineer",
+        started_audit_event=_audit("equipment.commissioning.activation.started"),
+        completed_audit_event=_audit("equipment.commissioning.activation.completed"),
+        binding_audit_event=_audit("equipment.controller_binding.updated"),
+    )
+    # the Live link and the registry use what the Device Agent reported, not the address (#2261)
+    listed = repository.list_sessions(organization_id=ORG)
+    assert [getattr(item, "telemetry_equipment_id") for item in listed] == ["EMBRACO-2"]
+    assert _response(repository.get_session("session-1", organization_id=ORG)).telemetry_equipment_id == "EMBRACO-2"

@@ -1,5 +1,5 @@
 import type { CommissioningSession } from "./commissioning-repository";
-import { sectionEquipmentId, sectionProbeCount } from "./xjp60d-sections";
+import { sectionProbeCount } from "./xjp60d-sections";
 
 // Canonical identities used by commissioning activation and Device Agent.
 const equipmentPrefixes: Record<string, string> = {
@@ -27,6 +27,10 @@ export function instrumentLiveLink(session: CommissioningSession): string | null
       !session.busId)
   )
     return null;
+  // #2261: a section instrument is named by the identity the agent reported at activation. The
+  // address is not enough: after a move the former address may belong to another controller.
+  const sectionIdentity = session.telemetryEquipmentId ?? null;
+  if (sectionCount !== null && !sectionIdentity?.startsWith(`XJP60D-S:${session.busId}:`)) return null;
 
   const params = new URLSearchParams({
     workspace: "explorer",
@@ -38,7 +42,7 @@ export function instrumentLiveLink(session: CommissioningSession): string | null
           ? `SDM120M:${session.busId}:${session.unitId}`
           : sectionCount === null
             ? `${equipmentPrefixes[session.profileId]}${session.unitId}`
-            : sectionEquipmentId(session.busId!, session.unitId),
+            : sectionIdentity!,
   });
   return `/live?${params}`;
 }

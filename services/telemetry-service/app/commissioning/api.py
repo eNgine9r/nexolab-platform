@@ -478,6 +478,7 @@ def _response(item: EquipmentCommissioningSession) -> CommissioningSessionRespon
         created_at=item.created_at,
         updated_at=item.updated_at,
         cancelled_at=item.cancelled_at,
+        telemetry_equipment_id=getattr(item, "telemetry_equipment_id", None),
     )
 
 

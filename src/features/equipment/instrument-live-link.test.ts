@@ -61,10 +61,28 @@ describe("section instrument scope", () => {
       profileId: "dixell-xjp60d-sections-2",
       busId: "rs485-sdm120",
       unitId: 7,
+      telemetryEquipmentId: "XJP60D-S:rs485-sdm120:7",
     });
     const url = new URL(href!, "http://localhost");
     expect(url.searchParams.get("equipment")).toBe("XJP60D-S:rs485-sdm120:7");
     expect(url.searchParams.get("node")).toBe("edge-01");
+  });
+  it("opens the identity reported at activation, not the one built from the address (#2261)", () => {
+    // a new controller at the former address of a moved one has its own identity
+    const href = instrumentLiveLink({
+      ...active,
+      profileId: "dixell-xjp60d-sections-2",
+      busId: "rs485-sdm120",
+      unitId: 7,
+      telemetryEquipmentId: "XJP60D-S:rs485-sdm120:7.2",
+    });
+    expect(new URL(href!, "http://localhost").searchParams.get("equipment")).toBe(
+      "XJP60D-S:rs485-sdm120:7.2",
+    );
+    // without a reported identity, or with one from another bus, there is no link rather than a wrong one
+    const base = { ...active, profileId: "dixell-xjp60d-sections-2", busId: "rs485-sdm120", unitId: 7 };
+    expect(instrumentLiveLink(base)).toBeNull();
+    expect(instrumentLiveLink({ ...base, telemetryEquipmentId: "XJP60D-S:other:7" })).toBeNull();
   });
   it("rejects a group that extends beyond unicast addresses or lacks a bus", () => {
     expect(
