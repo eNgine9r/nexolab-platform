@@ -655,6 +655,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     });
   }
   const equipmentRef = named[0] ?? null;
+  // #2279 review: a sensor belongs to its equipment; naming other equipment never carries the old sensor over
+  const inheritedSensor =
+    equipmentRef !== null && equipmentRef !== (context.previous?.equipmentRef ?? null)
+      ? null
+      : (context.previous?.sensorRef ?? null);
   if (period?.type === "relative" && period.hours > MAX_PERIOD_HOURS) {
     // #2279 review: the tools read at most 31 days; a longer question is answered as such, not as an error
     return plan({
@@ -703,7 +708,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       });
     }
     const target =
-      sensorRef ?? previous?.sensorRef ?? equipmentRef ?? previous?.equipmentRef ?? context.currentEquipment;
+      sensorRef ?? inheritedSensor ?? equipmentRef ?? previous?.equipmentRef ?? context.currentEquipment;
     if (!target) {
       // #2279 review: a comparison of nothing in particular is never run on whichever equipment comes first
       return plan({
@@ -725,7 +730,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     return plan({
       intent: "compare_periods",
       lang,
-      sensorRef: sensorRef ?? previous?.sensorRef ?? null,
+      sensorRef: sensorRef ?? inheritedSensor,
       equipmentRef: equipmentRef ?? previous?.equipmentRef ?? context.currentEquipment ?? null,
       timeRange: both
         ? calendarDay(0, context)
@@ -741,7 +746,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     return plan({
       intent: "chart",
       lang,
-      sensorRef: sensorRef ?? previous?.sensorRef ?? null,
+      sensorRef: sensorRef ?? inheritedSensor,
       equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
       timeRange: period ?? previous?.timeRange ?? { type: "relative", hours: 24 },
       assumedPeriod: !period && !previous?.timeRange,

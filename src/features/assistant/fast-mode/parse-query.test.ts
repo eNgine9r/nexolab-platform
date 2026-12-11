@@ -449,6 +449,28 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("drops the previous sensor when a comparison or chart names other equipment (#2279 review)", () => {
+    const two = {
+      ...CONTEXT,
+      equipment: [...(CONTEXT.equipment ?? []), { name: "CoolJet 2", aliases: ["CoolJet"] }],
+    };
+    const first = parseQuery("temperature of sensor 115-1 CoolesSlim yesterday", two);
+    expect(parseQuery("And compare CoolJet today with yesterday", { ...two, previous: first })).toMatchObject(
+      {
+        intent: "compare_periods",
+        equipmentRef: "CoolJet 2",
+        sensorRef: null,
+      },
+    );
+    expect(parseQuery("Show CoolJet as a chart", { ...two, previous: first })).toMatchObject({
+      intent: "chart",
+      equipmentRef: "CoolJet 2",
+      sensorRef: null,
+    });
+    // the same equipment keeps the sensor
+    expect(parseQuery("compare today with yesterday", { ...two, previous: first }).sensorRef).toBe("115-1");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
