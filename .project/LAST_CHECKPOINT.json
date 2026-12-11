@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T07:18:00Z",
+  "timestamp": "2026-12-11T09:05:00Z",
   "actor": "codex",
   "event": "Released ce27c7ff on LAN (receipt 980) and :443 (receipts 983/984); no rollback; post-release reads PASS without credentials.",
   "baselines": {
@@ -6616,7 +6616,8 @@
     "freshness_note": "running server: fixed 30 s freshness for the scheme and the cabinet card; a 90 s line is piloted on K120 only; pause up to T+15 s, loss above 2T+15 s or a connection/sensor fault record",
     "address_map_decided": "owner 2026-12-11; the map of 2026-12-10 (K116 13 ... K119 31) is superseded",
     "k120_move": "7-12 -> 31-36 with stable identity: WP #2261; K116 to 7 only after the verified move; until then K120 stays at 7 and K116 off the line",
-    "can_proceed": "K117-K119, K121-K125 at 13, 19, 25, 37, 43, 49, 55, 61 through the standard wizard"
+    "can_proceed": "K117-K119, K121-K125 at 13, 19, 25, 37, 43, 49, 55, 61 through the standard wizard",
+    "after_restart_2026_12_11": "host restart 08:42 UTC: K115 input 1 reads; K115 inputs 2-4 and K120 input 2 only protocol errors; agent unchanged; owner asked about line changes"
   },
   "out_of_service_2239": {
     "issue": 2239,
