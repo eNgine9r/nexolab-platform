@@ -169,6 +169,23 @@ export function createCachedRefrigerationEquipmentRepository(
       await repository.remove(equipmentId, expectedVersion);
       invalidateEquipment(equipmentId);
     },
+    // #2239: offered only when the wrapped repository can store the window
+    ...(repository.setOutOfService
+      ? {
+          setOutOfService: async (equipmentId: string, until: string | null, expectedVersion: number) => {
+            try {
+              const result = await repository.setOutOfService!(equipmentId, until, expectedVersion);
+              invalidateEquipment(equipmentId);
+              return result;
+            } catch (cause) {
+              // nothing was written, but someone else's change made the cached record outdated: the next read
+              // must come from the server, or every retry would repeat the same conflict
+              if (isVersionConflict(cause)) invalidateEquipment(equipmentId);
+              throw cause;
+            }
+          },
+        }
+      : {}),
   };
 }
 

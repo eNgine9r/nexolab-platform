@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import type { OperatorNameSources } from "@/features/charts/operator-names";
+import type { CabinetMembership, OperatorNameSources } from "@/features/charts/operator-names";
 import { useCommissionedNames } from "@/features/charts/use-commissioned-names";
 import {
   HttpEquipmentLifecycleRepository,
@@ -29,9 +29,14 @@ const REFRESH_MS = 60_000;
  * The newest open binding of a channel wins, as for its name.
  */
 export function cabinetMembership(
-  cabinets: readonly { id: string; name: string; bindings: readonly SensorBinding[] }[],
-): Record<string, { id: string; name: string }> {
-  const newest = new Map<string, { id: string; name: string; boundAt: number }>();
+  cabinets: readonly {
+    id: string;
+    name: string;
+    outOfServiceUntil?: string | null;
+    bindings: readonly SensorBinding[];
+  }[],
+): Record<string, CabinetMembership> {
+  const newest = new Map<string, CabinetMembership & { boundAt: number }>();
   for (const cabinet of cabinets) {
     for (const binding of cabinet.bindings) {
       if (binding.unboundAt !== null) continue;
@@ -39,10 +44,25 @@ export function cabinetMembership(
       const boundAt = Date.parse(binding.boundAt);
       const previous = newest.get(key);
       if (!previous || boundAt > previous.boundAt)
-        newest.set(key, { id: cabinet.id, name: cabinet.name, boundAt });
+        newest.set(key, {
+          id: cabinet.id,
+          name: cabinet.name,
+          // #2239: the cabinet's declared «Поза роботою» window travels with its membership
+          ...(cabinet.outOfServiceUntil ? { outOfServiceUntil: cabinet.outOfServiceUntil } : {}),
+          boundAt,
+        });
     }
   }
-  return Object.fromEntries([...newest].map(([key, value]) => [key, { id: value.id, name: value.name }]));
+  return Object.fromEntries(
+    [...newest].map(([key, value]) => [
+      key,
+      {
+        id: value.id,
+        name: value.name,
+        ...(value.outOfServiceUntil ? { outOfServiceUntil: value.outOfServiceUntil } : {}),
+      },
+    ]),
+  );
 }
 
 export function cabinetUserNames(bindings: readonly SensorBinding[]): Record<string, string> {
@@ -60,13 +80,19 @@ export function cabinetUserNames(bindings: readonly SensorBinding[]): Record<str
 }
 
 function sameCabinets(
-  left: Record<string, { id: string; name: string }>,
-  right: Record<string, { id: string; name: string }>,
+  left: Record<string, CabinetMembership>,
+  right: Record<string, CabinetMembership>,
 ): boolean {
   const keys = Object.keys(left);
   return (
     keys.length === Object.keys(right).length &&
-    keys.every((key) => left[key].id === right[key]?.id && left[key].name === right[key]?.name)
+    keys.every(
+      (key) =>
+        left[key].id === right[key]?.id &&
+        left[key].name === right[key]?.name &&
+        // #2239: a declared, changed or ended «Поза роботою» window is a change the Overview must see
+        (left[key].outOfServiceUntil ?? null) === (right[key]?.outOfServiceUntil ?? null),
+    )
   );
 }
 
@@ -89,7 +115,7 @@ export function useOperatorNameSources(
   const [userState, setUserState] = useState<{
     organizationId: string;
     names: Record<string, string>;
-    cabinets: Record<string, { id: string; name: string }>;
+    cabinets: Record<string, CabinetMembership>;
   } | null>(null);
 
   useEffect(() => {
@@ -124,14 +150,19 @@ export function useOperatorNameSources(
       try {
         const cabinets = (await equipment.list()).filter((item) => item.lifecycleStatus !== "retired");
         const bindings: SensorBinding[] = [];
-        const placed: { id: string; name: string; bindings: readonly SensorBinding[] }[] = [];
+        const placed: Parameters<typeof cabinetMembership>[0][number][] = [];
         for (let index = 0; index < cabinets.length; index += CONCURRENCY) {
           const slice = cabinets.slice(index, index + CONCURRENCY);
           const batch = await Promise.allSettled(slice.map((item) => lifecycle.listBindings(item.id)));
           batch.forEach((result, offset) => {
             if (result.status !== "fulfilled") return;
             bindings.push(...result.value);
-            placed.push({ id: slice[offset].id, name: slice[offset].name, bindings: result.value });
+            placed.push({
+              id: slice[offset].id,
+              name: slice[offset].name,
+              outOfServiceUntil: slice[offset].outOfServiceUntil,
+              bindings: result.value,
+            });
           });
         }
         const names = cabinetUserNames(bindings);

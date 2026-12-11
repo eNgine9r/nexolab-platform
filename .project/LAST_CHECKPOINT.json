@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-10T20:19:17Z",
+  "timestamp": "2026-12-10T23:34:00Z",
   "actor": "codex",
-  "event": "Implemented the Overview commissioned-meter power fix (#2235); focused tests, lint, typecheck and build passed. Site remains on 13496544.",
+  "event": "Frontend candidate 284ff067 built and verified (not released); fixes #2247 and #2249 merged; #2243 merged; #2241 rebased; #2236 agent and backend layers in PR #2245. Site remains on 13496544.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Review and verify the Overview power PR. Keep existing release and hardware acceptance open. For #2227 confirm the effect of isolating the nine new controllers with the owner.",
+  "next_action": "Owner: run owner package 6 and approve the candidate 284ff067; Product Owner: decide #1447 (draft #2244). Agent: follow the reviews of #2241 and #2245, prepare the bench acceptance of the #2236 path, keep #2230 ready for the cabinet steps. After the release: sheet section 10 plus the power card; «Поза роботою» stays unavailable on the installation until the backend is activated.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6538,7 +6538,7 @@
   "dixell_commissioning_2230": {
     "issue": 2230,
     "runbook": "docs/operations/dixell-k115-k125-commissioning.md",
-    "stage": "1 done; staged plan for the shared line in runbook section 8; stage 0 (programming at the keypad) waits for the owner",
+    "stage": "address map, cabinet checklist and K120 pilot merged (#2242, #2246); stage 0 (programming at the cabinet) waits for the owner",
     "read_at": "2026-12-10T18:44:42Z",
     "registry_revision": 56,
     "monitored": {
@@ -6598,6 +6598,69 @@
       "hypothesis": "more than one device answers address 1 (unprogrammed controllers at the factory address); not verified",
       "confirmation": "owner programs the addresses or disconnects the new branch for a minute; agent reads only"
     },
-    "interval_table": "30 s up to 5 controllers on the line, 60 s up to 10, about 90 s for all 11 (gate 75 %, request budget 0.367 s, two requests per input)"
+    "interval_table": "30 s up to 5 controllers on the line, 60 s up to 10, about 90 s for all 11 (gate 75 %, request budget 0.367 s, two requests per input)",
+    "address_map": {
+      "K115": 1,
+      "K116": 13,
+      "K117": 19,
+      "K118": 25,
+      "K119": 31,
+      "K120": 7,
+      "K121": 37,
+      "K122": 43,
+      "K123": 49,
+      "K124": 55,
+      "K125": 61
+    },
+    "checklist": "docs/operations/dixell-programming-checklist.md",
+    "freshness_note": "running server: fixed 30 s freshness for the scheme and the cabinet card; a 90 s line is piloted on K120 only; pause up to T+15 s, loss above 2T+15 s or a connection/sensor fault record"
+  },
+  "out_of_service_2239": {
+    "issue": 2239,
+    "frontend": "merged (#2243), part of the candidate 284ff067; controls in the equipment passport, a banner on the cabinet screen while a window is declared",
+    "backend": "PR #2241 rebased onto main: migration 20261210_0045, PUT /api/v1/equipment/{id}/out-of-service, full browser scenario",
+    "backend_blocked_by": "vulnerability exception #1447 (Product Owner decision, draft #2244); then DR #1428 for activation",
+    "production": "a frontend-only release names the mode as unavailable; not verifiable on the Raspberry Pi until the backend is activated",
+    "evidence": "bench (CI) only"
+  },
+  "release_candidate_284ff067": {
+    "source_sha": "284ff067e966eee246b9dfa27a80bae5b26479ed",
+    "built_by": "Frontend Release Artifact run 48671984847",
+    "lan": {
+      "github_artifact": 16468375952,
+      "build_id": "k6sLcCa4jWHAS_ce0fmLs",
+      "zip_sha256": "b6ec6e5d2bc64f57c432d2855757a03e3ac23edc3262cb11d53e25795e404af6",
+      "contract": "PASS same-origin"
+    },
+    "https": {
+      "github_artifact": 16466904463,
+      "build_id": "IwS9EZ2s-YPUzC4CZY75r",
+      "zip_sha256": "8e19d755d42c03ae5dba31b700e96dfeaee4942c07800e9c1634b79b99d252d5",
+      "contract": "PASS external origin"
+    },
+    "verified": "development host, without unpacking: digest, CRC, source commit, inner checksums, contract",
+    "adds_over_live": [
+      "#2238 Overview power card",
+      "#2243 frontend of «Поза роботою»",
+      "#2248 Energy startup",
+      "#2250 Live address state"
+    ],
+    "status": "not released; waits for owner package 6 (space) and the owner's approval",
+    "free_space_gib": 21.58,
+    "required_for_lan_prepare_gib": 23.88,
+    "replaces": "LAN 13496544 build aFeKNqyDVztv8ZgI9-5aj; :443 13496544 build y_Sh4-BApPSXvEN04KCLW"
+  },
+  "section_count_change_2236": {
+    "issue": 2236,
+    "pr": 2245,
+    "layers": "Device Agent and Telemetry Service; the ordinary wizard is the operator path, no frontend change required",
+    "rules": "same bus and first address with a higher section count is the same instrument; one outstanding activation per address range; one active registration per instrument; rollback restores the earlier count",
+    "open": "bench acceptance of the whole path; merge blocked by #1447; activation needs DR #1428 and the owner's approval"
+  },
+  "vulnerability_exception_1447": {
+    "expired": "2026-12-08",
+    "scan": "run 48648124418: telemetry-service 17 HIGH, 0 CRITICAL, none with a fixed version; four other images clean",
+    "proposal": "draft PR #2244: the 17 exact findings until 2026-12-24, CI and merging only",
+    "decision": "Product Owner, pending; not renewed by the agent"
   }
 }

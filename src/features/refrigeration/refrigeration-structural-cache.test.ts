@@ -93,6 +93,52 @@ describe("refrigeration structural cache sharing", () => {
     expect(firstRaw.list).toHaveBeenCalledTimes(2);
   });
 
+  it("#2239: offers the «Поза роботою» write only when the wrapped repository has it", () => {
+    const plain = createCachedRefrigerationEquipmentRepository(equipmentRepository([equipment]), scope);
+    const capable = createCachedRefrigerationEquipmentRepository(
+      { ...equipmentRepository([equipment]), setOutOfService: vi.fn() },
+      scope,
+    );
+
+    expect(plain.setOutOfService).toBeUndefined();
+    expect(typeof capable.setOutOfService).toBe("function");
+  });
+
+  it("#2239: reads the record from the server again after a declared or a refused «Поза роботою» write", async () => {
+    const raw = equipmentRepository([equipment]);
+    const until = "2099-01-01T00:00:00.000Z";
+    const setOutOfService = vi
+      .fn()
+      .mockResolvedValueOnce({ ...equipment, version: equipment.version + 1, outOfServiceUntil: until })
+      .mockRejectedValueOnce(Object.assign(new Error("conflict"), { code: "equipment_version_conflict" }))
+      .mockRejectedValueOnce(Object.assign(new Error("offline"), { code: "request_failed" }));
+    const repository = createCachedRefrigerationEquipmentRepository({ ...raw, setOutOfService }, scope);
+
+    await repository.get(equipment.id);
+    await repository.get(equipment.id);
+    expect(raw.get).toHaveBeenCalledTimes(1);
+
+    // a successful write: the cached record and catalogue are outdated
+    await repository.setOutOfService!(equipment.id, until, equipment.version);
+    await repository.get(equipment.id);
+    expect(raw.get).toHaveBeenCalledTimes(2);
+
+    // a version conflict: someone else changed the record, so the recovery read must reach the server
+    await expect(repository.setOutOfService!(equipment.id, null, equipment.version)).rejects.toThrow(
+      "conflict",
+    );
+    await repository.get(equipment.id);
+    expect(raw.get).toHaveBeenCalledTimes(3);
+
+    // any other failure changed nothing: the cached record is still good
+    await expect(repository.setOutOfService!(equipment.id, null, equipment.version)).rejects.toThrow(
+      "offline",
+    );
+    await repository.get(equipment.id);
+    expect(raw.get).toHaveBeenCalledTimes(3);
+    expect(setOutOfService).toHaveBeenCalledTimes(3);
+  });
+
   it("deduplicates layout reads across runtime repositories and invalidates after save", async () => {
     const draft = layoutDraft(equipment.id);
     const firstRaw = layoutRepository(draft);

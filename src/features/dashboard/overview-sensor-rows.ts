@@ -1,10 +1,12 @@
 import {
   autoDeviceName,
   uniqueSeriesNames,
+  type CabinetMembership,
   type OperatorNameSources,
 } from "@/features/charts/operator-names";
 import { isLiveSampleFresh, resolveLiveFreshness } from "@/features/live/freshness";
 import { liveChannelKey } from "@/features/live/live-telemetry";
+import { isOutOfService, outOfServiceUntilMs } from "@/features/refrigeration/out-of-service";
 import { isTemperatureProbeSample } from "@/lib/telemetry/temperature-channel";
 import type { TelemetryAlarm, TelemetrySample } from "@/lib/telemetry/types";
 
@@ -41,7 +43,13 @@ export interface OverviewSensorRow {
   value: number | null;
   unit: string;
   capturedAtMs: number | null;
+  /** The process alarm shown for the row; null while the cabinet's «Поза роботою» window pauses it. */
   alarm: TelemetryAlarm | null;
+  /**
+   * #2239: the reading is above or below its limit, and the flag is left out because the cabinet is declared
+   * «Поза роботою». The value, its time and any sensor or connection fault are shown as usual.
+   */
+  alarmPaused?: boolean;
   /** A failed poll or a process alarm: the row needs attention. */
   problem: boolean;
   /** For a failed poll: the newest valid reading from the loaded history, when there is one. */
@@ -57,13 +65,15 @@ export interface OverviewSensorGroup {
   href: string | null;
   cabinetId: string | null;
   problem: boolean;
+  /** #2239: the end of the cabinet's active «Поза роботою» window, in milliseconds; null when none is active. */
+  outOfServiceUntilMs?: number | null;
   rows: OverviewSensorRow[];
 }
 
 export interface OverviewSensorOptions {
   sources?: OperatorNameSources;
   /** `${nodeId}/${channelId}` → the cabinet the sensor is placed on. */
-  cabinets?: Readonly<Record<string, { id: string; name: string }>>;
+  cabinets?: Readonly<Record<string, CabinetMembership>>;
   /** Newest valid reading of a series in the loaded history window. */
   lastValidFor?: (key: string) => { value: number; atMs: number } | null;
   /**
@@ -104,13 +114,40 @@ export function looseSensorHistoryHref(seriesKey: string): string {
   return `/live?${query.toString()}`;
 }
 
+/** #2239: the end of the cabinet's «Поза роботою» window while it is active, else null. */
+function activeOutOfServiceUntilMs(
+  cabinet: { outOfServiceUntil?: string | null } | undefined,
+  now: number,
+): number | null {
+  if (!cabinet || !isOutOfService(cabinet.outOfServiceUntil, now)) return null;
+  return outOfServiceUntilMs(cabinet.outOfServiceUntil);
+}
+
+/**
+ * #2239: `${nodeId}/${channelId}` of every sensor whose cabinet is declared «Поза роботою» at `now`. The KPI
+ * counts raw samples, not rows, so it takes the same set and leaves the same flags out.
+ */
+export function pausedAlarmChannels(
+  cabinets: OperatorNameSources["cabinets"] | undefined,
+  now: number,
+): ReadonlySet<string> {
+  const paused = new Set<string>();
+  for (const [channel, cabinet] of Object.entries(cabinets ?? {})) {
+    if (isOutOfService(cabinet.outOfServiceUntil, now)) paused.add(channel);
+  }
+  return paused;
+}
+
 export function overviewSensorGroups(
   samples: readonly TelemetrySample[],
   now: number,
   options: OverviewSensorOptions = {},
 ): OverviewSensorGroup[] {
   const { sources = {}, cabinets = {}, lastValidFor, placed } = options;
-  const byGroup = new Map<string, { name: string; cabinetId: string | null; samples: TelemetrySample[] }>();
+  const byGroup = new Map<
+    string,
+    { name: string; cabinetId: string | null; pausedUntilMs: number | null; samples: TelemetrySample[] }
+  >();
   const shown = overviewTileSamples(samples, now);
   for (const sample of shown) {
     const cabinet = cabinets[`${sample.node_id}/${sample.channel_id}`];
@@ -120,6 +157,7 @@ export function overviewSensorGroups(
         ? cabinet.name
         : sources.equipmentNames?.[sample.equipment_id]?.trim() || autoDeviceName(sample.equipment_id),
       cabinetId: cabinet?.id ?? null,
+      pausedUntilMs: activeOutOfServiceUntilMs(cabinet, now),
       samples: [],
     };
     entry.samples.push(sample);
@@ -147,6 +185,7 @@ export function overviewSensorGroups(
         const failed = kind === "sensor_error" || kind === "communication_error" || kind === "unknown";
         const capturedAtMs = Date.parse(sample.captured_at);
         const named = names.get(key);
+        const paused = entry.pausedUntilMs !== null;
         return {
           key,
           nodeId: sample.node_id,
@@ -157,8 +196,10 @@ export function overviewSensorGroups(
           value: failed ? null : sample.value,
           unit: sample.unit,
           capturedAtMs: Number.isFinite(capturedAtMs) ? capturedAtMs : null,
-          alarm: sample.alarm,
-          problem: failed || sample.alarm !== null,
+          // #2239: only the high/low flag is paused; a failed poll stays a problem
+          alarm: paused ? null : sample.alarm,
+          ...(paused && sample.alarm !== null ? { alarmPaused: true } : {}),
+          problem: failed || (!paused && sample.alarm !== null),
           lastValid: failed ? (lastValidFor?.(key) ?? null) : null,
           href: entry.cabinetId
             ? cabinetSensorHistoryHref(entry.cabinetId, key)
@@ -174,6 +215,7 @@ export function overviewSensorGroups(
       cabinetId: entry.cabinetId,
       href: entry.cabinetId ? `/refrigeration/${encodeURIComponent(entry.cabinetId)}?returnTo=%2F` : null,
       problem: rows.some((row) => row.problem),
+      ...(entry.pausedUntilMs !== null ? { outOfServiceUntilMs: entry.pausedUntilMs } : {}),
       rows,
     };
   });
@@ -188,6 +230,9 @@ export function overviewSensorGroups(
           cabinetId: silent.cabinet.id,
           href: `/refrigeration/${encodeURIComponent(silent.cabinet.id)}?returnTo=%2F`,
           problem: true,
+          ...(isOutOfService(silent.cabinet.outOfServiceUntil, now)
+            ? { outOfServiceUntilMs: activeOutOfServiceUntilMs(silent.cabinet, now) }
+            : {}),
           rows: [],
         };
         groups.push(group);
@@ -216,11 +261,11 @@ export function overviewSensorGroups(
  */
 function silentPlacedSensors(
   shown: readonly TelemetrySample[],
-  cabinets: Readonly<Record<string, { id: string; name: string }>>,
+  cabinets: Readonly<Record<string, CabinetMembership>>,
   sources: OperatorNameSources,
   placed: NonNullable<OverviewSensorOptions["placed"]>,
   lastValidFor: OverviewSensorOptions["lastValidFor"],
-): { cabinet: { id: string; name: string }; row: OverviewSensorRow }[] {
+): { cabinet: CabinetMembership; row: OverviewSensorRow }[] {
   const channelKey = (sample: Pick<TelemetrySample, "node_id" | "channel_id">) =>
     `${sample.node_id}/${sample.channel_id}`;
   const withRow = new Set(shown.map(channelKey));
@@ -237,7 +282,7 @@ function silentPlacedSensors(
     known.set(key, entry);
   }
 
-  const result: { cabinet: { id: string; name: string }; row: OverviewSensorRow }[] = [];
+  const result: { cabinet: CabinetMembership; row: OverviewSensorRow }[] = [];
   for (const [key, cabinet] of Object.entries(cabinets)) {
     if (withRow.has(key)) continue;
     const separator = key.indexOf("/");

@@ -11,6 +11,7 @@ import { Sidebar } from "@/components/dashboard/sidebar";
 import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigeration-security-boundary";
 import { ControllerBindingPicker } from "@/components/refrigeration/controller-binding-picker";
 import { EquipmentLifecyclePanel } from "@/components/refrigeration/equipment-lifecycle-panel";
+import { EquipmentOutOfServicePanel } from "@/components/refrigeration/equipment-out-of-service-panel";
 import { RefrigerationCircuitConfigurationWorkspace } from "@/components/refrigeration/refrigeration-circuit-configuration-workspace";
 import { RefrigerationControllerDetail } from "@/components/refrigeration/refrigeration-controller-detail";
 import { RefrigerationControllerHistory } from "@/components/refrigeration/refrigeration-controller-history";
@@ -629,6 +630,14 @@ export function RefrigerationDetailScreen({
               </div>
             ) : null}
 
+            <EquipmentOutOfServicePanel
+              variant="banner"
+              equipment={equipment}
+              repository={runtime.equipmentRepository}
+              canManage={canManageEquipment}
+              onEquipmentChange={setEquipmentRecord}
+            />
+
             {channelError ? (
               <div
                 role="alert"
@@ -836,6 +845,13 @@ export function RefrigerationDetailScreen({
               </button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+              <EquipmentOutOfServicePanel
+                variant="controls"
+                equipment={equipment}
+                repository={runtime.equipmentRepository}
+                canManage={canManageEquipment}
+                onEquipmentChange={setEquipmentRecord}
+              />
               <EquipmentLifecyclePanel
                 equipment={equipment}
                 repository={runtime.equipmentRepository}

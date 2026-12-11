@@ -363,4 +363,36 @@ describe("dashboard telemetry state", () => {
       }).status,
     ).toBe("stale");
   });
+
+  it("#2239: leaves the high/low flag of a paused cabinet out of the signals count, not a connection error", () => {
+    const store = mergeDashboardTelemetry(
+      createDashboardTelemetryStore(),
+      [
+        sample({ event_id: "hot", channel_id: "106-01", alarm: "high" }),
+        sample({ event_id: "cold", channel_id: "107-01", equipment_id: "K107", alarm: "low" }),
+        sample({
+          event_id: "silent",
+          channel_id: "106-02",
+          quality: "communication_error",
+          value: null,
+          alarm: null,
+        }),
+      ],
+      { now: NOW },
+    );
+    const view = deriveDashboardTelemetry(store, {
+      now: NOW,
+      hasLoadedSnapshot: true,
+      connectionState: "connected",
+      error: null,
+    });
+    const signals = (paused?: ReadonlySet<string>) =>
+      buildLiveDashboardKpis(view, [], paused).find((item) => item.label === "Сигнали з відхиленнями")?.value;
+
+    expect(signals()).toBe("3");
+    // cabinet A (106-01 and 106-02) is declared «Поза роботою»: its flag goes, its lost connection stays
+    expect(signals(new Set(["edge-01/106-01", "edge-01/106-02"]))).toBe("2");
+    // a paused channel of another node does not match
+    expect(signals(new Set(["edge-02/106-01"]))).toBe("3");
+  });
 });
