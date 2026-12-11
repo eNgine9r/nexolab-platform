@@ -332,18 +332,21 @@ function namePattern(name: string): RegExp | null {
   return new RegExp(`${L}${body}${R}`, "iu");
 }
 
-function equipmentReference(text: string, context: ParseContext): string | null {
+/** Every piece of equipment the question names (by name or alias, in any grammatical case). */
+function equipmentReferences(text: string, context: ParseContext): string[] {
+  const found: string[] = [];
   for (const item of context.equipment ?? []) {
-    for (const name of [item.name, ...(item.aliases ?? [])]) {
-      if (namePattern(name)?.test(text)) return item.name;
-    }
+    if ([item.name, ...(item.aliases ?? [])].some((name) => namePattern(name)?.test(text)))
+      found.push(item.name);
   }
-  return null;
+  return found;
 }
 
 // ---- periods --------------------------------------------------------------------------------------------------
 
 const HOURS_PER_DAY = 24;
+/** The AI-01 tools refuse longer periods (`MAX_RANGE_DAYS`). */
+const MAX_PERIOD_HOURS = 31 * HOURS_PER_DAY;
 
 function localParts(instant: number, timeZone: string): number[] {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -496,6 +499,8 @@ function metricIntent(
   aggregations: readonly Aggregation[],
   period: PlanTimeRange | null,
 ): FastIntent | null {
+  // #2279 review: a data-quality question about pressure sensors is about quality, not pressure values
+  if (QUALITY.test(text)) return "data_quality";
   if (SUPERHEAT.test(text)) return "superheat";
   if (SUBCOOLING.test(text)) return "subcooling";
   if ((BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text)) return "refrigeration_metrics";
@@ -537,8 +542,28 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   if (sensorRef && context.sensors && !context.sensors.includes(sensorRef)) {
     return plan({ intent: "unavailable_or_invalid", lang, sensorRef, reason: `Датчика ${sensorRef} немає.` });
   }
-  const equipmentRef = equipmentReference(text, context);
+  const named = equipmentReferences(text, context);
   const period = periodOf(text, context);
+  if (named.length > 1) {
+    // #2279 review: two pieces of equipment are never answered as one; comparing them needs the analysis path
+    return plan({
+      intent: COMPARE.test(text) ? "analysis" : "clarify",
+      lang,
+      needsLlm: COMPARE.test(text),
+      reason: COMPARE.test(text)
+        ? "Порівняння кількох одиниць обладнання потребує аналізу; швидкий режим порівнює лише періоди одного обладнання."
+        : "Уточніть, будь ласка, одне обладнання.",
+    });
+  }
+  const equipmentRef = named[0] ?? null;
+  if (period?.type === "relative" && period.hours > MAX_PERIOD_HOURS) {
+    // #2279 review: the tools read at most 31 days; a longer question is answered as such, not as an error
+    return plan({
+      intent: "unavailable_or_invalid",
+      lang,
+      reason: "Асистент показує дані за період до 31 доби. Звузьте, будь ласка, період.",
+    });
+  }
   const aggregations = aggregationsOf(text);
   const previous = context.previous ?? null;
 
@@ -662,7 +687,13 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
           ? "pressure"
           : intent === "temperature_statistics"
             ? "temperature"
-            : null,
+            : intent === "data_quality"
+              ? PRESSURE.test(text)
+                ? "pressure"
+                : TEMPERATURE.test(text)
+                  ? "temperature"
+                  : null
+              : null,
     });
   }
 

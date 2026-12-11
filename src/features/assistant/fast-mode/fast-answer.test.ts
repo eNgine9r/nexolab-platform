@@ -336,4 +336,23 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     await answerFastQuery("And the maximum over the last hour?", run, { ...OPTIONS, previous: first.plan });
     expect(calls.map((call) => call.name)).toContain("get_pressure_statistics");
   });
+
+  it("answers parameters the tools refuse as unavailable, and scopes data quality by quantity (#2279 review)", async () => {
+    const refused = fakeTools({
+      get_temperature_statistics: () => {
+        throw Object.assign(new Error("Invalid period: a period is at most 31 days"), {
+          code: "invalid_parameters",
+        });
+      },
+    });
+    const result = await answerFastQuery("Середня температура вітрини за тиждень", refused.run, OPTIONS);
+    expect(result.mode).toBe("unavailable");
+    expect(result.text).toContain("a period is at most 31 days");
+
+    const quality = fakeTools({ get_data_quality: () => ({ status: "available", items: [] }) });
+    await answerFastQuery("data quality of pressure sensors on CoolesSlim yesterday", quality.run, OPTIONS);
+    expect(quality.calls.find((call) => call.name === "get_data_quality")?.params).toMatchObject({
+      metric: "pressure",
+    });
+  });
 });

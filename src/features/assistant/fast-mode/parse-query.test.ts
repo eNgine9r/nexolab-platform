@@ -377,6 +377,28 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("puts data quality before the quantity, refuses two equipment targets and periods over 31 days (#2279 review)", () => {
+    expect(parseQuery("data quality of pressure sensors on CoolesSlim yesterday", CONTEXT)).toMatchObject({
+      intent: "data_quality",
+      metric: "pressure",
+    });
+    const two = {
+      ...CONTEXT,
+      equipment: [...(CONTEXT.equipment ?? []), { name: "CoolJet 2", aliases: ["CoolJet"] }],
+    };
+    expect(parseQuery("compare temperatures of CoolesSlim and CoolJet today", two)).toMatchObject({
+      intent: "analysis",
+      needsLlm: true,
+    });
+    expect(parseQuery("temperature of CoolesSlim and CoolJet", two).intent).toBe("clarify");
+    expect(parseQuery("temperature of CoolesSlim last 60 days", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+    expect(parseQuery("temperature of CoolesSlim last 31 days", CONTEXT).intent).toBe(
+      "temperature_statistics",
+    );
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

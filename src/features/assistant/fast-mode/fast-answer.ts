@@ -424,8 +424,30 @@ export async function answerFastQuery(
                 to: absolute.from,
               },
         }
-      : { equipmentId: target.equipment.id, ...(channelIds ? { channelIds } : {}), timeRange: range };
-  const result = await run(tool, params);
+      : {
+          equipmentId: target.equipment.id,
+          ...(channelIds ? { channelIds } : {}),
+          // a data-quality question about one quantity covers that quantity's sensors only
+          ...(tool === "get_data_quality" && plan.metric ? { metric: plan.metric } : {}),
+          timeRange: range,
+        };
+  let result: unknown;
+  try {
+    result = await run(tool, params);
+  } catch (error) {
+    // #2279 review: parameters the tools refuse are an answer about the question, never a failed promise
+    if ((error as { code?: unknown } | null)?.code === "invalid_parameters") {
+      return answer(
+        "unavailable",
+        plan,
+        lang === "uk"
+          ? `Такий запит асистент не виконує: ${(error as Error).message}.`
+          : `The assistant cannot run this request: ${(error as Error).message}.`,
+        evidence,
+      );
+    }
+    throw error;
+  }
   evidence.push({ tool, params, result });
 
   const assumed = plan.assumedPeriod
