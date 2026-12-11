@@ -703,4 +703,19 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(sensors.mode).toBe("not_supported");
     expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
   });
+
+  it("ranks pressure extremes in one physical unit (#2279 review)", async () => {
+    const { run } = fakeTools({
+      get_pressure_statistics: () => ({
+        status: "available",
+        items: [
+          { ...statistics("115-1", 100, 200, 150), metric: "pressure.process", unit: "kPa" },
+          { ...statistics("115-2", 1, 3, 2), metric: "pressure.process", unit: "bar" },
+        ],
+      }),
+    });
+    const result = await answerFastQuery("maximum pressure of CoolesSlim yesterday", run, OPTIONS);
+    const lines = result.text.split("\n");
+    expect(lines[1]).toContain("115-2");
+  });
 });

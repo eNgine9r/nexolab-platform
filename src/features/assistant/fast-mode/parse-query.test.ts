@@ -1202,6 +1202,19 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("asks about end-only date bounds and refuses zero durations (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim before 2026-12-10",
+      "середня температура вітрини до 10.12",
+      "average temperature of CoolesSlim for 0 hours",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

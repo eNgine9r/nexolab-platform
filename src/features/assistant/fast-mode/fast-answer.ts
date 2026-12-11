@@ -251,6 +251,33 @@ function metricFamily(metric: string | undefined): "temperature" | "pressure" | 
   return null;
 }
 
+/** A value in its family's base unit (°C, bar), or null when the unit is not known to convert. */
+function physical(value: number, unit: string | null | undefined): number | null {
+  switch ((unit ?? "degC").trim().toLowerCase()) {
+    case "degc":
+    case "°c":
+    case "c":
+      return value;
+    case "k":
+      return value - 273.15;
+    case "degf":
+    case "°f":
+      return ((value - 32) * 5) / 9;
+    case "bar":
+      return value;
+    case "kpa":
+      return value / 100;
+    case "mpa":
+      return value * 10;
+    case "pa":
+      return value / 100_000;
+    case "psi":
+      return value * 0.0689476;
+    default:
+      return null;
+  }
+}
+
 /** The same rule as the AI-01 tools (`matchesMetric`): the family itself or one of its dotted ids. */
 function metricMatches(metric: string, wanted: string | null): boolean {
   if (!wanted) return true;
@@ -625,20 +652,30 @@ export async function answerFastQuery(
   if (!plan.sensorRef && plan.aggregation.length === 1) {
     // «яка найтепліша точка» / «максимальна температура»: the extreme across the sensors, with who has it
     const key = plan.aggregation[0];
-    if (key === "maximum" || key === "minimum") {
-      const best = items.reduce<Statistics | null>((current, item) => {
-        const value = item[key];
-        if (value === null) return current;
-        if (!current || current[key] === null) return item;
-        return key === "maximum"
-          ? value > (current[key] as number)
-            ? item
-            : current
-          : value < (current[key] as number)
-            ? item
-            : current;
-      }, null);
-      if (best) items = [best, ...items.filter((item) => item !== best)];
+    // #2279 review: values are ranked in one physical unit (kPa and bar compared as pressures); an item whose unit
+    // cannot be converted is never ranked against the others
+    const comparable = items.map((item) =>
+      item[key] === null ? null : physical(item[key] as number, item.unit),
+    );
+    if (
+      (key === "maximum" || key === "minimum") &&
+      comparable.every((value, index) => value !== null || items[index][key] === null)
+    ) {
+      let bestIndex = -1;
+      comparable.forEach((value, index) => {
+        if (value === null) return;
+        if (bestIndex < 0) bestIndex = index;
+        else if (
+          key === "maximum"
+            ? value > (comparable[bestIndex] as number)
+            : value < (comparable[bestIndex] as number)
+        )
+          bestIndex = index;
+      });
+      if (bestIndex >= 0) {
+        const best = items[bestIndex];
+        items = [best, ...items.filter((item) => item !== best)];
+      }
     }
   }
   return answer(

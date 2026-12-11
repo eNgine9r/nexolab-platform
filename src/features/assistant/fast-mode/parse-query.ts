@@ -1074,6 +1074,19 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
     }
     return { type: "invalid_date", label: first.label, reason: BOTH_BOUNDS_REASON };
   }
+  if (
+    dates.length === 1 &&
+    /(?:^|[\s,(])(?:before|until|till|up to|до|по|раніше за|раніше)\s+(?:\d{4}-\d{2}-\d{2}|\d{2}\.\d{2})/iu.test(
+      text,
+    )
+  ) {
+    // #2279 review: an end-only bound («before 2026-12-10») has no start; it is asked about, never read as that day
+    return {
+      type: "invalid_date",
+      label: first?.type === "absolute" ? first.label : "дата",
+      reason: BOTH_BOUNDS_REASON,
+    };
+  }
   if (dates.length) return dates[0];
   // #2279 review: a range with an «ago» bound («from 2 hours ago to today») is read from its durations below; the
   // day it names is its other bound, never the whole period
@@ -1167,7 +1180,14 @@ function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidD
       };
     }
     const hours = groups[0].hours;
-    return hours > 0 ? { type: "relative", hours } : null;
+    // #2279 review: a zero duration is an invalid period, never the 24-hour default
+    return hours > 0
+      ? { type: "relative", hours }
+      : {
+          type: "invalid_date",
+          label: "0",
+          reason: "Тривалість періоду має бути більшою за нуль. Уточніть, будь ласка.",
+        };
   }
   if (stems("годин", "hour").test(text)) return { type: "relative", hours: 1 };
   if (stems("доб", "день", "24 год", "day").test(text)) return { type: "relative", hours: 24 };
