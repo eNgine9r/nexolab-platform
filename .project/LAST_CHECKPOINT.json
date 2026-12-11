@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-11T12:15:00Z",
+  "timestamp": "2026-12-11T13:20:00Z",
   "actor": "codex",
-  "event": "PRs #2264 (K120 move with identity, session follow) and #2266 (controllers without probes) complete; CI green except the #1447 vulnerability policy.",
+  "event": "PR #2244 (#1447) ready for the owner's decision: GREEN, 17 exact telemetry tuples to 2026-12-24 with per-finding rationale; object-storage CVE-2026-116591 fixed (#2269).",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6642,10 +6642,16 @@
     "evidence": "CI: Device Agent suite and a service-level whole-path test (two probes, six, rollback) with a simulated agent"
   },
   "vulnerability_exception_1447": {
-    "expired": "2026-12-08",
-    "scan": "run 48648124418: telemetry-service 17 HIGH, 0 CRITICAL, none with a fixed version; four other images clean",
-    "proposal": "draft PR #2244: the 17 exact findings until 2026-12-24, CI and merging only",
-    "decision": "Product Owner, pending; not renewed by the agent"
+    "pr": 2244,
+    "head": "63d5af69",
+    "state": "draft, all checks green, awaiting owner decision",
+    "term_proposed": "2026-12-24",
+    "tuples": 17,
+    "scan_runs": [
+      48782519634,
+      48783645409
+    ],
+    "object_storage_fix": 2269
   },
   "release_candidate_ce27c7ff": {
     "source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
