@@ -680,7 +680,15 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         enrolled_profile: str | None = None
         with self._bus_operation_lock, self._registry_lock:
             current = self._registry
+            # #2236: read again under the locks. A concurrent request with the same identifier may have
+            # journaled this activation meanwhile; deciding on the earlier read would overwrite its record,
+            # the count to return to included.
+            journal = self._commissioning_activation_journal.load(request.activation_id)
             if journal is not None:
+                if journal["fingerprint_sha256"] != fingerprint:
+                    raise ValueError("activation_id was already used for a different commissioning identity")
+                if journal["state"] in {"active", "rolled_back", "recovery_required"}:
+                    return self._activation_response(request, journal)
                 self._require_activation_not_superseded(request)
             if journal is not None and journal["state"] == "prepared":
                 state = self._prepared_activation_state(current, journal)
@@ -873,7 +881,7 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         mine = self._commissioning_activation_journal.sequence(request.activation_id)
         if mine is None:
             return
-        for other in self._commissioning_activation_journal.active():
+        for other in self._commissioning_activation_journal.holding():
             if (
                 other["sequence"] > mine
                 and other.get("bus_id") == request.bus_id
@@ -897,13 +905,18 @@ class DualBusAdaptiveRegistryDeviceAgent(AdaptiveRegistryDeviceAgent):
         mine = self._commissioning_activation_journal.sequence(request.activation_id)
         if mine is None:
             return
-        for other in self._commissioning_activation_journal.active():
+        # a later one that is journaled but not finished holds the instrument too: between its registry work and
+        # its «active» record an earlier rollback would undo what it is about to report
+        for other in self._commissioning_activation_journal.holding():
             if (
                 other["sequence"] > mine
                 and other.get("bus_id") == request.bus_id
                 and other.get("unit_id") == request.unit_id
             ):
-                raise ValueError("a later activation of this instrument is active; roll that activation back first")
+                raise ValueError(
+                    "a later activation of this instrument is active or not finished; "
+                    "roll that activation back first"
+                )
 
     @staticmethod
     def _section_reprofile_reverted(

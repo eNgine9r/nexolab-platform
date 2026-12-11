@@ -103,8 +103,9 @@ class CommissioningActivationJournal:
             raise RuntimeError("activation journal document is invalid")
         return {"fingerprint_sha256": str(row[0]), "state": str(row[1]), **document}
 
-    def active(self) -> list[dict[str, Any]]:
-        """Every activation that is recorded as active, with its identifier and its place in the journal.
+    def holding(self) -> list[dict[str, Any]]:
+        """Every activation that holds something in the registry: active ones and those that were journaled
+        but are not finished (`reprofiling`, `prepared`), with its identifier and its place in the journal.
 
         `sequence` is the order in which activations were first journaled. It is the row's own number: an
         update keeps it and rows are never deleted, so it tells two activations apart even when neither
@@ -112,7 +113,8 @@ class CommissioningActivationJournal:
         """
         with self._lock:
             rows = self._connection.execute(
-                "SELECT activation_id, rowid, document FROM commissioning_activation_journal WHERE state = 'active'"
+                "SELECT activation_id, rowid, document FROM commissioning_activation_journal "
+                "WHERE state IN ('active', 'prepared', 'reprofiling')"
             ).fetchall()
         documents = []
         for activation_id, sequence, encoded in rows:

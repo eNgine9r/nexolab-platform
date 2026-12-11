@@ -453,6 +453,106 @@ class Xjp60dSectionTests(unittest.TestCase):
         finally:
             case.tearDown()
 
+    def test_a_repeated_request_that_read_the_journal_too_early_does_not_overwrite_the_rollback_record(self):
+        from unittest.mock import patch
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                return device.profile_version, [
+                    t.lifecycle for t in registry.document.targets if t.device_id == device.device_id
+                ]
+
+            assert case.agent.commissioning_activation(request("two", 2))["state"] == "active"
+            first = case.agent.commissioning_activation(request("six", 6))
+            assert first["state"] == "active"
+            journal = case.agent._commissioning_activation_journal
+            recorded = journal.load("six")
+            assert recorded["reprofile"]["from"] == "dixell-xjp60d-sections-v1-2"
+
+            # an overlapping request with the same identifier read the journal before the first one wrote it
+            real_load = journal.load
+            stale = {"left": 1}
+
+            def early_read(activation_id):
+                if activation_id == "six" and stale["left"]:
+                    stale["left"] -= 1
+                    return None
+                return real_load(activation_id)
+
+            with patch.object(journal, "load", side_effect=early_read):
+                again = case.agent.commissioning_activation(request("six", 6))
+
+            assert again["state"] == "active"
+            assert journal.load("six") == recorded
+            # so the rollback still knows the count to return to
+            assert case.agent.commissioning_activation(request("six", 6, action="rollback"))["state"] == "rolled_back"
+            assert state() == ("dixell-xjp60d-sections-v1-2", ["active"] * 2 + ["reserve"] * 4)
+        finally:
+            case.tearDown()
+
+    def test_rollback_is_refused_while_a_later_activation_is_between_its_registry_work_and_its_record(self):
+        from unittest.mock import patch
+        from test_dual_bus_main import CommissioningActivationRuntimeTests
+        from commissioning_activation import CommissioningActivationRequest
+        case = CommissioningActivationRuntimeTests()
+        case.setUp()
+        try:
+            case._allow_activation_adapter()
+
+            def request(activation_id, count, action="activate"):
+                return CommissioningActivationRequest(
+                    activation_id, action, "edge-01", "rs485-kk1", "/dev/serial/by-id/usb-kk1", 7,
+                    f"dixell-xjp60d-sections-{count}", f"dixell-xjp60d-sections-v1-{count}",
+                )
+
+            def state():
+                registry = case.agent._registry_snapshot()
+                device = next(d for d in registry.document.devices if d.bus_id == "rs485-kk1" and d.unit_id == 7)
+                return device.profile_version, [
+                    t.lifecycle for t in registry.document.targets if t.device_id == device.device_id
+                ]
+
+            assert case.agent.commissioning_activation(request("two", 2))["state"] == "active"
+            assert case.agent.commissioning_activation(request("four-a", 4))["state"] == "active"
+            journal = case.agent._commissioning_activation_journal
+            real_save = journal.save
+
+            def stop_before_active(activation_id, fingerprint, journal_state, document):
+                if activation_id == "four-b" and journal_state == "active":
+                    raise RuntimeError("stopped before the active record was written")
+                return real_save(activation_id, fingerprint, journal_state, document)
+
+            # «four-b» has done its registry work and is journaled as prepared, but has not reported yet
+            with patch.object(journal, "save", side_effect=stop_before_active):
+                with self.assertRaisesRegex(RuntimeError, "stopped before the active record"):
+                    case.agent.commissioning_activation(request("four-b", 4))
+            assert journal.load("four-b")["state"] == "prepared"
+            owned = state()
+            assert owned == ("dixell-xjp60d-sections-v1-4", ["active"] * 4 + ["reserve"] * 2)
+
+            with self.assertRaisesRegex(ValueError, "later activation of this instrument is active or not finished"):
+                case.agent.commissioning_activation(request("four-a", 4, action="rollback"))
+            assert state() == owned
+
+            # it then reports success, and what it reports is true
+            assert case.agent.commissioning_activation(request("four-b", 4))["state"] == "active"
+            assert state() == owned
+        finally:
+            case.tearDown()
+
     def test_a_stop_between_the_count_increase_and_its_journal_can_still_be_rolled_back(self):
         from unittest.mock import patch
         from test_dual_bus_main import CommissioningActivationRuntimeTests
