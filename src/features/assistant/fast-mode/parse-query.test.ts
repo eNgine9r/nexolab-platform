@@ -726,6 +726,27 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("compare CoolesSlim today with yesterday", CONTEXT).intent).toBe("compare_periods");
   });
 
+  it("takes zone-qualified timestamps exactly and refuses impossible dates with times (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2026-12-10T10:00Z to 2026-12-10T12:00Z", CONTEXT)
+        .timeRange,
+    ).toMatchObject({ type: "absolute", from: "2026-12-10T10:00:00.000Z", to: "2026-12-10T12:00:00.000Z" });
+    expect(
+      parseQuery("temperature of CoolesSlim from 2026-12-10T10:00+02:00 to 2026-12-10T12:00+02:00", CONTEXT)
+        .timeRange,
+    ).toMatchObject({ from: "2026-12-10T08:00:00.000Z", to: "2026-12-10T10:00:00.000Z" });
+    expect(parseQuery("temperature of CoolesSlim today from 08:00 UTC to 10:00 UTC", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+    expect(
+      parseQuery("average temperature of CoolesSlim from 2026-02-30 10:00 to 2026-02-30 12:00", CONTEXT)
+        .intent,
+    ).toBe("unavailable_or_invalid");
+    expect(parseQuery("temperature of CoolesSlim on 2026-02-30 from 10:00 to 12:00", CONTEXT).intent).toBe(
+      "unavailable_or_invalid",
+    );
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

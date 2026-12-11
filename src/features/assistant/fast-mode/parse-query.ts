@@ -449,7 +449,45 @@ function localInstant(
  * #2279 review: «today from 08:00 to 10:00», «вчора з 8:00 до 12:30», «since 06:00». Clock times bound the day
  * they belong to (a named date, yesterday or today); they are never dropped in favour of the whole day.
  */
+/** A real calendar date (no 30 February, no month 13). */
+function isCalendarDate([year, month, day]: [number, number, number]): boolean {
+  return month >= 1 && month <= 12 && day >= 1 && day <= new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/**
+ * #2279 review: timestamps that carry their own zone («2026-12-10T10:00Z», «…+02:00») are taken exactly as written;
+ * a clock time qualified by a zone word («10:00 UTC») is not silently read in the local zone.
+ */
+function zonedTimestamps(text: string, now: Date): PlanTimeRange | InvalidDate | null {
+  const stamps = [
+    ...text.matchAll(/(\d{4}-\d{2}-\d{2})t(\d{2}:\d{2}(?::\d{2})?)(z|[+-]\d{2}:?\d{2})(?![\p{N}])/giu),
+  ];
+  if (stamps.length) {
+    const instants = stamps.map((stamp) => {
+      const zone = stamp[3].toLowerCase() === "z" ? "Z" : stamp[3].replace(/^([+-]\d{2})(\d{2})$/u, "$1:$2");
+      return new Date(`${stamp[1]}T${stamp[2]}${zone}`);
+    });
+    const label = stamps.map((stamp) => stamp[0].toUpperCase()).join("–");
+    if (instants.some((instant) => !Number.isFinite(instant.getTime())) || stamps.length > 2) {
+      return { type: "invalid_date", label };
+    }
+    const from = instants[0];
+    const to = instants.length === 2 ? instants[1] : now;
+    const end = to.getTime() > now.getTime() ? now : to;
+    if (from.getTime() >= end.getTime() || end.getTime() - from.getTime() > MAX_PERIOD_HOURS * 3_600_000) {
+      return { type: "invalid_date", label };
+    }
+    return { type: "absolute", from: from.toISOString(), to: end.toISOString(), label };
+  }
+  if (/(?<![\p{N}])\d{1,2}:\d{2}\s*(?:utc|gmt|z(?![\p{L}])|[+-]\d{1,2})/iu.test(text)) {
+    return { type: "invalid_date", label: "час з іншим часовим поясом" };
+  }
+  return null;
+}
+
 function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
+  const zoned = zonedTimestamps(text, now);
+  if (zoned) return zoned;
   const times = [
     ...text.matchAll(/(?<![\p{N}:.])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\p{N}:])(?!\.\d)/gu),
   ].filter(
@@ -458,6 +496,9 @@ function clockPeriod(text: string, now: Date, timeZone: string): PlanTimeRange |
   );
   if (!times.length) return null;
   const dates = explicitDates(text, now, timeZone);
+  // #2279 review: an impossible date is never normalised into another day by the clock arithmetic
+  const impossible = dates.find((date) => !isCalendarDate(date));
+  if (impossible) return { type: "invalid_date", label: impossible.slice().reverse().join(".") };
   if (dates.length === 2 && times.length === 2) {
     // «from 2026-12-10 10:00 to 2026-12-11 06:00»: each time belongs to its own date
     const [first, second] = dates;
