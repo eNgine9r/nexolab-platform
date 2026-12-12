@@ -1497,6 +1497,17 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("checks each unit against its own quantity (#2279 review)", () => {
+    expect(
+      parseQuery("current temperature in °C and pressure in bar of CoolesSlim", CONTEXT).intent,
+    ).not.toBe("unavailable_or_invalid");
+    expect(
+      parseQuery("current pressure in bar and temperature in °C of CoolesSlim", CONTEXT).intent,
+    ).not.toBe("unavailable_or_invalid");
+    expect(parseQuery("temperature in bar", CONTEXT).intent).toBe("unavailable_or_invalid");
+    expect(parseQuery("Покажи тиск у кельвінах", CONTEXT).intent).toBe("unavailable_or_invalid");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

@@ -233,11 +233,11 @@ const UNAVAILABLE_METRICS = stems(
   "mass flow",
   "витрат\\p{L}* холодоагент",
 );
+// #2279 review: a unit belongs to the quantity right before it; it is never read across the other quantity
+// («temperature in °C and pressure in bar» is valid)
 const WRONG_UNITS = [
-  /тиск\p{L}*.*(?:кельвін|°c|градус)/iu,
-  /pressure.*(?:kelvin|°c|degrees?)/iu,
-  /температур\p{L}*.*(?:\bбар\b|\bbar\b|паскал|кпа|мпа)/iu,
-  /temp\p{L}*.*(?:\bbar\b|pascal|kpa|mpa)/iu,
+  /(?:тиск|pressure)\p{L}*(?:(?!температ|temp)[^]){0,24}?(?:кельвін|kelvin|°c|градус|degrees?)/iu,
+  /(?:температур|temp)\p{L}*(?:(?!тиск|pressure)[^]){0,24}?(?:(?<![\p{L}])(?:бар|bar)(?![\p{L}])|паскал|pascal|кпа|kpa|мпа|mpa)/iu,
 ];
 
 const TEMPERATURE = stems("температ", "тепература", "темп\\.", "темп ", "temp", "°c", "градус");
