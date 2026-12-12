@@ -68,6 +68,19 @@ CRITICAL_PREFIXES = ("infrastructure/", "scripts/", "security/", "tools/")
 DESTRUCTIVE_SQL = re.compile(
     r"\b(DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|DROP\s+COLUMN|DROP\s+SCHEMA|DROP\s+DATABASE|DROP\s+OWNED)\b",
     re.IGNORECASE)
+# #2361 review: `ALTER TABLE t DROP c` drops a column without the optional COLUMN keyword, also as one of several
+# comma-separated actions; DROP CONSTRAINT/DEFAULT/NOT NULL/EXPRESSION/IDENTITY lose no rows or values
+ALTER_DROP = re.compile(
+    r"\bALTER\s+TABLE\b[^;]*?(?:\s|,)DROP\s+(?!CONSTRAINT\b|DEFAULT\b|NOT\s+NULL\b|EXPRESSION\b|IDENTITY\b)",
+    re.IGNORECASE)
+
+
+def _destructive(text: str) -> str | None:
+    """The destructive statement found in SQL text, or None."""
+    hit = DESTRUCTIVE_SQL.search(text)
+    if hit:
+        return " ".join(hit.group(1).upper().split())
+    return "ALTER TABLE ... DROP" if ALTER_DROP.search(text) else None
 DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete() / sa.delete(t) (#2361 review)
 
 GATES = {
@@ -379,13 +392,13 @@ def revision_findings(source: str) -> list[str]:
     for node in ast.walk(tree):
         if id(node) in skip or not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
             continue
-        hit = DESTRUCTIVE_SQL.search(node.value)
+        hit = _destructive(node.value)
         if hit:
-            findings.append(f"destructive SQL outside downgrade(): {hit.group(1).upper()}")
+            findings.append(f"destructive SQL outside downgrade(): {hit}")
     for text in rendered:  # f-strings rendered whole (module constants and upgrade-reachable executes)
-        hit = DESTRUCTIVE_SQL.search(text)
+        hit = _destructive(text)
         if hit:
-            findings.append(f"destructive SQL outside downgrade(): {' '.join(hit.group(1).upper().split())}")
+            findings.append(f"destructive SQL outside downgrade(): {hit}")
     return sorted(set(findings))
 
 

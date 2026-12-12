@@ -119,6 +119,15 @@ class RevisionTests(unittest.TestCase):
                       crg.revision_findings(revision("    op.execute(CLEANUP)", "    pass", prelude)))
         truncate = crg.revision_findings(revision('    op.execute("TRUNCATE alert_transitions")', "    pass"))
         self.assertIn("destructive SQL outside downgrade(): TRUNCATE", truncate)
+        # #2361 review: ALTER TABLE ... DROP without COLUMN, and as one of several actions
+        for statement in ("ALTER TABLE telemetry_samples DROP value", "alter table t add x int, drop y",
+                          "ALTER TABLE IF EXISTS ONLY t DROP IF EXISTS c CASCADE"):
+            found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+            self.assertIn("destructive SQL outside downgrade(): ALTER TABLE ... DROP", found, statement)
+        for statement in ("ALTER TABLE t DROP CONSTRAINT fk", "ALTER TABLE t ALTER COLUMN c DROP DEFAULT",
+                          "ALTER TABLE t ALTER COLUMN c DROP NOT NULL"):
+            harmless = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+            self.assertEqual(harmless, [], statement)
         # #2361 review: a dropped schema, database or owned set takes its rows with it
         for statement, label in (("DROP SCHEMA archived CASCADE", "DROP SCHEMA"), ("drop database old", "DROP DATABASE"),
                                  ("DROP OWNED BY legacy", "DROP OWNED")):
