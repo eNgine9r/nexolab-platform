@@ -14,6 +14,15 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+// the chart system draws on a canvas; here only what reaches it is checked
+const chartProps = vi.hoisted(() => vi.fn());
+vi.mock("./assistant-answer-chart", () => ({
+  AssistantAnswerChart: (props: { chart: { title: string; scene: { series: unknown[] } } }) => {
+    chartProps(props);
+    return <div data-testid="assistant-answer-chart">{props.chart.title}</div>;
+  },
+}));
+
 const download = vi.hoisted(() => vi.fn());
 vi.mock("@/features/live-dashboards/browser-download", () => ({ triggerBrowserBlobDownload: download }));
 
@@ -103,5 +112,48 @@ describe("assistant answer evidence (#2285, AI-08)", () => {
     expect(screen.queryByTestId("assistant-evidence-table")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "CSV" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Графіки вітрини" })).not.toBeInTheDocument();
+  });
+
+  it("draws a chart answer with the chart system, and no chart for other answers (#2285)", () => {
+    const evidence = reply().evidence.map((item) =>
+      item.tool === "get_temperature_statistics"
+        ? {
+            ...item,
+            result: {
+              items: [
+                {
+                  channelId: "rs485:115-2",
+                  compactLabel: "115-2",
+                  unit: "degC",
+                  series: [
+                    [1_000, 2.0],
+                    [2_000, 3.0],
+                  ],
+                  provenance: {
+                    period: {
+                      from: "2026-12-11T10:00:00Z",
+                      to: "2026-12-11T12:00:00Z",
+                      label: "останні 2 години",
+                    },
+                  },
+                },
+              ],
+            },
+          }
+        : item,
+    );
+    const { rerender } = render(
+      <AssistantReplyCard
+        reply={reply({
+          plan: { intent: "chart", metric: "temperature" } as AssistantReply["plan"],
+          evidence,
+        })}
+      />,
+    );
+    expect(screen.getByTestId("assistant-answer-chart")).toHaveTextContent("Температура");
+    expect(chartProps.mock.calls.at(-1)?.[0].chart.scene.series).toHaveLength(1);
+
+    rerender(<AssistantReplyCard reply={reply()} />);
+    expect(screen.queryByTestId("assistant-answer-chart")).not.toBeInTheDocument();
   });
 });

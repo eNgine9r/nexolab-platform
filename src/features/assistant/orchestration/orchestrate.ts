@@ -144,10 +144,6 @@ const OTHER_SUBJECTS: ReadonlySet<FastPlan["intent"]> = new Set<FastPlan["intent
 const ALL_SENSORS = /(?<![\p{L}])(?:all|every|усі|всі|усіх|всіх|кожн\p{L}*)(?![\p{L}])/iu;
 
 const NOT_SUPPORTED_TEXT: Partial<Record<FastPlan["intent"], { uk: string; en: string }>> = {
-  chart: {
-    uk: "Графік у відповіді асистента ще недоступний. Відкрийте графік обладнання на його сторінці.",
-    en: "Charts in the assistant's answers are not available yet. Open the equipment chart on its page.",
-  },
   compare_test_sessions: {
     uk: "Порівняння випробувань асистент ще не робить.",
     en: "The assistant cannot compare test sessions yet.",
@@ -312,6 +308,7 @@ export async function answerQuestion(
   const previous = previousPlan(state);
   const fast = await answerFastQuery(question, dependencies.run, { ...fastOptions, previous });
   const lang = fast.plan.lang;
+  const chart = fast.plan.intent === "chart";
 
   if (fast.mode !== "needs_llm") {
     // only an answered question (or a calculation that stays refused for its follow-ups) moves the context; an unknown
@@ -356,8 +353,8 @@ export async function answerQuestion(
       mode: "clarification",
       text:
         lang === "uk"
-          ? "Аналіз робиться за період. Назвіть його (наприклад, «за останню годину») або запитайте поточні показання."
-          : "An analysis covers a period. Name it (e.g. «over the last hour») or ask for the current readings.",
+          ? `${chart ? "Графік будується" : "Аналіз робиться"} за період. Назвіть його (наприклад, «за останню годину») або запитайте поточні показання.`
+          : `${chart ? "A chart" : "An analysis"} covers a period. Name it (e.g. «over the last hour») or ask for the current readings.`,
     });
   }
   if (
@@ -447,11 +444,19 @@ export async function answerQuestion(
   const facts: string[] = quantities.assumed
     ? [
         lang === "uk"
-          ? "Величину не названо: аналіз за температурою."
-          : "No quantity named: analysing temperature.",
+          ? chart
+            ? "Величину не названо: графік температури."
+            : "Величину не названо: аналіз за температурою."
+          : chart
+            ? "No quantity named: charting temperature."
+            : "No quantity named: analysing temperature.",
       ]
     : [];
-  for (const factPlan of factPlans(analysisPlan, quantities.metrics, equipment)) {
+  // #2285 (AI-08): a chart is the statistics of its period with their points; data quality is not part of it
+  const plans = factPlans(analysisPlan, quantities.metrics, equipment).filter(
+    (factPlan) => !chart || factPlan.intent !== "data_quality",
+  );
+  for (const factPlan of plans) {
     const answer = await answerPlan(factPlan, dependencies.run, fastOptions);
     evidence.push(...answer.evidence);
     // an unknown sensor, a missing period or a refused parameter is the answer; no explanation is made without facts
@@ -460,6 +465,15 @@ export async function answerQuestion(
   }
   const withFacts = { ...fast, plan: analysisPlan, evidence };
   const conversation = rememberTurn(state, analysisPlan, now);
+  if (chart) {
+    // the page draws the chart from the statistics evidence; no model phrases a chart
+    return reply(withFacts, conversation, {
+      mode: "answer",
+      source: "fast_mode",
+      facts,
+      text: facts.join("\n"),
+    });
+  }
   const factsReply = (fallback: FallbackReason) =>
     reply(withFacts, conversation, {
       mode: "answer",

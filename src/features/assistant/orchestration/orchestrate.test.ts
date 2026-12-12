@@ -626,6 +626,38 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     });
   });
 
+  it("answers a chart question with the statistics the page draws, without a model or data quality (#2285)", async () => {
+    const { run, calls } = fakeTools();
+    const model = explainer(async () => "-0.6 °C");
+    const reply = await answerQuestion(
+      "Покажи графік температури вітрини за добу",
+      { run, explainer: model },
+      OPTIONS,
+    );
+    expect(reply).toMatchObject({ mode: "answer", source: "fast_mode", fallback: null, explanation: null });
+    expect(reply.plan).toMatchObject({ intent: "chart", metric: "temperature" });
+    expect(calls.map((call) => call.name)).toContain("get_temperature_statistics");
+    expect(calls.map((call) => call.name)).not.toContain("get_data_quality");
+    expect(model.requests).toHaveLength(0);
+    expect(reply.text).toContain("115-2: мін -0.6 °C");
+
+    const pressure = await answerQuestion("Покажи графік тиску вітрини за добу", { run }, OPTIONS);
+    expect(pressure.plan).toMatchObject({ intent: "chart", metric: "pressure" });
+    expect(calls.map((call) => call.name)).toContain("get_pressure_statistics");
+
+    const assumed = await answerQuestion("покажи графік вітрини", { run }, OPTIONS);
+    expect(assumed.mode).toBe("answer");
+    expect(assumed.facts[0]).toBe("Величину не названо: графік температури.");
+
+    // a chart restricted to an operating state is refused, never drawn for every state
+    const door = await answerQuestion(
+      "Покажи графік температури вітрини за добу, коли відчинені двері",
+      { run },
+      OPTIONS,
+    );
+    expect(door.mode).toBe("not_supported");
+  });
+
   it("asks or refuses instead of explaining without facts", async () => {
     const { run, calls } = fakeTools();
     const model = explainer(async () => "-0.6 °C");
@@ -654,8 +686,6 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     );
     expect(median.mode).toBe("not_supported");
 
-    const chart = await answerQuestion("покажи графік вітрини", { run, explainer: model }, OPTIONS);
-    expect(chart.mode).toBe("not_supported");
     const sessions = await answerQuestion(
       "Порівняй випробування 12 і 13",
       { run, explainer: model },

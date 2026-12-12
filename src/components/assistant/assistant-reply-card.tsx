@@ -17,9 +17,12 @@ import {
   tableToText,
   type EvidenceTable,
 } from "@/features/assistant/client/assistant-evidence";
+import { answerChart } from "@/features/assistant/client/assistant-chart";
 import type { AssistantReply } from "@/features/assistant/orchestration/orchestrate";
 import { XLSX_MEDIA_TYPE } from "@/features/export/dashboard-xlsx";
 import { triggerBrowserBlobDownload } from "@/features/live-dashboards/browser-download";
+
+import { AssistantAnswerChart } from "./assistant-answer-chart";
 
 const TONE: Record<ReplyTone, { icon: typeof Info; className: string }> = {
   ok: { icon: CheckCircle2, className: "border-emerald-300/20 text-emerald-200" },
@@ -92,6 +95,7 @@ export function AssistantReplyCard({ reply }: { reply: AssistantReply }) {
   const Icon = tone.icon;
   const tools = [...new Set(reply.evidence.map((item) => item.tool))];
   const tables = useMemo(() => evidenceTables(reply), [reply]);
+  const chart = useMemo(() => answerChart(reply), [reply]);
   const equipmentId = chartEquipmentId(reply);
   const draft = isDraftConclusion(reply);
   const [notice, setNotice] = useState<string | null>(null);
@@ -139,6 +143,7 @@ export function AssistantReplyCard({ reply }: { reply: AssistantReply }) {
       <p className="leading-6 whitespace-pre-wrap text-slate-100" data-testid="assistant-reply-text">
         {reply.text}
       </p>
+      {chart ? <AssistantAnswerChart chart={chart} /> : null}
       {tables.map((table, index) => (
         <EvidenceTableView key={index} table={table} />
       ))}

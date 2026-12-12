@@ -1819,6 +1819,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       // #2282 review: an analysis restricted to an operating state is answered from the same unconditional facts
       "analysis",
       "conclusion",
+      // #2285: a chart restricted to an operating state would plot every state
+      "chart",
     ].includes(result.intent) &&
     (DEFROST.test(text) ||
       COMPRESSOR.test(text) ||
