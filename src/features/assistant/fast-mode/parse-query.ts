@@ -492,8 +492,9 @@ export function hasValueCondition(text: string): boolean {
   // #2279 review: a value written in words («two», «вісім», «eleven»)
   const numberWord = String.raw`(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|\p{L}+ty|hundred|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|сто)`;
   // a compound magnitude in words («twenty one», «one hundred and two», «двадцять один»)
-  const numberWords = String.raw`${numberWord}(?:[\s-]+(?:and\s+|і\s+)?${numberWord})*`;
-  const value = String.raw`(?:${number}|${numberWords})`;
+  // a spoken sign («negative two», «minus 2», «мінус два», «plus eight») belongs to the value
+  const numberWords = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+)?${numberWord}(?:[\s-]+(?:and\s+|і\s+)?${numberWord})*`;
+  const value = String.raw`(?:(?:(?:negative|minus|plus|мінус|плюс)\s+)?${number}|${numberWords})`;
   const notDuration = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів))`;
   const words = String.raw`(?:above|below|over|under|exceed\p{L}*|greater than|less than|higher than|lower than|more than|at most|at least|up to|вище|нижче|більше|менше|понад|перевищ\p{L}*|щонайбільше|щонайменше)`;
   // #2279 review: a bounded range of values («between 2 and 8 °C», «від 2 до 8 °C») is a condition too; a value unit
@@ -504,7 +505,7 @@ export function hasValueCondition(text: string): boolean {
   const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from|outside(?:\s+of)?|поза(?:\s+межами)?|за\s+межами)\s+${value}(?:${unit})?\s*(?:\s(?:and|to|і|й|та|до|по)\s|[-–—])\s*${value}${unit}`;
   return (
     new RegExp(
-      String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?${number}(?![\p{N}]|[.,]\p{N})${notDuration}`,
+      String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?(?:(?:negative|minus|plus|мінус|плюс)\s+)?${number}(?![\p{N}]|[.,]\p{N})${notDuration}`,
       "iu",
     ).test(text) ||
     new RegExp(range, "iu").test(text) ||
