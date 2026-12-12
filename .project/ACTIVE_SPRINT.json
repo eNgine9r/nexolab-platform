@@ -14261,7 +14261,7 @@
     {
       "issue": 2355,
       "title": "Keep explicitly retired instruments out of new chart choices",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "scope": "Reconcile exact local registry identities in the picker. Preserve selections, historical charts and unavailable equipment.",
       "branch": "fix/2355-retired-chart-choices",
       "depends_on": [
@@ -14289,7 +14289,7 @@
     {
       "issue": 2350,
       "title": "Authorize confirmed commissioned channels for new session bindings",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "scope": "Use one local resolver for production choices and individual binds. Preserve archived session identity and the fixed reference preset.",
       "branch": "feat/2350-commissioned-session-bindings",
       "depends_on": [],
@@ -14298,6 +14298,23 @@
         "services/telemetry-service/app/refrigeration/commissioned_channels.py",
         "services/telemetry-service/app/sessions/",
         "services/telemetry-service/tests/",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2352,
+      "title": "Pick eligible measurements and show their native units in new sessions",
+      "lifecycle": "needs_validation",
+      "scope": "Use the binding service for selection and confirmation. Preserve frozen requests and show applicable limits only.",
+      "branch": "fix/2352-session-channel-picker",
+      "depends_on": [
+        2350
+      ],
+      "permitted_paths": [
+        "src/components/sessions/",
+        "src/features/test-sessions/",
+        "src/lib/sessions/",
+        "e2e/test-sessions-selector.production.e2e.ts",
         ".project/"
       ]
     }

@@ -1,3 +1,9 @@
+## 2026-12-12 — restored session channel selection in source (#2352)
+
+The commissioned binding service merged in #2354. The wizard now intersects the local observed inventory with the authenticated service options and revalidates the selected identities, units, ranges and profiles before starting a draft. Limits and the summary describe the actual measurements. Existing frozen requests retain their idempotency keys.
+
+Chromium on an isolated installation created a draft with one section temperature, one active power measurement and one raw voltage input. The service returned all three in their native units. The page fit 360 px and 1440 px widths. Local PostgreSQL integration also retained all 28 eligible synthetic series while excluding unconfirmed readings and a changed analog mode. No production session was created.
+
 ## 2026-12-12 — commissioned session binding service (#2350)
 
 The operator interval filter merged in #2351. The owner expanded new sessions to confirmed Dixell sections, metering and native analog inputs. On configured installations, the service checks active registration, commissioning, node ownership, freshness and units at selection and at save. The frozen analog range also controls subsequent attribution. Historical snapshots and the separate fixed reference preset retain their original meaning.

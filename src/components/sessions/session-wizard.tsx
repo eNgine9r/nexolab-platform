@@ -63,6 +63,17 @@ function sameSelection(left: readonly string[], right: readonly string[]): boole
   return left.every((value) => rightSet.has(value));
 }
 
+function sameBinding(left: SessionBindingOption, right: SessionBindingOption): boolean {
+  return (
+    bindingIdentity(left) === bindingIdentity(right) &&
+    left.device_type === right.device_type &&
+    left.analog_mode === right.analog_mode &&
+    left.profile_version === right.profile_version &&
+    left.register_key === right.register_key &&
+    left.register_address === right.register_address
+  );
+}
+
 export function SessionWizard() {
   const router = useRouter();
   const account = usePlatformAccount();
@@ -103,6 +114,7 @@ export function SessionWizard() {
     enabled: selectionEnabled,
     organizationId: configuredOrganizationId,
     credentialProvider: inventoryCredentials,
+    includeObserved: true,
   });
   const submission = useRef<AbortController | null>(null);
   const releaseSubmission = useRef<(() => void) | null>(null);
@@ -177,14 +189,12 @@ export function SessionWizard() {
         : "loading";
   const selectionError = bindingOptionsError ?? inventory.error;
   const selectedKeyCount = new Set(form.selectedTelemetryKeys).size;
-  const baseStepValid = useMemo(() => isWizardStepValid(step, form), [form, step]);
-  const stepValid =
-    step === 3
-      ? baseStepValid &&
-        selectionStatus === "ready" &&
-        selectedBindings.length === selectedKeyCount &&
-        selectedKeyCount > 0
-      : baseStepValid;
+  const selectionReady =
+    selectionStatus === "ready" && selectedBindings.length === selectedKeyCount && selectedKeyCount > 0;
+  const stepValid = isWizardStepValid(step, form, selectedBindings) && (!selectionEnabled || selectionReady);
+  const reviewBindings = formFrozen
+    ? (restored?.operation.bindingSnapshot ?? selectedBindings)
+    : selectedBindings;
 
   const update = <K extends keyof SessionWizardForm>(key: K, value: SessionWizardForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -202,7 +212,7 @@ export function SessionWizard() {
     // A frozen snapshot is replayed unchanged with its idempotency keys: it was validated when it was frozen, and
     // re-validating it under newer rules (#1933: required personnel) would leave an interrupted creation with no
     // way to finish, because the frozen fields cannot be edited. The server validates the payload again.
-    const invalidStep = operation.current.formSnapshot ? null : getWizardInvalidStep(form);
+    const invalidStep = operation.current.formSnapshot ? null : getWizardInvalidStep(form, selectedBindings);
     if (invalidStep !== null) {
       setStep(invalidStep);
       setError(
@@ -218,13 +228,38 @@ export function SessionWizard() {
     setError(null);
     try {
       const sessionClient = createSessionApiClient({ organizationId: configuredOrganizationId });
-      if (
-        !operation.current.bindingSnapshot &&
-        (selectionStatus !== "ready" ||
-          selectedBindings.length === 0 ||
-          selectedBindings.length !== selectedKeyCount)
-      ) {
-        throw new Error("Вибір каналів застарів або більше не дозволений для сесій. Оновіть вибір.");
+      // Recheck before the first POST. Interrupted requests replay the original frozen payload and keys.
+      if (!operation.current.bindingSnapshot) {
+        if (!selectionReady) {
+          setStep(3);
+          throw new Error("Вибір каналів застарів або більше не дозволений для сесій. Оновіть вибір.");
+        }
+        let options: SessionBindingOption[];
+        try {
+          options = await sessionClient.listProductionBindingOptions(controller.signal);
+        } catch (cause) {
+          if (controller.signal.aborted) return;
+          setStep(3);
+          setBindingOptionsStatus("error");
+          setBindingOptionsError(cause instanceof Error ? cause : new Error("Не вдалося перевірити канали."));
+          return;
+        }
+        if (controller.signal.aborted) return;
+        const current = buildSessionTelemetrySelectionModel(
+          hierarchyOrganizationId,
+          inventory.items,
+          options,
+        );
+        const checked = resolveSelectedSessionBindings(current, form.selectedTelemetryKeys);
+        if (
+          checked.length !== selectedBindings.length ||
+          !checked.every((binding, index) => sameBinding(binding, selectedBindings[index]))
+        ) {
+          setBindingOptions(options);
+          update("selectedTelemetryKeys", []);
+          setStep(3);
+          throw new Error("Доступність або конфігурація каналів змінилася. Підтвердьте вибір знову.");
+        }
       }
 
       if (operation.current.selectionKeys) {
@@ -237,9 +272,7 @@ export function SessionWizard() {
         operation.current.selectionKeys = [...form.selectedTelemetryKeys];
       }
 
-      const frozenBindings =
-        operation.current.bindingSnapshot ??
-        resolveSelectedSessionBindings(selectionModel, operation.current.selectionKeys);
+      const frozenBindings = operation.current.bindingSnapshot ?? selectedBindings;
       if (frozenBindings.length !== operation.current.selectionKeys.length) {
         throw new Error("Збережені канали більше не доступні в системі.");
       }
@@ -328,6 +361,7 @@ export function SessionWizard() {
             channel_id: binding.channel_id,
             metric: binding.metric,
             unit: binding.unit,
+            ...(binding.analog_mode != null ? { analog_mode: binding.analog_mode } : {}),
             binding_metadata: {
               source: "nexolab-dashboard-wizard-v2",
               selection_mode: "telemetry-point-selector",
@@ -489,9 +523,20 @@ export function SessionWizard() {
             />
           )}
           {step === 4 && <SamplingStep form={form} update={update} />}
-          {step === 5 && <LimitsStep form={form} update={update} />}
+          {step > 3 && !formFrozen && !selectionReady && (
+            <p role="status" className="mb-4 text-sm text-amber-300">
+              {selectionStatus === "loading"
+                ? "Перевіряємо вибрані канали…"
+                : "Поверніться до кроку «Обладнання» й оновіть вибір каналів."}
+            </p>
+          )}
+          {step === 5 && selectionReady && (
+            <LimitsStep form={form} update={update} bindings={selectedBindings} />
+          )}
           {step === 6 && <StagesStep form={form} update={update} />}
-          {step === 7 && <ReviewStep form={form} />}
+          {step === 7 && (formFrozen || selectionReady) && (
+            <ReviewStep form={form} bindings={reviewBindings} />
+          )}
 
           {error && (
             <div className="mt-5 rounded-2xl border border-red-300/15 bg-red-400/[0.045] p-4">
@@ -528,7 +573,7 @@ export function SessionWizard() {
           ) : (
             <button
               className="primary-button gap-2 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={submitting || selectedKeyCount === 0}
+              disabled={submitting || selectedKeyCount === 0 || (!formFrozen && !selectionReady)}
               onClick={() => void submit()}
             >
               {submitting ? (

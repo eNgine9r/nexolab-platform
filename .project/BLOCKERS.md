@@ -1,6 +1,6 @@
 ## 2026-12-12 — new session wizard needs commissioned instruments (#2350)
 
-The deployed wizard has no eligible choices at the binding step. Its fixed server list allowed only two obsolete probes from the old catalog, both without readings. The current section probes continue to report and remain visible in monitoring. Reusing an old identity for a new instrument would misattribute results. The server fix in #2350 and the wizard in #2352 need a compatible release. The settings filter merged in #2351. All three changes remain undeployed. Keep the recovery gate in #1428 and separate site approval.
+The deployed wizard has no eligible choices at the binding step. Its fixed server list allowed only two obsolete probes from the old catalog, both without readings. The current section probes continue to report and remain visible in monitoring. Reusing an old identity for a new instrument would misattribute results. The service merged in #2354. The matching wizard #2352 passed the local combined Chromium and API check. The site still needs a compatible release. The settings filter merged in #2351. All three changes remain undeployed. Keep the recovery gate in #1428 and separate site approval.
 
 ## 2026-12-12 — closed inventory subset, separate UI rollout (#1963, #2349)
 

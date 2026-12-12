@@ -48,6 +48,38 @@ function bindingOption(channelId: string): SessionBindingOption {
 }
 
 describe("Test Sessions telemetry selection", () => {
+  it("keeps only commissioned options by node, bus-qualified instrument, channel, metric and native unit", () => {
+    const bus = "commissioning-0123456789abcdef";
+    const channel = `${bus}:7-S01`;
+    const option = {
+      ...bindingOption(channel),
+      node_id: "edge-02",
+      equipment_id: `XJP60D-S:${bus}:7`,
+      device_type: "dixell-xjp60d-sections",
+      profile_version: "dixell-xjp60d-sections-v1-6",
+      register_key: "section-01",
+      register_address: 256,
+    };
+    const observed = inventoryItem(channel, {
+      channel_ref_id: null,
+      node_id: option.node_id,
+      equipment_id: option.equipment_id,
+    });
+    const inventory = [
+      { ...observed, node_id: "edge-03" },
+      { ...observed, equipment_id: "XJP60D-S:commissioning-abcdef0123456789:7" },
+      { ...observed, channel_id: `${bus}:7-S02` },
+      { ...observed, metric: "temperature.internal" },
+      { ...observed, native_unit: "degF" },
+      inventoryItem("106-03"),
+      observed,
+    ];
+    const model = buildSessionTelemetrySelectionModel("org", inventory, [option]);
+    expect(model.eligibleInventoryCount).toBe(1);
+    expect(resolveSelectedSessionBindings(model, model.hierarchy.orderedLeafKeys)).toEqual([option]);
+    expect(buildSessionTelemetrySelectionModel("org", inventory, []).eligibleInventoryCount).toBe(0);
+  });
+
   it("exposes only real inventory points that are server-authorized binding options", () => {
     const model = buildSessionTelemetrySelectionModel(
       "organization-1",

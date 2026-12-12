@@ -34,6 +34,18 @@ it("permits zero hysteresis/duration and the existing valid configuration", () =
     getWizardInvalidStep({ ...complete(), temperatureHysteresis: 0, temperatureDurationSeconds: 0 }),
   ).toBeNull();
 });
+
+it("validates only limits for the selected measurements", () => {
+  const form = { ...complete(), temperatureLower: 10, powerUpper: -1 };
+  const analog = [{ metric: "analog.input", unit: "uA" }];
+  expect(getWizardInvalidStep(form, analog)).toBeNull();
+  expect(wizardLimitRules(form, analog)).toEqual([]);
+  expect(getWizardInvalidStep(form, [{ metric: "temperature.probe", unit: "degC" }])).toBe(5);
+  expect(getWizardInvalidStep(form, [{ metric: "electrical.power.active", unit: "W" }])).toBe(5);
+  expect(
+    getWizardInvalidStep({ ...form, powerUpper: 20 }, [{ metric: "electrical.power.active", unit: "W" }]),
+  ).toBeNull();
+});
 it("uses the existing server text bounds, counting Unicode code points", () => {
   expect(getWizardInvalidStep({ ...complete(), sessionNumber: "x".repeat(65) })).toBe(0);
   expect(getWizardInvalidStep({ ...complete(), sessionNumber: "😀".repeat(64) })).toBeNull();

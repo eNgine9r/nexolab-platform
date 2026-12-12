@@ -79,6 +79,8 @@ export interface SessionMutationResponse {
   replayed: boolean;
 }
 
+export type AnalogInputMode = 0 | 1 | 2 | 3 | 4;
+
 export interface SessionBindingOption {
   node_id: string;
   equipment_id: string;
@@ -89,6 +91,7 @@ export interface SessionBindingOption {
   profile_version: string;
   register_key: string;
   register_address: number;
+  analog_mode?: AnalogInputMode;
 }
 
 export interface SessionBinding {

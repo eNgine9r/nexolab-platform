@@ -28,6 +28,7 @@ import type {
   SessionStatistics,
   StageAdvanceResponse,
 } from "./types";
+import { isSessionBindingValid } from "./inputs";
 import type {
   LimitSetInput,
   ProductionBindingsInput,
@@ -226,9 +227,24 @@ export class SessionApiClient {
   }
 
   listProductionBindingOptions(signal?: AbortSignal): Promise<SessionBindingOption[]> {
-    return this.request("/api/v1/sessions/binding-options/production", { signal }, (body) =>
-      assertArray<SessionBindingOption>(body, "Session binding options"),
-    );
+    return this.request("/api/v1/sessions/binding-options/production", { signal }, (body) => {
+      const options = assertArray<SessionBindingOption>(body, "Session binding options");
+      if (
+        !options.every(
+          (option) =>
+            isRecord(option) &&
+            isSessionBindingValid(option) &&
+            [option.device_type, option.profile_version, option.register_key].every(
+              (field) => typeof field === "string" && field.trim().length > 0,
+            ) &&
+            Number.isInteger(option.register_address) &&
+            option.register_address >= 0,
+        )
+      ) {
+        throw new SessionClientError("Некоректна конфігурація каналів випробування.", undefined, "contract");
+      }
+      return options;
+    });
   }
 
   addBinding(

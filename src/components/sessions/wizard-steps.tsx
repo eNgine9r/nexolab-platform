@@ -10,10 +10,13 @@ import {
 } from "lucide-react";
 
 import { TelemetryPointSelector } from "@/components/telemetry-selection/telemetry-point-selector";
+import { metricLabel } from "@/features/charts/operator-names";
+import { axisUnitLabel } from "@/features/charts/units";
 import type { TelemetryPointHierarchy } from "@/features/telemetry-selection/hierarchy";
-import type { SessionStageType } from "@/lib/sessions/types";
+import { sessionMeasurementLabel } from "@/features/test-sessions/telemetry-selection";
+import type { SessionBindingOption, SessionStageType } from "@/lib/sessions/types";
 
-import { isWizardStepValid, STAGE_TYPES, type SessionWizardForm } from "./wizard-model";
+import { isWizardStepValid, STAGE_TYPES, wizardLimitUnits, type SessionWizardForm } from "./wizard-model";
 
 export interface WizardStepProps {
   form: SessionWizardForm;
@@ -87,7 +90,11 @@ export function ObjectStep({ form, update }: WizardStepProps) {
           onChange={(event) => update("serialNumber", event.target.value)}
         />
       </Field>
-      <InfoCard title="Node assignment" value="edge-01" detail="Production Device Agent · fixed M4 scope" />
+      <InfoCard
+        title="Вузол вимірювань"
+        value="За вибраними каналами"
+        detail="Основним стане вузол із найбільшою кількістю вибраних каналів."
+      />
     </div>
   );
 }
@@ -151,10 +158,10 @@ export function EquipmentStep({
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-[9px] text-slate-500">
           <span className="rounded-full border border-white/[0.07] px-2.5 py-1">
-            Eligible: {eligibleCount}
+            Доступно: {eligibleCount}
           </span>
           <span className="rounded-full border border-white/[0.07] px-2.5 py-1">
-            Selected: {form.selectedTelemetryKeys.length}
+            Вибрано: {form.selectedTelemetryKeys.length}
           </span>
         </div>
       </div>
@@ -181,8 +188,10 @@ export function EquipmentStep({
 
       {selectionStatus === "ready" && eligibleCount === 0 && (
         <div className="rounded-2xl border border-amber-300/15 bg-amber-400/[0.04] p-5 text-[10px] leading-5 text-slate-400">
-          Немає каналів, дозволених для сесій випробувань. Перехід далі заблоковано — усі 34 канали
-          автоматично не підставляються.
+          Немає підтверджених каналів для випробування. Перевірте підключення й налаштування приладів.
+          <button type="button" className="secondary-button mt-3" onClick={onRetry}>
+            Оновити канали
+          </button>
         </div>
       )}
 
@@ -191,7 +200,7 @@ export function EquipmentStep({
           hierarchy={hierarchy}
           value={form.selectedTelemetryKeys}
           onConfirm={(selected) => update("selectedTelemetryKeys", selected)}
-          title="Telemetry points для сесії"
+          title="Канали випробування"
           maxSelection={eligibleCount}
         />
       )}
@@ -221,57 +230,70 @@ export function SamplingStep({ form, update }: WizardStepProps) {
   );
 }
 
-export function LimitsStep({ form, update }: WizardStepProps) {
+type SelectionProps = { bindings: readonly SessionBindingOption[] };
+
+const NO_LIMITS = "Для вибраних показників початкові допуски не задаються.";
+
+export function LimitsStep({ form, update, bindings }: WizardStepProps & SelectionProps) {
+  const { temperature, power } = wizardLimitUnits(bindings);
+  if (!temperature && !power) {
+    return <p className="text-sm text-slate-300">{NO_LIMITS}</p>;
+  }
   return (
     <div className="space-y-5">
-      <div>
-        <h3 className="text-sm font-semibold text-white">Температура 106-03 / 106-04</h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-4">
-          <NumberField
-            label="Нижня, °C"
-            value={form.temperatureLower}
-            onChange={(value) => update("temperatureLower", value)}
-          />
-          <NumberField
-            label="Верхня, °C"
-            value={form.temperatureUpper}
-            onChange={(value) => update("temperatureUpper", value)}
-          />
-          <NumberField
-            label="Гістерезис, °C"
-            min={0}
-            value={form.temperatureHysteresis}
-            step={0.1}
-            onChange={(value) => update("temperatureHysteresis", value)}
-          />
-          <NumberField
-            label="Тривалість порушення, с"
-            min={0}
-            step={1}
-            value={form.temperatureDurationSeconds}
-            onChange={(value) => update("temperatureDurationSeconds", value)}
-          />
+      {temperature && (
+        <div>
+          <h3 className="text-sm font-semibold text-white">Температура вибраних датчиків</h3>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            <NumberField
+              label={`Нижня, ${axisUnitLabel(temperature)}`}
+              value={form.temperatureLower}
+              onChange={(value) => update("temperatureLower", value)}
+            />
+            <NumberField
+              label={`Верхня, ${axisUnitLabel(temperature)}`}
+              value={form.temperatureUpper}
+              onChange={(value) => update("temperatureUpper", value)}
+            />
+            <NumberField
+              label={`Гістерезис, ${axisUnitLabel(temperature)}`}
+              min={0}
+              value={form.temperatureHysteresis}
+              step={0.1}
+              onChange={(value) => update("temperatureHysteresis", value)}
+            />
+            <NumberField
+              label="Тривалість порушення, с"
+              min={0}
+              step={1}
+              value={form.temperatureDurationSeconds}
+              onChange={(value) => update("temperatureDurationSeconds", value)}
+            />
+          </div>
         </div>
-      </div>
-      {!isWizardStepValid(5, form) && (
+      )}
+      {power && (
+        <div>
+          <h3 className="text-sm font-semibold text-white">Активна потужність вибраних лічильників</h3>
+          <div className="mt-3 max-w-xs">
+            <NumberField
+              label={`Верхня межа, ${axisUnitLabel(power)}`}
+              value={form.powerUpper}
+              onChange={(value) => update("powerUpper", value)}
+            />
+          </div>
+        </div>
+      )}
+      {!isWizardStepValid(5, form, bindings) && (
         <p role="alert" className="text-sm text-red-200">
-          Перевірте межі допусків і потужності. Гістерезис та тривалість не можуть бути від’ємними; тривалість
-          має бути цілою кількістю секунд.
+          {temperature &&
+            "Перевірте межі температури, невід’ємний гістерезис і тривалість у цілих секундах. "}
+          {power && "Верхня межа потужності має бути додатною."}
         </p>
       )}
-      <div className="border-t border-white/[0.055] pt-5">
-        <h3 className="text-sm font-semibold text-white">Активна потужність LE-01MP</h3>
-        <div className="mt-3 max-w-xs">
-          <NumberField
-            label="Верхня межа, Вт"
-            value={form.powerUpper}
-            onChange={(value) => update("powerUpper", value)}
-          />
-        </div>
-      </div>
       <div className="rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.035] p-4 text-[10px] leading-5 text-slate-400">
         <SlidersHorizontal className="mr-2 inline h-4 w-4 text-cyan-300" />
-        Limits створюються як append-only version 1.
+        Допуски діятимуть для всіх вибраних каналів відповідного показника й одиниці вимірювання.
       </div>
     </div>
   );
@@ -332,7 +354,21 @@ export function StagesStep({ form, update }: WizardStepProps) {
   );
 }
 
-export function ReviewStep({ form }: { form: SessionWizardForm }) {
+export function ReviewStep({ form, bindings }: { form: SessionWizardForm } & SelectionProps) {
+  const measurements = new Set(
+    bindings.map((binding) =>
+      sessionMeasurementLabel(`${metricLabel(binding.metric)} · ${axisUnitLabel(binding.unit)}`, binding),
+    ),
+  );
+  const { temperature, power } = wizardLimitUnits(bindings);
+  const limits: string[] = [];
+  if (temperature) {
+    limits.push(
+      `Температура ${form.temperatureLower}…${form.temperatureUpper} ${axisUnitLabel(temperature)}`,
+      `Гістерезис ${form.temperatureHysteresis} ${axisUnitLabel(temperature)} · ${form.temperatureDurationSeconds} с`,
+    );
+  }
+  if (power) limits.push(`Активна потужність ≤ ${form.powerUpper} ${axisUnitLabel(power)}`);
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <ReviewCard title="Сесія" lines={[form.sessionNumber, form.title, form.customer]} />
@@ -341,21 +377,10 @@ export function ReviewStep({ form }: { form: SessionWizardForm }) {
         title="Методика"
         lines={[form.standard, form.method, `Очікуваний інтервал даних: ${form.samplingSeconds} с`]}
       />
+      <ReviewCard title="Канали вимірювань" lines={[`Обрано каналів: ${bindings.length}`, ...measurements]} />
       <ReviewCard
-        title="Канали вимірювань"
-        lines={[
-          `Обрано каналів: ${form.selectedTelemetryKeys.length}`,
-          "Зберігаються лише обрані канали",
-          "Без автоматичного додавання всіх 34 каналів",
-        ]}
-      />
-      <ReviewCard
-        title="Допуски, версія 1"
-        lines={[
-          `${form.temperatureLower}…${form.temperatureUpper} °C`,
-          `Гістерезис ${form.temperatureHysteresis} °C`,
-          `Потужність ≤ ${form.powerUpper} Вт`,
-        ]}
+        title={limits.length ? "Допуски, версія 1" : "Допуски"}
+        lines={limits.length ? limits : [NO_LIMITS]}
       />
       <ReviewCard
         title="План етапів"
