@@ -1,0 +1,216 @@
+import { createXlsx, type XlsxSheet } from "@/features/export/xlsx-writer";
+
+import { formatNumber, unitText } from "../fast-mode/fast-answer";
+import type { AssistantReply } from "../orchestration/orchestrate";
+
+/**
+ * #2285 (AI-08): the evidence of an answer as tables built directly from the tool results — the same numbers, by the
+ * same rule (one decimal, no «-0.0»), with coverage and gaps shown. Copy, CSV and XLSX use these tables; nothing is
+ * computed here.
+ */
+
+export type EvidenceTable = { title: string; columns: string[]; rows: string[][] };
+
+type Reading = {
+  compactLabel?: string;
+  label?: string;
+  value?: number | null;
+  unit?: string | null;
+  fresh?: boolean;
+  capturedAt?: string | null;
+};
+
+type Statistics = {
+  compactLabel?: string;
+  label?: string;
+  unit?: string | null;
+  minimum?: number | null;
+  maximum?: number | null;
+  average?: number | null;
+  validCount?: number;
+  invalidCount?: number;
+  provenance?: {
+    period?: { label?: string };
+    recordCount?: number;
+    coveragePercent?: number | null;
+    gapCount?: number;
+    gapTotalSeconds?: number;
+  };
+};
+
+const TABLE_TITLE: Record<string, string> = {
+  get_current_readings: "Поточні показання",
+  get_temperature_statistics: "Статистика температури",
+  get_pressure_statistics: "Статистика тиску",
+  get_data_quality: "Якість даних",
+};
+
+function number(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) ? formatNumber(value) : "";
+}
+
+function count(value: number | null | undefined): string {
+  return typeof value === "number" && Number.isFinite(value) ? String(Math.round(value)) : "";
+}
+
+function sensor(item: { compactLabel?: string; label?: string }): string {
+  return item.compactLabel || item.label || "";
+}
+
+function items<T>(result: unknown): T[] {
+  const list = (result as { items?: unknown } | null)?.items;
+  return Array.isArray(list) ? (list as T[]) : [];
+}
+
+function time(iso: string | null | undefined, timeZone: string): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "";
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  })
+    .format(date)
+    .replace(",", "");
+}
+
+/** The tables of one answer: one per read tool that returned measurements. Evidence of a refusal is empty. */
+export function evidenceTables(
+  reply: Pick<AssistantReply, "evidence" | "mode">,
+  timeZone = "Europe/Kyiv",
+): EvidenceTable[] {
+  if (reply.mode !== "answer") return [];
+  const tables: EvidenceTable[] = [];
+  for (const { tool, result } of reply.evidence) {
+    const title = TABLE_TITLE[tool];
+    if (!title) continue;
+    if (tool === "get_current_readings") {
+      const rows = items<Reading>(result).map((item) => [
+        sensor(item),
+        // a stale value is never shown as current, here as in the answer
+        item.fresh === false ? "" : number(item.value),
+        unitText(item.unit),
+        item.fresh === false ? "застаріле" : item.value == null ? "немає значення" : "актуальне",
+        time(item.capturedAt, timeZone),
+      ]);
+      if (rows.length)
+        tables.push({ title, columns: ["Датчик", "Значення", "Одиниця", "Стан", "Виміряно"], rows });
+      continue;
+    }
+    const list = items<Statistics>(result);
+    if (!list.length) continue;
+    const period = list[0]?.provenance?.period?.label;
+    const heading = period ? `${title} · ${period}` : title;
+    if (tool === "get_data_quality") {
+      tables.push({
+        title: heading,
+        columns: [
+          "Датчик",
+          "Записів",
+          "Достовірних",
+          "Недостовірних",
+          "Покриття, %",
+          "Пропусків",
+          "Пропуски, с",
+        ],
+        rows: list.map((item) => [
+          sensor(item),
+          count(item.provenance?.recordCount),
+          count(item.validCount),
+          count(item.invalidCount),
+          number(item.provenance?.coveragePercent),
+          count(item.provenance?.gapCount),
+          count(item.provenance?.gapTotalSeconds),
+        ]),
+      });
+    } else {
+      tables.push({
+        title: heading,
+        columns: ["Датчик", "Мін", "Макс", "Середнє", "Одиниця", "Записів", "Покриття, %", "Пропусків"],
+        rows: list.map((item) => [
+          sensor(item),
+          number(item.minimum),
+          number(item.maximum),
+          number(item.average),
+          unitText(item.unit),
+          count(item.provenance?.recordCount),
+          number(item.provenance?.coveragePercent),
+          count(item.provenance?.gapCount),
+        ]),
+      });
+    }
+  }
+  return tables;
+}
+
+const NUMERIC = /^-?\d+(?:\.\d+)?$/u;
+
+/** One CSV cell: quoted when needed, and a text that a spreadsheet would run as a formula is neutralised. */
+function csvCell(value: string): string {
+  const safe = !NUMERIC.test(value) && /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
+  return /[",\n\r;]/u.test(safe) ? `"${safe.replace(/"/gu, '""')}"` : safe;
+}
+
+/** A table as CSV lines (comma-separated). */
+export function tableToCsv(table: EvidenceTable): string {
+  return [table.columns, ...table.rows].map((row) => row.map(csvCell).join(",")).join("\r\n");
+}
+
+/**
+ * The tables of an answer as one CSV file: UTF-8 with a BOM, so spreadsheets read Cyrillic; each table under its title,
+ * separated by an empty line.
+ */
+export function tablesToCsv(tables: readonly EvidenceTable[]): string {
+  const blocks = tables.map((table) => `${csvCell(table.title)}\r\n${tableToCsv(table)}`);
+  return `\uFEFF${blocks.join("\r\n\r\n")}\r\n`;
+}
+
+/** A table as tab-separated text for the clipboard (pastes into a spreadsheet as cells). */
+export function tableToText(table: EvidenceTable): string {
+  return [table.columns, ...table.rows]
+    .map((row) => row.map((cell) => cell.replace(/[\t\r\n]+/gu, " ")).join("\t"))
+    .join("\n");
+}
+
+/** Every table of an answer as one XLSX workbook, through the existing writer. */
+export function tablesToXlsx(tables: readonly EvidenceTable[], created: Date = new Date()): Uint8Array {
+  const sheets: XlsxSheet[] = tables.map((table, index) => ({
+    name: `${index + 1} ${table.title}`.slice(0, 31),
+    rows: [table.columns, ...table.rows],
+    numericColumns: new Set(
+      table.columns.filter(
+        (column) => column !== "Датчик" && column !== "Одиниця" && column !== "Стан" && column !== "Виміряно",
+      ),
+    ),
+  }));
+  return createXlsx(sheets, created);
+}
+
+/** «assistant-2026-12-11-1400» — no names or identifiers of the user. */
+export function evidenceFilename(extension: "csv" | "xlsx", now: Date = new Date()): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`;
+  return `assistant-${stamp}.${extension}`;
+}
+
+/** The cabinet whose monitoring charts back the answer, from the tool calls it made. */
+export function chartEquipmentId(reply: Pick<AssistantReply, "evidence" | "mode">): string | null {
+  if (reply.mode !== "answer") return null;
+  for (const { tool, params } of reply.evidence) {
+    if (tool === "list_equipment") continue;
+    const id = params.equipmentId;
+    if (typeof id === "string" && id) return id;
+  }
+  return null;
+}
+
+/** A conclusion is a draft for an engineer, never an approved protocol. */
+export function isDraftConclusion(reply: Pick<AssistantReply, "plan" | "mode">): boolean {
+  return reply.mode === "answer" && reply.plan.intent === "conclusion";
+}

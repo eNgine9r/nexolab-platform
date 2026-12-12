@@ -78,9 +78,14 @@ export function formatNumber(value: number): string {
   return fixed === "-0.0" ? "0.0" : fixed;
 }
 
+/** #2285 (AI-08): the unit as the answers write it («degC» → «°C»). */
+export function unitText(unit: string | null | undefined): string {
+  return unit ? (UNIT_TEXT[unit] ?? unit) : "";
+}
+
 function withUnit(value: number | null, unit: string | null): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  const text = unit ? (UNIT_TEXT[unit] ?? unit) : "";
+  const text = unitText(unit);
   return text ? `${formatNumber(value)} ${text}` : formatNumber(value);
 }
 

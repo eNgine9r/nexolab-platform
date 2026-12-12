@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+
+import type { AssistantReply } from "../orchestration/orchestrate";
+
+import {
+  chartEquipmentId,
+  evidenceFilename,
+  evidenceTables,
+  isDraftConclusion,
+  tablesToCsv,
+  tableToCsv,
+  tableToText,
+} from "./assistant-evidence";
+
+type Evidence = AssistantReply["evidence"];
+
+function reply(evidence: Evidence, overrides: Partial<AssistantReply> = {}): AssistantReply {
+  return {
+    mode: "answer",
+    source: "fast_mode",
+    plan: { intent: "temperature_statistics" } as AssistantReply["plan"],
+    text: "",
+    facts: [],
+    explanation: null,
+    fallback: null,
+    evidence,
+    conversation: { version: 1, turns: [] },
+    ...overrides,
+  };
+}
+
+const STATISTICS: Evidence = [
+  { tool: "list_equipment", params: {}, result: { items: [{ id: "cab-1", name: "CoolesSlim VCC L1250" }] } },
+  {
+    tool: "get_temperature_statistics",
+    params: { equipmentId: "cab-1", timeRange: { type: "relative", hours: 24 } },
+    result: {
+      status: "available",
+      items: [
+        {
+          compactLabel: "115-2",
+          unit: "degC",
+          minimum: -0.04,
+          maximum: 7.25,
+          average: 3.5,
+          validCount: 8600,
+          invalidCount: 40,
+          provenance: {
+            period: { label: "останні 24 години" },
+            recordCount: 8640,
+            coveragePercent: 99.2,
+            gapCount: 2,
+            gapTotalSeconds: 120,
+          },
+        },
+      ],
+    },
+  },
+];
+
+describe("assistant evidence views (#2285, AI-08)", () => {
+  it("builds tables from the tool results with the answers' number rule, coverage and gaps", () => {
+    const [table] = evidenceTables(reply(STATISTICS));
+    expect(table.title).toBe("Статистика температури · останні 24 години");
+    expect(table.columns).toEqual([
+      "Датчик",
+      "Мін",
+      "Макс",
+      "Середнє",
+      "Одиниця",
+      "Записів",
+      "Покриття, %",
+      "Пропусків",
+    ]);
+    // -0.04 is «0.0», never «-0.0»; 7.25 is «7.3» as in the text answer
+    expect(table.rows).toEqual([["115-2", "0.0", "7.3", "3.5", "°C", "8640", "99.2", "2"]]);
+  });
+
+  it("never shows a stale reading as a current value", () => {
+    const [table] = evidenceTables(
+      reply([
+        {
+          tool: "get_current_readings",
+          params: { equipmentId: "cab-1" },
+          result: {
+            items: [
+              {
+                compactLabel: "115-1",
+                value: 4.24,
+                unit: "degC",
+                fresh: true,
+                capturedAt: "2026-12-11T11:59:55Z",
+              },
+              {
+                compactLabel: "115-3",
+                value: 9.1,
+                unit: "degC",
+                fresh: false,
+                capturedAt: "2026-12-10T08:00:00Z",
+              },
+            ],
+          },
+        },
+      ]),
+    );
+    expect(table.rows[0]).toEqual(["115-1", "4.2", "°C", "актуальне", "11.12.2026 13:59:55"]);
+    expect(table.rows[1].slice(0, 4)).toEqual(["115-3", "", "°C", "застаріле"]);
+  });
+
+  it("shows no evidence for a refusal, a clarification or an unavailable answer", () => {
+    for (const mode of ["refusal", "clarification", "unavailable", "not_supported"] as const) {
+      expect(evidenceTables(reply(STATISTICS, { mode }))).toEqual([]);
+      expect(chartEquipmentId(reply(STATISTICS, { mode }))).toBeNull();
+    }
+  });
+
+  it("writes CSV that a spreadsheet cannot run as a formula, and keeps negative numbers numeric", () => {
+    const table = {
+      title: "t",
+      columns: ["Датчик", "Мін"],
+      rows: [
+        ['=HYPERLINK("x")', "-0.6"],
+        ["+cmd", "1.0"],
+        ['a "quoted", name', "2.0"],
+      ],
+    };
+    expect(tableToCsv(table).split("\r\n")).toEqual([
+      "Датчик,Мін",
+      `"'=HYPERLINK(""x"")",-0.6`,
+      "'+cmd,1.0",
+      '"a ""quoted"", name",2.0',
+    ]);
+    const file = tablesToCsv([table, { ...table, title: "second" }]);
+    expect(file.startsWith("\uFEFFt\r\n")).toBe(true);
+    expect(file.match(/\uFEFF/gu)).toHaveLength(1);
+    expect(tableToText(table).split("\n")[0]).toBe("Датчик\tМін");
+  });
+
+  it("links the cabinet the answer read, names files without user data and marks a conclusion as a draft", () => {
+    expect(chartEquipmentId(reply(STATISTICS))).toBe("cab-1");
+    expect(evidenceFilename("csv", new Date(2026, 11, 11, 14, 5))).toBe("assistant-2026-12-11-1405.csv");
+    expect(isDraftConclusion(reply([], { plan: { intent: "conclusion" } as AssistantReply["plan"] }))).toBe(
+      true,
+    );
+    expect(isDraftConclusion(reply([], { plan: { intent: "analysis" } as AssistantReply["plan"] }))).toBe(
+      false,
+    );
+  });
+});
