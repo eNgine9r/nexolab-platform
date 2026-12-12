@@ -210,6 +210,40 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
     return False
 
 
+def _called_helper(statement: ast.stmt, helpers: dict):
+    """The local helper a statement only calls (`_helper()` as a bare expression), or None."""
+    if (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)
+            and isinstance(statement.value.func, ast.Name)):
+        return helpers.get(statement.value.func.id)
+    return None
+
+
+def _does_nothing(function, helpers: dict, seen: frozenset = frozenset()) -> bool:
+    """Every statement is a no-op, or a call to a local helper that itself does nothing."""
+    if id(function) in seen:
+        return True
+    for statement in function.body:
+        if _is_noop([statement]):
+            continue
+        helper = _called_helper(statement, helpers)
+        if helper is None or not _does_nothing(helper, helpers, seen | {id(function)}):
+            return False
+    return True
+
+
+def _always_raises(function, helpers: dict, seen: frozenset = frozenset()) -> bool:
+    """A statement at the function's top level raises, directly or in a local helper that always raises."""
+    if id(function) in seen:
+        return False
+    for statement in function.body:
+        if isinstance(statement, ast.Raise):
+            return True
+        helper = _called_helper(statement, helpers)
+        if helper is not None and _always_raises(helper, helpers, seen | {id(function)}):
+            return True
+    return False
+
+
 def _reachable(start: ast.AST, helpers: dict) -> list:
     """``start`` and every local helper it calls, transitively."""
     seen: dict[int, ast.AST] = {id(start): start}
@@ -233,16 +267,17 @@ def revision_findings(source: str) -> list[str]:
     findings = []
     downgrade = _function(tree, "downgrade")
     upgrade = _function(tree, "upgrade")
-    if downgrade is None:
-        findings.append("no downgrade()")
-    elif _is_noop(downgrade.body) and not (upgrade is not None and _is_noop(upgrade.body)):
-        findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
-    elif any(isinstance(statement, ast.Raise) for statement in downgrade.body):
-        findings.append("downgrade() raises")
     constants = {target.id for node in tree.body if isinstance(node, ast.Assign) for target in node.targets
                  if isinstance(target, ast.Name)}
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
+    # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
+    if downgrade is None:
+        findings.append("no downgrade()")
+    elif _does_nothing(downgrade, helpers) and not (upgrade is not None and _does_nothing(upgrade, helpers)):
+        findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
+    elif _always_raises(downgrade, helpers):
+        findings.append("downgrade() raises")
     if upgrade is None:
         findings.append("no upgrade()")
     else:

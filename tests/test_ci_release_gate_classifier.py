@@ -91,6 +91,20 @@ class RevisionTests(unittest.TestCase):
         self.assertIn("downgrade() raises",
                       crg.revision_findings(revision(add, '    raise NotImplementedError("one way")')))
 
+    def test_a_downgrade_delegating_to_a_failing_or_empty_helper_is_irreversible(self) -> None:
+        """#2361 review: downgrade() -> _unsupported() that always raises, or a helper that does nothing."""
+        add = '    op.add_column("t", sa.Column("c", sa.Text()))'
+        raising = 'def _unsupported() -> None:\n    raise NotImplementedError("one way")\n'
+        self.assertIn("downgrade() raises", crg.revision_findings(revision(add, "    _unsupported()", raising)))
+        nested = raising + '\n\ndef _reverse() -> None:\n    _unsupported()\n'
+        self.assertIn("downgrade() raises", crg.revision_findings(revision(add, "    _reverse()", nested)))
+        empty = 'def _nothing() -> None:\n    """Kept for history."""\n'
+        self.assertIn("downgrade() does nothing", crg.revision_findings(revision(add, "    _nothing()", empty)))
+        working = 'def _drop() -> None:\n    op.drop_column("t", "c")\n'
+        self.assertEqual(crg.revision_findings(revision(add, "    _drop()", working)), [])
+        conditional = 'def _maybe() -> None:\n    if False:\n        raise RuntimeError()\n    op.drop_column("t", "c")\n'
+        self.assertEqual(crg.revision_findings(revision(add, "    _maybe()", conditional)), [])
+
     def test_a_merge_revision_that_does_nothing_both_ways_is_reversible(self) -> None:
         self.assertEqual(crg.revision_findings(revision("    pass", "    pass")), [])
 
