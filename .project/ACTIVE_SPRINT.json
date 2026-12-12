@@ -14165,7 +14165,7 @@
       "issue": 2285,
       "title": "AI-08 AI Lite: evidence cards, tables, charts and exports",
       "lifecycle": "in_progress",
-      "scope": "Answer evidence as numeric tables built directly from tool results, links to the monitoring charts of the cabinet, copy answer/table, CSV through the existing export conventions, and a draft engineering conclusion that is never an approved protocol; charts through the existing chart system follow in a second part.",
+      "scope": "Part 1 merged #2314 2e3efe98 (2026-12-12): evidence tables from tool results scoped to the answer (number rule, coverage, gaps, per-row period and binding, stale vs no data), copy/CSV/XLSX with formula neutralisation and periods, cabinet charts link, draft-conclusion warning everywhere. Part 2 open: charts inside the answer through a downsampled series read tool and the existing chart system.",
       "branch": "feat/2285-ai-evidence-views",
       "depends_on": [
         2284
