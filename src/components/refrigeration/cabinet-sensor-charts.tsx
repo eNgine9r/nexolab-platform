@@ -10,6 +10,7 @@ import {
   baseHistoryRange,
   canonicalRangeFromParams,
 } from "@/components/live/live-telemetry-explorer";
+import { assistantEnabled } from "@/features/assistant/client/assistant-availability";
 import { readStoredChartDensity, storeChartDensity, type ChartDensityMode } from "@/features/charts/density";
 import {
   boundTelemetryToCabinet,
@@ -126,14 +127,17 @@ export function CabinetSensorCharts({
               <span className="max-sm:hidden">Порівняти з іншими вітринами</span>
             </Link>
             {/* #2284 (AI-07): the read-only assistant with this cabinet selected; its page re-checks access */}
-            <Link
-              href={`/assistant?equipment=${encodeURIComponent(equipmentId)}`}
-              aria-label="Запитати AI про цю вітрину"
-              className="secondary-button gap-2"
-            >
-              <Bot className="h-4 w-4" aria-hidden="true" />
-              Запитати AI
-            </Link>
+            {/* #2288: only when the build turns the assistant on */}
+            {assistantEnabled() ? (
+              <Link
+                href={`/assistant?equipment=${encodeURIComponent(equipmentId)}`}
+                aria-label="Запитати AI про цю вітрину"
+                className="secondary-button gap-2"
+              >
+                <Bot className="h-4 w-4" aria-hidden="true" />
+                Запитати AI
+              </Link>
+            ) : null}
           </div>
         ) : null}
         {/* #1965: raw measurements of the selected cabinet series for the chosen period */}

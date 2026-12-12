@@ -13,6 +13,7 @@ import type {
   CredentialProviderFactory,
   ToolRunnerFactory,
 } from "@/features/assistant/client/use-assistant-dialogue";
+import { assistantEnabled } from "@/features/assistant/client/assistant-availability";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 
 import { AssistantWorkspace } from "./assistant-workspace";
@@ -39,6 +40,16 @@ export function AssistantScreen({
   const router = useRouter();
   const security = useDashboardSecurity();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  // #2288: off unless the build turns it on; nothing is read while it is off
+  if (!assistantEnabled()) {
+    return (
+      <AssistantGate
+        title="AI Асистент вимкнено на цій установці"
+        message="Асистента вмикає окрема збірка інтерфейсу після погодження власника. Моніторинг, графіки та звіти працюють як зазвичай."
+      />
+    );
+  }
 
   if (security.mode === "demo") {
     return (

@@ -105,6 +105,8 @@ const credentials: CredentialProviderFactory = () => () => ({
 
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_NEXOLAB_API_BASE_URL", "http://127.0.0.1:8082");
+  // #2288: these tests use a build with the assistant turned on
+  vi.stubEnv("NEXT_PUBLIC_NEXOLAB_ASSISTANT", "on");
 });
 
 afterEach(() => {
@@ -112,6 +114,21 @@ afterEach(() => {
 });
 
 describe("«AI Асистент» page (#2284, AI-07)", () => {
+  it("is off unless the build turns it on, and reads nothing then (#2288)", () => {
+    vi.stubEnv("NEXT_PUBLIC_NEXOLAB_ASSISTANT", "");
+    const { createRunner, calls } = fakeRunner();
+    security.value = {
+      mode: "live",
+      state: "ready",
+      session: { identity: { id: "user-1" } },
+      membership: { organizationId: "lab-a", permissions: ["dashboard.read", "telemetry.read"] },
+    };
+    render(<AssistantScreen createRunner={createRunner} credentialProvider={credentials} />);
+    expect(screen.getByText("AI Асистент вимкнено на цій установці")).toBeInTheDocument();
+    expect(screen.queryByTestId("assistant-workspace")).not.toBeInTheDocument();
+    expect(calls).toHaveLength(0);
+  });
+
   it("shows no assistant in demo mode", () => {
     security.value = { mode: "demo", state: "demo", session: null, membership: null };
     render(<AssistantScreen />);

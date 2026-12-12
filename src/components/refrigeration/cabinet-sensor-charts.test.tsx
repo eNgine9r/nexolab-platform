@@ -110,10 +110,20 @@ describe("CabinetSensorCharts (#1955)", () => {
       "href",
       "/refrigeration/compare?cabinet=cab%201",
     );
-    // #2284: the read-only assistant opens with this cabinet selected
-    expect(screen.getByRole("link", { name: "Запитати AI про цю вітрину" })).toHaveAttribute(
-      "href",
-      "/assistant?equipment=cab%201",
-    );
+    // #2288: the assistant entry point exists only when the build turns the assistant on
+    expect(screen.queryByRole("link", { name: "Запитати AI про цю вітрину" })).not.toBeInTheDocument();
+  });
+
+  it("opens the read-only assistant with this cabinet selected when it is on (#2284, #2288)", () => {
+    vi.stubEnv("NEXT_PUBLIC_NEXOLAB_ASSISTANT", "on");
+    try {
+      render(<CabinetSensorCharts bindings={[binding]} equipmentId="cab 1" />);
+      expect(screen.getByRole("link", { name: "Запитати AI про цю вітрину" })).toHaveAttribute(
+        "href",
+        "/assistant?equipment=cab%201",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

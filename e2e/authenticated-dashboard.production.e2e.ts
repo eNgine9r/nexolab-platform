@@ -1343,8 +1343,7 @@ test("grouped navigation shows destinations allowed for the viewer", async ({ br
     "/live",
     "/alerts",
     "/energy",
-    // #2284: the viewer reads equipment and telemetry, so the read-only assistant is listed
-    "/assistant",
+    // #2288: the AI assistant is off in builds that do not turn it on (release builds pass no switch)
     "/sessions",
     "/reports",
     "/nodes",
