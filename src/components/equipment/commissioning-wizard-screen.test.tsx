@@ -473,7 +473,9 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     fireEvent.click(screen.getByRole("button", { name: /Профіль/ }));
 
     expect(screen.getAllByText("Danfoss AK-CC25 Pro").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).toBeInTheDocument();
+    // #1923: the support in words, never the internal version string
+    expect(screen.getByText("Підтримується й перевірено на обладнанні")).toBeInTheDocument();
+    expect(screen.queryByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).not.toBeInTheDocument();
     expect(screen.getByText("Вимкнено — лише пошук і перевірка")).toBeInTheDocument();
     expect(screen.getByText(/Робоче опитування та активація недоступні/)).toBeInTheDocument();
 
