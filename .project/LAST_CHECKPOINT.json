@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T13:40:00Z",
+  "timestamp": "2026-12-12T15:30:00Z",
   "actor": "claude",
-  "event": "Owner decisions 2026-12-12 in progress: DR external capture (PR #2328), AI-06 Kwork (PR #2329), unified frontend ADR 0013 + probe (PR #2331); 28 dev worktrees removed (766 MiB), 22.10 GiB free; dates of the previous checkpoint corrected (2026-12-13 → 2026-12-12).",
+  "event": "Merged #2328 (DR external capture, Broker 1.20.0), #2329 (AI-06 Kwork), #2331 (ADR 0013 + probe), #2333 (HTTPS accepts same-origin). Broker 1.20.0 owner package staged (b559835e…), not installed. #2334 (superheat) in review. #1963 parked on the no-docker-exec decision. Nothing changed on the installation.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
