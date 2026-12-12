@@ -1,8 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
+
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, Field
 
+from app.security.google_bridge import (
+    ASSERTION_HEADER,
+    GoogleBridgeError,
+    GoogleBridgeUnavailableError,
+    InvalidGoogleAssertionError,
+)
 from app.security.local_service import (
     InvalidLocalCredentialsError,
     InvalidLocalRefreshTokenError,
@@ -37,10 +47,67 @@ class LocalTokenResponse(BaseModel):
     refresh_expires_in: int
 
 
-def create_local_auth_router(service: LocalAuthService) -> APIRouter:
-    router = APIRouter(prefix="/api/v1/auth/local", tags=["local-auth"])
+class _LocalAuthRoute(APIRoute):
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        handler = super().get_route_handler()
 
-    @router.post("/login", response_model=LocalTokenResponse)
+        async def handle(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                if self.name != "refresh" or ASSERTION_HEADER not in request.headers:
+                    raise
+                # FastAPI ordinarily echoes invalid inputs, including a short
+                # or malformed refresh token, in validation error responses.
+                raise _google_failure(InvalidLocalRefreshTokenError()) from None
+
+        return handle
+
+
+def _google_failure(error: GoogleBridgeError | LocalAuthenticationError) -> HTTPException:
+    headers = {"Cache-Control": "no-store", "Pragma": "no-cache"}
+    if isinstance(error, GoogleBridgeUnavailableError):
+        code = status.HTTP_503_SERVICE_UNAVAILABLE
+    elif isinstance(error, (InvalidGoogleAssertionError, InvalidLocalRefreshTokenError)):
+        code = status.HTTP_401_UNAUTHORIZED
+    elif isinstance(error, LocalAccountLockedError):
+        code = status.HTTP_429_TOO_MANY_REQUESTS
+        headers["Retry-After"] = str(error.retry_after_seconds)
+    else:
+        code = status.HTTP_403_FORBIDDEN
+    return HTTPException(
+        status_code=code,
+        detail={"code": error.code, "message": "Не вдалося підтвердити доступ."},
+        headers=headers,
+    )
+
+
+def create_local_auth_router(service: LocalAuthService) -> APIRouter:
+    router = APIRouter(
+        prefix="/api/v1/auth", tags=["local-auth"], route_class=_LocalAuthRoute
+    )
+
+    @router.post("/google/session", response_model=LocalTokenResponse)
+    def google_session(request: Request, response: Response) -> LocalTokenResponse:
+        assertions = request.headers.getlist(ASSERTION_HEADER)
+        if (
+            len(assertions) != 1
+            or request.query_params
+            or request.headers.get("content-length", "0") != "0"
+            or "transfer-encoding" in request.headers
+        ):
+            raise _google_failure(InvalidGoogleAssertionError())
+        try:
+            pair = service.google_login(
+                assertions[0],
+                source_ip=request.client.host if request.client is not None else None,
+            )
+        except (GoogleBridgeError, LocalAccountLockedError) as error:
+            raise _google_failure(error) from None
+        _no_store(response)
+        return _token_response(pair)
+
+    @router.post("/local/login", response_model=LocalTokenResponse)
     def login(payload: LocalLoginRequest, request: Request, response: Response) -> LocalTokenResponse:
         try:
             pair = service.login(
@@ -68,13 +135,26 @@ def create_local_auth_router(service: LocalAuthService) -> APIRouter:
         _no_store(response)
         return _token_response(pair)
 
-    @router.post("/refresh", response_model=LocalTokenResponse)
-    def refresh(payload: LocalRefreshRequest, response: Response) -> LocalTokenResponse:
+    @router.post("/local/refresh", response_model=LocalTokenResponse)
+    def refresh(
+        payload: LocalRefreshRequest, request: Request, response: Response
+    ) -> LocalTokenResponse:
+        assertions = request.headers.getlist(ASSERTION_HEADER)
+        if len(assertions) > 1:
+            raise _google_failure(InvalidGoogleAssertionError())
         try:
-            pair = service.refresh(payload.refresh_token)
+            pair = service.refresh(
+                payload.refresh_token, google_assertion=assertions[0] if assertions else None
+            )
+        except GoogleBridgeError as error:
+            raise _google_failure(error) from None
         except InvalidLocalRefreshTokenError as error:
+            if assertions:
+                raise _google_failure(error) from None
             raise _unauthorized(error.code, "Локальна сесія завершена або недійсна.") from error
         except LocalAccountAccessError as error:
+            if assertions:
+                raise _google_failure(error) from None
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={"code": error.code, "message": str(error)},
@@ -82,7 +162,7 @@ def create_local_auth_router(service: LocalAuthService) -> APIRouter:
         _no_store(response)
         return _token_response(pair)
 
-    @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
+    @router.post("/local/logout", status_code=status.HTTP_204_NO_CONTENT)
     def logout(payload: LocalLogoutRequest, response: Response) -> Response:
         try:
             service.logout(payload.refresh_token)

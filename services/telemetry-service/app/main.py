@@ -520,6 +520,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             auth_timeout_seconds=resolved.websocket_auth_timeout_seconds,
             resume_limit=resolved.websocket_resume_limit,
             security_dependencies=security_dependencies,
+            local_auth_service=local_auth_service,
         )
     )
 
@@ -654,6 +655,7 @@ def _create_security_runtime(
             refresh_token_seconds=local.auth_local_refresh_token_seconds,
             max_failed_attempts=local.auth_local_max_failed_attempts,
             lockout_seconds=local.auth_local_lockout_seconds,
+            google_bridge_file=local.auth_google_bridge_file,
         )
         return (
             SecurityDependencies(

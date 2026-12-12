@@ -193,6 +193,35 @@ describe("local browser authentication", () => {
     expectNoPersistentLocalAuthSecrets();
   });
 
+  it.each([401, 503])(
+    "keeps local sessions when only the Google gateway rejects a refresh (%s)",
+    async (status) => {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(tokenResponse("access-1", "refresh-1", 1))
+        .mockImplementation(async () =>
+          Response.json(
+            { detail: { code: status === 401 ? "google_expired" : "google_unavailable" } },
+            { status },
+          ),
+        );
+      vi.stubGlobal("fetch", fetchMock);
+      await signInWithLocalPassword(API_BASE_URL, "operator", "valid-password");
+      const invalidated = vi.fn();
+      window.addEventListener(SECURITY_CREDENTIALS_INVALIDATED_EVENT, invalidated);
+      try {
+        const credentials = await createLocalCredentialProvider(API_BASE_URL, ORGANIZATION_ID)();
+        expect(credentials).toEqual({ accessToken: "access-1", organizationId: ORGANIZATION_ID });
+        expect(window.sessionStorage.getItem("nexolab.local-auth.refresh-token")).toBe("refresh-1");
+        expect(window.sessionStorage.getItem("nexolab.local-auth.peer-adoption-blocked")).toBeNull();
+        expect(window.localStorage.getItem(BROWSER_SESSION_BINDING_KEY)).toContain("session-1");
+        expect(invalidated).not.toHaveBeenCalled();
+      } finally {
+        window.removeEventListener(SECURITY_CREDENTIALS_INVALIDATED_EVENT, invalidated);
+      }
+    },
+  );
+
   it("clears local material when refresh is rejected", async () => {
     const fetchMock = vi
       .fn()
