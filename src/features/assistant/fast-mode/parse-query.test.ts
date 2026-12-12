@@ -1386,6 +1386,17 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toBe("clarify");
   });
 
+  it("refuses future periods and asks about quantities alarms and quality cannot filter (#2279 review)", () => {
+    for (const question of ["maximum temperature of CoolesSlim tomorrow", "температура вітрини завтра"]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
+    expect(parseQuery("active superheat alarms", CONTEXT).intent).toBe("clarify");
+    expect(parseQuery("data quality of superheat of CoolesSlim yesterday", CONTEXT).intent).toBe("clarify");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

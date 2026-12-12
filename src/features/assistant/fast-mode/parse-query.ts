@@ -260,6 +260,16 @@ const ENERGY = stems(
   "потужн",
 );
 const DEFROST = stems("розморож", "відтав", "defrost");
+
+/**
+ * #2279 review: a quantity the alarm journal and the data-quality filter cannot carry (superheat, subcooling, boiling
+ * or condensing, compressor, defrost); naming one on those paths is asked about, never broadened to every quantity.
+ */
+function otherQuantity(text: string): boolean {
+  return [SUPERHEAT, SUBCOOLING, BOILING, CONDENSING, COMPRESSOR, DEFROST].some((pattern) =>
+    pattern.test(text),
+  );
+}
 const ALERTS = stems("тривог", "аварі", "alarm", "alert");
 const ACTIVE = stems("активн", "зараз", "поточн", "active", "current", "any ", "open");
 const HISTORY = stems("історі", "history", "журнал", "log");
@@ -1080,6 +1090,19 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   // #2279 review: a period named in words Fast Mode does not read (weekdays, month names such as «10 грудня», «the day
   // before yesterday», parts of the day) is asked about; it is never treated as an omitted period and the 24-hour
   // default («середа» is Wednesday; «середня» — average — is not matched)
+  // #2279 review: a future period («tomorrow», «завтра», «next week») has no measurements; it is refused, never
+  // replaced by the 24-hour default
+  const future =
+    /(?<![\p{L}])(?:tomorrow|day after tomorrow|next\s+(?:day|week|month|hour)|завтра|післязавтра|наступн\p{L}*\s+(?:доб\p{L}*|дн\p{L}*|день|тиж\p{L}*|місяц\p{L}*|годин\p{L}*))(?![\p{L}])/iu.exec(
+      text,
+    );
+  if (future) {
+    return {
+      type: "invalid_date",
+      label: future[0],
+      reason: `Період «${future[0]}» ще не настав; вимірювань за нього немає. Значення не вигадується.`,
+    };
+  }
   const unreadPeriod =
     /(?<![\p{L}])(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
       text,
@@ -1824,7 +1847,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     });
   }
   const intent = metricIntent(text, aggregations, period);
-  if (intent === "data_quality" && ENERGY.test(text)) {
+  if (intent === "data_quality" && (ENERGY.test(text) || otherQuantity(text))) {
     // #2279 review: the plan carries only temperature or pressure as a quality filter; the quality of energy alone is
     // asked about, never answered with every quantity's coverage
     return plan({
@@ -1832,8 +1855,8 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       lang,
       reason:
         lang === "uk"
-          ? "Якість даних лише енергії швидкий режим ще не показує. Запитайте про температуру, тиск або про всі величини."
-          : "Fast Mode cannot show the data quality of energy alone yet. Ask about temperature, pressure or all quantities.",
+          ? "Якість даних окремо за цією величиною швидкий режим ще не показує. Запитайте про температуру, тиск або про всі величини."
+          : "Fast Mode cannot show the data quality of this quantity alone yet. Ask about temperature, pressure or all quantities.",
     });
   }
   if ((intent === "active_alerts" || intent === "alert_history") && alertStateCount(text) > 1) {
@@ -1846,7 +1869,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
   }
   if (
     (intent === "active_alerts" || intent === "alert_history") &&
-    ((PRESSURE.test(text) && TEMPERATURE.test(text)) || ENERGY.test(text))
+    ((PRESSURE.test(text) && TEMPERATURE.test(text)) || ENERGY.test(text) || otherQuantity(text))
   ) {
     // #2279 review: the journal cannot be filtered by quantity; a question about several quantities, or about one
     // the plan cannot carry (energy, power), is never answered with the whole journal (temperature or pressure alone
