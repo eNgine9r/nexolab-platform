@@ -2940,3 +2940,34 @@ test("«Поза роботою»: one cabinet's high/low flags leave the Overvi
   publishPilotMeasurement(pilotChannels.upper, 5.5);
   publishPilotMeasurement(pilotChannels.lower, 6.5);
 });
+
+test("a denied session on a direct cabinet link offers account recovery without exposing the cabinet (#2365)", async ({
+  page,
+}) => {
+  const destination = "/refrigeration/" + randomUUID();
+  const equipmentRequests: string[] = [];
+  page.on("request", (request) => {
+    const pathname = new URL(request.url()).pathname;
+    if (pathname.startsWith("/api/v1/equipment")) equipmentRequests.push(pathname);
+  });
+  // Inject a denial only in this isolated browser context. The real service
+  // and the live cabinet acceptance cases keep their normal authentication.
+  await page.route("**/api/v1/auth/session", async (route) => {
+    await route.fulfill({
+      status: 403,
+      headers: { "access-control-allow-origin": new URL(webBaseUrl).origin },
+      json: { detail: { code: "ACCESS_DENIED", message: "private diagnostic" } },
+    });
+  });
+  await page.goto(absoluteRoute(destination));
+  await expect(page.getByRole("heading", { name: "Доступ обмежено" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Змінити обліковий запис" })).toHaveAttribute(
+    "href",
+    "/login?returnTo=" + encodeURIComponent(destination),
+  );
+  await expect(page.locator("body")).not.toContainText(
+    /private diagnostic|ACCESS_DENIED|HTTP status|Session API/i,
+  );
+  await expect(editor(page)).toHaveCount(0);
+  expect(equipmentRequests).toEqual([]);
+});
