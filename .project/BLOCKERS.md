@@ -1,11 +1,17 @@
-## 2026-12-13 — SSD reserve in about three days; AI-06 needs a security-boundary decision
+## 2026-12-12 (afternoon) — owner decisions on SSD/DR, AI-06 and #1963; corrected SSD forecast
 
-- **SSD (P0 watch, owner):** 21.42 GiB free on 2026-12-13, down from 21.90 GiB on 2026-12-12. That is about 0.45–0.5 GiB a day of PostgreSQL growth, so the 20 GiB reserve is reached around 2026-12-15/16. Retention (#1551) stays blocked by DR #1428. Owner levers:
-  - the approval IDs for the two clean manifests `642cb75f…` (image `wp2c-stage2-8a162f49`, 1.27 GB) and `6d782e2d…` (c296c58f frontend copies, 0.39 GiB). Together about 1.6 GiB, roughly three more days;
-  - a decision on the rollback-referenced old UI images (about 12 GB);
-  - DR to external media.
-- **AI-06 #2283 (blocked: decision):** the compressor duty Kwork = tON / tValid needs raw speed readings and the controller binding. The assistant's read allow-list (accepted in AI-09 #2286) deliberately excludes `/api/v1/telemetry/history` (raw) and has no `/api/v1/equipment/{id}/controller-binding`. Extending the boundary is an architecture or owner decision; the agent does not widen it. Proposal on #2283.
-- **#1963 (owner):** the exact retirement list needs a read-only account or a broker read of the channel registry. The broker offers only `storage.inventory`.
+Correction: the previous entry was dated 2026-12-13 and forecast the 20 GiB reserve «in about three days». Both were wrong; the date was 2026-12-12 and the 0.48 GiB/day rate compared readings taken hours apart.
+
+- **SSD (P0 watch, owner):**
+  - 22.10 GiB free after removing 28 merged, clean development worktrees (766 MiB, regenerable, item a of the cleanup approval).
+  - The broker measures PostgreSQL growth at about 0.15 GiB a day (75 h span) and forecasts about 9–10 days to the reserve.
+  - The two clean manifests `642cb75f…` and `6d782e2d…` were re-verified today (no rollback or recovery reference, no container, not protected). They still need the owner's approval IDs.
+- **DR #1428 on an external SSD (owner decision 2026-12-12):**
+  - prepared in PR #2328: runbook, unit drop-in and Operator Broker 1.20.0;
+  - owner steps: the capture SSD and the custody SSD (each ≥ 128 GB), the mount, the drop-in, the broker install, the `backup.start` approval, then B, C and D.
+- **AI-06 #2283: decision made 2026-12-12.** Controlled extension allowed. Kwork is under a bounded raw-history guard (PR #2329); no longer blocked.
+- **#1963: decision made 2026-12-12.** A limited read-only broker operation for the channel inventory is allowed. It is developed after #2328; its installation is a separate owner step.
+- **Unified frontend #2330 (owner request 2026-12-12):** ADR 0013 and the probe (PR #2331). Every production step (gateway switch, stopping services, deleting images) needs separate approval.
 
 ## 2026-12-11 (evening) — release prepared; owner gates; new programme E7/E8
 
