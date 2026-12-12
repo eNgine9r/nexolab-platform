@@ -4,6 +4,7 @@ import {
   equipmentNamedByCode,
   failureMessage,
   parserEquipment,
+  parserEquipmentFor,
   PERIOD_CHOICES,
   replySource,
   replyStatus,
@@ -80,6 +81,20 @@ describe("«AI Асистент» dialogue helpers (#2284, AI-07)", () => {
     ).toEqual([
       { name: "CoolesSlim VCC L1250", aliases: ["FIRSTCAB", "SECONDCAB"] },
       { name: "OtherCabinet", aliases: [] },
+    ]);
+  });
+
+  it("keeps two cabinets named by code apart, even with one name (#2284 review)", () => {
+    const twins = [
+      { id: "cab-1", name: "SharedCabinet", code: "FIRSTCAB" },
+      { id: "cab-2", name: "SharedCabinet", code: "SECONDCAB" },
+    ];
+    expect(parserEquipmentFor("Яка зараз температура FIRSTCAB і SECONDCAB?", twins)).toEqual([
+      { name: "SharedCabinet", aliases: ["FIRSTCAB"] },
+      { name: "SharedCabinet", aliases: ["SECONDCAB"] },
+    ]);
+    expect(parserEquipmentFor("Яка зараз температура FIRSTCAB?", twins)).toEqual([
+      { name: "SharedCabinet", aliases: ["FIRSTCAB", "SECONDCAB"] },
     ]);
   });
 });

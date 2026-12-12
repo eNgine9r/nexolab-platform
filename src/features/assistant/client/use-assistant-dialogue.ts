@@ -16,7 +16,7 @@ import {
   equipmentNamedByCode,
   failureMessage,
   MAX_QUESTION_LENGTH,
-  parserEquipment,
+  parserEquipmentFor,
 } from "./assistant-dialogue";
 
 /**
@@ -181,7 +181,7 @@ export function useAssistantDialogue(options: {
           question,
           { run: createRunner(context) },
           {
-            equipment: parserEquipment(equipment),
+            equipment: parserEquipmentFor(question, equipment),
             currentEquipment: selected?.name ?? null,
             // #2284 review: names are not unique; the cabinet is read by its id
             currentEquipmentId: preferredId,

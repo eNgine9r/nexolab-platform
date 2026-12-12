@@ -76,14 +76,38 @@ export function equipmentNamedByCode(
   question: string,
   equipment: readonly { id: string; code: string | null }[],
 ): string | null {
+  const matches = equipmentNamedByCodes(question, equipment);
+  return matches.length === 1 ? matches[0] : null;
+}
+
+/** Every piece of equipment the question names by its code (whole words, any case). */
+export function equipmentNamedByCodes(
+  question: string,
+  equipment: readonly { id: string; code: string | null }[],
+): string[] {
   const text = question.toLowerCase();
-  const matches = equipment.filter((item) => {
-    const code = item.code?.trim().toLowerCase();
-    if (!code) return false;
-    const escaped = code.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
-    return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(text);
-  });
-  return matches.length === 1 ? matches[0].id : null;
+  return equipment
+    .filter((item) => {
+      const code = item.code?.trim().toLowerCase();
+      if (!code) return false;
+      const escaped = code.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+      return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(text);
+    })
+    .map((item) => item.id);
+}
+
+/**
+ * The parser's equipment for one question: grouped by name, unless the question names several cabinets by code, so
+ * «FIRSTCAB і SECONDCAB» stays two pieces of equipment (asked about) even when they share a name.
+ */
+export function parserEquipmentFor(
+  question: string,
+  equipment: readonly { id: string; name: string; code: string | null }[],
+): { name: string; aliases: string[] }[] {
+  if (equipmentNamedByCodes(question, equipment).length > 1) {
+    return equipment.map((item) => ({ name: item.name, aliases: item.code ? [item.code] : [] }));
+  }
+  return parserEquipment(equipment);
 }
 
 export type ReplyTone = "ok" | "info" | "warning" | "blocked";
