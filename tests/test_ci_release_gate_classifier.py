@@ -151,6 +151,32 @@ class RevisionTests(unittest.TestCase):
                                                '    op.execute("UPDATE t SET c = NULL")', 'SQL = "SELECT 1"\n'))
         self.assertEqual(plain, [])
 
+    def test_interpolated_sql_and_return_only_downgrades_are_caught(self) -> None:
+        """#2361 review: «{operation} TABLE old_data» hides DROP TABLE; `return` alone undoes nothing."""
+        prelude = 'operation = "DROP"\n'
+        interpolated = crg.revision_findings(revision('    op.execute(f"{operation} TABLE old_data")',
+                                                      '    op.create_table("old_data")', prelude))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", interpolated)
+        built = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")',
+                                               'operation = "DROP"\nSQL = f"{operation} TABLE old_data"\n'))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", built)
+        looped = crg.revision_findings(revision(
+            '    for verb in ("CREATE", "DROP"):\n        op.execute(f"{verb} TABLE old_data")', "    pass"))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", looped)
+        unknown = crg.revision_findings(revision('    op.execute(f"{compute()} TABLE old_data")', "    pass"))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", unknown)
+        triggers = crg.revision_findings(revision(
+            '    for table_name in ("session_events", "audit_log"):\n'
+            '        op.execute(f"CREATE TRIGGER trg_{table_name} BEFORE UPDATE OR DELETE ON {table_name}")',
+            '    op.execute("DROP TRIGGER trg_session_events")'))
+        self.assertEqual(triggers, [])
+        literal = crg.revision_findings(revision('    op.execute(f"SELECT 1")', '    op.execute("SELECT 2")'))
+        self.assertEqual(literal, [])
+        add = '    op.create_table("t")'
+        for body in ("    return", "    return None", '    """Nothing."""\n    return'):
+            with self.subTest(body=body):
+                self.assertIn("downgrade() does nothing", crg.revision_findings(revision(add, body)))
+
     def test_destructive_sql_inside_downgrade_only_is_reversible(self) -> None:
         text = revision('    op.execute("INSERT INTO t VALUES (1)")', '    op.execute("DELETE FROM t WHERE id = 1")')
         self.assertEqual(crg.revision_findings(text), [])
@@ -159,10 +185,12 @@ class RevisionTests(unittest.TestCase):
         self.assertTrue(crg.revision_findings("def upgrade(:\n")[0].startswith("not parseable"))
 
     def test_the_repository_history_has_only_the_known_flagged_revisions(self) -> None:
-        """New destructive revisions must be seen; the two historical ones prune or correct rows."""
+        """New destructive revisions must be seen; 0026 prunes rows, 0037 corrects rows, 0024 runs dynamic SQL."""
         versions = ROOT / "services" / "telemetry-service" / "migrations" / "versions"
         flagged = sorted(path.name for path in versions.glob("2*.py") if crg.revision_findings(path.read_text()))
-        self.assertEqual(flagged, ["20260820_0026_add_equipment_discovery_inbox.py",
+        # 0024 builds its INSERT text with a join, which the scan cannot read: flagged conservatively
+        self.assertEqual(flagged, ["20260807_0024_add_local_membership_permissions.py",
+                                   "20260820_0026_add_equipment_discovery_inbox.py",
                                    "20260908_0037_correct_kk2_panel_catalog.py"])
 
 

@@ -175,6 +175,9 @@ def _is_noop(body: list[ast.stmt]) -> bool:
             continue
         if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant):
             continue  # a docstring or `...`
+        if isinstance(statement, ast.Return) and (statement.value is None or (
+                isinstance(statement.value, ast.Constant) and statement.value.value is None)):
+            continue  # `return` / `return None` (#2361 review)
         return False
     return True
 
@@ -187,29 +190,87 @@ SAFE_CALLS = {"len", "str", "int", "float", "bool", "list", "dict", "set", "tupl
               "date", "datetime", "timedelta", "timezone", "uuid4", "Decimal"}
 
 
-def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = None) -> bool:
-    """An op.execute() argument whose SQL text the scan sees: a string, an f-string, text("...") (with or without
-    .bindparams()), a module-level name (its string constants are scanned), a subscript of one, or a loop variable
-    over such names; anything else (an expression object, a local variable, a call result) is flagged."""
+RENDER_LIMIT = 256
+
+
+def _strings(node: ast.AST, values: dict[str, list[str]], loops: dict) -> list[str] | None:
+    """Every string a name, a literal or a literal tuple/list can stand for; None when that is not known."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, (str, int, float)) and not isinstance(node.value, bool):
+        return [str(node.value)]
+    if isinstance(node, ast.Name):
+        if node.id in values:
+            return values[node.id]
+        source = loops.get(node.id)
+        return None if source is None else _strings(source, values, {})
+    if isinstance(node, (ast.Tuple, ast.List)):
+        result: list[str] = []
+        for element in node.elts:
+            options = _strings(element.value if isinstance(element, ast.Starred) else element, values, loops)
+            if options is None:
+                return None
+            result.extend(options)
+        return result
+    if isinstance(node, ast.JoinedStr):
+        return _render(node, values, loops)
+    if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("lower", "upper")
+            and not node.args and not node.keywords):
+        options = _strings(node.func.value, values, loops)
+        return None if options is None else [getattr(option, node.func.attr)() for option in options]
+    return None
+
+
+def _render(node: ast.JoinedStr, values: dict[str, list[str]], loops: dict) -> list[str] | None:
+    """All complete texts of an f-string whose interpolations are known strings (#2361 review: «{op} TABLE x» is
+    scanned as a whole); None when an interpolation is not known."""
+    texts = [""]
+    for part in node.values:
+        if isinstance(part, ast.Constant):
+            options = [str(part.value)]
+        elif isinstance(part, ast.FormattedValue):
+            options = _strings(part.value, values, loops)
+            if options is None:
+                return None
+        else:
+            return None
+        texts = [text + option for text in texts for option in options]
+        if len(texts) > RENDER_LIMIT:
+            return None
+    return texts
+
+
+def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = None,
+                 values: dict[str, list[str]] | None = None, sink: list[str] | None = None) -> bool:
+    """An op.execute() argument whose SQL text the scan sees: a string, an f-string whose interpolations are known
+    strings (its rendered texts go to ``sink``), text("...") (with or without .bindparams()), a module-level name
+    (its string constants are scanned), a subscript of one, or a loop variable over such names; anything else (an
+    expression object, a local variable, a call result, an unknown interpolation) is flagged."""
     loops = loops or {}
-    if isinstance(argument, (ast.Constant, ast.JoinedStr)):
+    values = values or {}
+    if isinstance(argument, ast.Constant):
+        return True
+    if isinstance(argument, ast.JoinedStr):
+        rendered = _render(argument, values, loops)
+        if rendered is None:
+            return False
+        if sink is not None:
+            sink.extend(rendered)
         return True
     if isinstance(argument, ast.Name):
         if argument.id in constants:
             return True
         source = loops.get(argument.id)
-        return source is not None and _inspectable(source, constants)
+        return source is not None and _inspectable(source, constants, values=values, sink=sink)
     if isinstance(argument, ast.Starred):
-        return _inspectable(argument.value, constants, loops)
+        return _inspectable(argument.value, constants, loops, values, sink)
     if isinstance(argument, (ast.Tuple, ast.List)):
-        return all(_inspectable(element, constants, loops) for element in argument.elts)
+        return all(_inspectable(element, constants, loops, values, sink) for element in argument.elts)
     if isinstance(argument, ast.Subscript):
-        return _inspectable(argument.value, constants, loops)
+        return _inspectable(argument.value, constants, loops, values, sink)
     if isinstance(argument, ast.Call):
         if isinstance(argument.func, ast.Attribute) and argument.func.attr == "bindparams":
-            return _inspectable(argument.func.value, constants, loops)
+            return _inspectable(argument.func.value, constants, loops, values, sink)
         name = argument.func.id if isinstance(argument.func, ast.Name) else getattr(argument.func, "attr", "")
-        return name == "text" and all(_inspectable(arg, constants, loops) for arg in argument.args)
+        return name == "text" and all(_inspectable(arg, constants, loops, values, sink) for arg in argument.args)
     return False
 
 
@@ -270,8 +331,18 @@ def revision_findings(source: str) -> list[str]:
     findings = []
     downgrade = _function(tree, "downgrade")
     upgrade = _function(tree, "upgrade")
-    constants = {target.id for node in tree.body if isinstance(node, ast.Assign) for target in node.targets
-                 if isinstance(target, ast.Name)}
+    # module names whose value the scan sees as whole SQL text: strings, text(...), tuples/lists of those, in
+    # assignment order; a name built by interpolation, concatenation or a call is not inspectable (#2361 review)
+    constants: set[str] = set()
+    values: dict[str, list[str]] = {}
+    rendered: list[str] = []  # complete texts of f-strings, scanned for destructive SQL below
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and _inspectable(node.value, constants, values=values, sink=rendered):
+            names = [target.id for target in node.targets if isinstance(target, ast.Name)]
+            constants.update(names)
+            options = _strings(node.value, values, {})
+            if options is not None:
+                values.update({name: options for name in names})
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
@@ -293,7 +364,7 @@ def revision_findings(source: str) -> list[str]:
                 if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:
                     findings.append(f"upgrade() calls {node.attr}")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "execute"
-                        and node.args and not _inspectable(node.args[0], constants, loops)):
+                        and node.args and not _inspectable(node.args[0], constants, loops, values, rendered)):
                     findings.append("upgrade() executes an expression that cannot be inspected")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                         and node.func.id not in helpers and node.func.id not in SAFE_CALLS
@@ -311,6 +382,10 @@ def revision_findings(source: str) -> list[str]:
         hit = DESTRUCTIVE_SQL.search(node.value)
         if hit:
             findings.append(f"destructive SQL outside downgrade(): {hit.group(1).upper()}")
+    for text in rendered:  # f-strings rendered whole (module constants and upgrade-reachable executes)
+        hit = DESTRUCTIVE_SQL.search(text)
+        if hit:
+            findings.append(f"destructive SQL outside downgrade(): {' '.join(hit.group(1).upper().split())}")
     return sorted(set(findings))
 
 
