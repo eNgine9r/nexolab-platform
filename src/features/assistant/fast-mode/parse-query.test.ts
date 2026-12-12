@@ -1286,6 +1286,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       ["average temperature of CoolesSlim for 1/2 hour", 0.5],
       ["average temperature of CoolesSlim in the last 1 1/2 hours", 1.5],
       ["average temperature of CoolesSlim in the last 0.125 hours", 0.125],
+      ["average temperature of CoolesSlim in the last .5 hours", 0.5],
     ];
     for (const [question, hours] of cases) {
       expect(parseQuery(question, CONTEXT).timeRange).toEqual({ type: "relative", hours });

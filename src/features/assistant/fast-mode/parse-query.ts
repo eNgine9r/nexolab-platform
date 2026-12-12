@@ -1046,6 +1046,8 @@ function withNumberWords(text: string): string {
     .replace(/(?<![\p{L}])half(?:\s+an?)?[\s-]+hour(?![\p{L}])/giu, "0.5 hour")
     .replace(/(?<![\p{L}])пів\s*(годин\p{L}*|доб\p{L}*)/giu, "0.5 $1")
     .replace(/(?<![\p{L}])півтор[аи]\s+(годин\p{L}*|доб\p{L}*)/giu, "1.5 $1");
+  // #2279 review: a leading-dot decimal («.5 hours», «,5 години») is 0.5
+  result = result.replace(new RegExp(String.raw`(?<![\p{N}.,])[.,](\d+)\s*(?=${TIME_UNIT})`, "giu"), "0.$1 ");
   // «1/2 hour», «3/4 години» → 0.5, 0.75; a mixed number «1 1/2 hours» → 1.5 (exact to two decimals; other fractions
   // stay and are asked about)
   result = result.replace(
