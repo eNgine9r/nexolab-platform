@@ -76,9 +76,7 @@
   },
   "selection": {
     "active_work_package": null,
-    "next_work_package": {
-      "issue": 2283
-    },
+    "next_work_package": null,
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
       "order": [
@@ -14198,8 +14196,8 @@
     {
       "issue": 2283,
       "title": "AI-06 AI Lite: engineering analytics",
-      "lifecycle": "ready",
-      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model.",
+      "lifecycle": "blocked",
+      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Blocked 2026-12-13: Kwork needs raw speed readings and the controller binding, both outside the assistant's AI-09 read allow-list; extending it is an architecture/owner decision (proposal on #2283).",
       "branch": "feat/2283-ai-analytics",
       "depends_on": [
         2282

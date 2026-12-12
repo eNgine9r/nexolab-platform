@@ -1,3 +1,12 @@
+## 2026-12-13 — SSD reserve in about three days; AI-06 needs a security-boundary decision
+
+- **SSD (P0 watch, owner):** 21.42 GiB free on 2026-12-13, down from 21.90 GiB on 2026-12-12. That is about 0.45–0.5 GiB a day of PostgreSQL growth, so the 20 GiB reserve is reached around 2026-12-15/16. Retention (#1551) stays blocked by DR #1428. Owner levers:
+  - the approval IDs for the two clean manifests `642cb75f…` (image `wp2c-stage2-8a162f49`, 1.27 GB) and `6d782e2d…` (c296c58f frontend copies, 0.39 GiB). Together about 1.6 GiB, roughly three more days;
+  - a decision on the rollback-referenced old UI images (about 12 GB);
+  - DR to external media.
+- **AI-06 #2283 (blocked: decision):** the compressor duty Kwork = tON / tValid needs raw speed readings and the controller binding. The assistant's read allow-list (accepted in AI-09 #2286) deliberately excludes `/api/v1/telemetry/history` (raw) and has no `/api/v1/equipment/{id}/controller-binding`. Extending the boundary is an architecture or owner decision; the agent does not widen it. Proposal on #2283.
+- **#1963 (owner):** the exact retirement list needs a read-only account or a broker read of the channel registry. The broker offers only `storage.inventory`.
+
 ## 2026-12-11 (evening) — release prepared; owner gates; new programme E7/E8
 
 - **#1447: resolved 2026-12-11.** The owner approved 17 exact tuples through 2026-12-24, CI and merge only. #2241, #2245, #2264 and #2266 are merged. A rebuild of the controlled images after 2026-12-24 needs a new decision or a Debian fix.
