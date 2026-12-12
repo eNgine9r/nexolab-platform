@@ -288,3 +288,15 @@ Installed on `nexolab-edge-01` on 2026-12-03 over 1.18.0 (owner package, audit c
 A failed prepare is still moved aside as `nexolab-wp2c-stage2-failed-prepare-<UTC>Z` with its reports, `stage.json` and logs, but its regenerable `artifact/` and `.artifact.staging/` (the verified copy of the CI ZIP contents, re-created by the next prepare) are removed as the owner. Failed attempts therefore no longer accumulate. The free-space check uses the tighter of the root copy's and the workspace's filesystems.
 
 After a GREEN `execute` (LAN or HTTPS) the verified root copies of release ZIPs in `/var/lib/nexolab-operator-deploy` are pruned to the executed one plus the 3 newest others (`deploy_copies_removed` in the result). Rollback never reads these copies (LAN rolls back to the Stage 2 image, HTTPS to its `/opt` release), and `execute` re-copies an artifact from the inbox when needed. The archive and restore of the live workspace, resume after a built candidate, rollback, approvals, grants and audit are unchanged.
+
+## DR backup on an external SSD (v1.20, #1428)
+
+Not installed yet. `backup.start` checks where the DR bundle goes:
+
+- **`/var/backups/nexolab/dr` is a mount on another file system than `/`** (a dedicated capture SSD). The broker requires all three:
+  - ≥ 28 GiB free on that medium (8 GiB bundle cap + 20 GiB reserve);
+  - ≥ 20 GiB free on the root SSD;
+  - `nexolab-dr-backup.service` requiring the mount (`RequiresMountsFor`, drop-in `docs/operations/dr-external-capture/20-external-capture.conf`), so a missing medium fails the unit instead of writing into the root SSD.
+- **Otherwise** the rule of 1.19 is unchanged: ≥ 28 GiB free on the root SSD.
+
+`backup.health` adds `backup_dir_external_mount` and `backup_dir_free_gib`; `free_gib` stays the root SSD. Nothing on the medium is opened by the broker. `backup.start` stays approval-only and never grantable. Procedure: [`../dr-1428-external-capture.md`](../dr-1428-external-capture.md).
