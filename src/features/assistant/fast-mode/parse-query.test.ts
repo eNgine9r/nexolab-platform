@@ -1508,6 +1508,15 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("Покажи тиск у кельвінах", CONTEXT).intent).toBe("unavailable_or_invalid");
   });
 
+  it("reads dotted dates with a one-digit day or month when the year is given (#2279 review)", () => {
+    expect(parseQuery("середня температура CoolesSlim за 1.12.2026", CONTEXT).timeRange).toMatchObject({
+      from: "2026-11-30T22:00:00.000Z",
+      to: "2026-12-01T22:00:00.000Z",
+    });
+    // without a year it stays a number
+    expect(parseQuery("температура вітрини вище 1.12 °C", CONTEXT).timeRange).toBeNull();
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

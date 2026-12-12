@@ -647,7 +647,8 @@ const RELATIVE_END =
   /(?:^|[\s,(])(?:to|until|till|по|до)\s+(вчора|учора|yesterday|сьогодні|today|now|зараз)(?![\p{L}])/iu;
 const RELATIVE_START =
   /(?:^|[\s,(])(?:since|from|з|із|від|починаючи з)\s+(вчора|учора|yesterday|сьогодні|today)(?![\p{L}])/iu;
-const DATE_TOKEN = /(?<![\p{N}])(?:\d{4}-\d{2}-\d{2}|\d{2}\.\d{2}(?:\.\d{4})?)(?![\p{N}])/u;
+const DATE_TOKEN =
+  /(?<![\p{N}])(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4}|\d{2}\.\d{2}(?:\.\d{4})?)(?![\p{N}])/u;
 const YESTERDAY_WORD = /вчора|учора|yesterday/iu;
 
 /** A relative end bound («to yesterday» = today's midnight; «to today/now» = now), with where it stands. */
@@ -888,6 +889,12 @@ function explicitDates(text: string, now: Date, timeZone: string): [number, numb
       at: dotted.index ?? 0,
       date: [dotted[3] ? Number(dotted[3]) : year, Number(dotted[2]), Number(dotted[1])],
     });
+  }
+  // #2279 review: a one-digit day or month is a date only with its four-digit year («1.12.2026», «5.3.2026»); without
+  // a year «1.12» stays a number
+  for (const dotted of text.matchAll(/(?<![\p{N}.,])(\d{1,2})\.(\d{1,2})\.(\d{4})(?![\p{N}])/gu)) {
+    if (dotted[1].length === 2 && dotted[2].length === 2) continue;
+    found.push({ at: dotted.index ?? 0, date: [Number(dotted[3]), Number(dotted[2]), Number(dotted[1])] });
   }
   return found.sort((left, right) => left.at - right.at).map((item) => item.date);
 }
