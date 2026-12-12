@@ -1240,7 +1240,8 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   // #2279 review: a duration range («for 2 to 3 hours», «2–3 години», «від 2 до 3 годин» without «ago») is not one
   // exact window; it is asked about
   const durationRange = new RegExp(
-    String.raw`(?<![\p{N}.,:])\d+(?:[.,]\d+)?\s*(?:-|–|—|to|or|або|чи|до|-)\s*\d+(?:[.,]\d+)?\s*${TIME_UNIT}(?!\s*(?:ago|тому|назад))`,
+    // (a spelled lower bound too: «two to three hours» is «two to 3 hours» after the number words)
+    String.raw`(?<![\p{L}\p{N}.,:])(?:\d+(?:[.,]\d+)?|zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|одн\p{L}*|один|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}+надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*)\s*(?:-|–|—|to|or|або|чи|до)\s*\d+(?:[.,]\d+)?\s*${TIME_UNIT}(?!\s*(?:ago|тому|назад))`,
     "iu",
   ).exec(text);
   if (durationRange) {
