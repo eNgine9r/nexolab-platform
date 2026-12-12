@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T23:30:00Z",
+  "timestamp": "2026-12-13T00:30:00Z",
   "actor": "claude",
-  "event": "Redesign copy PRs merged after exact-head GREEN: #2320 (6d4cfaaf) and #2321 (de7dbd38) for #1923, #2322 (f2c24272) for #1845. Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
+  "event": "Residual technical copy PRs merged after exact-head GREEN: #2324 (8818b48c) reports/sessions/nodes, #2325 (e1f1454a) Telegram report and demo nodes (#1845). Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6742,11 +6742,13 @@
     "merged": {
       "1923_wizard": "6d4cfaaf",
       "1923_registry": "de7dbd38",
-      "1845_cabinet_screens": "f2c24272"
+      "1845_cabinet_screens": "f2c24272",
+      "1845_reports_sessions_nodes": "8818b48c",
+      "1845_telegram_demo_nodes": "e1f1454a"
     },
     "open": [
       "#1923 e2e for quick form, registry and P1 cases",
-      "#1845 residual copy on reports, sessions, Telegram mini app; authenticated screenshots"
+      "#1845 authenticated before/after screenshots (needs a release or a bench with a session)"
     ]
   }
 }
