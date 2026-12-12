@@ -711,10 +711,16 @@ function withHourOnlyClocks(original: string): string {
       original,
     );
   const text = namedDay
-    ? original.replace(
-        /(?<![\p{L}])(from|since|з|із|від)\s+(\d{1,2})\s+(to|until|till|до|по)\s+(\d{1,2})(?![\p{N}:.,]|\s*(?:°|℃|bar|бар|kpa|кпа|mpa|мпа|psi|%|k(?![\p{L}])|к(?![\p{L}])|degrees?|град|hours?|hrs?|h(?![\p{L}])|год|годин|minutes?|mins?|хв|days?|доб|дн|тижн|weeks?|місяц|months?|тому|ago))/giu,
-        "$1 $2:00 $3 $4:00",
-      )
+    ? original
+        .replace(
+          /(?<![\p{L}])(from|since|з|із|від)\s+(\d{1,2})\s+(to|until|till|до|по)\s+(\d{1,2})(?![\p{N}:.,]|\s*(?:°|℃|bar|бар|kpa|кпа|mpa|мпа|psi|%|k(?![\p{L}])|к(?![\p{L}])|degrees?|град|hours?|hrs?|h(?![\p{L}])|год|годин|minutes?|mins?|хв|days?|доб|дн|тижн|weeks?|місяц|months?|тому|ago))/giu,
+          "$1 $2:00 $3 $4:00",
+        )
+        // a single open-ended hour on a named day («since 8 today», «сьогодні з 8») is a clock time too
+        .replace(
+          /(?<![\p{L}])(since|from|after|з|із|від|після)\s+(\d{1,2})(?![\p{N}:.,]|\s*(?:°|℃|bar|бар|kpa|кпа|mpa|мпа|psi|%|k(?![\p{L}])|к(?![\p{L}])|degrees?|град|hours?|hrs?|h(?![\p{L}])|год|годин|minutes?|mins?|хв|days?|доб|дн|тижн|weeks?|місяц|months?|тому|ago)|\s+(?:to|until|till|до|по|and|і|й|та)\s)/giu,
+          "$1 $2:00",
+        )
     : original;
   return (
     text

@@ -1580,6 +1580,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads a single open-ended hour on a named day (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim since 8 today",
+      "середня температура вітрини сьогодні з 8",
+    ]) {
+      expect(parseQuery(question, CONTEXT).timeRange).toMatchObject({
+        from: "2026-12-11T06:00:00.000Z",
+        to: "2026-12-11T12:00:00.000Z",
+      });
+    }
+  });
+
   it("reads bare hours bounding a range on a named day (#2279 review)", () => {
     for (const question of [
       "average temperature of CoolesSlim today from 8 to 10",
