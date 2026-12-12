@@ -122,6 +122,7 @@ const CASES: [string, FastIntent, Partial<FastPlan>?][] = [
   ["current pressure of CoolesSlim", "current_readings", { metric: "pressure" }],
   ["Покажи тиск всмоктування CoolesSlim за добу", "pressure_statistics"],
   ["Яка температура кипіння вітрини зараз?", "refrigeration_metrics"],
+  ["current boiling temperature of CoolesSlim", "refrigeration_metrics"],
   ["Яка температура конденсації CoolesSlim?", "refrigeration_metrics"],
   ["Покажи максимальний перегрів вітрини", "superheat", { aggregation: ["maximum"] }],
   ["Яке середнє переохолодження вітрини?", "subcooling"],

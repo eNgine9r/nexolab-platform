@@ -924,12 +924,22 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "Показати перегрів вітрини зараз",
       "Current superheat reading of CoolesSlim",
       "Перегрів і температура кипіння вітрини зараз",
+      "Current superheat and boiling temperature of CoolesSlim",
       "current boiling temperature of CoolesSlim",
     ]) {
       expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("answer");
     }
 
     // #2283 review: two named quantities are both answered; one unavailable does not hide the other
+    // #2283 review: «superheat and boiling temperature» shows both
+    const boilingToo = await answerFastQuery(
+      "Current superheat and boiling temperature of CoolesSlim",
+      run,
+      OPTIONS,
+    );
+    expect(boilingToo.text).toContain("Superheat: 7.2 K");
+    expect(boilingToo.text).toContain("Evaporation temperature: -9.8 °C");
+
     const both = await answerFastQuery("Перегрів і переохолодження вітрини зараз", run, OPTIONS);
     expect(both.mode).toBe("answer");
     expect(both.text).toContain("Перегрів: 7.2 K");

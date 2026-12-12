@@ -254,7 +254,8 @@ const WRONG_UNITS = [
 
 const TEMPERATURE = stems("температ", "тепература", "темп\\.", "темп ", "temp", "°c", "градус");
 const PRESSURE = stems("тиск", "pressure");
-const BOILING = stems("кипін", "випаровуван", "evaporat");
+// #2283 review: «boiling temperature» is the evaporation (saturation) temperature in English as well
+const BOILING = stems("кипін", "випаровуван", "evaporat", "boiling");
 const CONDENSING = stems("конденсац", "condens");
 const SUPERHEAT = stems("перегрів", "superheat");
 const SUBCOOLING = stems("переохолодж", "subcool");
