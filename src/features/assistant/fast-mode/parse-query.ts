@@ -1933,7 +1933,8 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
                   : TEMPERATURE.test(text)
                     ? "temperature"
                     : // #2279 review: a quality or alarm follow-up that names no quantity keeps the previous one
-                      (intent === "data_quality" && previous?.intent === "data_quality") || alarmFollowUp
+                      (inherit && intent === "data_quality" && previous?.intent === "data_quality") ||
+                        alarmFollowUp
                       ? (previous?.metric ?? null)
                       : null
               : null,
@@ -1982,6 +1983,30 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
         intent: "clarify",
         lang,
         reason: "Уточніть, будь ласка, одну величину: температуру чи тиск.",
+      });
+    }
+    if (historyFollowUp && previous?.intent === "data_quality" && aggregations.length) {
+      // #2279 review: «And average?» after a data-quality question asks for a statistic of the same quantity and period
+      const family = metric ?? previous.metric;
+      if (!family) {
+        return plan({
+          intent: "clarify",
+          lang,
+          reason:
+            lang === "uk"
+              ? "Уточніть, будь ласка, величину: температуру чи тиск."
+              : "Please name the quantity: temperature or pressure.",
+        });
+      }
+      return plan({
+        ...previous,
+        intent: family === "pressure" ? "pressure_statistics" : "temperature_statistics",
+        lang,
+        metric: family,
+        aggregation: aggregations,
+        timeRange: period ?? previous.timeRange,
+        assumedPeriod: period ? false : previous.assumedPeriod,
+        reason: null,
       });
     }
     if (historyFollowUp && previous?.intent === "data_quality") {
@@ -2051,15 +2076,29 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     const metric = previous.metric;
     // #2279 review: equipment named in the follow-up replaces the previous one, and its sensor is not inherited
     const changedEquipment = equipmentRef !== null && equipmentRef !== previous.equipmentRef;
+    // #2279 review: «And average?» after a data-quality question asks for a statistic of the same quantity, never the
+    // quality report again
+    const qualityToStatistic = previous.intent === "data_quality" && aggregations.length > 0;
+    if (qualityToStatistic && !metric) {
+      return plan({
+        intent: "clarify",
+        lang,
+        reason:
+          lang === "uk"
+            ? "Уточніть, будь ласка, величину: температуру чи тиск."
+            : "Please name the quantity: temperature or pressure.",
+      });
+    }
     return plan({
       ...previous,
       equipmentRef: equipmentRef ?? previous.equipmentRef,
       sensorRef: sensorRef ?? (changedEquipment ? null : previous.sensorRef),
-      intent: fromReading
-        ? metric === "pressure"
-          ? "pressure_statistics"
-          : "temperature_statistics"
-        : previous.intent,
+      intent:
+        fromReading || qualityToStatistic
+          ? metric === "pressure"
+            ? "pressure_statistics"
+            : "temperature_statistics"
+          : previous.intent,
       lang,
       timeRange: period ?? previous.timeRange ?? { type: "relative", hours: 24 },
       // #2279 review: a new period replaces the comparison too; its previous window is derived again

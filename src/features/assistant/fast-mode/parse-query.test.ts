@@ -1333,6 +1333,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("And alarm history?", { ...CONTEXT, previous: resolved }).alertState).toBe("resolved");
   });
 
+  it("starts a new quality scope for other equipment and turns «And average?» into statistics (#2279 review)", () => {
+    const context = { ...CONTEXT, equipment: [...(CONTEXT.equipment ?? []), { name: "Freezer" }] };
+    const first = parseQuery("data quality of pressure of CoolesSlim yesterday", context);
+    expect(
+      parseQuery("data quality of Freezer yesterday", { ...context, previous: first }).metric,
+    ).toBeNull();
+    expect(parseQuery("And average?", { ...context, previous: first })).toMatchObject({
+      intent: "pressure_statistics",
+      metric: "pressure",
+      aggregation: ["average"],
+      timeRange: { label: "вчора" },
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
