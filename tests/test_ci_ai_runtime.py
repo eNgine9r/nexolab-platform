@@ -298,6 +298,22 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual((status, body["error"]), (503, "stopped"))
         self.assertFalse(server.running())
 
+    def test_idle_unloading_never_races_a_request(self) -> None:
+        """#2347 review: the idle unload takes the request lock; a request in progress keeps its model."""
+        server = self.model_server()
+        runtime = rt.Runtime(server, read=lambda _m: healthy_reading())
+        self.assertEqual(runtime.explain(REQUEST)[0], 200)
+        past_deadline = time.monotonic() + rt.IDLE_UNLOAD_S + 1
+        self.assertTrue(runtime.lock.acquire(blocking=False))  # a request holds the runtime
+        try:
+            self.assertFalse(runtime.idle_tick(past_deadline))
+            self.assertTrue(server.running())
+        finally:
+            runtime.lock.release()
+        self.assertTrue(runtime.idle_tick(past_deadline))
+        self.assertFalse(server.running())
+        self.assertFalse(rt.Runtime(None).idle_tick(past_deadline))
+
     def test_one_generation_at_a_time(self) -> None:
         server = self.model_server()
         runtime = rt.Runtime(server, read=lambda _m: healthy_reading())

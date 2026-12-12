@@ -337,6 +337,15 @@ class Runtime:
         with opener.open(request, timeout=timeout) as response:  # noqa: S310 - loopback model server
             return json.loads(response.read(MiB))
 
+    def idle_tick(self, now: float) -> bool:
+        """Unload an idle model under the request lock, so a request can never lose its model mid-use (#2347 review)."""
+        if self.server is None or not self.lock.acquire(blocking=False):
+            return False
+        try:
+            return self.server.idle_stop(now)
+        finally:
+            self.lock.release()
+
     def status(self) -> dict:
         model = self.server.model if self.server else ""
         return {"model_configured": bool(self.server), "model_server_running": bool(self.server and self.server.running()),
@@ -474,8 +483,7 @@ def main() -> int:
     def idle_loop() -> None:
         while True:
             time.sleep(5)
-            if server and not runtime.lock.locked():
-                server.idle_stop(time.monotonic())
+            runtime.idle_tick(time.monotonic())
 
     threading.Thread(target=idle_loop, daemon=True).start()
 
