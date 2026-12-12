@@ -1522,6 +1522,9 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("average temperature of CoolesSlim before 1.12.2026", CONTEXT)).toMatchObject({
       intent: "unavailable_or_invalid",
     });
+    expect(parseQuery("compare temperature of CoolesSlim today with 1.12.2026", CONTEXT).intent).toBe(
+      "clarify",
+    );
   });
 
   it("never reads a date or a period as a sensor name", () => {

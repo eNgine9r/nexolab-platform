@@ -965,6 +965,11 @@ function distinctPeriodMentions(original: string): number {
   )) {
     found.add(`date:${dotted[0]}`);
   }
+  // #2279 review: the same date grammar as explicitDates — a one-digit day or month with its four-digit year
+  for (const dotted of text.matchAll(/(?<![\p{N}.,])(\d{1,2})\.(\d{1,2})\.(\d{4})(?![\p{N}])/gu)) {
+    if (dotted[1].length === 2 && dotted[2].length === 2) continue;
+    found.add(`date:${dotted[0]}`);
+  }
   const withoutNumbers = text.replace(/\d+(?:[.,]\d+)?\s*\p{L}+/gu, " ");
   if (stems("тижн", "тиждень", "week").test(withoutNumbers)) found.add("week");
   if (stems("місяц", "month").test(withoutNumbers)) found.add("month");
