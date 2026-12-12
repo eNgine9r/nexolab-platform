@@ -1116,7 +1116,8 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     };
   }
   const partial = new RegExp(
-    String.raw`(?<![\p{L}])(?:forty|fifty|sixty|hundred|сорок\p{L}*|п['ʼ’]?ятдесят\p{L}*|шістдесят\p{L}*|сто)[\s-]+\d+\s+${TIME_UNIT}`,
+    // #2279 review: any tens or hundreds word left before a digit («seventy 2 hours», «hundred and 2 hours»)
+    String.raw`(?<![\p{L}])(?:\p{L}+ty|hundred|thousand|сорок\p{L}*|\p{L}*десят\p{L}*|\p{L}*сот\p{L}*|сто|двісті)(?:[\s-]+(?:and|і|й))?[\s-]+\d+\s+${TIME_UNIT}`,
     "iu",
   ).exec(text);
   if (partial) {
