@@ -278,6 +278,12 @@ const DERIVED_LABELS_EN: Record<DerivedThermodynamicMetric, string> = {
   "refrigeration.subcooling": "Subcooling",
 };
 
+function derivedPresentOnly(lang: "uk" | "en"): string {
+  return lang === "uk"
+    ? "Перегрів, переохолодження й температури кипіння та конденсації асистент поки показує лише на поточний момент. Статистика чи значення за період не підставляються."
+    : "The assistant shows superheat, subcooling and saturation temperatures for the present moment only. No statistic or value for a period is given instead.";
+}
+
 /** #2283 (AI-06): the asked derived values of each circuit now, as the cabinet screen shows them. */
 function refrigerationMetricsText(
   result: RefrigerationMetrics,
@@ -499,6 +505,9 @@ export async function answerPlan(
         : "The assistant cannot break results down by hour or day yet. No single overall value is given instead.",
     );
   }
+  if (plan.unsupported?.includes("aggregation") && METRICS_OF_INTENT[plan.intent]) {
+    return answer("not_supported", plan, derivedPresentOnly(lang));
+  }
   if (plan.unsupported?.includes("aggregation") && plan.intent === "compressor_runtime") {
     return answer(
       "not_supported",
@@ -552,20 +561,10 @@ export async function answerPlan(
     );
   }
   if (METRICS_OF_INTENT[plan.intent]) {
-    // #2283 (AI-06): derived values exist for one moment; a period, a statistic or a comparison is not this, and is
-    // refused before any read
-    const defaultAggregation =
-      plan.aggregation.length === 3 &&
-      ["minimum", "maximum", "average"].every((name) => plan.aggregation.includes(name as never));
-    const current = plan.aggregation.every((name) => name === "current");
-    if (!plan.assumedPeriod || !(defaultAggregation || current)) {
-      return answer(
-        "not_supported",
-        plan,
-        lang === "uk"
-          ? "Перегрів, переохолодження й температури кипіння та конденсації асистент поки показує лише на поточний момент. Значення за період не підставляється."
-          : "The assistant shows superheat, subcooling and saturation temperatures for the present moment only. No value for a period is given instead.",
-      );
+    // #2283 (AI-06): derived values exist for one moment; a named period, a named statistic (marked by the parser) or
+    // a comparison is not this, and is refused before any read
+    if (!plan.assumedPeriod || plan.unsupported?.includes("aggregation")) {
+      return answer("not_supported", plan, derivedPresentOnly(lang));
     }
   }
   if (NOT_IN_FAST_MODE.has(plan.intent)) {

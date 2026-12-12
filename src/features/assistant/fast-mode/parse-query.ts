@@ -1810,7 +1810,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // #2283 review: the duty and the start count are computed for the period; the longest, shortest or average
     // cycle (or a minimum, maximum or average of anything else) is not, and is never answered with the period's duty
     (result.intent === "compressor_runtime" &&
-      aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current"))
+      aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current")) ||
+    // #2283 review: superheat, subcooling and saturation temperatures are read for the present moment; any named
+    // statistic («minimum, maximum and average», «statistics of …») is a historical calculation, not that value
+    (["superheat", "subcooling", "refrigeration_metrics"].includes(result.intent) &&
+      (aggregationsOf(text).some((aggregation) => aggregation !== "current") || STATISTICS.test(text)))
   ) {
     unsupported.push("aggregation");
   }

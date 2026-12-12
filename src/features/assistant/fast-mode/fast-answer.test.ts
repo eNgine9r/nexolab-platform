@@ -909,6 +909,9 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "Який максимальний перегрів вітрини?",
       "Перегрів вітрини під час відтайки",
       "Порівняй перегрів вітрини сьогодні і вчора",
+      // #2283 review: a named statistic without a period is still a statistic
+      "Мінімальний, максимальний і середній перегрів вітрини",
+      "Статистика перегріву вітрини",
     ]) {
       expect((await answerFastQuery(question, restricted.run, OPTIONS)).mode).not.toBe("answer");
     }
