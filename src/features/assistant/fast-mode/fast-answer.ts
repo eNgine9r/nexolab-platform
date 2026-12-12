@@ -265,9 +265,12 @@ type RefrigerationMetrics = {
 const METRICS_OF_INTENT: Partial<Record<FastIntent, DerivedThermodynamicMetric[]>> = {
   superheat: ["refrigeration.superheat"],
   subcooling: ["refrigeration.subcooling"],
+  // boiling or condensation temperature, or several derived quantities at once: every derived value of the circuit
   refrigeration_metrics: [
     "refrigeration.temperature.evaporation_saturation",
     "refrigeration.temperature.condensation_saturation",
+    "refrigeration.superheat",
+    "refrigeration.subcooling",
   ],
 };
 

@@ -1756,6 +1756,13 @@ function metricIntent(
     if (stems("активн", "active", "open", "відкрит").test(text)) return "active_alerts";
     return HISTORY.test(text) || (period !== null && !ACTIVE.test(text)) ? "alert_history" : "active_alerts";
   }
+  // #2283 review: several derived quantities in one question are answered together, never one of them alone
+  const derivedNamed = [
+    SUPERHEAT.test(text),
+    SUBCOOLING.test(text),
+    (BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text),
+  ].filter(Boolean).length;
+  if (derivedNamed > 1) return "refrigeration_metrics";
   if (SUPERHEAT.test(text)) return "superheat";
   if (SUBCOOLING.test(text)) return "subcooling";
   if ((BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text)) return "refrigeration_metrics";

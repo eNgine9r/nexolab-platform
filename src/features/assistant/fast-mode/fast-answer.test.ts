@@ -902,6 +902,12 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(boiling.text).toContain("Температура кипіння: -9.8 °C");
     expect(boiling.text).toContain("Температура конденсації: 38.2 °C");
 
+    // #2283 review: two named quantities are both answered; one unavailable does not hide the other
+    const both = await answerFastQuery("Перегрів і переохолодження вітрини зараз", run, OPTIONS);
+    expect(both.mode).toBe("answer");
+    expect(both.text).toContain("Перегрів: 7.2 K");
+    expect(both.text).toContain("Переохолодження: недоступно");
+
     // a period, a statistic or an operating state is never answered with the present value
     const restricted = fakeTools({ get_refrigeration_metrics: () => metrics });
     for (const question of [
