@@ -1124,16 +1124,10 @@ const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
 function withNumberWords(original: string): string {
   // #2279 review: a Unicode fraction («½» is «1⁄2» after NFKC; «1½» is «11⁄2») is an ordinary fraction; its numerator is
   // the single digit before the fraction slash and any digits before it are the whole number
-  let text = original.replace(
+  const text = original.replace(
     /(\d*)(\d)\u2044(\d+)/gu,
     (_whole: string, integer: string, numerator: string, denominator: string) =>
       `${integer ? `${integer} ` : ""}${numerator}/${denominator}`,
-  );
-  // #2279 review: a unit without a number in a compound duration («the last hour and 30 minutes», «годину і 30
-  // хвилин») is one of it
-  text = text.replace(
-    /(?<!\d\s*)(?<![\p{L}])(hour|day|week|годину|година|добу|доба|день|тиждень)(?=\s+(?:and|і|й|та)\s+\d)/giu,
-    "1 $1",
   );
   // #2279 review: halves and quarters of every unit («half a day», «півдня», «a quarter of an hour», «чверть години»)
   let result = text
@@ -1205,7 +1199,7 @@ function withNumberWords(original: string): string {
     );
   }
   // #2279 review: a compound number («twenty one hours», «двадцять одна година») is read whole, never as its last word
-  return result
+  const normalized = result
     .replace(
       new RegExp(
         String.raw`(?<![\p{L}])(?:twenty|двадцять|двадцяти)[\s-]+(\d(?:\.\d+)?)\s+(?=${TIME_UNIT})`,
@@ -1220,6 +1214,12 @@ function withNumberWords(original: string): string {
       ),
       "3$1 ",
     );
+  // #2279 review: a unit without a number in a compound duration («the last hour and 30 minutes», «годину і тридцять
+  // хвилин») is one of it; after the number words, so a spelled second part counts too
+  return normalized.replace(
+    /(?<!\d\s*)(?<![\p{L}])(hour|day|week|годину|година|добу|доба|день|тиждень)(?=\s+(?:and|і|й|та)\s+\d)/giu,
+    "1 $1",
+  );
 }
 
 function periodOf(original: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
