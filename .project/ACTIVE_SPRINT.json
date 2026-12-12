@@ -14242,6 +14242,20 @@
         "tests/",
         ".project/"
       ]
+    },
+    {
+      "issue": 2346,
+      "title": "Upgrade the optional Remote Desktop Commander service",
+      "lifecycle": "needs_validation",
+      "scope": "Verify official package integrity, reviewed commands and session persistence. Supervised access handoff completed. Product release unchanged.",
+      "branch": "ops/2346-managed-commander",
+      "depends_on": [],
+      "permitted_paths": [
+        "infrastructure/remote-admin/",
+        "scripts/",
+        "docs/operations/raspberry-pi-remote-admin-reliability.md",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [

@@ -6,6 +6,13 @@
   "timestamp": "2026-12-12T19:40:00Z",
   "actor": "codex",
   "event": "SSD blocker closed: 55.05 GiB free after the owner's one-time telemetry removal (#2342, executed by another session). Re-verified: services healthy, rollback images present, Broker 1.19.0. DR #1428 A2 fits on the root SSD and waits for the owner's approval; B/C/D physical. Nothing changed by the agent.",
+  "remote_admin_2346": {
+    "observed_at": "2026-12-12T19:31:41Z",
+    "version": "0.3.6",
+    "handoff": "verified on ARM64, same device online, independent guard active, no automatic restarts",
+    "monitoring": "agent start time unchanged, queue empty",
+    "previous_release_retained": true
+  },
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
