@@ -1249,6 +1249,55 @@ class BrokerV12Tests(unittest.TestCase):
             with self.mock.patch.object(broker_module.os.path, "ismount", lambda _p: False):
                 self.assertFalse(broker_module.dr_capture_target()["external_mount"])
 
+    def test_inventory_channels_is_one_read_only_select(self) -> None:
+        """#1963: one fixed SELECT in a read-only, time-bounded session; nothing that must not leave the database."""
+        op = broker_module.production_ops()["inventory.channels"]
+        self.assertEqual(op.kind, "read")
+        self.assertEqual(op.schema, {})
+        sql = broker_module.CHANNEL_INVENTORY_SQL
+        self.assertTrue(sql.lstrip().upper().startswith("SELECT JSON_BUILD_OBJECT("))
+        self.assertNotIn(";", sql)  # one statement
+        upper = sql.upper()
+        for word in ("INSERT", "UPDATE", "DELETE", "ALTER", "DROP", "CREATE", "GRANT", "TRUNCATE", "COPY",
+                     "CALL ", " DO ", "PG_READ", "LO_IMPORT", "SET "):
+            self.assertNotIn(word, upper)
+        for column in ("serial_number", "business_key", "bound_by", "unbound_by", "measurement_buses", "security_",
+                       "password", "token", "inventory_number", "raw_value", "credential"):
+            self.assertNotIn(column, sql)
+        options = broker_module.CHANNEL_INVENTORY_PGOPTIONS
+        self.assertIn("default_transaction_read_only=on", options)
+        self.assertIn("statement_timeout=15000", options)
+        argv = broker_module.inventory_argv()
+        self.assertEqual(argv[:5], ["docker", "exec", "-e", f"PGOPTIONS={options}", "nexolab-central-postgres-1"])
+        self.assertEqual(argv[5:9], ["psql", "-X", "-q", "-A"])
+        self.assertIn("ON_ERROR_STOP=1", argv)
+        self.assertEqual(argv[-2:], ["-c", sql])
+
+    def test_inventory_channels_returns_the_sections_or_refuses(self) -> None:
+        payload = {"counts": {"series": 1}, "series": [{"channel_id": "c1"}], "equipment": [],
+                   "sensor_bindings": [], "controller_bindings": [], "catalog_channels": []}
+
+        def broker_with(output: str, exit_code: int = 0, truncated: bool = False):
+            def runner(argv, _timeout, **kw):
+                self.calls.append(argv)
+                self.assertEqual(kw.get("max_bytes"), broker_module.CHANNEL_INVENTORY_MAX_BYTES)
+                return broker_module.RunResult(exit_code, output, truncated, False)
+            return type("B", (), {"runner": staticmethod(runner)})()
+
+        result = broker_module.op_inventory_channels(broker_with("NOTICE: x\n" + json.dumps(payload) + "\n"), {})
+        self.assertTrue(result["read_only"])
+        self.assertEqual(result["series"], [{"channel_id": "c1"}])
+        self.assertEqual(result["counts"], {"series": 1})
+        self.assertEqual(result["limited_sections"], [])
+        full = {**payload, "series": [{}] * broker_module.CHANNEL_INVENTORY_ROW_LIMIT}
+        self.assertEqual(broker_module.op_inventory_channels(broker_with(json.dumps(full)), {})["limited_sections"],
+                         ["series"])
+        for output, code, truncated in (("not json", 0, False), (json.dumps(payload), 1, False),
+                                        (json.dumps(payload), 0, True), (json.dumps({"series": []}), 0, False),
+                                        (json.dumps(payload) + "\n{}", 0, False)):
+            with self.assertRaises(broker_module.Rejected):
+                broker_module.op_inventory_channels(broker_with(output, code, truncated), {})
+
     def test_backup_health_never_reads_the_config(self) -> None:
         source = BROKER.read_text()
         health = source[source.index("def op_backup_health"):source.index("def op_backup_start")]

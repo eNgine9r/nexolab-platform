@@ -3122,6 +3122,75 @@ def op_backup_start(broker: "Broker", _args: dict) -> dict:
             "follow_with": "backup.health and logs.unit unit=nexolab-dr-backup.service"}
 
 
+# ----------------------------------------------------------------------------- channel inventory (#1963)
+CHANNEL_INVENTORY_CONTAINER = "nexolab-central-postgres-1"
+CHANNEL_INVENTORY_ROW_LIMIT = 3000
+# One fixed SELECT, nothing else: the session is read-only and time-bounded (PGOPTIONS below). It returns the
+# inventory #1963 needs (series with their last measurement, active bindings, catalog channels and their device
+# status) and leaves out what it must not carry: serial numbers, bus and adapter addresses, device business keys,
+# who bound what, and every security or session table.
+CHANNEL_INVENTORY_SQL = """SELECT json_build_object(
+ 'counts', json_build_object(
+  'series', (SELECT count(*) FROM telemetry_latest),
+  'equipment', (SELECT count(*) FROM refrigeration_equipment),
+  'active_sensor_bindings', (SELECT count(*) FROM refrigeration_sensor_bindings WHERE unbound_at IS NULL),
+  'ended_sensor_bindings', (SELECT count(*) FROM refrigeration_sensor_bindings WHERE unbound_at IS NOT NULL),
+  'active_controller_bindings', (SELECT count(*) FROM refrigeration_controller_bindings WHERE unbound_at IS NULL),
+  'catalog_channels', (SELECT count(*) FROM measurement_channels)),
+ 'series', (SELECT coalesce(json_agg(s), '[]'::json) FROM (
+  SELECT node_id, equipment_id, channel_id, metric, unit, source, quality, captured_at, received_at,
+         stale_after_seconds
+  FROM telemetry_latest ORDER BY node_id, equipment_id, channel_id, metric LIMIT 3000) s),
+ 'equipment', (SELECT coalesce(json_agg(e), '[]'::json) FROM (
+  SELECT id, code, name, node_id, lifecycle_status, status
+  FROM refrigeration_equipment ORDER BY code, id LIMIT 3000) e),
+ 'sensor_bindings', (SELECT coalesce(json_agg(b), '[]'::json) FROM (
+  SELECT equipment_id, node_id, channel_id, slot_key, label, bound_at
+  FROM refrigeration_sensor_bindings WHERE unbound_at IS NULL ORDER BY equipment_id, channel_id LIMIT 3000) b),
+ 'controller_bindings', (SELECT coalesce(json_agg(c), '[]'::json) FROM (
+  SELECT equipment_id, node_id, controller_family, controller_equipment_id, unit_id, bound_at
+  FROM refrigeration_controller_bindings WHERE unbound_at IS NULL ORDER BY equipment_id LIMIT 3000) c),
+ 'catalog_channels', (SELECT coalesce(json_agg(m), '[]'::json) FROM (
+  SELECT ch.channel_id, ch.source_channel_id, ch.metric_type, ch.unit, ch.status, ch.display_name,
+         dv.display_name AS device_name, dv.device_type, dv.model, dv.unit_id, dv.status AS device_status,
+         dv.connection_status
+  FROM measurement_channels ch JOIN measurement_devices dv ON dv.id = ch.device_id
+  ORDER BY ch.channel_id, dv.unit_id LIMIT 3000) m))"""
+CHANNEL_INVENTORY_PGOPTIONS = ("-c default_transaction_read_only=on -c statement_timeout=15000 -c lock_timeout=2000 "
+                       "-c idle_in_transaction_session_timeout=20000")
+CHANNEL_INVENTORY_MAX_BYTES = 4 * 1024 * 1024
+CHANNEL_INVENTORY_SECTIONS = ("series", "equipment", "sensor_bindings", "controller_bindings", "catalog_channels")
+
+
+def inventory_argv() -> list[str]:
+    return ["docker", "exec", "-e", f"PGOPTIONS={CHANNEL_INVENTORY_PGOPTIONS}", CHANNEL_INVENTORY_CONTAINER,
+            "psql", "-X", "-q", "-A", "-t", "-v", "ON_ERROR_STOP=1", "-U", "nexolab", "-d", "nexolab",
+            "-c", CHANNEL_INVENTORY_SQL]
+
+
+def op_inventory_channels(broker: "Broker", _args: dict) -> dict:
+    """#1963: read-only channel inventory: series with their last measurement, active bindings, catalog channels."""
+    result = broker.runner(inventory_argv(), 45, max_bytes=CHANNEL_INVENTORY_MAX_BYTES)
+    if result.exit != 0 or result.timed_out or result.truncated:
+        raise Rejected("upstream_failed",
+                       f"read-only inventory query failed (exit {result.exit}, truncated {result.truncated})")
+    text = result.output
+    try:
+        # stderr is merged into the output: a notice before the JSON is skipped, nothing after it is accepted
+        payload, end = json.JSONDecoder().raw_decode(text, text.index("{"))
+    except ValueError:
+        raise Rejected("upstream_failed", "the inventory query returned no JSON") from None
+    if text[end:].strip():
+        raise Rejected("upstream_failed", "the inventory query returned more than one result")
+    if not isinstance(payload, dict) or not all(isinstance(payload.get(k), list) for k in CHANNEL_INVENTORY_SECTIONS):
+        raise Rejected("upstream_failed", "the inventory query returned an unexpected shape")
+    counts = payload.get("counts") or {}
+    limited = sorted(k for k in CHANNEL_INVENTORY_SECTIONS if len(payload[k]) >= CHANNEL_INVENTORY_ROW_LIMIT)
+    return {"read_only": True, "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "counts": counts, "row_limit": CHANNEL_INVENTORY_ROW_LIMIT, "limited_sections": limited,
+            **{k: payload[k] for k in CHANNEL_INVENTORY_SECTIONS}}
+
+
 def unit_state_props(broker: "Broker", unit: str, props: str) -> dict:
     out = broker.runner(["systemctl", "show", unit, "--no-pager", "-p", props], 10).output
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
@@ -3225,6 +3294,10 @@ def production_ops() -> dict[str, Operation]:
                   "Owner-approved removal of exact candidate release ZIPs from the inbox (hash-bound manifest; never a "
                   "live, rollback, stack or referenced release)", op_storage_remove_inbox_artifacts,
                   {"manifest_sha256": Name(SHA256)}, timeout=1200, heavy=True),
+        Operation("inventory.channels", "read",
+                  "#1963 read-only channel inventory: one fixed SELECT in a read-only, time-bounded session (series "
+                  "with last measurement, active bindings, catalog channels); no serials, addresses, keys or users",
+                  op_inventory_channels, {}, timeout=60),
         Operation("telemetry.storage-report", "read",
                   "#1551 PostgreSQL volume size by area and largest relation files from lstat() only, growth per "
                   "day and days to the reserve (no SQL, no container command, no file contents)",
