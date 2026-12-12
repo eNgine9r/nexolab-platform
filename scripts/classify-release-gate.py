@@ -65,7 +65,7 @@ CRITICAL_PREFIXES = ("infrastructure/", "scripts/", "security/", "tools/")
 
 # SQL that loses rows or columns when a revision is applied
 DESTRUCTIVE_SQL = re.compile(r"\b(DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|DROP\s+COLUMN)\b", re.IGNORECASE)
-DESTRUCTIVE_OPS = {"drop_table", "drop_column"}
+DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete() / sa.delete(t) (#2361 review)
 
 GATES = {
     "no-runtime": ["CI: every required check GREEN on the exact head"],
@@ -184,6 +184,32 @@ SAFE_CALLS = {"len", "str", "int", "float", "bool", "list", "dict", "set", "tupl
               "date", "datetime", "timedelta", "timezone", "uuid4", "Decimal"}
 
 
+def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = None) -> bool:
+    """An op.execute() argument whose SQL text the scan sees: a string, an f-string, text("...") (with or without
+    .bindparams()), a module-level name (its string constants are scanned), a subscript of one, or a loop variable
+    over such names; anything else (an expression object, a local variable, a call result) is flagged."""
+    loops = loops or {}
+    if isinstance(argument, (ast.Constant, ast.JoinedStr)):
+        return True
+    if isinstance(argument, ast.Name):
+        if argument.id in constants:
+            return True
+        source = loops.get(argument.id)
+        return source is not None and _inspectable(source, constants)
+    if isinstance(argument, ast.Starred):
+        return _inspectable(argument.value, constants, loops)
+    if isinstance(argument, (ast.Tuple, ast.List)):
+        return all(_inspectable(element, constants, loops) for element in argument.elts)
+    if isinstance(argument, ast.Subscript):
+        return _inspectable(argument.value, constants, loops)
+    if isinstance(argument, ast.Call):
+        if isinstance(argument.func, ast.Attribute) and argument.func.attr == "bindparams":
+            return _inspectable(argument.func.value, constants, loops)
+        name = argument.func.id if isinstance(argument.func, ast.Name) else getattr(argument.func, "attr", "")
+        return name == "text" and all(_inspectable(arg, constants, loops) for arg in argument.args)
+    return False
+
+
 def _reachable(start: ast.AST, helpers: dict) -> list:
     """``start`` and every local helper it calls, transitively."""
     seen: dict[int, ast.AST] = {id(start): start}
@@ -213,6 +239,8 @@ def revision_findings(source: str) -> list[str]:
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     elif any(isinstance(statement, ast.Raise) for statement in downgrade.body):
         findings.append("downgrade() raises")
+    constants = {target.id for node in tree.body if isinstance(node, ast.Assign) for target in node.targets
+                 if isinstance(target, ast.Name)}
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
     if upgrade is None:
@@ -221,9 +249,14 @@ def revision_findings(source: str) -> list[str]:
         # #2361 review: an operation moved into a local helper still runs on upgrade; follow the helpers that
         # upgrade() reaches, and flag calls to names that are neither local helpers nor known-safe callables
         for function in _reachable(upgrade, helpers):
+            loops = {node.target.id: node.iter for node in ast.walk(function)
+                     if isinstance(node, ast.For) and isinstance(node.target, ast.Name)}
             for node in ast.walk(function):
                 if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:
                     findings.append(f"upgrade() calls {node.attr}")
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "execute"
+                        and node.args and not _inspectable(node.args[0], constants, loops)):
+                    findings.append("upgrade() executes an expression that cannot be inspected")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                         and node.func.id not in helpers and node.func.id not in SAFE_CALLS
                         and not node.func.id.endswith(("Error", "Exception"))):

@@ -119,6 +119,19 @@ class RevisionTests(unittest.TestCase):
                                                   "from app.maintenance import cleanup_rows\n"))
         self.assertIn("upgrade() calls an uninspected helper: cleanup_rows", imported)
 
+    def test_sqlalchemy_deletes_and_opaque_executes_are_found(self) -> None:
+        """#2361 review: op.execute(t.delete()) deletes rows without any SQL text."""
+        prelude = 't = sa.table("telemetry_samples", sa.column("id"))\n'
+        expression = crg.revision_findings(revision("    op.execute(t.delete())", '    op.add_column("x", c)', prelude))
+        self.assertIn("upgrade() calls delete", expression)
+        imported = crg.revision_findings(revision("    op.execute(delete(t))", "    pass", "from sqlalchemy import delete\n" + prelude))
+        self.assertIn("upgrade() calls an uninspected helper: delete", imported)
+        opaque = crg.revision_findings(revision("    statement = build()\n    op.execute(statement)", "    pass"))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", opaque)
+        plain = crg.revision_findings(revision('    op.execute(text("UPDATE t SET c = 1"))\n    op.execute(SQL)',
+                                               '    op.execute("UPDATE t SET c = NULL")', 'SQL = "SELECT 1"\n'))
+        self.assertEqual(plain, [])
+
     def test_destructive_sql_inside_downgrade_only_is_reversible(self) -> None:
         text = revision('    op.execute("INSERT INTO t VALUES (1)")', '    op.execute("DELETE FROM t WHERE id = 1")')
         self.assertEqual(crg.revision_findings(text), [])
