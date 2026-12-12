@@ -1225,6 +1225,19 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     String.raw`(?<![\p{L}])(?:a\s+few|few|several|a\s+couple\s+of|couple\s+of|кілька|декілька|пару|кількох)\s+${TIME_UNIT}`,
     "iu",
   ).exec(text);
+  // #2279 review: a duration range («for 2 to 3 hours», «2–3 години», «від 2 до 3 годин» without «ago») is not one
+  // exact window; it is asked about
+  const durationRange = new RegExp(
+    String.raw`(?<![\p{N}.,:])\d+(?:[.,]\d+)?\s*(?:-|–|—|to|or|або|чи|до|-)\s*\d+(?:[.,]\d+)?\s*${TIME_UNIT}(?!\s*(?:ago|тому|назад))`,
+    "iu",
+  ).exec(text);
+  if (durationRange) {
+    return {
+      type: "invalid_date",
+      label: durationRange[0],
+      reason: `«${durationRange[0]}» — діапазон тривалості. Назвіть, будь ласка, одну тривалість («за останні 3 години»).`,
+    };
+  }
   // #2279 review: a spoken decimal («one point five hours», «одна кома п'ять години») is asked for in digits, never read
   // as its last word
   const spokenDecimal = new RegExp(String.raw`(?<![\p{L}])(?:point|кома)\s+\S+\s+${TIME_UNIT}`, "iu").exec(

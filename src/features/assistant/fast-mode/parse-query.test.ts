@@ -1345,6 +1345,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim over the last seventy two hours",
       "average temperature of CoolesSlim over the last one hundred and two hours",
       "average temperature of CoolesSlim in the last one point five hours",
+      "average temperature of CoolesSlim for 2 to 3 hours",
+      "average temperature of CoolesSlim for 2-3 hours",
       "середня температура вітрини за одна кома п'ять години",
       "average temperature of CoolesSlim for 1/3 hour",
       "average temperature of CoolesSlim in the last 0.001 hours",
