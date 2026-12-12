@@ -33,6 +33,37 @@ Schema change from `0039` to `0045`, all with a downgrade:
 0043 matters for rollback: the old image may update session evidence, which the new triggers reject. Rolling back to
 the old image therefore **requires** the schema downgrade to `0039` first.
 
+## Update 2026-12-12: ADR 0014 gates and the frontend now on `main`
+
+- **Frontend: already ahead of the backend.** With the owner's approval, `:3105` and the LAN gateway run the same-origin frontend from `main` `42cb3a3a` (#2330). This is a single frontend for both entrances; the Docker dashboard is only the rollback. Its API surface was checked against the deployed backend `75ceb465`:
+  - no new endpoint dependency;
+  - new request fields are ignored, and the features that need them stay hidden (for example the Smart Layout scheme-wide marker size, which needs migration `0046`).
+
+  After the backend window the frontend needs **no** further release for these features to appear. A later frontend release is a normal `frontend` release (ADR 0014): `deploy.https-frontend` on the single runtime. `deploy.lan-frontend` is no longer used.
+
+- **Release category (ADR 0014, `scripts/classify-release-gate.py --component backend`):** `postgres-migration`, with revisions `0040`–`0046`. Its gates:
+  - CI on the exact head;
+  - compatibility (the Device Agent started on a copy of the production `edge.db`);
+  - a **verified backup** no older than 26 hours;
+  - a **migration rehearsal** on a restored copy (upgrade and downgrade, timed);
+  - rollback images and steps.
+- **«Verified backup»** stays the #1428 gate (A, B, C, D) until ADR 0014's transition criteria hold:
+  1. Backup Lite installed (#2373, #2376);
+  2. two nightly `LOCAL_RESTORE_VERIFIED` runs with unchanged monitoring;
+  3. key custody (B) recorded.
+
+  From then on, the gate 1 row below is met by Backup Lite.
+
+- **Gate 2, migration rehearsal.** Backup Lite's same-host restore is the rehearsal target. Load the release's Telemetry Service image, then run one `mode=local` restore with that image in `images.telemetry`. It runs `alembic upgrade head` (`0039 → 0046`) on the restored copy only, and its receipt records the migration time.
+- **Classification of the range `75ceb465` → `main` (2026-12-12):** `critical-infra`, not only `postgres-migration`, because production compose changed.
+  - `compose.central.yaml` and `compose.backend.yaml` change only the retention environment:
+    - `TELEMETRY_RETENTION_DAYS` 365 → 30;
+    - `RETENTION_TELEMETRY_DELETE_ENABLED=false` (deletion stays **off**);
+    - bounded batch settings.
+  - #2370 adds bounded container logs.
+  - The classifier counts any compose change as `critical-infra`, which needs the off-device copy (C) and controlled acceptance. The owner may instead review this compose diff and accept it as part of the `postgres-migration` release. The decision is recorded with the window approval.
+- **Gate 3, CI bundle.** The bundle `0f810ee5` predates Smart Layout migration `0046`, the retention session-window guard (#2364) and the bounded container logs (#2370). **Rebuild** the Offline Bundle from the `main` SHA chosen for the window, then re-run the classifier on that SHA.
+
 ## Gates (all required)
 
 | #   | Gate                                                                                                                                                                                                                                                                                                                                                                                                                                   | State on 2026-12-11 (read-only through the Operator Broker)                                                                                                                                                                                                  |
