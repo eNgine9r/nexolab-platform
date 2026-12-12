@@ -70,4 +70,31 @@ describe("assistant answer chart (#2285, AI-08)", () => {
     expect(answerChart(reply({ mode: "not_supported" }))).toBeNull();
     expect(answerChart(reply({ evidence: [] }))).toBeNull();
   });
+
+  it("names the chart after what it draws (#2285 review)", () => {
+    const pressure = answerChart(
+      reply({
+        plan: { intent: "chart", metric: null } as AssistantReply["plan"],
+        evidence: [
+          {
+            tool: "get_pressure_statistics",
+            params: {},
+            result: {
+              items: [
+                {
+                  channelId: "p1",
+                  metric: "pressure.suction",
+                  series: [[1_000, 1.8]],
+                  provenance: {
+                    period: { from: "1970-01-01T00:00:00.000Z", to: "1970-01-01T00:01:00.000Z" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    expect(pressure?.title).toBe("Тиск");
+  });
 });

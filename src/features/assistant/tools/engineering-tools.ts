@@ -420,6 +420,7 @@ export async function getStatistics(context: ToolContext, params: Record<string,
       boundedSince: string | null;
       fromMs: number;
       bucketMs: number;
+      toMs: number;
     }[] = [];
     for (const [fromMs, group] of [...groups.entries()].sort(([a], [b]) => a - b)) {
       const bounded = fromMs > range.from.getTime();
@@ -449,13 +450,14 @@ export async function getStatistics(context: ToolContext, params: Record<string,
             boundedSince: bounded ? seriesRange.from.toISOString() : null,
             fromMs: response.fromMs,
             bucketMs: response.bucketMs,
+            toMs: response.toMs,
           });
         }
       }
     }
     const byChannel = new Map(chosen.map((sensor) => [sensor.channelId, sensor]));
     const items: SeriesStatistics[] = answered.map(
-      ({ item, range: seriesRange, boundedSince, fromMs, bucketMs }) => {
+      ({ item, range: seriesRange, boundedSince, fromMs, bucketMs, toMs }) => {
         const sensor = byChannel.get(item.channel_id);
         const statistics = item.statistics;
         const label = sensor?.label ?? item.channel_id;
@@ -473,7 +475,7 @@ export async function getStatistics(context: ToolContext, params: Record<string,
           invalidCount: statistics?.invalid_count ?? item.count - item.validCount,
           nodeId: item.node_id,
           equipmentId: item.equipment_id,
-          series: seriesPoints(item, fromMs, bucketMs),
+          series: seriesPoints(item, fromMs, bucketMs, toMs),
           provenance: {
             source: "GET /api/v1/telemetry/history/aggregate",
             period: {

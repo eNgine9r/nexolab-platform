@@ -31,6 +31,15 @@ const STATISTICS_TOOLS = new Set(["get_temperature_statistics", "get_pressure_st
 /** The aggregate behind the statistics has 60 buckets; a gap of more than three is a break even between readings. */
 const BUCKETS = 60;
 
+/** The chart's heading from what it actually draws (a sensor's own quantity, or both). */
+function chartTitle(metrics: readonly string[]): string {
+  const isPressure = (metric: string) => metric === "pressure" || metric.startsWith("pressure.");
+  const pressure = metrics.some(isPressure);
+  const temperature = metrics.some((metric) => !isPressure(metric));
+  if (pressure && temperature) return "Температура і тиск";
+  return pressure ? "Тиск" : "Температура";
+}
+
 export type AnswerChart = { scene: ChartRendererScene; title: string; rangeLabel: string };
 
 export function answerChart(reply: Pick<AssistantReply, "mode" | "plan" | "evidence">): AnswerChart | null {
@@ -92,7 +101,7 @@ export function answerChart(reply: Pick<AssistantReply, "mode" | "plan" | "evide
   const rangeLabel = items.find((item) => item.provenance?.period?.label)?.provenance?.period?.label ?? "";
   return {
     scene: { series, xDomain: { fromMs, toMs }, displayTimeZone: "Europe/Kyiv" },
-    title: reply.plan.metric === "pressure" ? "Тиск" : "Температура",
+    title: chartTitle(series.map((item) => item.identity.metric)),
     rangeLabel,
   };
 }

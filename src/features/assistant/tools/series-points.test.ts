@@ -88,4 +88,35 @@ describe("statistics series points (#2285, AI-08)", () => {
       Math.min(...many.map((row) => row[1])),
     );
   });
+
+  it("breaks at buckets the API omitted and at failures inside a bucket (#2285 review)", () => {
+    const points = seriesPoints(
+      {
+        mode: "aggregate",
+        raw: [],
+        buckets: [
+          bucket(0, [100, 1.0], [900, 2.0]),
+          // index 1 omitted by the API: no readings
+          {
+            ...bucket(2, [2_100, 3.0], [2_900, 4.0]),
+            invalidCount: 2,
+            firstInvalidMs: 2_500,
+            lastInvalidMs: 2_600,
+          },
+        ],
+      },
+      0,
+      1_000,
+      4_000,
+    );
+    expect(points).toEqual([
+      [100, 1.0],
+      [900, 2.0],
+      [1_000, null],
+      [2_100, 3.0],
+      [2_500, null],
+      [2_900, 4.0],
+      [3_000, null],
+    ]);
+  });
 });
