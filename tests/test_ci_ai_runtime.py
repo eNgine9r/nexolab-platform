@@ -314,6 +314,25 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(server.running())
         self.assertFalse(rt.Runtime(None).idle_tick(past_deadline))
 
+    def test_a_late_successful_completion_counts_as_a_timeout(self) -> None:
+        """#2347 review: a result after the deadline, even one that wakes the final wait, stops the model."""
+        server = self.model_server()
+        saved = (rt.GENERATION_TIMEOUT_S, rt.WATCH_INTERVAL_S)
+        rt.GENERATION_TIMEOUT_S, rt.WATCH_INTERVAL_S = 0.04, 0.1
+
+        def slightly_late(_payload, _timeout):
+            time.sleep(0.06)
+            return {"choices": [{"message": {"content": "late"}}]}
+
+        try:
+            runtime = rt.Runtime(server, read=lambda _m: healthy_reading(), post=slightly_late)
+            status, body = runtime.explain(REQUEST)
+        finally:
+            rt.GENERATION_TIMEOUT_S, rt.WATCH_INTERVAL_S = saved
+        self.assertEqual((status, body["error"]), (503, "stopped"))
+        self.assertIn("timeout", body["reasons"][0])
+        self.assertFalse(server.running())
+
     def test_one_generation_at_a_time(self) -> None:
         server = self.model_server()
         runtime = rt.Runtime(server, read=lambda _m: healthy_reading())

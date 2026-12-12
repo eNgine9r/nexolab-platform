@@ -411,12 +411,16 @@ class Runtime:
 
         threading.Thread(target=call, daemon=True).start()
         deadline = time.monotonic() + GENERATION_TIMEOUT_S
-        while not done.wait(WATCH_INTERVAL_S):
+        timeout_reason = [f"timeout: the generation took longer than {GENERATION_TIMEOUT_S:g} s"]
+        # #2347 review: each wait is bounded by the time left, and a result that arrives late still counts as late
+        while not done.wait(max(0.0, min(WATCH_INTERVAL_S, deadline - time.monotonic()))):
             degraded = monitoring_refusals(self.read(self.server.model))
-            if degraded or time.monotonic() > deadline:
+            if degraded or time.monotonic() >= deadline:
                 self.server.stop()  # monitoring first: stop and unload, the caller falls back to the facts
-                reason = degraded or ["timeout: the generation took longer than 45 s"]
-                return 503, {"error": "stopped", "reasons": reason}
+                return 503, {"error": "stopped", "reasons": degraded or timeout_reason}
+        if time.monotonic() > deadline:
+            self.server.stop()
+            return 503, {"error": "stopped", "reasons": timeout_reason}
         self.server.last_used = time.monotonic()
         degraded = monitoring_refusals(self.read(self.server.model))
         if degraded:
