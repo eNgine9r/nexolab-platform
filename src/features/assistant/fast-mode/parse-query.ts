@@ -254,7 +254,8 @@ const WRONG_UNITS = [
 
 const TEMPERATURE = stems("температ", "тепература", "темп\\.", "темп ", "temp", "°c", "градус");
 const PRESSURE = stems("тиск", "pressure");
-const BOILING = stems("кипін", "випаровуван", "evaporat");
+// #2283 review: «boiling temperature» is the evaporation (saturation) temperature in English as well
+const BOILING = stems("кипін", "випаровуван", "evaporat", "boiling");
 const CONDENSING = stems("конденсац", "condens");
 const SUPERHEAT = stems("перегрів", "superheat");
 const SUBCOOLING = stems("переохолодж", "subcool");
@@ -300,6 +301,13 @@ function otherQuantity(text: string): boolean {
   );
 }
 const ALERTS = stems("тривог", "аварі", "alarm", "alert");
+/**
+ * #2283 review: a measured temperature, as opposed to the boiling, evaporation or condensation (saturation) temperature,
+ * which is a derived value: «температура вітрини», but not «температура кипіння»; «cabinet temperature», but not
+ * «boiling temperature».
+ */
+const MEASURED_TEMPERATURE =
+  /(?<![\p{L}])(?:температур\p{L}*(?![\p{L}])(?!\s+(?:кипін\p{L}*|конденс\p{L}*|насич\p{L}*|випаров\p{L}*))|(?<!(?:boiling|evaporat\p{L}*|condens\p{L}*|saturat\p{L}*)\s+)temperature\p{L}*(?![\p{L}]))/iu;
 const ACTIVE = stems("активн", "зараз", "поточн", "active", "current", "any ", "open");
 const HISTORY = stems("історі", "history", "журнал", "log");
 const QUALITY = stems("пропуск", "покритт", "якіст\\p{L}* даних", "gap", "coverage", "data quality");
@@ -1756,6 +1764,13 @@ function metricIntent(
     if (stems("активн", "active", "open", "відкрит").test(text)) return "active_alerts";
     return HISTORY.test(text) || (period !== null && !ACTIVE.test(text)) ? "alert_history" : "active_alerts";
   }
+  // #2283 review: several derived quantities in one question are answered together, never one of them alone
+  const derivedNamed = [
+    SUPERHEAT.test(text),
+    SUBCOOLING.test(text),
+    (BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text),
+  ].filter(Boolean).length;
+  if (derivedNamed > 1) return "refrigeration_metrics";
   if (SUPERHEAT.test(text)) return "superheat";
   if (SUBCOOLING.test(text)) return "subcooling";
   if ((BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text)) return "refrigeration_metrics";
@@ -1786,6 +1801,28 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const { unsupported: _previousUnsupported, ...result } = parsed;
   void _previousUnsupported;
   const text = normalizeQuery(question);
+  // #2283 review: a derived value (superheat, subcooling, boiling or condensation temperature) together with another
+  // quantity or a named sensor is two answers from two sources; the derived value alone is never the whole answer.
+  // «Показати» or «reading» only asks to show the value and is not a second quantity.
+  if (
+    (result.intent === "superheat" ||
+      result.intent === "subcooling" ||
+      result.intent === "refrigeration_metrics") &&
+    (PRESSURE.test(text) ||
+      MEASURED_TEMPERATURE.test(text) ||
+      ENERGY.test(text) ||
+      /(?<![\p{L}])(?:power|потужн\p{L}*|енерго\p{L}*|вологіст\p{L}*|humidity)/iu.test(text) ||
+      result.sensorRef !== null)
+  ) {
+    return {
+      ...result,
+      intent: "clarify",
+      reason:
+        result.lang === "en"
+          ? "Please ask about the derived value (superheat, subcooling, boiling or condensation temperature) and about the other quantity in separate questions."
+          : "Запитайте, будь ласка, окремо про розрахункову величину (перегрів, переохолодження, температуру кипіння чи конденсації) і окремо про іншу величину.",
+    };
+  }
   const previous = context.previous?.unsupported ? context.previous : null;
   // only a follow-up inherits: a question that names its own sensor or equipment starts afresh
   const followUp =
@@ -1810,7 +1847,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // #2283 review: the duty and the start count are computed for the period; the longest, shortest or average
     // cycle (or a minimum, maximum or average of anything else) is not, and is never answered with the period's duty
     (result.intent === "compressor_runtime" &&
-      aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current"))
+      aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current")) ||
+    // #2283 review: superheat, subcooling and saturation temperatures are read for the present moment; any named
+    // statistic («minimum, maximum and average», «statistics of …») is a historical calculation, not that value
+    (["superheat", "subcooling", "refrigeration_metrics"].includes(result.intent) &&
+      (aggregationsOf(text).some((aggregation) => aggregation !== "current") || STATISTICS.test(text)))
   ) {
     unsupported.push("aggregation");
   }
@@ -1820,6 +1861,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const stateCondition =
     // #2283 review: the compressor's duty «during defrost» or «while the door is open» would be the whole period's
     (result.intent === "compressor_runtime" && (DEFROST.test(text) || doorOrFan.test(text))) ||
+    // #2283 (AI-06): a derived value «during defrost» or «while the compressor runs» is not the present value
+    (["superheat", "subcooling", "refrigeration_metrics"].includes(result.intent) &&
+      (DEFROST.test(text) || COMPRESSOR.test(text) || doorOrFan.test(text))) ||
     ([
       "temperature_statistics",
       "pressure_statistics",

@@ -1,5 +1,8 @@
 import { createXlsx, type XlsxSheet } from "@/features/export/xlsx-writer";
 
+import { DERIVED_METRIC_LABELS } from "@/features/refrigeration/thermodynamics-labels";
+import type { DerivedThermodynamicMetric } from "@/features/refrigeration/thermodynamics-repository";
+
 import { formatNumber, readingInAnswer, unitText } from "../fast-mode/fast-answer";
 import type { AssistantReply } from "../orchestration/orchestrate";
 
@@ -53,6 +56,20 @@ const TABLE_TITLE: Record<string, string> = {
   get_pressure_statistics: "Статистика тиску",
   get_data_quality: "Якість даних",
   get_compressor_runtime: "Робочий час компресора",
+  get_refrigeration_metrics: "Термодинаміка контуру",
+};
+
+type RefrigerationMetrics = {
+  items?: {
+    circuit?: string;
+    metrics?: {
+      metric: DerivedThermodynamicMetric;
+      available?: boolean;
+      value?: number | null;
+      unit?: string | null;
+      effectiveAt?: string | null;
+    }[];
+  }[];
 };
 
 type CompressorRuntime = {
@@ -142,6 +159,26 @@ export function evidenceTables(
         ]);
       if (rows.length)
         tables.push({ title, columns: ["Датчик", "Значення", "Одиниця", "Стан", "Виміряно"], rows });
+      return;
+    }
+    if (tool === "get_refrigeration_metrics") {
+      // #2283 (AI-06): the derived values of each circuit at the moment of the answer
+      const rows = ((result ?? {}) as RefrigerationMetrics).items?.flatMap((item) =>
+        (item.metrics ?? []).map((metric) => [
+          item.circuit ?? "",
+          DERIVED_METRIC_LABELS[metric.metric] ?? metric.metric,
+          metric.available ? number(metric.value) : "",
+          unitText(metric.unit),
+          metric.available ? "доступно" : "недоступно",
+          time(metric.effectiveAt, timeZone),
+        ]),
+      );
+      if (rows?.length)
+        tables.push({
+          title,
+          columns: ["Контур", "Величина", "Значення", "Одиниця", "Стан", "Станом на"],
+          rows,
+        });
       return;
     }
     if (tool === "get_compressor_runtime") {
@@ -241,6 +278,9 @@ export function evidenceTables(
 const TEXT_COLUMNS: ReadonlySet<string> = new Set([
   "Датчик",
   "Показник",
+  "Контур",
+  "Величина",
+  "Станом на",
   "Одиниця",
   "Стан",
   "Виміряно",

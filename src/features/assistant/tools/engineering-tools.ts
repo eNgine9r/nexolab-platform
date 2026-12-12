@@ -10,6 +10,10 @@ import { cabinetSeriesBounds, cabinetSeriesKeys } from "@/features/refrigeration
 import { calculateCompressorRuntimeDuty } from "@/features/refrigeration/compressor-runtime";
 import { HttpRefrigerationControllerBindingRepository } from "@/features/refrigeration/controller-binding-repository";
 import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
+import {
+  HttpRefrigerationThermodynamicsRepository,
+  type DerivedThermodynamicMetric,
+} from "@/features/refrigeration/thermodynamics-repository";
 import { HttpEquipmentLifecycleRepository } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { HttpRefrigerationEquipmentRepository } from "@/features/refrigeration/equipment-repository";
 import {
@@ -102,6 +106,8 @@ type Clients = {
   alerts: AlertApiClient;
   /** #2283 (AI-06): read only; the guarded fetch refuses its bind (PUT). */
   controllers: HttpRefrigerationControllerBindingRepository;
+  /** #2283 (AI-06): circuits and their derived values, read only. */
+  thermodynamics: HttpRefrigerationThermodynamicsRepository;
   dispose: () => void;
 };
 
@@ -153,6 +159,7 @@ function clients(context: ToolContext): Clients {
     telemetry: new TelemetryRestClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
     alerts: new AlertApiClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
     controllers: new HttpRefrigerationControllerBindingRepository(context.apiBaseUrl, fetchImpl),
+    thermodynamics: new HttpRefrigerationThermodynamicsRepository(context.apiBaseUrl, fetchImpl),
     dispose: () => clearStructuralSnapshotScope(scope),
   };
 }
@@ -689,6 +696,86 @@ export async function getCompressorRuntime(
   });
 }
 
+/** At most this many circuits of one cabinet are read for one answer. */
+const MAX_CIRCUITS = 8;
+
+export type DerivedMetricResult = {
+  metric: DerivedThermodynamicMetric;
+  available: boolean;
+  value: number | null;
+  unit: "degC" | "K";
+  reasonCodes: string[];
+  effectiveAt: string | null;
+};
+
+export type RefrigerationMetricsResult = {
+  status: ToolStatus;
+  reason?: string;
+  equipmentId: string;
+  observationAt: string;
+  items: { circuit: string; metrics: DerivedMetricResult[] }[];
+  provenance: Provenance;
+};
+
+/**
+ * `get_refrigeration_metrics` (#2283, AI-06): evaporation and condensation saturation temperatures, superheat and
+ * subcooling of the cabinet's circuits at this moment, computed by the server's thermodynamic kernel (ADR 0010,
+ * CoolProp) exactly as the cabinet screen shows them. Point in time only: a period is not computed here.
+ */
+export async function getRefrigerationMetrics(
+  context: ToolContext,
+  params: Record<string, unknown>,
+): Promise<RefrigerationMetricsResult> {
+  const equipmentId = requireEquipmentId(params);
+  const observation = context.now?.() ?? new Date();
+  const provenance: Provenance = {
+    source: "GET /api/v1/refrigeration/circuits/{id}/derived",
+    algorithm: `${TOOL_ALGORITHM_VERSION}+refrigeration-derived`,
+    kind: "calculated",
+  };
+  return withClients(context, async (api) => {
+    const circuits = (await api.thermodynamics.listForEquipment(equipmentId, context.signal)).slice(
+      0,
+      MAX_CIRCUITS,
+    );
+    if (!circuits.length) {
+      return {
+        status: "unavailable" as ToolStatus,
+        reason: "no refrigeration circuit is configured for this equipment",
+        equipmentId,
+        observationAt: observation.toISOString(),
+        items: [],
+        provenance,
+      };
+    }
+    const items = [];
+    for (const circuit of circuits) {
+      const snapshot = await api.thermodynamics.readDerived(circuit, observation, context.signal);
+      items.push({
+        circuit: circuit.displayName,
+        metrics: snapshot.metrics.map((metric) => ({
+          metric: metric.metric,
+          available:
+            metric.availability === "available" && metric.value !== null && Number.isFinite(metric.value),
+          value: metric.availability === "available" ? metric.value : null,
+          unit: metric.unit,
+          reasonCodes: metric.reasonCodes,
+          effectiveAt: metric.effectiveAt,
+        })),
+      });
+    }
+    const any = items.some((item) => item.metrics.some((metric) => metric.available));
+    return {
+      status: (any ? "available" : "unavailable") as ToolStatus,
+      reason: any ? undefined : "no derived value is available at this moment",
+      equipmentId,
+      observationAt: observation.toISOString(),
+      items,
+      provenance,
+    };
+  });
+}
+
 /** The allow-list of tools; anything else is refused. Control of equipment does not exist here. */
 export const ASSISTANT_TOOLS = {
   list_equipment: (context: ToolContext) => listEquipment(context),
@@ -704,6 +791,7 @@ export const ASSISTANT_TOOLS = {
     getAlerts(context, { ...params, state: "active" }),
   get_alert_history: getAlerts,
   get_compressor_runtime: getCompressorRuntime,
+  get_refrigeration_metrics: getRefrigerationMetrics,
 } as const;
 
 export type AssistantToolName = keyof typeof ASSISTANT_TOOLS;

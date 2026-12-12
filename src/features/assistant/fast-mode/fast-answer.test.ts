@@ -843,6 +843,124 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     );
   });
 
+  it("answers superheat, subcooling and saturation temperatures for now only (#2283, AI-06)", async () => {
+    const metrics = {
+      status: "available",
+      items: [
+        {
+          circuit: "Контур A",
+          metrics: [
+            {
+              metric: "refrigeration.temperature.evaporation_saturation",
+              available: true,
+              value: -9.84,
+              unit: "degC",
+              reasonCodes: [],
+              effectiveAt: "2026-12-11T11:59:50Z",
+            },
+            {
+              metric: "refrigeration.temperature.condensation_saturation",
+              available: true,
+              value: 38.2,
+              unit: "degC",
+              reasonCodes: [],
+              effectiveAt: "2026-12-11T11:59:50Z",
+            },
+            {
+              metric: "refrigeration.superheat",
+              available: true,
+              value: 7.15,
+              unit: "K",
+              reasonCodes: [],
+              effectiveAt: "2026-12-11T11:59:50Z",
+            },
+            {
+              metric: "refrigeration.subcooling",
+              available: false,
+              value: null,
+              unit: "K",
+              reasonCodes: ["raw_sample_unavailable"],
+              effectiveAt: null,
+            },
+          ],
+        },
+      ],
+    };
+    const { run, calls } = fakeTools({ get_refrigeration_metrics: () => metrics });
+    const superheat = await answerFastQuery("Який зараз перегрів вітрини?", run, OPTIONS);
+    expect(superheat.mode).toBe("answer");
+    expect(superheat.text).toBe("CoolesSlim VCC L1250 · зараз\nПерегрів: 7.2 K (11.12, 13:59:50)");
+    expect(calls.at(-1)).toEqual({ name: "get_refrigeration_metrics", params: { equipmentId: "cab-1" } });
+
+    const subcooling = await answerFastQuery("Яке переохолодження вітрини?", run, OPTIONS);
+    expect(subcooling.mode).toBe("unavailable");
+    expect(subcooling.text).toContain(
+      "Переохолодження: недоступно — Немає придатного вимірювання для цього часу.",
+    );
+
+    const boiling = await answerFastQuery("Яка температура кипіння вітрини зараз?", run, OPTIONS);
+    expect(boiling.text).toContain("Температура кипіння: -9.8 °C");
+    expect(boiling.text).toContain("Температура конденсації: 38.2 °C");
+
+    // #2283 review: a derived value with a measured pressure or temperature is asked about separately
+    const mixed = fakeTools({ get_refrigeration_metrics: () => metrics });
+    for (const question of [
+      "Current superheat and pressure of CoolesSlim",
+      "Перегрів і температура вітрини зараз",
+      "Перегрів, переохолодження і тиск вітрини зараз",
+      "current superheat, subcooling and temperature of CoolesSlim",
+      "Перегрів і енергоспоживання вітрини",
+      "superheat and power of CoolesSlim",
+      "superheat and 115-1 of CoolesSlim",
+      "Температура кипіння і енергоспоживання вітрини",
+      "Температура кипіння і температура вітрини зараз",
+    ]) {
+      expect((await answerFastQuery(question, mixed.run, OPTIONS)).mode).toBe("clarification");
+    }
+    expect(mixed.calls.map((call) => call.name)).not.toContain("get_refrigeration_metrics");
+
+    // #2283 review: words that only ask to show the value are not a second quantity
+    for (const question of [
+      "Показати перегрів вітрини зараз",
+      "Current superheat reading of CoolesSlim",
+      "Перегрів і температура кипіння вітрини зараз",
+      "Current superheat and boiling temperature of CoolesSlim",
+      "current boiling temperature of CoolesSlim",
+    ]) {
+      expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("answer");
+    }
+
+    // #2283 review: two named quantities are both answered; one unavailable does not hide the other
+    // #2283 review: «superheat and boiling temperature» shows both
+    const boilingToo = await answerFastQuery(
+      "Current superheat and boiling temperature of CoolesSlim",
+      run,
+      OPTIONS,
+    );
+    expect(boilingToo.text).toContain("Superheat: 7.2 K");
+    expect(boilingToo.text).toContain("Evaporation temperature: -9.8 °C");
+
+    const both = await answerFastQuery("Перегрів і переохолодження вітрини зараз", run, OPTIONS);
+    expect(both.mode).toBe("answer");
+    expect(both.text).toContain("Перегрів: 7.2 K");
+    expect(both.text).toContain("Переохолодження: недоступно");
+
+    // a period, a statistic or an operating state is never answered with the present value
+    const restricted = fakeTools({ get_refrigeration_metrics: () => metrics });
+    for (const question of [
+      "Середній перегрів вітрини за добу",
+      "Який максимальний перегрів вітрини?",
+      "Перегрів вітрини під час відтайки",
+      "Порівняй перегрів вітрини сьогодні і вчора",
+      // #2283 review: a named statistic without a period is still a statistic
+      "Мінімальний, максимальний і середній перегрів вітрини",
+      "Статистика перегріву вітрини",
+    ]) {
+      expect((await answerFastQuery(question, restricted.run, OPTIONS)).mode).not.toBe("answer");
+    }
+    expect(restricted.calls.map((call) => call.name)).not.toContain("get_refrigeration_metrics");
+  });
+
   it("does not answer a statistic restricted to an operating state (#2279 review)", async () => {
     const { run, calls } = fakeTools();
     for (const question of [

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ASSISTANT_TOOLS,
   getCompressorRuntime,
+  getRefrigerationMetrics,
   runAssistantTool,
   type ToolContext,
 } from "./engineering-tools";
@@ -841,5 +842,75 @@ describe("compressor runtime (#2283, AI-06)", () => {
       }),
     ).rejects.toMatchObject({ code: "invalid_parameters" });
     expect(calls).toEqual([]);
+  });
+});
+
+describe("refrigeration metrics at this moment (#2283, AI-06)", () => {
+  const respond = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const circuits = {
+    items: [
+      { id: "c-1", equipment_id: equipmentId, business_key: "A", display_name: "Контур A" },
+      { id: "c-other", equipment_id: "other", business_key: "B", display_name: "Чужий контур" },
+    ],
+  };
+  function derived(url: URL) {
+    const at = url.searchParams.get("observation_at") as string;
+    const metric = (name: string, unit: string, value: number | null) => ({
+      metric: name,
+      availability: value === null ? "unavailable" : "available",
+      reason_codes: value === null ? ["raw_sample_unavailable"] : [],
+      observation_at: at,
+      computed_at: at,
+      kernel_result: {
+        metric: name,
+        availability: value === null ? "unavailable" : "available",
+        unit,
+        value,
+        effective_at: value === null ? null : "2026-12-11T11:59:50Z",
+      },
+    });
+    return respond({
+      circuit_id: "c-1",
+      observation_at: at,
+      metrics: [
+        metric("refrigeration.temperature.evaporation_saturation", "degC", -9.84),
+        metric("refrigeration.temperature.condensation_saturation", "degC", 38.2),
+        metric("refrigeration.superheat", "K", 7.15),
+        metric("refrigeration.subcooling", "K", null),
+      ],
+    });
+  }
+
+  it("reads only this cabinet's circuits and returns the server's derived values", async () => {
+    const { calls, context } = fakeApi({
+      "/api/v1/refrigeration/circuits": () => respond(circuits),
+      "/api/v1/refrigeration/circuits/c-1/derived": derived,
+    });
+    const result = await getRefrigerationMetrics(context, { equipmentId });
+    expect(ASSISTANT_TOOLS.get_refrigeration_metrics).toBe(getRefrigerationMetrics);
+    expect(result.status).toBe("available");
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].circuit).toBe("Контур A");
+    const superheat = result.items[0].metrics.find((metric) => metric.metric === "refrigeration.superheat");
+    expect(superheat).toMatchObject({ available: true, value: 7.15, unit: "K" });
+    const subcooling = result.items[0].metrics.find((metric) => metric.metric === "refrigeration.subcooling");
+    expect(subcooling).toMatchObject({
+      available: false,
+      value: null,
+      reasonCodes: ["raw_sample_unavailable"],
+    });
+    expect(calls.some((call) => call.url.pathname.includes("c-other"))).toBe(false);
+    for (const call of calls) expect(call.init.method).toBe("GET");
+    expect(calls.at(-1)?.url.searchParams.get("observation_at")).toBe(NOW.toISOString());
+  });
+
+  it("says when the cabinet has no circuit", async () => {
+    const { context } = fakeApi({ "/api/v1/refrigeration/circuits": () => respond({ items: [] }) });
+    expect(await getRefrigerationMetrics(context, { equipmentId })).toMatchObject({
+      status: "unavailable",
+      reason: "no refrigeration circuit is configured for this equipment",
+      items: [],
+    });
   });
 });
