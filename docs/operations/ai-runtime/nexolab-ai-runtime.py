@@ -124,6 +124,20 @@ def age_seconds(value: object, now: float) -> float | None:
         return None
 
 
+def persistence_contended(agent: dict) -> bool:
+    """#2347 review: the Device Agent's SQLite persistence is struggling (its `degraded` for lock contention)."""
+    contention = agent.get("sqlite_contention")
+    if not isinstance(contention, dict):
+        return False
+    if contention.get("queue_depth_stale") or contention.get("latest_summary_stale"):
+        return True
+    sections = (contention.get("queue"), contention.get("latest_values"))
+    if any(isinstance(s, dict) and (s.get("consecutive_exhaustions") or 0) > 0 for s in sections):
+        return True
+    supervisor = contention.get("supervisor")
+    return isinstance(supervisor, dict) and (supervisor.get("consecutive_busy_cycles") or 0) > 0
+
+
 def predicted_peak(model: str) -> int:
     """Model file size x 1.3 plus 150 MiB for the context and the server itself (AI-03 measured ratio)."""
     try:
@@ -151,6 +165,7 @@ def snapshot(model: str = "") -> dict:
             "status": ready.get("status"), "lag_s": ready.get("ingestion_lag_seconds"),
             "queue": ready.get("queue_size")},
         "agent": None if agent is None else {
+            "status": agent.get("status"), "persistence_contended": persistence_contended(agent),
             "mqtt": agent.get("mqtt_connected"), "queue": agent.get("queue_depth"),
             "sample_age_s": age_seconds(agent.get("last_sample_at"), now)},
     }
@@ -189,6 +204,12 @@ def monitoring_refusals(reading: dict, limits: Limits = LIMITS) -> list[str]:
     agent = reading["agent"]
     if not agent or agent["mqtt"] is not True:
         reasons.append("agent: the Device Agent does not answer or MQTT is down")
+    elif agent.get("status") not in ("ok", "degraded"):
+        reasons.append(f"agent: the Device Agent reports {agent.get('status')}")
+    elif agent.get("persistence_contended"):
+        # #2347 review: its SQLite persistence is lock-contended; the assistant must not add load. A `degraded`
+        # caused only by an unreachable instrument does not depend on load and is not a refusal by itself.
+        reasons.append("agent: the Device Agent's SQLite persistence is contended")
     elif ((agent["queue"] or 0) > limits.max_queue or agent["sample_age_s"] is None
           or agent["sample_age_s"] > limits.max_sample_age_s):
         reasons.append("agent: its queue is long or its last sample is old")
@@ -224,8 +245,14 @@ class ModelServer:
             raise RuntimeError(self.disabled_reason)
         if self.running():
             return
-        self.process = subprocess.Popen(self.argv(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                        stderr=subprocess.DEVNULL, start_new_session=True)
+        try:
+            self.process = subprocess.Popen(self.argv(), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                            stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError as error:
+            # #2347 review: a model server that cannot even be launched counts toward the failure limit
+            self.process = None
+            self.record_failure(time.time())
+            raise RuntimeError(f"cannot launch the model server: {error}") from None
         deadline = time.monotonic() + START_TIMEOUT_S
         while time.monotonic() < deadline:
             if not self.running():

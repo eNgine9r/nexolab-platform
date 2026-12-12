@@ -15,15 +15,15 @@ Status: **source and tests only; not installed on the Raspberry Pi.** It is opti
 
 Before each generation it refuses with every failing reason. Unknown readings also refuse.
 
-| Check                    | Refuses when                                                   |
-| ------------------------ | -------------------------------------------------------------- |
-| one generation at a time | another one is running                                         |
-| memory                   | `MemAvailable` minus the predicted peak < 512 MiB              |
-| CPU                      | 1-minute load > 75 % of the cores                              |
-| SSD                      | free space < 20 GiB                                            |
-| temperature, throttling  | ≥ 75 °C, a current throttling or under-voltage bit, or unknown |
-| Telemetry Service        | not ready, ingestion lag > 30 s or queue > 100                 |
-| Device Agent             | no answer, MQTT down, queue > 100 or last sample > 60 s old    |
+| Check                    | Refuses when                                                                                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| one generation at a time | another one is running                                                                                                                                                                                   |
+| memory                   | `MemAvailable` minus the predicted peak < 512 MiB                                                                                                                                                        |
+| CPU                      | 1-minute load > 75 % of the cores                                                                                                                                                                        |
+| SSD                      | free space < 20 GiB                                                                                                                                                                                      |
+| temperature, throttling  | ≥ 75 °C, a current throttling or under-voltage bit, or unknown                                                                                                                                           |
+| Telemetry Service        | not ready, ingestion lag > 30 s or queue > 100                                                                                                                                                           |
+| Device Agent             | no answer, MQTT down, status other than ok/degraded, SQLite persistence contended, queue > 100 or last sample > 60 s old (a `degraded` caused only by an unreachable instrument is shown, not a refusal) |
 
 The predicted peak is the model file size × 1.3 plus 150 MiB (the AI-03 measured ratio).
 

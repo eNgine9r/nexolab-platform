@@ -56,7 +56,7 @@ def healthy_reading(**overrides) -> dict:
         "mem_available": 1800 * MiB, "predicted_peak": 900 * MiB, "load1": 0.8, "cpus": 4,
         "disk_free": 55 * GiB, "temperature_c": 52.0, "throttled": 0,
         "telemetry": {"status": "ready", "lag_s": 0.2, "queue": 0},
-        "agent": {"mqtt": True, "queue": 0, "sample_age_s": 2.0},
+        "agent": {"status": "ok", "persistence_contended": False, "mqtt": True, "queue": 0, "sample_age_s": 2.0},
     }
     reading.update(overrides)
     return reading
@@ -85,7 +85,7 @@ class GovernorTests(unittest.TestCase):
             "temperature": (healthy_reading(temperature_c=78.0), False),
             "throttling": (healthy_reading(throttled=0x4), False),
             "telemetry": (healthy_reading(telemetry={"status": "starting", "lag_s": 0, "queue": 0}), False),
-            "agent": (healthy_reading(agent={"mqtt": True, "queue": 0, "sample_age_s": 300.0}), False),
+            "agent": (healthy_reading(agent={"status": "ok", "mqtt": True, "queue": 0, "sample_age_s": 300.0}), False),
         }
         for name, (reading, busy) in cases.items():
             reasons = rt.refusals(reading, busy=busy)
@@ -96,12 +96,31 @@ class GovernorTests(unittest.TestCase):
         reasons = rt.refusals(healthy_reading(temperature_c=None, throttled=None, telemetry=None, agent=None), False)
         self.assertEqual({r.split(":")[0] for r in reasons}, {"temperature", "throttling", "telemetry", "agent"})
 
+    def test_the_device_agent_status_and_its_persistence_contention_refuse(self) -> None:
+        """#2347 review: an agent in error, or degraded by SQLite lock contention, never shares the host with AI."""
+        base = {"mqtt": True, "queue": 0, "sample_age_s": 2.0}
+        self.assertTrue(rt.refusals(healthy_reading(agent={**base, "status": "error"}), False))
+        self.assertTrue(rt.refusals(healthy_reading(
+            agent={**base, "status": "degraded", "persistence_contended": True}), False))
+        # degraded only by an unreachable instrument: not a load problem, so not a refusal by itself
+        self.assertEqual(rt.refusals(healthy_reading(
+            agent={**base, "status": "degraded", "persistence_contended": False}), False), [])
+        contended = {"sqlite_contention": {"queue_depth_stale": False, "latest_summary_stale": False,
+                                           "queue": {"consecutive_exhaustions": 2}, "latest_values": {},
+                                           "supervisor": {"consecutive_busy_cycles": 0}}}
+        self.assertTrue(rt.persistence_contended(contended))
+        self.assertFalse(rt.persistence_contended({"sqlite_contention": {"queue": {}, "latest_values": {},
+                                                                          "supervisor": {}}}))
+        self.assertTrue(rt.persistence_contended({"sqlite_contention": {"latest_summary_stale": True}}))
+
     def test_a_lagging_ingestion_or_long_queue_refuses(self) -> None:
         for telemetry in ({"status": "ready", "lag_s": 45.0, "queue": 0}, {"status": "ready", "lag_s": 1, "queue": 500},
                           {"status": "ready", "lag_s": None, "queue": 0}):
             self.assertTrue(rt.refusals(healthy_reading(telemetry=telemetry), False))
-        self.assertTrue(rt.refusals(healthy_reading(agent={"mqtt": False, "queue": 0, "sample_age_s": 1}), False))
-        self.assertTrue(rt.refusals(healthy_reading(agent={"mqtt": True, "queue": 900, "sample_age_s": 1}), False))
+        self.assertTrue(rt.refusals(healthy_reading(agent={"status": "ok", "mqtt": False, "queue": 0,
+                                                           "sample_age_s": 1}), False))
+        self.assertTrue(rt.refusals(healthy_reading(agent={"status": "ok", "mqtt": True, "queue": 900,
+                                                           "sample_age_s": 1}), False))
 
 
 class RequestTests(unittest.TestCase):
@@ -174,6 +193,16 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("temperature", body["reasons"][0])
         self.assertFalse(server.running())
 
+    def test_a_model_server_that_cannot_launch_counts_toward_the_limit(self) -> None:
+        """#2347 review: an OSError from launching (not executable, wrong architecture) is a start failure."""
+        not_executable = self.tmp / "not-executable"
+        not_executable.write_text("not a program")
+        server = self.model_server(not_executable)
+        runtime = rt.Runtime(server, read=lambda _m: healthy_reading())
+        results = [runtime.explain(REQUEST)[1]["error"] for _ in range(4)]
+        self.assertEqual(results, ["start_failed", "start_failed", "start_failed", "disabled"])
+        self.assertEqual(len(server.failures), 3)
+
     def test_failed_starts_disable_the_runtime_without_a_restart_loop(self) -> None:
         broken = self.tmp / "broken-server"
         broken.write_text("#!/bin/sh\nexit 1\n")
@@ -186,7 +215,8 @@ class RuntimeTests(unittest.TestCase):
 
     def test_monitoring_degrading_during_a_generation_stops_the_model_server(self) -> None:
         server = self.model_server()
-        readings = iter([healthy_reading()] + [healthy_reading(agent={"mqtt": False, "queue": 0, "sample_age_s": 1})] * 50)
+        readings = iter([healthy_reading()] + [healthy_reading(
+            agent={"status": "ok", "mqtt": False, "queue": 0, "sample_age_s": 1})] * 50)
 
         def slow_post(_payload, _timeout):
             time.sleep(1.0)
