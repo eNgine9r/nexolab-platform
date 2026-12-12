@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ToolRunner } from "../fast-mode/fast-answer";
-import type { ParseContext } from "../fast-mode/parse-query";
+import { parseQuery, type ParseContext } from "../fast-mode/parse-query";
 
 import { CONTEXT_TTL_MS, MAX_TURNS } from "./conversation";
 import {
@@ -436,6 +436,47 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect(second.plan).toMatchObject({ intent: "analysis", quantities: ["temperature", "pressure"] });
     expect(calls.map((call) => call.name)).toContain("get_temperature_statistics");
     expect(calls.map((call) => call.name)).toContain("get_pressure_statistics");
+  });
+
+  it("keeps the analysed sensor for a conclusion, and refuses a conclusion to a comparison", async () => {
+    const { run, calls } = fakeTools();
+    const first = await answerQuestion(
+      "Analyse temperature of sensor 115-1 of CoolesSlim yesterday",
+      { run },
+      OPTIONS,
+    );
+    expect(first.plan.sensorRef).toBe("115-1");
+    calls.length = 0;
+    const conclusion = await answerQuestion(
+      "Write a conclusion",
+      { run },
+      {
+        ...OPTIONS,
+        conversation: JSON.parse(JSON.stringify(first.conversation)),
+      },
+    );
+    expect(conclusion).toMatchObject({ mode: "answer", source: "facts" });
+    expect(conclusion.plan).toMatchObject({ intent: "conclusion", sensorRef: "115-1" });
+    expect(calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
+      channelIds: ["rs485:115-1"],
+    });
+
+    // the comparison itself is Fast Mode's; its plan is the conversation context
+    const compared = parseQuery("Compare temperature of CoolesSlim today with yesterday", OPTIONS);
+    expect(compared.intent).toBe("compare_periods");
+    const afterComparison = await answerQuestion(
+      "Write a conclusion",
+      { run },
+      {
+        ...OPTIONS,
+        conversation: {
+          version: 1,
+          turns: [{ plan: JSON.parse(JSON.stringify(compared)), at: NOW.toISOString() }],
+        },
+      },
+    );
+    expect(afterComparison.mode).toBe("not_supported");
+    expect(afterComparison.facts).toHaveLength(0);
   });
 
   it("keeps the analysed quantity for a conclusion about the same target", async () => {

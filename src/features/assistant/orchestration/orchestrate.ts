@@ -10,6 +10,7 @@ import {
   namesComparison,
   namesOtherQuantity,
   normalizeQuery,
+  parseQuery,
   type FastPlan,
 } from "../fast-mode/parse-query";
 
@@ -127,6 +128,8 @@ export function buildExplainRequest(
 
 const CURRENT_TIME =
   /(?<![\p{L}])(?:right\s+now|now|currently|current|live|зараз|наразі|поточн\p{L}*|нині|актуальн\p{L}*)(?![\p{L}])/iu;
+
+const ALL_SENSORS = /(?<![\p{L}])(?:all|every|усі|всі|усіх|всіх|кожн\p{L}*)(?![\p{L}])/iu;
 
 const NOT_SUPPORTED_TEXT: Partial<Record<FastPlan["intent"], { uk: string; en: string }>> = {
   chart: {
@@ -336,6 +339,20 @@ export async function answerQuestion(
           : "An analysis covers a period. Name it (e.g. «over the last hour») or ask for the current readings.",
     });
   }
+  if (
+    periodNotNamed &&
+    previous !== null &&
+    (previous.intent === "compare_periods" || previous.comparisonRange !== null)
+  ) {
+    // «Write a conclusion» after a comparison of two periods: the facts of one period are not its conclusion
+    return reply(fast, state, {
+      mode: "not_supported",
+      text:
+        lang === "uk"
+          ? "Висновок до порівняння періодів асистент ще не формує, і факти одного періоду замість нього не підставляються."
+          : "The assistant cannot write a conclusion to a comparison of periods yet, and the facts of one period are not given instead.",
+    });
+  }
   if (namesComparison(normalizeQuery(question))) {
     // the facts cover one period; an analysis that compares two («yesterday compared with today») is not answered
     // with one of them — the comparison itself is Fast Mode's
@@ -347,8 +364,21 @@ export async function answerQuestion(
           : "The assistant cannot analyse a comparison of periods yet, and the facts of one period are not given instead. Ask for the comparison itself, e.g. «compare CoolesSlim temperature today with yesterday».",
     });
   }
-  const equipment = fast.plan.equipmentRef ?? options.currentEquipment ?? null;
-  if (!equipment && !fast.plan.sensorRef) {
+  // a follow-up that names no target of its own keeps the previous sensor (the parser carries only the equipment);
+  // a question that names its own sensor, equipment or «all sensors» starts afresh
+  const own = parseQuery(question, { ...fastOptions, currentEquipment: null, previous: null });
+  const keepsSensor =
+    previous?.sensorRef &&
+    !fast.plan.sensorRef &&
+    !own.sensorRef &&
+    !own.equipmentRef &&
+    !ALL_SENSORS.test(normalizeQuery(question));
+  const target: FastPlan =
+    keepsSensor && previous
+      ? { ...fast.plan, sensorRef: previous.sensorRef, equipmentRef: previous.equipmentRef }
+      : fast.plan;
+  const equipment = target.equipmentRef ?? options.currentEquipment ?? null;
+  if (!equipment && !target.sensorRef) {
     return reply(fast, state, {
       mode: "clarification",
       text:
@@ -358,7 +388,7 @@ export async function answerQuestion(
     });
   }
 
-  const quantities = analysisQuantities(fast.plan, question, previous);
+  const quantities = analysisQuantities(target, question, previous);
   if (!quantities) {
     // the facts cover temperature and pressure only; another subject is never answered with them
     return reply(fast, state, {
@@ -371,9 +401,9 @@ export async function answerQuestion(
   }
   // the resolved quantities stay in the remembered plan, so «and over the last hour?» keeps the same measurements
   const analysisPlan: FastPlan = {
-    ...fast.plan,
+    ...target,
     // the equipment actually analysed (the page's, when the question names none) stays with the follow-ups
-    equipmentRef: fast.plan.sensorRef ? fast.plan.equipmentRef : equipment,
+    equipmentRef: target.sensorRef ? target.equipmentRef : equipment,
     metric: quantities.metrics.length === 1 ? quantities.metrics[0] : null,
     ...(quantities.metrics.length > 1
       ? { quantities: quantities.metrics.filter((item) => item !== null) }
