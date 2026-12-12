@@ -376,6 +376,24 @@ def percentile(values: list[float], percent: float) -> float:
     return ordered[max(0, rank - 1)]
 
 
+def server_memory_mib(pid: int | None, proc: Path = Path("/proc")) -> dict:
+    """#2362: the model server's measured peak (VmHWM) and current resident memory, in MiB; None when unknown.
+    The Pi budget is judged on this measurement, not on the size x 1.3 estimate."""
+    values: dict = {"server_peak_rss_mib": None, "server_rss_mib": None}
+    if not pid:
+        return values
+    try:
+        status = (proc / str(pid) / "status").read_text(encoding="utf-8")
+    except OSError:
+        return values
+    for line in status.splitlines():
+        key, _, rest = line.partition(":")
+        field = {"VmHWM": "server_peak_rss_mib", "VmRSS": "server_rss_mib"}.get(key)
+        if field and rest.split():
+            values[field] = round(int(rest.split()[0]) / 1024, 1)
+    return values
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--server", required=True)
@@ -389,6 +407,8 @@ def main() -> int:
     parser.add_argument("--mode", choices=["plan", "explain"], default="plan")
     parser.add_argument("--variant", choices=["baseline", "constrained", "fewshot", "constrained-fewshot"],
                         default="baseline", help="planner prompting: JSON-schema constrained output and/or few-shot")
+    parser.add_argument("--server-pid", type=int, default=0,
+                        help="#2362: the model server's PID, to record its measured peak memory")
     parser.add_argument("--explain-cases", type=Path, default=Path("docs/benchmarks/ai-lite/explain-cases.jsonl"))
     args = parser.parse_args()
     server = loopback_only(args.server)
@@ -402,6 +422,7 @@ def main() -> int:
             "measured_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
             **{key: value for key, value in outcome.items() if key != "latencies"},
         }
+        report["summary"].update(server_memory_mib(args.server_pid))
         args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(json.dumps(report["summary"], ensure_ascii=False))
         # an incomplete explanation run measured too little to qualify a model; it fails the job
@@ -465,6 +486,7 @@ def main() -> int:
             "latency_p95_s": round(percentile(latencies, 95), 3) if latencies else None,
             "mem_available_floor_mib": round(mem_floor, 1) if mem_floor is not None else None,
             "cpu_temperature_peak_c": temp_peak,
+            **server_memory_mib(args.server_pid),
         },
         "results": results,
     }

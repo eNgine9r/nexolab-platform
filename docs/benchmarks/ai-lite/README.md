@@ -152,3 +152,30 @@ Explanations are scored with the corrected scorer: sign-aware, whole tokens, Ukr
    runtime.
 3. **Nothing is accepted for the Raspberry Pi, and nothing was downloaded to it.** Resource measurement on the Pi
    needs disk space above the 20 GiB reserve.
+
+## Extended candidates (AI-03b, #2362, 2026-12-12)
+
+The owner asked for real comparisons beyond the first Qwen3 results. The new candidates are pinned in
+`candidates.json` (SHA-256 and size from the Hugging Face file listing):
+
+| Candidate                      | Size    | Licence    | Why                                                          |
+| ------------------------------ | ------- | ---------- | ------------------------------------------------------------ |
+| `gemma3-1b-it-q4_0`            | 722 MB  | Gemma      | multilingual 1B; Q4_0 is the smallest standard 4-bit         |
+| `gemma3-1b-it-q4_k_m`          | 806 MB  | Gemma      | the same model at Q4_K_M, to see the quantisation effect     |
+| `llama3.2-1b-instruct-q4_k_m`  | 808 MB  | Llama 3.2  | a different family; Ukrainian is not officially supported    |
+| `qwen2.5-0.5b-instruct-q8_0`   | 676 MB  | Apache-2.0 | the one new candidate inside the size × 1.3 estimate         |
+| `qwen2.5-1.5b-instruct-q3_k_m` | 924 MB  | Apache-2.0 | a 1.5B model below 1 GB                                      |
+| `qwen3-1.7b-iq3_m`             | 1029 MB | Apache-2.0 | does a smaller quantisation keep Qwen3-1.7B's 100 % fidelity |
+| `qwen3-1.7b-q3_k_m`            | 1073 MB | Apache-2.0 | the same question at Q3_K_M                                  |
+
+**Measured memory instead of the estimate.** The harness records the model server's peak resident memory
+(`server_peak_rss_mib`, from `VmHWM`) and its resident memory at the end. The budget is judged on that measurement:
+the AI-04 runtime limit is `MemoryMax=1024M`, and the governor keeps a 512 MiB reserve. `fits_pi_budget` in
+`candidates.json` is only the size × 1.3 + 150 MiB estimate.
+
+**Explain mode first.** The model only phrases results that Fast Mode fetched (owner decision 2026-12-11). Acceptance is
+unchanged: numeric fidelity 100 %, the required numbers present, Ukrainian answers, and a measured peak within the
+limit. Licences are reviewed before any production use: Llama 3.2 requires attribution, and Gemma has a
+prohibited-use policy.
+
+Runs and results follow in this section. Nothing is downloaded to the Raspberry Pi.
