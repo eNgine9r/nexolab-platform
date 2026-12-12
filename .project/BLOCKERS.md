@@ -1,3 +1,16 @@
+## 2026-12-12 (late evening) — SSD blocker resolved; what remains for DR #1428 and the release
+
+- **SSD: resolved 2026-12-12.** 55.05 GiB free after the owner's one-time telemetry removal (#2342). Re-verified by the agent. The space-related entries below are historical.
+- **DR #1428 (owner):**
+  - A2: approve `backup.start`. The agent then runs it through the broker and records the metrics.
+  - B: key custody.
+  - C: an off-device copy to a second medium or an independent LAN host.
+  - D: isolated restore.
+
+  The backend/agent activation and the consolidated release stay gated on D.
+
+- **Broker 1.20.0 (owner install):** needed for the same-origin HTTPS deploy (#2330) and for DR on an external SSD. The package is `owner-outbox/broker-1.20.0-a5213307` (#1428).
+
 ## 2026-12-12 (night) — owner steps after #2339
 
 - **#2330 site path (owner, each approved separately):**
