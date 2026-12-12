@@ -1,3 +1,15 @@
+## 2026-12-12 (evening) — #2339 site switch prerequisites; a correction on manifest 6d782e2d
+
+- **#2339 / #2330 site switch (owner, in order, each approved separately):**
+  1. Install Broker 1.20.0.
+  2. Deploy ZIP `164b3cf0…` to `:3105` with `deploy.https-frontend`.
+  3. `lan-gateway-upstream.py check`, then `switch --execute`.
+  4. Authenticated acceptance; A6 only with its own approval.
+
+  Until step 2 the tool refuses: `:3105` serves the protected-HTTPS build.
+
+- **Correction:** the afternoon entry called `6d782e2d…` re-verified clean. The #2337 audit found #1327 helper and deployment-summary references and an earlier refusal (receipt 235). The manifest is on hold until that is reconciled (#1876, #1710); no approval is requested for it.
+
 ## 2026-12-12 — retention and transition findings (#2337)
 
 - **#2330** Retain the Docker dashboard until the approved same-origin transition, login and WebSocket verification, offline test and rollback rehearsal. Network recovery checks HTTP on port 3000 (`nexolab-network-compat-recovery.py`). Stage 3 requires the dashboard container (`wp2c-stage3-backend.py`). Reconcile the Compose startup path and the broker's Stage 2 rollback lookup before removing either component. The lab gateway and DNS services are also pulled in by the Tailscale lifecycle drop-in.

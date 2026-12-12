@@ -1,3 +1,23 @@
+## 2026-12-12 (28) — #2339 reversible LAN gateway switch rehearsed in isolation; site check refuses until a same-origin release runs on :3105
+
+- **Tool `docs/operations/unified-frontend/lan-gateway-upstream.py`:**
+  - owner-run, dry run by default, fixed upstreams;
+  - adds only `20-unified-frontend.conf` (dashboard upstream `127.0.0.1:3105`); the Stage 1 drop-in and the API upstream are never touched;
+  - `check`, `switch`, `rollback`, `recover`, with a journal, automatic verified restore, and a hard blocker with manual steps.
+- **Isolated rehearsal** (`tests/test_ci_lan_gateway_upstream_switch.py`): the real gateway on loopback ports, systemd-computed environment, fake Docker, target and API (400 without an organization, 401 without a session, WebSocket 101). Ten cases:
+  - switch and byte-identical rollback;
+  - stale source, other build, bad contract, unknown artifact;
+  - drift, unavailable API;
+  - failed page and WebSocket after the switch;
+  - failed restore, interrupted transition.
+- **Site, read only:**
+  - Identities: LAN and gateway `ce27c7ff`/`WbQZ3lI3…`, HTTPS `ce27c7ff`/`3NNd0NPE…`, lab `08f1c8a4`/`MCPKmYsr…`.
+  - Rollback: LAN `13496544`/`aFeKNqyD…`, HTTPS `13496544`/`y_Sh4-BA…`.
+  - Candidate ZIP `164b3cf0…` passed the main verifier (same-origin, local auth, arm64).
+  - `check` passed the drop-ins, the loaded unit, the fallback and the gateway probes (page 200, API 401, WebSocket 101), then refused at TARGET because `:3105` still serves the protected-HTTPS build. That is the intended guard.
+- **Baseline 17:37 UTC:** memory 2309 MiB, swap 785 MiB, root free 22.74 GiB, Next.js RSS 45/64/60 MiB, telemetry 1.6 s old, queue 0.
+- **Nothing changed on the installation.** No service was stopped; no drop-in, Broker, DNS or Tailscale change.
+
 ## 2026-12-12 (27) — frontend identity and retention audit (#2337, #2330, #1710)
 
 - Read-only identity checks at 17:08 UTC returned HTTP 200 five times per target. LAN through the gateway and Docker served `ce27c7ff` / `WbQZ3lI3gD-0bA_qrpmvw`. The HTTPS upstream served `ce27c7ff` / `3NNd0NPEC4wprBm_V4JN7`. The lab service served `08f1c8a4` / `MCPKmYsrQCxN9zwMwDDnV`. The public route returned 302 and the sign-in proxy ping returned 200. Authenticated and WAN-disconnected tests remain open.
