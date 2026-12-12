@@ -115,6 +115,8 @@ class RevisionTests(unittest.TestCase):
                 self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
         working = crg.revision_findings(revision(rename, '    op.rename_table("readings_v2", "readings")'))
         self.assertEqual(working, [])
+        empty_batch = crg.revision_findings(revision(rename, '    with op.batch_alter_table("readings_v2") as batch:\n        pass'))
+        self.assertIn("downgrade() does nothing", empty_batch)
         batch = crg.revision_findings(revision('    op.add_column("t", c)',
                                                '    with op.batch_alter_table("t") as b:\n        b.drop_column("c")'))
         self.assertEqual(batch, [])

@@ -575,7 +575,8 @@ def _called_helper(statement: ast.stmt, helpers: dict):
 # Calls that change the schema or the data: Alembic operations (also on a batch_alter_table handle) and SQL
 # execution. Anything else in a function (print, logging, warnings, assignments, conditions) changes nothing.
 ALEMBIC_OPERATIONS = {
-    "add_column", "alter_column", "batch_alter_table", "bulk_insert", "create_check_constraint", "create_exclude_constraint",
+    # batch_alter_table only opens a context: the operations on its handle are what count (#2361 review)
+    "add_column", "alter_column", "bulk_insert", "create_check_constraint", "create_exclude_constraint",
     "create_foreign_key", "create_index", "create_primary_key", "create_table", "create_table_comment",
     "create_unique_constraint", "drop_column", "drop_constraint", "drop_index", "drop_table", "drop_table_comment",
     "execute", "rename_table", "create_sequence", "drop_sequence", "invoke"}
