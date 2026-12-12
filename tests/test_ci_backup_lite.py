@@ -777,10 +777,12 @@ class UnitTests(unittest.TestCase):
         self.assertEqual(parse_unit(DR_TIMER)["Timer"]["Unit"], "nexolab-dr-backup.service")
         self.assertNotIn("backup-lite", service + timer)
 
-    def test_offdevice_drop_in_only_adds_a_writable_path(self) -> None:
+    def test_offdevice_drop_in_adds_the_destination_and_uuid_visibility_only(self) -> None:
+        """#2373 review: the copy needs /dev/disk/by-uuid; device nodes stay closed to open()."""
         drop_in = parse_unit(DROP_IN)
         self.assertEqual(drop_in.sections(), ["Service"])
-        self.assertEqual(dict(drop_in["Service"]), {"ReadWritePaths": "-CONFIRM-destination"})
+        self.assertEqual(dict(drop_in["Service"]), {"ReadWritePaths": "-CONFIRM-destination",
+                                                    "PrivateDevices": "no", "DevicePolicy": "closed"})
 
 
 class OwnerPackageTests(unittest.TestCase):

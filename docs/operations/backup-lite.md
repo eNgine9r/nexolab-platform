@@ -148,7 +148,7 @@ The timer runs nightly at 03:15 (plus up to 20 min). `Persistent=true` catches u
 
 1. Enrol the medium as in `dr-offdevice-copy-1631.md`.
 2. Add `"offdevice_copy": {"destination": "<directory>"}` to `/etc/nexolab/backup-lite.json`.
-3. Install [`backup-lite/20-offdevice-copy.conf`](backup-lite/20-offdevice-copy.conf) into `/etc/systemd/system/nexolab-backup-lite.service.d/`, with the same directory, then `sudo systemctl daemon-reload`.
+3. Install [`backup-lite/20-offdevice-copy.conf`](backup-lite/20-offdevice-copy.conf) into `/etc/systemd/system/nexolab-backup-lite.service.d/`, with the same directory, then `sudo systemctl daemon-reload`. The drop-in also sets `PrivateDevices=no` with `DevicePolicy=closed`: the copy tool binds the destination to its enrolled volume through `/dev/disk/by-uuid`, while opening any device node stays refused.
 
 The copy runs after the set is verified. A failed copy fails the run and keeps every set.
 
