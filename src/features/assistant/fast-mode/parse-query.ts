@@ -506,7 +506,7 @@ export function hasValueCondition(text: string): boolean {
     // #2279 review: a threshold written in words («below one bar», «нижче нуля», «above eight degrees») is a
     // condition when a unit, the end of the clause or a period word follows it («more than one sensor» is not)
     new RegExp(
-      String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|двадцят\p{L}*|тридцят\p{L}*)(?:${unit}|\s*(?:$|[.,;?!)])|\s+(?:yesterday|today|during|for|in|over|вчора|учора|сьогодні|за|протягом)(?![\p{L}]))`,
+      String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|\p{L}+ty|hundred|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|сто)(?:${unit}|\s*(?:$|[.,;?!)])|\s+(?:yesterday|today|during|for|in|over|вчора|учора|сьогодні|за|протягом)(?![\p{L}]))`,
       "iu",
     ).test(text) ||
     // #2279 review: a unitless range that qualifies a measurement («when temperature is between 2 and 8», «коли тиск
@@ -1133,11 +1133,17 @@ function withNumberWords(text: string): string {
   // #2279 review: a compound number («twenty one hours», «двадцять одна година») is read whole, never as its last word
   return result
     .replace(
-      new RegExp(String.raw`(?<![\p{L}])(?:twenty|двадцять|двадцяти)[\s-]+(\d)\s+(?=${TIME_UNIT})`, "giu"),
+      new RegExp(
+        String.raw`(?<![\p{L}])(?:twenty|двадцять|двадцяти)[\s-]+(\d(?:\.\d+)?)\s+(?=${TIME_UNIT})`,
+        "giu",
+      ),
       "2$1 ",
     )
     .replace(
-      new RegExp(String.raw`(?<![\p{L}])(?:thirty|тридцять|тридцяти)[\s-]+(\d)\s+(?=${TIME_UNIT})`, "giu"),
+      new RegExp(
+        String.raw`(?<![\p{L}])(?:thirty|тридцять|тридцяти)[\s-]+(\d(?:\.\d+)?)\s+(?=${TIME_UNIT})`,
+        "giu",
+      ),
       "3$1 ",
     );
 }
@@ -1173,7 +1179,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   }
   const partial = new RegExp(
     // #2279 review: any tens or hundreds word left before a digit («seventy 2 hours», «hundred and 2 hours»)
-    String.raw`(?<![\p{L}])(?:\p{L}+ty|hundred|thousand|сорок\p{L}*|\p{L}*десят\p{L}*|\p{L}*сот\p{L}*|сто|двісті)(?:[\s-]+(?:and|і|й))?[\s-]+\d+\s+${TIME_UNIT}`,
+    String.raw`(?<![\p{L}])(?:\p{L}+ty|hundred|thousand|сорок\p{L}*|\p{L}*десят\p{L}*|\p{L}*сот\p{L}*|сто|двісті)(?:[\s-]+(?:and|і|й))?[\s-]+\d+(?:[.,]\d+)?\s+${TIME_UNIT}`,
     "iu",
   ).exec(text);
   if (partial) {
