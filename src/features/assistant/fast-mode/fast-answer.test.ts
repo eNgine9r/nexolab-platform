@@ -907,6 +907,8 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     for (const question of [
       "Current superheat and pressure of CoolesSlim",
       "Перегрів і температура вітрини зараз",
+      "Перегрів, переохолодження і тиск вітрини зараз",
+      "current superheat, subcooling and temperature of CoolesSlim",
     ]) {
       expect((await answerFastQuery(question, mixed.run, OPTIONS)).mode).toBe("clarification");
     }

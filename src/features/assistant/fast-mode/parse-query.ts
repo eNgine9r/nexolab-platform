@@ -1796,7 +1796,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   // #2283 review: superheat or subcooling together with a measured pressure or temperature is two answers from two
   // sources; neither is given alone as the whole answer
   if (
-    (result.intent === "superheat" || result.intent === "subcooling") &&
+    (result.intent === "superheat" ||
+      result.intent === "subcooling" ||
+      (result.intent === "refrigeration_metrics" && (SUPERHEAT.test(text) || SUBCOOLING.test(text)))) &&
     (PRESSURE.test(text) || (TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text)))
   ) {
     return {
