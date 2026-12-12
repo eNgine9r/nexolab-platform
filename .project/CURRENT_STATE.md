@@ -1,3 +1,7 @@
+## 2026-12-12 — optional administration service updated (#2346)
+
+The approved ARM64 handoff to the official Desktop Commander 0.3.6 release succeeded. The same remote identity reconnected and the independent guard remained active. Agent uptime continued and the MQTT queue was empty. The installer checks the published archive, extracted runtime, command review and rotated-session persistence. See [the administration runbook](../docs/operations/raspberry-pi-remote-admin-reliability.md). The product release and offline runtime dependencies are unchanged.
+
 ## 2026-12-12 (30) — SSD blocker closed after the owner's one-time telemetry removal (#2342); DR #1428 A2 now fits on the root SSD
 
 - **Re-verified by the agent (read only, 19:20 UTC):**
