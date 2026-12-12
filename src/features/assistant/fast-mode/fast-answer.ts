@@ -292,7 +292,18 @@ export async function answerFastQuery(
   run: ToolRunner,
   options: FastAnswerOptions = {},
 ): Promise<FastAnswer> {
-  const plan = parseQuery(question, options);
+  return answerPlan(parseQuery(question, options), run, options);
+}
+
+/**
+ * #2282 (AI-05): answers a plan Fast Mode made, with the same guards and templates. The orchestrator uses it to fetch
+ * the evidence of an analysis question; a plan from anywhere else must pass `validatePlan` first.
+ */
+export async function answerPlan(
+  plan: FastPlan,
+  run: ToolRunner,
+  options: FastAnswerOptions = {},
+): Promise<FastAnswer> {
   const lang = plan.lang;
   const timeZone = options.timeZone ?? "Europe/Kyiv";
   const now = options.now ?? new Date();

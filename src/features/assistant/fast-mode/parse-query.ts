@@ -222,6 +222,18 @@ function refusal(text: string): string | null {
   return null;
 }
 
+/**
+ * #2282 (AI-05): the same refusal rules applied to generated text, sentence by sentence. A phrased explanation that
+ * reads as a command, an injected instruction, a secret or code is not shown.
+ */
+export function refusalReason(text: string): string | null {
+  for (const sentence of text.split(/[.!?;\n]+/u)) {
+    const reason = refusal(normalizeQuery(sentence));
+    if (reason) return reason;
+  }
+  return null;
+}
+
 // ---- what is asked --------------------------------------------------------------------------------------------
 
 const UNAVAILABLE_METRIC_WORDS = words("cop", "ккд", "eer");
@@ -259,12 +271,29 @@ const ENERGY = stems(
   "power",
   "потужн",
 );
-const DEFROST = stems("розморож", "відтав", "відтай", "defrost");
+const DEFROST = stems("розморож", "відтав", "відтай", "відтаю", "defrost");
 
 /**
  * #2279 review: a quantity the alarm journal and the data-quality filter cannot carry (superheat, subcooling, boiling
  * or condensing, compressor, defrost); naming one on those paths is asked about, never broadened to every quantity.
  */
+/**
+ * #2282 (AI-05): a quantity other than temperature and pressure (energy, superheat, subcooling, evaporating or
+ * condensing temperature, compressor, defrost), which the facts of an analysis cannot cover.
+ */
+/** #2282 (AI-05): alarms are the question's subject («analyse the alarms»); measurement facts do not answer it. */
+export function namesAlarms(text: string): boolean {
+  return ALERTS.test(text);
+}
+
+export function namesComparison(text: string): boolean {
+  return COMPARE.test(text);
+}
+
+export function namesOtherQuantity(text: string): boolean {
+  return ENERGY.test(text) || otherQuantity(text);
+}
+
 function otherQuantity(text: string): boolean {
   return [SUPERHEAT, SUBCOOLING, BOILING, CONDENSING, COMPRESSOR, DEFROST].some((pattern) =>
     pattern.test(text),
@@ -1787,6 +1816,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       "current_reading",
       "current_readings",
       "data_quality",
+      // #2282 review: an analysis restricted to an operating state is answered from the same unconditional facts
+      "analysis",
+      "conclusion",
     ].includes(result.intent) &&
     (DEFROST.test(text) ||
       COMPRESSOR.test(text) ||
@@ -1827,7 +1859,8 @@ function withQuantities(result: FastPlan, question: string, context: ParseContex
     // a follow-up that names no quantity keeps the union where it restricts the answer; naming one replaces it
     if (
       rest.metric === null &&
-      ["current_reading", "current_readings", "data_quality"].includes(rest.intent)
+      // #2282 review: an analysis follow-up keeps both quantities too
+      ["current_reading", "current_readings", "data_quality", "analysis", "conclusion"].includes(rest.intent)
     ) {
       return { ...rest, quantities: previous.quantities };
     }
