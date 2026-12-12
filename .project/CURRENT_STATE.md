@@ -1,3 +1,25 @@
+## 2026-12-12 (22) — redesign copy: instrument wizard, instrument registry and cabinet screens in plain Ukrainian
+
+All merged after exact-head GREEN:
+
+- **#2320 `6d4cfaaf` (#1923):** the instrument connection wizard.
+  - «commissioning intent / discovery/preflight» is now plain Ukrainian.
+  - The profile card shows no internal profile id, version or capability code; the support is in words.
+  - The activation plan shows the profile name, and the draft summary has no internal record version.
+- **#2321 `de7dbd38` (#1923):** the instrument registry («Метрологічний реєстр сигналів»).
+  - Instrumentation Registry, Signal, Instrument, acceptance history, canonical, Pressure reference and RFX-10 are now plain Ukrainian.
+  - States and pressure references are in words; stored values are unchanged.
+  - Records read «Запис N · придатний/непридатний», and notices no longer show «vN».
+  - The view-only note names the right instead of `equipment.manage`.
+- **#2322 `f2c24272` (#1845):** cabinet screens.
+  - Circuit configuration (Live API, Circuit, lifecycle, policy, binding, backend authority…), «production-фото» → «фото схеми», «Оновити lifecycle-дані» → «Оновити прив’язки датчиків».
+  - The tests and production e2e use the new words; controller diagnostics are kept.
+- **#1923 status:** P1, P2, copy and P3 are done except the e2e for the quick form, the registry and the P1 cases.
+- **#1963:** still needs a read-only account or an owner-approved broker read of the channel registry. The broker has only `storage.inventory`, and the agent does not extend rights.
+- **#1845:** further residual copy remains on reports, sessions and the Telegram mini app («evidence», «snapshot», «immutable», «permission»). Authenticated before/after screenshots are still needed for the owner's acceptance.
+- **Space:** unchanged at 21.90 GiB free; owner approval IDs and the decision on about 12 GB or DR media are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (21) — AI-08 complete: chart answers drawn by the existing chart system
 
 - **Merged after exact-head GREEN:** #2318 AI-08 part 2 `7a075dd1` (head `7076797e`); all review threads are resolved. With part 1 (#2314), AI-08 #2285 is complete.
