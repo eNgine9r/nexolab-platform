@@ -228,6 +228,15 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(statement=statement):
                 found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
                 self.assertIn("destructive SQL outside downgrade(): UPDATE/MERGE overwrites stored values", found)
+        for statement in ("ALTER TABLE readings ALTER type TYPE integer USING 0",
+                          "ALTER TABLE readings ALTER COLUMN type SET DATA TYPE integer"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+                self.assertIn("destructive SQL outside downgrade(): UPDATE/MERGE overwrites stored values", found)
+        for statement in ("CALL purge_readings()", "call maintenance.purge(1); SELECT 1", "SELECT 1; CALL p()"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+                self.assertIn("destructive SQL outside downgrade(): CALL of a stored procedure", found)
         for harmless in ("ALTER TABLE t ADD COLUMN type text", "ALTER TYPE mood ADD VALUE 'calm'",
                          "ALTER TABLE t ALTER COLUMN c SET DEFAULT 0"):
             with self.subTest(harmless=harmless):

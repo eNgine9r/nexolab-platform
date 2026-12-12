@@ -86,11 +86,14 @@ LINE_COMMENT = re.compile(r"--[^\n]*")
 # PostgreSQL identifiers: quoted, or a Unicode letter or underscore followed by letters, digits, _ or $ (#2361 review)
 _IDENT = r'(?:"(?:[^"]|"")+"|[^\W\d][\w$]*)'
 _QUALIFIED = _IDENT + r"(?:\s*\.\s*" + _IDENT + r")*"
+# #2361 review: CALL runs a stored procedure whose effects cannot be read from the migration
+PROCEDURE_CALL = re.compile(r"(?:^|;)\s*CALL\s+" + _QUALIFIED + r"\s*\(", re.IGNORECASE)
 OVERWRITE_SQL = re.compile(
     r"\bUPDATE\s+(?:ONLY\s+)?" + _QUALIFIED + r"\s*\*?(?:\s+(?:AS\s+)?" + _IDENT + r")?\s+SET\b"
     r"|\bDO\s+UPDATE\s+SET\b|\bMERGE\s+INTO\b"
-    # ALTER [COLUMN] c [SET DATA] TYPE …, with COLUMN optional (#2361 review); never ALTER TABLE/TYPE itself
-    r"|\bALTER\s+(?:COLUMN\s+)?(?!TABLE\b|TYPE\b)" + _IDENT + r"\s+(?:SET\s+DATA\s+)?TYPE\b",
+    # ALTER [COLUMN] c [SET DATA] TYPE … inside an ALTER TABLE statement, COLUMN optional and any column name,
+    # `type` included (#2361 review); a standalone ALTER TYPE (enums) is not a column conversion
+    r"|\bALTER\s+TABLE\b[^;]*?(?:\s|,)ALTER\s+(?:COLUMN\s+)?" + _IDENT + r"\s+(?:SET\s+DATA\s+)?TYPE\b",
     re.IGNORECASE | re.DOTALL)
 FK_ACTION = re.compile(
     r"\bON\s+(?:UPDATE|DELETE)\s+(?:SET\s+NULL|SET\s+DEFAULT|CASCADE|RESTRICT|NO\s+ACTION)\b", re.IGNORECASE)
@@ -178,6 +181,8 @@ def _destructive(text: str, complete: bool = False) -> str | None:
     for candidate in (text, stripped):
         if DYNAMIC_EXECUTE.search(candidate):
             return "dynamic EXECUTE"
+        if PROCEDURE_CALL.search(candidate):
+            return "CALL of a stored procedure"
         hit = DESTRUCTIVE_SQL.search(candidate)
         if hit:
             return " ".join(hit.group(1).upper().split())
