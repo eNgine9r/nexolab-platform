@@ -38,7 +38,7 @@ export function PlatformAccountBoundary({
   const [pendingOrganization, setPendingOrganization] = useState<string | null>(null);
   const operationPending = useAccountOperationPending();
   const [signingOut, setSigningOut] = useState(false);
-  const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [signOutError, setSignOutError] = useState(false);
   const switchingOrganization = Boolean(
     security.state === "ready" &&
     pendingOrganization &&
@@ -67,7 +67,7 @@ export function PlatformAccountBoundary({
   const signOut = () => {
     if (isAccountOperationPending()) return;
     setSigningOut(true);
-    setSignOutError(null);
+    setSignOutError(false);
     void security
       .signOut()
       .then(() => {
@@ -76,15 +76,15 @@ export function PlatformAccountBoundary({
       })
       .catch(() => {
         setSigningOut(false);
-        setSignOutError("Не вдалося завершити вихід. Повторіть спробу.");
+        setSignOutError(true);
       });
   };
   if (signOutError) {
     return (
       <SecurityGate
-        state="error"
-        error={signOutError}
-        errorCode="SESSION_API_ERROR"
+        state="signout-error"
+        error={null}
+        errorCode={null}
         diagnostics={null}
         onRetry={signOut}
       />
