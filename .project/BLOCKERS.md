@@ -1,3 +1,13 @@
+## 2026-12-12 (23:40 EET) — owner decisions open after the autonomous-mode directive
+
+- **Unified frontend.**
+  - Deploy the verified same-origin ZIP `93f4261b…` (`main` `42cb3a3a`) to `:3105` with `deploy.https-frontend` prepare and execute. Rollback goes to the current `3NNd0NPE…`.
+  - Then the LAN switch: `lan-gateway-upstream.py check`, then `switch --execute`.
+  - Both need the owner's approval in words.
+- **DR #1428.** The owner's steps remain: step 7 `verify` with the key, then B, C and D. Under ADR 0014, B (key custody) stays an owner step even after Backup Lite.
+- **AI Lite.** No model fits the Pi. A LAN inference node for Qwen3-1.7B Q3_K_M is the owner's hardware decision.
+- **#2357.** Remote access (Desktop Commander) on demand, and the desktop session: owner decisions.
+
 ## 2026-12-12 — new session wizard needs commissioned instruments (#2350)
 
 The deployed wizard has no eligible choices at the binding step. Its fixed server list allowed only two obsolete probes from the old catalog, both without readings. The current section probes continue to report and remain visible in monitoring. Reusing an old identity for a new instrument would misattribute results. The service merged in #2354. The matching wizard #2352 passed the local combined Chromium and API check. The site still needs a compatible release. The settings filter merged in #2351. All three changes remain undeployed. Keep the recovery gate in #1428 and separate site approval.

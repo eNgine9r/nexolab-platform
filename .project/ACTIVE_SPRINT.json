@@ -12278,7 +12278,7 @@
       "title": "Evidence-safe 30-day telemetry retention and bounded Raspberry Pi disk reclamation",
       "lifecycle": "needs_validation",
       "priority": "high",
-      "scope": "Telemetry service: 30-day ordinary-telemetry policy; session-linked samples never deleted (selection and DELETE); telemetry_latest untouched; irreversible deletion gated by RETENTION_TELEMETRY_DELETE_ENABLED (default false, enable after #1428); multi-batch cycles with time budget, pause and backlog interval; read-only --dry-run counts; observability. PostgreSQL physical reclamation runbook (owner, maintenance window). No production change.",
+      "scope": "Telemetry service: 30-day ordinary-telemetry policy; session-linked samples never deleted (selection and DELETE); telemetry_latest untouched; irreversible deletion gated by RETENTION_TELEMETRY_DELETE_ENABLED (default false, enable after #1428); multi-batch cycles with time budget, pause and backlog interval; read-only --dry-run counts; observability. PostgreSQL physical reclamation runbook (owner, maintenance window). No production change. 2026-12-12: session-window guard (ADR 0014) in PR #2364; deletion stays off by default.",
       "depends_on": [
         1428
       ],
@@ -14316,6 +14316,82 @@
         "src/lib/sessions/",
         "e2e/test-sessions-selector.production.e2e.ts",
         ".project/"
+      ]
+    },
+    {
+      "issue": 2359,
+      "title": "ADR 0014: Backup Lite and release-gate categories, with an automated release-gate classifier",
+      "lifecycle": "review",
+      "scope": "Owner directive 2026-12-12 priority 1. ADR 0014 (data classes, Backup Lite pipeline, five release-gate categories, transition from the #1428 gate) and scripts/classify-release-gate.py (per component, fail-closed, revision analysis). PR #2361 in review.",
+      "branch": "feat/2359-adr-backup-lite-release-gates",
+      "depends_on": [
+        1428
+      ],
+      "permitted_paths": [
+        "docs/adr/",
+        "scripts/classify-release-gate.py",
+        "scripts/classify-ci-impact.py",
+        "tests/",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2360,
+      "title": "Backup Lite runner: authenticated capture, same-host isolated restore check, verified retention",
+      "lifecycle": "in_progress",
+      "scope": "Owner directive 2026-12-12 priority 1. Local restore mode, orchestrator, units, owner package and tests; source only, installation by the owner.",
+      "branch": "feat/2360-backup-lite-runner",
+      "depends_on": [
+        2359
+      ],
+      "permitted_paths": [
+        "scripts/",
+        "infrastructure/systemd/",
+        "docs/operations/",
+        "tests/"
+      ]
+    },
+    {
+      "issue": 2362,
+      "title": "AI-03b: extended local model comparison beyond Qwen3, with measured server peak memory",
+      "lifecycle": "review",
+      "scope": "Seven new pinned candidates and measured peak memory merged in #2363 (5c997059); explain-mode runs 49026714565-49026753339: only Qwen3-1.7B keeps every number (about 1.5 GiB peak); no model fits the Pi; results PR #2369.",
+      "branch": "docs/2362-ai-lite-extended-results",
+      "depends_on": [
+        2280
+      ],
+      "permitted_paths": [
+        "docs/benchmarks/ai-lite/",
+        "scripts/ai-lite-benchmark.py",
+        ".github/workflows/ai-lite-benchmark.yml",
+        "tests/"
+      ]
+    },
+    {
+      "issue": 2366,
+      "title": "Unified frontend: ordered retirement plan for :3104, the Docker dashboard and old frontend builds",
+      "lifecycle": "review",
+      "scope": "Owner-run plan (preconditions, five ordered steps with verification and rollback, code changes listed as separate WPs). PR #2367.",
+      "branch": "docs/2366-frontend-retirement-plan",
+      "depends_on": [
+        2330,
+        2339
+      ],
+      "permitted_paths": [
+        "docs/operations/unified-frontend/"
+      ]
+    },
+    {
+      "issue": 2368,
+      "title": "Bound Docker container logs in the production compose files",
+      "lifecycle": "review",
+      "scope": "daemon.json has no log options and no service set logging; json-file 10m x 5 anchor in the production compose files, contract test. Applies when containers are recreated. PR #2370.",
+      "branch": "fix/2368-docker-log-limits",
+      "depends_on": [],
+      "permitted_paths": [
+        "infrastructure/compose/",
+        "infrastructure/offline/",
+        "tests/"
       ]
     }
   ],

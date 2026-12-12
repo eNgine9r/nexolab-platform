@@ -218,6 +218,27 @@ if monitoring degrades.
 
 Coordination parent: #2272. Added 2026-12-11; the snapshot above remains the dated 2026-11-19 inventory.
 
+### E9 — Product Owner directive «FULL AUTONOMOUS ENGINEERING MODE» (2026-12-12)
+
+The directive adds to every earlier brief; it does not cancel any. It sets the priorities below. Production cutover,
+physical actions, key or secret changes, privilege extensions and irreversible deletion still need the owner. Modbus
+and hardware writes stay forbidden.
+
+| Priority | Area                            | Work Packages                                                                                                                                 | State on 2026-12-12                                                                                                                                                        |
+| -------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1        | Backup Lite and release gates   | #2359 ADR 0014 and release-gate classifier; #2360 Backup Lite runner (same-host isolated restore check, verified retention); #1428 transition | A2 captured (`…490b5f`); ADR 0014 and #2360 in review; the #1428 gate stays until the ADR's transition criteria are met on the Pi                                          |
+| 2        | One web interface               | #2330, #2339 (LAN gateway switch tool, merged), decommission of `:3104`, the Docker dashboard and old builds                                  | Broker 1.20.0 installed; the HTTPS same-origin deploy and the LAN switch need owner approval; a frontend from `main` needs the «frontend follows backend» check (ADR 0014) |
+| 3        | Raspberry Pi resources          | #2357 (measured plan: unified frontend, MCP copy, desktop session, PostgreSQL, Prometheus, swap)                                              | measured baseline; every step changes production and needs its approval, with measurements before and after                                                                |
+| 4        | Telemetry retention and cleanup | #1551 (session-window guard in review), #1876, #1877                                                                                          | retention deletion stays off by default; enabling it needs the backend release and the owner                                                                               |
+| 5        | Smart Layout                    | #2273–#2276 (code merged), #2272 update package S1                                                                                            | release and site acceptance remain: migration `0046` is a `postgres-migration` release                                                                                     |
+| 6        | AI Lite                         | #2281 runtime and governor (merged), #2362 extended model comparison, AI-06, AI-10, AI-11                                                     | no model accepted; Fast Engineering Mode stays; the extended comparison runs on GitHub ARM64 runners                                                                       |
+| 7        | All earlier agreed work         | the open Issues in E0–E8                                                                                                                      | continued one Work Package at a time                                                                                                                                       |
+
+**Release order under ADR 0014.**
+
+1. **Frontend releases** need CI, the verified artifact, rollback and the owner's approval. They also need «frontend follows backend» against the deployed backend `75ceb465`.
+2. **The backend with migrations `0040`–`0046`** needs a verified backup and a migration rehearsal. Until the Backup Lite transition, «verified backup» is the #1428 gate.
+
 ## Open PR portfolio snapshot (all 46)
 
 These are **unmerged proposals**. Inclusion in an Epic is not a review approval, CI result or hardware verification. A separate exact-head check must precede each merge. Do not automatically convert old draft PRs to Ready.

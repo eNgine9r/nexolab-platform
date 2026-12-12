@@ -1,3 +1,48 @@
+## 2026-12-12 (32) — Owner directive «FULL AUTONOMOUS ENGINEERING MODE»: Backup Lite, release gates, AI-03b, retention, unified frontend package
+
+**Backup Lite and release gates (priority 1)**
+
+- **ADR 0014** (#2359, PR #2361 in review) defines:
+  - the data classes; session-evidence telemetry is protected;
+  - the Backup Lite pipeline;
+  - the five release-gate categories, and `scripts/classify-release-gate.py` to classify a release into them.
+- **Classifier rules:**
+  - it classifies per component and fails closed;
+  - it analyses revisions with `ast`, following helpers, SQLAlchemy deletes and opaque executes.
+- **#1428 gate:** unchanged until the transition criteria are met on the Pi.
+- **Backup Lite runner** (#2360): in progress, source only.
+
+**Retention (priority 4)**
+
+- #2364 merged (`c12b5591`). Retention also keeps samples inside a session channel binding's window. Deletion stays off by default.
+- #2368, PR #2370: bounded Docker logs (json-file 10m × 5). `daemon.json` had no limits; journald was already bounded.
+
+**AI Lite (priority 6)**
+
+- **#2363 merged** (`5c997059`): seven more candidates and measured server peak memory.
+- **Runs** 49026714565–49026753339, explain mode:
+  - only Qwen3-1.7B (IQ3_M, Q3_K_M) keeps every number, at about 1.5 GiB measured peak;
+  - Gemma 3 1B, Llama 3.2 1B and Qwen2.5 invent numbers;
+  - measured peaks are well above the size × 1.3 estimate.
+- **Decision:** no model fits the Pi; Fast Engineering Mode stays. Results in PR #2369.
+
+**Unified frontend (priority 2)**
+
+- **Compatibility.** The API diff of the deployed backend `75ceb465` against `main` shows 8 new endpoints. All of them are already called by the deployed frontend `ce27c7ff`, with designed fallbacks. New request fields are ignored by the old backend, and the features that need them are hidden there. Recorded on #2330.
+- **Artifact.** Frontend Release Artifact run 49027256790 at `main` `42cb3a3a`:
+  - same-origin ZIP `93f4261b…`, build `YHcuSbhGBQwkBfBFAvrcn`;
+  - it carries Smart Layout SL-01, SL-03 and SL-04; SL-02's scheme size waits for migration 0046;
+  - the ZIP is staged in the broker inbox; the CI artifact expires 2026-12-19.
+- **Retirement plan** (#2366, PR #2367).
+
+**Resources (#2357)**
+
+- Measured per-container cgroup memory: 526 MiB private in total. The Telemetry Service is 150 MiB, Grafana 128 MiB, PostgreSQL only 19 MiB (the old RSS sum double-counted shared buffers).
+- The two Desktop Commander processes are one remote-access service, not a duplicate.
+- Grafana's plugin backends are about 12 MiB.
+
+**Owner next step:** approve the same-origin `:3105` deploy, then the LAN switch.
+
 ## 2026-12-12 — restored session channel selection in source (#2352)
 
 The commissioned binding service merged in #2354. The wizard now intersects the local observed inventory with the authenticated service options and revalidates the selected identities, units, ranges and profiles before starting a draft. Limits and the summary describe the actual measurements. Existing frozen requests retain their idempotency keys.

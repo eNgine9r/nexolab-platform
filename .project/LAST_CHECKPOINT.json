@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T19:55:00Z",
+  "timestamp": "2026-12-12T21:40:00Z",
   "actor": "codex",
-  "event": "Owner installed Broker 1.20.0 and approved A2; DR #1428 A2 bundle nexolab-dr-20261212T194735Z-490b5f.nxs (18.9 MB, CAPTURED_RESTORE_UNVERIFIED) captured with no monitoring impact. Remaining DR: owner verify with key, B, C, D.",
+  "event": "Checkpoint (32). Owner directive «FULL AUTONOMOUS ENGINEERING MODE». ADR 0014 and the release-gate classifier are in review (#2361). Backup Lite runner #2360 is in progress. Retention session-window guard merged (#2364). Docker log limits #2370. AI-03b: no model fits the Pi (#2363 merged, results #2369). Same-origin frontend ZIP 93f4261b (main 42cb3a3a) verified and staged; deploy waits for owner approval.",
   "inventory_event": "Remote access upgraded (#2346). Obsolete inventory retired and the removed controller unbound (#1963). Settings guard built (#2349). The wizard lacks eligible current channels (#2350).",
   "previous_storage_checkpoint": "SSD blocker closed: 55.05 GiB free after the owner's one-time telemetry removal (#2342, executed by another session). Re-verified: services healthy, rollback images present, Broker 1.19.0. DR #1428 A2 fits on the root SSD and waits for the owner's approval; B/C/D physical. Nothing changed by the agent.",
   "remote_admin_2346": {
