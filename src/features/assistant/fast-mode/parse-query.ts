@@ -620,6 +620,19 @@ function zonedTimestamps(text: string, now: Date, timeZone: string): PlanTimeRan
   return null;
 }
 
+/**
+ * #2279 review: the bound word that belongs to a clock time stands right before it (up to two words between, such as
+ * «yesterday» or «о»); «from sensor 115-1 before 10:00» has «from» for the sensor and «before» for the time.
+ */
+function boundBefore(text: string, time: RegExpMatchArray, kind: "start" | "end"): boolean {
+  const before = text.slice(0, time.index ?? 0);
+  const words =
+    kind === "start"
+      ? "since|from|after|з|із|від|після|починаючи з"
+      : "before|until|till|up to|до|раніше за|раніше";
+  return new RegExp(String.raw`(?:^|[\s,(])(?:${words})\s+(?:\S+\s+){0,2}$`, "iu").test(before);
+}
+
 /** #2279 review: the reply when a range's bounds cannot both be read; a partial interval is never answered. */
 const BOTH_BOUNDS_REASON =
   "Уточніть, будь ласка, обидві межі періоду датами («з 10.12 08:00 по 11.12 10:00») або словами «учора», «сьогодні».";
@@ -790,10 +803,14 @@ function clockPeriod(original: string, now: Date, timeZone: string): PlanTimeRan
   if (times.length === 2) {
     from = at(times[0]);
     to = at(times[1]);
-  } else if (
-    times.length === 1 &&
-    (words("з", "із", "від").test(text) || stems("since", "from", "after", "після").test(text))
-  ) {
+  } else if (times.length === 1 && boundBefore(text, times[0], "end")) {
+    // #2279 review: «before 10:00» names only an end; the start is asked about, never taken from elsewhere
+    return {
+      type: "invalid_date",
+      label: `${dayLabel} ${clockLabel(text, times[0])}`,
+      reason: BOTH_BOUNDS_REASON,
+    };
+  } else if (times.length === 1 && boundBefore(text, times[0], "start")) {
     // #2279 review: one bounded time («since yesterday 08:00») is open-ended; it runs to now, never to midnight —
     // unless the range names its end («… to yesterday»); an end that cannot be read is asked about. A time that
     // stands after the end word belongs to the end («from yesterday to today 10:00»): asked, never read as the start
@@ -1642,7 +1659,12 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
   // #2279 review: a sensor belongs to its equipment; naming other equipment never carries the old sensor over
   // #2279 review: a question that names its equipment («compare all temperatures of CoolesSlim …») is about the whole
   // equipment; only a follow-up that names neither keeps the conversation's sensor
-  const inheritedSensor = equipmentRef !== null ? null : (context.previous?.sensorRef ?? null);
+  // #2279 review: «all sensors» asks for the whole equipment, so the conversation's sensor is not kept either
+  const allSensors =
+    /(?<![\p{L}])(?:all|every|усі|всі|усіх|всіх|кожн\p{L}*)\s+(?:the\s+)?(?:sensors?|probes?|temperatures?|readings?|channels?|датчик\p{L}*|температур\p{L}*|показ\p{L}*|канал\p{L}*)/iu.test(
+      text,
+    );
+  const inheritedSensor = equipmentRef !== null || allSensors ? null : (context.previous?.sensorRef ?? null);
   if (period?.type === "relative" && period.hours > MAX_PERIOD_HOURS) {
     // #2279 review: the tools read at most 31 days; a longer question is answered as such, not as an error
     return plan({
@@ -1889,7 +1911,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     // #2279 review: a sensor named in an alarm question is kept, so the scope guard can see it
     // #2279 review: an alarm follow-up keeps the conversation's sensor and equipment («And active alarms?» after
     // «alarm history of CoolesSlim»), so the scope guard still sees them; only the page does not narrow it silently
-    const sensor = sensorRef ?? (inherit ? (previous?.sensorRef ?? null) : null);
+    const sensor = sensorRef ?? (inherit && !allSensors ? (previous?.sensorRef ?? null) : null);
     const equipment = alerts
       ? (equipmentRef ?? (inherit ? (previous?.equipmentRef ?? null) : null))
       : (equipmentRef ?? (inherit ? previous?.equipmentRef : null) ?? context.currentEquipment ?? null);
@@ -2003,7 +2025,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
   // a reading: a sensor, or «температура/тиск/показ…» of the equipment
   if (sensorRef || TEMPERATURE.test(text) || PRESSURE.test(text) || READING_WORDS.test(text)) {
     // #2279 review: «And readings over the last hour?» keeps the conversation's sensor when it names no other
-    const sensorTarget = sensorRef ?? (inherit ? (previous?.sensorRef ?? null) : null);
+    const sensorTarget = sensorRef ?? (inherit && !allSensors ? (previous?.sensorRef ?? null) : null);
     const equipment =
       equipmentRef ?? (inherit ? previous?.equipmentRef : null) ?? context.currentEquipment ?? null;
     if (!sensorTarget && !equipment) {
@@ -2152,7 +2174,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       equipmentRef: equipmentRef ?? previous.equipmentRef,
       // #2279 review: a follow-up that names equipment («… of all CoolesSlim sensors») is equipment-wide; only one that
       // names neither keeps the previous sensor
-      sensorRef: sensorRef ?? (equipmentRef !== null ? null : previous.sensorRef),
+      sensorRef: sensorRef ?? (equipmentRef !== null || allSensors ? null : previous.sensorRef),
       intent:
         fromReading || qualityToStatistic
           ? metric === "pressure"

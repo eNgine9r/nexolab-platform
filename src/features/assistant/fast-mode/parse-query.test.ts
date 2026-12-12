@@ -1397,6 +1397,21 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("data quality of superheat of CoolesSlim yesterday", CONTEXT).intent).toBe("clarify");
   });
 
+  it("ties a clock bound to its own word and drops the sensor for «all sensors» (#2279 review)", () => {
+    expect(parseQuery("average temperature from sensor 115-1 before 10:00", CONTEXT)).toMatchObject({
+      intent: "unavailable_or_invalid",
+      timeRange: null,
+    });
+    expect(parseQuery("average temperature of sensor 115-1 since 08:00", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-11T06:00:00.000Z",
+      to: "2026-12-11T12:00:00.000Z",
+    });
+    const first = parseQuery("maximum temperature of sensor 115-1 of CoolesSlim yesterday", CONTEXT);
+    const all = parseQuery("And maximum temperature of all sensors today?", { ...CONTEXT, previous: first });
+    expect(all.sensorRef).toBeNull();
+    expect(all.equipmentRef).toBe(first.equipmentRef);
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
