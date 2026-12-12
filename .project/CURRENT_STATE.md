@@ -1,3 +1,18 @@
+## 2026-12-12 (16) — AI-05 orchestration merged; AI-07 assistant page next
+
+- **Merged after exact-head GREEN:** #2308 AI-05 `83ebc514` (head `66d04601`); all 24 review threads are resolved.
+- **What AI-05 delivers:**
+  - `src/features/assistant/orchestration/`: Fast Mode stays the planner and the guard (owner rule 2026-12-11).
+  - Analysis and conclusions are answered with deterministic tool facts (statistics and data quality).
+  - An optional `Explainer` port may phrase those facts only, behind `checkExplanation`. It checks every number with its sign and unit and rejects numbers in words or other notations, markup, links, commands and equipment advice. Any failure falls back to the facts with a named reason.
+  - Plans returned by the browser pass `validatePlan`. The context is bounded (6 turns, 30 minutes) and keeps only plans of answered questions.
+  - Subjects the facts cannot cover (energy, circuit, compressor, defrost, alarms), comparisons, operating-state and value conditions, and «right now» are refused or asked about, never substituted.
+- **Checks:** locally 25 orchestration, 7 schema/check, 157 parser and 45 executor tests pass.
+- **Model and installation:** no model is configured or bundled, and nothing runs on the Pi.
+- **Next Ready WP:** AI-07 #2284 «AI Асистент» page and per-cabinet entry point, on `feat/2284-ai-assistant-page`.
+- **Space:** unchanged at 21.90 GiB free. The owner approval IDs for `642cb75f…` and `6d782e2d…` and a decision on about 12 GB of rollback-referenced images or DR to external media are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (15) — AI-02 Fast Engineering Mode merged; AI-05 orchestration next
 
 - **Merged after exact-head GREEN:** #2296 AI-02 `34ac6fb9` (head `854b532c`, 150 commits, 217 review threads all resolved). NEXOLAB Merge Gate, unit and component tests, quality and build all pass.

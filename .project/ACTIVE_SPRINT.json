@@ -76,9 +76,9 @@
   },
   "selection": {
     "active_work_package": {
-      "issue": 2282,
-      "title": "AI-05 AI Lite: intent and tool orchestration",
-      "branch": "feat/2282-ai-lite-orchestration"
+      "issue": 2284,
+      "title": "AI-07 AI Lite: «AI Асистент» page and per-cabinet entry point",
+      "branch": "feat/2284-ai-assistant-page"
     },
     "next_work_package": null,
     "product_priority_2026_11_30": {
@@ -14112,14 +14112,33 @@
     {
       "issue": 2282,
       "title": "AI-05 AI Lite: intent and tool orchestration",
-      "lifecycle": "in_progress",
-      "scope": "Owner rule 2026-12-11: Fast Mode stays the planner and the guard; a model may only phrase results Fast Mode fetched, behind a runtime numeric check; no model is accepted for the Pi. Depends on AI-02 (#2296).",
+      "lifecycle": "needs_validation",
+      "scope": "Owner rule 2026-12-11: Fast Mode stays the planner and the guard; a model may only phrase results Fast Mode fetched, behind a runtime numeric check; no model is accepted for the Pi. PR #2308 merged 83ebc514 (2026-12-12).",
       "branch": "feat/2282-ai-lite-orchestration",
       "depends_on": [
         2279
       ],
       "permitted_paths": [
         "src/features/assistant/",
+        "docs/",
+        "e2e/",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2284,
+      "title": "AI-07 AI Lite: «AI Асистент» page and per-cabinet entry point",
+      "lifecycle": "in_progress",
+      "scope": "Main-menu section «AI Асистент» in the existing design over the AI-05 orchestrator: dialogue, input, send/stop, equipment and period selectors, permitted suggested questions, new dialogue, local-AI status (no model configured), result cards with facts, «Запитати AI» from a cabinet with its context; read-only, permissions re-checked server-side.",
+      "branch": "feat/2284-ai-assistant-page",
+      "depends_on": [
+        2282
+      ],
+      "permitted_paths": [
+        "src/app/",
+        "src/features/assistant/",
+        "src/components/",
+        "src/lib/",
         "docs/",
         "e2e/",
         ".project/"
