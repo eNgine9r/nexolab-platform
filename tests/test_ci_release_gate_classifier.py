@@ -119,6 +119,11 @@ class RevisionTests(unittest.TestCase):
                       crg.revision_findings(revision("    op.execute(CLEANUP)", "    pass", prelude)))
         truncate = crg.revision_findings(revision('    op.execute("TRUNCATE alert_transitions")', "    pass"))
         self.assertIn("destructive SQL outside downgrade(): TRUNCATE", truncate)
+        # #2361 review: a dropped schema, database or owned set takes its rows with it
+        for statement, label in (("DROP SCHEMA archived CASCADE", "DROP SCHEMA"), ("drop database old", "DROP DATABASE"),
+                                 ("DROP OWNED BY legacy", "DROP OWNED")):
+            found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("CREATE SCHEMA x")'))
+            self.assertIn(f"destructive SQL outside downgrade(): {label}", found)
 
     def test_destructive_operations_in_upgrade_helpers_are_found(self) -> None:
         """#2361 review: moving drop_table into a helper does not hide it; downgrade-only helpers do not count."""

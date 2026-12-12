@@ -64,7 +64,10 @@ BACKEND_FILES = {"security/container-images.json"}
 CRITICAL_PREFIXES = ("infrastructure/", "scripts/", "security/", "tools/")
 
 # SQL that loses rows or columns when a revision is applied
-DESTRUCTIVE_SQL = re.compile(r"\b(DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|DROP\s+COLUMN)\b", re.IGNORECASE)
+# #2361 review: schemas, databases and owned objects take their tables and rows with them
+DESTRUCTIVE_SQL = re.compile(
+    r"\b(DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|DROP\s+COLUMN|DROP\s+SCHEMA|DROP\s+DATABASE|DROP\s+OWNED)\b",
+    re.IGNORECASE)
 DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete() / sa.delete(t) (#2361 review)
 
 GATES = {
