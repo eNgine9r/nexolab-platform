@@ -489,6 +489,9 @@ export function hasValueCondition(text: string): boolean {
   // #2279 review: an explicit plus («above +8 °C») is a value too
   // a leading-dot decimal («< .5 bar») is a value too
   const number = String.raw`[-−+]?(?:\d+(?:[.,]\d+)?|[.,]\d+)`;
+  // #2279 review: a value written in words («two», «вісім», «eleven»)
+  const numberWord = String.raw`(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|\p{L}+ty|hundred|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|сто)`;
+  const value = String.raw`(?:${number}|${numberWord})`;
   const notDuration = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів))`;
   const words = String.raw`(?:above|below|over|under|exceed\p{L}*|greater than|less than|higher than|lower than|more than|at most|at least|up to|вище|нижче|більше|менше|понад|перевищ\p{L}*|щонайбільше|щонайменше)`;
   // #2279 review: a bounded range of values («between 2 and 8 °C», «від 2 до 8 °C») is a condition too; a value unit
@@ -496,7 +499,7 @@ export function hasValueCondition(text: string): boolean {
   // #2279 review: spelled-out units («degrees Celsius», «градусів») count as value units too
   const unit = String.raw`\s*(?:°\s*[CС]?|℃|bar|бар|kpa|кпа|mpa|мпа|pa|па|psi|k|к|°f|℉|degrees?(?:\s+(?:celsius|c))?|celsius|град\p{L}*(?:\s+цельсія)?)(?![\p{L}])`;
   // «outside 2 to 8 °C», «поза 2–8 °C» exclude a range: a condition as well
-  const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from|outside(?:\s+of)?|поза(?:\s+межами)?|за\s+межами)\s+${number}(?:${unit})?\s*(?:\s(?:and|to|і|й|та|до|по)\s|[-–—])\s*${number}${unit}`;
+  const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from|outside(?:\s+of)?|поза(?:\s+межами)?|за\s+межами)\s+${value}(?:${unit})?\s*(?:\s(?:and|to|і|й|та|до|по)\s|[-–—])\s*${value}${unit}`;
   return (
     new RegExp(
       String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?${number}(?![\p{N}]|[.,]\p{N})${notDuration}`,
@@ -506,7 +509,7 @@ export function hasValueCondition(text: string): boolean {
     // #2279 review: a threshold written in words («below one bar», «нижче нуля», «above eight degrees») is a
     // condition when a unit, the end of the clause or a period word follows it («more than one sensor» is not)
     new RegExp(
-      String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|\p{L}+ty|hundred|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|сто)(?:${unit}|\s*(?:$|[.,;?!)])|\s+(?:yesterday|today|during|for|in|over|вчора|учора|сьогодні|за|протягом)(?![\p{L}]))`,
+      String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?${numberWord}(?:${unit}|\s*(?:$|[.,;?!)])|\s+(?:yesterday|today|during|for|in|over|вчора|учора|сьогодні|за|протягом)(?![\p{L}]))`,
       "iu",
     ).test(text) ||
     // #2279 review: a unitless range that qualifies a measurement («when temperature is between 2 and 8», «коли тиск
