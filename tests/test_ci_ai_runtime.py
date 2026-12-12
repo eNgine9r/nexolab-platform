@@ -267,6 +267,37 @@ class RuntimeTests(unittest.TestCase):
         self.assertLessEqual(rt.estimated_tokens(rt.completion_payload(REQUEST)), rt.PROMPT_BUDGET_TOKENS)
         self.assertEqual(rt.PROMPT_BUDGET_TOKENS, rt.CONTEXT - rt.NEW_TOKENS - rt.PROMPT_MARGIN_TOKENS)
 
+    def test_monitoring_degrading_while_the_model_loads_stops_it(self) -> None:
+        """#2347 review: a cold start is watched too, and the health is re-read before and after the completion."""
+        server = self.model_server()
+        state = {"reads": 0}
+        down = healthy_reading(agent={"status": "ok", "persistence_contended": False, "mqtt": False, "queue": 0,
+                                      "sample_age_s": 1})
+
+        def read(_model):
+            state["reads"] += 1
+            return healthy_reading() if state["reads"] == 1 else down
+
+        runtime = rt.Runtime(server, read=read)
+        status, body = runtime.explain(REQUEST)
+        self.assertEqual((status, body["error"]), (503, "stopped"))
+        self.assertFalse(server.running())
+        self.assertEqual(server.failures, [])  # monitoring, not a model server failure
+
+    def test_a_fast_completion_is_checked_once_more(self) -> None:
+        server = self.model_server()
+        reads = {"n": 0}
+        down = healthy_reading(telemetry={"status": "starting", "lag_s": 0, "queue": 0})
+
+        def read(_model):
+            reads["n"] += 1
+            return down if reads["n"] >= 4 else healthy_reading()  # healthy through the load, down after the answer
+
+        runtime = rt.Runtime(server, read=read, post=lambda _p, _t: {"choices": [{"message": {"content": "fast"}}]})
+        status, body = runtime.explain(REQUEST)
+        self.assertEqual((status, body["error"]), (503, "stopped"))
+        self.assertFalse(server.running())
+
     def test_one_generation_at_a_time(self) -> None:
         server = self.model_server()
         runtime = rt.Runtime(server, read=lambda _m: healthy_reading())

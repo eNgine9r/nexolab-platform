@@ -217,6 +217,10 @@ def monitoring_refusals(reading: dict, limits: Limits = LIMITS) -> list[str]:
 
 
 # ----------------------------------------------------------------------------- the model server
+class MonitoringDegraded(RuntimeError):
+    """Monitoring degraded while the model was loading or generating: stopped, not a model server failure."""
+
+
 @dataclass
 class ModelServer:
     model: str
@@ -240,7 +244,8 @@ class ModelServer:
         if len(self.failures) >= MAX_START_FAILURES:
             self.disabled_reason = f"{MAX_START_FAILURES} start failures in {int(FAILURE_WINDOW_S)} s; restart the service"
 
-    def start(self) -> None:
+    def start(self, watch=None) -> None:
+        """Start and wait until healthy; `watch()` returns the monitoring refusals and is checked while loading."""
         if self.disabled_reason:
             raise RuntimeError(self.disabled_reason)
         if self.running():
@@ -257,6 +262,11 @@ class ModelServer:
         while time.monotonic() < deadline:
             if not self.running():
                 break
+            degraded = watch() if watch else []
+            if degraded:
+                # #2347 review: loading can take a minute; monitoring is watched during it too
+                self.stop()
+                raise MonitoringDegraded("; ".join(degraded))
             if http_json(f"http://127.0.0.1:{self.port}/health", timeout=1.0) is not None:
                 self.last_used = time.monotonic()
                 return
@@ -354,10 +364,17 @@ class Runtime:
             self.last_checks = reasons
             if reasons:
                 return 503, {"error": "refused", "reasons": reasons}
+            watch = lambda: monitoring_refusals(self.read(self.server.model))  # noqa: E731
             try:
-                self.server.start()
+                self.server.start(watch)
+            except MonitoringDegraded as degraded:
+                return 503, {"error": "stopped", "reasons": [str(degraded)]}
             except RuntimeError as error:
                 return 503, {"error": "start_failed", "detail": str(error)}
+            degraded = watch()  # #2347 review: the health right before the completion, not the pre-load reading
+            if degraded:
+                self.server.stop()
+                return 503, {"error": "stopped", "reasons": degraded}
             return self._generate(payload)
         finally:
             # #2347 review: only a real generation touches the idle clock; refused requests never keep a model loaded
@@ -392,6 +409,11 @@ class Runtime:
                 reason = degraded or ["timeout: the generation took longer than 45 s"]
                 return 503, {"error": "stopped", "reasons": reason}
         self.server.last_used = time.monotonic()
+        degraded = monitoring_refusals(self.read(self.server.model))
+        if degraded:
+            # #2347 review: a completion faster than the watch interval is checked once more before it counts
+            self.server.stop()
+            return 503, {"error": "stopped", "reasons": degraded}
         if result.get("timeout"):
             # #2347 review: a timed-out completion leaves inference running; stop and unload before answering
             self.server.stop()
