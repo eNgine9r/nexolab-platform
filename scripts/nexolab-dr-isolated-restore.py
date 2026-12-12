@@ -1777,7 +1777,7 @@ class Restore:
                 "objects": len(present), "expected": len(meta), "exit": probe.returncode,
                 "stderr_tail": probe.stderr.decode("utf-8", "replace").strip().splitlines()[-3:]})
             observed = observation_objects(self._load_observation())
-            fidelity = evaluate_object_metadata(meta, stats, observed)
+            fidelity = evaluate_object_metadata(meta, stats, observed, local=self.config.local)
             # The repository's own S3 helper must work on the restored store (it requires ETag).
             stat_keys = self.docker(*base, "stat-keys", "--bucket", self.config.bucket, "--keys-file", "/dev/stdin",
                                     input_bytes="".join(f"{key}\n" for key in sorted(meta)).encode(), check=False)
@@ -1790,7 +1790,9 @@ class Restore:
                 "exit": stat_keys.returncode, "objects": len(stat_lines), "expected": len(meta),
                 "stderr_tail": [line[-160:] for line in
                                 stat_keys.stderr.decode("utf-8", "replace").strip().splitlines()[-2:]]})
-            self.checks.add("object_storage.metadata_fidelity", fidelity["metadata_fidelity"] == METADATA_OK,
+            accepted = fidelity["metadata_fidelity"] == METADATA_OK or (
+                self.config.local and fidelity["metadata_fidelity"] == METADATA_LOCAL_OK)
+            self.checks.add("object_storage.metadata_fidelity", accepted,
                             {k: fidelity[k] for k in ("metadata_fidelity", "metadata_basis", "degraded_objects",
                                                       "etag_mismatches", "content_type_mismatches",
                                                       "source_observation_mismatches")})
@@ -1808,6 +1810,9 @@ class Restore:
                     f"{fidelity['degraded_objects']} object(s): {cause}. VersityGW keeps object metadata in user.* "
                     "extended attributes. Object bytes and SHA-256 may still be intact, but S3 clients that require "
                     "ETag (e.g. object-storage-s3.py stat-keys) fail on the restored store")
+            elif fidelity["metadata_fidelity"] == METADATA_LOCAL_OK:
+                self.warnings.append("object metadata matches the restored database (same-host check; no source "
+                                     "observation, so this is not fidelity against production)")
             elif fidelity["metadata_fidelity"] == METADATA_UNVERIFIED:
                 self.warnings.append("object metadata matches the database, but the source observation has no "
                                      "'objects' (stat-keys) list, so fidelity against production is UNVERIFIED")
@@ -2207,6 +2212,9 @@ class Restore:
 METADATA_OK = "OK"
 METADATA_DEGRADED = "DEGRADED"
 METADATA_UNVERIFIED = "UNVERIFIED_NO_SOURCE_OBSERVATION"
+# mode=local only (#2373 review): every object matches the restored database and no source observation exists. The
+# bundle's own object store and database agree; it is never reported as fidelity against production.
+METADATA_LOCAL_OK = "OK_AGAINST_RESTORED_DATABASE"
 
 
 def _etag(value: Any) -> str:
@@ -2225,7 +2233,7 @@ def observation_objects(observation: dict[str, Any] | None) -> dict[str, dict[st
 
 
 def evaluate_object_metadata(database: dict[str, dict[str, Any]], restored: list[dict[str, Any]],
-                             observed: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
+                             observed: dict[str, dict[str, Any]] | None, *, local: bool = False) -> dict[str, Any]:
     """S3 metadata fidelity of the restored gateway (counts only, no keys or values).
 
     OK only when every object referenced by ``equipment_images`` answers HEAD with the ETag and
@@ -2252,7 +2260,7 @@ def evaluate_object_metadata(database: dict[str, dict[str, Any]], restored: list
     if degraded:
         fidelity = METADATA_DEGRADED
     elif observed is None:
-        fidelity = METADATA_UNVERIFIED
+        fidelity = METADATA_LOCAL_OK if local else METADATA_UNVERIFIED
     else:
         fidelity = METADATA_OK
     return {
