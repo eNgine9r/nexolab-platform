@@ -1051,6 +1051,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim today between two and eight degrees Celsius",
       "середня температура вітрини від двох до восьми градусів",
       "average temperature of CoolesSlim today when temperature is between two and eight",
+      "average pressure of CoolesSlim below twenty one bar yesterday",
       "середня температура вітрини нижче нуля",
       "максимальний тиск вітрини, коли тиск дорівнює 2 бар",
       "середня температура вітрини від 2 до 8 градусів",
@@ -1313,6 +1314,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       ["average temperature of CoolesSlim for 2 hours and three quarters", 2.75],
       ["середня температура вітрини за дві години з чвертю", 2.25],
       ["середня температура вітрини за годину з чвертю", 1.25],
+      ["average temperature of CoolesSlim for three quarters of an hour", 0.75],
+      ["середня температура вітрини за три чверті години", 0.75],
       ["середня температура вітрини за годину з половиною", 1.5],
       ["середня температура вітрини за дві години з половиною", 2.5],
     ];
