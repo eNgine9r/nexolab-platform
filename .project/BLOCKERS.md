@@ -1,3 +1,7 @@
+## 2026-12-12 — external Google activation pending (#2365)
+
+The new entrance remains opt-in. Confirm loopback routing, real OAuth ID-token delivery and renewal, the individually approved Google subject mapping, protected signing material, offline access, restore readiness and site approval before activation. See [the acceptance procedure](../docs/operations/google-single-sign-on.md). The earlier intermittent 403 is not attributed to a specific cause.
+
 ## 2026-12-12 — new session wizard needs commissioned instruments (#2350)
 
 The deployed wizard has no eligible choices at the binding step. Its fixed server list allowed only two obsolete probes from the old catalog, both without readings. The current section probes continue to report and remain visible in monitoring. Reusing an old identity for a new instrument would misattribute results. The service merged in #2354. The matching wizard #2352 passed the local combined Chromium and API check. The site still needs a compatible release. The settings filter merged in #2351. All three changes remain undeployed. Keep the recovery gate in #1428 and separate site approval.

@@ -71,6 +71,56 @@ describe("SecurityGate", () => {
     );
   });
 
+  it("keeps loading neutral without diagnostics, network details or actions", () => {
+    render(
+      <SecurityGate
+        state="loading"
+        error="Server error"
+        errorCode={null}
+        diagnostics={diagnostics}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Перевіряємо доступ" })).toBeVisible();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/API|JWT|Server error|192\.168/);
+  });
+
+  it("offers a local sign-in without printing the server's 401 error", () => {
+    render(
+      <SecurityGate
+        state="unauthenticated"
+        error="Authorization bearer token is required"
+        errorCode="AUTHENTICATION_REQUIRED"
+        diagnostics={{ ...diagnostics, httpStatus: 401 }}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Потрібен вхід до системи" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Увійти" })).toHaveAttribute("href", "/login");
+    expect(document.body.textContent).not.toMatch(
+      /Google|API|401|HTTP|AUTHENTICATION_REQUIRED|Authorization|192\.168/,
+    );
+  });
+
+  it("offers explicit Google continuation when automatic navigation is blocked", () => {
+    render(
+      <SecurityGate
+        state="unauthenticated"
+        error={null}
+        errorCode="GOOGLE_SIGN_IN_REQUIRED"
+        diagnostics={{ ...diagnostics, httpStatus: 401 }}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Продовжити з Google" })).toHaveAttribute(
+      "href",
+      "/login/google",
+    );
+    expect(document.body.textContent).not.toMatch(/401|HTTP|GOOGLE_SIGN_IN_REQUIRED|192\.168/);
+  });
+
   it("does not present a browser transport failure as an authorization denial", () => {
     render(
       <SecurityGate
@@ -82,11 +132,9 @@ describe("SecurityGate", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Сервіс захищеної сесії недоступний" })).toBeVisible();
-    expect(screen.queryByText("Доступ до dashboard відхилено")).not.toBeInTheDocument();
-    expect(screen.getByText("SESSION_API_UNREACHABLE_OR_ORIGIN_BLOCKED")).toBeVisible();
-    expect(screen.getByText("http://192.168.1.20:3000")).toBeVisible();
-    expect(screen.getByText("http://192.168.1.50:8082/api/v1/auth/session")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Не вдалося перевірити доступ" })).toBeVisible();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/Доступ обмежено|API|CORS|http|192\.168|SESSION_/);
   });
 
   it("keeps a verified forbidden response as an authorization denial", () => {
@@ -100,8 +148,9 @@ describe("SecurityGate", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Доступ до dashboard відхилено" })).toBeVisible();
-    expect(screen.getByText("403")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Доступ обмежено" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "Змінити обліковий запис" })).toHaveAttribute("href", "/login");
+    expect(document.body.textContent).not.toMatch(/403|HTTP|dashboard|ACCESS_DENIED|192\.168/);
   });
 
   it("retries the session bootstrap on operator request", () => {

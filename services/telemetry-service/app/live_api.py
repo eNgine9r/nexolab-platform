@@ -11,6 +11,8 @@ from app.delivery import PersistedTelemetryReadModel
 from app.live import OVERFLOW, SHUTDOWN, LiveTelemetryFilter, LiveTelemetryHub
 from app.security.authorization import Permission
 from app.security.dependencies import SecurityDependencies
+from app.security.google_bridge import ASSERTION_HEADER, GoogleBridgeError
+from app.security.local_service import LocalAuthService
 from app.state import RuntimeState
 
 ALLOWED_QUALITIES = {
@@ -44,7 +46,17 @@ async def _authenticate_websocket(
     security_dependencies: SecurityDependencies | None,
     *,
     timeout_seconds: float,
+    local_auth_service: LocalAuthService | None = None,
 ) -> bool:
+    assertions = websocket.headers.getlist(ASSERTION_HEADER)
+    if assertions and (
+        len(assertions) != 1
+        or local_auth_service is None
+        or security_dependencies is None
+        or not security_dependencies.authentication_required
+    ):
+        await websocket.close(code=1008, reason="access denied")
+        return False
     if (
         security_dependencies is None
         or not security_dependencies.authentication_required
@@ -119,6 +131,15 @@ async def _authenticate_websocket(
             organization_id.strip(),
             Permission.READ_TELEMETRY,
         )
+        if assertions and local_auth_service is not None:
+            await asyncio.to_thread(
+                local_auth_service.validate_google_socket,
+                assertions[0],
+                authorized.principal.subject,
+            )
+    except GoogleBridgeError:
+        await websocket.close(code=1008, reason="access denied")
+        return False
     except HTTPException as error:
         code, message = _http_error(error)
         await websocket.send_json(
@@ -163,6 +184,7 @@ def create_live_router(
     auth_timeout_seconds: float = 5.0,
     resume_limit: int,
     security_dependencies: SecurityDependencies | None = None,
+    local_auth_service: LocalAuthService | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/telemetry", tags=["telemetry-live"])
     read_model = PersistedTelemetryReadModel(database)
@@ -178,6 +200,7 @@ def create_live_router(
             websocket,
             security_dependencies,
             timeout_seconds=auth_timeout_seconds,
+            local_auth_service=local_auth_service,
         ):
             return
 

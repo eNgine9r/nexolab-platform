@@ -32,6 +32,21 @@ function fillCredentials() {
 }
 
 describe("operator login form", () => {
+  it("keeps local sign-in independent of Google and hides diagnostics", async () => {
+    state.signIn.mockRejectedValueOnce(new Error("AUTH_FAILURE https://internal.invalid"));
+    state.signIn.mockResolvedValueOnce({ ok: false, message: "AUTH_FAILURE https://internal.invalid" });
+    render(<LoginForm />);
+    expect(screen.getByRole("heading", { name: "Вхід оператора" })).toBeVisible();
+    expect(screen.queryByText(/Google|RBAC|backend|API/)).toBeNull();
+    fillCredentials();
+    for (let attempt = 0; attempt < 2; attempt++) {
+      fireEvent.click(screen.getByRole("button", { name: "Увійти" }));
+      await expect(screen.findByRole("alert")).resolves.toHaveTextContent("Не вдалося увійти.");
+      expect(document.body.textContent).not.toMatch(/internal|AUTH_FAILURE/);
+      expect(state.replace).not.toHaveBeenCalled();
+    }
+  });
+
   it("temporarily reveals the same password through a non-submit accessible button", () => {
     render(<LoginForm returnTo="/settings" />);
     fillCredentials();
@@ -74,12 +89,12 @@ describe("operator login form", () => {
   );
 
   it("retains return intent after a rejected login and navigates only after successful retry", async () => {
-    state.signIn.mockResolvedValueOnce({ ok: false, message: "Невірні облікові дані." });
+    state.signIn.mockResolvedValueOnce({ ok: false, status: 401 });
     const destination = "/settings?tab=general#display";
     render(<LoginForm returnTo={destination} />);
     fillCredentials();
     fireEvent.click(screen.getByRole("button", { name: "Увійти" }));
-    await expect(screen.findByRole("alert")).resolves.toHaveTextContent("Невірні облікові дані.");
+    await expect(screen.findByRole("alert")).resolves.toHaveTextContent("Перевірте логін і пароль.");
     expect(state.replace).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Увійти" }));
     await waitFor(() => expect(state.replace).toHaveBeenCalledWith(destination));

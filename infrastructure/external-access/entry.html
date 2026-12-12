@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#050f20" />
+    <title>Вхід до NEXOLAB</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #f5f9ff;
+        background: #050e1f;
+        font:
+          16px/1.5 "Segoe UI",
+          system-ui,
+          sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        isolation: isolate;
+        position: relative;
+        overflow: hidden;
+        padding: 40px 18px;
+        min-height: 100vh;
+        min-height: 100svh;
+        display: grid;
+        place-items: center;
+        background: radial-gradient(ellipse 65% 72% at 50% 45%, #10284a 0%, #091a33 50%, transparent 100%);
+      }
+      main::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: -2;
+        background-image:
+          linear-gradient(90deg, #84baff0b 1px, transparent 1px),
+          linear-gradient(#84baff0b 1px, transparent 1px);
+        background-position: center;
+        background-size: 64px 64px;
+        mask-image: radial-gradient(ellipse 75% 60%, black 50%, transparent);
+      }
+      .signal {
+        position: absolute;
+        z-index: -1;
+        width: 100%;
+        height: 74%;
+        top: 13%;
+        pointer-events: none;
+        min-width: 940px;
+      }
+      .card {
+        position: relative;
+        width: min(100%, 452px);
+        min-width: 0;
+        padding: 46px 44px 32px;
+        border-radius: 28px;
+        text-align: center;
+        border: 1px solid #274463;
+        background: linear-gradient(156deg, rgba(17, 38, 68, 0.96), rgba(9, 24, 46, 0.98) 68%);
+        box-shadow:
+          0 30px 90px #01071385,
+          inset 0 1px 0 #b9faff0b;
+        backdrop-filter: blur(20px);
+      }
+      .card::before {
+        content: "";
+        position: absolute;
+        inset: -1px 10% auto;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, #58d6ff9c, transparent);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        font-size: 23px;
+        font-weight: 700;
+        letter-spacing: 0.15em;
+      }
+      .brand svg {
+        width: 48px;
+        height: 48px;
+        filter: drop-shadow(0 0 17px #139cff28);
+      }
+      .brand span span {
+        color: #64cfff;
+      }
+      h1 {
+        margin: 32px 0 10px;
+        font-size: 29px;
+        line-height: 1.22;
+        font-weight: 650;
+        letter-spacing: -0.034em;
+        text-wrap: balance;
+      }
+      .intro {
+        margin: 0 auto;
+        max-width: 322px;
+        font-size: 15px;
+        line-height: 1.56;
+        color: #afc2dc;
+        text-wrap: balance;
+      }
+      form {
+        margin: 30px 0 0;
+      }
+      button {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        border: 1px solid #dce2eb;
+        border-radius: 13px;
+        width: 100%;
+        min-height: 54px;
+        padding: 12px;
+        color: #152238;
+        background: white;
+        cursor: pointer;
+        font: inherit;
+        font-size: 16px;
+        font-weight: 600;
+        letter-spacing: -0.012em;
+        box-shadow: 0 4px 18px #020b1f47;
+        transition: background 0.15s;
+      }
+      button:hover {
+        background: #e8f2ff;
+      }
+      :focus-visible {
+        outline: 3px solid #55dbff;
+        outline-offset: 5px;
+      }
+      button svg {
+        width: 21px;
+        height: 21px;
+        flex: none;
+      }
+      details {
+        margin-top: 23px;
+        font-size: 14px;
+      }
+      summary {
+        display: inline-flex;
+        gap: 6px;
+        align-items: center;
+        cursor: pointer;
+        color: #9cb6d3;
+        list-style: none;
+      }
+      summary::-webkit-details-marker {
+        display: none;
+      }
+      summary:hover {
+        color: #87dfff;
+      }
+      summary svg {
+        width: 15px;
+        height: 15px;
+      }
+      details[open] svg {
+        transform: rotate(180deg);
+      }
+      details p {
+        margin: 14px 0 0;
+        padding-top: 16px;
+        border-top: 1px solid #263952;
+        color: #bfd1ea;
+        text-align: left;
+        line-height: 1.65;
+      }
+      @media (max-width: 520px) {
+        main {
+          padding: 32px 16px;
+        }
+        .card {
+          padding: 36px 24px 27px;
+          border-radius: 23px;
+        }
+        .signal {
+          min-width: 1000px;
+          height: 440px;
+          top: calc(50% - 220px);
+          transform: rotate(-62deg);
+        }
+        .brand {
+          font-size: 20px;
+        }
+        .brand svg {
+          width: 44px;
+          height: 44px;
+        }
+        h1 {
+          font-size: 25px;
+          margin-top: 27px;
+        }
+        .intro,
+        button {
+          font-size: 15px;
+        }
+        button {
+          min-height: 52px;
+          gap: 10px;
+        }
+      }
+      @media (max-width: 370px) {
+        .card {
+          padding-inline: 15px;
+        }
+        button {
+          font-size: 14px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg class="signal" viewBox="0 0 1440 680" preserveAspectRatio="none" fill="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="wave">
+            <stop stop-color="#1874fc" />
+            <stop offset=".18" stop-color="#31e3ff" />
+            <stop offset=".52" stop-color="#1a76fa" />
+            <stop offset=".84" stop-color="#418eff" />
+            <stop offset="1" stop-color="#26dffc" />
+          </linearGradient>
+          <radialGradient id="halo">
+            <stop stop-color="#76ffff" stop-opacity=".62" />
+            <stop offset=".22" stop-color="#00b9ff" stop-opacity=".28" />
+            <stop offset="1" stop-color="#1161ff" stop-opacity="0" />
+          </radialGradient>
+          <g id="dot">
+            <circle r="27" fill="url(#halo)" />
+            <circle r="9" stroke="#81eaff" stroke-opacity=".4" />
+            <circle r="3" fill="#dcffff" />
+          </g>
+        </defs>
+        <!--CONTOURS-->
+        <g stroke="#7fdaff" stroke-dasharray="2 6" opacity=".36">
+          <path d="M252 110v454 M1188 102v463 M86 294v259 M1354 145v309" />
+        </g>
+        <use href="#dot" x="252" y="226" />
+        <use href="#dot" x="1188" y="401" />
+        <g transform="translate(86,374) scale(.65)"><use href="#dot" /></g>
+        <g transform="translate(1354,245) scale(.65)"><use href="#dot" /></g>
+      </svg>
+      <section class="card" aria-labelledby="title">
+        <div class="brand">
+          <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+            <defs>
+              <linearGradient id="bg" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#132E5F" />
+                <stop offset="1" stop-color="#06142A" />
+              </linearGradient>
+              <linearGradient id="signal" x1="19" y1="14" x2="55" y2="50" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#00C6E0" />
+                <stop offset="0.65" stop-color="#0077FF" />
+                <stop offset="1" stop-color="#7ED321" />
+              </linearGradient>
+            </defs>
+            <rect width="64" height="64" rx="16" fill="url(#bg)" />
+            <rect
+              x="1"
+              y="1"
+              width="62"
+              height="62"
+              rx="15"
+              fill="none"
+              stroke="#00C6E0"
+              stroke-opacity=".22"
+            />
+            <path
+              d="M12 18 27 12l21 5v30l-21 5-15-6V18Z"
+              fill="none"
+              stroke="#E6ECF2"
+              stroke-width="2.4"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M27 12v40M37.5 14.5v35M27 27h21M27 38h21M12 34h15"
+              fill="none"
+              stroke="url(#signal)"
+              stroke-width="2.1"
+            />
+            <path
+              d="M48 22h6M48 32h8M48 43h6"
+              stroke="url(#signal)"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+            <circle cx="55" cy="22" r="2.2" fill="#00C6E0" />
+            <circle cx="57" cy="32" r="2.2" fill="#0077FF" />
+            <circle cx="55" cy="43" r="2.2" fill="#7ED321" />
+          </svg>
+
+          <span>NEXO<span>LAB</span></span>
+        </div>
+        <h1 id="title"><!--TITLE--></h1>
+        <p class="intro"><!--INTRO--></p>
+        <form action="<!--ACTION-->" method="post">
+          <button type="submit">
+            <!--GLYPH-->
+            <span><!--LABEL--></span>
+          </button>
+        </form>
+        <details>
+          <summary>
+            Потрібна допомога?
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="m4 6 4 4 4-4"
+                stroke="currentColor"
+                fill="none"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </summary>
+          <p>
+            Оберіть акаунт Google, для якого вам відкрили доступ до NEXOLAB. Якщо потрібного акаунта немає або
+            вхід не вдається, зверніться до адміністратора лабораторії.
+          </p>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>

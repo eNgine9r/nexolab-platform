@@ -12,14 +12,27 @@ from uuid import uuid4
 import jwt
 
 from app.security.authentication import VerifiedIdentityClaims
+from app.security.google_bridge import (
+    REFRESH_AUDIENCE,
+    SESSION_AUDIENCE,
+    SOCKET_AUDIENCE,
+    GoogleAccessDeniedError,
+    InvalidGoogleAssertionError,
+    verify_google_assertion,
+)
 from app.security.local_repository import (
     LOCAL_AUTH_PROVIDER,
     LocalAccountNotFoundError,
+    LocalAccountRecord,
     LocalAuthRepository,
     LocalSessionInvalidError,
 )
 from app.security.passwords import dummy_password_hash, verify_password
-from app.security.repository import AuditEventInput, SecurityRepository
+from app.security.repository import (
+    AuditEventInput,
+    IdentityNotProvisionedError,
+    SecurityRepository,
+)
 
 
 _REFRESH_RETRY_GRACE_SECONDS = 30
@@ -82,6 +95,7 @@ class LocalAuthService:
         refresh_token_seconds: int,
         max_failed_attempts: int,
         lockout_seconds: int,
+        google_bridge_file: str | None = None,
     ) -> None:
         if algorithm != "RS256":
             raise ValueError("local authentication currently requires RS256")
@@ -102,6 +116,7 @@ class LocalAuthService:
         self._refresh_token_seconds = refresh_token_seconds
         self._max_failed_attempts = max_failed_attempts
         self._lockout_seconds = lockout_seconds
+        self._google_bridge_file = google_bridge_file
 
     def login(
         self,
@@ -138,12 +153,54 @@ class LocalAuthService:
                 )
             raise InvalidLocalCredentialsError("invalid username or password")
 
+        return self._issue_session(
+            account, now=now, source_ip=source_ip, user_agent=user_agent
+        )
+
+    def google_login(self, assertion: str, *, source_ip: str | None) -> LocalTokenPair:
+        binding = verify_google_assertion(
+            self._google_bridge_file, assertion, audience=SESSION_AUDIENCE
+        )
+        now = datetime.now(UTC)
+        try:
+            account = self._repository.get_bound_account(binding.account_id)
+            if account.locked_until is not None and account.locked_until > now:
+                raise LocalAccountLockedError(
+                    "local account is temporarily locked",
+                    retry_after_seconds=ceil((account.locked_until - now).total_seconds()),
+                )
+            return self._issue_session(
+                account,
+                now=now,
+                source_ip=source_ip,
+                user_agent=None,
+                assertion_id=binding.assertion_id,
+            )
+        except (
+            LocalAccountNotFoundError,
+            IdentityNotProvisionedError,
+            LocalAccountAccessError,
+        ):
+            raise GoogleAccessDeniedError() from None
+        except LocalSessionInvalidError:
+            raise InvalidGoogleAssertionError() from None
+
+    def _issue_session(
+        self,
+        account: LocalAccountRecord,
+        *,
+        now: datetime,
+        source_ip: str | None,
+        user_agent: str | None,
+        assertion_id: str | None = None,
+    ) -> LocalTokenPair:
         security_session = self._security_repository.resolve_session(account.claims)
         if not security_session.memberships:
             raise LocalAccountAccessError(
                 "local account has no active organization membership"
             )
-        self._repository.record_successful_login(account_id=account.id, now=now)
+        if assertion_id is None:
+            self._repository.record_successful_login(account_id=account.id, now=now)
 
         refresh_token = secrets.token_urlsafe(48)
         refresh_expires_at = now + timedelta(seconds=self._refresh_token_seconds)
@@ -154,6 +211,7 @@ class LocalAuthService:
             source_ip=source_ip,
             user_agent=user_agent,
             now=now,
+            assertion_id=assertion_id,
         )
         token_pair = self._token_pair(
             claims=account.claims,
@@ -175,6 +233,7 @@ class LocalAuthService:
                 after_snapshot={
                     "provider": LOCAL_AUTH_PROVIDER,
                     "username": account.username,
+                    **({"method": "google"} if assertion_id is not None else {}),
                     "session_expires_at": refresh_expires_at.isoformat(),
                 },
                 source_ip=source_ip,
@@ -183,7 +242,14 @@ class LocalAuthService:
         )
         return token_pair
 
-    def refresh(self, refresh_token: str) -> LocalTokenPair:
+    def refresh(
+        self, refresh_token: str, *, google_assertion: str | None = None
+    ) -> LocalTokenPair:
+        expected_subject = None
+        if google_assertion is not None:
+            expected_subject = verify_google_assertion(
+                self._google_bridge_file, google_assertion, audience=REFRESH_AUDIENCE
+            ).account_id
         now = datetime.now(UTC)
         replacement = self._replacement_refresh_token(refresh_token)
         refresh_expires_at = now + timedelta(seconds=self._refresh_token_seconds)
@@ -196,6 +262,7 @@ class LocalAuthService:
                 expires_at=refresh_expires_at,
                 idle_timeout_seconds=self._refresh_token_seconds,
                 now=now,
+                expected_subject=expected_subject,
             )
         except LocalSessionInvalidError as error:
             raise InvalidLocalRefreshTokenError(str(error)) from error
@@ -240,6 +307,19 @@ class LocalAuthService:
             session_id=claims.session_id,
             subject=claims.subject,
         )
+
+    def validate_google_socket(self, assertion: str, local_subject: str) -> None:
+        binding = verify_google_assertion(
+            self._google_bridge_file, assertion, audience=SOCKET_AUDIENCE
+        )
+        if binding.account_id != local_subject:
+            raise GoogleAccessDeniedError()
+        try:
+            account = self._repository.get_bound_account(binding.account_id)
+        except LocalAccountNotFoundError:
+            raise GoogleAccessDeniedError() from None
+        if account.locked_until is not None and account.locked_until > datetime.now(UTC):
+            raise GoogleAccessDeniedError()
 
     def _replacement_refresh_token(self, refresh_token: str) -> str:
         normalized = refresh_token.strip()

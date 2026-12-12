@@ -12,6 +12,7 @@ import {
 import * as readModelCache from "@/lib/monitoring-read-model-cache";
 
 const authState = vi.hoisted(() => ({
+  apiBaseUrl: "https://api.example.test",
   signOut: vi.fn(),
   credentials: vi.fn(),
 }));
@@ -19,7 +20,7 @@ const authState = vi.hoisted(() => ({
 vi.mock("@/lib/telemetry/runtime-config", () => ({
   getTelemetryRuntimeConfig: () => ({
     mode: "live",
-    apiBaseUrl: "https://api.example.test",
+    apiBaseUrl: authState.apiBaseUrl,
     websocketUrl: "wss://api.example.test/api/v1/telemetry/live",
   }),
 }));
@@ -65,9 +66,28 @@ function sessionResponse(): Response {
   });
 }
 
+function mockNavigation() {
+  const replace = vi.fn();
+  const { origin, protocol } = window.location;
+  vi.stubGlobal(
+    "window",
+    new Proxy(window, {
+      get(target, key) {
+        return key === "location" ? { origin, protocol, replace } : Reflect.get(target, key, target);
+      },
+    }),
+  );
+  return replace;
+}
+
+function googleRequiredResponse(status = 401) {
+  return new Response(null, { status, headers: { "X-Nexolab-SSO": "required" } });
+}
+
 describe("useDashboardSecurity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    authState.apiBaseUrl = "https://api.example.test";
     readModelCache.clearAllMonitoringReadModels();
     refrigerationCache.clearAllRefrigerationStructuralCaches();
     window.localStorage.clear();
@@ -87,6 +107,84 @@ describe("useDashboardSecurity", () => {
     readModelCache.clearAllMonitoringReadModels();
     refrigerationCache.clearAllRefrigerationStructuralCaches();
     vi.unstubAllGlobals();
+  });
+
+  it("hands off a same-origin SSO challenge only once per tab until a verified session succeeds", async () => {
+    authState.apiBaseUrl = window.location.origin;
+    const replace = mockNavigation();
+    const fetchMock = vi.fn(async () => googleRequiredResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const first = renderHook(() => useDashboardSecurity());
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith("/login/google"));
+    expect(first.result.current.state).toBe("loading");
+    first.unmount();
+
+    const { result } = renderHook(() => useDashboardSecurity());
+    await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+    expect(result.current.errorCode).toBe("GOOGLE_SIGN_IN_REQUIRED");
+    expect(replace).toHaveBeenCalledOnce();
+
+    fetchMock.mockResolvedValueOnce(sessionResponse());
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.state).toBe("ready"));
+    act(() => result.current.retry());
+    await waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
+  });
+
+  it("offers manual sign-in instead of redirecting if tab storage is blocked", async () => {
+    authState.apiBaseUrl = window.location.origin;
+    const replace = mockNavigation();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => googleRequiredResponse()),
+    );
+    const blocked = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    try {
+      const { result } = renderHook(() => useDashboardSecurity());
+      await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+      expect(result.current.errorCode).toBe("GOOGLE_SIGN_IN_REQUIRED");
+      expect(replace).not.toHaveBeenCalled();
+    } finally {
+      blocked.mockRestore();
+    }
+  });
+
+  it.each([
+    ["ordinary LAN 401", () => new Response(null, { status: 401 }), "unauthenticated"],
+    ["403 with an SSO header", () => googleRequiredResponse(403), "forbidden"],
+    ["server error", () => googleRequiredResponse(503), "error"],
+    [
+      "network error",
+      () => {
+        throw new TypeError("offline");
+      },
+      "error",
+    ],
+  ] as const)("does not redirect on %s", async (_scenario, response, expected) => {
+    authState.apiBaseUrl = window.location.origin;
+    const replace = mockNavigation();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => response()),
+    );
+    const { result } = renderHook(() => useDashboardSecurity());
+    await waitFor(() => expect(result.current.state).toBe(expected));
+    expect(result.current.errorCode).not.toBe("GOOGLE_SIGN_IN_REQUIRED");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("ignores SSO headers from another origin", async () => {
+    const replace = mockNavigation();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => googleRequiredResponse()),
+    );
+    const { result } = renderHook(() => useDashboardSecurity());
+    await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+    expect(result.current.errorCode).toBe("AUTHENTICATION_REQUIRED");
+    expect(replace).not.toHaveBeenCalled();
   });
 
   it("deduplicates the verified session across rapid route consumers", async () => {
