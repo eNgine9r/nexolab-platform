@@ -1515,6 +1515,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
     // without a year it stays a number
     expect(parseQuery("температура вітрини вище 1.12 °C", CONTEXT).timeRange).toBeNull();
+    expect(parseQuery("average temperature of CoolesSlim since 1.12.2026", CONTEXT).timeRange).toMatchObject({
+      from: "2026-11-30T22:00:00.000Z",
+      to: "2026-12-11T12:00:00.000Z",
+    });
+    expect(parseQuery("average temperature of CoolesSlim before 1.12.2026", CONTEXT)).toMatchObject({
+      intent: "unavailable_or_invalid",
+    });
   });
 
   it("never reads a date or a period as a sensor name", () => {

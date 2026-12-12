@@ -1251,7 +1251,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     dates.length === 1 &&
     first?.type === "absolute" &&
     // the bound word stands right before the date («з 01.12», «since 2026-12-01»), not elsewhere («з датчика …»)
-    /(?:^|[\s,(])(?:з|із|від|since|from|after|після|починаючи з)\s+(?:\d{4}-\d{2}-\d{2}|\d{2}\.\d{2})/iu.test(
+    /(?:^|[\s,(])(?:з|із|від|since|from|after|після|починаючи з)\s+(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4}|\d{2}\.\d{2})/iu.test(
       text,
     )
   ) {
@@ -1300,7 +1300,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   }
   if (
     dates.length === 1 &&
-    /(?:^|[\s,(])(?:before|until|till|up to|до|по|раніше за|раніше)\s+(?:\d{4}-\d{2}-\d{2}|\d{2}\.\d{2})/iu.test(
+    /(?:^|[\s,(])(?:before|until|till|up to|до|по|раніше за|раніше)\s+(?:\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}\.\d{4}|\d{2}\.\d{2})/iu.test(
       text,
     )
   ) {
