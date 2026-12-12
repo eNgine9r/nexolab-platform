@@ -31,7 +31,8 @@ switch    Without --execute: the check plus the exact file it would write. With 
           2. runs daemon-reload and restarts the gateway;
           3. requires the target identity, the effective environment and every probe through the gateway.
           Any failure restores the exact previous drop-in set, restarts and verifies the Docker identity again.
-rollback  Removes the managed drop-in (only with its exact content), restarts and verifies the Docker identity.
+rollback  Removes the managed drop-in (only with its exact content), restarts and verifies the Docker identity. It needs
+          only that drop-in state and an answering Docker dashboard: an unhealthy runtime or gateway never blocks it.
 recover   After an interruption (the journal says `switching`), restores the previous state as rollback does.
 
 Exit codes:
@@ -484,10 +485,23 @@ def do_switch(host: Host, args: argparse.Namespace) -> int:
     return 0
 
 
-def do_rollback(host: Host, args: argparse.Namespace) -> int:
-    evidence = gather(host, None, None, None)
-    if evidence["state"] != "unified":
+def rollback_preconditions(host: Host) -> dict:
+    """The way back must work exactly when the loopback runtime or the gateway is unhealthy (#2340 review): it needs
+    only the managed drop-in state and a Docker dashboard that answers; the result is verified after the restore."""
+    if read_journal() is not None:
+        raise Refused(f"INTERRUPTED: {journal_path()} exists; run `recover` first")
+    rows = snapshot()
+    if classify(rows) != "unified":
         raise Refused("NOTHING_TO_ROLL_BACK: the gateway already uses the Docker dashboard")
+    fallback = identity(host, FALLBACK)
+    if fallback is None:
+        raise Refused("FALLBACK: the Docker dashboard does not answer; start it before rolling back")
+    return {"state": "unified", "dropins": rows, "fallback_identity": list(fallback),
+            "gateway_identity": identity(host, GATEWAY), "unit_active": unit_active(host)}
+
+
+def do_rollback(host: Host, args: argparse.Namespace) -> int:
+    evidence = rollback_preconditions(host)
     if not args.execute:
         print(json.dumps(evidence, indent=2, sort_keys=True))
         print(f"DRY_RUN: would remove {DROPIN_DIR / SWITCH_NAME}. No change was made.")

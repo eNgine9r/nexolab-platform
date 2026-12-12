@@ -350,6 +350,25 @@ class LanGatewayUpstreamSwitchTests(unittest.TestCase):
         self.assertIn("ROLLED_BACK_VERIFIED", out)
         self.assert_unchanged()
 
+    def test_rollback_works_when_the_switched_runtime_or_the_gateway_is_unhealthy(self) -> None:
+        """#2340 review: the way back is needed exactly when the loopback runtime fails after a good switch."""
+        code, out = self.run_tool("switch", *self.identity_args(), "--execute")
+        self.assertEqual(code, 0, out)
+        self.target_faults["page"] = 502
+        code, out = self.run_tool("check", *self.identity_args())
+        self.assertEqual((code, "PROBES" in out), (2, True), out)
+        code, out = self.run_tool("rollback", "--execute")
+        self.assertEqual(code, 0, out)
+        self.assertIn("ROLLED_BACK_VERIFIED", out)
+        self.assert_unchanged()
+        # the gateway itself down after a switch: rollback starts it on the previous upstream
+        self.target_faults["page"] = 200
+        self.assertEqual(self.run_tool("switch", *self.identity_args(), "--execute")[0], 0)
+        self.host.stop()
+        code, out = self.run_tool("rollback", "--execute")
+        self.assertEqual(code, 0, out)
+        self.assert_unchanged()
+
     def test_failed_probe_after_the_switch_restores_and_verifies(self) -> None:
         self.host.on_restart = lambda: self.target_faults.update(
             page=502 if (self.dropins / tool.SWITCH_NAME).exists() else 200)
