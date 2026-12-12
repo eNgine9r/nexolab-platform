@@ -944,7 +944,7 @@ function distinctPeriodMentions(original: string): number {
   if (stems("сьогодн", "today").test(text)) found.add("today");
   if (stems("вчора", "учора", "yesterday").test(text)) found.add("yesterday");
   for (const match of text.matchAll(
-    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
+    /(?<![\p{N}.,])(\d+(?:[.,]\d+)?)\s*(годин\p{L}*|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
   )) {
     found.add(`${match[1].replace(",", ".")}:${match[2].slice(0, 3).toLowerCase()}`);
   }
@@ -955,7 +955,7 @@ function distinctPeriodMentions(original: string): number {
   )) {
     found.add(`date:${dotted[0]}`);
   }
-  const withoutNumbers = text.replace(/\d+(?:[.,]\d{1,2})?\s*\p{L}+/gu, " ");
+  const withoutNumbers = text.replace(/\d+(?:[.,]\d+)?\s*\p{L}+/gu, " ");
   if (stems("тижн", "тиждень", "week").test(withoutNumbers)) found.add("week");
   if (stems("місяц", "month").test(withoutNumbers)) found.add("month");
   if (stems("годин", "hour").test(withoutNumbers)) found.add("hour");
@@ -1000,7 +1000,7 @@ type InvalidDate = { type: "invalid_date"; label: string; reason?: string };
 
 /** A duration in the question («2 hours», «3 доби», «30 хв»). */
 const DURATION =
-  /(?<![\p{N}.,])\d+(?:[.,]\d{1,2})?\s*(?:годин|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu;
+  /(?<![\p{N}.,])\d+(?:[.,]\d+)?\s*(?:годин|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu;
 
 /** #2279 review: a calendar week or month («this week», «last month», «цього тижня», «минулого місяця»). */
 const CALENDAR_PERIOD =
@@ -1339,7 +1339,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   // #2279 review: a compound duration («1 hour 30 minutes», «2 доби 3 години») is the sum of its adjacent parts
   const parts = [
     ...text.matchAll(
-      /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
+      /(?<![\p{N}.,])(\d+(?:[.,]\d+)?)\s*(годин\p{L}*|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
     ),
   ];
   if (parts.length) {
@@ -1403,7 +1403,15 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
       };
     }
     const hours = groups[0].hours;
-    // #2279 review: a zero duration is an invalid period, never the 24-hour default
+    // #2279 review: a zero duration is an invalid period, never the 24-hour default; under a minute is below what the
+    // tools read
+    if (hours > 0 && hours < 1 / 60) {
+      return {
+        type: "invalid_date",
+        label: `${hours} год`,
+        reason: "Період коротший за 1 хвилину асистент не запитує. Уточніть, будь ласка, період.",
+      };
+    }
     return hours > 0
       ? { type: "relative", hours }
       : {
