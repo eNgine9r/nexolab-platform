@@ -1,3 +1,7 @@
+## 2026-12-13 — entry motion validation (#2378)
+
+No new release dependency. The existing external activation checks in #2365 still apply. The rendering rate depends on the client browser, display and system load. Confirm smoothness on the intended display during that acceptance.
+
 ## 2026-12-12 — external Google activation pending (#2365)
 
 The new entrance remains opt-in. Confirm loopback routing, real OAuth ID-token delivery and renewal, the individually approved Google subject mapping, protected signing material, offline access, restore readiness and site approval before activation. See [the acceptance procedure](../docs/operations/google-single-sign-on.md). The earlier intermittent 403 is not attributed to a specific cause.
