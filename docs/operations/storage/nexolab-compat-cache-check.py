@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Read-only check of the build caches in `/home/nexolab/nexolab-compat-1019` (#1710, #1876). Owner-run.
+
+Two directories are checked: `node_modules` and `.next` (root-owned, about 913 MiB on 2026-12-12). The checkout itself
+is never a candidate and is never touched. The script deletes nothing and writes nothing. For each directory it
+reports:
+- owner, size (inode-deduplicated) and newest change;
+- whether git ignores it, and whether it holds any tracked file;
+- whether a running process uses it (working directory, executable, root or open file);
+- whether a systemd unit, a cron entry or a container mount names it.
+
+A directory with any finding is KEEP. One with none is a CANDIDATE that still needs the owner's decision and the
+broker path for removal; it is never removed here.
+
+    sudo python3 -I -B nexolab-compat-cache-check.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import pwd
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path("/home/nexolab/nexolab-compat-1019")
+TARGETS = ("node_modules", ".next")
+UNIT_DIRS = (Path("/etc/systemd/system"), Path("/lib/systemd/system"), Path("/home/nexolab/.config/systemd/user"))
+CRON_PATHS = (Path("/etc/crontab"), Path("/etc/cron.d"), Path("/var/spool/cron/crontabs"))
+PROC = Path("/proc")
+WALK_LIMIT_FILES = 400_000
+WALK_LIMIT_S = 120.0
+
+
+def run(argv: list[str]) -> tuple[int, str]:
+    try:
+        result = subprocess.run(argv, capture_output=True, text=True, timeout=120, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return 127, str(error)
+    return result.returncode, result.stdout
+
+
+def usage(path: Path) -> dict:
+    """Inode-deduplicated size, file count and newest mtime; bounded in files and time."""
+    seen: set[tuple[int, int]] = set()
+    size = files = 0
+    newest = 0.0
+    deadline = time.monotonic() + WALK_LIMIT_S
+    complete = True
+    for directory, dirnames, filenames in os.walk(path, followlinks=False):
+        for name in dirnames + filenames:
+            try:
+                st = os.lstat(os.path.join(directory, name))
+            except OSError:
+                continue
+            newest = max(newest, st.st_mtime)
+            if (st.st_dev, st.st_ino) in seen:
+                continue
+            seen.add((st.st_dev, st.st_ino))
+            size += st.st_blocks * 512
+            files += 1
+        if files > WALK_LIMIT_FILES or time.monotonic() > deadline:
+            complete = False
+            break
+    return {"bytes": size, "files": files, "newest_mtime": int(newest), "complete": complete}
+
+
+def git_state(target: str) -> dict:
+    git = ["git", "-c", f"safe.directory={ROOT}", "-C", str(ROOT)]
+    code, head = run([*git, "rev-parse", "HEAD"])
+    if code != 0:
+        return {"repository": False}
+    _, branch = run([*git, "symbolic-ref", "-q", "--short", "HEAD"])
+    _, tracked = run([*git, "ls-files", "--", target])
+    _, dirty = run([*git, "status", "--porcelain=v1", "--untracked-files=no"])
+    return {"repository": True, "head": head.strip(), "branch": branch.strip() or None,
+            "ignored": run([*git, "check-ignore", "-q", target])[0] == 0, "tracked_files": len(tracked.split()),
+            "checkout_modified_files": len(dirty.splitlines())}
+
+
+def processes_using(path: Path) -> list[dict]:
+    prefix = str(path) + "/"
+    users = []
+    for entry in PROC.iterdir():
+        if not entry.name.isdigit():
+            continue
+        links = []
+        for name in ("cwd", "exe", "root"):
+            links.append(entry / name)
+        try:
+            links.extend((entry / "fd").iterdir())
+        except OSError:
+            pass
+        for link in links:
+            try:
+                target = os.readlink(link)
+            except OSError:
+                continue
+            if target == str(path) or target.startswith(prefix):
+                users.append({"pid": int(entry.name), "via": link.name})
+                break
+    return users
+
+
+def files_naming(paths: tuple[Path, ...], needle: str) -> list[str]:
+    hits = []
+    for base in paths:
+        candidates = [base] if base.is_file() else (sorted(p for p in base.rglob("*") if p.is_file())
+                                                    if base.is_dir() else [])
+        for candidate in candidates[:5000]:
+            try:
+                if needle in candidate.read_text(errors="replace"):
+                    hits.append(str(candidate))
+            except OSError:
+                continue
+    return hits
+
+
+def container_mounts(path: Path) -> list[str]:
+    code, ids = run(["docker", "ps", "-aq"])
+    if code != 0:
+        return [f"UNKNOWN: docker ps failed ({code})"]
+    hits = []
+    for container in ids.split():
+        code, mounts = run(["docker", "inspect", "--format", "{{json .Mounts}}", container])
+        try:
+            for mount in json.loads(mounts) if code == 0 else []:
+                source = mount.get("Source") or ""
+                if source == str(path) or source.startswith(str(path) + "/") or str(path).startswith(source + "/"):
+                    hits.append(f"{container}:{source}")
+        except ValueError:
+            hits.append(f"UNKNOWN: {container}")
+    return hits
+
+
+def check(target: str) -> dict:
+    path = ROOT / target
+    row: dict = {"path": str(path)}
+    if path.is_symlink() or not path.is_dir():
+        row.update(verdict="KEEP", reasons=["not a plain directory"])
+        return row
+    st = os.lstat(path)
+    row["owner"] = pwd.getpwuid(st.st_uid).pw_name
+    row["usage"] = usage(path)
+    row["git"] = git_state(target)
+    row["processes"] = processes_using(path)
+    row["units"] = files_naming(UNIT_DIRS, str(path))
+    row["cron"] = files_naming(CRON_PATHS, str(path))
+    row["containers"] = container_mounts(path)
+    reasons = []
+    if not row["usage"]["complete"]:
+        reasons.append("size scan incomplete")
+    if not row["git"].get("repository"):
+        reasons.append("the checkout is not a git repository")
+    elif not row["git"]["ignored"] or row["git"]["tracked_files"]:
+        reasons.append("not ignored by git or holds tracked files")
+    for key in ("processes", "units", "cron", "containers"):
+        if row[key]:
+            reasons.append(f"named or used by {key}")
+    row["verdict"] = "KEEP" if reasons else "CANDIDATE"
+    row["reasons"] = reasons
+    return row
+
+
+def main() -> int:
+    if not ROOT.is_dir():
+        print(json.dumps({"root": str(ROOT), "verdict": "KEEP", "reasons": ["checkout not found"]}))
+        return 0
+    report = {"root": str(ROOT), "checkout_kept": True, "deletes_nothing": True,
+              "targets": [check(target) for target in TARGETS]}
+    print(json.dumps(report, indent=2, sort_keys=True))
+    total = sum(t.get("usage", {}).get("bytes", 0) for t in report["targets"] if t["verdict"] == "CANDIDATE")
+    print(f"COMPAT_CACHE_CHECK candidates={sum(t['verdict'] == 'CANDIDATE' for t in report['targets'])} "
+          f"bytes={total} (no change)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

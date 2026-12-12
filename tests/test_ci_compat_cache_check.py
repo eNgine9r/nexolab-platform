@@ -1,0 +1,111 @@
+"""#1710 / #1876: the compat-1019 cache check is read-only and keeps anything in use, named or tracked."""
+
+from __future__ import annotations
+
+import importlib.util
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "docs/operations/storage/nexolab-compat-cache-check.py"
+
+
+def load():
+    spec = importlib.util.spec_from_file_location("compat_cache_check", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+check = load()
+
+
+class CompatCacheCheckTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = Path(tempfile.mkdtemp(prefix="compat-cache-"))
+        self.root = self.tmp / "nexolab-compat-1019"
+        self.root.mkdir()
+        git = ["git", "-C", str(self.root), "-c", "user.email=t@example.invalid", "-c", "user.name=t"]
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True)
+        (self.root / ".gitignore").write_text("node_modules/\n.next/\n")
+        (self.root / "package.json").write_text("{}\n")
+        subprocess.run([*git, "add", "."], check=True)
+        subprocess.run([*git, "commit", "-qm", "init"], check=True)
+        for target in check.TARGETS:
+            (self.root / target / "pkg").mkdir(parents=True)
+            (self.root / target / "pkg" / "index.js").write_text("x" * 5000)
+        self.units = self.tmp / "units"
+        self.units.mkdir()
+        self.cron = self.tmp / "cron"
+        self.cron.mkdir()
+        self.saved = {name: getattr(check, name) for name in ("ROOT", "UNIT_DIRS", "CRON_PATHS", "run")}
+        check.ROOT = self.root
+        check.UNIT_DIRS = (self.units,)
+        check.CRON_PATHS = (self.cron,)
+        real_run = self.saved["run"]
+        self.containers: list[str] = []
+
+        def fake_run(argv):
+            if argv[:1] == ["docker"]:
+                if argv[1] == "ps":
+                    return 0, "c1\n"
+                return 0, '[{"Source": "%s"}]' % (self.containers[0] if self.containers else "/var/lib/x")
+            return real_run(argv)
+
+        check.run = fake_run
+
+    def tearDown(self) -> None:
+        for name, value in self.saved.items():
+            setattr(check, name, value)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def verdicts(self) -> dict:
+        return {Path(row["path"]).name: row for row in (check.check(t) for t in check.TARGETS)}
+
+    def test_ignored_unused_unnamed_caches_are_candidates_and_nothing_changes(self) -> None:
+        before = sorted(str(p) for p in self.root.rglob("*"))
+        rows = self.verdicts()
+        self.assertEqual({name: row["verdict"] for name, row in rows.items()},
+                         {"node_modules": "CANDIDATE", ".next": "CANDIDATE"})
+        self.assertGreater(rows["node_modules"]["usage"]["bytes"], 0)
+        self.assertTrue(rows[".next"]["git"]["ignored"])
+        self.assertEqual(sorted(str(p) for p in self.root.rglob("*")), before)
+
+    def test_tracked_named_or_mounted_caches_are_kept(self) -> None:
+        tracked = self.root / ".next" / "pkg" / "index.js"
+        subprocess.run(["git", "-C", str(self.root), "add", "-f", str(tracked)], check=True)
+        (self.units / "x.service").write_text(f"[Service]\nWorkingDirectory={self.root / 'node_modules'}\n")
+        self.containers.append(str(self.root))
+        rows = self.verdicts()
+        self.assertEqual(rows[".next"]["verdict"], "KEEP")
+        self.assertIn("not ignored by git or holds tracked files", rows[".next"]["reasons"])
+        self.assertEqual(rows["node_modules"]["verdict"], "KEEP")
+        self.assertIn("named or used by units", rows["node_modules"]["reasons"])
+        self.assertIn("named or used by containers", rows["node_modules"]["reasons"])
+
+    def test_a_process_working_in_the_cache_keeps_it(self) -> None:
+        proc = subprocess.Popen(["sleep", "30"], cwd=self.root / "node_modules")
+        try:
+            time.sleep(0.2)
+            self.assertIn("named or used by processes", self.verdicts()["node_modules"]["reasons"])
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+
+    def test_the_script_deletes_and_writes_nothing(self) -> None:
+        source = SCRIPT.read_text(encoding="utf-8")
+        for forbidden in ("rmtree", "unlink", "remove(", "rmdir", "write_text", "open(", '"rm"', "shell=True"):
+            self.assertNotIn(forbidden, source, forbidden)
+        self.assertEqual(check.TARGETS, ("node_modules", ".next"))
+        self.assertEqual(self.saved["ROOT"], Path("/home/nexolab/nexolab-compat-1019"))
+
+
+if __name__ == "__main__":
+    unittest.main()
