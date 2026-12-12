@@ -226,6 +226,30 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     expect(screen.getAllByTestId("assistant-reply")[1]).toHaveAttribute("data-mode", "clarification");
   });
 
+  it("stops a request about the previous cabinet when another is selected (#2284 review)", async () => {
+    const { createRunner } = fakeRunner({ hang: true });
+    render(
+      <AssistantWorkspace
+        permissions={["dashboard.read", "telemetry.read"]}
+        organizationId="lab-a"
+        credentialProvider={credentials}
+        initialEquipmentId="cab-1"
+        createRunner={createRunner}
+      />,
+    );
+    const select = screen.getByLabelText("Обладнання");
+    await waitFor(() => expect(select).toHaveValue("cab-1"));
+    fireEvent.change(screen.getByLabelText("Запитання"), {
+      target: { value: "Яка максимальна температура за добу?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    await screen.findByRole("button", { name: "Зупинити" });
+    fireEvent.change(select, { target: { value: "cab-2" } });
+    expect(await screen.findByTestId("assistant-error")).toHaveTextContent("Запит зупинено.");
+    expect(select).toHaveValue("cab-2");
+    expect(screen.queryByRole("button", { name: "Зупинити" })).not.toBeInTheDocument();
+  });
+
   it("stops a request that is still reading", async () => {
     const { createRunner } = fakeRunner({ hang: true });
     render(

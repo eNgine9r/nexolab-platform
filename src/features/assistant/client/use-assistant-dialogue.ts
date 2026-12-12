@@ -138,11 +138,16 @@ export function useAssistantDialogue(options: {
     setEntries([]);
   }, []);
 
-  // #2284 review: a follow-up never carries the previous cabinet (or its sensor) over to a newly selected one
-  const selectEquipment = useCallback((id: string | null) => {
-    conversation.current = emptyConversation();
-    setSelectedEquipmentId(id);
-  }, []);
+  // #2284 review: a follow-up never carries the previous cabinet (or its sensor) over to a newly selected one; a request
+  // still reading about the previous cabinet is stopped, so its late answer cannot restore that cabinet's context
+  const selectEquipment = useCallback(
+    (id: string | null) => {
+      stop();
+      conversation.current = emptyConversation();
+      setSelectedEquipmentId(id);
+    },
+    [stop],
+  );
 
   const ask = useCallback(
     async (rawQuestion: string) => {
