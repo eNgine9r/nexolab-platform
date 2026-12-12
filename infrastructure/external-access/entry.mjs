@@ -7,22 +7,24 @@ const google = `<svg viewBox="0 0 48 48" aria-hidden="true">
   <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.46-4.92 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
 </svg>`;
 
-// Fine lines echo the temperature plots. Render once, without public scripts or asset routes.
-function contours() {
-  const lines = [];
-  for (let i = 0; i <= 42; i++) {
-    const t = i / 42;
-    const path = `M-18 ${336 + 164 * t} C90 ${525 - 88 * t} 119 ${226 + 222 * t} 252 ${226 + 118 * t} S445 ${504 - 321 * t} 680 334 S960 ${168 + 276 * t} 1188 ${401 - 124 * t} C1306 ${401 - 190 * t} 1340 ${115 + 302 * t} 1460 ${253 + 136 * t}`;
-    lines.push(
-      `<path d="${path.replace(/\d+\.\d+/g, (x) => Math.round(Number(x)))}" opacity="${i === 0 ? 0.95 : (0.11 + 0.23 * (1 - t) ** 2).toFixed(2)}"/>`,
-    );
-  }
-  return `<g stroke="url(#wave)">${lines.join("")}</g>`;
+// Each strip has one spare wavelength. Repeat identical tiles with flat tangents
+// at the join so the browser can slide the whole strip without redrawing paths.
+function contours(width, count, low, high, spread) {
+  return Array.from({ length: count }, (_, index) => {
+    const t = index / (count - 1);
+    const trough = Math.round(low - spread * t);
+    const crest = Math.round(high + spread * t);
+    const peak = Math.round(width * (0.5 + 0.13 * t));
+    const edge = Math.round(width * (0.21 - 0.09 * t));
+    const shoulder = Math.round(width * (0.19 + 0.1 * t));
+    const opacity = index === 0 ? 0.96 : (0.1 + 0.25 * (1 - t) ** 2).toFixed(2);
+    return `<path d="M0 ${trough} C${edge} ${trough} ${peak - shoulder} ${crest} ${peak} ${crest} S${width - edge} ${trough} ${width} ${trough}" opacity="${opacity}"/>`;
+  }).join("");
 }
-const template = readFileSync(new URL("entry.html", import.meta.url), "utf8").replace(
-  "<!--CONTOURS-->",
-  contours(),
-);
+const template = readFileSync(new URL("entry.html", import.meta.url), "utf8")
+  .replace("<!--NEAR-->", contours(720, 36, 452, 220, 163))
+  .replace("<!--FAR-->", contours(480, 19, 426, 285, 103));
+
 function page(title, intro, label, action = "start") {
   return template
     .replace("<!--TITLE-->", title)

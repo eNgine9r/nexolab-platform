@@ -6,6 +6,14 @@
   "timestamp": "2026-12-12T19:55:00Z",
   "actor": "codex",
   "event": "Owner installed Broker 1.20.0 and approved A2; DR #1428 A2 bundle nexolab-dr-20261212T194735Z-490b5f.nxs (18.9 MB, CAPTURED_RESTORE_UNVERIFIED) captured with no monitoring impact. Remaining DR: owner verify with key, B, C, D.",
+  "google_motion_2378": {
+    "date": "2026-12-13",
+    "branch": "feat/2378-login-waves",
+    "status": "needs_validation",
+    "evidence": "Offline Chromium checked four entry states at six viewport sizes, keyboard pause and resume, a static reduced-motion view, and identical frames at the 12 s loop boundary. Five-second requestAnimationFrame samples reached 59.8 to 60 Hz at 1440x900 and 390x844. A separate concurrent rendering run on the 320px preview was slower.",
+    "next": "Check perceived motion on actual client hardware with the external gateway acceptance for #2365.",
+    "site_changed": false
+  },
   "google_entry_2365": {
     "date": "2026-12-12",
     "branch": "feat/google-sso-entry",
