@@ -184,7 +184,7 @@ export function ReportOutputPanel({
           <p className="text-[9px] font-semibold tracking-[0.14em] text-cyan-300 uppercase">
             Rendered protocol lifecycle
           </p>
-          <h4 className="mt-2 text-base font-semibold text-white">XLSX, PDF та approval state</h4>
+          <h4 className="mt-2 text-base font-semibold text-white">XLSX, PDF і стан затвердження</h4>
           <p className="mt-2 text-[10px] leading-5 text-slate-500">
             Усі файли звіту прив’язані до маніфесту {compactHash(report.manifest_sha256)} і зберігаються
             append-only.
@@ -354,7 +354,7 @@ export function ReportOutputPanel({
       ) : (
         <div className="flex items-center gap-3 border-t border-white/[0.06] pt-4 text-[10px] text-slate-500">
           <ShieldCheck className="h-4 w-4 text-cyan-300" />
-          Approval actions потребують permission <code className="text-cyan-200">reports.approve</code>.
+          Затверджувати звіти може лише користувач із правом затвердження звітів.
         </div>
       )}
 

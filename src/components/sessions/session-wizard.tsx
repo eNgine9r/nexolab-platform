@@ -459,7 +459,7 @@ export function SessionWizard() {
           </p>
           <h1 className="mt-2 text-2xl font-semibold text-white">{WIZARD_STEPS[step]}</h1>
           <p className="mt-2 text-[11px] leading-5 text-slate-500">
-            Конфігурація версіонується, а під час start фіксується immutable snapshot.
+            Конфігурація зберігається з версіями, а під час запуску фіксується її незмінна копія.
           </p>
         </div>
 

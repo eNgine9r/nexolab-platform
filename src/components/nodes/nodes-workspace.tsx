@@ -258,8 +258,8 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
             </p>
             <h1 className="mt-2 text-2xl font-semibold text-white sm:text-3xl">Реєстр edge-вузлів</h1>
             <p className="mt-2 max-w-3xl text-[12px] leading-6 text-slate-400">
-              Організаційно ізольовані identity, one-time provisioning credentials, MQTT namespace ownership,
-              replay cursor та контроль зміщення часу.
+              Вузли ізольовані за організаціями: власні облікові дані, одноразові ключі підключення, власний
+              простір повідомлень MQTT, позиція повторного надсилання та контроль зміщення часу.
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:min-w-[420px]">
@@ -273,8 +273,8 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
       <section className="panel overflow-hidden" data-testid="node-inventory">
         <div className="flex items-center justify-between border-b border-white/[0.055] p-4 sm:p-5">
           <div>
-            <h2 className="text-sm font-semibold text-white">Central node inventory</h2>
-            <p className="mt-1 text-[10px] text-slate-500">Trusted-broker identity та operational state</p>
+            <h2 className="text-sm font-semibold text-white">Перелік вузлів</h2>
+            <p className="mt-1 text-[10px] text-slate-500">Ідентичність у брокері та робочий стан</p>
           </div>
           <button
             type="button"
@@ -470,8 +470,8 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
       ) : (
         <section className="panel flex items-center gap-3 p-4 text-[11px] text-slate-400">
           <ShieldCheck className="h-5 w-5 text-cyan-300" />
-          Поточна роль має read-only доступ. Provisioning і lifecycle потребують permission
-          <code className="rounded bg-white/[0.04] px-1.5 py-0.5 text-cyan-200">nodes.manage</code>.
+          Поточна роль має доступ лише для перегляду. Підключати вузли й змінювати їхній стан може лише
+          користувач із правом керування вузлами.
         </section>
       )}
     </div>

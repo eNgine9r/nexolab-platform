@@ -107,7 +107,7 @@ export function NodesScreen() {
     return (
       <NodesSecurityGate
         state="forbidden"
-        error="Поточне membership не містить permission nodes.read."
+        error="Ваш доступ в організації не включає перегляд вузлів."
         onRetry={security.retry}
       />
     );
