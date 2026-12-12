@@ -1574,6 +1574,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("reads bare hours bounding a range on a named day (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim today from 8 to 10",
+      "середня температура вітрини сьогодні з 8 до 10",
+    ]) {
+      expect(parseQuery(question, CONTEXT).timeRange).toMatchObject({
+        from: "2026-12-11T06:00:00.000Z",
+        to: "2026-12-11T08:00:00.000Z",
+      });
+    }
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
