@@ -96,19 +96,85 @@ FK_ACTION = re.compile(
 DYNAMIC_EXECUTE = re.compile(r"\bEXECUTE\s+(?!FUNCTION\b|PROCEDURE\b)", re.IGNORECASE)
 
 
-def _without_comments(text: str) -> str:
-    """SQL with block comments (PostgreSQL nests them) and line comments replaced by a space (#2361 review)."""
+DOLLAR_TAG = re.compile(r"\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$")
+
+
+def _without_comments(text: str) -> str | None:
+    """SQL with its comments replaced by a space, by a small PostgreSQL lexer (#2361 review): '…' and E'…' strings,
+    "…" identifiers and $tag$…$tag$ bodies are kept as they are, -- line comments and nested /* */ block comments
+    are removed. None when the text ends inside a string, identifier or comment: it cannot be read reliably."""
+    out: list[str] = []
+    i, n = 0, len(text)
+    while i < n:
+        char = text[i]
+        if char == "-" and text.startswith("--", i):
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+            out.append(" ")
+        elif char == "/" and text.startswith("/*", i):
+            depth, i = 1, i + 2
+            while i < n and depth:
+                if text.startswith("/*", i):
+                    depth, i = depth + 1, i + 2
+                elif text.startswith("*/", i):
+                    depth, i = depth - 1, i + 2
+                else:
+                    i += 1
+            if depth:
+                return None
+            out.append(" ")
+        elif char in "'\"":
+            escaped = char == "'" and i > 0 and text[i - 1] in "eE"
+            j = i + 1
+            while j < n:
+                if escaped and text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == char:
+                    if j + 1 < n and text[j + 1] == char:
+                        j += 2  # '' or "" inside the quotes
+                        continue
+                    break
+                j += 1
+            if j >= n:
+                return None
+            out.append(text[i:j + 1])
+            i = j + 1
+        elif char == "$" and DOLLAR_TAG.match(text, i):
+            tag = DOLLAR_TAG.match(text, i).group(0)
+            end = text.find(tag, i + len(tag))
+            if end < 0:
+                return None
+            # a function body is SQL too: its comments are removed and it is scanned like the rest
+            inner = _without_comments(text[i + len(tag):end])
+            if inner is None:
+                return None
+            out.append(tag + inner + tag)
+            i = end + len(tag)
+        else:
+            out.append(char)
+            i += 1
+    return "".join(out)
+
+
+def _regex_without_comments(text: str) -> str:
+    """Comment removal without a lexer, for fragments that are not complete SQL (docstrings, f-string parts)."""
     previous = None
     while previous != text:
         previous, text = text, BLOCK_COMMENT.sub(" ", text)
     return LINE_COMMENT.sub(" ", text)
 
 
-def _destructive(text: str) -> str | None:
+def _destructive(text: str, complete: bool = False) -> str | None:
     """The destructive statement found in SQL text, or None. The text is scanned twice, as written and with comments
     removed (#2361 review): removing comments without a SQL lexer can also remove code after a quoted `--` or `/*`,
     and keeping them can split keywords, so a hit in either form counts."""
-    for candidate in (text, _without_comments(text)):
+    stripped = _without_comments(text)
+    if stripped is None:
+        if complete:  # executed SQL the lexer cannot follow is never assumed safe
+            return "SQL that cannot be lexed"
+        stripped = _regex_without_comments(text)  # a fragment: the whole text is checked where it is executed
+    for candidate in (text, stripped):
         if DYNAMIC_EXECUTE.search(candidate):
             return "dynamic EXECUTE"
         hit = DESTRUCTIVE_SQL.search(candidate)
@@ -347,6 +413,20 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
 
 
 EXECUTE_CALLS = {"execute", "exec_driver_sql", "executescript"}
+
+
+def _complete_literals(arguments: list[ast.AST]) -> list[str]:
+    """Literal SQL handed to an execute call (directly or through text(...)/.bindparams()): complete statements."""
+    texts: list[str] = []
+    for argument in arguments:
+        node = argument
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "bindparams":
+            node = node.func.value
+        if isinstance(node, ast.Call):
+            node = (_text_arguments(node) or [None])[0]
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            texts.append(node.value)
+    return texts
 
 
 def _text_arguments(call: ast.Call) -> list[ast.AST] | None:
@@ -611,6 +691,9 @@ def revision_findings(source: str) -> list[str]:
                         and not all(_inspectable(sql, local_constants, loops, local_values, rendered)
                                     for sql in _sql_arguments(node))):
                     findings.append("upgrade() executes an expression that cannot be inspected")
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
+                        node.func.attr in EXECUTE_CALLS:
+                    rendered.extend(_complete_literals(_sql_arguments(node)))
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                         and node.func.id not in helpers and node.func.id not in SAFE_CALLS
                         and not node.func.id.endswith(("Error", "Exception"))):
@@ -627,8 +710,8 @@ def revision_findings(source: str) -> list[str]:
         hit = _destructive(node.value)
         if hit:
             findings.append(f"destructive SQL outside downgrade(): {hit}")
-    for text in rendered:  # f-strings rendered whole (module constants and upgrade-reachable executes)
-        hit = _destructive(text)
+    for text in rendered:  # complete SQL: rendered f-strings and literal execute() arguments
+        hit = _destructive(text, complete=True)
         if hit:
             findings.append(f"destructive SQL outside downgrade(): {hit}")
     return sorted(set(findings))

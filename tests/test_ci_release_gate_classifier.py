@@ -330,6 +330,23 @@ class RevisionTests(unittest.TestCase):
                                                 'SQL = "SELECT 1"\nfor SQL in ("DROP" + " TABLE old_data",):\n    pass\n'))
         self.assertIn("upgrade() executes an expression that cannot be inspected", looped)
 
+    def test_comment_removal_is_quote_aware(self) -> None:
+        """#2361 review: a quoted -- and an inter-keyword comment in one statement."""
+        for statement, label in (
+                ("INSERT INTO audit_log(message) VALUES ('-- cleanup'); DROP /* obsolete data */ TABLE old_data",
+                 "DROP TABLE"),
+                ("INSERT INTO t VALUES ('/* x'); DROP /* y */ TABLE old_data", "DROP TABLE"),
+                ("INSERT INTO t VALUES (E'it\\\\'s -- x'); DROP /**/ TABLE old_data", "DROP TABLE"),
+                ("CREATE FUNCTION f() RETURNS void AS $body$ BEGIN DELETE /* rows */ FROM t; END $body$ LANGUAGE plpgsql",
+                 "DELETE FROM"),
+                ("SELECT 'unterminated", "SQL that cannot be lexed"),
+                ("SELECT 1 /* open", "SQL that cannot be lexed")):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', "    pass"))
+                self.assertIn(f"destructive SQL outside downgrade(): {label}", found)
+        self.assertEqual(crg._without_comments("SELECT '--x' -- note\nFROM t /* a /* b */ c */"),
+                         "SELECT '--x'  \nFROM t  ")
+
     def test_quoted_comment_markers_and_mutable_collections(self) -> None:
         """#2361 review: a quoted `--` before DROP TABLE; a module list changed through a subscript."""
         quoted = crg.revision_findings(revision(
