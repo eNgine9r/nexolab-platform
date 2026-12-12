@@ -1124,10 +1124,16 @@ const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
 function withNumberWords(original: string): string {
   // #2279 review: a Unicode fraction («½» is «1⁄2» after NFKC; «1½» is «11⁄2») is an ordinary fraction; its numerator is
   // the single digit before the fraction slash and any digits before it are the whole number
-  const text = original.replace(
+  let text = original.replace(
     /(\d*)(\d)\u2044(\d+)/gu,
     (_whole: string, integer: string, numerator: string, denominator: string) =>
       `${integer ? `${integer} ` : ""}${numerator}/${denominator}`,
+  );
+  // #2279 review: a unit without a number in a compound duration («the last hour and 30 minutes», «годину і 30
+  // хвилин») is one of it
+  text = text.replace(
+    /(?<!\d\s*)(?<![\p{L}])(hour|day|week|годину|година|добу|доба|день|тиждень)(?=\s+(?:and|і|й|та)\s+\d)/giu,
+    "1 $1",
   );
   // #2279 review: halves and quarters of every unit («half a day», «півдня», «a quarter of an hour», «чверть години»)
   let result = text
