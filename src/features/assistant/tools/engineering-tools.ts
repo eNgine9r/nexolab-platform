@@ -7,6 +7,9 @@
  */
 import { compactSensorLabel } from "@/features/refrigeration/compact-sensor-label";
 import { cabinetSeriesBounds, cabinetSeriesKeys } from "@/features/refrigeration/cabinet-series";
+import { calculateCompressorRuntimeDuty } from "@/features/refrigeration/compressor-runtime";
+import { HttpRefrigerationControllerBindingRepository } from "@/features/refrigeration/controller-binding-repository";
+import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
 import { HttpEquipmentLifecycleRepository } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { HttpRefrigerationEquipmentRepository } from "@/features/refrigeration/equipment-repository";
 import {
@@ -20,6 +23,7 @@ import {
   type StructuralChannel,
 } from "@/features/refrigeration/structural-snapshot-repository";
 import { AlertApiClient } from "@/lib/alerts/api-client";
+import { loadTelemetryHistorySlices, TelemetryHistoryVolumeError } from "@/lib/telemetry/history";
 import type { HistoryAggregateSeries, HistorySeriesKey } from "@/lib/telemetry/history-aggregate";
 import { TelemetryRestClient } from "@/lib/telemetry/rest-client";
 import type { TelemetrySample } from "@/lib/telemetry/types";
@@ -96,6 +100,8 @@ type Clients = {
   lifecycle: HttpEquipmentLifecycleRepository;
   telemetry: TelemetryRestClient;
   alerts: AlertApiClient;
+  /** #2283 (AI-06): read only; the guarded fetch refuses its bind (PUT). */
+  controllers: HttpRefrigerationControllerBindingRepository;
   dispose: () => void;
 };
 
@@ -146,6 +152,7 @@ function clients(context: ToolContext): Clients {
     lifecycle: new HttpEquipmentLifecycleRepository({ apiBaseUrl: context.apiBaseUrl, fetchImpl }),
     telemetry: new TelemetryRestClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
     alerts: new AlertApiClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
+    controllers: new HttpRefrigerationControllerBindingRepository(context.apiBaseUrl, fetchImpl),
     dispose: () => clearStructuralSnapshotScope(scope),
   };
 }
@@ -558,6 +565,130 @@ export async function getAlerts(context: ToolContext, params: Record<string, unk
   });
 }
 
+/**
+ * #2283 (AI-06): the raw readings one answer may read: the per-metric budget of the controller screen (its 500 000-row
+ * budget shared by eight metrics), so an answer never loads more than that screen does.
+ */
+export const COMPRESSOR_RUNTIME_MAX_ROWS = 62_500;
+
+export type CompressorRuntimeResult = {
+  status: ToolStatus;
+  reason?: string;
+  equipmentId: string;
+  /** Kwork = tON / tValid, % of the time with valid compressor speed readings. */
+  dutyPercent: number | null;
+  /** tValid as a share of the period the controller was bound to this equipment. */
+  coveragePercent: number | null;
+  runningSeconds: number | null;
+  observedSeconds: number | null;
+  requestedSeconds: number | null;
+  continuityBreaks: number | null;
+  startCount: number | null;
+  provenance: Provenance;
+};
+
+/**
+ * `get_compressor_runtime` (#2283, AI-06): the compressor duty Kwork = tON / tValid of the cabinet's bound controller,
+ * computed here by the algorithm of the controller screen (`compressor-runtime.ts`), with its coverage, continuity
+ * breaks and starts. The raw speed readings are read through the guarded transport for this one metric of this one
+ * controller, since the controller was bound and within 31 days, under a row budget; they never leave this function.
+ */
+export async function getCompressorRuntime(
+  context: ToolContext,
+  params: Record<string, unknown>,
+): Promise<CompressorRuntimeResult> {
+  const equipmentId = requireEquipmentId(params);
+  const range = resolveTimeRange(params.timeRange, context.now?.() ?? new Date());
+  const period = { from: range.from.toISOString(), to: range.to.toISOString(), label: range.label };
+  const empty = (reason: string, boundToEquipmentSince: string | null = null): CompressorRuntimeResult => ({
+    status: "unavailable",
+    reason,
+    equipmentId,
+    dutyPercent: null,
+    coveragePercent: null,
+    runningSeconds: null,
+    observedSeconds: null,
+    requestedSeconds: null,
+    continuityBreaks: null,
+    startCount: null,
+    provenance: {
+      source: "GET /api/v1/equipment/{id}/controller-binding",
+      period,
+      boundToEquipmentSince,
+      algorithm: TOOL_ALGORITHM_VERSION,
+      kind: "calculated",
+    },
+  });
+  return withClients(context, async (api) => {
+    const binding = await api.controllers.get(equipmentId, context.signal);
+    if (!binding) return empty("no compressor controller is bound to this equipment");
+    // the same controller may have served another cabinet before: nothing before its binding counts here
+    const boundAtMs = Date.parse(binding.boundAt);
+    if (!Number.isFinite(boundAtMs)) return empty("the controller binding has no valid time");
+    const fromMs = Math.max(range.from.getTime(), boundAtMs);
+    const since = fromMs > range.from.getTime() ? new Date(fromMs).toISOString() : null;
+    if (fromMs >= range.to.getTime())
+      return empty("the controller was bound to this equipment after the period");
+    const analysed = { from: new Date(fromMs), to: range.to };
+    const samples: { capturedAt: string; value: number | null; quality: string; eventId: string }[] = [];
+    try {
+      await loadTelemetryHistorySlices(
+        // the loader reads pages through `history` only; the client is the guarded one of this tool
+        api.telemetry as unknown as Parameters<typeof loadTelemetryHistorySlices>[0],
+        {
+          node_id: binding.nodeId,
+          equipment_id: binding.controllerEquipmentId,
+          metric: EMBRACO_METRICS.compressorSpeed,
+        },
+        analysed,
+        { signal: context.signal, maxRows: COMPRESSOR_RUNTIME_MAX_ROWS },
+        (rows) => {
+          for (const row of rows) {
+            samples.push({
+              capturedAt: row.captured_at,
+              value: row.value,
+              quality: row.quality,
+              eventId: row.event_id,
+            });
+          }
+        },
+      );
+    } catch (error) {
+      if (error instanceof TelemetryHistoryVolumeError) {
+        return empty("too many readings in the period for one answer; choose a shorter period", since);
+      }
+      throw error;
+    }
+    const duty = calculateCompressorRuntimeDuty(samples, {
+      from: analysed.from.toISOString(),
+      to: analysed.to.toISOString(),
+    });
+    const seconds = (ms: number) => Math.round(ms / 1000);
+    return {
+      status: duty.status,
+      reason: duty.status === "available" ? undefined : "no valid compressor speed readings in the period",
+      equipmentId,
+      dutyPercent: duty.dutyPercent,
+      coveragePercent: duty.coveragePercent,
+      runningSeconds: seconds(duty.runningMs),
+      observedSeconds: seconds(duty.observedMs),
+      requestedSeconds: seconds(duty.requestedMs),
+      continuityBreaks: duty.continuityBreaks,
+      startCount: duty.startCount,
+      provenance: {
+        source: "GET /api/v1/telemetry/history (compressor.speed of the bound controller)",
+        period,
+        boundToEquipmentSince: since,
+        recordCount: samples.length,
+        coveragePercent: duty.coveragePercent,
+        gapCount: duty.continuityBreaks,
+        algorithm: `${TOOL_ALGORITHM_VERSION}+compressor-runtime`,
+        kind: "calculated",
+      },
+    };
+  });
+}
+
 /** The allow-list of tools; anything else is refused. Control of equipment does not exist here. */
 export const ASSISTANT_TOOLS = {
   list_equipment: (context: ToolContext) => listEquipment(context),
@@ -572,6 +703,7 @@ export const ASSISTANT_TOOLS = {
   get_active_alerts: (context: ToolContext, params: Record<string, unknown>) =>
     getAlerts(context, { ...params, state: "active" }),
   get_alert_history: getAlerts,
+  get_compressor_runtime: getCompressorRuntime,
 } as const;
 
 export type AssistantToolName = keyof typeof ASSISTANT_TOOLS;

@@ -752,6 +752,61 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(lines[1]).toContain("115-2");
   });
 
+  it("answers the compressor duty with its coverage, or says why there is none (#2283, AI-06)", async () => {
+    const runtime = {
+      status: "available",
+      equipmentId: "cab-1",
+      dutyPercent: 49.965,
+      coveragePercent: 99.93,
+      runningSeconds: 43_140,
+      observedSeconds: 86_340,
+      requestedSeconds: 86_400,
+      continuityBreaks: 0,
+      startCount: 2,
+      provenance: { boundToEquipmentSince: null },
+    };
+    const { run, calls } = fakeTools({ get_compressor_runtime: () => runtime });
+    const result = await answerFastQuery("Який коефіцієнт робочого часу компресора вітрини?", run, OPTIONS);
+    expect(result.mode).toBe("answer");
+    expect(result.text).toBe(
+      [
+        "CoolesSlim VCC L1250 · останні 24 години",
+        "Kwork (частка роботи компресора): 50.0 % часу з достовірними даними.",
+        "Працював 11 год 59 хв із 23 год 59 хв спостереження; покриття даних 99.9 %.",
+        "Пусків: 2; розривів даних: 0.",
+      ].join("\n"),
+    );
+    // the cabinet is resolved as for every question; the duty is then read for that cabinet only
+    expect(calls.map((call) => call.name)).toEqual([
+      "list_equipment",
+      "get_current_readings",
+      "get_compressor_runtime",
+    ]);
+    expect(calls[2].params).toEqual({ equipmentId: "cab-1", timeRange: { type: "relative", hours: 24 } });
+    expect(result.evidence.at(-1)?.tool).toBe("get_compressor_runtime");
+
+    const english = await answerFastQuery("CoolesSlim compressor duty cycle last 24 h", run, OPTIONS);
+    expect(english.text).toContain("Kwork (compressor duty): 50.0 % of the time with valid data.");
+
+    const unbound = fakeTools({
+      get_compressor_runtime: () => ({
+        ...runtime,
+        status: "unavailable",
+        reason: "no compressor controller is bound to this equipment",
+        dutyPercent: null,
+      }),
+    });
+    const none = await answerFastQuery(
+      "Який коефіцієнт робочого часу компресора вітрини?",
+      unbound.run,
+      OPTIONS,
+    );
+    expect(none.mode).toBe("unavailable");
+    expect(none.text).toBe(
+      "До «CoolesSlim VCC L1250» не прив’язано контролер компресора. Значення не вигадується.",
+    );
+  });
+
   it("does not answer a statistic restricted to an operating state (#2279 review)", async () => {
     const { run, calls } = fakeTools();
     for (const question of [

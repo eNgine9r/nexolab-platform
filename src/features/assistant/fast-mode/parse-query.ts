@@ -1764,7 +1764,11 @@ function metricIntent(
     if (currentExtreme(text, aggregations, period)) return null;
     return aggregations.length || period || STATISTICS.test(text) ? "pressure_statistics" : null;
   }
-  if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text))) return "compressor_runtime";
+  // #2283 (AI-06): «temperature while the compressor runs» is a temperature statistic restricted to an operating
+  // state (refused below), never the compressor's duty
+  if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text)) && !TEMPERATURE.test(text)) {
+    return "compressor_runtime";
+  }
   if (DEFROST.test(text)) return "defrost_events";
   if (ENERGY.test(text)) return "energy_statistics";
   if (TEMPERATURE.test(text) || WARMEST.test(text)) {

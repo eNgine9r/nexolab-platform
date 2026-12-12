@@ -40,6 +40,7 @@ const TOOL_LABEL: Record<string, string> = {
   get_active_alerts: "Активні тривоги",
   get_alert_history: "Історія тривог",
   compare_periods: "Порівняння періодів",
+  get_compressor_runtime: "Робочий час компресора",
 };
 
 async function copyText(text: string): Promise<boolean> {

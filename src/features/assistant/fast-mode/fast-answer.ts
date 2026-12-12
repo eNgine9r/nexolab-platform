@@ -57,7 +57,6 @@ const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set([
   "refrigeration_metrics",
   "superheat",
   "subcooling",
-  "compressor_runtime",
   "energy_statistics",
   "defrost_events",
 ]);
@@ -182,6 +181,72 @@ function answer(
   evidence: FastAnswer["evidence"] = [],
 ) {
   return { mode, plan, text, evidence } satisfies FastAnswer;
+}
+
+type CompressorRuntime = {
+  status: "available" | "unavailable";
+  reason?: string;
+  dutyPercent: number | null;
+  coveragePercent: number | null;
+  runningSeconds: number | null;
+  observedSeconds: number | null;
+  continuityBreaks: number | null;
+  startCount: number | null;
+  provenance: { boundToEquipmentSince?: string | null };
+};
+
+/** #2283 (AI-06): Kwork with its coverage, as the tool computed it; a missing source is said, never filled in. */
+function compressorRuntimeText(
+  result: CompressorRuntime,
+  equipmentName: string,
+  period: string,
+  timeZone: string,
+  lang: "uk" | "en",
+): { mode: FastAnswer["mode"]; text: string } {
+  if (result.status !== "available" || result.dutyPercent === null) {
+    const reason = result.reason ?? "";
+    const uk: Record<string, string> = {
+      "no compressor controller is bound to this equipment": `До «${equipmentName}» не прив’язано контролер компресора. Значення не вигадується.`,
+      "the controller was bound to this equipment after the period": `Контролер компресора прив’язано до «${equipmentName}» після цього періоду.`,
+      "too many readings in the period for one answer; choose a shorter period":
+        "За цей період забагато вимірювань для однієї відповіді. Оберіть коротший період.",
+    };
+    const en: Record<string, string> = {
+      "no compressor controller is bound to this equipment": `No compressor controller is bound to «${equipmentName}». No value is made up.`,
+      "the controller was bound to this equipment after the period": `The compressor controller was bound to «${equipmentName}» after this period.`,
+      "too many readings in the period for one answer; choose a shorter period":
+        "Too many readings in this period for one answer. Choose a shorter period.",
+    };
+    const fallback =
+      lang === "uk"
+        ? `За ${period} немає достовірних показів швидкості компресора. Значення не вигадується.`
+        : `No valid compressor speed readings for ${period}. No value is made up.`;
+    return { mode: "unavailable", text: (lang === "uk" ? uk : en)[reason] ?? fallback };
+  }
+  const lines = [`${equipmentName} · ${period}`];
+  const since = result.provenance.boundToEquipmentSince ?? null;
+  if (since) {
+    lines.push(
+      lang === "uk"
+        ? `Контролер прив’язано до обладнання ${clock(since, timeZone)}; рахується з цього часу.`
+        : `The controller was bound to the equipment at ${clock(since, timeZone)}; counted from then.`,
+    );
+  }
+  const running = duration(result.runningSeconds ?? 0, lang);
+  const observed = duration(result.observedSeconds ?? 0, lang);
+  const coverage = formatNumber(result.coveragePercent ?? 0);
+  if (lang === "uk") {
+    lines.push(
+      `Kwork (частка роботи компресора): ${formatNumber(result.dutyPercent)} % часу з достовірними даними.`,
+    );
+    lines.push(`Працював ${running} із ${observed} спостереження; покриття даних ${coverage} %.`);
+    lines.push(`Пусків: ${result.startCount ?? 0}; розривів даних: ${result.continuityBreaks ?? 0}.`);
+  } else {
+    lines.push(`Kwork (compressor duty): ${formatNumber(result.dutyPercent)} % of the time with valid data.`);
+    lines.push(`Running ${running} of ${observed} observed; data coverage ${coverage} %.`);
+    lines.push(`Starts: ${result.startCount ?? 0}; data breaks: ${result.continuityBreaks ?? 0}.`);
+  }
+  return { mode: "answer", text: lines.join("\n") };
 }
 
 function readingLine(reading: Reading, timeZone: string, lang: "uk" | "en"): string {
@@ -507,6 +572,22 @@ export async function answerPlan(
         : `Not found: ${what}. No value is made up.`,
       evidence,
     );
+  }
+
+  if (plan.intent === "compressor_runtime") {
+    // #2283 (AI-06): one cabinet's compressor, over the named period (the last 24 hours otherwise)
+    const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
+    const params = { equipmentId: target.equipment.id, timeRange: range };
+    const result = (await run("get_compressor_runtime", params)) as CompressorRuntime;
+    evidence.push({ tool: "get_compressor_runtime", params, result });
+    const reply = compressorRuntimeText(
+      result,
+      target.equipment.name,
+      periodText(range, lang),
+      timeZone,
+      lang,
+    );
+    return answer(reply.mode, plan, reply.text, evidence);
   }
 
   // #2279 review: a sensor that measures another quantity than the one asked is not answered with that quantity
