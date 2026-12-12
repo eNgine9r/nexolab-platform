@@ -300,3 +300,10 @@ Not installed yet. `backup.start` checks where the DR bundle goes:
 - **Otherwise** the rule of 1.19 is unchanged: ≥ 28 GiB free on the root SSD.
 
 `backup.health` adds `backup_dir_external_mount` and `backup_dir_free_gib`; `free_gib` stays the root SSD. Nothing on the medium is opened by the broker. `backup.start` stays approval-only and never grantable. Procedure: [`../dr-1428-external-capture.md`](../dr-1428-external-capture.md).
+
+**Same-origin artifact on the HTTPS path (v1.20, #2330, ADR 0013).** `deploy.https-frontend` (pinned tool `nexolab-https-frontend-release.py`) accepts two artifacts:
+
+- a protected-HTTPS build, as before;
+- a same-origin build: `api_base_url=same-origin`, `websocket_url=same-origin`, `external_https_stage=false`, local auth.
+
+Its browser requests go to the origin that served the page, which behind Funnel are the same `https` URLs. Its server-side calls use the unit's private `NEXOLAB_SERVER_API_BASE_URL`, which the `:3105` unit already sets. A build with an absolute LAN origin, any auth other than local, or only one endpoint same-origin stays refused. The approval, grant and rollback rules of the operation are unchanged.
