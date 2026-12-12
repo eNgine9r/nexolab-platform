@@ -1216,10 +1216,16 @@ function withNumberWords(original: string): string {
     );
   // #2279 review: a unit without a number in a compound duration («the last hour and 30 minutes», «годину і тридцять
   // хвилин») is one of it; after the number words, so a spelled second part counts too
-  return normalized.replace(
-    /(?<!\d\s*)(?<![\p{L}])(hour|day|week|годину|година|добу|доба|день|тиждень)(?=\s+(?:and|і|й|та)\s+\d)/giu,
-    "1 $1",
-  );
+  // (also two unnumbered units: «a day and an hour», «добу і годину» is 25 hours)
+  return normalized
+    .replace(
+      /(?<!\d\s*)(?<![\p{L}])(hour|day|week|годину|година|добу|доба|день|тиждень)(?=\s+(?:and|і|й|та)\s+(?:\d|(?:an?\s+)?(?:hour|day|week|годину|добу|день|тиждень)(?![\p{L}])))/giu,
+      "1 $1",
+    )
+    .replace(
+      /(?<=\d\s*\p{L}+\s+(?:and|і|й|та)\s+)(?:an?\s+)?(hour|day|week|годину|добу|день|тиждень)(?![\p{L}])/giu,
+      "1 $1",
+    );
 }
 
 function periodOf(original: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
@@ -1246,9 +1252,11 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   }
   // #2279 review: a spoken decimal («one point five hours», «одна кома п'ять години») is asked for in digits, never read
   // as its last word
-  const spokenDecimal = new RegExp(String.raw`(?<![\p{L}])(?:point|кома)\s+\S+\s+${TIME_UNIT}`, "iu").exec(
-    text,
-  );
+  // (every fractional digit, spoken or written: «one point zero five hours»)
+  const spokenDecimal = new RegExp(
+    String.raw`(?<![\p{L}])(?:point|кома)(?:\s+(?:\d+|zero|oh|nought|one|two|three|four|five|six|seven|eight|nine|нуль|один|одна|одне|два|дві|три|чотири|п['ʼ’]?ять|шість|сім|вісім|дев['ʼ’]?ять)){1,8}\s*${TIME_UNIT}`,
+    "iu",
+  ).exec(text);
   if (spokenDecimal) {
     return {
       type: "invalid_date",
