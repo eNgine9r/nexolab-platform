@@ -209,6 +209,19 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_destructive_verbs_in_any_api_are_found(self) -> None:
+        """#2361 review: SQLAlchemy Table.drop() and friends lose rows whatever API they come from."""
+        for call in ('sa.Table("old_data", sa.MetaData(), autoload_with=op.get_bind()).drop(op.get_bind())',
+                     "metadata.drop_all(op.get_bind())", "session.query(Old).delete()",
+                     'batch_op.drop_column("c")', "store.truncate_all()", "cache.purge()"):
+            with self.subTest(call=call):
+                found = crg.revision_findings(revision(f"    {call}", '    op.create_table("old_data")'))
+                self.assertTrue(any(f.startswith("upgrade() calls ") for f in found), found)
+        for call in ('op.drop_index("ix")', 'op.drop_constraint("fk", "t")'):
+            with self.subTest(call=call):
+                self.assertEqual(crg.revision_findings(revision(f"    {call}", '    op.create_index("ix", "t", ["c"])')),
+                                 [])
+
     def test_overwriting_stored_values_is_irreversible(self) -> None:
         """#2361 review: UPDATE … SET, an upsert or MERGE overwrite values a downgrade cannot restore."""
         for statement in ("UPDATE readings SET value = 0", "update only public.readings r set value = 0",

@@ -111,6 +111,11 @@ def _destructive(text: str) -> str | None:
             return "UPDATE/MERGE overwrites stored values"
     return None
 DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete() / sa.delete(t) (#2361 review)
+# #2361 review: any attribute in upgrade-reachable code whose name carries a destructive verb, whatever the API
+# (Alembic, SQLAlchemy Table.drop(), metadata.drop_all(), query.delete(), batch_op.drop_column, …). Index and
+# constraint drops change the schema only and lose no rows or values.
+DESTRUCTIVE_VERB = re.compile(r"(?:^|_)(?:drop|delete|truncate|purge|clear|remove)(?:_|$)", re.IGNORECASE)
+SCHEMA_ONLY_DROPS = {"drop_index", "drop_constraint"}
 
 GATES = {
     "no-runtime": ["CI: every required check GREEN on the exact head"],
@@ -576,7 +581,8 @@ def revision_findings(source: str) -> list[str]:
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
-                if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:
+                if isinstance(node, ast.Attribute) and (node.attr in DESTRUCTIVE_OPS or (
+                        DESTRUCTIVE_VERB.search(node.attr) and node.attr not in SCHEMA_ONLY_DROPS)):
                     findings.append(f"upgrade() calls {node.attr}")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                         and node.func.attr in EXECUTE_CALLS
