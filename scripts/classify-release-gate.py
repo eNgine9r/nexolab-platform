@@ -538,7 +538,16 @@ def revision_findings(source: str) -> list[str]:
                     for name in _target_names(target):
                         constants.discard(name)
                         values.pop(name, None)
-        elif not isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.Expr, ast.FunctionDef, ast.AsyncFunctionDef)):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            # a walrus anywhere at module level, also inside an assignment's value, rebinds its target (#2361 review)
+            for inner in ast.walk(node):
+                if isinstance(inner, ast.NamedExpr):
+                    for name in _target_names(inner.target):
+                        constants.discard(name)
+                        values.pop(name, None)
+        if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.FunctionDef, ast.AsyncFunctionDef)):
+            pass
+        else:
             rebound = set(_bindings(ast.Module(body=[node], type_ignores=[])))
             # module-level `for` targets rebind too (#2361 review)
             rebound.update(name for inner in ast.walk(node) if isinstance(inner, (ast.For, ast.AsyncFor))

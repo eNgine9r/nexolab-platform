@@ -209,6 +209,15 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_module_walrus_rebinds_names(self) -> None:
+        """#2361 review: `(SQL := "DROP" + ...)` at module level, alone or inside another assignment."""
+        for statement in ('(SQL := "DROP" + " TABLE old_data")\n', 'OTHER = (SQL := "DROP" + " TABLE old_data")\n',
+                          'if (SQL := "DROP" + " TABLE old_data"):\n    pass\n'):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")',
+                                                       'SQL = "SELECT 1"\n' + statement))
+                self.assertIn("upgrade() executes an expression that cannot be inspected", found)
+
     def test_string_slices_are_not_inspectable(self) -> None:
         """#2361 review: `SQL[2:]` of "__DROP TABLE old_data" executes DROP TABLE."""
         for expression in ("SQL[2:]", "SQL[::-1]", "SQL[2:][0:]"):
