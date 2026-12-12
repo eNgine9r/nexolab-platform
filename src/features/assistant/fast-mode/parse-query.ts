@@ -1833,6 +1833,22 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     const statisticPeriod = period ?? inheritedPeriod;
     if (
       inherit &&
+      previous?.intent === "data_quality" &&
+      (intent === "temperature_statistics" || intent === "pressure_statistics") &&
+      !aggregations.length
+    ) {
+      // #2279 review: «And pressure today?» after a data-quality question stays a data-quality report
+      return plan({
+        ...previous,
+        lang,
+        metric: intent === "pressure_statistics" ? "pressure" : "temperature",
+        timeRange: period ?? previous.timeRange,
+        assumedPeriod: period ? false : previous.assumedPeriod,
+        reason: null,
+      });
+    }
+    if (
+      inherit &&
       previous?.intent === "compare_periods" &&
       (intent === "temperature_statistics" || intent === "pressure_statistics")
     ) {
