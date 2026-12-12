@@ -1,3 +1,11 @@
+## 2026-12-12 — new session wizard needs commissioned instruments (#2350)
+
+The deployed wizard has no eligible choices at the binding step. Its fixed server list allowed only two obsolete probes from the old catalog, both without readings. The current section probes continue to report and remain visible in monitoring. Reusing an old identity for a new instrument would misattribute results. Track the separate binding contract in #2350.
+
+## 2026-12-12 — closed inventory subset, separate UI rollout (#1963, #2349)
+
+The obsolete test channels and removed controller no longer require troubleshooting. The inventory reconciliation did not alter the Operator Broker contract. Its general inspection workflow remains a separate decision. The deployed settings screen may still show retired entries until the frontend release includes #2349. No site cutover is authorized here.
+
 ## 2026-12-12 (21:50 EET) — DR #1428 after A2
 
 - **Resolved:** Broker 1.20.0 (owner install) and A2 (bundle `…490b5f`, `CAPTURED_RESTORE_UNVERIFIED`).
