@@ -1,3 +1,17 @@
+## 2026-12-12 (23) — residual technical copy (#1845) cleared on reports, sessions, nodes and the Telegram report
+
+- **Merged after exact-head GREEN:**
+  - #2324 `8818b48c`: reports, test sessions and nodes.
+    - approval state, evidence scope and immutable evidence/snapshot are now plain Ukrainian;
+    - Online/Offline/Stale heartbeat become «На зв’язку», «Не на зв’язку», «Сигнал присутності застарів»;
+    - permission notes describe the right in words;
+    - the nodes and Device Agent fleet e2e use the new labels.
+  - #2325 `e1f1454a`: the Telegram Mini App report («збережений знімок звіту», «дані», «покази на межах вікна») and the demo node panel.
+- **Together with #2322:** the residual operator-facing copy found by a repository scan is cleared; diagnostics are kept.
+- **#1845 acceptance:** authenticated before/after screenshots still need a release or a bench with a session. Progress is commented on #1845.
+- **Space:** unchanged at 21.90 GiB free; owner approval IDs, the decision on about 12 GB or DR media, and a read-only access for #1963 are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (22) — redesign copy: instrument wizard, instrument registry and cabinet screens in plain Ukrainian
 
 All merged after exact-head GREEN:
