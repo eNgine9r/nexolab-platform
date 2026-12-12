@@ -267,6 +267,8 @@ def _render(node: ast.JoinedStr, values: dict[str, list[str]], loops: dict) -> l
         if isinstance(part, ast.Constant):
             options = [str(part.value)]
         elif isinstance(part, ast.FormattedValue):
+            if part.format_spec is not None or part.conversion != -1:
+                return None  # `{x:.4}`, `{x!r}`: the executed text differs from the value (#2361 review)
             options = _strings(part.value, values, loops)
             if options is None:
                 return None
