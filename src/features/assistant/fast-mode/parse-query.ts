@@ -502,6 +502,12 @@ export function hasValueCondition(text: string): boolean {
       "iu",
     ).test(text) ||
     new RegExp(range, "iu").test(text) ||
+    // #2279 review: a unitless range that qualifies a measurement («when temperature is between 2 and 8», «коли тиск
+    // між 2 і 4») is a condition too; durations and clock ranges are not
+    new RegExp(
+      String.raw`(?<![\p{L}])(?:temperature|pressure|температур\p{L}*|тиск\p{L}*|when|where|while|коли|де)\s+(?:\p{L}+\s+){0,2}(?:between|між|від)\s+(?!\d{1,2}\.\d{2}(?:\.\d{4})?\s)${number}\s+(?:and|і|й|та|до)\s+${number}(?![\p{N}:.,])${notDuration}`,
+      "iu",
+    ).test(text) ||
     new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥]|={1,2})\s*${number}`, "u").test(text) ||
     // #2279 review: equality is a value condition too («when pressure = 2 bar», «equals 2», «дорівнює 2»)
     new RegExp(String.raw`(?<![\p{L}])(?:equals?|equal\s+to|дорівню\p{L}*)\s+${number}`, "iu").test(text)

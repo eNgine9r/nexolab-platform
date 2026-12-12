@@ -1041,6 +1041,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "maximum pressure of CoolesSlim yesterday when pressure = 2 bar",
       "average pressure of CoolesSlim yesterday when pressure < .5 bar",
       "average pressure of CoolesSlim today between 0.2 and 0.8 MPa",
+      "average temperature of CoolesSlim today when temperature is between 2 and 8",
+      "середній тиск вітрини, коли тиск між 2 і 4",
       "максимальний тиск вітрини, коли тиск дорівнює 2 бар",
       "середня температура вітрини від 2 до 8 градусів",
     ]) {
@@ -1052,6 +1054,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature over the last week",
       "average temperature of CoolesSlim yesterday from 08:00 to 10:00",
       "середня температура з 2 до 4 годин тому",
+      "average temperature of CoolesSlim between 2 and 4 hours ago",
+      "average temperature between 01.12 and 03.12",
     ]) {
       expect(hasValueCondition(question)).toBe(false);
     }
