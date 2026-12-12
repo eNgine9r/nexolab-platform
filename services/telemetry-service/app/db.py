@@ -807,19 +807,43 @@ class Database:
     def _session_linked() -> Any:
         """Predicate for samples that are laboratory session evidence (#1551).
 
-        telemetry_session_contexts references samples with ON DELETE CASCADE, so
-        deleting a linked sample would silently destroy session evidence. The
-        current reading is not at risk: telemetry_latest keeps its own copy of
-        each series' latest value and is never rebuilt from history.
+        Two independent guards (ADR 0014):
+
+        * the sample is attributed to a session: telemetry_session_contexts
+          references samples with ON DELETE CASCADE up to revision 0042, so
+          deleting it would silently destroy session evidence;
+        * the sample lies inside the window of a session channel binding for its
+          series (activated, and not yet released or released after the
+          sample). This keeps a session's samples even when attribution lagged
+          or failed, so a report can always be re-rendered from them.
+
+        The current reading is not at risk: telemetry_latest keeps its own copy
+        of each series' latest value and is never rebuilt from history.
         Imported lazily to avoid the attribution -> db import cycle.
         """
+        from app.sessions.models import SessionChannelBinding
         from app.sessions.telemetry_attribution import TelemetrySessionContext
 
-        return (
+        attributed = (
             select(TelemetrySessionContext.telemetry_event_id)
             .where(TelemetrySessionContext.telemetry_event_id == TelemetrySample.event_id)
             .exists()
         )
+        binding = SessionChannelBinding
+        in_session_window = (
+            select(binding.id)
+            .where(
+                binding.node_id == TelemetrySample.node_id,
+                binding.equipment_id == TelemetrySample.equipment_id,
+                binding.channel_id == TelemetrySample.channel_id,
+                binding.metric == TelemetrySample.metric,
+                binding.activated_at.is_not(None),
+                binding.activated_at <= TelemetrySample.captured_at,
+                or_(binding.released_at.is_(None), binding.released_at >= TelemetrySample.captured_at),
+            )
+            .exists()
+        )
+        return or_(attributed, in_session_window)
 
     def cleanup_retention(
         self,

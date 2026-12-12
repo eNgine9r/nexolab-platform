@@ -58,15 +58,15 @@ Terminal records remain in capacity accounting until a separate approved operato
 
 ## Default PostgreSQL retention policy
 
-| Data class                | Default retention | Action                                                                                  |
-| ------------------------- | ----------------: | --------------------------------------------------------------------------------------- |
-| Normalized telemetry      |           30 days | Delete **ordinary monitoring** rows in bounded batches — only when explicitly enabled   |
-| Session evidence          |       not expired | Samples attributed to a laboratory session are never deleted by retention               |
-| Latest reading per series |       not expired | `telemetry_latest` keeps its own copy and is never touched by retention                 |
-| Original raw JSON payload |           30 days | Replace raw JSON with `{}` and set `raw_payload_retained=false` (session evidence kept) |
-| Dead-letter payload       |           30 days | Delete rows in bounded batches                                                          |
+| Data class                | Default retention | Action                                                                                                                   |
+| ------------------------- | ----------------: | ------------------------------------------------------------------------------------------------------------------------ |
+| Normalized telemetry      |           30 days | Delete **ordinary monitoring** rows in bounded batches — only when explicitly enabled                                    |
+| Session evidence          |       not expired | Samples attributed to a laboratory session, or inside a session channel binding's window, are never deleted by retention |
+| Latest reading per series |       not expired | `telemetry_latest` keeps its own copy and is never touched by retention                                                  |
+| Original raw JSON payload |           30 days | Replace raw JSON with `{}` and set `raw_payload_retained=false` (session evidence kept)                                  |
+| Dead-letter payload       |           30 days | Delete rows in bounded batches                                                                                           |
 
-Ordinary telemetry is kept 30 days (Product Owner policy, #1551). A sample is **session evidence** when `telemetry_session_contexts` references it; that foreign key cascades on delete, so retention excludes such samples in both the selection and the `DELETE` itself.
+Ordinary telemetry is kept 30 days (Product Owner policy, #1551). A sample is **session evidence** when `telemetry_session_contexts` references it (that foreign key cascades on delete up to revision 0042), or when it lies inside the window of a session channel binding for its series: activated, and not released or released after the sample (ADR 0014). The second guard keeps a session's samples even when attribution lagged or failed. Retention excludes such samples in both the selection and the `DELETE` itself.
 
 **Deleting telemetry is off by default** (`RETENTION_TELEMETRY_DELETE_ENABLED=false`). Enable it only after a verified backup and independent restore (#1428). Raw payload redaction and dead-letter cleanup run regardless.
 
