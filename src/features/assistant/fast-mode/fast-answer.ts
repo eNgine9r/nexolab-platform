@@ -433,6 +433,15 @@ export async function answerPlan(
         : "The assistant cannot break results down by hour or day yet. No single overall value is given instead.",
     );
   }
+  if (plan.unsupported?.includes("aggregation") && plan.intent === "compressor_runtime") {
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Тривалість окремих циклів компресора (найдовший, найкоротший, середній) асистент ще не рахує. Kwork за період замість неї не підставляється."
+        : "The assistant cannot compute the duration of single compressor cycles (longest, shortest, average) yet. The period's duty is not given instead.",
+    );
+  }
   if (plan.unsupported?.includes("aggregation")) {
     // #2279 review: a median, percentile or deviation is not answered with minimum, maximum and average, nor with the
     // current reading when no period is named

@@ -1806,7 +1806,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   }
   if (
     hasUnsupportedAggregation(question) ||
-    (inherited.includes("aggregation") && !aggregationsOf(text).length)
+    (inherited.includes("aggregation") && !aggregationsOf(text).length) ||
+    // #2283 review: the duty and the start count are computed for the period; the longest, shortest or average
+    // cycle (or a minimum, maximum or average of anything else) is not, and is never answered with the period's duty
+    (result.intent === "compressor_runtime" &&
+      aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current"))
   ) {
     unsupported.push("aggregation");
   }

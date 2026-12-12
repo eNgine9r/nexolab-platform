@@ -799,6 +799,21 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     }
     expect(restricted.calls.map((call) => call.name)).not.toContain("get_compressor_runtime");
 
+    // #2283 review: a statistic of single cycles is never answered with the period's duty
+    const cycles = fakeTools({ get_compressor_runtime: () => runtime });
+    for (const question of [
+      "CoolesSlim maximum compressor cycle duration yesterday",
+      "Яка найдовша тривалість циклу компресора вітрини за добу?",
+    ]) {
+      const reply = await answerFastQuery(question, cycles.run, OPTIONS);
+      // «not supported», or a clarification for a phrasing the parser does not read as the compressor's duty
+      expect(["not_supported", "clarification"]).toContain(reply.mode);
+    }
+    expect(cycles.calls.map((call) => call.name)).not.toContain("get_compressor_runtime");
+    // the start count stays answerable
+    const starts = await answerFastQuery("Скільки разів запускався компресор вітрини за добу?", run, OPTIONS);
+    expect(starts.mode).toBe("answer");
+
     // #2283 review: a comparison of two periods is never answered with one period's duty
     const compared = fakeTools({ get_compressor_runtime: () => runtime });
     for (const question of [
