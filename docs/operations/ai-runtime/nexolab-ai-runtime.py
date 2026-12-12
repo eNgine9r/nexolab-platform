@@ -48,8 +48,12 @@ MODEL = os.environ.get("NEXOLAB_AI_MODEL", "")  # an accepted GGUF file; empty m
 MODEL_SERVER = os.environ.get("NEXOLAB_AI_LLAMA_SERVER", "")  # path to llama-server
 
 THREADS = 2
-CONTEXT = 1024
+CONTEXT = 2048
 NEW_TOKENS = 192
+PROMPT_MARGIN_TOKENS = 64
+# #2347 review: the prompt must fit the context with room for the answer. Tokens are estimated conservatively at
+# two characters each (Cyrillic tokenizes densely); a request over the budget is refused before any start.
+PROMPT_BUDGET_TOKENS = CONTEXT - NEW_TOKENS - PROMPT_MARGIN_TOKENS
 GENERATION_TIMEOUT_S = 45.0
 IDLE_UNLOAD_S = 60.0
 START_TIMEOUT_S = 60.0
@@ -276,6 +280,10 @@ def completion_payload(request: dict) -> dict:
             "max_tokens": NEW_TOKENS, "temperature": 0.2, "stream": False}
 
 
+def estimated_tokens(payload: dict) -> int:
+    return sum((len(message["content"]) + 1) // 2 + 8 for message in payload["messages"])
+
+
 class Runtime:
     def __init__(self, server: ModelServer | None, read=snapshot, post=None) -> None:
         self.server = server
@@ -308,6 +316,10 @@ class Runtime:
             return 503, {"error": "no_model", "detail": "no accepted model is configured; deterministic answers only"}
         if self.server.disabled_reason:
             return 503, {"error": "disabled", "detail": self.server.disabled_reason}
+        payload = completion_payload(request)
+        if estimated_tokens(payload) > PROMPT_BUDGET_TOKENS:
+            return 413, {"error": "prompt_too_long",
+                         "detail": f"about {estimated_tokens(payload)} tokens; the budget is {PROMPT_BUDGET_TOKENS}"}
         if not self.lock.acquire(blocking=False):
             return 503, {"error": "refused", "reasons": ["busy: another generation is running"]}
         try:
@@ -319,19 +331,26 @@ class Runtime:
                 self.server.start()
             except RuntimeError as error:
                 return 503, {"error": "start_failed", "detail": str(error)}
-            return self._generate(request)
+            return self._generate(payload)
         finally:
-            if self.server:
-                self.server.last_used = time.monotonic()
+            # #2347 review: only a real generation touches the idle clock; refused requests never keep a model loaded
             self.lock.release()
 
-    def _generate(self, request: dict) -> tuple[int, dict]:
+    def _generate(self, payload: dict) -> tuple[int, dict]:
         result: dict = {}
         done = threading.Event()
+        self.server.last_used = time.monotonic()
 
         def call() -> None:
             try:
-                result["answer"] = self.post(completion_payload(request), GENERATION_TIMEOUT_S)
+                result["answer"] = self.post(payload, GENERATION_TIMEOUT_S)
+            except TimeoutError:
+                result["timeout"] = True
+            except OSError as error:
+                if "timed out" in str(error):
+                    result["timeout"] = True
+                else:
+                    result["error"] = str(error)
             except Exception as error:  # noqa: BLE001 - reported to the caller
                 result["error"] = str(error)
             finally:
@@ -345,7 +364,13 @@ class Runtime:
                 self.server.stop()  # monitoring first: stop and unload, the caller falls back to the facts
                 reason = degraded or ["timeout: the generation took longer than 45 s"]
                 return 503, {"error": "stopped", "reasons": reason}
+        self.server.last_used = time.monotonic()
+        if result.get("timeout"):
+            # #2347 review: a timed-out completion leaves inference running; stop and unload before answering
+            self.server.stop()
+            return 503, {"error": "stopped", "reasons": ["timeout: the generation took longer than 45 s"]}
         if "error" in result:
+            self.server.stop()  # the model server's state is unknown after an error: unload it
             return 502, {"error": "model_server_error", "detail": result["error"][:300]}
         try:
             text = result["answer"]["choices"][0]["message"]["content"]

@@ -27,7 +27,9 @@ Before each generation it refuses with every failing reason. Unknown readings al
 
 The predicted peak is the model file size × 1.3 plus 150 MiB (the AI-03 measured ratio).
 
-During a generation the Telemetry Service and Device Agent checks repeat every 2 s. If they degrade, or 45 s pass, the model server is stopped and unloaded, and the caller falls back to the facts.
+A prompt over the context budget (context 2048 tokens, 192 new tokens, about two characters per token) is refused with `prompt_too_long` before any start; the assistant then keeps its facts. Only a real generation touches the 60 s idle clock.
+
+During a generation the Telemetry Service and Device Agent checks repeat every 2 s. If they degrade, or 45 s pass, or the completion times out or fails, the model server is stopped and unloaded, and the caller falls back to the facts.
 
 The model server starts only after the checks pass and stops after 60 s idle. Three start failures in ten minutes disable it until the service itself restarts: there is no restart loop.
 

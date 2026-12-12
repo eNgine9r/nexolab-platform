@@ -198,6 +198,45 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("agent", body["reasons"][0])
         self.assertFalse(server.running())
 
+    def test_refused_requests_never_keep_a_loaded_model_resident(self) -> None:
+        """#2347 review: only a real generation touches the idle clock."""
+        server = self.model_server()
+        healthy = {"value": True}
+        runtime = rt.Runtime(server, read=lambda _m: healthy_reading() if healthy["value"] else healthy_reading(temperature_c=80.0))
+        self.assertEqual(runtime.explain(REQUEST)[0], 200)
+        server.last_used = time.monotonic() - rt.IDLE_UNLOAD_S - 1
+        healthy["value"] = False
+        for _ in range(3):
+            self.assertEqual(runtime.explain(REQUEST)[1]["error"], "refused")
+        self.assertTrue(server.idle_stop(time.monotonic()))
+        self.assertFalse(server.running())
+
+    def test_a_timed_out_or_failed_completion_stops_the_model_server(self) -> None:
+        """#2347 review: inference never keeps running after the caller fell back."""
+        for failure, expected in ((TimeoutError("timed out"), (503, "stopped")),
+                                  (OSError("timed out"), (503, "stopped")),
+                                  (RuntimeError("boom"), (502, "model_server_error"))):
+            server = self.model_server()
+
+            def failing_post(_payload, _timeout, failure=failure):
+                raise failure
+
+            runtime = rt.Runtime(server, read=lambda _m: healthy_reading(), post=failing_post)
+            status, body = runtime.explain(REQUEST)
+            self.assertEqual((status, body["error"]), expected, failure)
+            self.assertFalse(server.running(), failure)
+
+    def test_a_prompt_over_the_context_budget_is_refused_before_any_start(self) -> None:
+        """#2347 review: a request within the contract may still not fit the model's context."""
+        server = self.model_server()
+        runtime = rt.Runtime(server, read=lambda _m: healthy_reading())
+        big = {**REQUEST, "facts": ["ф" * 300] * 40}
+        status, body = runtime.explain(big)
+        self.assertEqual((status, body["error"]), (413, "prompt_too_long"))
+        self.assertFalse(server.running())
+        self.assertLessEqual(rt.estimated_tokens(rt.completion_payload(REQUEST)), rt.PROMPT_BUDGET_TOKENS)
+        self.assertEqual(rt.PROMPT_BUDGET_TOKENS, rt.CONTEXT - rt.NEW_TOKENS - rt.PROMPT_MARGIN_TOKENS)
+
     def test_one_generation_at_a_time(self) -> None:
         server = self.model_server()
         runtime = rt.Runtime(server, read=lambda _m: healthy_reading())
