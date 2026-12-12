@@ -107,6 +107,66 @@ def test_session_evidence_survives_and_ordinary_history_is_deleted(tmp_path: Pat
     database.dispose()
 
 
+def _bind(
+    database: Database,
+    number: int,
+    activated: timedelta | None,
+    released: timedelta | None,
+    channel_id: str = "106-03",
+) -> None:
+    """A session channel binding for the fixture series, active from NOW - activated to NOW - released."""
+    from sqlalchemy.orm import Session
+
+    from app.sessions.models import SessionChannelBinding
+
+    with Session(database.engine) as session:
+        session.add(
+            SessionChannelBinding(
+                id=_uuid(number),
+                session_id=_uuid(800 + number),
+                node_id="edge-01",
+                equipment_id="K106",
+                channel_id=channel_id,
+                metric="temperature.probe",
+                activated_at=None if activated is None else NOW - activated,
+                released_at=None if released is None else NOW - released,
+            )
+        )
+        session.commit()
+
+
+def test_samples_inside_a_session_window_survive_without_attribution(tmp_path: Path) -> None:
+    """ADR 0014: a session's samples are kept even when attribution lagged or failed."""
+    database = _database(tmp_path)
+    closed = _persist(database, 1, timedelta(days=50))  # inside the closed window 55..45 days ago
+    before = _persist(database, 2, timedelta(days=58))  # before that window opened
+    after = _persist(database, 3, timedelta(days=42))  # after it was released
+    open_window = _persist(database, 4, timedelta(days=35))  # inside a window that is still open
+    _bind(database, 10, activated=timedelta(days=55), released=timedelta(days=45))
+    _bind(database, 11, activated=timedelta(days=36), released=None)
+    # a binding that was never activated has no window; another channel's window protects nothing here
+    _bind(database, 12, activated=None, released=None, channel_id="106-04")
+    _bind(database, 13, activated=timedelta(days=60), released=None, channel_id="106-05")
+
+    result = _worker(database).run_once(now=NOW)
+
+    assert _event_ids(database) == {closed, open_window}
+    assert result.telemetry_deleted == 2
+    assert before not in _event_ids(database) and after not in _event_ids(database)
+    database.dispose()
+
+
+def test_a_never_activated_binding_protects_nothing(tmp_path: Path) -> None:
+    database = _database(tmp_path)
+    old = _persist(database, 1, timedelta(days=50))
+    _bind(database, 10, activated=None, released=None)
+
+    _worker(database).run_once(now=NOW)
+
+    assert old not in _event_ids(database)
+    database.dispose()
+
+
 def test_disabled_deletion_keeps_every_sample(tmp_path: Path) -> None:
     database = _database(tmp_path)
     ids = {_persist(database, number, timedelta(days=100)) for number in range(1, 4)}
