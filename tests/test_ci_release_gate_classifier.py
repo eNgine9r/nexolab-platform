@@ -119,6 +119,17 @@ class RevisionTests(unittest.TestCase):
                                                '    with op.batch_alter_table("t") as b:\n        b.drop_column("c")'))
         self.assertEqual(batch, [])
 
+    def test_an_uncalled_nested_rollback_does_nothing(self) -> None:
+        """#2361 review: defining reverse() inside downgrade() without calling it reverses nothing."""
+        rename = '    op.rename_table("readings", "readings_v2")'
+        defined = ('    def reverse():\n        op.rename_table("readings_v2", "readings")\n'
+                   '    print("run reverse() by hand")')
+        self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, defined)))
+        called = '    def reverse():\n        op.rename_table("readings_v2", "readings")\n    reverse()'
+        self.assertEqual(crg.revision_findings(revision(rename, called)), [])
+        lam = '    undo = lambda: op.rename_table("readings_v2", "readings")\n    print("not run")'
+        self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, lam)))
+
     def test_a_merge_revision_that_does_nothing_both_ways_is_reversible(self) -> None:
         self.assertEqual(crg.revision_findings(revision("    pass", "    pass")), [])
 

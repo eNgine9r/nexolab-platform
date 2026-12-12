@@ -586,15 +586,31 @@ def _does_nothing(function, helpers: dict, seen: frozenset = frozenset()) -> boo
     downgrade that only prints or logs a message reverses nothing)."""
     if id(function) in seen:
         return True
-    for node in ast.walk(function):
+    # #2361 review: a nested function counts only when it is called; defining rollback code is not running it
+    nested = {node.name: node for node in _own_nodes(function)
+              if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    scope = {**helpers, **nested}
+    for node in _own_nodes(function):
         if not isinstance(node, ast.Call):
             continue
         if isinstance(node.func, ast.Attribute) and (node.func.attr in ALEMBIC_OPERATIONS or _executes(node.func.attr)):
             return False
-        if isinstance(node.func, ast.Name) and node.func.id in helpers and \
-                not _does_nothing(helpers[node.func.id], helpers, seen | {id(function)}):
+        if isinstance(node.func, ast.Name) and node.func.id in scope and \
+                not _does_nothing(scope[node.func.id], scope, seen | {id(function)}):
             return False
     return True
+
+
+def _own_nodes(function):
+    """The nodes of a function's own body: nested function, lambda and class bodies are not entered (their
+    definitions are yielded, so callers can resolve calls to them)."""
+    stack = list(reversed(function.body))
+    while stack:
+        node = stack.pop()
+        yield node
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            continue
+        stack.extend(reversed(list(ast.iter_child_nodes(node))))
 
 
 def _always_raises(function, helpers: dict, seen: frozenset = frozenset()) -> bool:
