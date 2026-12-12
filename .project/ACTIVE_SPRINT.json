@@ -9700,7 +9700,7 @@
       "priority": "critical",
       "lifecycle": "blocked",
       "depends_on": [],
-      "scope": "First source-only slice: root-only 4 GiB bounded, no-write-check PostgreSQL dump helper and tests. Actual full offline DR scheduling, S3/MQTT/SQLite/auth backup, independent restore and production activation out of scope for this draft. Update 2026-11-22: all three source leaves are merged (A #1630/#1697, C #1693, B #1695, health gate #1698) and rehearsed on synthetic data; the hard gate remains the owner's real backup, off-device copy and independent restore. 2026-12-12: SSD no longer blocks A2 (55 GiB free after #2342); A2 needs the owner's backup.start approval; B/C/D physical.",
+      "scope": "First source-only slice: root-only 4 GiB bounded, no-write-check PostgreSQL dump helper and tests. Actual full offline DR scheduling, S3/MQTT/SQLite/auth backup, independent restore and production activation out of scope for this draft. Update 2026-11-22: all three source leaves are merged (A #1630/#1697, C #1693, B #1695, health gate #1698) and rehearsed on synthetic data; the hard gate remains the owner's real backup, off-device copy and independent restore. 2026-12-12: SSD no longer blocks A2 (55 GiB free after #2342); A2 needs the owner's backup.start approval; B/C/D physical. 2026-12-12 19:47 UTC: A2 captured (bundle …490b5f, CAPTURED_RESTORE_UNVERIFIED); Broker 1.20.0 installed. Remaining: verify with key, B, C, D (owner).",
       "permitted_paths": [
         "scripts/nexolab-safe-pg-incident-backup.sh",
         "scripts/tests/test_nexolab_incident_pg_backup.py",
