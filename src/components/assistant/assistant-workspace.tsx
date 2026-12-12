@@ -4,6 +4,7 @@ import { useId, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AlertTriangle, Bot, Info, Plus, Send, Square } from "lucide-react";
 
 import {
+  equipmentOptionLabel,
   MAX_QUESTION_LENGTH,
   PERIOD_CHOICES,
   suggestedQuestions,
@@ -105,7 +106,7 @@ export function AssistantWorkspace({
               </option>
               {dialogue.equipment.map((item) => (
                 <option key={item.id} value={item.id}>
-                  {item.name}
+                  {equipmentOptionLabel(item, dialogue.equipment)}
                 </option>
               ))}
             </select>

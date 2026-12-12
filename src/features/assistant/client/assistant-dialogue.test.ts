@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   equipmentNamedByCode,
+  equipmentOptionLabel,
   failureMessage,
   nextRememberedCabinet,
   parserEquipment,
@@ -144,5 +145,16 @@ describe("«AI Асистент» dialogue helpers (#2284, AI-07)", () => {
         turn: turn("t9", "SharedCabinet"),
       }),
     ).toEqual(current);
+  });
+
+  it("labels same-named cabinets with their code (#2284 review)", () => {
+    const list = [
+      { name: "SharedCabinet", code: "FIRSTCAB" },
+      { name: "sharedcabinet", code: "SECONDCAB" },
+      { name: "OtherCabinet", code: "OC" },
+    ];
+    expect(equipmentOptionLabel(list[0], list)).toBe("SharedCabinet · FIRSTCAB");
+    expect(equipmentOptionLabel(list[1], list)).toBe("sharedcabinet · SECONDCAB");
+    expect(equipmentOptionLabel(list[2], list)).toBe("OtherCabinet");
   });
 });

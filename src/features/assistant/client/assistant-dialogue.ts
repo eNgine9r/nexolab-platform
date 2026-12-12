@@ -96,6 +96,16 @@ export function equipmentNamedByCodes(
     .map((item) => item.id);
 }
 
+/** #2284 review: an option label that tells same-named cabinets apart by their code («CoolesSlim · FIRSTCAB»). */
+export function equipmentOptionLabel(
+  item: { name: string; code: string | null },
+  equipment: readonly { name: string }[],
+): string {
+  const key = item.name.trim().toLowerCase();
+  const shared = equipment.filter((other) => other.name.trim().toLowerCase() === key).length > 1;
+  return shared && item.code ? `${item.name} · ${item.code}` : item.name;
+}
+
 export type RememberedCabinet = { id: string; at: string; name: string | null };
 
 /**
