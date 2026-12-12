@@ -50,6 +50,24 @@ export function withPeriod(question: string, choice: PeriodChoice): string {
 
 export const MAX_QUESTION_LENGTH = 500;
 
+/**
+ * #2284 review: the equipment a question names by its unique code («FIRSTCAB»), or null. Names are not unique, codes
+ * are; a code in the question identifies its cabinet even when another one with the same name is selected.
+ */
+export function equipmentNamedByCode(
+  question: string,
+  equipment: readonly { id: string; code: string | null }[],
+): string | null {
+  const text = question.toLowerCase();
+  const matches = equipment.filter((item) => {
+    const code = item.code?.trim().toLowerCase();
+    if (!code) return false;
+    const escaped = code.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+    return new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "u").test(text);
+  });
+  return matches.length === 1 ? matches[0].id : null;
+}
+
 export type ReplyTone = "ok" | "info" | "warning" | "blocked";
 
 /** The state of a reply in words (never colour alone). */

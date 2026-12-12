@@ -12,7 +12,7 @@ import { answerQuestion, type AssistantReply } from "../orchestration/orchestrat
 import { AssistantToolError, type AssistantCredentials } from "../tools/read-only-fetch";
 import { runAssistantTool, type ToolContext } from "../tools/engineering-tools";
 
-import { failureMessage, MAX_QUESTION_LENGTH } from "./assistant-dialogue";
+import { equipmentNamedByCode, failureMessage, MAX_QUESTION_LENGTH } from "./assistant-dialogue";
 
 /**
  * #2284 (AI-07): one dialogue of the «AI Асистент» page. Every question goes through the AI-05 orchestrator with the
@@ -82,6 +82,8 @@ export function useAssistantDialogue(options: {
     options.initialEquipmentId ?? null,
   );
   const conversation = useRef<ConversationState>(emptyConversation());
+  // the cabinet a question of this dialogue named by its code; its follow-ups stay on it
+  const namedByCode = useRef<string | null>(null);
   const active = useRef<AbortController | null>(null);
   const nextId = useRef(1);
 
@@ -135,6 +137,7 @@ export function useAssistantDialogue(options: {
     active.current?.abort();
     active.current = null;
     conversation.current = emptyConversation();
+    namedByCode.current = null;
     setEntries([]);
   }, []);
 
@@ -144,6 +147,7 @@ export function useAssistantDialogue(options: {
     (id: string | null) => {
       stop();
       conversation.current = emptyConversation();
+      namedByCode.current = null;
       setSelectedEquipmentId(id);
     },
     [stop],
@@ -161,6 +165,10 @@ export function useAssistantDialogue(options: {
         setEntries((current) =>
           current.map((entry) => (entry.id === id ? { ...entry, ...patch, pending: false } : entry)),
         );
+      // a code in the question identifies its cabinet; otherwise the cabinet a previous question named by code, then the
+      // selected one, settles several items with the same name
+      const explicit = equipmentNamedByCode(question, equipment);
+      const preferredId = explicit ?? namedByCode.current ?? selected?.id ?? null;
       try {
         const context = await toolContext(controller.signal, organizationId, credentialProvider);
         if (!context) throw new AssistantToolError("unavailable", "The API address is not configured");
@@ -170,8 +178,8 @@ export function useAssistantDialogue(options: {
           {
             equipment: equipment.map((item) => ({ name: item.name, aliases: item.code ? [item.code] : [] })),
             currentEquipment: selected?.name ?? null,
-            // #2284 review: names are not unique; the selected cabinet is read by its id
-            currentEquipmentId: selected?.id ?? null,
+            // #2284 review: names are not unique; the cabinet is read by its id
+            currentEquipmentId: preferredId,
             timeZone: "Europe/Kyiv",
             conversation: conversation.current,
           },
@@ -179,6 +187,7 @@ export function useAssistantDialogue(options: {
         // stopped or replaced: «Зупинити» or «Новий діалог» already settled this entry
         if (controller.signal.aborted) return;
         conversation.current = reply.conversation;
+        if (explicit) namedByCode.current = explicit;
         settle({ reply });
       } catch (error) {
         if (controller.signal.aborted) return;

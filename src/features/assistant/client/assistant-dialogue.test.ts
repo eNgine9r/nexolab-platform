@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  equipmentNamedByCode,
   failureMessage,
   PERIOD_CHOICES,
   replySource,
@@ -51,5 +52,20 @@ describe("«AI Асистент» dialogue helpers (#2284, AI-07)", () => {
     expect(failureMessage("denied", false)).toMatch(/доступ/);
     expect(failureMessage("upstream_error", false)).toBe("Дані зараз недоступні. Спробуйте пізніше.");
     expect(failureMessage(undefined, false)).toBe("Дані зараз недоступні. Спробуйте пізніше.");
+  });
+
+  it("finds the cabinet a question names by its unique code (#2284 review)", () => {
+    const twins = [
+      { id: "cab-1", code: "FIRSTCAB" },
+      { id: "cab-2", code: "SECONDCAB" },
+      { id: "cab-3", code: null },
+    ];
+    expect(equipmentNamedByCode("Яка температура FIRSTCAB?", twins)).toBe("cab-1");
+    expect(equipmentNamedByCode("temperature of secondcab now", twins)).toBe("cab-2");
+    expect(equipmentNamedByCode("Яка температура вітрини?", twins)).toBeNull();
+    expect(equipmentNamedByCode("FIRSTCAB і SECONDCAB", twins)).toBeNull();
+    expect(equipmentNamedByCode("FIRSTCABX", twins)).toBeNull();
+    expect(equipmentNamedByCode("a.b", [{ id: "x", code: "a.b" }])).toBe("x");
+    expect(equipmentNamedByCode("axb", [{ id: "x", code: "a.b" }])).toBeNull();
   });
 });
