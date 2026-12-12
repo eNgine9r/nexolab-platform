@@ -906,7 +906,9 @@ function alertSeverityOf(text: string): FastPlan["alertSeverity"] {
 }
 
 /** How many different periods a question names («today», «last week», «24 hours», a date…). */
-function distinctPeriodMentions(text: string): number {
+function distinctPeriodMentions(original: string): number {
+  // #2279 review: durations in words («the last two hours») are counted like digits, the same as in periodOf
+  const text = withNumberWords(original);
   const found = new Set<string>();
   if (stems("сьогодн", "today").test(text)) found.add("today");
   if (stems("вчора", "учора", "yesterday").test(text)) found.add("yesterday");
