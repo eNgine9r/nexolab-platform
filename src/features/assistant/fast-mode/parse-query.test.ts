@@ -377,7 +377,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
 
     const comparison = parseQuery("compare CoolesSlim today with yesterday", CONTEXT);
     expect(comparison.comparisonRange).not.toBeNull();
-    expect(parseQuery("And last week?", { ...CONTEXT, previous: comparison })).toMatchObject({
+    expect(parseQuery("And over the last week?", { ...CONTEXT, previous: comparison })).toMatchObject({
       intent: "compare_periods",
       timeRange: { type: "relative", hours: 168 },
       comparisonRange: null,
@@ -1441,6 +1441,27 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toBeNull();
     expect(parseQuery("compare today with yesterday", { ...CONTEXT, previous: first }).metric).toBe(
       "pressure",
+    );
+  });
+
+  it("asks about calendar weeks and months and counts comma-separated sensors (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim this week",
+      "average temperature of CoolesSlim last month",
+      "середня температура вітрини цього тижня",
+      "середня температура вітрини за минулий місяць",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
+    expect(parseQuery("average temperature of CoolesSlim over the last week", CONTEXT).timeRange).toEqual({
+      type: "relative",
+      hours: 168,
+    });
+    expect(parseQuery("current temperatures of sensors 115-1,115-2 of CoolesSlim", CONTEXT).intent).toBe(
+      "clarify",
     );
   });
 

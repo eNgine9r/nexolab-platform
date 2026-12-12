@@ -211,7 +211,10 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
   });
 
   it("does not answer a scoped alert question with the whole journal (#2279 review)", async () => {
-    for (const question of ["alarm history of CoolesSlim last week", "Покажи історію тривог за тиждень"]) {
+    for (const question of [
+      "alarm history of CoolesSlim over the last week",
+      "Покажи історію тривог за тиждень",
+    ]) {
       const { run, calls } = fakeTools();
       expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("not_supported");
       expect(calls).toEqual([]);

@@ -386,7 +386,8 @@ function sensorReferenceCount(original: string): number {
       " ",
     );
   for (const match of stripped.matchAll(
-    /(?<![\p{L}\p{N}.,\-])(\d{2,4})\s*[-–—]\s*(\d{1,2})(?![\p{N}]|[-–—]\d|\s*(?:год|hour|h\b|доб|дн|day|хв|min))/giu,
+    // #2279 review: a comma directly before a reference is a list separator («115-1,115-2»), not a decimal mark
+    /(?<![\p{L}\p{N}.\-])(\d{2,4})\s*[-–—]\s*(\d{1,2})(?![\p{N}]|[-–—]\d|\s*(?:год|hour|h\b|доб|дн|day|хв|min))/giu,
   )) {
     found.add(`${Number(match[1])}-${Number(match[2])}`);
   }
@@ -1135,6 +1136,21 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
       type: "invalid_date",
       label: future[0],
       reason: `Період «${future[0]}» ще не настав; вимірювань за нього немає. Значення не вигадується.`,
+    };
+  }
+  // #2279 review: a calendar week or month («this week», «last month», «цього тижня», «минулого місяця») is not the
+  // trailing 168 or 720 hours; it is asked about (comparisons ask in their own way). «the last week», «за тиждень» and
+  // «останній тиждень» stay trailing windows.
+  const calendar = COMPARE.test(text)
+    ? null
+    : /(?<![\p{L}])(?:(?:this|current|previous)\s+(?:week|month)|(?<!(?:the|past)\s)last\s+(?:week|month)|цього\s+(?:тижня|місяця)|поточн\p{L}*\s+(?:тижн|місяц)\p{L}*|минул\p{L}*\s+(?:тижн|місяц)\p{L}*|попередн\p{L}*\s+(?:тижн|місяц)\p{L}*|(?:за|на|у|в)\s+(?:цей|цьому)\s+(?:тиждень|тижні|місяць|місяці))(?![\p{L}])/iu.exec(
+        text,
+      );
+  if (calendar) {
+    return {
+      type: "invalid_date",
+      label: calendar[0],
+      reason: `«${calendar[0]}» — календарний період; швидкий режим його ще не розбирає. Назвіть дати («з 07.12 по 11.12») або «за останні 7 діб».`,
     };
   }
   const unreadPeriod =
