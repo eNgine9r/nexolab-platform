@@ -136,14 +136,16 @@ export function evidenceTables(
     if (!list.length) return;
     // #2285 review: a sensor bound to the cabinet during the period has a shorter period of its own; each row keeps it
     const periods = list.map((item) => item.provenance?.period?.label ?? "");
-    const shared = periods.every((period) => period === periods[0]) ? periods[0] : "";
+    // one period for every row goes to the title; a «Період» column only when rows differ (none when no row has one)
+    const perRow = !periods.every((period) => period === periods[0]);
+    const shared = perRow ? "" : periods[0];
     const bound = list.some((item) => item.provenance?.boundToEquipmentSince);
     const heading = shared ? `${title} · ${shared}` : title;
     const scope = (item: Statistics, index: number): string[] => [
-      ...(shared ? [] : [periods[index]]),
+      ...(perRow ? [periods[index]] : []),
       ...(bound ? [time(item.provenance?.boundToEquipmentSince, timeZone)] : []),
     ];
-    const scopeColumns = [...(shared ? [] : ["Період"]), ...(bound ? ["На обладнанні з"] : [])];
+    const scopeColumns = [...(perRow ? ["Період"] : []), ...(bound ? ["На обладнанні з"] : [])];
     const sharedPeriod = shared ? { period: shared } : {};
     if (tool === "get_data_quality") {
       tables.push({

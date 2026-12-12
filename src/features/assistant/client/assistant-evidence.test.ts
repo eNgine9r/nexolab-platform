@@ -287,4 +287,19 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     expect(tablesToCsv([table], DRAFT_CONCLUSION_NOTICE).split("\r\n")[0]).toContain("Чернетка");
     expect(tablesToCsv([table]).split("\r\n")[0]).not.toContain("Чернетка");
   });
+
+  it("adds no period column when no row reports a period", () => {
+    const [table] = evidenceTables(
+      reply([
+        {
+          tool: "get_temperature_statistics",
+          params: { equipmentId: "cab-1" },
+          result: { items: [{ compactLabel: "115-2", minimum: -0.6, maximum: 7.25, average: 3.5 }] },
+        },
+      ]),
+    );
+    expect(table.title).toBe("Статистика температури");
+    expect(table.columns[1]).toBe("Мін");
+    expect(table.period).toBeUndefined();
+  });
 });
