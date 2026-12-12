@@ -1799,7 +1799,14 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     (result.intent === "superheat" ||
       result.intent === "subcooling" ||
       (result.intent === "refrigeration_metrics" && (SUPERHEAT.test(text) || SUBCOOLING.test(text)))) &&
-    (PRESSURE.test(text) || (TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text)))
+    (PRESSURE.test(text) ||
+      (TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text)) ||
+      // any other measured quantity, a sensor or its readings named alongside is a second answer as well
+      ENERGY.test(text) ||
+      /(?<![\p{L}])(?:power|потужн\p{L}*|енерго\p{L}*|показ\p{L}*|reading\p{L}*|вологіст\p{L}*|humidity)/iu.test(
+        text,
+      ) ||
+      result.sensorRef !== null)
   ) {
     return {
       ...result,
