@@ -6,6 +6,13 @@
   "timestamp": "2026-12-12T19:55:00Z",
   "actor": "codex",
   "event": "Owner installed Broker 1.20.0 and approved A2; DR #1428 A2 bundle nexolab-dr-20261212T194735Z-490b5f.nxs (18.9 MB, CAPTURED_RESTORE_UNVERIFIED) captured with no monitoring impact. Remaining DR: owner verify with key, B, C, D.",
+  "raspberry_entry_2380": {
+    "date": "2026-12-13",
+    "branch": "feat/2380-raspberry-entry",
+    "status": "needs_validation",
+    "evidence": "The preflight found the immediate Google redirect and missing new dashboard route. All 23 external-access tests passed. Local HTTPS Chromium exercised the pause control and explicit POST at 390 and 1440 px with a simulated provider redirect.",
+    "next": "Verify the old and new gateway scripts on the Pi, confirm CI and source, install only the entry with rollback and record the HTTPS result on #2380. Keep full SSO gated separately."
+  },
   "google_motion_2378": {
     "date": "2026-12-13",
     "branch": "feat/2378-login-waves",
