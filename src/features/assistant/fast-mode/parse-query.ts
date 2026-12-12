@@ -1764,7 +1764,11 @@ function metricIntent(
     if (currentExtreme(text, aggregations, period)) return null;
     return aggregations.length || period || STATISTICS.test(text) ? "pressure_statistics" : null;
   }
-  if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text))) return "compressor_runtime";
+  // #2283 (AI-06): «temperature while the compressor runs» is a temperature statistic restricted to an operating
+  // state (refused below), never the compressor's duty
+  if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text)) && !TEMPERATURE.test(text)) {
+    return "compressor_runtime";
+  }
   if (DEFROST.test(text)) return "defrost_events";
   if (ENERGY.test(text)) return "energy_statistics";
   if (TEMPERATURE.test(text) || WARMEST.test(text)) {
@@ -1802,14 +1806,21 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   }
   if (
     hasUnsupportedAggregation(question) ||
-    (inherited.includes("aggregation") && !aggregationsOf(text).length)
+    (inherited.includes("aggregation") && !aggregationsOf(text).length) ||
+    // #2283 review: the duty and the start count are computed for the period; the longest, shortest or average
+    // cycle (or a minimum, maximum or average of anything else) is not, and is never answered with the period's duty
+    (result.intent === "compressor_runtime" &&
+      aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current"))
   ) {
     unsupported.push("aggregation");
   }
   // #2279 review: an operating state («during defrost», «while the compressor runs», «при відкритих дверях») restricts
   // a measurement statistic like a value does; the tools cannot filter by it
+  const doorOrFan = /(?<![\p{L}])(?:fan|вентилятор\p{L}*|door|двер\p{L}*)/iu;
   const stateCondition =
-    [
+    // #2283 review: the compressor's duty «during defrost» or «while the door is open» would be the whole period's
+    (result.intent === "compressor_runtime" && (DEFROST.test(text) || doorOrFan.test(text))) ||
+    ([
       "temperature_statistics",
       "pressure_statistics",
       "compare_periods",
@@ -1822,9 +1833,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       // #2285: a chart restricted to an operating state would plot every state
       "chart",
     ].includes(result.intent) &&
-    (DEFROST.test(text) ||
-      COMPRESSOR.test(text) ||
-      /(?<![\p{L}])(?:fan|вентилятор\p{L}*|door|двер\p{L}*)/iu.test(text));
+      (DEFROST.test(text) || COMPRESSOR.test(text) || doorOrFan.test(text)));
   if (
     // a threshold count records its condition too, so a follow-up that changes the aggregation keeps it
     hasValueCondition(question) ||
@@ -2019,13 +2028,22 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       const compared = named && UNSUPPORTED_COMPARISON.has(named) ? named : (previous as FastPlan).intent;
       // #2279 review: alarms and data quality can be read but not compared in Fast Mode; the comparison is
       // handed on as a comparison, never answered as a single reading of the journal or of one period
-      if (compared === "active_alerts" || compared === "alert_history" || compared === "data_quality") {
+      // #2283 review: the compressor's duty is computed for one period only; a comparison is never one period's answer
+      if (
+        compared === "active_alerts" ||
+        compared === "alert_history" ||
+        compared === "data_quality" ||
+        compared === "compressor_runtime"
+      ) {
         return plan({
           intent: "analysis",
           lang,
           needsLlm: true,
           equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
-          reason: "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
+          reason:
+            compared === "compressor_runtime"
+              ? "Порівняння робочого часу компресора між періодами швидкий режим не виконує."
+              : "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
         });
       }
       return plan({ intent: compared, lang, equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null });

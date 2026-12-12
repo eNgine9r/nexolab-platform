@@ -52,6 +52,18 @@ const TABLE_TITLE: Record<string, string> = {
   get_temperature_statistics: "Статистика температури",
   get_pressure_statistics: "Статистика тиску",
   get_data_quality: "Якість даних",
+  get_compressor_runtime: "Робочий час компресора",
+};
+
+type CompressorRuntime = {
+  status?: string;
+  dutyPercent?: number | null;
+  coveragePercent?: number | null;
+  runningSeconds?: number | null;
+  observedSeconds?: number | null;
+  startCount?: number | null;
+  continuityBreaks?: number | null;
+  provenance?: { period?: { label?: string }; recordCount?: number; boundToEquipmentSince?: string | null };
 };
 
 /**
@@ -132,6 +144,28 @@ export function evidenceTables(
         tables.push({ title, columns: ["Датчик", "Значення", "Одиниця", "Стан", "Виміряно"], rows });
       return;
     }
+    if (tool === "get_compressor_runtime") {
+      // #2283 (AI-06): the computed values with their coverage; the raw readings are never part of the answer
+      const runtime = (result ?? {}) as CompressorRuntime;
+      if (runtime.status !== "available") return;
+      const period = runtime.provenance?.period?.label ?? "";
+      const since = time(runtime.provenance?.boundToEquipmentSince, timeZone);
+      tables.push({
+        ...(period ? { period } : {}),
+        title: [title, period, since ? `з ${since}` : ""].filter(Boolean).join(" · "),
+        columns: ["Показник", "Значення"],
+        rows: [
+          ["Kwork, %", number(runtime.dutyPercent)],
+          ["Покриття даних, %", number(runtime.coveragePercent)],
+          ["Час роботи, с", count(runtime.runningSeconds)],
+          ["Час спостереження, с", count(runtime.observedSeconds)],
+          ["Пусків", count(runtime.startCount)],
+          ["Розривів даних", count(runtime.continuityBreaks)],
+          ["Записів", count(runtime.provenance?.recordCount)],
+        ],
+      });
+      return;
+    }
     const list = items<Statistics>(result);
     if (!list.length) return;
     // #2285 review: a sensor bound to the cabinet during the period has a shorter period of its own; each row keeps it
@@ -206,6 +240,7 @@ export function evidenceTables(
 
 const TEXT_COLUMNS: ReadonlySet<string> = new Set([
   "Датчик",
+  "Показник",
   "Одиниця",
   "Стан",
   "Виміряно",

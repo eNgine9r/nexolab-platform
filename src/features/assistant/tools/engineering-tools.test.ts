@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { ASSISTANT_TOOLS, runAssistantTool, type ToolContext } from "./engineering-tools";
+import {
+  ASSISTANT_TOOLS,
+  getCompressorRuntime,
+  runAssistantTool,
+  type ToolContext,
+} from "./engineering-tools";
 import { AssistantToolError, createReadOnlyFetch, isAllowedAssistantPath } from "./read-only-fetch";
 import { resolveTimeRange } from "./time-range";
 
@@ -676,5 +681,165 @@ describe("engineering tools (#2278)", () => {
       total: 0,
     });
     expect(calls[0].url.searchParams.get("state")).toBe("active");
+  });
+});
+
+describe("compressor runtime (#2283, AI-06)", () => {
+  const BOUND = {
+    id: "binding-1",
+    equipment_id: equipmentId,
+    node_id: "edge-01",
+    controller_family: "embraco",
+    controller_equipment_id: "embraco-1",
+    unit_id: 1,
+    profile_version: "embraco-v1",
+    bound_at: "2026-12-01T00:00:00Z",
+    verified_from_telemetry: true,
+  };
+  const PERIOD_START = Date.parse("2026-12-10T12:00:00Z");
+  const respond = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+
+  /** Compressor speed every `stepMs`: off for 6 h, on for 6 h, off, on (from the start of the asked day). */
+  function speedHistory(stepMs = 60_000) {
+    return (url: URL) => {
+      const from = Date.parse(url.searchParams.get("from") as string);
+      const to = Date.parse(url.searchParams.get("to") as string);
+      const limit = Number(url.searchParams.get("limit") ?? 200);
+      const items = [];
+      for (let t = Math.ceil(from / stepMs) * stepMs; t < to; t += stepMs) {
+        const hour = Math.floor(((((t - PERIOD_START) % 86_400_000) + 86_400_000) % 86_400_000) / 3_600_000);
+        const on = (hour >= 6 && hour < 12) || hour >= 18;
+        items.push({
+          event_id: `speed-${t}`,
+          node_id: "edge-01",
+          captured_at: new Date(t).toISOString(),
+          metric: "compressor.speed",
+          value: on ? 3000 : 0,
+          unit: "rpm",
+          quality: "valid",
+          source: "embraco",
+          equipment_id: "embraco-1",
+          channel_id: "embraco-1:compressor.speed",
+          alarm: null,
+          raw_value: on ? 3000 : 0,
+          raw_status: 0,
+        });
+      }
+      items.reverse(); // newest first, as the API pages
+      const page = items.slice(0, limit);
+      return respond({
+        items: page,
+        count: page.length,
+        limit,
+        offset: 0,
+        next_offset: items.length > limit ? limit : null,
+        snapshot_at: "2026-12-11T12:00:00Z",
+      });
+    };
+  }
+
+  function runtimeApi(binding: unknown = BOUND, history = speedHistory()) {
+    return fakeApi({
+      [`/api/v1/equipment/${equipmentId}/controller-binding`]: () =>
+        binding ? respond(binding) : respond({ detail: "not found" }, 404),
+      "/api/v1/telemetry/history": history,
+    });
+  }
+
+  it("computes Kwork from the bound controller's speed with the controller screen's algorithm", async () => {
+    const { calls, context } = runtimeApi();
+    const result = await getCompressorRuntime(context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(ASSISTANT_TOOLS.get_compressor_runtime).toBe(getCompressorRuntime);
+    expect(result).toMatchObject({
+      status: "available",
+      equipmentId,
+      startCount: 2,
+      continuityBreaks: 0,
+      provenance: { kind: "calculated", boundToEquipmentSince: null, recordCount: 1440 },
+    });
+    // on 6 h + 5 h 59 min of 23 h 59 min observed (the last reading has no successor)
+    expect(result.runningSeconds).toBe(43_140);
+    expect(result.observedSeconds).toBe(86_340);
+    expect(result.dutyPercent).toBeCloseTo((43_140 / 86_340) * 100, 6);
+    expect(result.coveragePercent).toBeCloseTo((86_340 / 86_400) * 100, 6);
+    // the result carries computed values only, never the readings
+    expect(JSON.stringify(result)).not.toContain("speed-");
+    const history = calls.filter((call) => call.url.pathname === "/api/v1/telemetry/history");
+    expect(history.length).toBeGreaterThan(0);
+    for (const call of history) {
+      expect(call.init.method).toBe("GET");
+      expect(call.url.searchParams.get("metric")).toBe("compressor.speed");
+      expect(call.url.searchParams.get("equipment_id")).toBe("embraco-1");
+      expect(call.url.searchParams.get("node_id")).toBe("edge-01");
+      expect(call.url.searchParams.has("channel_id")).toBe(false);
+    }
+  });
+
+  it("counts only the time since the controller was bound to this cabinet", async () => {
+    const { calls, context } = runtimeApi({ ...BOUND, bound_at: "2026-12-11T00:00:00Z" });
+    const result = await getCompressorRuntime(context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(result.status).toBe("available");
+    expect(result.provenance.boundToEquipmentSince).toBe("2026-12-11T00:00:00.000Z");
+    expect(result.requestedSeconds).toBe(12 * 3600);
+    for (const call of calls.filter((item) => item.url.pathname === "/api/v1/telemetry/history")) {
+      expect(Date.parse(call.url.searchParams.get("from") as string)).toBeGreaterThanOrEqual(
+        Date.parse("2026-12-11T00:00:00Z"),
+      );
+    }
+  });
+
+  it("says why there is no value instead of making one up", async () => {
+    const none = runtimeApi(null);
+    const day = { type: "relative", hours: 24 };
+    const unbound = await runAssistantTool("get_compressor_runtime", none.context, {
+      equipmentId,
+      timeRange: day,
+    });
+    expect(unbound).toMatchObject({
+      status: "unavailable",
+      reason: "no compressor controller is bound to this equipment",
+      dutyPercent: null,
+    });
+    expect(none.calls.some((call) => call.url.pathname === "/api/v1/telemetry/history")).toBe(false);
+
+    const later = runtimeApi({ ...BOUND, bound_at: "2026-12-11T13:00:00Z" });
+    expect(
+      await runAssistantTool("get_compressor_runtime", later.context, { equipmentId, timeRange: day }),
+    ).toMatchObject({
+      status: "unavailable",
+      reason: "the controller was bound to this equipment after the period",
+    });
+
+    // 31 days of a reading every 10 s is far beyond the budget: refused after the first slice, not loaded
+    const dense = runtimeApi(BOUND, speedHistory(10_000));
+    const month = await runAssistantTool("get_compressor_runtime", dense.context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 31 * 24 },
+    });
+    expect(month).toMatchObject({
+      status: "unavailable",
+      reason: "too many readings in the period for one answer; choose a shorter period",
+    });
+    expect(
+      dense.calls.filter((call) => call.url.pathname === "/api/v1/telemetry/history").length,
+    ).toBeLessThan(40);
+  });
+
+  it("refuses a period longer than 31 days before any request", async () => {
+    const { calls, context } = runtimeApi();
+    await expect(
+      runAssistantTool("get_compressor_runtime", context, {
+        equipmentId,
+        timeRange: { type: "relative", hours: 32 * 24 },
+      }),
+    ).rejects.toMatchObject({ code: "invalid_parameters" });
+    expect(calls).toEqual([]);
   });
 });

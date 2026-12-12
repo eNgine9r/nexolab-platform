@@ -29,6 +29,8 @@ const READ_PATHS: readonly RegExp[] = [
   /^\/api\/v1\/equipment\/[^/]+$/,
   /^\/api\/v1\/equipment\/[^/]+\/structural-snapshot$/,
   /^\/api\/v1\/equipment\/[^/]+\/sensor-bindings$/,
+  // #2283 (AI-06): which compressor controller is bound to the cabinet, and since when
+  /^\/api\/v1\/equipment\/[^/]+\/controller-binding$/,
   /^\/api\/v1\/telemetry\/latest$/,
   /^\/api\/v1\/telemetry\/history\/aggregate$/,
   /^\/api\/v1\/alerts$/,
@@ -45,6 +47,47 @@ export function isAllowedAssistantPath(pathname: string): boolean {
   return READ_PATHS.some((pattern) => pattern.test(pathname));
 }
 
+/**
+ * #2283 (AI-06, Product Owner decision 2026-12-12): raw history only for the metrics an engineering calculation needs,
+ * of one controller (node and equipment named), over at most 31 days, one bounded page at a time. The readings stay
+ * inside the tool that computes the result; a language model never receives them.
+ */
+export const RAW_HISTORY_PATH = "/api/v1/telemetry/history";
+export const RAW_HISTORY_METRICS: ReadonlySet<string> = new Set(["compressor.speed"]);
+export const RAW_HISTORY_MAX_DAYS = 31;
+export const RAW_HISTORY_MAX_PAGE = 1000;
+const RAW_HISTORY_KEYS: ReadonlySet<string> = new Set([
+  "node_id",
+  "equipment_id",
+  "metric",
+  "from",
+  "to",
+  "snapshot_at",
+  "limit",
+  "offset",
+]);
+const RAW_HISTORY_REQUIRED = ["node_id", "equipment_id", "metric", "from", "to"] as const;
+
+export function isAllowedRawHistoryRequest(url: URL): boolean {
+  if (url.pathname !== RAW_HISTORY_PATH) return false;
+  const params = url.searchParams;
+  const keys = [...params.keys()];
+  // one value per key and nothing outside the list: no channel, quality or alarm filters, no second metric
+  if (keys.some((key) => !RAW_HISTORY_KEYS.has(key) || params.getAll(key).length !== 1)) return false;
+  if (RAW_HISTORY_REQUIRED.some((key) => !params.get(key))) return false;
+  if (!RAW_HISTORY_METRICS.has(params.get("metric") as string)) return false;
+  const from = Date.parse(params.get("from") as string);
+  const to = Date.parse(params.get("to") as string);
+  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return false;
+  if (to - from > RAW_HISTORY_MAX_DAYS * 24 * 3_600_000) return false;
+  const limit = params.get("limit");
+  if (limit !== null && !(/^[1-9]\d{0,3}$/.test(limit) && Number(limit) <= RAW_HISTORY_MAX_PAGE))
+    return false;
+  const offset = params.get("offset");
+  // the history loader pages by time; an offset beyond the first page is never needed
+  return offset === null || offset === "0";
+}
+
 export function createReadOnlyFetch(options: {
   apiBaseUrl: string;
   credentials: AssistantCredentials;
@@ -56,7 +99,11 @@ export function createReadOnlyFetch(options: {
     const request = input instanceof Request ? input : null;
     const url = new URL(request ? request.url : input instanceof URL ? input.href : String(input), base);
     const method = (init?.method ?? request?.method ?? "GET").toUpperCase();
-    if (method !== "GET" || url.origin !== base.origin || !isAllowedAssistantPath(url.pathname)) {
+    if (
+      method !== "GET" ||
+      url.origin !== base.origin ||
+      !(isAllowedAssistantPath(url.pathname) || isAllowedRawHistoryRequest(url))
+    ) {
       throw new AssistantToolError(
         "forbidden_request",
         `The assistant may not request ${method} ${url.pathname}`,

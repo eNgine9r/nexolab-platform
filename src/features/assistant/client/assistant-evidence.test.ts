@@ -288,6 +288,45 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     expect(tablesToCsv([table]).split("\r\n")[0]).not.toContain("Чернетка");
   });
 
+  it("shows the compressor duty as computed values, never as readings (#2283, AI-06)", () => {
+    const runtime = {
+      status: "available",
+      dutyPercent: 49.965,
+      coveragePercent: 99.93,
+      runningSeconds: 43_140,
+      observedSeconds: 86_340,
+      startCount: 2,
+      continuityBreaks: 0,
+      provenance: { period: { label: "останні 24 години" }, recordCount: 1440, boundToEquipmentSince: null },
+    };
+    const [table] = evidenceTables(
+      reply([{ tool: "get_compressor_runtime", params: { equipmentId: "cab-1" }, result: runtime }], {
+        plan: { intent: "compressor_runtime" } as AssistantReply["plan"],
+      }),
+    );
+    expect(table.title).toBe("Робочий час компресора · останні 24 години");
+    expect(table.columns).toEqual(["Показник", "Значення"]);
+    expect(table.rows).toEqual([
+      ["Kwork, %", "50.0"],
+      ["Покриття даних, %", "99.9"],
+      ["Час роботи, с", "43140"],
+      ["Час спостереження, с", "86340"],
+      ["Пусків", "2"],
+      ["Розривів даних", "0"],
+      ["Записів", "1440"],
+    ]);
+    const unavailable = evidenceTables(
+      reply([
+        {
+          tool: "get_compressor_runtime",
+          params: { equipmentId: "cab-1" },
+          result: { status: "unavailable" },
+        },
+      ]),
+    );
+    expect(unavailable).toEqual([]);
+  });
+
   it("adds no period column when no row reports a period", () => {
     const [table] = evidenceTables(
       reply([
