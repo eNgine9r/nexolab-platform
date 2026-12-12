@@ -287,6 +287,18 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
     return False
 
 
+def _literal_sql(value: ast.AST) -> bool:
+    """A string, an f-string, or text(...)/.bindparams() of one; never a name, subscript or collection."""
+    if isinstance(value, (ast.Constant, ast.JoinedStr)):
+        return True
+    if isinstance(value, ast.Call):
+        if isinstance(value.func, ast.Attribute) and value.func.attr == "bindparams":
+            return _literal_sql(value.func.value)
+        name = value.func.id if isinstance(value.func, ast.Name) else getattr(value.func, "attr", "")
+        return name == "text" and bool(value.args) and all(_literal_sql(arg) for arg in value.args)
+    return False
+
+
 def _local_bindings(function, constants: set[str], values: dict[str, list[str]], loops: dict,
                     sink: list[str]) -> tuple[set[str], dict[str, list[str]]]:
     """#2361 review: a local assignment or a parameter shadows a module constant. A shadowed name stays trusted only
@@ -311,7 +323,10 @@ def _local_bindings(function, constants: set[str], values: dict[str, list[str]],
     for name, assigned in bound.items():
         if name in loops:
             continue
-        if all(value is not None and _inspectable(value, constants, loops, values, sink) for value in assigned):
+        # only literal text is trusted locally: an alias (`statement = SQL`), a subscript or a tuple is not, so a
+        # shadowed or computed value can never pass through another name (#2361 review)
+        if all(value is not None and _literal_sql(value) and _inspectable(value, constants, loops, values, sink)
+               for value in assigned):
             local_constants.add(name)
             options = [_strings(value, values, loops) for value in assigned]
             if all(option is not None for option in options):
@@ -325,8 +340,8 @@ def _local_bindings(function, constants: set[str], values: dict[str, list[str]],
 
 
 def _called_helper(statement: ast.stmt, helpers: dict):
-    """The local helper a statement only calls (`_helper()` as a bare expression), or None."""
-    if (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)
+    """The local helper a statement only calls (`_helper()` or `return _helper()`, #2361 review), or None."""
+    if (isinstance(statement, (ast.Expr, ast.Return)) and isinstance(statement.value, ast.Call)
             and isinstance(statement.value.func, ast.Name)):
         return helpers.get(statement.value.func.id)
     return None

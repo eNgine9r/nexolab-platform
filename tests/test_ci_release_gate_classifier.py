@@ -201,6 +201,22 @@ class RevisionTests(unittest.TestCase):
         rendered = crg.revision_findings(revision('    verb = "DROP"\n    op.execute(f"{verb} TABLE old_data")', "    pass"))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", rendered)
 
+    def test_aliases_and_return_wrapped_helpers_are_followed(self) -> None:
+        """#2361 review: `statement = SQL` after shadowing; `return _unsupported()` in downgrade()."""
+        prelude = 'SQL = "SELECT 1"\n'
+        aliased = crg.revision_findings(revision(
+            '    SQL = "DROP" + " TABLE old_data"\n    statement = SQL\n    op.execute(statement)',
+            '    op.create_table("old_data")', prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", aliased)
+        plain_alias = crg.revision_findings(revision("    statement = SQL\n    op.execute(statement)", "    pass", prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", plain_alias)
+        raising = 'def _unsupported() -> None:\n    raise NotImplementedError("one way")\n'
+        wrapped = crg.revision_findings(revision('    op.create_table("t")', "    return _unsupported()", raising))
+        self.assertIn("downgrade() raises", wrapped)
+        empty = 'def _nothing() -> None:\n    return None\n'
+        self.assertIn("downgrade() does nothing",
+                      crg.revision_findings(revision('    op.create_table("t")', "    return _nothing()", empty)))
+
     def test_destructive_sql_inside_downgrade_only_is_reversible(self) -> None:
         text = revision('    op.execute("INSERT INTO t VALUES (1)")', '    op.execute("DELETE FROM t WHERE id = 1")')
         self.assertEqual(crg.revision_findings(text), [])
