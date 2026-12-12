@@ -323,6 +323,8 @@ export async function answerQuestion(
   // the resolved quantities stay in the remembered plan, so «and over the last hour?» keeps the same measurements
   const analysisPlan: FastPlan = {
     ...fast.plan,
+    // the equipment actually analysed (the page's, when the question names none) stays with the follow-ups
+    equipmentRef: fast.plan.sensorRef ? fast.plan.equipmentRef : equipment,
     metric: quantities.metrics.length === 1 ? quantities.metrics[0] : null,
     ...(quantities.metrics.length > 1
       ? { quantities: quantities.metrics.filter((item) => item !== null) }

@@ -329,6 +329,29 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("keeps the page's equipment it analysed for follow-ups", async () => {
+    const { run, calls } = fakeTools();
+    const first = await answerQuestion(
+      "Analyse temperature yesterday",
+      { run },
+      {
+        ...OPTIONS,
+        currentEquipment: "CoolesSlim VCC L1250",
+      },
+    );
+    expect(first).toMatchObject({ mode: "answer", source: "facts" });
+    expect(first.conversation.turns.at(-1)?.plan.equipmentRef).toBe("CoolesSlim VCC L1250");
+    // without page context, or on another page, the follow-up stays on the equipment analysed
+    const conversation = JSON.parse(JSON.stringify(first.conversation));
+    const second = await answerQuestion("and over the last hour?", { run }, { ...OPTIONS, conversation });
+    expect(second).toMatchObject({ mode: "answer", source: "facts" });
+    expect(second.plan.equipmentRef).toBe("CoolesSlim VCC L1250");
+    expect(calls.filter((call) => call.name === "get_temperature_statistics").at(-1)?.params).toMatchObject({
+      equipmentId: "cab-1",
+      timeRange: { type: "relative", hours: 1 },
+    });
+  });
+
   it("keeps the analysed quantity for a period-only follow-up", async () => {
     const { run, calls } = fakeTools();
     const first = await answerQuestion("Analyse pressure of CoolesSlim yesterday", { run }, OPTIONS);
