@@ -330,6 +330,16 @@ class RevisionTests(unittest.TestCase):
                                                 'SQL = "SELECT 1"\nfor SQL in ("DROP" + " TABLE old_data",):\n    pass\n'))
         self.assertIn("upgrade() executes an expression that cannot be inspected", looped)
 
+    def test_every_execution_method_is_inspected(self) -> None:
+        """#2361 review: cursor().executemany("UPDATE readings " + "SET value = ?", rows) bypassed the check."""
+        for call in ('op.get_bind().connection.cursor().executemany("UPDATE readings " + "SET value = ?", [(0,)])',
+                     'cursor.execute_batch(build())', 'cursor.executemany("UPDATE readings SET value = ?", rows)'):
+            with self.subTest(call=call):
+                found = crg.revision_findings(revision(f"    {call}", '    op.execute("UPDATE readings SET value = NULL")'))
+                self.assertTrue(any("cannot be inspected" in f or "overwrites stored values" in f for f in found), found)
+        procedure = crg.revision_findings(revision('    cursor.callproc("reset_readings")', "    pass"))
+        self.assertIn("upgrade() calls a stored procedure that cannot be inspected", procedure)
+
     def test_comment_removal_is_quote_aware(self) -> None:
         """#2361 review: a quoted -- and an inter-keyword comment in one statement."""
         for statement, label in (

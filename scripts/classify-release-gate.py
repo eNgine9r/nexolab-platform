@@ -412,7 +412,13 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
     return False
 
 
-EXECUTE_CALLS = {"execute", "exec_driver_sql", "executescript"}
+EXECUTE_CALLS = {"execute", "exec_driver_sql", "executescript", "executemany"}
+
+
+def _executes(name: str) -> bool:
+    """Every SQL execution method, by name (#2361 review): execute, executemany, executescript, exec_driver_sql, and any
+    other `exec…` method of a connection or DBAPI cursor."""
+    return name in EXECUTE_CALLS or name.lower().startswith("exec")
 
 
 def _complete_literals(arguments: list[ast.AST]) -> list[str]:
@@ -675,6 +681,8 @@ def revision_findings(source: str) -> list[str]:
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
+                if isinstance(node, ast.Attribute) and node.attr == "callproc":
+                    findings.append("upgrade() calls a stored procedure that cannot be inspected")
                 if ((isinstance(node, ast.Name) and node.id in ORM_NAMES)
                         or (isinstance(node, ast.Attribute) and ORM_ATTRIBUTES.match(node.attr))):
                     findings.append("upgrade() writes through an ORM session that cannot be inspected")
@@ -687,12 +695,12 @@ def revision_findings(source: str) -> list[str]:
                         DESTRUCTIVE_VERB.search(node.attr) and node.attr not in SCHEMA_ONLY_DROPS)):
                     findings.append(f"upgrade() calls {node.attr}")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                        and node.func.attr in EXECUTE_CALLS
+                        and _executes(node.func.attr)
                         and not all(_inspectable(sql, local_constants, loops, local_values, rendered)
                                     for sql in _sql_arguments(node))):
                     findings.append("upgrade() executes an expression that cannot be inspected")
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
-                        node.func.attr in EXECUTE_CALLS:
+                        _executes(node.func.attr):
                     rendered.extend(_complete_literals(_sql_arguments(node)))
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                         and node.func.id not in helpers and node.func.id not in SAFE_CALLS
