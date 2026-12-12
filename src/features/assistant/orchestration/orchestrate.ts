@@ -227,11 +227,11 @@ function analysisQuantities(
   if (plan.quantities?.length) return { metrics: plan.quantities, assumed: false };
   const named = namedQuantities(normalizeQuery(question));
   if (named.length) return { metrics: named, assumed: false };
-  // a follow-up of an energy, refrigeration-circuit, compressor, defrost or alarm question keeps its subject, which the
-  // measurement facts cannot cover
-  if (previous && OTHER_SUBJECTS.has(previous.intent)) return null;
-  // a follow-up about the same target («Write a conclusion» after a pressure analysis) keeps the previous quantity
+  // a follow-up about the same target keeps the previous subject: an energy, refrigeration-circuit, compressor, defrost
+  // or alarm question stays one (the measurement facts cannot cover it), and «Write a conclusion» after a pressure
+  // analysis stays about pressure; a newly named target starts afresh
   if (previous && previous.equipmentRef === plan.equipmentRef && previous.sensorRef === plan.sensorRef) {
+    if (OTHER_SUBJECTS.has(previous.intent)) return null;
     if (previous.metric) return { metrics: [previous.metric], assumed: false };
     if (previous.quantities?.length) return { metrics: previous.quantities, assumed: false };
   }

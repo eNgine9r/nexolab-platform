@@ -507,6 +507,22 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
       expect(conclusion.facts).toHaveLength(0);
     }
     expect(calls).toHaveLength(0);
+    // a newly named target does not inherit the subject
+    const energy = parseQuery("Energy of CoolesSlim yesterday", OPTIONS);
+    const other = await answerQuestion(
+      "Analyse OtherCabinet yesterday",
+      { run },
+      {
+        ...OPTIONS,
+        equipment: [...(OPTIONS.equipment ?? []), { name: "OtherCabinet" }],
+        conversation: {
+          version: 1,
+          turns: [{ plan: JSON.parse(JSON.stringify(energy)), at: NOW.toISOString() }],
+        },
+      },
+    );
+    expect(other.mode).not.toBe("not_supported");
+    expect(other.plan.equipmentRef).toBe("OtherCabinet");
   });
 
   it("searches every cabinet for a newly named sensor instead of the inherited equipment", async () => {
