@@ -1,3 +1,19 @@
+## 2026-12-12 (20) — the AI assistant is off unless a build turns it on
+
+- **Merged after exact-head GREEN:** #2316 `dc14c05a` (head `ad5d2c47`), part of AI-11 #2288.
+- **Why it was needed:** the «AI Асистент» page is in `main`, so any frontend build from `main`, the Smart Layout package S1 included, would have shown it.
+- **How it works now:**
+  - `assistantEnabled()` is true only for `NEXT_PUBLIC_NEXOLAB_ASSISTANT=on`, and the release scripts pass no such argument.
+  - While off, there is no menu item and no «Запитати AI», and `/assistant` only says the assistant is off and reads nothing.
+- **Update package plan:** `docs/operations/smart-layout-ai-lite-update-package.md` now says S2 is «off in S1». Turning AI on is a separate build and owner decision (AI-11, after the Pi acceptance AI-10 #2287); its rollback is the previous frontend artifact.
+- **Still open:**
+  - AI-08 part 2: charts inside the answer;
+  - AI-04 and AI-06: not started;
+  - AI-10: blocked on Pi access;
+  - AI-11 activation: needs owner approval.
+- **Space:** unchanged at 21.90 GiB free; owner approval IDs and the decision on about 12 GB or DR media are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (19) — AI-08 part 1 (evidence tables and exports) merged; charts in answers remain
 
 - **Merged after exact-head GREEN:** #2314 AI-08 part 1 `2e3efe98` (head `ae04c501`); all review threads are resolved.

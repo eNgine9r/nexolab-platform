@@ -14178,6 +14178,24 @@
         "e2e/",
         ".project/"
       ]
+    },
+    {
+      "issue": 2288,
+      "title": "AI-11 AI Lite: release readiness, documentation, disable switch, update and rollback",
+      "lifecycle": "queued",
+      "scope": "Part 1 merged #2316 dc14c05a (2026-12-12): build switch NEXT_PUBLIC_NEXOLAB_ASSISTANT=on; off by default in release builds (no menu, no cabinet entry, /assistant reads nothing); update package plan S2 «off in S1». Remaining: admin status, model/runtime status, guarded installation; activation needs owner approval after AI-10 (#2287, Pi acceptance).",
+      "branch": "feat/2288-assistant-disable-switch",
+      "depends_on": [
+        2286
+      ],
+      "permitted_paths": [
+        "src/features/assistant/",
+        "src/components/assistant/",
+        "src/components/dashboard/",
+        "docs/",
+        "e2e/",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [
