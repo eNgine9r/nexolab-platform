@@ -176,6 +176,28 @@ def _is_noop(body: list[ast.stmt]) -> bool:
     return True
 
 
+# plain calls that never touch data: builtins and the usual SQLAlchemy/Alembic constructors imported by name
+SAFE_CALLS = {"len", "str", "int", "float", "bool", "list", "dict", "set", "tuple", "sorted", "range", "enumerate",
+              "zip", "print", "isinstance", "getattr", "hasattr", "repr", "min", "max", "any", "all", "text",
+              "Column", "ForeignKey", "Index", "UniqueConstraint", "CheckConstraint", "PrimaryKeyConstraint",
+              "ForeignKeyConstraint", "column", "table", "select", "and_", "or_", "func", "literal_column",
+              "date", "datetime", "timedelta", "timezone", "uuid4", "Decimal"}
+
+
+def _reachable(start: ast.AST, helpers: dict) -> list:
+    """``start`` and every local helper it calls, transitively."""
+    seen: dict[int, ast.AST] = {id(start): start}
+    queue = [start]
+    while queue:
+        for node in ast.walk(queue.pop()):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in helpers:
+                helper = helpers[node.func.id]
+                if id(helper) not in seen:
+                    seen[id(helper)] = helper
+                    queue.append(helper)
+    return list(seen.values())
+
+
 def revision_findings(source: str) -> list[str]:
     """Reasons why a revision cannot be undone by its downgrade; empty when it can."""
     try:
@@ -191,14 +213,27 @@ def revision_findings(source: str) -> list[str]:
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     elif any(isinstance(statement, ast.Raise) for statement in downgrade.body):
         findings.append("downgrade() raises")
+    helpers = {node.name: node for node in tree.body
+               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
     if upgrade is None:
         findings.append("no upgrade()")
     else:
-        for node in ast.walk(upgrade):
-            if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:
-                findings.append(f"upgrade() calls {node.attr}")
-    # SQL text anywhere outside downgrade(): module constants are often executed by upgrade()
-    skip = {id(node) for node in ast.walk(downgrade)} if downgrade else set()
+        # #2361 review: an operation moved into a local helper still runs on upgrade; follow the helpers that
+        # upgrade() reaches, and flag calls to names that are neither local helpers nor known-safe callables
+        for function in _reachable(upgrade, helpers):
+            for node in ast.walk(function):
+                if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:
+                    findings.append(f"upgrade() calls {node.attr}")
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                        and node.func.id not in helpers and node.func.id not in SAFE_CALLS
+                        and not node.func.id.endswith(("Error", "Exception"))):
+                    findings.append(f"upgrade() calls an uninspected helper: {node.func.id}")
+    # SQL text anywhere except in downgrade() and in helpers only downgrade() reaches: module constants are
+    # often executed by upgrade()
+    upgrade_side = {id(function) for function in _reachable(upgrade, helpers)} if upgrade else set()
+    downgrade_only = [function for function in (_reachable(downgrade, helpers) if downgrade else [])
+                      if id(function) not in upgrade_side]
+    skip = {id(node) for function in downgrade_only for node in ast.walk(function)}
     for node in ast.walk(tree):
         if id(node) in skip or not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
             continue

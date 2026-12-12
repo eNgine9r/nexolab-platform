@@ -106,6 +106,19 @@ class RevisionTests(unittest.TestCase):
         truncate = crg.revision_findings(revision('    op.execute("TRUNCATE alert_transitions")', "    pass"))
         self.assertIn("destructive SQL outside downgrade(): TRUNCATE", truncate)
 
+    def test_destructive_operations_in_upgrade_helpers_are_found(self) -> None:
+        """#2361 review: moving drop_table into a helper does not hide it; downgrade-only helpers do not count."""
+        prelude = ('def _remove_old_data() -> None:\n    _really_remove()\n\n\n'
+                   'def _really_remove() -> None:\n    op.drop_table("old_data")\n\n\n'
+                   'def _restore() -> None:\n    op.execute("DELETE FROM t WHERE id = 1")\n    op.drop_column("t", "c")\n')
+        hidden = crg.revision_findings(revision("    _remove_old_data()", '    op.create_table("old_data")', prelude))
+        self.assertIn("upgrade() calls drop_table", hidden)
+        downgrade_only = crg.revision_findings(revision('    op.add_column("t", c)', "    _restore()", prelude))
+        self.assertEqual(downgrade_only, [])
+        imported = crg.revision_findings(revision("    cleanup_rows()", "    pass",
+                                                  "from app.maintenance import cleanup_rows\n"))
+        self.assertIn("upgrade() calls an uninspected helper: cleanup_rows", imported)
+
     def test_destructive_sql_inside_downgrade_only_is_reversible(self) -> None:
         text = revision('    op.execute("INSERT INTO t VALUES (1)")', '    op.execute("DELETE FROM t WHERE id = 1")')
         self.assertEqual(crg.revision_findings(text), [])
