@@ -2772,9 +2772,15 @@ class BrokerV118GrantLimitTests(unittest.TestCase):
         self.assertEqual(broker_module.GRANT_MAX_SWITCHES, 12)
         self.assertEqual(broker_module.GRANT_MAX_TTL_DAYS, 30)
         self.assertEqual(broker_module.GRANT_WINDOW_SECONDS, 24 * 3600)
-        self.assertEqual(broker_module.VERSION, "1.20.0")
+        self.assertEqual(broker_module.VERSION, "1.20.1")
         self.assertEqual(broker_module.NEVER_GRANTABLE.pattern,
                          r"^(deploy\.backend|backup\.|network\.|wifi\.|storage\.remove|service\.)")
+
+    def test_container_inspect_survives_bind_mounts(self) -> None:
+        """#2374: `.Name` on a bind mount aborted docker.container; the mounts line uses `index`."""
+        mounts = [line for line in broker_module.DOCKER_INSPECT_FORMAT.split("\n") if "range .Mounts" in line][0]
+        self.assertIn('name={{index . "Name"}}', mounts)
+        self.assertNotIn("{{.Name}}", mounts)
 
     def test_a_twelve_switch_grant_is_valid_and_a_thirteen_switch_grant_is_refused(self) -> None:
         self.broker.grant("test-release", days=30, switches=12)

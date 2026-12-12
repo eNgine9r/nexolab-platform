@@ -103,6 +103,10 @@ The pinned Stage 2 tool builds `FROM` a local `node:` tag of the proven base, ne
 
 Further handlers (Stage 3 backend recreation) come as separate reviewed releases, applied by the owner with `upgrade`, with an approval per run.
 
+## `docker.container` with bind mounts (v1.20.1, #2374)
+
+`docker.container` failed for containers with a bind mount (for example the Telemetry Service): the template read `.Name`, which a bind mount does not have. The mounts line now uses `index . "Name"`, which is empty for a bind mount. Read-only; nothing else changes. Installed by the owner together with the next broker change.
+
 ## Standing grants for frontend releases (v1.8, #1881)
 
 The owner can let the agent release the **frontend** without a per-run approval. A grant does not add a privilege: every grantable op already exists and keeps all its run-time checks. It only replaces the single-use approval for a fixed set of ops.
