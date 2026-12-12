@@ -36,7 +36,14 @@ def load():
 
 
 def build_artifact(
-    path: Path, *, https: bool = True, tamper: bool = False, extra_member=None, source: str = SOURCE, build: str = BUILD
+    path: Path,
+    *,
+    https: bool = True,
+    tamper: bool = False,
+    extra_member=None,
+    source: str = SOURCE,
+    build: str = BUILD,
+    contract: str | None = None,
 ) -> str:
     files = {
         ".next/BUILD_ID": f"{build}\n".encode(),
@@ -65,10 +72,15 @@ def build_artifact(
         "frontend-build-id.txt": f"{build}\n".encode(),
         "frontend-public-contract.txt": f"status=PASS\nbuild_id={build}\n".encode(),
         "frontend-runtime-contract.txt": (
-            "runtime_mode=live\n"
-            f"api_base_url={'https://edge.example.test' if https else 'same-origin'}\n"
-            "auth_provider=local\n"
-            f"external_https_stage={'true' if https else 'false'}\n"
+            contract
+            if contract is not None
+            else (
+                "runtime_mode=live\n"
+                f"api_base_url={'https://edge.example.test' if https else 'same-origin'}\n"
+                f"websocket_url={'wss://edge.example.test/api/v1/telemetry/live' if https else 'same-origin'}\n"
+                "auth_provider=local\n"
+                f"external_https_stage={'true' if https else 'false'}\n"
+            )
         ).encode(),
     }
     checksums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n" for name, data in members.items())
@@ -152,12 +164,37 @@ class ArtifactVerification(unittest.TestCase):
         digest = build_artifact(self.zip)
         with self.assertRaisesRegex(self.module.ReleaseError, "ZIP SHA-256"):
             self.module.verify_artifact(self.zip, self.module.Expectation("0" * 64, SOURCE, BUILD))
-        digest = build_artifact(self.zip, https=False)
+        # ADR 0013 (#2330): a same-origin build is accepted; a LAN build with an absolute origin is not
+        digest = build_artifact(
+            self.zip,
+            contract="runtime_mode=live\napi_base_url=http://172.18.48.66:8082\n"
+            "websocket_url=ws://172.18.48.66:8082/api/v1/telemetry/live\nauth_provider=local\n"
+            "external_https_stage=false\n",
+        )
         with self.assertRaisesRegex(self.module.ReleaseError, "external_https_stage"):
             self.module.verify_artifact(self.zip, self.module.Expectation(digest, SOURCE, BUILD))
         digest = build_artifact(self.zip, tamper=True)
         with self.assertRaisesRegex(self.module.ReleaseError, "internal checksum"):
             self.module.verify_artifact(self.zip, self.module.Expectation(digest, SOURCE, BUILD))
+
+    def test_accepts_one_same_origin_artifact_only_with_both_endpoints_and_local_auth(self):
+        """ADR 0013 (#2330): one same-origin artifact for both gateways; nothing looser."""
+        digest = build_artifact(self.zip, https=False)
+        contract = self.module.verify_artifact(self.zip, self.module.Expectation(digest, SOURCE, BUILD))
+        self.assertEqual(contract["runtime.api_base_url"], "same-origin")
+        base = "runtime_mode=live\napi_base_url=same-origin\nwebsocket_url=same-origin\n"
+        for contract_text in (
+            base + "auth_provider=disabled\nexternal_https_stage=false\n",
+            base + "auth_provider=supabase\nexternal_https_stage=false\n",
+            "runtime_mode=live\napi_base_url=same-origin\nwebsocket_url=ws://172.18.48.66:8082/x\n"
+            "auth_provider=local\nexternal_https_stage=false\n",
+            "runtime_mode=live\napi_base_url=same-origin\nauth_provider=local\nexternal_https_stage=false\n",
+            base + "auth_provider=local\n",
+            base + "auth_provider=local\nexternal_https_stage=true\n",
+        ):
+            digest = build_artifact(self.zip, contract=contract_text)
+            with self.assertRaises(self.module.ReleaseError, msg=contract_text):
+                self.module.verify_artifact(self.zip, self.module.Expectation(digest, SOURCE, BUILD))
 
     def test_member_safety(self):
         def member(name, link=None):
