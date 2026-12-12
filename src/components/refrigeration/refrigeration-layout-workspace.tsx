@@ -498,7 +498,7 @@ function PhotoUploadCard({
         type="file"
         accept="image/jpeg,image/png,image/webp"
         className="sr-only"
-        aria-label="Вибрати production-фото обладнання"
+        aria-label="Вибрати фото обладнання для схеми"
         disabled={!canEditDraft}
         onChange={onChange}
       />

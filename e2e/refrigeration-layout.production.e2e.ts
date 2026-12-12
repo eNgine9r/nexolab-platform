@@ -812,7 +812,7 @@ test("stages multiple chamber sensors and persists them in one atomic transactio
     });
     await expect(lifecycleDialog).toBeVisible();
 
-    await lifecycleDialog.getByLabel("Вибрати production-фото обладнання").setInputFiles({
+    await lifecycleDialog.getByLabel("Вибрати фото обладнання для схеми").setInputFiles({
       name: "too-large.png",
       mimeType: "image/png",
       buffer: oversizedImage,
@@ -836,7 +836,7 @@ test("stages multiple chamber sensors and persists them in one atomic transactio
         response.request().method() === "PUT" &&
         new URL(response.url()).pathname === `/api/v1/equipment/${equipment.id}/layout/draft`,
     );
-    await lifecycleDialog.getByLabel("Вибрати production-фото обладнання").setInputFiles({
+    await lifecycleDialog.getByLabel("Вибрати фото обладнання для схеми").setInputFiles({
       name: "showcase-acceptance.png",
       mimeType: "image/png",
       buffer: equipmentPhoto,
@@ -1176,7 +1176,7 @@ test("configures a refrigeration circuit through canonical operator authority", 
   await expect(lifecycleSection.getByText(/r2 · Неактивний/)).toBeVisible();
 
   await bindingsSection.getByLabel("Час набуття чинності наступної зміни прив’язки").fill("2026-09-18T10:20");
-  await suctionCard.getByRole("button", { name: "Завершити binding" }).click();
+  await suctionCard.getByRole("button", { name: "Завершити прив’язку" }).click();
   await expect(suctionCard.getByText("Прив’язку не задано.")).toBeVisible();
 
   const circuitsResponse = await page.request.get(`${apiBaseUrl}/api/v1/refrigeration/circuits`);

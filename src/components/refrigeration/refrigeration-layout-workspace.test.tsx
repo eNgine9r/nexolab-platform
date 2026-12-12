@@ -126,7 +126,7 @@ describe("RefrigerationLayoutWorkspace", () => {
     const file = new File(["image-bytes"], "production.webp", {
       type: "image/webp",
     });
-    fireEvent.change(screen.getByLabelText("Вибрати production-фото обладнання"), {
+    fireEvent.change(screen.getByLabelText("Вибрати фото обладнання для схеми"), {
       target: { files: [file] },
     });
 
