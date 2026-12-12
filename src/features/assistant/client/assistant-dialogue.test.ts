@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   equipmentNamedByCode,
   failureMessage,
+  parserEquipment,
   PERIOD_CHOICES,
   replySource,
   replyStatus,
@@ -67,5 +68,18 @@ describe("«AI Асистент» dialogue helpers (#2284, AI-07)", () => {
     expect(equipmentNamedByCode("FIRSTCABX", twins)).toBeNull();
     expect(equipmentNamedByCode("a.b", [{ id: "x", code: "a.b" }])).toBe("x");
     expect(equipmentNamedByCode("axb", [{ id: "x", code: "a.b" }])).toBeNull();
+  });
+
+  it("gives the parser one entry per name with every code (#2284 review)", () => {
+    expect(
+      parserEquipment([
+        { name: "CoolesSlim VCC L1250", code: "FIRSTCAB" },
+        { name: "coolesslim vcc l1250", code: "SECONDCAB" },
+        { name: "OtherCabinet", code: null },
+      ]),
+    ).toEqual([
+      { name: "CoolesSlim VCC L1250", aliases: ["FIRSTCAB", "SECONDCAB"] },
+      { name: "OtherCabinet", aliases: [] },
+    ]);
   });
 });

@@ -12,7 +12,12 @@ import { answerQuestion, type AssistantReply } from "../orchestration/orchestrat
 import { AssistantToolError, type AssistantCredentials } from "../tools/read-only-fetch";
 import { runAssistantTool, type ToolContext } from "../tools/engineering-tools";
 
-import { equipmentNamedByCode, failureMessage, MAX_QUESTION_LENGTH } from "./assistant-dialogue";
+import {
+  equipmentNamedByCode,
+  failureMessage,
+  MAX_QUESTION_LENGTH,
+  parserEquipment,
+} from "./assistant-dialogue";
 
 /**
  * #2284 (AI-07): one dialogue of the «AI Асистент» page. Every question goes through the AI-05 orchestrator with the
@@ -176,7 +181,7 @@ export function useAssistantDialogue(options: {
           question,
           { run: createRunner(context) },
           {
-            equipment: equipment.map((item) => ({ name: item.name, aliases: item.code ? [item.code] : [] })),
+            equipment: parserEquipment(equipment),
             currentEquipment: selected?.name ?? null,
             // #2284 review: names are not unique; the cabinet is read by its id
             currentEquipmentId: preferredId,
@@ -186,8 +191,13 @@ export function useAssistantDialogue(options: {
         );
         // stopped or replaced: «Зупинити» or «Новий діалог» already settled this entry
         if (controller.signal.aborted) return;
+        // #2284 review: the cabinet named by code is kept only when its question moved the conversation; an unanswered
+        // question leaves the previous question, and its cabinet, in place
+        const moved =
+          JSON.stringify(reply.conversation.turns.at(-1) ?? null) !==
+          JSON.stringify(conversation.current.turns.at(-1) ?? null);
         conversation.current = reply.conversation;
-        if (explicit) namedByCode.current = explicit;
+        if (explicit && moved) namedByCode.current = explicit;
         settle({ reply });
       } catch (error) {
         if (controller.signal.aborted) return;

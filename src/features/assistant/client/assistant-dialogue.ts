@@ -51,6 +51,24 @@ export function withPeriod(question: string, choice: PeriodChoice): string {
 export const MAX_QUESTION_LENGTH = 500;
 
 /**
+ * #2284 review: the equipment the question parser knows, one entry per name with every code as an alias. Same-named
+ * cabinets are one name to the parser (so naming it is not «two pieces of equipment»); their identity is settled by
+ * the selected id or by a code in the question.
+ */
+export function parserEquipment(
+  equipment: readonly { name: string; code: string | null }[],
+): { name: string; aliases: string[] }[] {
+  const byName = new Map<string, { name: string; aliases: string[] }>();
+  for (const item of equipment) {
+    const key = item.name.trim().toLowerCase();
+    const entry = byName.get(key) ?? { name: item.name, aliases: [] };
+    if (item.code && !entry.aliases.includes(item.code)) entry.aliases.push(item.code);
+    byName.set(key, entry);
+  }
+  return [...byName.values()];
+}
+
+/**
  * #2284 review: the equipment a question names by its unique code («FIRSTCAB»), or null. Names are not unique, codes
  * are; a code in the question identifies its cabinet even when another one with the same name is selected.
  */
