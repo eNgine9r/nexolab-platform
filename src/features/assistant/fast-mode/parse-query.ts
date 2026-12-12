@@ -1825,10 +1825,11 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     const statistic = STATISTIC_INTENTS.has(intent);
     const alerts = intent === "active_alerts" || intent === "alert_history";
     // #2279 review: a sensor named in an alarm question is kept, so the scope guard can see it
-    const sensor = alerts ? sensorRef : (sensorRef ?? (inherit ? (previous?.sensorRef ?? null) : null));
-    // #2279 review: an alert question is scoped only by what it names; the page does not narrow it silently
+    // #2279 review: an alarm follow-up keeps the conversation's sensor and equipment («And active alarms?» after
+    // «alarm history of CoolesSlim»), so the scope guard still sees them; only the page does not narrow it silently
+    const sensor = sensorRef ?? (inherit ? (previous?.sensorRef ?? null) : null);
     const equipment = alerts
-      ? equipmentRef
+      ? (equipmentRef ?? (inherit ? (previous?.equipmentRef ?? null) : null))
       : (equipmentRef ?? (inherit ? previous?.equipmentRef : null) ?? context.currentEquipment ?? null);
     const statisticPeriod = period ?? inheritedPeriod;
     if (
@@ -1947,7 +1948,8 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       inherit &&
       (previous?.intent === "temperature_statistics" ||
         previous?.intent === "pressure_statistics" ||
-        previous?.intent === "compare_periods") &&
+        previous?.intent === "compare_periods" ||
+        previous?.intent === "data_quality") &&
       !asksNow;
     if (historyFollowUp && bothQuantities) {
       // #2279 review: «And temperature and pressure?» after a history question asks for one quantity
@@ -1955,6 +1957,17 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
         intent: "clarify",
         lang,
         reason: "Уточніть, будь ласка, одну величину: температуру чи тиск.",
+      });
+    }
+    if (historyFollowUp && previous?.intent === "data_quality") {
+      // #2279 review: «And pressure?» after a data-quality question is the quality of pressure for the same period
+      return plan({
+        ...previous,
+        lang,
+        metric: metric ?? previous.metric,
+        timeRange: period ?? previous.timeRange,
+        assumedPeriod: period ? false : previous.assumedPeriod,
+        reason: null,
       });
     }
     if (historyFollowUp && previous?.intent === "compare_periods") {

@@ -1294,6 +1294,21 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("keeps quality and alarm scope in follow-ups (#2279 review)", () => {
+    const quality = parseQuery("data quality of temperature of CoolesSlim yesterday", CONTEXT);
+    expect(parseQuery("And pressure?", { ...CONTEXT, previous: quality })).toMatchObject({
+      intent: "data_quality",
+      metric: "pressure",
+      timeRange: { label: "вчора" },
+    });
+    const history = parseQuery("alarm history of CoolesSlim yesterday", CONTEXT);
+    expect(history.equipmentRef).not.toBeNull();
+    expect(parseQuery("And active alarms?", { ...CONTEXT, previous: history })).toMatchObject({
+      intent: "active_alerts",
+      equipmentRef: history.equipmentRef,
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
