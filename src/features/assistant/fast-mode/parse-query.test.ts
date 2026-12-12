@@ -1045,6 +1045,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "середній тиск вітрини, коли тиск між 2 і 4",
       "average temperature of CoolesSlim today outside 2 to 8 °C",
       "середня температура вітрини поза 2–8 °C",
+      "average pressure of CoolesSlim below one bar yesterday",
+      "середня температура вітрини нижче нуля",
       "максимальний тиск вітрини, коли тиск дорівнює 2 бар",
       "середня температура вітрини від 2 до 8 градусів",
     ]) {
@@ -1058,6 +1060,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "середня температура з 2 до 4 годин тому",
       "average temperature of CoolesSlim between 2 and 4 hours ago",
       "average temperature between 01.12 and 03.12",
+      "show readings of more than one sensor of CoolesSlim",
     ]) {
       expect(hasValueCondition(question)).toBe(false);
     }

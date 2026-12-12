@@ -503,6 +503,12 @@ export function hasValueCondition(text: string): boolean {
       "iu",
     ).test(text) ||
     new RegExp(range, "iu").test(text) ||
+    // #2279 review: a threshold written in words («below one bar», «нижче нуля», «above eight degrees») is a
+    // condition when a unit, the end of the clause or a period word follows it («more than one sensor» is not)
+    new RegExp(
+      String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|двадцят\p{L}*|тридцят\p{L}*)(?:${unit}|\s*(?:$|[.,;?!)])|\s+(?:yesterday|today|during|for|in|over|вчора|учора|сьогодні|за|протягом)(?![\p{L}]))`,
+      "iu",
+    ).test(text) ||
     // #2279 review: a unitless range that qualifies a measurement («when temperature is between 2 and 8», «коли тиск
     // між 2 і 4») is a condition too; durations and clock ranges are not
     new RegExp(
