@@ -138,6 +138,16 @@ describe("assistant evidence views (#2285, AI-08)", () => {
 
   it("links the cabinet the answer read, names files without user data and marks a conclusion as a draft", () => {
     expect(chartEquipmentId(reply(STATISTICS))).toBe("cab-1");
+    // a sensor found in the second cabinet searched: the link opens that cabinet (#2285 review)
+    expect(
+      chartEquipmentId(
+        reply([
+          { tool: "list_equipment", params: {}, result: { items: [] } },
+          { tool: "get_current_readings", params: { equipmentId: "cab-1" }, result: { items: [] } },
+          { tool: "get_current_readings", params: { equipmentId: "cab-2" }, result: { items: [] } },
+        ]),
+      ),
+    ).toBe("cab-2");
     expect(evidenceFilename("csv", new Date(2026, 11, 11, 14, 5))).toBe("assistant-2026-12-11-1405.csv");
     expect(isDraftConclusion(reply([], { plan: { intent: "conclusion" } as AssistantReply["plan"] }))).toBe(
       true,

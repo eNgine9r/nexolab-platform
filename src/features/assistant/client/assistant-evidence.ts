@@ -199,10 +199,13 @@ export function evidenceFilename(extension: "csv" | "xlsx", now: Date = new Date
   return `assistant-${stamp}.${extension}`;
 }
 
-/** The cabinet whose monitoring charts back the answer, from the tool calls it made. */
+/**
+ * The cabinet whose monitoring charts back the answer. A sensor named without its cabinet is searched cabinet by
+ * cabinet and the search stops where it is found, so the answer's cabinet is the one of the last read, not the first.
+ */
 export function chartEquipmentId(reply: Pick<AssistantReply, "evidence" | "mode">): string | null {
   if (reply.mode !== "answer") return null;
-  for (const { tool, params } of reply.evidence) {
+  for (const { tool, params } of [...reply.evidence].reverse()) {
     if (tool === "list_equipment") continue;
     const id = params.equipmentId;
     if (typeof id === "string" && id) return id;
