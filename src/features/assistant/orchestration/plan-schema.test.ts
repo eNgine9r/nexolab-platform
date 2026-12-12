@@ -128,6 +128,21 @@ describe("explanation check (#2282, AI-05)", () => {
       ok: false,
       reason: "numeric_mismatch",
     });
+    // the unit belongs to the number: another scale or quantity never passes for the fact's
+    expect(checkExplanation("Maximum 7.3 °F.", ["Maximum 7.3 °C."])).toMatchObject({
+      ok: false,
+      detail: "7.3 °F",
+    });
+    expect(checkExplanation("Maximum 7.3 bar.", ["Maximum 7.3 °C."])).toMatchObject({
+      ok: false,
+      detail: "7.3 bar",
+    });
+    expect(checkExplanation("Maximum 7.3 degrees.", ["Maximum 7.3 °C."])).toMatchObject({ ok: false });
+    expect(
+      checkExplanation("Maximum 7.3°C, between -0.6 and 7.3 °C.", ["115-2: мін -0.6 °C, макс 7.3 °C"]),
+    ).toMatchObject({
+      ok: true,
+    });
     expect(
       checkExplanation("За 24 години мінімум -0.6 °C.", [...facts, "Проаналізуй останні 24 години"]),
     ).toMatchObject({

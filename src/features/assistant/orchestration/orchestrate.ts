@@ -287,6 +287,17 @@ export async function answerQuestion(
     });
   }
 
+  if (fast.plan.reason) {
+    // Fast Mode handed over a comparison it cannot make (several sensors or pieces of equipment, alarms or data quality
+    // between periods): the page's equipment is never analysed in its place
+    return reply(fast, state, {
+      mode: "not_supported",
+      text:
+        lang === "uk"
+          ? `${fast.plan.reason} Асистент ще не робить такого порівняння, і аналіз іншого об'єкта замість нього не підставляється.`
+          : "The assistant cannot make this comparison yet (several sensors or pieces of equipment, or alarms or data quality between periods). Nothing else is analysed in its place.",
+    });
+  }
   const equipment = fast.plan.equipmentRef ?? options.currentEquipment ?? null;
   if (!equipment && !fast.plan.sensorRef) {
     return reply(fast, state, {

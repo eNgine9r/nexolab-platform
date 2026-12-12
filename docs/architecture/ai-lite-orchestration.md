@@ -59,6 +59,7 @@ question ─► answerQuestion ─► restoreConversation (validatePlan, cap, ex
   - it gives no advice to operate the equipment anywhere in a sentence: an unambiguous control phrase («disable the compressor», «вимкніть»), or a control verb after a recommending phrase («you should lower…», «варто змінити…»). Describing what happened is allowed;
   - no sentence would be refused by the Fast Mode refusal rules (commands, setpoints, registers, injected instructions, secrets, code);
   - every number token, with its sign, is copied exactly from the facts or the question. «0.6» does not match «-0.6», and «7.30» does not match «7.3».
+  - a number written with a unit has that same unit in the facts: «7.3 °F», «7.3 bar» or «7.3 degrees» never pass for «7.3 °C»;
 
 ## Analysed quantities
 
@@ -67,6 +68,7 @@ question ─► answerQuestion ─► restoreConversation (validatePlan, cap, ex
   - the plan's own quantity, or the quantities the question names;
   - for a sensor, its own quantity;
   - otherwise temperature, and the first fact line says it was assumed.
+- **Comparisons Fast Mode hands over with a reason** (several sensors or pieces of equipment, alarms or data quality between periods) are `not_supported`. The page's equipment is never analysed in their place.
 - **The resolved quantities are remembered** in the plan, so a period-only follow-up («and over the last hour?») stays about the same measurements.
 
 ## Fallbacks

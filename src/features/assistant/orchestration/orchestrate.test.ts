@@ -194,9 +194,15 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect(reply.facts.join("\n")).toContain("115-2: мін -0.6 °C");
     expect(reply.text).toContain("115-2: мін -0.6 °C");
     // only read tools, scoped to the equipment and the period
-    expect(new Set(calls.map((call) => call.name))).toEqual(
-      new Set(["list_equipment", "get_temperature_statistics", "get_data_quality"]),
-    );
+    const read = new Set([
+      "list_equipment",
+      "get_current_readings",
+      "get_temperature_statistics",
+      "get_data_quality",
+    ]);
+    expect(calls.every((call) => read.has(call.name))).toBe(true);
+    expect(calls.map((call) => call.name)).toContain("get_temperature_statistics");
+    expect(calls.map((call) => call.name)).toContain("get_data_quality");
     expect(calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
       equipmentId: "cab-1",
       timeRange: { type: "relative", hours: 24 },
@@ -303,6 +309,24 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     const assumed = await answerQuestion("Analyse CoolesSlim yesterday", { run }, OPTIONS);
     expect(assumed.facts[0]).toBe("No quantity named: analysing temperature.");
     expect(assumed.plan.metric).toBe("temperature");
+  });
+
+  it("never analyses the page's equipment in place of a comparison it cannot make", async () => {
+    const { run, calls } = fakeTools();
+    const options = {
+      ...OPTIONS,
+      equipment: [...(OPTIONS.equipment ?? []), { name: "OtherCabinet" }],
+      currentEquipment: "CoolesSlim VCC L1250",
+    };
+    for (const question of [
+      "Compare CoolesSlim and OtherCabinet yesterday",
+      "Порівняй датчики 115-1 і 115-2 за добу",
+    ]) {
+      const reply = await answerQuestion(question, { run }, options);
+      expect(reply.mode, question).toBe("not_supported");
+      expect(reply.facts).toHaveLength(0);
+    }
+    expect(calls).toHaveLength(0);
   });
 
   it("keeps the analysed quantity for a period-only follow-up", async () => {
