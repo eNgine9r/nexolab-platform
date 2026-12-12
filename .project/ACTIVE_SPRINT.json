@@ -14379,6 +14379,23 @@
         "docs/operations/google-single-sign-on.md",
         ".project/"
       ]
+    },
+    {
+      "issue": 2382,
+      "title": "Verify the first owner binding before external activation",
+      "lifecycle": "needs_validation",
+      "scope": "Private operator procedure and isolated first-association rehearsal. No site binding, live adapter, service changes or credential handling.",
+      "branch": "ops/google-owner-enrollment",
+      "depends_on": [
+        2365,
+        2380
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/owner-enrollment.mjs",
+        "infrastructure/external-access/owner-enrollment.test.mjs",
+        "docs/operations/google-single-sign-on.md",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [
