@@ -98,6 +98,7 @@ export function AssistantScreen({
           <AssistantWorkspace
             key={scopeKey}
             permissions={permissions}
+            organizationId={security.membership?.organizationId ?? null}
             initialEquipmentId={initialEquipmentId}
             createRunner={createRunner}
           />

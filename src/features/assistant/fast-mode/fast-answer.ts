@@ -145,11 +145,21 @@ async function resolveTarget(
   plan: FastPlan,
   run: ToolRunner,
   evidence: FastAnswer["evidence"],
-): Promise<{ equipment: Equipment; reading: Reading | null; readings: Reading[] } | "search_limit" | null> {
+  preferredEquipmentId: string | null = null,
+): Promise<
+  { equipment: Equipment; reading: Reading | null; readings: Reading[] } | "search_limit" | "ambiguous" | null
+> {
   const all = await equipmentList(run, evidence);
-  const named = plan.equipmentRef
+  let named = plan.equipmentRef
     ? all.filter((item) => item.name.toLowerCase() === plan.equipmentRef?.toLowerCase())
     : all.slice(0, MAX_EQUIPMENT_SEARCHED);
+  if (plan.equipmentRef && named.length > 1) {
+    // #2284 review: names are not unique; the selected cabinet (by its id) is used, otherwise the question is asked,
+    // never answered for whichever same-named item comes first
+    const preferred = named.find((item) => item.id === preferredEquipmentId);
+    if (!preferred) return "ambiguous";
+    named = [preferred];
+  }
   for (const equipment of named) {
     const readings = await readingsOf(run, equipment.id, evidence);
     if (!plan.sensorRef) return { equipment, reading: null, readings: readings.items };
@@ -284,7 +294,11 @@ function metricMatches(metric: string, wanted: string | null): boolean {
   return metric === wanted || metric.startsWith(`${wanted}.`);
 }
 
-export type FastAnswerOptions = ParseContext & { timeZone?: string };
+export type FastAnswerOptions = ParseContext & {
+  timeZone?: string;
+  /** #2284 review: the id of the selected equipment, which settles several items with the same name. */
+  currentEquipmentId?: string | null;
+};
 
 /** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
 export async function answerFastQuery(
@@ -441,7 +455,17 @@ export async function answerPlan(
         : "Please name the equipment or the sensor.",
     );
   }
-  const target = await resolveTarget(plan, run, evidence);
+  const target = await resolveTarget(plan, run, evidence, options.currentEquipmentId ?? null);
+  if (target === "ambiguous") {
+    return answer(
+      "clarification",
+      plan,
+      lang === "uk"
+        ? `Обладнання з назвою «${plan.equipmentRef}» кілька. Виберіть потрібне в переліку обладнання.`
+        : `There are several pieces of equipment named «${plan.equipmentRef}». Please select one in the equipment list.`,
+      evidence,
+    );
+  }
   if (target === "search_limit") {
     return answer(
       "clarification",

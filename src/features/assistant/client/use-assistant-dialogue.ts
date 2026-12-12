@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { getSecurityCredentials } from "@/features/security/security-session";
+import { createRuntimeCredentialProvider } from "@/features/security/auth-runtime";
+import type { SecurityCredentialProvider } from "@/features/security/security-session";
 import { resolvePublicApiBaseUrl } from "@/lib/runtime/public-endpoints";
 
 import type { ToolRunner } from "../fast-mode/fast-answer";
@@ -35,13 +36,27 @@ export type ToolRunnerFactory = (context: ToolContext) => ToolRunner;
 export const defaultToolRunnerFactory: ToolRunnerFactory = (context) => (name, params) =>
   runAssistantTool(name, context, params);
 
-function toolContext(signal: AbortSignal): ToolContext | null {
+/** The configured credential provider (local auth on the site): it refreshes an expired local token. */
+export type CredentialProviderFactory = (
+  apiBaseUrl: string,
+  organizationId: string | null,
+) => SecurityCredentialProvider;
+
+/**
+ * #2284 review: the credentials of one request, read fresh from the runtime provider, so a page left open past the
+ * access token's lifetime keeps working while the session is valid.
+ */
+async function toolContext(
+  signal: AbortSignal,
+  organizationId: string | null,
+  credentialProvider: CredentialProviderFactory,
+): Promise<ToolContext | null> {
   const apiBaseUrl = resolvePublicApiBaseUrl();
   if (!apiBaseUrl) return null;
-  const snapshot = getSecurityCredentials();
+  const snapshot = await credentialProvider(apiBaseUrl, organizationId)();
   const credentials: AssistantCredentials = {
     authorization: snapshot.accessToken ? `Bearer ${snapshot.accessToken}` : null,
-    organizationId: snapshot.organizationId,
+    organizationId: snapshot.organizationId ?? organizationId,
   };
   return { apiBaseUrl, credentials, signal };
 }
@@ -51,10 +66,14 @@ function toolContext(signal: AbortSignal): ToolContext | null {
  * either starts a new dialogue and a new equipment list.
  */
 export function useAssistantDialogue(options: {
+  organizationId: string | null;
   initialEquipmentId?: string | null;
   createRunner?: ToolRunnerFactory;
+  credentialProvider?: CredentialProviderFactory;
 }) {
   const createRunner = options.createRunner ?? defaultToolRunnerFactory;
+  const credentialProvider = options.credentialProvider ?? createRuntimeCredentialProvider;
+  const organizationId = options.organizationId;
   const [entries, setEntries] = useState<DialogueEntry[]>([]);
   const [loaded, setLoaded] = useState<{ state: "ready" | "error"; items: AssistantEquipment[] } | null>(
     null,
@@ -68,12 +87,13 @@ export function useAssistantDialogue(options: {
 
   useEffect(() => {
     const controller = new AbortController();
-    const context = toolContext(controller.signal);
     // the API address is resolved in the browser; without it there is nothing to read
-    const request = context
-      ? createRunner(context)("list_equipment", {})
-      : Promise.reject(new AssistantToolError("unavailable", "The API address is not configured"));
-    request
+    toolContext(controller.signal, organizationId, credentialProvider)
+      .then((context) =>
+        context
+          ? createRunner(context)("list_equipment", {})
+          : Promise.reject(new AssistantToolError("unavailable", "The API address is not configured")),
+      )
       .then((result) => {
         if (controller.signal.aborted) return;
         const items = ((result as { items?: AssistantEquipment[] }).items ?? []).map((item) => ({
@@ -87,7 +107,7 @@ export function useAssistantDialogue(options: {
         if (!controller.signal.aborted) setLoaded({ state: "error", items: [] });
       });
     return () => controller.abort();
-  }, [createRunner]);
+  }, [createRunner, credentialProvider, organizationId]);
 
   const equipment = useMemo(() => loaded?.items ?? [], [loaded]);
   const equipmentState: "loading" | "ready" | "error" = loaded?.state ?? "loading";
@@ -136,8 +156,8 @@ export function useAssistantDialogue(options: {
         setEntries((current) =>
           current.map((entry) => (entry.id === id ? { ...entry, ...patch, pending: false } : entry)),
         );
-      const context = toolContext(controller.signal);
       try {
+        const context = await toolContext(controller.signal, organizationId, credentialProvider);
         if (!context) throw new AssistantToolError("unavailable", "The API address is not configured");
         const reply = await answerQuestion(
           question,
@@ -145,6 +165,8 @@ export function useAssistantDialogue(options: {
           {
             equipment: equipment.map((item) => ({ name: item.name, aliases: item.code ? [item.code] : [] })),
             currentEquipment: selected?.name ?? null,
+            // #2284 review: names are not unique; the selected cabinet is read by its id
+            currentEquipmentId: selected?.id ?? null,
             timeZone: "Europe/Kyiv",
             conversation: conversation.current,
           },
@@ -161,7 +183,7 @@ export function useAssistantDialogue(options: {
         if (active.current === controller) active.current = null;
       }
     },
-    [createRunner, equipment, selected],
+    [createRunner, credentialProvider, equipment, organizationId, selected],
   );
 
   return {

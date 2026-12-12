@@ -2,7 +2,10 @@ import type React from "react";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ToolRunnerFactory } from "@/features/assistant/client/use-assistant-dialogue";
+import type {
+  CredentialProviderFactory,
+  ToolRunnerFactory,
+} from "@/features/assistant/client/use-assistant-dialogue";
 
 import { AssistantScreen } from "./assistant-screen";
 import { AssistantWorkspace } from "./assistant-workspace";
@@ -91,6 +94,12 @@ function fakeRunner(options: { hang?: boolean } = {}) {
   return { createRunner, calls };
 }
 
+// a fixed signed-in user: the runtime provider would refresh a local token here
+const credentials: CredentialProviderFactory = () => () => ({
+  accessToken: "token",
+  organizationId: "lab-a",
+});
+
 beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_NEXOLAB_API_BASE_URL", "http://127.0.0.1:8082");
 });
@@ -124,6 +133,8 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     render(
       <AssistantWorkspace
         permissions={["dashboard.read", "telemetry.read"]}
+        organizationId="lab-a"
+        credentialProvider={credentials}
         initialEquipmentId="cab-1"
         createRunner={createRunner}
       />,
@@ -150,6 +161,8 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     render(
       <AssistantWorkspace
         permissions={["dashboard.read", "telemetry.read"]}
+        organizationId="lab-a"
+        credentialProvider={credentials}
         initialEquipmentId={null}
         createRunner={createRunner}
       />,
@@ -170,6 +183,8 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     render(
       <AssistantWorkspace
         permissions={["dashboard.read", "telemetry.read"]}
+        organizationId="lab-a"
+        credentialProvider={credentials}
         initialEquipmentId="cab-1"
         createRunner={createRunner}
       />,
@@ -190,6 +205,8 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     render(
       <AssistantWorkspace
         permissions={["dashboard.read", "telemetry.read"]}
+        organizationId="lab-a"
+        credentialProvider={credentials}
         initialEquipmentId="cab-1"
         createRunner={createRunner}
       />,
@@ -214,6 +231,8 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     render(
       <AssistantWorkspace
         permissions={["dashboard.read", "telemetry.read"]}
+        organizationId="lab-a"
+        credentialProvider={credentials}
         initialEquipmentId="cab-1"
         createRunner={createRunner}
       />,

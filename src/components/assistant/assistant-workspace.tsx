@@ -11,6 +11,7 @@ import {
 } from "@/features/assistant/client/assistant-dialogue";
 import {
   useAssistantDialogue,
+  type CredentialProviderFactory,
   type ToolRunnerFactory,
 } from "@/features/assistant/client/use-assistant-dialogue";
 
@@ -22,14 +23,23 @@ import { AssistantReplyCard } from "./assistant-reply-card";
  */
 export function AssistantWorkspace({
   permissions,
+  organizationId,
   initialEquipmentId,
   createRunner,
+  credentialProvider,
 }: {
   permissions: readonly string[];
+  organizationId: string | null;
   initialEquipmentId: string | null;
   createRunner?: ToolRunnerFactory;
+  credentialProvider?: CredentialProviderFactory;
 }) {
-  const dialogue = useAssistantDialogue({ initialEquipmentId, createRunner });
+  const dialogue = useAssistantDialogue({
+    organizationId,
+    initialEquipmentId,
+    createRunner,
+    credentialProvider,
+  });
   const [question, setQuestion] = useState("");
   const equipmentFieldId = useId();
   const questionFieldId = useId();
