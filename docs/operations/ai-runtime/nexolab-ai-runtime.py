@@ -163,7 +163,9 @@ def snapshot(model: str = "") -> dict:
         "throttled": read_throttled(),
         "telemetry": None if ready is None else {
             "status": ready.get("status"), "lag_s": ready.get("ingestion_lag_seconds"),
-            "queue": ready.get("queue_size")},
+            "queue": ready.get("queue_size"),
+            # #2347 review: the recorded lag belongs to the last persisted event and does not grow as it ages
+            "persisted_age_s": age_seconds(ready.get("last_persisted_at"), now)},
         "agent": None if agent is None else {
             "status": agent.get("status"), "persistence_contended": persistence_contended(agent),
             "mqtt": agent.get("mqtt_connected"), "queue": agent.get("queue_depth"),
@@ -201,6 +203,8 @@ def monitoring_refusals(reading: dict, limits: Limits = LIMITS) -> list[str]:
     elif (telemetry["lag_s"] is None or telemetry["lag_s"] > limits.max_ingestion_lag_s
           or (telemetry["queue"] or 0) > limits.max_queue):
         reasons.append("telemetry: ingestion lags or its queue is long")
+    elif telemetry.get("persisted_age_s") is None or telemetry["persisted_age_s"] > limits.max_sample_age_s:
+        reasons.append("telemetry: nothing was persisted recently (stale or unknown)")
     agent = reading["agent"]
     if not agent or agent["mqtt"] is not True:
         reasons.append("agent: the Device Agent does not answer or MQTT is down")

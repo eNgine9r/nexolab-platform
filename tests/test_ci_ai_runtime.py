@@ -55,7 +55,7 @@ def healthy_reading(**overrides) -> dict:
     reading = {
         "mem_available": 1800 * MiB, "predicted_peak": 900 * MiB, "load1": 0.8, "cpus": 4,
         "disk_free": 55 * GiB, "temperature_c": 52.0, "throttled": 0,
-        "telemetry": {"status": "ready", "lag_s": 0.2, "queue": 0},
+        "telemetry": {"status": "ready", "lag_s": 0.2, "queue": 0, "persisted_age_s": 1.0},
         "agent": {"status": "ok", "persistence_contended": False, "mqtt": True, "queue": 0, "sample_age_s": 2.0},
     }
     reading.update(overrides)
@@ -114,8 +114,13 @@ class GovernorTests(unittest.TestCase):
         self.assertTrue(rt.persistence_contended({"sqlite_contention": {"latest_summary_stale": True}}))
 
     def test_a_lagging_ingestion_or_long_queue_refuses(self) -> None:
-        for telemetry in ({"status": "ready", "lag_s": 45.0, "queue": 0}, {"status": "ready", "lag_s": 1, "queue": 500},
-                          {"status": "ready", "lag_s": None, "queue": 0}):
+        fresh = {"persisted_age_s": 1.0}
+        for telemetry in ({"status": "ready", "lag_s": 45.0, "queue": 0, **fresh},
+                          {"status": "ready", "lag_s": 1, "queue": 500, **fresh},
+                          {"status": "ready", "lag_s": None, "queue": 0, **fresh},
+                          # #2347 review: a small recorded lag with ten-minute-old persistence is stale ingestion
+                          {"status": "ready", "lag_s": 0.1, "queue": 0, "persisted_age_s": 600.0},
+                          {"status": "ready", "lag_s": 0.1, "queue": 0, "persisted_age_s": None}):
             self.assertTrue(rt.refusals(healthy_reading(telemetry=telemetry), False))
         self.assertTrue(rt.refusals(healthy_reading(agent={"status": "ok", "mqtt": False, "queue": 0,
                                                            "sample_age_s": 1}), False))
