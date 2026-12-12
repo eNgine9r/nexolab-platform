@@ -1,3 +1,24 @@
+## 2026-12-12 (30) — SSD blocker closed after the owner's one-time telemetry removal (#2342); DR #1428 A2 now fits on the root SSD
+
+- **Re-verified by the agent (read only, 19:20 UTC):**
+  - root SSD 55.05 GiB free (76% used); memory 1713 MiB available, swap 670 MiB;
+  - 13 containers running, API ready, ingestion lag 0.1 s, queue 0, agent degraded as before;
+  - LAN `ce27c7ff`/`WbQZ3lI3…`, HTTPS `ce27c7ff`/`3NNd0NPE…`;
+  - rollback images `wp2c-stage2-13496544e11e` and `ce27c7ff`, and every `recovery-*` image, present; Broker 1.19.0.
+- **Where the space came from:** #2342 (closed). The Product Owner classified the historical telemetry of the 12 December audit snapshot as disposable test data and asked for its one-time removal without a backup. Another session executed it:
+  - the PostgreSQL database is now about 49 MiB (was 34.7 GB);
+  - sessions, configuration, bindings, dashboards and reports are kept;
+  - ingestion continues.
+
+  The rolling retention policy is unchanged; the removal is not to be repeated.
+
+- **SSD blocker closed:** 55 GiB free is above the 28 GiB that `backup.start` needs on the root SSD (Broker 1.19 rule) and above every release space need.
+- **DR #1428:**
+  - A (install) done; no bundle yet; the timer is not installed;
+  - A2 (`backup.start`) now fits on the root SSD and needs the owner's approval ID;
+  - B (key custody), C (off-device copy) and D (isolated restore) are physical owner steps.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (29) — #2339 merged; compat cache check merged; manifest 6d782e2d withdrawn
 
 - **Merged after exact-head GREEN:**
