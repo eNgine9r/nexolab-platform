@@ -24,7 +24,7 @@
         isolation: isolate;
         position: relative;
         overflow: hidden;
-        padding: 40px 18px;
+        padding: 72px 18px;
         min-height: 100vh;
         min-height: 100svh;
         display: grid;
@@ -51,6 +51,68 @@
         top: 13%;
         pointer-events: none;
         min-width: 940px;
+        overflow: hidden;
+      }
+      .signal svg {
+        position: absolute;
+        inset: 0 auto auto 0;
+        height: 100%;
+      }
+      .near {
+        width: 150%;
+      }
+      .far {
+        width: calc(400% / 3);
+        opacity: 0.42;
+      }
+      .motion {
+        display: none;
+        position: absolute;
+        right: max(18px, env(safe-area-inset-right));
+        bottom: max(16px, env(safe-area-inset-bottom));
+      }
+      .motion summary {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 50%;
+        background: #091b32;
+        border: 1px solid #25415f;
+      }
+      .motion .play,
+      .motion[open] .pause {
+        display: none;
+      }
+      .motion[open] .play {
+        display: block;
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .motion {
+          display: block;
+        }
+        .near {
+          animation: flow 12s linear infinite;
+        }
+        .far {
+          animation: drift 12s linear infinite;
+        }
+        .motion[open] + .signal svg {
+          animation-play-state: paused;
+        }
+      }
+      @keyframes flow {
+        to {
+          transform: translate3d(calc(-100% / 3), 0, 0);
+        }
+      }
+      @keyframes drift {
+        from {
+          transform: translate3d(-25%, 0, 0);
+        }
+        to {
+          transform: translate3d(0, 0, 0);
+        }
       }
       .card {
         position: relative;
@@ -60,11 +122,10 @@
         border-radius: 28px;
         text-align: center;
         border: 1px solid #274463;
-        background: linear-gradient(156deg, rgba(17, 38, 68, 0.96), rgba(9, 24, 46, 0.98) 68%);
+        background: linear-gradient(156deg, #112643, #09182e 68%);
         box-shadow:
           0 30px 90px #01071385,
           inset 0 1px 0 #b9faff0b;
-        backdrop-filter: blur(20px);
       }
       .card::before {
         content: "";
@@ -141,7 +202,7 @@
         height: 21px;
         flex: none;
       }
-      details {
+      .card details {
         margin-top: 23px;
         font-size: 14px;
       }
@@ -163,7 +224,7 @@
         width: 15px;
         height: 15px;
       }
-      details[open] svg {
+      .card details[open] svg {
         transform: rotate(180deg);
       }
       details p {
@@ -176,7 +237,7 @@
       }
       @media (max-width: 520px) {
         main {
-          padding: 32px 16px;
+          padding: 68px 16px;
         }
         .card {
           padding: 36px 24px 27px;
@@ -220,35 +281,6 @@
   </head>
   <body>
     <main>
-      <svg class="signal" viewBox="0 0 1440 680" preserveAspectRatio="none" fill="none" aria-hidden="true">
-        <defs>
-          <linearGradient id="wave">
-            <stop stop-color="#1874fc" />
-            <stop offset=".18" stop-color="#31e3ff" />
-            <stop offset=".52" stop-color="#1a76fa" />
-            <stop offset=".84" stop-color="#418eff" />
-            <stop offset="1" stop-color="#26dffc" />
-          </linearGradient>
-          <radialGradient id="halo">
-            <stop stop-color="#76ffff" stop-opacity=".62" />
-            <stop offset=".22" stop-color="#00b9ff" stop-opacity=".28" />
-            <stop offset="1" stop-color="#1161ff" stop-opacity="0" />
-          </radialGradient>
-          <g id="dot">
-            <circle r="27" fill="url(#halo)" />
-            <circle r="9" stroke="#81eaff" stroke-opacity=".4" />
-            <circle r="3" fill="#dcffff" />
-          </g>
-        </defs>
-        <!--CONTOURS-->
-        <g stroke="#7fdaff" stroke-dasharray="2 6" opacity=".36">
-          <path d="M252 110v454 M1188 102v463 M86 294v259 M1354 145v309" />
-        </g>
-        <use href="#dot" x="252" y="226" />
-        <use href="#dot" x="1188" y="401" />
-        <g transform="translate(86,374) scale(.65)"><use href="#dot" /></g>
-        <g transform="translate(1354,245) scale(.65)"><use href="#dot" /></g>
-      </svg>
       <section class="card" aria-labelledby="title">
         <div class="brand">
           <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
@@ -328,6 +360,80 @@
           </p>
         </details>
       </section>
+      <details class="motion">
+        <summary>
+          <svg
+            class="pause"
+            viewBox="0 0 16 16"
+            fill="currentColor"
+            role="img"
+            aria-label="Призупинити анімацію"
+          >
+            <rect x="3" y="2" width="3.5" height="12" rx="1" />
+            <rect x="9.5" y="2" width="3.5" height="12" rx="1" />
+          </svg>
+          <svg
+            class="play"
+            viewBox="0 0 16 16"
+            fill="currentColor"
+            role="img"
+            aria-label="Відновити анімацію"
+          >
+            <path d="M3.5 2.1 Q3.5 .7 4.8 1.5 L14 7.2 Q15 8 14 8.8 L4.8 14.5 Q3.5 15.3 3.5 13.9Z" />
+          </svg>
+        </summary>
+      </details>
+      <div class="signal" aria-hidden="true">
+        <svg class="far" viewBox="0 0 1920 680" preserveAspectRatio="none" fill="none">
+          <defs>
+            <linearGradient id="echo">
+              <stop stop-color="#3474f5" />
+              <stop offset=".5" stop-color="#3589ff" />
+              <stop offset="1" stop-color="#3474f5" />
+            </linearGradient>
+            <g id="ripples" stroke="url(#echo)">
+              <!--FAR-->
+            </g>
+          </defs>
+          <use href="#ripples" />
+          <use href="#ripples" x="480" />
+          <use href="#ripples" x="960" />
+          <use href="#ripples" x="1440" />
+        </svg>
+        <svg class="near" viewBox="0 0 2160 680" preserveAspectRatio="none" fill="none">
+          <defs>
+            <linearGradient id="wave">
+              <stop stop-color="#2d78ff" />
+              <stop offset=".5" stop-color="#38e0ff" />
+              <stop offset="1" stop-color="#2d78ff" />
+            </linearGradient>
+            <radialGradient id="halo">
+              <stop stop-color="#76ffff" stop-opacity=".7" />
+              <stop offset=".22" stop-color="#00b9ff" stop-opacity=".38" />
+              <stop offset="1" stop-color="#1161ff" stop-opacity="0" />
+            </radialGradient>
+            <g id="dot">
+              <circle r="28" fill="url(#halo)" />
+              <circle r="9" stroke="#81eaff" stroke-opacity=".4" />
+              <circle r="3.3" fill="#dcffff" />
+            </g>
+            <g id="trace">
+              <g stroke="url(#wave)">
+                <!--NEAR-->
+              </g>
+              <path stroke="#7fdaff" stroke-dasharray="2 6" opacity=".3" d="M360 97v480 M0 166v408" />
+              <use href="#dot" x="360" y="220" />
+              <g transform="translate(0,452) scale(.72)"><use href="#dot" /></g>
+            </g>
+          </defs>
+          <g transform="translate(-108,0)">
+            <use href="#trace" />
+            <use href="#trace" x="720" />
+            <use href="#trace" x="1440" />
+            <use href="#trace" x="2160" />
+          </g>
+        </svg>
+      </div>
     </main>
   </body>
 </html>

@@ -1,3 +1,7 @@
+## 2026-12-13 — optional motion on the Google entrance (#2378)
+
+The entry document in #2371 now uses two local SVG strips scrolling under a stationary card. CSS makes the 12-second loop opt-in by motion preference and supports an explicit pause. All four states remain script-free. The offline preview produced no external requests. Browser timing under typical test loads approached 60 Hz. The physical screen and site remain unverified.
+
 ## 2026-12-12 — single Google sign-in candidate (#2365)
 
 The external gateway candidate presents the Ukrainian entry before Google and exchanges a verified, explicitly bound subject for a named local session. It keeps organization permissions, uses signed account checks for refresh and the live socket, and separates LAN password access. Browser checks covered the public page and recovery states. Isolated HTTP and WebSocket checks used synthetic identity responses and real local sessions. No external installation or Google account was changed.
