@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.19.0"
+VERSION = "1.20.0"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -3049,6 +3049,23 @@ DR_TIMER = "nexolab-dr-backup.timer"
 DR_CONFIG = Path("/etc/nexolab/dr-backup.json")
 DR_DIR = Path("/var/backups/nexolab/dr")
 DR_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,200}$")
+DR_BUNDLE_CAP = 8 * 1024**3          # max_backup_bytes of the installed config (#1630)
+DR_RESERVE = 20 * 1024**3            # protected reserve, on the root SSD and on the backup medium
+
+
+def path_device(path: "str | Path") -> int:
+    return os.stat(path).st_dev
+
+
+def dr_capture_target(root: str = "/") -> dict:
+    """#1428 external capture: is the bundle directory a separate file system (a dedicated USB SSD) or the root SSD?
+
+    Only `st_dev` and `os.path.ismount` are read; nothing on the medium is opened.
+    """
+    if not DR_DIR.is_dir():
+        return {"present": False, "external_mount": False}
+    external = os.path.ismount(DR_DIR) and path_device(DR_DIR) != path_device(root)
+    return {"present": True, "external_mount": external, "free_bytes": free_bytes(str(DR_DIR))}
 
 
 def op_backup_health(broker: "Broker", _args: dict) -> dict:
@@ -3066,21 +3083,38 @@ def op_backup_health(broker: "Broker", _args: dict) -> dict:
                 bundles.append({"name": entry.name, "bytes": st.st_size, "mode": oct(stat.S_IMODE(st.st_mode)),
                                 "mtime": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(st.st_mtime))})
     free = free_bytes()
+    target = dr_capture_target()
     return {"units": units, "config_present": DR_CONFIG.is_file(), "backup_dir_present": DR_DIR.is_dir(),
             "bundles": bundles, "free_gib": round(free / 1024**3, 2), "reserve_gib": 20,
+            # #1428: where the next bundle goes; free_gib above stays the root SSD
+            "backup_dir_external_mount": target["external_mount"],
+            "backup_dir_free_gib": round(target.get("free_bytes", 0) / 1024**3, 2),
             "statement": "A captured bundle is CAPTURED_RESTORE_UNVERIFIED until an isolated restore (#1632) passes."}
 
 
 def op_backup_start(broker: "Broker", _args: dict) -> dict:
     """Owner-approved: start the owner-installed DR backup once (same as its timer), never install it."""
-    state = unit_state_props(broker, DR_UNIT, "LoadState,ActiveState,FragmentPath")
+    state = unit_state_props(broker, DR_UNIT, "LoadState,ActiveState,FragmentPath,RequiresMountsFor")
     if state.get("LoadState") != "loaded":
         raise Rejected("precondition_failed", f"{DR_UNIT} is not installed (owner activation of #1630 first)")
     if not DR_CONFIG.is_file():
         raise Rejected("precondition_failed", f"{DR_CONFIG} missing (owner provisions keys and config)")
     if state.get("ActiveState") in ("active", "activating"):
         raise Rejected("busy", f"{DR_UNIT} is already running")
-    if free_bytes() < 28 * 1024**3:
+    target = dr_capture_target()
+    if target["external_mount"]:
+        # #1428 external capture: the bundle goes to a dedicated USB SSD. That medium needs room for the bundle
+        # cap plus its reserve; the root SSD keeps its 20 GiB reserve untouched; and the unit must require the
+        # mount, so a missing medium fails the unit instead of writing into the root SSD underneath it.
+        if str(DR_DIR) not in state.get("RequiresMountsFor", "").split():
+            raise Rejected("precondition_failed",
+                           f"{DR_UNIT} does not require the mount {DR_DIR} (install the external-capture drop-in)")
+        if target["free_bytes"] < DR_BUNDLE_CAP + DR_RESERVE:
+            raise Rejected("precondition_failed",
+                           "less than 28 GiB free on the backup medium (8 GiB bundle + 20 GiB reserve)")
+        if free_bytes() < DR_RESERVE:
+            raise Rejected("precondition_failed", "the root SSD is below its 20 GiB reserve")
+    elif free_bytes() < DR_BUNDLE_CAP + DR_RESERVE:
         raise Rejected("precondition_failed", "less than 28 GiB free (8 GiB bundle + 20 GiB reserve)")
     started = broker.runner(["systemctl", "start", "--no-block", DR_UNIT], 20)
     time.sleep(5)

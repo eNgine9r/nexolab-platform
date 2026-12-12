@@ -1182,6 +1182,73 @@ class BrokerV12Tests(unittest.TestCase):
             self.assertEqual(ctx.exception.code, "busy")
         self.assertFalse([c for c in self.calls if c[:2] == ["systemctl", "start"]])
 
+    def test_backup_start_on_an_external_medium_keeps_both_reserves_and_requires_the_mount(self) -> None:
+        """#1428: a bundle captured on a dedicated USB SSD needs 28 GiB there, 20 GiB on the root SSD, and a unit
+        that requires the mount; the same-disk rule (28 GiB on the root SSD) is unchanged."""
+        GiB = 1024**3
+        config = self.root / "dr-backup.json"
+        config.write_text("{}")
+        dr_dir = self.root / "dr"
+        dr_dir.mkdir()
+
+        def broker_with(requires: str):
+            def runner(argv, _timeout, **_kw):
+                self.calls.append(argv)
+                if argv[:2] == ["systemctl", "show"]:
+                    return broker_module.RunResult(
+                        0, f"LoadState=loaded\nActiveState=inactive\nResult=success\nRequiresMountsFor={requires}",
+                        False, False)
+                return broker_module.RunResult(0, "", False, False)
+            return type("B", (), {"runner": staticmethod(runner)})()
+
+        def start(*, external: bool, medium: int, root: int, requires: str = str(dr_dir)):
+            free = {str(dr_dir): medium, "/": root}
+            with self.mock.patch.object(broker_module, "DR_CONFIG", config), \
+                 self.mock.patch.object(broker_module, "DR_DIR", dr_dir), \
+                 self.mock.patch.object(broker_module.time, "sleep", lambda _s: None), \
+                 self.mock.patch.object(broker_module.os.path, "ismount", lambda _p: external), \
+                 self.mock.patch.object(broker_module, "path_device", lambda p: 2 if str(p) == str(dr_dir) else 1), \
+                 self.mock.patch.object(broker_module, "free_bytes", lambda path="/": free[str(path)]):
+                return broker_module.op_backup_start(broker_with(requires), {})
+
+        def refused(**kwargs) -> str:
+            with self.assertRaises(broker_module.Rejected) as ctx:
+                start(**kwargs)
+            self.assertEqual(ctx.exception.code, "precondition_failed")
+            return ctx.exception.detail
+
+        # the root SSD alone: 28 GiB there, as before; the external rule does not apply to a directory on "/"
+        self.assertIn("less than 28 GiB free", refused(external=False, medium=21 * GiB, root=21 * GiB))
+        # external medium: the unit must require the mount
+        self.assertIn("does not require the mount", refused(external=True, medium=100 * GiB, root=21 * GiB,
+                                                           requires="/var/lib"))
+        # external medium too small
+        self.assertIn("backup medium", refused(external=True, medium=27 * GiB, root=21 * GiB))
+        # the root SSD keeps its reserve
+        self.assertIn("root SSD", refused(external=True, medium=100 * GiB, root=19 * GiB))
+        self.assertFalse([c for c in self.calls if c[:2] == ["systemctl", "start"]])
+        # external medium with room, root at 21 GiB: started
+        result = start(external=True, medium=100 * GiB, root=21 * GiB)
+        self.assertEqual(result["exit"], 0)
+        self.assertIn(["systemctl", "start", "--no-block", "nexolab-dr-backup.service"], self.calls)
+
+    def test_backup_capture_target_is_external_only_on_another_file_system(self) -> None:
+        dr_dir = self.root / "dr"
+        with self.mock.patch.object(broker_module, "DR_DIR", dr_dir):
+            self.assertEqual(broker_module.dr_capture_target(), {"present": False, "external_mount": False})
+            dr_dir.mkdir()
+            with self.mock.patch.object(broker_module.os.path, "ismount", lambda _p: True):
+                # a mount point on the same device as the root (a bind mount) is not an external medium
+                self.assertFalse(broker_module.dr_capture_target(root=str(self.root))["external_mount"])
+                with self.mock.patch.object(broker_module, "path_device",
+                                            lambda p: 2 if str(p) == str(dr_dir) else 1), \
+                     self.mock.patch.object(broker_module, "free_bytes", lambda _p="/": 100):
+                    self.assertEqual(broker_module.dr_capture_target(),
+                                     {"present": True, "external_mount": True, "free_bytes": 100})
+            # not a mount point: the root SSD, whatever the device numbers say
+            with self.mock.patch.object(broker_module.os.path, "ismount", lambda _p: False):
+                self.assertFalse(broker_module.dr_capture_target()["external_mount"])
+
     def test_backup_health_never_reads_the_config(self) -> None:
         source = BROKER.read_text()
         health = source[source.index("def op_backup_health"):source.index("def op_backup_start")]
@@ -2705,7 +2772,7 @@ class BrokerV118GrantLimitTests(unittest.TestCase):
         self.assertEqual(broker_module.GRANT_MAX_SWITCHES, 12)
         self.assertEqual(broker_module.GRANT_MAX_TTL_DAYS, 30)
         self.assertEqual(broker_module.GRANT_WINDOW_SECONDS, 24 * 3600)
-        self.assertEqual(broker_module.VERSION, "1.19.0")
+        self.assertEqual(broker_module.VERSION, "1.20.0")
         self.assertEqual(broker_module.NEVER_GRANTABLE.pattern,
                          r"^(deploy\.backend|backup\.|network\.|wifi\.|storage\.remove|service\.)")
 
