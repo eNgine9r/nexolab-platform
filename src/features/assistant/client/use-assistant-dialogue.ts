@@ -98,14 +98,30 @@ export function useAssistantDialogue(options: {
     [equipment, selectedEquipmentId],
   );
 
+  // #2284 review: «Зупинити» frees the dialogue at once, even if a read is slow to stop; a late result is ignored
   const stop = useCallback(() => {
-    active.current?.abort();
+    const controller = active.current;
+    if (!controller) return;
+    controller.abort();
+    active.current = null;
+    setEntries((current) =>
+      current.map((entry) =>
+        entry.pending ? { ...entry, pending: false, error: failureMessage(undefined, true) } : entry,
+      ),
+    );
   }, []);
 
   const newDialogue = useCallback(() => {
     active.current?.abort();
+    active.current = null;
     conversation.current = emptyConversation();
     setEntries([]);
+  }, []);
+
+  // #2284 review: a follow-up never carries the previous cabinet (or its sensor) over to a newly selected one
+  const selectEquipment = useCallback((id: string | null) => {
+    conversation.current = emptyConversation();
+    setSelectedEquipmentId(id);
   }, []);
 
   const ask = useCallback(
@@ -133,15 +149,14 @@ export function useAssistantDialogue(options: {
             conversation: conversation.current,
           },
         );
-        if (controller.signal.aborted) {
-          settle({ error: failureMessage(undefined, true) });
-          return;
-        }
+        // stopped or replaced: «Зупинити» or «Новий діалог» already settled this entry
+        if (controller.signal.aborted) return;
         conversation.current = reply.conversation;
         settle({ reply });
       } catch (error) {
+        if (controller.signal.aborted) return;
         const code = error instanceof AssistantToolError ? error.code : undefined;
-        settle({ error: failureMessage(code, controller.signal.aborted) });
+        settle({ error: failureMessage(code, false) });
       } finally {
         if (active.current === controller) active.current = null;
       }
@@ -155,7 +170,7 @@ export function useAssistantDialogue(options: {
     equipment,
     equipmentState,
     selectedEquipment: selected,
-    selectEquipment: setSelectedEquipmentId,
+    selectEquipment,
     ask,
     stop,
     newDialogue,

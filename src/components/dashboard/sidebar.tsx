@@ -184,7 +184,7 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
           </button>
         </div>
 
-        <nav className="scrollbar-thin flex-1 overflow-y-auto px-3 py-4" aria-label="Головна навігація">
+        <nav className="flex-1 scrollbar-thin overflow-y-auto px-3 py-4" aria-label="Головна навігація">
           {groups.map((group) => (
             <section
               key={group.id}

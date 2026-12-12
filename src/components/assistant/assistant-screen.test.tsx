@@ -47,7 +47,13 @@ function fakeRunner(options: { hang?: boolean } = {}) {
   const createRunner: ToolRunnerFactory = (context) => async (name) => {
     calls.push(name);
     if (name === "list_equipment") {
-      return { status: "available", items: [{ id: "cab-1", code: "CS", name: "CoolesSlim VCC L1250" }] };
+      return {
+        status: "available",
+        items: [
+          { id: "cab-1", code: "CS", name: "CoolesSlim VCC L1250" },
+          { id: "cab-2", code: "OC", name: "OtherCabinet" },
+        ],
+      };
     }
     if (options.hang) {
       return new Promise((_, reject) =>
@@ -177,6 +183,30 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     await screen.findByTestId("assistant-reply");
     fireEvent.click(screen.getByRole("button", { name: "Новий діалог" }));
     expect(screen.queryByTestId("assistant-entry")).not.toBeInTheDocument();
+  });
+
+  it("does not carry the previous cabinet over to a newly selected one (#2284 review)", async () => {
+    const { createRunner } = fakeRunner();
+    render(
+      <AssistantWorkspace
+        permissions={["dashboard.read", "telemetry.read"]}
+        initialEquipmentId="cab-1"
+        createRunner={createRunner}
+      />,
+    );
+    const select = screen.getByLabelText("Обладнання");
+    await waitFor(() => expect(select).toHaveValue("cab-1"));
+    const input = screen.getByLabelText("Запитання");
+    fireEvent.change(input, { target: { value: "Яка максимальна температура за добу?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    await screen.findByTestId("assistant-reply");
+
+    fireEvent.change(select, { target: { value: "cab-2" } });
+    fireEvent.change(input, { target: { value: "а за останню годину?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    await waitFor(() => expect(screen.getAllByTestId("assistant-reply")).toHaveLength(2));
+    // the follow-up has no previous question for the new cabinet, so it is not answered about the old one
+    expect(screen.getAllByTestId("assistant-reply")[1]).toHaveAttribute("data-mode", "clarification");
   });
 
   it("stops a request that is still reading", async () => {
