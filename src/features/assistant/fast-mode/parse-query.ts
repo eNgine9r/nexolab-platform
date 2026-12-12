@@ -494,7 +494,7 @@ export function hasValueCondition(text: string): boolean {
   // #2279 review: a bounded range of values («between 2 and 8 °C», «від 2 до 8 °C») is a condition too; a value unit
   // is required so clock or duration ranges are not taken for one
   // #2279 review: spelled-out units («degrees Celsius», «градусів») count as value units too
-  const unit = String.raw`\s*(?:°\s*[CС]?|℃|bar|бар|kpa|кпа|psi|degrees?(?:\s+(?:celsius|c))?|celsius|град\p{L}*(?:\s+цельсія)?)(?![\p{L}])`;
+  const unit = String.raw`\s*(?:°\s*[CС]?|℃|bar|бар|kpa|кпа|mpa|мпа|pa|па|psi|k|к|°f|℉|degrees?(?:\s+(?:celsius|c))?|celsius|град\p{L}*(?:\s+цельсія)?)(?![\p{L}])`;
   const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from)\s+${number}(?:${unit})?\s+(?:and|to|і|й|та|до|по)\s+${number}${unit}`;
   return (
     new RegExp(
