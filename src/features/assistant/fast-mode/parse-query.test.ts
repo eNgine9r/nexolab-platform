@@ -1043,6 +1043,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average pressure of CoolesSlim today between 0.2 and 0.8 MPa",
       "average temperature of CoolesSlim today when temperature is between 2 and 8",
       "середній тиск вітрини, коли тиск між 2 і 4",
+      "average temperature of CoolesSlim today outside 2 to 8 °C",
+      "середня температура вітрини поза 2–8 °C",
       "максимальний тиск вітрини, коли тиск дорівнює 2 бар",
       "середня температура вітрини від 2 до 8 градусів",
     ]) {
@@ -1537,6 +1539,23 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("compare temperature of CoolesSlim today with 1.12.2026", CONTEXT).intent).toBe(
       "clarify",
     );
+  });
+
+  it("reads named clock bounds (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim since midnight",
+      "average temperature of CoolesSlim from midnight until now",
+      "середня температура вітрини з опівночі",
+    ]) {
+      expect(parseQuery(question, CONTEXT).timeRange).toMatchObject({
+        from: "2026-12-10T22:00:00.000Z",
+        to: "2026-12-11T12:00:00.000Z",
+      });
+    }
+    expect(parseQuery("average temperature of CoolesSlim since noon", CONTEXT).timeRange).toMatchObject({
+      from: "2026-12-11T10:00:00.000Z",
+      to: "2026-12-11T12:00:00.000Z",
+    });
   });
 
   it("never reads a date or a period as a sensor name", () => {

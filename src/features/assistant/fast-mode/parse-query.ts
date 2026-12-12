@@ -495,7 +495,8 @@ export function hasValueCondition(text: string): boolean {
   // is required so clock or duration ranges are not taken for one
   // #2279 review: spelled-out units («degrees Celsius», «градусів») count as value units too
   const unit = String.raw`\s*(?:°\s*[CС]?|℃|bar|бар|kpa|кпа|mpa|мпа|pa|па|psi|k|к|°f|℉|degrees?(?:\s+(?:celsius|c))?|celsius|град\p{L}*(?:\s+цельсія)?)(?![\p{L}])`;
-  const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from)\s+${number}(?:${unit})?\s+(?:and|to|і|й|та|до|по)\s+${number}${unit}`;
+  // «outside 2 to 8 °C», «поза 2–8 °C» exclude a range: a condition as well
+  const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from|outside(?:\s+of)?|поза(?:\s+межами)?|за\s+межами)\s+${number}(?:${unit})?\s*(?:\s(?:and|to|і|й|та|до|по)\s|[-–—])\s*${number}${unit}`;
   return (
     new RegExp(
       String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?${number}(?![\p{N}]|[.,]\p{N})${notDuration}`,
@@ -692,9 +693,14 @@ function relativeStartOf(
  * hour; it is never skipped in favour of the whole day. («дня» is left alone: «1 дня» is also «one day».)
  */
 function withHourOnlyClocks(text: string): string {
-  return text
-    .replace(/(?<![\p{N}:.,])(\d{1,2})\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![\p{L}])/giu, "$1:00 $2")
-    .replace(/(?<![\p{N}:.,])(\d{1,2})\s+(ранку|вечора|ночі)(?![\p{L}])/giu, "$1:00 $2");
+  return (
+    text
+      // #2279 review: named clock bounds («since midnight», «з полудня») are clock times too
+      .replace(/(?<![\p{L}])(?:midnight|опівночі|півночі|північ)(?![\p{L}])/giu, "00:00")
+      .replace(/(?<![\p{L}])(?:noon|midday|полудня|полудень|опівдні)(?![\p{L}])/giu, "12:00")
+      .replace(/(?<![\p{N}:.,])(\d{1,2})\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![\p{L}])/giu, "$1:00 $2")
+      .replace(/(?<![\p{N}:.,])(\d{1,2})\s+(ранку|вечора|ночі)(?![\p{L}])/giu, "$1:00 $2")
+  );
 }
 
 function clockPeriod(original: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
