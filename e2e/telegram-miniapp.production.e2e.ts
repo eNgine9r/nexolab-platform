@@ -86,7 +86,7 @@ test("Telegram Mini App renders the persisted report without starting the deskto
   await expect(page.getByText("42.5 %")).toBeVisible();
   await expect(page.getByText("3.21 kWh")).toBeVisible();
   await expect(page.getByText("18 хв")).toBeVisible();
-  await expect(page.getByText("evidence валідний")).toBeVisible();
+  await expect(page.getByText("дані достовірні")).toBeVisible();
   await expect(page.getByText(/неповне покриття M-пакетів/)).toBeVisible();
   await expect(page.getByText("Налаштування")).toHaveCount(0);
 
