@@ -121,6 +121,23 @@ test("signed-out page is standalone, explicit and contains no session diagnostic
   }
   assert.equal(proxy.length + upstream.length, 0);
 });
+test("all public entry states keep motion optional, decorative and separate from sign-in", async (t) => {
+  for (const status of [200, 401, 403, 503]) {
+    const { hit } = await fixture(t, { fetchProxy: async () => new Response(null, { status }) });
+    const result = await hit("/", status === 200 ? {} : { cookie });
+    assert.equal(result.status, status);
+    assert.match(result.data, /@media \(prefers-reduced-motion: no-preference\)/);
+    assert.match(result.data, /animation-play-state: paused/);
+    assert.match(result.data, /<details class="motion">/);
+    assert.match(result.data, /Призупинити анімацію/);
+    assert.match(result.data, /Відновити анімацію/);
+    assert.match(result.data, /<div class="signal" aria-hidden="true">/);
+    assert.doesNotMatch(result.data, /<script|<video|<canvas|<!--NEAR-->|<!--FAR-->/i);
+    assert.equal(result.data.match(/<form /g)?.length, 1);
+    assert.match(result.headers["content-security-policy"], /default-src 'none'/);
+  }
+});
+
 test("refresh distinguishes outer expiry from a revoked local token", async (t) => {
   const { hit, upstream } = await fixture(t);
   const response = await hit("/api/v1/auth/local/refresh", { origin }, "POST", "{}");
