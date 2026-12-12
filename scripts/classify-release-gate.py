@@ -83,7 +83,8 @@ LINE_COMMENT = re.compile(r"--[^\n]*")
 # backfill of a new column is flagged too: statically it looks the same, and a reviewer confirms it with the owner.
 # Any UPDATE … SET (quoted names and aliases included, #2361 review), a MERGE, and a column type change with or
 # without USING; foreign-key actions (ON UPDATE SET NULL …) are removed before matching.
-_IDENT = r'(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)'
+# PostgreSQL identifiers: quoted, or a Unicode letter or underscore followed by letters, digits, _ or $ (#2361 review)
+_IDENT = r'(?:"(?:[^"]|"")+"|[^\W\d][\w$]*)'
 _QUALIFIED = _IDENT + r"(?:\s*\.\s*" + _IDENT + r")*"
 OVERWRITE_SQL = re.compile(
     r"\bUPDATE\s+(?:ONLY\s+)?" + _QUALIFIED + r"\s*\*?(?:\s+(?:AS\s+)?" + _IDENT + r")?\s+SET\b"

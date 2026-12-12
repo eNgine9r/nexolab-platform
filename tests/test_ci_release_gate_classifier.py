@@ -220,6 +220,8 @@ class RevisionTests(unittest.TestCase):
                                                   '    op.alter_column("t", "c", nullable=False)'))
         self.assertEqual(nullable, [])
         for statement in ('UPDATE readings AS \\"r\\" SET value = 0', 'UPDATE \\"Readings\\" SET value = 0',
+                          "UPDATE вимірювання SET value = 0", "UPDATE схема.вимірювання AS в SET value = 0",
+                          "ALTER TABLE т ALTER значення TYPE integer USING 0",
                           "ALTER TABLE t ALTER COLUMN c TYPE integer USING 0",
                           "ALTER TABLE readings ALTER value TYPE integer USING 0",
                           "ALTER TABLE t ALTER c SET DATA TYPE bigint"):
