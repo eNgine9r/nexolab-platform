@@ -1454,7 +1454,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
 
 function withQuantities(result: FastPlan, question: string, context: ParseContext): FastPlan {
   const named = namedQuantities(question);
-  const previous = context.previous ?? null;
+  // #2279 review: only a follow-up inherits the union; a question naming its own sensor or equipment starts afresh
+  const followUp =
+    !sensorReference(question) && !equipmentReferences(normalizeQuery(question), context).length;
+  const previous = followUp ? (context.previous ?? null) : null;
   const { quantities: _inherited, ...rest } = result;
   void _inherited;
   if (named.length === 2) return { ...rest, quantities: named };
@@ -1882,7 +1885,13 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       lang,
       sensorRef: sensor,
       equipmentRef: equipment,
-      alertState: alerts ? alertStateOf(text) : null,
+      // a history follow-up that names no state keeps the previous one («And alarm history?» after «resolved …»)
+      alertState: alerts
+        ? (alertStateOf(text) ??
+          (alarmFollowUp && intent === "alert_history" && previous?.intent === "alert_history"
+            ? (previous?.alertState ?? null)
+            : null))
+        : null,
       // #2279 review: an alarm follow-up keeps the filters it does not replace (severity, quantity, and the period of
       // a history question), so the scope guard never broadens the journal
       alertSeverity: alerts

@@ -1319,6 +1319,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("inherits the quantity union only in follow-ups and keeps the alarm state (#2279 review)", () => {
+    const context = {
+      ...CONTEXT,
+      equipment: [...(CONTEXT.equipment ?? []), { name: "Freezer" }],
+    };
+    const first = parseQuery("current temperature and pressure of CoolesSlim", context);
+    expect(first.quantities).toEqual(["temperature", "pressure"]);
+    expect(
+      parseQuery("show all current readings of Freezer", { ...context, previous: first }).quantities,
+    ).toBeUndefined();
+    const resolved = parseQuery("resolved alarm history", CONTEXT);
+    expect(parseQuery("And alarm history?", { ...CONTEXT, previous: resolved }).alertState).toBe("resolved");
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
