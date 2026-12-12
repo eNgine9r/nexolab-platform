@@ -10,7 +10,17 @@ on:
         required: true
         default: qwen3-0.6b-q4_k_m
         type: choice
-        options: [qwen3-0.6b-q4_k_m, qwen3-0.6b-q8_0, qwen3-1.7b-q4_k_m]
+        options:
+          - qwen3-0.6b-q4_k_m
+          - qwen3-0.6b-q8_0
+          - qwen3-1.7b-q4_k_m
+          - gemma3-1b-it-q4_0
+          - gemma3-1b-it-q4_k_m
+          - llama3.2-1b-instruct-q4_k_m
+          - qwen2.5-0.5b-instruct-q8_0
+          - qwen2.5-1.5b-instruct-q3_k_m
+          - qwen3-1.7b-iq3_m
+          - qwen3-1.7b-q3_k_m
       mode:
         description: plan (the model plans queries) or explain (the model phrases tool results)
         required: true
@@ -94,6 +104,7 @@ jobs:
           # a server that never became ready is a failed run, never 110 «errors» reported as a measurement
           if [ "$ready" != 1 ]; then echo "::error::llama-server did not become ready"; tail -40 "$RUNNER_TEMP/ai/server.log"; exit 1; fi
           python3 -I scripts/ai-lite-benchmark.py --server http://127.0.0.1:8095 --model-file "$model" \
+            --server-pid "$server_pid" \
             --engine "llama.cpp b12793 (ubuntu-24.04-arm runner, threads $THREADS)" \
             --mode "$MODE" --variant "$VARIANT" --max-tokens "$([ "$MODE" = explain ] && echo 160 || echo 128)" \
             --output "$RUNNER_TEMP/ai/report-$MODEL_ID-$MODE-$VARIANT.json"
