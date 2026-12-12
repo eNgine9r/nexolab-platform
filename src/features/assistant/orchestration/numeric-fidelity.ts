@@ -125,10 +125,10 @@ const SPELLED_NUMBER = new RegExp(
   "iu",
 );
 
-// a number another notation scales or hides: «7.3e2», «7.3·10^2», «8.6k», «0x1F», a leading decimal «-.6» — never an
-// exact copy of a fact
+// a number another notation scales or hides: «7.3e2», «7.3·10^2», «8.6k», «0x1F», a leading decimal «-.6», a detached
+// sign «- 0.6» — never an exact copy of a fact
 const SCALED_NUMBER =
-  /\d[eE][+-]?\d|\d\s*[×x*·]\s*10(?:\s*\^|\p{No})|\d\s*\^\s*\d|\d[kKкК](?![\p{L}])|0[xX][0-9a-fA-F]|(?<![\p{N}])[.,]\d/u;
+  /\d[eE][+-]?\d|\d\s*[×x*·]\s*10(?:\s*\^|\p{No})|\d\s*\^\s*\d|\d[kKкК](?![\p{L}])|0[xX][0-9a-fA-F]|(?<![\p{N}])[.,]\d|(?<![\p{L}\p{N}])[-−+]\s+\d/u;
 
 /**
  * Advice to operate the equipment anywhere in a sentence: an unambiguous control phrase («disable the compressor»,

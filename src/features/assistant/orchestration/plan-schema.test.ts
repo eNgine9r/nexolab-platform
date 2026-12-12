@@ -180,6 +180,8 @@ describe("explanation check (#2282, AI-05)", () => {
       ["About 8.6k records.", "invalid_output"],
       ["Maximum -.6 °C.", "invalid_output"],
       ["Minimum ,6 °C.", "invalid_output"],
+      ["Minimum - 0.6 °C.", "invalid_output"],
+      ["Мінімум − 0.6 °C.", "invalid_output"],
       ["Maximum 7.3 × 10^2 °C.", "invalid_output"],
       ["You should disable the compressor.", "unsafe_output"],
       ["It would help to turn off the lights.", "unsafe_output"],

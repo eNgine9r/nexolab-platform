@@ -1807,6 +1807,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       "current_reading",
       "current_readings",
       "data_quality",
+      // #2282 review: an analysis restricted to an operating state is answered from the same unconditional facts
+      "analysis",
+      "conclusion",
     ].includes(result.intent) &&
     (DEFROST.test(text) ||
       COMPRESSOR.test(text) ||

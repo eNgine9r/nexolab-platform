@@ -329,6 +329,21 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it("does not answer an analysis restricted to an operating state or a value with unconditional facts", async () => {
+    const { run } = fakeTools();
+    const model = explainer(async () => "-0.6 °C");
+    for (const question of [
+      "Analyse temperature of CoolesSlim yesterday while the door is open",
+      "Проаналізуй температуру вітрини за добу, коли працює компресор",
+      "Analyse temperature of CoolesSlim yesterday when it was above 5 °C",
+    ]) {
+      const reply = await answerQuestion(question, { run, explainer: model }, OPTIONS);
+      expect(reply.mode, question).toBe("not_supported");
+      expect(reply.facts).toHaveLength(0);
+    }
+    expect(model.requests).toHaveLength(0);
+  });
+
   it("keeps the page's equipment it analysed for follow-ups", async () => {
     const { run, calls } = fakeTools();
     const first = await answerQuestion(
