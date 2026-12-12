@@ -14328,6 +14328,17 @@
   "observations": [
     {
       "source": "github",
+      "observed_at": "2026-12-12T18:11:24Z",
+      "kind": "test_snapshot_scope",
+      "data": {
+        "issue": 2342,
+        "scope": "Fixed owner-approved test data only. Preserve later acquisition and nonlegacy identities.",
+        "dependency": "#1428 and isolated operator rehearsal",
+        "site_removal": "blocked"
+      }
+    },
+    {
+      "source": "github",
       "observed_at": "2026-08-22T11:02:23Z",
       "kind": "historical_merge",
       "data": {

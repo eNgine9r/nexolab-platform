@@ -1,3 +1,7 @@
+## 2026-12-12 — test snapshot removal (#2342)
+
+The fixed test scope has owner approval. No additional SSD is planned. Root capture lacks headroom and no independent workstation destination is mounted. The #1428 restore has not been demonstrated. Resolve the running test bindings and degraded acquisition before site work. The separate 30-day policy does not implement this request. Keep later telemetry and protected reports intact.
+
 ## 2026-12-12 (night) — owner steps after #2339
 
 - **#2330 site path (owner, each approved separately):**
