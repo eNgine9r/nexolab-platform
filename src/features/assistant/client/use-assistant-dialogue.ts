@@ -7,7 +7,11 @@ import type { SecurityCredentialProvider } from "@/features/security/security-se
 import { resolvePublicApiBaseUrl } from "@/lib/runtime/public-endpoints";
 
 import type { ToolRunner } from "../fast-mode/fast-answer";
-import { emptyConversation, type ConversationState } from "../orchestration/conversation";
+import {
+  emptyConversation,
+  restoreConversation,
+  type ConversationState,
+} from "../orchestration/conversation";
 import { answerQuestion, type AssistantReply } from "../orchestration/orchestrate";
 import { AssistantToolError, type AssistantCredentials } from "../tools/read-only-fetch";
 import { runAssistantTool, type ToolContext } from "../tools/engineering-tools";
@@ -88,7 +92,8 @@ export function useAssistantDialogue(options: {
   );
   const conversation = useRef<ConversationState>(emptyConversation());
   // the cabinet a question of this dialogue named by its code; its follow-ups stay on it
-  const namedByCode = useRef<string | null>(null);
+  // tied to the conversation turn it answered: it expires with that turn
+  const namedByCode = useRef<{ id: string; at: string } | null>(null);
   const active = useRef<AbortController | null>(null);
   const nextId = useRef(1);
 
@@ -173,7 +178,13 @@ export function useAssistantDialogue(options: {
       // a code in the question identifies its cabinet; otherwise the cabinet a previous question named by code, then the
       // selected one, settles several items with the same name
       const explicit = equipmentNamedByCode(question, equipment);
-      const preferredId = explicit ?? namedByCode.current ?? selected?.id ?? null;
+      // #2284 review: the remembered cabinet counts only while its turn is still in the valid, unexpired context
+      const remembered = namedByCode.current;
+      const liveTurns = restoreConversation(conversation.current, new Date()).turns;
+      const rememberedId =
+        remembered && liveTurns.some((turn) => turn.at === remembered.at) ? remembered.id : null;
+      if (!rememberedId) namedByCode.current = null;
+      const preferredId = explicit ?? rememberedId ?? selected?.id ?? null;
       try {
         const context = await toolContext(controller.signal, organizationId, credentialProvider);
         if (!context) throw new AssistantToolError("unavailable", "The API address is not configured");
@@ -197,7 +208,8 @@ export function useAssistantDialogue(options: {
           JSON.stringify(reply.conversation.turns.at(-1) ?? null) !==
           JSON.stringify(conversation.current.turns.at(-1) ?? null);
         conversation.current = reply.conversation;
-        if (explicit && moved) namedByCode.current = explicit;
+        const turn = reply.conversation.turns.at(-1);
+        if (explicit && moved && turn) namedByCode.current = { id: explicit, at: turn.at };
         settle({ reply });
       } catch (error) {
         if (controller.signal.aborted) return;
