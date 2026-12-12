@@ -14328,6 +14328,17 @@
   "observations": [
     {
       "source": "github",
+      "observed_at": "2026-12-12T19:01:30Z",
+      "kind": "test_snapshot_scope",
+      "data": {
+        "issue": 2342,
+        "scope": "Fixed owner-approved test data only. Preserve later acquisition and nonlegacy identities.",
+        "recovery": "No backup at owner request for this snapshot only. #1428 remains open.",
+        "site_removal": "completed, later readings and continuing projections verified"
+      }
+    },
+    {
+      "source": "github",
       "observed_at": "2026-08-22T11:02:23Z",
       "kind": "historical_merge",
       "data": {

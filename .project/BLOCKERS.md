@@ -1,3 +1,7 @@
+## 2026-12-12 — test scope closed (#2342), general recovery still open
+
+The owner waived backup for this single disposable test snapshot and the site cleanup committed. Do not replay it. The temporary-table rehearsal did not establish disaster recovery. #1428 and the degraded acquisition endpoint remain independent items. No new network share was configured.
+
 ## 2026-12-12 (night) — owner steps after #2339
 
 - **#2330 site path (owner, each approved separately):**
