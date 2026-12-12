@@ -349,6 +349,18 @@ class LanGatewayUpstreamSwitchTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("ROLLED_BACK_VERIFIED", out)
         self.assert_unchanged()
+        # #2340 review: both receipts survive, even within one second
+        receipts = sorted((self.tmp / "state").glob("lan-gateway-switch-*.json"))
+        phases = sorted(json.loads(path.read_text())["phase"] for path in receipts)
+        self.assertEqual(phases, ["rolled_back", "switched"])
+        switched = next(json.loads(p.read_text()) for p in receipts if "switched" in p.name)
+        self.assertEqual(switched["artifact_sha256"], self.sha)
+
+    def test_receipts_never_overwrite_each_other(self) -> None:
+        tool.STATE_DIR.mkdir(parents=True, exist_ok=True)
+        paths = {tool.keep_receipt({"phase": "switched", "n": n}) for n in range(5)}
+        self.assertEqual(len(paths), 5)
+        self.assertEqual(sorted(json.loads(p.read_text())["n"] for p in paths), [0, 1, 2, 3, 4])
 
     def test_rollback_works_when_the_switched_runtime_or_the_gateway_is_unhealthy(self) -> None:
         """#2340 review: the way back is needed exactly when the loopback runtime fails after a good switch."""

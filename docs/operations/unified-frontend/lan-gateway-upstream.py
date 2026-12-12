@@ -240,10 +240,22 @@ def read_journal() -> dict | None:
 
 
 def keep_receipt(data: dict) -> Path:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    path = STATE_DIR / f"lan-gateway-switch-{stamp}.json"
-    write_atomic(path, json.dumps(data, indent=2, sort_keys=True) + "\n", 0o600)
-    return path
+    """A new receipt every time, never overwriting one (#2340 review: a switch and its rollback in one second)."""
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+    text = json.dumps(data, indent=2, sort_keys=True) + "\n"
+    for attempt in range(1000):
+        path = STATE_DIR / f"lan-gateway-switch-{stamp}-{data.get('phase', 'unknown')}-{attempt}.json"
+        try:
+            descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        return path
+    raise RuntimeError("no free receipt name")
 
 
 # ----------------------------------------------------------------------------- evidence
