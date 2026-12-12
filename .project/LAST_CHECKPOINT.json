@@ -69,6 +69,13 @@
     "settings": "PR #2351 merged after CI and authenticated dashboard acceptance",
     "rollout": "No deployment. Wizard #2352, #1428 and a separately approved compatible release are required."
   },
+  "session_wizard_2352": {
+    "date": "2026-12-12",
+    "service": "PR #2354 merged. PostgreSQL integration checked committed bindings, history, permissions and cross-unit conflicts.",
+    "ui": "129 focused tests and 2617 frontend tests passed on the original UI base, type checking, lint and production build passed.",
+    "combined": "A local Chromium run saved three native measurements, including an analog range, against the new API with simulated instruments. No overflow at 360 px and 1440 px.",
+    "site": "Pending #1428 and separate site activation. No production session or hardware write."
+  },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
       "review_date": "2026-11-21",

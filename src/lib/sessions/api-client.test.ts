@@ -27,6 +27,37 @@ describe("SessionApiClient", () => {
     vi.useRealTimers();
   });
 
+  it("requires the server to confirm an analog mode and its native unit, including mode zero", async () => {
+    const option = {
+      node_id: "edge-02",
+      equipment_id: "WAVESHARE-8AI:bus:1",
+      channel_id: "bus:1-ai-1",
+      metric: "analog.input",
+      unit: "mV",
+      analog_mode: 0,
+      device_type: "waveshare-analog-input-8ch-b-v3",
+      profile_version: "waveshare-modbus-rtu-analog-input-8ch-b-v3-readonly-v1",
+      register_key: "ai-1",
+      register_address: 0,
+    };
+    const fetch = vi.fn<SessionFetch>().mockResolvedValueOnce(jsonResponse([option]));
+    const client = new SessionApiClient("http://127.0.0.1:8082", { fetch });
+    await expect(client.listProductionBindingOptions()).resolves.toEqual([option]);
+    for (const override of [
+      { analog_mode: undefined },
+      { analog_mode: 5 },
+      { analog_mode: 2 },
+      { analog_mode: "0" },
+      { unit: "degC" },
+      { metric: "temperature.probe" },
+      { register_address: null },
+      { channel_id: "" },
+    ]) {
+      fetch.mockResolvedValueOnce(jsonResponse([{ ...option, ...override }]));
+      await expect(client.listProductionBindingOptions()).rejects.toMatchObject({ code: "contract" });
+    }
+  });
+
   it("builds deterministic session list and telemetry history queries", async () => {
     const fetchMock = vi.fn<SessionFetch>().mockImplementation(async () => jsonResponse(emptyPage));
     const client = new SessionApiClient("http://127.0.0.1:8082", { fetch: fetchMock });

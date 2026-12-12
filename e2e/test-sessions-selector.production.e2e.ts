@@ -84,12 +84,15 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
     headers: headers(),
   });
   expect(contract.status()).toBe(200);
-  expect(await contract.json()).toHaveLength(34);
+  expect(await contract.json()).toContainEqual(
+    expect.objectContaining({ channel_id: "106-03", metric: "temperature.probe", unit: "degC" }),
+  );
 
   const context = await authenticatedContext(browser);
   const page = await context.newPage();
   try {
     await page.route("**/api/v1/live-dashboards/channel-inventory?**", async (route) => {
+      expect(new URL(route.request().url()).searchParams.get("include_observed")).toBe("true");
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -146,9 +149,7 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
     }
 
     await expect(page.getByText("Обрано каналів: 1", { exact: true })).toBeVisible();
-    await expect(
-      page.getByText("Без автоматичного додавання всіх 34 каналів", { exact: true }),
-    ).toBeVisible();
+    await expect(page.getByText("Температура · °C", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Створити чернетку" }).click();
     await page.waitForURL(/\/sessions\/[0-9a-f-]{36}$/);

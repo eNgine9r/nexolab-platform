@@ -56,6 +56,7 @@ describe("session domain uses the verified shell organization", () => {
     expect(mock.inventory).toHaveBeenCalledWith({
       enabled: false,
       organizationId: "org-b",
+      includeObserved: true,
       credentialProvider: expect.any(Function),
     });
   });
