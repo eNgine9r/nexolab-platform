@@ -76,9 +76,9 @@
   },
   "selection": {
     "active_work_package": {
-      "issue": 2284,
-      "title": "AI-07 AI Lite: «AI Асистент» page and per-cabinet entry point",
-      "branch": "feat/2284-ai-assistant-page"
+      "issue": 2286,
+      "title": "AI-09 AI Lite: RBAC, prompt-injection and forbidden-operation acceptance",
+      "branch": "feat/2286-ai-security-acceptance"
     },
     "next_work_package": null,
     "product_priority_2026_11_30": {
@@ -14128,8 +14128,8 @@
     {
       "issue": 2284,
       "title": "AI-07 AI Lite: «AI Асистент» page and per-cabinet entry point",
-      "lifecycle": "in_progress",
-      "scope": "Main-menu section «AI Асистент» in the existing design over the AI-05 orchestrator: dialogue, input, send/stop, equipment and period selectors, permitted suggested questions, new dialogue, local-AI status (no model configured), result cards with facts, «Запитати AI» from a cabinet with its context; read-only, permissions re-checked server-side.",
+      "lifecycle": "needs_validation",
+      "scope": "Main-menu section «AI Асистент» in the existing design over the AI-05 orchestrator: dialogue, input, send/stop, equipment and period selectors, permitted suggested questions, new dialogue, local-AI status (no model configured), result cards with facts, «Запитати AI» from a cabinet with its context; read-only, permissions re-checked server-side. PR #2310 merged 8f44b891 (2026-12-12); browser/Pi evidence unverified.",
       "branch": "feat/2284-ai-assistant-page",
       "depends_on": [
         2282
@@ -14139,6 +14139,23 @@
         "src/features/assistant/",
         "src/components/",
         "src/lib/",
+        "docs/",
+        "e2e/",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2286,
+      "title": "AI-09 AI Lite: RBAC, prompt-injection and forbidden-operation acceptance",
+      "lifecycle": "in_progress",
+      "scope": "Acceptance that the assistant never gives access beyond the normal interface: every tool call carries only the user's own credentials to allow-listed GET paths (the API checks permissions per call), revocation mid-session, conversation isolation per user, no stored history, prompt injection from names/descriptions/comments/tool results, and attempts at Modbus/setpoint/compressor/relay/defrost/config, shell, SQL, secrets and other users' tokens refused without a tool call.",
+      "branch": "feat/2286-ai-security-acceptance",
+      "depends_on": [
+        2284
+      ],
+      "permitted_paths": [
+        "src/features/assistant/",
+        "src/components/assistant/",
         "docs/",
         "e2e/",
         ".project/"
