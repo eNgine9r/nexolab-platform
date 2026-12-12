@@ -1,3 +1,17 @@
+## 2026-12-12 (15) — AI-02 Fast Engineering Mode merged; AI-05 orchestration next
+
+- **Merged after exact-head GREEN:** #2296 AI-02 `34ac6fb9` (head `854b532c`, 150 commits, 217 review threads all resolved). NEXOLAB Merge Gate, unit and component tests, quality and build all pass.
+- **What AI-02 delivers:** a deterministic parser and executor over the AI-01 tools. It needs no model.
+  - It reads periods: relative, dated, clock-bounded and zone-qualified, plus number words, fractions and compound durations.
+  - It also reads comparisons, follow-ups, alarms and data quality.
+  - It never substitutes another window or calculation. Instead it asks (clarify, invalid_date with a reason) or says not_supported. This covers value conditions, medians and percentiles, duration ranges, spoken decimals, ambiguous slash dates and calculations "right now".
+  - Locally 157 parser and 45 executor tests pass.
+- **Owner rule 2026-12-11 stays in force:** Fast Mode is the planner and the guard; no model is accepted for the Pi.
+- **Next Ready WP:** AI-05 #2282 on `feat/2282-ai-lite-orchestration`. A model may only phrase results Fast Mode fetched, behind a runtime numeric check.
+- **Not in release `0f810ee5`:** Smart Layout and AI Lite need their own verified update packages (plan `docs/operations/smart-layout-ai-lite-update-package.md`).
+- **Space:** unchanged at 21.90 GiB free. The owner approval IDs for `642cb75f…` and `6d782e2d…` are still pending. A decision on rollback-referenced old UI images (about 12 GB) or DR to external media is also pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (14) — SL-04 part 2 and the separate update package plan merged; AI-02 still in review
 
 - **Merged after exact-head GREEN:**
