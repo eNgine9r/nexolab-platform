@@ -522,6 +522,11 @@ export function hasValueCondition(text: string): boolean {
       "iu",
     ).test(text) ||
     new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥≠]|={1,2}|!=|<>)\s*${value}`, "iu").test(text) ||
+    // #2279 review: «when pressure is 2 bar», «коли тиск становить 2 бар» name one value of the measurement
+    new RegExp(
+      String.raw`(?<![\p{L}])(?:when|where|while|if|коли|де|якщо)\s+(?:the\s+)?(?:temperature|pressure|температур\p{L}*|тиск\p{L}*)\s+(?:is|was|становить|був|була|дорівнював\p{L}*)\s+${value}(?![\p{N}:.,])${notDuration}`,
+      "iu",
+    ).test(text) ||
     // #2279 review: «is not 2 °C», «не дорівнює 2», «not equal to 2» exclude a value: a condition too
     new RegExp(
       String.raw`(?<![\p{L}])(?:is\s+not|isn['’]t|not\s+equal\s+to|не\s+дорівню\p{L}*|не\s+рівн\p{L}*)\s+${value}`,
@@ -1297,7 +1302,8 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   }
   // #2279 review: a negative duration («-2 hours») is invalid; its sign is never dropped into a positive window
   const negative =
-    /(?<![\p{N}\p{L}])[-−]\s*\d+(?:[.,]\d+)?\s*(?:годин|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu.exec(
+    // (a spoken sign too: «negative two hours», «мінус 2 години»)
+    /(?:(?<![\p{N}\p{L}])[-−]\s*|(?<![\p{L}])(?:negative|minus|мінус)\s+)\d+(?:[.,]\d+)?\s*(?:годин|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu.exec(
       text,
     );
   if (negative) {

@@ -1059,6 +1059,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "середня температура вітрини нижче мінус двох градусів",
       "average temperature of CoolesSlim yesterday when temperature ≠ 2 °C",
       "average temperature of CoolesSlim yesterday when temperature is not 2 °C",
+      "average pressure of CoolesSlim yesterday when pressure is 2 bar",
       "середня температура вітрини нижче нуля",
       "максимальний тиск вітрини, коли тиск дорівнює 2 бар",
       "середня температура вітрини від 2 до 8 градусів",
@@ -1242,6 +1243,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim in the last zero hours",
       "average temperature of CoolesSlim for -2 hours",
       "average temperature of CoolesSlim for -30 minutes",
+      "average temperature of CoolesSlim in the last negative two hours",
+      "середня температура вітрини за мінус 2 години",
     ]) {
       expect(parseQuery(question, CONTEXT)).toMatchObject({
         intent: "unavailable_or_invalid",
