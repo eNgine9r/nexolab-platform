@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T16:40:00Z",
-  "actor": "claude",
-  "event": "#2334 merged (AI-06 superheat/subcooling/saturation at this moment, b631abac). AI-06 energy waits for backend migration 0044 (DR #1428). Owner requests open: approval IDs, DR SSDs + Broker 1.20.0, #1963 decision. Nothing changed on the installation.",
+  "timestamp": "2026-12-12T17:13:28Z",
+  "actor": "codex",
+  "event": "#2337 reconciled frontend baselines from live identity probes and release evidence. No deployment. See CURRENT_STATE for the #2330 transition and #1710 cleanup findings. #2283 energy still awaits DR and migration 0044.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -33,10 +33,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de",
-    "frontend_https_build_id": "y_Sh4-BApPSXvEN04KCLW",
+    "frontend_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
+    "frontend_https_build_id": "3NNd0NPEC4wprBm_V4JN7",
     "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
-    "frontend_https_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de"
+    "frontend_https_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"
   },
   "active_work": null,
   "evidence_snapshot": {
@@ -6750,5 +6750,13 @@
       "#1923 e2e for quick form, registry and P1 cases",
       "#1845 authenticated before/after screenshots (needs a release or a bench with a session)"
     ]
+  },
+  "frontend_reconciliation_2337": {
+    "observed_at": "2026-12-12T17:08:40Z",
+    "source": "GET /api/runtime-identity at the LAN gateway, Docker dashboard, HTTPS upstream and legacy lab upstream, plus the active Stage 2 execute report and #1877 release receipts",
+    "live_release_record": "release_candidate_ce27c7ff",
+    "legacy_lab_source": "08f1c8a4ed9212c25697d338583845bed5218ee5",
+    "next": "#2330 requires the same-origin artifact and gateway verification. Resolve network recovery, Stage 3, Compose and rollback checks before retiring the Docker dashboard.",
+    "retention": "Keep 13496544 for rollback. Hold the 6d782e2d manifest pending reference review against receipt 235. No release, image or backup removed."
   }
 }

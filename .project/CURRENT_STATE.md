@@ -1,3 +1,11 @@
+## 2026-12-12 (27) — frontend identity and retention audit (#2337, #2330, #1710)
+
+- Read-only identity checks at 17:08 UTC returned HTTP 200 five times per target. LAN through the gateway and Docker served `ce27c7ff` / `WbQZ3lI3gD-0bA_qrpmvw`. The HTTPS upstream served `ce27c7ff` / `3NNd0NPEC4wprBm_V4JN7`. The lab service served `08f1c8a4` / `MCPKmYsrQCxN9zwMwDDnV`. The public route returned 302 and the sign-in proxy ping returned 200. Authenticated and WAN-disconnected tests remain open.
+- Corrected the stale source fields for both channels and the HTTPS build field in the Sprint and checkpoint. The latest successful Stage 2 execute report and #1877 confirm the LAN rollback to `13496544`. Retain the HTTPS rollback to the same source per the release record. The installed broker is 1.19.0.
+- Development housekeeping on the Pi (#1710) removed a reproducible Python environment from #957 and 26 inactive worktrees whose file trees match main history. The 26 branch tips were verified unchanged. Rebuild pins and the branch/path inventory remain on the host. Available space went from 23,582,187,520 to 24,451,067,904 bytes across both operations. No release, image, backup, data volume or service was changed.
+- The API was ready. MQTT was connected with an empty queue. The agent reported a degraded endpoint before and after housekeeping. Collection continued. This is not hardware acceptance.
+- The two `c296c58f` artifacts mentioned in #2004 still have #1327 references. Keep them pending reconciliation with the earlier refusal (receipt 235). See BLOCKERS for release retirement prerequisites.
+
 ## 2026-12-12 (26) — AI-06 superheat, subcooling and saturation temperatures merged; energy waits for the backend
 
 - **Merged after exact-head GREEN:** #2334 `b631abac`, AI-06 point-in-time derived values: superheat, subcooling, evaporation and condensation saturation temperatures from the server kernel (ADR 0010), with the cabinet screen's names and reasons.

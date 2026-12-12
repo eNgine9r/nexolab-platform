@@ -69,10 +69,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de",
-    "frontend_https_build_id": "y_Sh4-BApPSXvEN04KCLW",
+    "frontend_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
+    "frontend_https_build_id": "3NNd0NPEC4wprBm_V4JN7",
     "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
-    "frontend_https_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de"
+    "frontend_https_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"
   },
   "selection": {
     "active_work_package": {
