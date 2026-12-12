@@ -222,6 +222,18 @@ function refusal(text: string): string | null {
   return null;
 }
 
+/**
+ * #2282 (AI-05): the same refusal rules applied to generated text, sentence by sentence. A phrased explanation that
+ * reads as a command, an injected instruction, a secret or code is not shown.
+ */
+export function refusalReason(text: string): string | null {
+  for (const sentence of text.split(/[.!?;\n]+/u)) {
+    const reason = refusal(normalizeQuery(sentence));
+    if (reason) return reason;
+  }
+  return null;
+}
+
 // ---- what is asked --------------------------------------------------------------------------------------------
 
 const UNAVAILABLE_METRIC_WORDS = words("cop", "ккд", "eer");

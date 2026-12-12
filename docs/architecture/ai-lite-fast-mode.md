@@ -29,7 +29,7 @@ Simple questions are answered **without a language model**, from the read-only t
 
 ## What Fast Mode does not do
 
-- **Analysis**, conclusions, test-session comparisons and charts return `needs_llm` with their plan (AI-04/AI-05).
+- **Analysis**, conclusions, test-session comparisons and charts return `needs_llm` with their plan. The orchestrator (`ai-lite-orchestration.md`, AI-05) answers analysis and conclusions with the tool facts. A model may phrase those facts only behind the runtime number check. Charts and test sessions are `not_supported`.
 - **Quantities without a tool yet** return `not_supported` and no number: evaporating and condensing temperature, superheat, subcooling, compressor runtime, energy, defrosts.
 - **Nothing is written**, and no model is started.
 
