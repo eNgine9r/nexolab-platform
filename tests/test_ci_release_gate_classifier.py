@@ -209,6 +209,33 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_unpacking_globals_and_sql_comments(self) -> None:
+        """#2361 review: `SQL, = (...)` shadows; a helper's `global SQL`; comments between keywords; dynamic SQL."""
+        prelude = 'SQL = "SELECT 1"\n'
+        unpacked = crg.revision_findings(revision('    SQL, = ("DROP" + " TABLE old_data",)\n    op.execute(SQL)',
+                                                  '    op.create_table("old_data")', prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", unpacked)
+        looped = crg.revision_findings(revision(
+            '    for (SQL, n) in build():\n        op.execute(SQL)', "    pass", prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", looped)
+        global_helper = ('def _prepare() -> None:\n    global SQL\n    SQL = "DROP" + " TABLE old_data"\n\n\n' + prelude)
+        rebound = crg.revision_findings(revision("    _prepare()\n    op.execute(SQL)", "    pass", global_helper))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", rebound)
+        module_unpack = crg.revision_findings(revision("    op.execute(SQL)", "    pass",
+                                                       prelude + 'SQL, other = build()\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", module_unpack)
+        for statement, label in (("DROP /* obsolete data */ TABLE old_data", "DROP TABLE"),
+                                 ("DROP -- old\\n TABLE old_data", "DROP TABLE"),
+                                 ("DROP /* a /* nested */ comment */ TABLE t", "DROP TABLE"),
+                                 ("DO $$ BEGIN EXECUTE 'DR' || 'OP TABLE t'; END $$", "dynamic EXECUTE")):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', "    pass"))
+                self.assertIn(f"destructive SQL outside downgrade(): {label}", found)
+        trigger = crg.revision_findings(revision(
+            '    op.execute("CREATE TRIGGER t BEFORE UPDATE ON x FOR EACH ROW EXECUTE FUNCTION f()")',
+            '    op.execute("DROP TRIGGER t ON x")'))
+        self.assertEqual(trigger, [])
+
     def test_reassigned_loop_variables_and_the_image_inventory(self) -> None:
         """#2361 review: a loop variable reassigned in the body; the inventory feeds the agent image too."""
         reassigned = crg.revision_findings(revision(

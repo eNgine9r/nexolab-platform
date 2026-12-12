@@ -75,8 +75,26 @@ ALTER_DROP = re.compile(
     re.IGNORECASE)
 
 
+BLOCK_COMMENT = re.compile(r"/\*(?:(?!/\*|\*/).)*\*/", re.DOTALL)
+LINE_COMMENT = re.compile(r"--[^\n]*")
+# #2361 review: dynamic SQL inside a DO block or function body (EXECUTE '…' || …) cannot be read statically;
+# EXECUTE FUNCTION/PROCEDURE in CREATE TRIGGER is not dynamic SQL
+DYNAMIC_EXECUTE = re.compile(r"\bEXECUTE\s+(?!FUNCTION\b|PROCEDURE\b)", re.IGNORECASE)
+
+
+def _without_comments(text: str) -> str:
+    """SQL with block comments (PostgreSQL nests them) and line comments replaced by a space (#2361 review)."""
+    previous = None
+    while previous != text:
+        previous, text = text, BLOCK_COMMENT.sub(" ", text)
+    return LINE_COMMENT.sub(" ", text)
+
+
 def _destructive(text: str) -> str | None:
-    """The destructive statement found in SQL text, or None."""
+    """The destructive statement found in SQL text, or None. Comments are removed first."""
+    text = _without_comments(text)
+    if DYNAMIC_EXECUTE.search(text):
+        return "dynamic EXECUTE"
     hit = DESTRUCTIVE_SQL.search(text)
     if hit:
         return " ".join(hit.group(1).upper().split())
@@ -306,23 +324,66 @@ def _sql_arguments(call: ast.Call) -> list[ast.AST]:
     return sql or [opaque]
 
 
+def _target_names(target: ast.AST) -> list[str]:
+    """Every name an assignment target binds, through tuple/list unpacking and starred targets."""
+    if isinstance(target, ast.Name):
+        return [target.id]
+    if isinstance(target, (ast.Tuple, ast.List)):
+        return [name for element in target.elts for name in _target_names(element)]
+    if isinstance(target, ast.Starred):
+        return _target_names(target.value)
+    return []
+
+
+def _bindings(scope) -> dict[str, list]:
+    """Every name bound inside ``scope`` (#2361 review), with its value when it is a plain `name = value`, else None:
+    unpacking, augmented/annotated assignment, walrus, with-as, comprehension and except targets, imports, deletes,
+    nested definitions and `global`/`nonlocal`. `for` targets are returned separately by _loop_bindings."""
+    bound: dict[str, list] = {}
+
+    def opaque(names) -> None:
+        for name in names:
+            bound.setdefault(name, []).append(None)
+
+    for node in ast.walk(scope):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    bound.setdefault(target.id, []).append(node.value)
+                else:
+                    opaque(_target_names(target))
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)):
+            opaque(_target_names(node.target))
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                if item.optional_vars is not None:
+                    opaque(_target_names(item.optional_vars))
+        elif isinstance(node, ast.comprehension):
+            opaque(_target_names(node.target))
+        elif isinstance(node, (ast.For, ast.AsyncFor)) and not isinstance(node.target, ast.Name):
+            opaque(_target_names(node.target))
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            opaque([node.name])
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            opaque([(alias.asname or alias.name).split(".")[0] for alias in node.names])
+        elif isinstance(node, ast.Delete):
+            for target in node.targets:
+                opaque(_target_names(target))
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            opaque(node.names)
+        elif node is not scope and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            opaque([node.name])
+    return bound
+
+
 def _loop_bindings(function) -> dict[str, ast.AST]:
-    """Loop variables never assigned elsewhere in the function (#2361 review): a loop variable reassigned in the body
-    is not trusted as its iterable. A name bound by several loops stands for the union of their iterables."""
+    """Loop variables bound only by `for name in …` and nowhere else in the function (#2361 review). A name bound by
+    several loops stands for the union of their iterables."""
     targets: dict[str, list[ast.AST]] = {}
     for node in ast.walk(function):
         if isinstance(node, (ast.For, ast.AsyncFor)) and isinstance(node.target, ast.Name):
             targets.setdefault(node.target.id, []).append(node.iter)
-    assigned = set()
-    for node in ast.walk(function):
-        if isinstance(node, ast.Assign):
-            assigned.update(t.id for t in node.targets if isinstance(t, ast.Name))
-        elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)) and isinstance(node.target, ast.Name):
-            assigned.add(node.target.id)
-        elif isinstance(node, (ast.With, ast.AsyncWith)):
-            assigned.update(i.optional_vars.id for i in node.items if isinstance(i.optional_vars, ast.Name))
-        elif isinstance(node, ast.comprehension) and isinstance(node.target, ast.Name):
-            assigned.add(node.target.id)
+    assigned = set(_bindings(function))
     return {name: iters[0] if len(iters) == 1 else
             ast.Tuple(elts=[ast.Starred(value=source, ctx=ast.Load()) for source in iters], ctx=ast.Load())
             for name, iters in targets.items() if name not in assigned}
@@ -344,22 +405,11 @@ def _local_bindings(function, constants: set[str], values: dict[str, list[str]],
                     sink: list[str]) -> tuple[set[str], dict[str, list[str]]]:
     """#2361 review: a local assignment or a parameter shadows a module constant. A shadowed name stays trusted only
     when every local value is itself inspectable (its rendered texts go to ``sink``); otherwise it is not."""
-    bound: dict[str, list] = {}
+    bound = _bindings(function)
     arguments = function.args
     for argument in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
                      *(a for a in (arguments.vararg, arguments.kwarg) if a)]:
         bound.setdefault(argument.arg, []).append(None)
-    for node in ast.walk(function):
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    bound.setdefault(target.id, []).append(node.value)
-        elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)) and isinstance(node.target, ast.Name):
-            bound.setdefault(node.target.id, []).append(None)  # computed or annotated: not trusted
-        elif isinstance(node, (ast.With, ast.AsyncWith)):
-            for item in node.items:
-                if isinstance(item.optional_vars, ast.Name):
-                    bound.setdefault(item.optional_vars.id, []).append(None)
     # #2361 review: every name bound in this function loses its module value; f-strings may interpolate only
     # module values that this function does not rebind, and loop variables over literals. A locally bound name is
     # never interpolated, so no shadowed or reordered value can be rendered wrongly.
@@ -457,6 +507,24 @@ def revision_findings(source: str) -> list[str]:
         else:
             constants.difference_update(targets)
             for name in targets:
+                values.pop(name, None)
+    # #2361 review: module names rebound in any other way (unpacking, loops, imports, deletes, a function's `global`)
+    # are not trusted anywhere in the revision
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if not isinstance(target, ast.Name):
+                    for name in _target_names(target):
+                        constants.discard(name)
+                        values.pop(name, None)
+        elif not isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.Expr, ast.FunctionDef, ast.AsyncFunctionDef)):
+            for name in _bindings(ast.Module(body=[node], type_ignores=[])):
+                constants.discard(name)
+                values.pop(name, None)
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Global, ast.Nonlocal)):
+            for name in node.names:
+                constants.discard(name)
                 values.pop(name, None)
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
