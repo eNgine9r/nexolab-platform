@@ -6,6 +6,10 @@ The deployed wizard has no eligible choices at the binding step. Its fixed serve
 
 The obsolete test channels and removed controller no longer require troubleshooting. The inventory reconciliation did not alter the Operator Broker contract. Its general inspection workflow remains a separate decision. The deployed settings screen may still show retired entries until the frontend release includes #2349. No site cutover is authorized here.
 
+## 2026-12-12 — historical inventory in the chart editor (#2355)
+
+The existing installation can still offer last-known values from a removed controller in the chart editor. The UI guard is pending release. The historical series and existing panels must stay accessible. Do not remove samples to work around a picker issue.
+
 ## 2026-12-12 (21:50 EET) — DR #1428 after A2
 
 - **Resolved:** Broker 1.20.0 (owner install) and A2 (bundle `…490b5f`, `CAPTURED_RESTORE_UNVERIFIED`).

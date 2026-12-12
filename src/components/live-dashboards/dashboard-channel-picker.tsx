@@ -5,8 +5,10 @@ import { useMemo, useState } from "react";
 
 import { metricLabel, unitLabel } from "@/features/charts/operator-names";
 import { dashboardItemIdentity } from "@/features/live-dashboards/model";
+import { channelRegistryKey } from "@/features/live-dashboards/retired-channels";
 import { LIVE_DASHBOARD_MAX_ITEMS, type LiveDashboardInventoryItem } from "@/features/live-dashboards/types";
 import type { LiveDashboardInventoryModel } from "@/hooks/use-live-dashboard-inventory";
+import { useRetiredDashboardChannels } from "@/hooks/use-retired-dashboard-channels";
 
 const PAGE_SIZE = 60;
 const DEVICE_NAMES: Readonly<Record<string, string>> = {
@@ -23,11 +25,13 @@ function deviceName(item: LiveDashboardInventoryItem): string {
 }
 
 export function DashboardChannelPicker({
+  organizationId,
   inventory,
   selected,
   count,
   onToggle,
 }: {
+  organizationId: string | null;
   inventory: LiveDashboardInventoryModel;
   selected: ReadonlySet<string>;
   count: number;
@@ -36,12 +40,16 @@ export function DashboardChannelPicker({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<"all" | "observed" | "selected">("all");
   const [limit, setLimit] = useState(PAGE_SIZE);
+  const { keys: retired, retry } = useRetiredDashboardChannels(organizationId);
+  const loading = inventory.status === "loading" || retired === null;
   const matches = useMemo(() => {
     const terms = search.toLocaleLowerCase("uk-UA").trim().split(/\s+/).filter(Boolean);
     return inventory.items
       .filter((item) => {
+        const checked = selected.has(dashboardItemIdentity(item));
+        if (!checked && (!retired || retired.has(channelRegistryKey(item)))) return false;
         if (filter === "observed" && item.channel_ref_id !== null) return false;
-        if (filter === "selected" && !selected.has(dashboardItemIdentity(item))) return false;
+        if (filter === "selected" && !checked) return false;
         const text = [
           deviceName(item),
           item.equipment_id,
@@ -61,7 +69,7 @@ export function DashboardChannelPicker({
           Number(b.channel_ref_id === null) - Number(a.channel_ref_id === null) ||
           deviceName(a).localeCompare(deviceName(b), "uk-UA", { numeric: true }),
       );
-  }, [inventory.items, search, filter, selected]);
+  }, [inventory.items, search, filter, selected, retired]);
   const devices = new Map<string, LiveDashboardInventoryItem[]>();
   for (const item of matches.slice(0, limit)) {
     const key = JSON.stringify([item.node_id, item.equipment_id]);
@@ -81,8 +89,11 @@ export function DashboardChannelPicker({
         </h2>
         <button
           type="button"
-          onClick={inventory.retry}
-          disabled={inventory.status === "loading"}
+          onClick={() => {
+            inventory.retry();
+            retry();
+          }}
+          disabled={loading}
           className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 px-3 text-sm text-slate-300 hover:bg-white/5 focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:opacity-50"
         >
           <RefreshCw className="size-4" aria-hidden="true" />
@@ -140,7 +151,7 @@ export function DashboardChannelPicker({
         aria-label="Список каналів"
         className="mt-5 max-h-[min(55dvh,32rem)] space-y-3 overflow-y-auto pr-1"
       >
-        {inventory.status === "loading" ? (
+        {loading ? (
           <p role="status" className="text-sm text-slate-300">
             Завантажую канали…
           </p>
@@ -150,7 +161,7 @@ export function DashboardChannelPicker({
             Не вдалося завантажити канали. Спробуйте оновити список.
           </p>
         ) : null}
-        {inventory.status === "ready" && matches.length === 0 ? (
+        {!loading && inventory.status === "ready" && matches.length === 0 ? (
           <p className="rounded-xl border border-dashed border-white/15 p-4 text-sm text-slate-300">
             {inventory.items.length === 0 ? "Немає доступних каналів." : "За цими умовами каналів немає."}
           </p>

@@ -48,6 +48,12 @@
     "frontend_https_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"
   },
   "active_work": null,
+  "chart_choices_2355": {
+    "date": "2026-12-12",
+    "checks": "107 focused tests passed. Confirmed the selector matches retired targets at device level even with active or disabled target labels.",
+    "scope": "Editor only. Existing choices and history retained. Registry errors leave the authorized inventory available.",
+    "rollout": "Source change only. No deployment, changes to polling or hardware access."
+  },
   "inventory_retirement_1963": {
     "date": "2026-12-12",
     "registry": "verified retirement of the removed controller and obsolete test inventory, remaining polling set unchanged",
