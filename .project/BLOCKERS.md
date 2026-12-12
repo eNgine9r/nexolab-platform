@@ -1,3 +1,7 @@
+## 2026-12-12 — remote administration compatibility (#2346)
+
+Resolved the missing one-time command review capability in the optional access service. Existing approval requirements remain in force. The access update does not authorize a product cutover or resolve #1428.
+
 ## 2026-12-12 (late evening) — SSD blocker resolved; what remains for DR #1428 and the release
 
 - **SSD: resolved 2026-12-12.** 55.05 GiB free after the owner's one-time telemetry removal (#2342). Re-verified by the agent. The space-related entries below are historical.
