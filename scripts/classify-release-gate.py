@@ -60,7 +60,7 @@ FRONTEND_FILES = {"next.config.ts", "package.json", "package-lock.json", "postcs
                   ".nvmrc"}
 BACKEND_PREFIXES = ("services/telemetry-service/", "services/device-agent/", "services/telegram-gateway/",
                     "services/nexolab-mcp/", "contracts/", "schemas/", "config/")
-BACKEND_FILES = {"security/container-images.json"}
+BACKEND_FILES: set[str] = set()
 CRITICAL_PREFIXES = ("infrastructure/", "scripts/", "security/", "tools/")
 
 # SQL that loses rows or columns when a revision is applied
@@ -139,6 +139,8 @@ BUILD_INPUTS = {
     ".github/workflows/offline-bundle.yml": ("backend-compatible", frozenset({"frontend", "backend", "agent"})),
     # #2361 review: workflows that build and publish runtime images
     ".github/workflows/edge-image.yml": ("backend-compatible", frozenset({"agent"})),
+    # the image inventory feeds the published backend and agent builds (#2361 review)
+    "security/container-images.json": ("backend-compatible", frozenset({"backend", "agent"})),
     ".github/workflows/container-supply-chain.yml": ("backend-compatible", frozenset({"backend", "agent"})),
 }
 # compose files define how the deployed containers run: they count for every component and for the host
@@ -304,6 +306,28 @@ def _sql_arguments(call: ast.Call) -> list[ast.AST]:
     return sql or [opaque]
 
 
+def _loop_bindings(function) -> dict[str, ast.AST]:
+    """Loop variables never assigned elsewhere in the function (#2361 review): a loop variable reassigned in the body
+    is not trusted as its iterable. A name bound by several loops stands for the union of their iterables."""
+    targets: dict[str, list[ast.AST]] = {}
+    for node in ast.walk(function):
+        if isinstance(node, (ast.For, ast.AsyncFor)) and isinstance(node.target, ast.Name):
+            targets.setdefault(node.target.id, []).append(node.iter)
+    assigned = set()
+    for node in ast.walk(function):
+        if isinstance(node, ast.Assign):
+            assigned.update(t.id for t in node.targets if isinstance(t, ast.Name))
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)) and isinstance(node.target, ast.Name):
+            assigned.add(node.target.id)
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            assigned.update(i.optional_vars.id for i in node.items if isinstance(i.optional_vars, ast.Name))
+        elif isinstance(node, ast.comprehension) and isinstance(node.target, ast.Name):
+            assigned.add(node.target.id)
+    return {name: iters[0] if len(iters) == 1 else
+            ast.Tuple(elts=[ast.Starred(value=source, ctx=ast.Load()) for source in iters], ctx=ast.Load())
+            for name, iters in targets.items() if name not in assigned}
+
+
 def _literal_sql(value: ast.AST) -> bool:
     """A string, an f-string, or text(...)/.bindparams() of one; never a name, subscript or collection."""
     if isinstance(value, (ast.Constant, ast.JoinedStr)):
@@ -449,8 +473,7 @@ def revision_findings(source: str) -> list[str]:
         # #2361 review: an operation moved into a local helper still runs on upgrade; follow the helpers that
         # upgrade() reaches, and flag calls to names that are neither local helpers nor known-safe callables
         for function in _reachable(upgrade, helpers):
-            loops = {node.target.id: node.iter for node in ast.walk(function)
-                     if isinstance(node, ast.For) and isinstance(node.target, ast.Name)}
+            loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
                 if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:

@@ -209,6 +209,20 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_reassigned_loop_variables_and_the_image_inventory(self) -> None:
+        """#2361 review: a loop variable reassigned in the body; the inventory feeds the agent image too."""
+        reassigned = crg.revision_findings(revision(
+            '    for SQL in ("SELECT 1",):\n        SQL = "DROP" + " TABLE old_data"\n        op.execute(SQL)',
+            '    op.create_table("old_data")'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", reassigned)
+        two_loops = crg.revision_findings(revision(
+            '    for SQL in ("SELECT 1",):\n        pass\n    for SQL in build():\n        op.execute(SQL)', "    pass"))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", two_loops)
+        for component in ("backend", "agent"):
+            with self.subTest(component=component):
+                report = crg.classify([("M", "security/container-images.json")], lambda _path: None, component)
+                self.assertEqual(report["category"], "backend-compatible")
+
     def test_module_reassignment_and_keyword_sql_are_inspected(self) -> None:
         """#2361 review: a later module `SQL = "DROP" + ...` removes trust; `op.execute(sqltext=...)` is checked."""
         reassigned = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")',
