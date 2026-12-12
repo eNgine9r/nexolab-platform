@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T14:30:00Z",
+  "timestamp": "2026-12-12T15:30:00Z",
   "actor": "claude",
-  "event": "AI-07 «AI Асистент» page #2310 merged (8f44b891) after exact-head GREEN with all 13 review threads resolved; AI-09 #2286 is the active work package. Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
+  "event": "AI-09 security acceptance #2312 merged (28a842f1) after exact-head GREEN; AI-08 #2285 is the active work package. Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -39,7 +39,7 @@
     "frontend_https_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de"
   },
   "active_work": {
-    "issue": 2286
+    "issue": 2285
   },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
@@ -5803,7 +5803,7 @@
       }
     }
   ],
-  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: AI-09 #2286 security acceptance of the assistant.",
+  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: AI-08 #2285 evidence views of the assistant.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6708,7 +6708,8 @@
       "SL-04_part_2": "c7cf791b",
       "AI-02": "34ac6fb9",
       "AI-05": "83ebc514",
-      "AI-07": "8f44b891"
+      "AI-07": "8f44b891",
+      "AI-09": "28a842f1"
     },
     "review": {},
     "model_decision": "none accepted (2026-12-11); planning below target; 0.6B rejected as explainer (sign); 1.7B 100 % fidelity but above the Pi 1 GiB limit; nothing on the Pi",
@@ -6722,7 +6723,7 @@
     },
     "scheme_sensor_limit": 48,
     "next": {
-      "AI-09": 2286
+      "AI-08": 2285
     }
   },
   "space_cleanup_2026_12_11": {

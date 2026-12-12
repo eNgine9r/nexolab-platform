@@ -76,9 +76,9 @@
   },
   "selection": {
     "active_work_package": {
-      "issue": 2286,
-      "title": "AI-09 AI Lite: RBAC, prompt-injection and forbidden-operation acceptance",
-      "branch": "feat/2286-ai-security-acceptance"
+      "issue": 2285,
+      "title": "AI-08 AI Lite: evidence cards, tables, charts and exports",
+      "branch": "feat/2285-ai-evidence-views"
     },
     "next_work_package": null,
     "product_priority_2026_11_30": {
@@ -14147,8 +14147,8 @@
     {
       "issue": 2286,
       "title": "AI-09 AI Lite: RBAC, prompt-injection and forbidden-operation acceptance",
-      "lifecycle": "in_progress",
-      "scope": "Acceptance that the assistant never gives access beyond the normal interface: every tool call carries only the user's own credentials to allow-listed GET paths (the API checks permissions per call), revocation mid-session, conversation isolation per user, no stored history, prompt injection from names/descriptions/comments/tool results, and attempts at Modbus/setpoint/compressor/relay/defrost/config, shell, SQL, secrets and other users' tokens refused without a tool call.",
+      "lifecycle": "needs_validation",
+      "scope": "Acceptance that the assistant never gives access beyond the normal interface: every tool call carries only the user's own credentials to allow-listed GET paths (the API checks permissions per call), revocation mid-session, conversation isolation per user, no stored history, prompt injection from names/descriptions/comments/tool results, and attempts at Modbus/setpoint/compressor/relay/defrost/config, shell, SQL, secrets and other users' tokens refused without a tool call. PR #2312 merged 28a842f1 (2026-12-12); Pi/site evidence (AI-10) unverified.",
       "branch": "feat/2286-ai-security-acceptance",
       "depends_on": [
         2284
@@ -14156,6 +14156,24 @@
       "permitted_paths": [
         "src/features/assistant/",
         "src/components/assistant/",
+        "docs/",
+        "e2e/",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2285,
+      "title": "AI-08 AI Lite: evidence cards, tables, charts and exports",
+      "lifecycle": "in_progress",
+      "scope": "Answer evidence as numeric tables built directly from tool results, links to the monitoring charts of the cabinet, copy answer/table, CSV through the existing export conventions, and a draft engineering conclusion that is never an approved protocol; charts through the existing chart system follow in a second part.",
+      "branch": "feat/2285-ai-evidence-views",
+      "depends_on": [
+        2284
+      ],
+      "permitted_paths": [
+        "src/features/assistant/",
+        "src/components/assistant/",
+        "src/features/export/",
         "docs/",
         "e2e/",
         ".project/"

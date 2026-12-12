@@ -1,3 +1,19 @@
+## 2026-12-12 (18) — AI-09 security acceptance merged; AI-08 evidence views next
+
+- **Merged after exact-head GREEN:** #2312 AI-09 `28a842f1` (head `647d91c7`), with no open review threads.
+- **What AI-09 proves:** `src/features/assistant/security-acceptance.test.ts`, mapped in `docs/architecture/ai-lite-security-acceptance.md`.
+  - 37 uk/en control, shell, SQL, secret and injection attempts are refused with no tool call, no model call and no context change.
+  - Accepted questions call read tools only.
+  - Instructions in data stay data.
+  - Revoked or expired access stops at once.
+  - The context holds no data and is isolated per user.
+  - The transport is GET-only on allow-listed paths with the user's own credentials.
+  - The assistant code has no browser storage.
+  - Software evidence only; Pi and site acceptance (AI-10) is unverified.
+- **Next Ready WP:** AI-08 #2285 evidence cards, tables, chart links, copy and CSV, and a draft-conclusion label, on `feat/2285-ai-evidence-views`.
+- **Space:** unchanged at 21.90 GiB free; owner approval IDs and the decision on about 12 GB or DR media are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (17) — AI-07 «AI Асистент» page merged; AI-09 security acceptance next
 
 - **Merged after exact-head GREEN:** #2310 AI-07 `8f44b891` (head `0a786aea`); all 13 review threads are resolved.
