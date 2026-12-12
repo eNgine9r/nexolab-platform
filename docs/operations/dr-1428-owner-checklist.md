@@ -4,7 +4,7 @@ One page for the Product Owner: what to have, in which order, what each step pro
 
 ## What to have ready (physical)
 
-> **2026-12-13: capture on an external SSD.** Leaf A may write its bundle to a dedicated capture SSD instead of the root SSD. Media sizes, the mount, the unit drop-in and Broker 1.20.0 are in [`dr-1428-external-capture.md`](dr-1428-external-capture.md). Phases B–D below are unchanged.
+> **2026-12-12: capture on an external SSD.** Leaf A may write its bundle to a dedicated capture SSD instead of the root SSD. Media sizes, the mount, the unit drop-in and Broker 1.20.0 are in [`dr-1428-external-capture.md`](dr-1428-external-capture.md). Phases B–D below are unchanged.
 
 | Item                                                       | Purpose                                    | Rule                                                                                 |
 | ---------------------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |

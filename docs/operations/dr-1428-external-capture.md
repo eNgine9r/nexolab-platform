@@ -1,12 +1,12 @@
 # #1428 DR on an external SSD: capture the backup off the root SSD
 
-Status: **prepared, owner-run**. Product Owner decision 2026-12-13: the DR #1428 backup is written to an external SSD or another independent local medium instead of the root SSD, which stays at its 20 GiB reserve. Nothing in this document has run on the Raspberry Pi yet.
+Status: **prepared, owner-run**. Product Owner decision 2026-12-12: the DR #1428 backup is written to an external SSD or another independent local medium instead of the root SSD, which stays at its 20 GiB reserve. Nothing in this document has run on the Raspberry Pi yet.
 
 This changes only **where leaf A writes its bundle**. Key custody (B), the off-device copy (C, #1631) and the isolated restore (D, #1632) stay as in [`dr-1428-owner-checklist.md`](dr-1428-owner-checklist.md). #1428 passes only after D.
 
 ## Why
 
-| Fact (read-only, 2026-12-13)            | Value                                                                                        |
+| Fact (read-only, 2026-12-12)            | Value                                                                                        |
 | --------------------------------------- | -------------------------------------------------------------------------------------------- |
 | Root SSD free                           | 21.39 GiB; the reserve is 20 GiB                                                             |
 | `backup.start` on the root SSD needs    | ≥ 28 GiB free (8 GiB bundle cap + 20 GiB reserve), Broker 1.19.0 and the backup tool itself  |
