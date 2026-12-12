@@ -6,8 +6,9 @@ is never a candidate and is never touched. The script deletes nothing and writes
 reports:
 - owner, size (inode-deduplicated) and newest change;
 - whether git ignores it, and whether it holds any tracked file;
-- whether a running process uses it (working directory, executable, root or open file);
-- whether a systemd unit, a cron entry or a container mount names it.
+- whether a running process uses the checkout (working directory, executable, root or open file);
+- whether a systemd unit or a cron entry names the checkout (a relative `node_modules/...` command under
+  `WorkingDirectory=<checkout>` uses the caches without naming them), or a container mounts the cache.
 
 A directory with any finding is KEEP. One with none is a CANDIDATE that still needs the owner's decision and the
 broker path for removal; it is never removed here.
@@ -150,9 +151,11 @@ def check(target: str) -> dict:
     row["owner"] = pwd.getpwuid(st.st_uid).pw_name
     row["usage"] = usage(path)
     row["git"] = git_state(target)
-    row["processes"] = processes_using(path)
-    row["units"] = files_naming(UNIT_DIRS, str(path))
-    row["cron"] = files_naming(CRON_PATHS, str(path))
+    # #2341 review: a unit with WorkingDirectory=<checkout> and a relative `node_modules/...` command, or a server
+    # whose working directory is the checkout, uses both caches without naming them; the checkout is what counts
+    row["processes"] = processes_using(ROOT)
+    row["units"] = files_naming(UNIT_DIRS, str(ROOT))
+    row["cron"] = files_naming(CRON_PATHS, str(ROOT))
     row["containers"] = container_mounts(path)
     reasons = []
     if not row["usage"]["complete"]:

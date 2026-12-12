@@ -86,6 +86,24 @@ class CompatCacheCheckTests(unittest.TestCase):
         self.assertEqual(sorted(str(p) for p in self.root.rglob("*")), before)
         self.assertEqual((index.read_bytes(), index.stat().st_mtime_ns, index.stat().st_uid), index_before)
 
+    def test_a_unit_or_process_using_the_checkout_keeps_both_caches(self) -> None:
+        """#2341 review: relative paths under WorkingDirectory=<checkout> name neither cache."""
+        (self.units / "frontend.service").write_text(
+            f"[Service]\nWorkingDirectory={self.root}\nExecStart=/usr/bin/node node_modules/next/dist/bin/next start\n")
+        rows = self.verdicts()
+        self.assertEqual({name: row["verdict"] for name, row in rows.items()},
+                         {"node_modules": "KEEP", ".next": "KEEP"})
+        (self.units / "frontend.service").unlink()
+        proc = subprocess.Popen(["sleep", "30"], cwd=self.root)
+        try:
+            time.sleep(0.2)
+            rows = self.verdicts()
+            self.assertEqual({name: row["verdict"] for name, row in rows.items()},
+                             {"node_modules": "KEEP", ".next": "KEEP"})
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+
     def test_a_failed_container_inspection_keeps_the_cache(self) -> None:
         real = check.run
 
