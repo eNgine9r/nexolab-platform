@@ -103,21 +103,33 @@ def processes_using(path: Path) -> list[dict]:
     for entry in PROC.iterdir():
         if not entry.name.isdigit():
             continue
-        links = []
-        for name in ("cwd", "exe", "root"):
-            links.append(entry / name)
+        links = [entry / name for name in ("cwd", "exe", "root")]
+        denied = False
         try:
             links.extend((entry / "fd").iterdir())
-        except OSError:
-            pass
+        except FileNotFoundError:
+            continue  # the process ended during the scan
+        except PermissionError:
+            denied = True
+        found = None
         for link in links:
             try:
                 target = os.readlink(link)
+            except FileNotFoundError:
+                continue  # a closed descriptor, a kernel thread's exe, or the process ended
+            except PermissionError:
+                denied = True
+                continue
             except OSError:
                 continue
             if target == str(path) or target.startswith(prefix):
-                users.append({"pid": int(entry.name), "via": link.name})
+                found = link.name
                 break
+        if found:
+            users.append({"pid": int(entry.name), "via": found})
+        elif denied and entry.exists():
+            # #2341 review: a live process we may not inspect is unknown evidence, never «not using it»
+            users.append({"pid": int(entry.name), "via": "UNKNOWN: access denied"})
     return users
 
 
@@ -197,6 +209,10 @@ def check(target: str) -> dict:
 
 
 def main() -> int:
+    if os.geteuid() != 0:
+        # without root, other users' processes and some unit files cannot be read: the evidence would be incomplete
+        print(json.dumps({"root": str(ROOT), "verdict": "KEEP", "reasons": ["run as root (sudo)"]}))
+        return 0
     if not ROOT.is_dir():
         print(json.dumps({"root": str(ROOT), "verdict": "KEEP", "reasons": ["checkout not found"]}))
         return 0

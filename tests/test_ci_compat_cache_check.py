@@ -8,7 +8,6 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from pathlib import Path
 
@@ -46,11 +45,16 @@ class CompatCacheCheckTests(unittest.TestCase):
         self.units.mkdir()
         self.cron = self.tmp / "cron"
         self.cron.mkdir()
-        self.saved = {name: getattr(check, name) for name in ("ROOT", "UNIT_DIRS", "CRON_PATHS", "run", "RUN_USER")}
+        self.saved = {name: getattr(check, name)
+                      for name in ("ROOT", "UNIT_DIRS", "CRON_PATHS", "run", "RUN_USER", "PROC")}
         check.ROOT = self.root
         check.UNIT_DIRS = (self.units,)
         check.CRON_PATHS = (self.cron,)
         check.RUN_USER = self.tmp / "no-run-user"
+        # a fake /proc: real process links of other users are not readable without root
+        self.proc = self.tmp / "proc"
+        self.proc.mkdir()
+        check.PROC = self.proc
         real_run = self.saved["run"]
         self.containers: list[str] = []
 
@@ -95,15 +99,10 @@ class CompatCacheCheckTests(unittest.TestCase):
         self.assertEqual({name: row["verdict"] for name, row in rows.items()},
                          {"node_modules": "KEEP", ".next": "KEEP"})
         (self.units / "frontend.service").unlink()
-        proc = subprocess.Popen(["sleep", "30"], cwd=self.root)
-        try:
-            time.sleep(0.2)
-            rows = self.verdicts()
-            self.assertEqual({name: row["verdict"] for name, row in rows.items()},
-                             {"node_modules": "KEEP", ".next": "KEEP"})
-        finally:
-            proc.terminate()
-            proc.wait(timeout=5)
+        self.fake_process(300, cwd=self.root)
+        rows = self.verdicts()
+        self.assertEqual({name: row["verdict"] for name, row in rows.items()},
+                         {"node_modules": "KEEP", ".next": "KEEP"})
 
     def test_a_configured_fsmonitor_hook_never_runs(self) -> None:
         """#2341 review: the check runs git as root; a hook configured in the checkout must not execute."""
@@ -195,14 +194,43 @@ class CompatCacheCheckTests(unittest.TestCase):
         self.assertIn("named or used by units", rows["node_modules"]["reasons"])
         self.assertIn("named or used by containers", rows["node_modules"]["reasons"])
 
+    def fake_process(self, pid: int, cwd: Path | None = None, denied: bool = False) -> Path:
+        entry = self.proc / str(pid)
+        (entry / "fd").mkdir(parents=True)
+        (entry / "cwd").symlink_to(cwd or self.tmp)
+        (entry / "exe").symlink_to("/usr/bin/sleep")
+        (entry / "root").symlink_to("/")
+        if denied:
+            entry.chmod(0o000)
+            self.addCleanup(lambda: entry.exists() and entry.chmod(0o755))
+        return entry
+
     def test_a_process_working_in_the_cache_keeps_it(self) -> None:
-        proc = subprocess.Popen(["sleep", "30"], cwd=self.root / "node_modules")
-        try:
-            time.sleep(0.2)
-            self.assertIn("named or used by processes", self.verdicts()["node_modules"]["reasons"])
-        finally:
-            proc.terminate()
-            proc.wait(timeout=5)
+        self.fake_process(100, cwd=self.root / "node_modules")
+        self.assertIn("named or used by processes", self.verdicts()["node_modules"]["reasons"])
+
+    def test_an_uninspectable_process_keeps_the_caches(self) -> None:
+        """#2341 review: access denied to a live process's links is unknown evidence, never «not using it»."""
+        if os.geteuid() == 0:
+            self.skipTest("root reads every process")
+        self.fake_process(200, denied=True)
+        rows = self.verdicts()
+        self.assertEqual({row["verdict"] for row in rows.values()}, {"KEEP"})
+        self.assertIn("UNKNOWN: access denied", rows["node_modules"]["processes"][0]["via"])
+        # a process that ended is not evidence of anything
+        self.proc.joinpath("200").chmod(0o755)
+        shutil.rmtree(self.proc / "200")
+        self.assertEqual({row["verdict"] for row in self.verdicts().values()}, {"CANDIDATE"})
+
+    def test_without_root_the_check_keeps_everything(self) -> None:
+        if os.geteuid() == 0:
+            self.skipTest("running as root")
+        import contextlib
+        import io
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            self.assertEqual(check.main(), 0)
+        self.assertIn('"verdict": "KEEP"', output.getvalue())
 
     def test_the_script_deletes_and_writes_nothing(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")
