@@ -1,9 +1,18 @@
+# #2368: bounded container logs (json-file, at most 5 x 10 MiB per container); applies when a container is recreated
+x-nexolab-logging: &nexolab-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   telemetry-service:
+    logging: *nexolab-logging
     environment:
       NEXOLAB_TELEMETRY_VERSION: ${NEXOLAB_TELEMETRY_VERSION:-0.15.0}
 
   observability-alert-sink:
+    logging: *nexolab-logging
     image: python:3.13-alpine
     restart: unless-stopped
     init: true
@@ -26,6 +35,7 @@ services:
     networks: [central]
 
   observability-textfile:
+    logging: *nexolab-logging
     image: python:3.13-alpine
     restart: unless-stopped
     init: true
@@ -50,6 +60,7 @@ services:
     networks: [central]
 
   alertmanager:
+    logging: *nexolab-logging
     image: prom/alertmanager:v0.32.1
     restart: unless-stopped
     init: true
@@ -74,6 +85,7 @@ services:
     networks: [central]
 
   prometheus:
+    logging: *nexolab-logging
     image: prom/prometheus:v3.13.0
     restart: unless-stopped
     init: true
@@ -107,6 +119,7 @@ services:
     networks: [central]
 
   grafana:
+    logging: *nexolab-logging
     image: grafana/grafana:13.1.0
     restart: unless-stopped
     init: true

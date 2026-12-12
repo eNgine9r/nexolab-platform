@@ -1,5 +1,13 @@
+# #2368: bounded container logs (json-file, at most 5 x 10 MiB per container); applies when a container is recreated
+x-nexolab-logging: &nexolab-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   telegram-gateway:
+    logging: *nexolab-logging
     profiles: ["telegram"]
     image: ${TELEGRAM_GATEWAY_IMAGE:-nexolab-telegram-gateway:local}
     build:
