@@ -205,6 +205,10 @@ test("protects and renders authenticated REST, history and WebSocket telemetry",
     try {
       await page.goto("/", { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { name: "Потрібен вхід до системи" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Увійти", exact: true })).toHaveAttribute("href", "/login");
+      await expect(page.getByRole("main")).not.toContainText(
+        /bearer|AUTHENTICATION_REQUIRED|HTTP status|Session API|Dashboard origin/i,
+      );
       expect(requests).toHaveLength(0);
     } finally {
       await context.close();
@@ -547,7 +551,7 @@ test("protects and renders authenticated REST, history and WebSocket telemetry",
     const requests = observeTelemetryRequests(page);
     try {
       await page.goto("/", { waitUntil: "domcontentloaded" });
-      await expect(page.getByRole("heading", { name: "Доступ до dashboard відхилено" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Доступ обмежено" })).toBeVisible();
       expect(requests).toHaveLength(0);
     } finally {
       await context.close();

@@ -24,6 +24,19 @@ class GoogleOAuthReadinessTests(unittest.TestCase):
     def test_hardened_example(self) -> None:
         GATE.verify(self.cfg, expected_origin=ORIGIN)
 
+    def test_opt_in_google_handoff_only(self) -> None:
+        handoff = dict(self.cfg, set_authorization_header=True, prompt="select_account")
+        GATE.verify_handoff(handoff, expected_origin=ORIGIN)
+        with self.assertRaises(GATE.GoogleOAuthGateError):
+            GATE.verify(handoff, expected_origin=ORIGIN)
+        for settings in (
+            self.cfg, dict(handoff, prompt="none"), dict(handoff, set_authorization_header=False),
+            dict(handoff, pass_authorization_header=True), dict(handoff, http_address="0.0.0.0:4180"),
+            dict(handoff, email_domains=["*"]), dict(handoff, auth_logging=True),
+        ):
+            with self.assertRaises(GATE.GoogleOAuthGateError):
+                GATE.verify_handoff(settings, expected_origin=ORIGIN)
+
     def test_only_exact_email_allowed(self) -> None:
         GATE.verify_allowlist("approved@example.com\n", expected_email="approved@example.com")
 

@@ -1,3 +1,7 @@
+## 2026-12-12 — single Google sign-in candidate (#2365)
+
+The external gateway candidate presents the Ukrainian entry before Google and exchanges a verified, explicitly bound subject for a named local session. It keeps organization permissions, uses signed account checks for refresh and the live socket, and separates LAN password access. Browser checks covered the public page and recovery states. Isolated HTTP and WebSocket checks used synthetic identity responses and real local sessions. No external installation or Google account was changed.
+
 ## 2026-12-12 — restored session channel selection in source (#2352)
 
 The commissioned binding service merged in #2354. The wizard now intersects the local observed inventory with the authenticated service options and revalidates the selected identities, units, ranges and profiles before starting a draft. Limits and the summary describe the actual measurements. Existing frozen requests retain their idempotency keys.
