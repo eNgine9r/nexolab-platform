@@ -54,7 +54,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-VERSION = "1.20.0"
+VERSION = "1.20.1"
 PROTOCOL = 1
 MAX_REQUEST_BYTES = 4096
 MAX_OUTPUT_BYTES = 256 * 1024
@@ -477,7 +477,8 @@ DOCKER_INSPECT_FORMAT = (
     "network_mode={{.HostConfig.NetworkMode}}\n"
     "{{range $n, $e := .NetworkSettings.Networks}}network={{$n}} ip={{$e.IPAddress}} aliases={{join $e.Aliases \",\"}}\n{{end}}"
     "{{range $p, $b := .HostConfig.PortBindings}}{{range $b}}port={{$p}} host={{.HostIp}}:{{.HostPort}}\n{{end}}{{end}}"
-    "{{range .Mounts}}mount={{.Type}} name={{.Name}} destination={{.Destination}} rw={{.RW}}\n{{end}}"
+    # #2374: a bind mount has no Name; `index` gives an empty value where `.Name` aborts the whole template
+    "{{range .Mounts}}mount={{.Type}} name={{index . \"Name\"}} destination={{.Destination}} rw={{.RW}}\n{{end}}"
     "label.compose_project={{index .Config.Labels \"com.docker.compose.project\"}}\n"
     "label.compose_service={{index .Config.Labels \"com.docker.compose.service\"}}\n"
 )
