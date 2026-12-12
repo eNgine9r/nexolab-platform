@@ -1036,6 +1036,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim today between 2 and 8 degrees Celsius",
       "average temperature of CoolesSlim today between -2 and +8 degrees Celsius",
       "average temperature of CoolesSlim above +8 °C",
+      "average temperature of CoolesSlim today when temperature >= 8 °C",
+      "average temperature of CoolesSlim today when temperature <= -2 °C",
       "середня температура вітрини від 2 до 8 градусів",
     ]) {
       expect(hasValueCondition(question)).toBe(true);

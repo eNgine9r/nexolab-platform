@@ -501,7 +501,7 @@ export function hasValueCondition(text: string): boolean {
       "iu",
     ).test(text) ||
     new RegExp(range, "iu").test(text) ||
-    new RegExp(String.raw`[<>≤≥]\s*${number}`, "u").test(text)
+    new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥])\s*${number}`, "u").test(text)
   );
 }
 
