@@ -6,6 +6,13 @@
   "timestamp": "2026-12-12T19:55:00Z",
   "actor": "codex",
   "event": "Owner installed Broker 1.20.0 and approved A2; DR #1428 A2 bundle nexolab-dr-20261212T194735Z-490b5f.nxs (18.9 MB, CAPTURED_RESTORE_UNVERIFIED) captured with no monitoring impact. Remaining DR: owner verify with key, B, C, D.",
+  "owner_preflight_2382": {
+    "date": "2026-12-13",
+    "branch": "ops/google-owner-enrollment",
+    "status": "needs_validation",
+    "evidence": "Owner step 7 VERIFIED on the A2 capture (#1428). A second key copy is unconfirmed. #2380 is live and still uses the existing session checks. The first association was rehearsed with synthetic identities only.",
+    "next": "Keep the presentation gateway. Obtain separate key custody and recovery evidence. Review the private site adapter and verify supervised Google login and renewal before a separate activation decision."
+  },
   "raspberry_entry_2380": {
     "date": "2026-12-13",
     "branch": "feat/2380-raspberry-entry",
