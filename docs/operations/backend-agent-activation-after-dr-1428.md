@@ -33,6 +33,37 @@ Schema change from `0039` to `0045`, all with a downgrade:
 0043 matters for rollback: the old image may update session evidence, which the new triggers reject. Rolling back to
 the old image therefore **requires** the schema downgrade to `0039` first.
 
+## Update 2026-12-12: ADR 0014 gates and the frontend now on `main`
+
+- **Frontend: already ahead of the backend.** With the owner's approval, `:3105` and the LAN gateway run the same-origin frontend from `main` `42cb3a3a` (#2330). This is a single frontend for both entrances; the Docker dashboard is only the rollback. Its API surface was checked against the deployed backend `75ceb465`:
+  - no new endpoint dependency;
+  - new request fields are ignored, and the features that need them stay hidden (for example the Smart Layout scheme-wide marker size, which needs migration `0046`).
+
+  After the backend window the frontend needs **no** further release for these features to appear. A later frontend release is a normal `frontend` release (ADR 0014): `deploy.https-frontend` on the single runtime. `deploy.lan-frontend` is no longer used.
+
+- **Release category (ADR 0014, `scripts/classify-release-gate.py --component backend`):** `postgres-migration`, with revisions `0040`–`0046`. Its gates:
+  - CI on the exact head;
+  - compatibility (the Device Agent started on a copy of the production `edge.db`);
+  - a **verified backup** no older than 26 hours;
+  - a **migration rehearsal** on a restored copy (upgrade and downgrade, timed);
+  - rollback images and steps.
+- **«Verified backup»** stays the #1428 gate (A, B, C, D) until ADR 0014's transition criteria hold:
+  1. Backup Lite installed (#2373, #2376);
+  2. two nightly `LOCAL_RESTORE_VERIFIED` runs with unchanged monitoring;
+  3. key custody (B) recorded.
+
+  From then on, the gate 1 row below is met by Backup Lite.
+
+- **Gate 2, migration rehearsal.** Backup Lite's same-host restore is the rehearsal target. Load the release's Telemetry Service image, then run one `mode=local` restore with that image in `images.telemetry`. It runs `alembic upgrade head` (`0039 → 0046`) on the restored copy only, and its receipt records the migration time.
+- **Classification of the range `75ceb465` → `main` (2026-12-12):** `critical-infra`, not only `postgres-migration`, because production compose changed.
+  - `compose.central.yaml` and `compose.backend.yaml` change only the retention environment:
+    - `TELEMETRY_RETENTION_DAYS` 365 → 30;
+    - `RETENTION_TELEMETRY_DELETE_ENABLED=false` (deletion stays **off**);
+    - bounded batch settings.
+  - #2370 adds bounded container logs.
+  - The classifier counts any compose change as `critical-infra`, which needs the off-device copy (C) and controlled acceptance. The owner may instead review this compose diff and accept it as part of the `postgres-migration` release. The decision is recorded with the window approval.
+- **Gate 3, CI bundle.** The bundle `0f810ee5` predates Smart Layout migration `0046`, the retention session-window guard (#2364) and the bounded container logs (#2370). **Rebuild** the Offline Bundle from the `main` SHA chosen for the window, then re-run the classifier on that SHA.
+
 ## Gates (all required)
 
 | #   | Gate                                                                                                                                                                                                                                                                                                                                                                                                                                   | State on 2026-12-11 (read-only through the Operator Broker)                                                                                                                                                                                                  |
@@ -62,10 +93,9 @@ the old image therefore **requires** the schema downgrade to `0039` first.
 
 ## Frontend
 
-After the backend and the agent are verified: LAN `deploy.lan-frontend` then `:443` `deploy.https-frontend` through the
-broker grant, artifacts built from the same SHA (same-origin for LAN, `external_origin` for `:443`). Order matters: the
-new frontend opens a Dixell Live link only with the identity that the new backend reports, so before the backend it
-would show no link rather than a wrong one. Rollback: `phase=rollback` to `ce27c7ff`.
+**No frontend release belongs to this window.** The single same-origin frontend from `main` (`42cb3a3a`, ADR 0013) already serves HTTPS and LAN through `:3105`, and its features that need the new backend appear by themselves once the backend reports them. The earlier two-artifact procedure (`deploy.lan-frontend` with a same-origin build and `deploy.https-frontend` with an `external_origin` build) is **retired**: an `external_origin` build on `:3105` would send LAN browsers to the Funnel origin, which needs internet and Google (`unified-frontend/lan-gateway-switch.md`), and would break the offline LAN entrance.
+
+A later frontend release is a normal `frontend` release (ADR 0014): one same-origin artifact (`api_base_url=same-origin`, `websocket_url=same-origin`, local auth, `external_https_stage=false`) through `deploy.https-frontend`, the gateway's `lan-gateway-upstream.py check` afterwards, and `phase=rollback` to the previous same-origin build.
 
 ## Dixell after the window (each step approved separately)
 
@@ -96,7 +126,9 @@ read-only:
 SELECT 'channel_names', count(*) FROM commissioned_channel_names
 UNION ALL SELECT 'dashboard_views', count(*) FROM live_dashboards WHERE view_settings IS NOT NULL
 UNION ALL SELECT 'receipt_outbox', count(*) FROM telemetry_committed_receipts
-UNION ALL SELECT 'meter_links', count(*) FROM refrigeration_energy_meter_bindings;
+UNION ALL SELECT 'meter_links', count(*) FROM refrigeration_energy_meter_bindings
+UNION ALL SELECT 'layout_display_drafts', count(*) FROM refrigeration_layout_drafts WHERE display_settings IS NOT NULL
+UNION ALL SELECT 'layout_display_revisions', count(*) FROM refrigeration_layout_revisions WHERE display_settings IS NOT NULL;
 ```
 
 | Situation                           | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -105,6 +137,15 @@ UNION ALL SELECT 'meter_links', count(*) FROM refrigeration_energy_meter_binding
 | Backend problem, preflight all zero | Stop the new backend → `alembic downgrade 20261116_0039` with the **new** image → start `recovery-75ceb4654afb`                                                                                                                                                                                                                                                                                                                                                                     |
 | Backend problem, preflight not zero | 1) let the receipt outbox drain (agents connected) until `receipt_outbox = 0`; 2) export the remaining rows with `pg_dump --data-only -t commissioned_channel_names -t live_dashboards -t refrigeration_energy_meter_bindings` into the window's evidence folder next to the backup receipt; 3) owner-approved clear of exactly those rows; 4) downgrade and old image as above. The export is re-applied after the next successful activation. Telemetry samples are never touched |
 | Schema or data damage               | DR restore of the pre-window backup (step 1), then re-apply the export of step 2 if one exists                                                                                                                                                                                                                                                                                                                                                                                      |
+
+**`0046` (Smart Layout marker sizes, when the window includes it).** Its `downgrade()` does **not** refuse. It drops `display_settings` from the layout drafts and the layout revisions, so saved scheme-wide and per-marker sizes would be lost. When either `layout_display_*` count is not zero:
+
+1. Before the downgrade, export them as in `smart-layout-ai-lite-update-package.md` (rollback, step «marker settings»). That means two `COPY (SELECT id, display_settings … WHERE display_settings IS NOT NULL) TO STDOUT` exports into the window's evidence folder.
+2. After a later re-upgrade, restore them by the procedure there:
+   - drafts with one `UPDATE` per row;
+   - immutable revisions inside the documented trigger-disabled transaction, only where `display_settings IS NULL`.
+
+The old backend ignores marker sizes in any case: the frontend hides them without `0046`, and a viewer's own size stays in the browser.
 
 The rehearsal (gate 2) runs this path on the restored copy **with** a channel name, a saved view and a meter link
 present: the refusal, the export, the clear, the downgrade and the old image starting. CI covers the `0044` refusal and
