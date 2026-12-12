@@ -5,6 +5,21 @@
 - The central catalog retained the historical identities and archived references. The deployed inventory and scheme readers returned zero obsolete options. The removed controller's active cabinet link ended. Six independent sensor bindings, the saved chart and historical values remain available.
 - The per-device interval list now excludes explicitly retired profiles in source. Verification covered the disabled instrument case and a matching unit on another bus. Applying the UI change to the installation remains a separate release step.
 
+## 2026-12-12 (31) — Broker 1.20.0 installed by the owner; DR #1428 A2 backup captured
+
+- **Owner:** Operator Broker 1.19.0 → 1.20.0 (`ACCEPTANCE_OK`), and a one-time `backup.start` approval.
+- **Agent, through the broker (receipt 1088), 19:47:35 UTC:**
+  - bundle `nexolab-dr-20261212T194735Z-490b5f.nxs`, 18,860,544 bytes, SHA-256 `0059a60f…`, mode 0600, with its receipt;
+  - status `CAPTURED_RESTORE_UNVERIFIED`;
+  - about 1 s, 483 ms CPU, 76.8 MB memory peak;
+  - written to the root SSD (`/var/backups/nexolab/dr`, not a separate mount).
+- **Monitoring before → after:** API ready, lag 0.44 → 0.13 s, queue 0; agent ok and sampling; all 13 containers running, none restarted.
+- **DR remaining:**
+  - owner: step 7 `verify` with the key, B key custody, C off-device copy (the bundle is about 18 MB), D isolated restore;
+  - the timer (E) needs a separate approval.
+- **In review:** AI-04 runtime and governor (#2347).
+- **Nothing else changed on the installation.**
+
 ## 2026-12-12 — optional administration service updated (#2346)
 
 The approved ARM64 handoff to the official Desktop Commander 0.3.6 release succeeded. The same remote identity reconnected and the independent guard remained active. Agent uptime continued and the MQTT queue was empty. The installer checks the published archive, extracted runtime, command review and rotated-session persistence. See [the administration runbook](../docs/operations/raspberry-pi-remote-admin-reliability.md). The product release and offline runtime dependencies are unchanged.

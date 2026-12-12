@@ -6,6 +6,19 @@ The deployed wizard has no eligible choices at the binding step. Its fixed serve
 
 The obsolete test channels and removed controller no longer require troubleshooting. The inventory reconciliation did not alter the Operator Broker contract. Its general inspection workflow remains a separate decision. The deployed settings screen may still show retired entries until the frontend release includes #2349. No site cutover is authorized here.
 
+## 2026-12-12 (21:50 EET) — DR #1428 after A2
+
+- **Resolved:** Broker 1.20.0 (owner install) and A2 (bundle `…490b5f`, `CAPTURED_RESTORE_UNVERIFIED`).
+- **Owner, physical:**
+  - step 7, `verify` with the key;
+  - B, key custody;
+  - C, an off-device copy to a dedicated medium or an independent LAN host;
+  - D, isolated restore on a separate offline host.
+
+  The backend/agent activation and the consolidated release stay gated on D.
+
+- **#2330 next site step (owner approval):** deploy the same-origin ZIP `164b3cf0…` to `:3105`. The approval is to be asked in words; the standing `frontend-release` grant alone is not used for it.
+
 ## 2026-12-12 — remote administration compatibility (#2346)
 
 Resolved the missing one-time command review capability in the optional access service. Existing approval requirements remain in force. The access update does not authorize a product cutover or resolve #1428.
