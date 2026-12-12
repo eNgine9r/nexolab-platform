@@ -520,9 +520,9 @@ export function hasValueCondition(text: string): boolean {
       String.raw`(?<![\p{L}])(?:temperature|pressure|температур\p{L}*|тиск\p{L}*|when|where|while|коли|де)\s+(?:\p{L}+\s+){0,2}(?:between|між|від)\s+(?!\d{1,2}\.\d{2}(?:\.\d{4})?\s)${value}\s+(?:and|і|й|та|до)\s+${value}(?![\p{N}\p{L}:.,])${notDuration}`,
       "iu",
     ).test(text) ||
-    new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥]|={1,2})\s*${number}`, "u").test(text) ||
+    new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥]|={1,2})\s*${value}`, "iu").test(text) ||
     // #2279 review: equality is a value condition too («when pressure = 2 bar», «equals 2», «дорівнює 2»)
-    new RegExp(String.raw`(?<![\p{L}])(?:equals?|equal\s+to|дорівню\p{L}*)\s+${number}`, "iu").test(text)
+    new RegExp(String.raw`(?<![\p{L}])(?:equals?|equal\s+to|дорівню\p{L}*)\s+${value}`, "iu").test(text)
   );
 }
 

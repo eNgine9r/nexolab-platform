@@ -1052,6 +1052,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "середня температура вітрини від двох до восьми градусів",
       "average temperature of CoolesSlim today when temperature is between two and eight",
       "average pressure of CoolesSlim below twenty one bar yesterday",
+      "average pressure of CoolesSlim yesterday when pressure equals two bar",
+      "average pressure of CoolesSlim yesterday when pressure < two bar",
       "середня температура вітрини нижче нуля",
       "максимальний тиск вітрини, коли тиск дорівнює 2 бар",
       "середня температура вітрини від 2 до 8 градусів",
