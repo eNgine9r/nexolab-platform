@@ -503,10 +503,7 @@ export function hasValueCondition(text: string): boolean {
     new RegExp(range, "iu").test(text) ||
     new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥]|={1,2})\s*${number}`, "u").test(text) ||
     // #2279 review: equality is a value condition too («when pressure = 2 bar», «equals 2», «дорівнює 2»)
-    new RegExp(
-      String.raw`(?<![\p{L}])(?:equals?|equal\s+to|дорівню\p{L}*)\s+${number}`,
-      "iu",
-    ).test(text)
+    new RegExp(String.raw`(?<![\p{L}])(?:equals?|equal\s+to|дорівню\p{L}*)\s+${number}`, "iu").test(text)
   );
 }
 
