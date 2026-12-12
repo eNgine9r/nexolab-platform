@@ -185,12 +185,22 @@ def verify_artifact(zip_path: Path, expected: Expectation) -> dict[str, str]:
         raise ReleaseError(f"artifact identity {source}/{build} != expected {expected.source}/{expected.build}")
     if public.get("status") != "PASS" or public.get("build_id") != build:
         raise ReleaseError("public contract is not PASS for this build")
-    if runtime.get("external_https_stage") != "true":
-        raise ReleaseError("not a protected-HTTPS build (external_https_stage != true)")
-    if not runtime.get("api_base_url", "").startswith("https://"):
-        raise ReleaseError("protected-HTTPS build must use an https API origin")
     if runtime.get("auth_provider") != "local":
         raise ReleaseError("unexpected auth provider")
+    if runtime.get("external_https_stage") == "true":
+        if not runtime.get("api_base_url", "").startswith("https://"):
+            raise ReleaseError("protected-HTTPS build must use an https API origin")
+    elif not (
+        # ADR 0013 (#2330): one same-origin artifact serves both gateways. Its browser requests go to the origin that
+        # served the page (behind Funnel: the same https URLs as a protected build); its server-side calls use the
+        # unit's private NEXOLAB_SERVER_API_BASE_URL. Any absolute LAN origin stays refused.
+        runtime.get("external_https_stage") == "false"
+        and runtime.get("api_base_url") == "same-origin"
+        and runtime.get("websocket_url") == "same-origin"
+    ):
+        raise ReleaseError(
+            "neither a protected-HTTPS build (external_https_stage != true) nor a same-origin build"
+        )
     return {**public, **{f"runtime.{key}": value for key, value in runtime.items()}}
 
 
