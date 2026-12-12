@@ -9,7 +9,10 @@ import { LoginReturnLink } from "@/components/security/login-return-link";
 import { SecurityGate } from "@/components/dashboard/security-gate";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
-import type { ToolRunnerFactory } from "@/features/assistant/client/use-assistant-dialogue";
+import type {
+  CredentialProviderFactory,
+  ToolRunnerFactory,
+} from "@/features/assistant/client/use-assistant-dialogue";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 
 import { AssistantWorkspace } from "./assistant-workspace";
@@ -25,10 +28,13 @@ export const ASSISTANT_PERMISSIONS = ["dashboard.read", "telemetry.read"] as con
 export function AssistantScreen({
   initialEquipmentId = null,
   createRunner,
+  credentialProvider,
 }: {
   initialEquipmentId?: string | null;
   /** Tests replace the tool runner; the page uses the read-only tools. */
   createRunner?: ToolRunnerFactory;
+  /** Tests replace the credential provider; the page uses the runtime one. */
+  credentialProvider?: CredentialProviderFactory;
 }) {
   const router = useRouter();
   const security = useDashboardSecurity();
@@ -43,8 +49,12 @@ export function AssistantScreen({
     );
   }
 
+  // #2284 review: a token refreshed in another tab revalidates the same session (state «loading» with the session and
+  // membership kept); the dialogue stays mounted. A new identity or organization changes the key and starts afresh, and
+  // a failed revalidation shows the gate.
+  const revalidating = security.state === "loading" && Boolean(security.session && security.membership);
   if (
-    security.state === "loading" ||
+    (security.state === "loading" && !revalidating) ||
     security.state === "unauthenticated" ||
     security.state === "forbidden" ||
     security.state === "error"
@@ -101,6 +111,7 @@ export function AssistantScreen({
             organizationId={security.membership?.organizationId ?? null}
             initialEquipmentId={initialEquipmentId}
             createRunner={createRunner}
+            credentialProvider={credentialProvider}
           />
         </main>
       </div>

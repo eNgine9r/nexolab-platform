@@ -24,6 +24,9 @@ vi.mock("next/link", () => ({
   ),
 }));
 
+vi.mock("@/components/dashboard/sidebar", () => ({ Sidebar: () => null }));
+vi.mock("@/components/dashboard/topbar", () => ({ Topbar: () => null }));
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
   usePathname: () => "/assistant",
@@ -126,6 +129,32 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     render(<AssistantScreen />);
     expect(screen.getByText("Немає доступу до AI Асистента")).toBeInTheDocument();
     expect(screen.queryByTestId("assistant-workspace")).not.toBeInTheDocument();
+  });
+
+  it("keeps the dialogue while the same session is revalidated (#2284 review)", async () => {
+    const { createRunner } = fakeRunner();
+    const ready = {
+      mode: "live",
+      state: "ready",
+      session: { identity: { id: "user-1" } },
+      membership: { organizationId: "lab-a", permissions: ["dashboard.read", "telemetry.read"] },
+    };
+    security.value = ready;
+    const { rerender } = render(
+      <AssistantScreen createRunner={createRunner} credentialProvider={credentials} />,
+    );
+    const input = screen.getByLabelText("Запитання");
+    fireEvent.change(input, { target: { value: "Яка максимальна температура за добу?" } });
+
+    security.value = { ...ready, state: "loading" };
+    rerender(<AssistantScreen createRunner={createRunner} credentialProvider={credentials} />);
+    expect(screen.getByTestId("assistant-workspace")).toBeInTheDocument();
+    expect(screen.getByLabelText("Запитання")).toHaveValue("Яка максимальна температура за добу?");
+
+    // another user starts afresh
+    security.value = { ...ready, session: { identity: { id: "user-2" } } };
+    rerender(<AssistantScreen createRunner={createRunner} credentialProvider={credentials} />);
+    expect(screen.getByLabelText("Запитання")).toHaveValue("");
   });
 
   it("answers with Fast Mode for the selected cabinet and names the source", async () => {
