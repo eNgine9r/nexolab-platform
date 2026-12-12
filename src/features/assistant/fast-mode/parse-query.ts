@@ -1225,6 +1225,18 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     String.raw`(?<![\p{L}])(?:a\s+few|few|several|a\s+couple\s+of|couple\s+of|кілька|декілька|пару|кількох)\s+${TIME_UNIT}`,
     "iu",
   ).exec(text);
+  // #2279 review: a spoken decimal («one point five hours», «одна кома п'ять години») is asked for in digits, never read
+  // as its last word
+  const spokenDecimal = new RegExp(String.raw`(?<![\p{L}])(?:point|кома)\s+\S+\s+${TIME_UNIT}`, "iu").exec(
+    text,
+  );
+  if (spokenDecimal) {
+    return {
+      type: "invalid_date",
+      label: spokenDecimal[0],
+      reason: `Тривалість «${spokenDecimal[0]}» не прочитано. Назвіть її цифрами («за останні 1,5 години»).`,
+    };
+  }
   // a number word left before a unit (one the conversion does not know) is asked about, never read as one unit
   const unread = new RegExp(
     String.raw`(?<![\p{L}])(?:\p{L}+teen|\p{L}+ty|hundred|thousand|and\s+a\s+half|з\s+половиною|and\s+(?:a|three)\s+quarters?|з\s+(?:трьома\s+)?чвер\p{L}*|\p{L}*надцят\p{L}*|\p{L}*десят\p{L}*|сорок\p{L}*|сто)\s+${TIME_UNIT}`,
