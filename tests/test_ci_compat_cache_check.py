@@ -46,10 +46,11 @@ class CompatCacheCheckTests(unittest.TestCase):
         self.units.mkdir()
         self.cron = self.tmp / "cron"
         self.cron.mkdir()
-        self.saved = {name: getattr(check, name) for name in ("ROOT", "UNIT_DIRS", "CRON_PATHS", "run")}
+        self.saved = {name: getattr(check, name) for name in ("ROOT", "UNIT_DIRS", "CRON_PATHS", "run", "RUN_USER")}
         check.ROOT = self.root
         check.UNIT_DIRS = (self.units,)
         check.CRON_PATHS = (self.cron,)
+        check.RUN_USER = self.tmp / "no-run-user"
         real_run = self.saved["run"]
         self.containers: list[str] = []
 
@@ -117,8 +118,9 @@ class CompatCacheCheckTests(unittest.TestCase):
 
     def test_runtime_and_user_unit_locations_are_scanned(self) -> None:
         """#2341 review: a runtime unit names the checkout while its service is stopped or timer-started."""
-        for location in ("/run/systemd/system", "/run/systemd/user", "/etc/systemd/user", "/run/user"):
+        for location in ("/run/systemd/system", "/run/systemd/user", "/etc/systemd/user"):
             self.assertIn(Path(location), self.saved["UNIT_DIRS"])
+        self.assertEqual(self.saved["RUN_USER"], Path("/run/user"))
         runtime = self.tmp / "run-systemd-system"
         (runtime / "frontend.service.d").mkdir(parents=True)
         (runtime / "frontend.service.d" / "50-cwd.conf").write_text(f"[Service]\nWorkingDirectory={self.root}\n")
@@ -138,6 +140,35 @@ class CompatCacheCheckTests(unittest.TestCase):
         self.assertFalse(marker.exists())
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertNotIn('"status"', source)
+
+    def test_a_truncated_reference_scan_keeps_the_caches(self) -> None:
+        """#2341 review: references beyond the scan limit are unknown, never «none»."""
+        crowded = self.tmp / "crowded"
+        crowded.mkdir()
+        saved_limit = check.SCAN_LIMIT_FILES
+        check.SCAN_LIMIT_FILES = 50
+        try:
+            for n in range(60):
+                (crowded / f"f{n:03d}").write_text("x")
+            check.UNIT_DIRS = (crowded,)
+            rows = self.verdicts()
+        finally:
+            check.SCAN_LIMIT_FILES = saved_limit
+        self.assertEqual({row["verdict"] for row in rows.values()}, {"KEEP"})
+        self.assertTrue(any(hit.startswith("UNKNOWN") for hit in rows["node_modules"]["units"]))
+
+    def test_transient_user_units_under_run_user_are_scanned(self) -> None:
+        run_user = self.tmp / "run-user"
+        (run_user / "1000" / "systemd" / "transient").mkdir(parents=True)
+        (run_user / "1000" / "systemd" / "transient" / "x.service").write_text(f"WorkingDirectory={self.root}\n")
+        (run_user / "1000" / "other.sock").write_text("not a unit")
+        saved = check.RUN_USER
+        check.RUN_USER = run_user
+        try:
+            rows = self.verdicts()
+        finally:
+            check.RUN_USER = saved
+        self.assertEqual({row["verdict"] for row in rows.values()}, {"KEEP"})
 
     def test_a_failed_container_inspection_keeps_the_cache(self) -> None:
         real = check.run

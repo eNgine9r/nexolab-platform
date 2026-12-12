@@ -38,8 +38,9 @@ UNIT_DIRS = (
     Path("/run/systemd/user"),
     Path("/usr/lib/systemd/user"),
     Path("/home/nexolab/.config/systemd"),
-    Path("/run/user"),
 )
+RUN_USER = Path("/run/user")  # only its */systemd subtrees are scanned (transient user units)
+SCAN_LIMIT_FILES = 20_000
 CRON_PATHS = (Path("/etc/crontab"), Path("/etc/cron.d"), Path("/var/spool/cron/crontabs"))
 PROC = Path("/proc")
 GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=/dev/null"]
@@ -125,13 +126,22 @@ def files_naming(paths: tuple[Path, ...], needle: str) -> list[str]:
     for base in paths:
         candidates = [base] if base.is_file() else (sorted(p for p in base.rglob("*") if p.is_file())
                                                     if base.is_dir() else [])
-        for candidate in candidates[:5000]:
+        if len(candidates) > SCAN_LIMIT_FILES:
+            # incomplete evidence is never «no reference» (#2341 review): it keeps the caches
+            hits.append(f"UNKNOWN: more than {SCAN_LIMIT_FILES} files under {base}; not scanned")
+            continue
+        for candidate in candidates:
             try:
                 if needle in candidate.read_text(errors="replace"):
                     hits.append(str(candidate))
             except OSError:
-                continue
+                hits.append(f"UNKNOWN: unreadable {candidate}")
     return hits
+
+
+def unit_locations() -> tuple[Path, ...]:
+    """The fixed unit directories plus each user's runtime unit tree under /run/user/<uid>/systemd."""
+    return UNIT_DIRS + tuple(sorted(RUN_USER.glob("*/systemd")))
 
 
 def container_mounts(path: Path) -> list[str]:
@@ -168,7 +178,7 @@ def check(target: str) -> dict:
     # #2341 review: a unit with WorkingDirectory=<checkout> and a relative `node_modules/...` command, or a server
     # whose working directory is the checkout, uses both caches without naming them; the checkout is what counts
     row["processes"] = processes_using(ROOT)
-    row["units"] = files_naming(UNIT_DIRS, str(ROOT))
+    row["units"] = files_naming(unit_locations(), str(ROOT))
     row["cron"] = files_naming(CRON_PATHS, str(ROOT))
     row["containers"] = container_mounts(path)
     reasons = []
