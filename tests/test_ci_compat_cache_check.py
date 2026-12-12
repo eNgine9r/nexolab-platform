@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -70,6 +71,12 @@ class CompatCacheCheckTests(unittest.TestCase):
         return {Path(row["path"]).name: row for row in (check.check(t) for t in check.TARGETS)}
 
     def test_ignored_unused_unnamed_caches_are_candidates_and_nothing_changes(self) -> None:
+        # stale stat information makes a plain `git status` rewrite the index; the check must not (#2341 review)
+        tracked = self.root / "package.json"
+        tracked.write_text("{}\n")
+        os.utime(tracked, (1_700_000_000, 1_700_000_000))
+        index = self.root / ".git" / "index"
+        index_before = (index.read_bytes(), index.stat().st_mtime_ns, index.stat().st_uid)
         before = sorted(str(p) for p in self.root.rglob("*"))
         rows = self.verdicts()
         self.assertEqual({name: row["verdict"] for name, row in rows.items()},
@@ -77,6 +84,20 @@ class CompatCacheCheckTests(unittest.TestCase):
         self.assertGreater(rows["node_modules"]["usage"]["bytes"], 0)
         self.assertTrue(rows[".next"]["git"]["ignored"])
         self.assertEqual(sorted(str(p) for p in self.root.rglob("*")), before)
+        self.assertEqual((index.read_bytes(), index.stat().st_mtime_ns, index.stat().st_uid), index_before)
+
+    def test_a_failed_container_inspection_keeps_the_cache(self) -> None:
+        real = check.run
+
+        def failing_inspect(argv):
+            if argv[:2] == ["docker", "inspect"]:
+                return 1, ""
+            return real(argv)
+
+        check.run = failing_inspect
+        row = check.check("node_modules")
+        self.assertEqual(row["verdict"], "KEEP")
+        self.assertTrue(any(hit.startswith("UNKNOWN") for hit in row["containers"]))
 
     def test_tracked_named_or_mounted_caches_are_kept(self) -> None:
         tracked = self.root / ".next" / "pkg" / "index.js"

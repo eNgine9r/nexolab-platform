@@ -67,7 +67,9 @@ def usage(path: Path) -> dict:
 
 
 def git_state(target: str) -> dict:
-    git = ["git", "-c", f"safe.directory={ROOT}", "-C", str(ROOT)]
+    # --no-optional-locks: `git status` would otherwise refresh and rewrite the index (as root under sudo), which
+    # this read-only check must never do (#2341 review)
+    git = ["git", "--no-optional-locks", "-c", f"safe.directory={ROOT}", "-C", str(ROOT)]
     code, head = run([*git, "rev-parse", "HEAD"])
     if code != 0:
         return {"repository": False}
@@ -124,8 +126,12 @@ def container_mounts(path: Path) -> list[str]:
     hits = []
     for container in ids.split():
         code, mounts = run(["docker", "inspect", "--format", "{{json .Mounts}}", container])
+        if code != 0:
+            # an uninspected container is unknown evidence, never «no mount» (#2341 review)
+            hits.append(f"UNKNOWN: docker inspect {container} failed ({code})")
+            continue
         try:
-            for mount in json.loads(mounts) if code == 0 else []:
+            for mount in json.loads(mounts):
                 source = mount.get("Source") or ""
                 if source == str(path) or source.startswith(str(path) + "/") or str(path).startswith(source + "/"):
                     hits.append(f"{container}:{source}")
