@@ -1,3 +1,7 @@
+## 2026-12-13 — Raspberry Pi sign-in screen (#2380)
+
+The existing external gateway can present #2378 to a signed-out visitor and wait for the Google button. The adapter preserves both session checks and the private dashboard. The current site lacks the new dashboard callback. The release is confined to the entrance. Consult #2380 for the actual site result and rollback evidence.
+
 ## 2026-12-13 — optional motion on the Google entrance (#2378)
 
 The entry document in #2371 now uses two local SVG strips scrolling under a stationary card. CSS makes the 12-second loop opt-in by motion preference and supports an explicit pause. All four states remain script-free. The offline preview produced no external requests. Browser timing under typical test loads approached 60 Hz. The physical screen and site remain unverified.

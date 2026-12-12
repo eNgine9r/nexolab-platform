@@ -1,3 +1,7 @@
+## 2026-12-13 — separate the entry screen from the account exchange (#2380)
+
+The approved user gateway update requires an isolated rehearsal, reviewed source, a pinned rollback and HTTPS verification. It keeps the old account flow. The full #2365 switch still needs #1428, the matching dashboard and telemetry, protected operator binding and real Google acceptance. A successful button redirect cannot establish that the intermittent 403 is fixed.
+
 ## 2026-12-13 — entry motion validation (#2378)
 
 No new release dependency. The existing external activation checks in #2365 still apply. The rendering rate depends on the client browser, display and system load. Confirm smoothness on the intended display during that acceptance.
