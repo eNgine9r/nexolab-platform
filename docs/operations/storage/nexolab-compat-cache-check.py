@@ -27,7 +27,19 @@ from pathlib import Path
 
 ROOT = Path("/home/nexolab/nexolab-compat-1019")
 TARGETS = ("node_modules", ".next")
-UNIT_DIRS = (Path("/etc/systemd/system"), Path("/lib/systemd/system"), Path("/home/nexolab/.config/systemd/user"))
+# persistent, runtime (#2341 review: a stopped, restarting or timer-started service still needs its caches) and user
+# unit locations, including transient user units under /run/user/<uid>/systemd
+UNIT_DIRS = (
+    Path("/etc/systemd/system"),
+    Path("/run/systemd/system"),
+    Path("/lib/systemd/system"),
+    Path("/usr/lib/systemd/system"),
+    Path("/etc/systemd/user"),
+    Path("/run/systemd/user"),
+    Path("/usr/lib/systemd/user"),
+    Path("/home/nexolab/.config/systemd"),
+    Path("/run/user"),
+)
 CRON_PATHS = (Path("/etc/crontab"), Path("/etc/cron.d"), Path("/var/spool/cron/crontabs"))
 PROC = Path("/proc")
 GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=/dev/null"]

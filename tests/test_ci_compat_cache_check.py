@@ -115,6 +115,16 @@ class CompatCacheCheckTests(unittest.TestCase):
         self.verdicts()
         self.assertFalse(marker.exists())
 
+    def test_runtime_and_user_unit_locations_are_scanned(self) -> None:
+        """#2341 review: a runtime unit names the checkout while its service is stopped or timer-started."""
+        for location in ("/run/systemd/system", "/run/systemd/user", "/etc/systemd/user", "/run/user"):
+            self.assertIn(Path(location), self.saved["UNIT_DIRS"])
+        runtime = self.tmp / "run-systemd-system"
+        (runtime / "frontend.service.d").mkdir(parents=True)
+        (runtime / "frontend.service.d" / "50-cwd.conf").write_text(f"[Service]\nWorkingDirectory={self.root}\n")
+        check.UNIT_DIRS = (self.units, runtime)
+        self.assertEqual({row["verdict"] for row in self.verdicts().values()}, {"KEEP"})
+
     def test_a_failed_container_inspection_keeps_the_cache(self) -> None:
         real = check.run
 
