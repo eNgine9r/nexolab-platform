@@ -1,3 +1,18 @@
+## 2026-12-12 (21) — AI-08 complete: chart answers drawn by the existing chart system
+
+- **Merged after exact-head GREEN:** #2318 AI-08 part 2 `7a075dd1` (head `7076797e`); all review threads are resolved. With part 1 (#2314), AI-08 #2285 is complete.
+- **What part 2 delivers:** «покажи графік …» is answered with the period's statistics and drawn in the answer by the existing chart system (legend, cursor, zoom, PNG).
+  - The points come from the same aggregate as the statistics: bucket extrema at their own times, or the raw readings.
+  - Omitted buckets, in-bucket failures and outages are breaks. Raw series follow their own cadence, and only aggregate extrema get a bucket allowance.
+  - Series are historical, never live, and the title follows the drawn quantities.
+  - A chart restricted to an operating state is refused.
+- **AI programme status:**
+  - merged: AI-00, 01, 02, 03, 05, 07, 08 and 09, plus the AI-11 build switch;
+  - the assistant is off unless a build sets `NEXT_PUBLIC_NEXOLAB_ASSISTANT=on`;
+  - open: AI-06 (deterministic analytics) is next; AI-04 (runtime; no model accepted) is not started; AI-10 (Pi acceptance) is blocked on Pi access; AI-11 activation needs owner approval.
+- **Space:** unchanged at 21.90 GiB free; owner approval IDs and the decision on about 12 GB or DR media are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (20) — the AI assistant is off unless a build turns it on
 
 - **Merged after exact-head GREEN:** #2316 `dc14c05a` (head `ad5d2c47`), part of AI-11 #2288.

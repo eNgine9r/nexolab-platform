@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T20:30:00Z",
+  "timestamp": "2026-12-12T22:30:00Z",
   "actor": "claude",
-  "event": "AI assistant build switch #2316 merged (dc14c05a): off unless NEXT_PUBLIC_NEXOLAB_ASSISTANT=on; release builds ship no assistant; update package plan S2 «off in S1». Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
+  "event": "AI-08 part 2 chart answers #2318 merged (7a075dd1) after exact-head GREEN; AI-08 complete. AI-06 #2283 is the next Ready WP. Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -38,9 +38,7 @@
     "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
     "frontend_https_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de"
   },
-  "active_work": {
-    "issue": 2285
-  },
+  "active_work": null,
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
       "review_date": "2026-11-21",
@@ -5803,7 +5801,7 @@
       }
     }
   ],
-  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: AI-08 part 2 (series read tool and charts in answers).",
+  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: AI-06 #2283 deterministic analytics.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6711,7 +6709,8 @@
       "AI-07": "8f44b891",
       "AI-09": "28a842f1",
       "AI-08_part_1": "2e3efe98",
-      "AI-11_part_1_switch": "dc14c05a"
+      "AI-11_part_1_switch": "dc14c05a",
+      "AI-08_part_2": "7a075dd1"
     },
     "review": {},
     "model_decision": "none accepted (2026-12-11); planning below target; 0.6B rejected as explainer (sign); 1.7B 100 % fidelity but above the Pi 1 GiB limit; nothing on the Pi",
@@ -6725,7 +6724,7 @@
     },
     "scheme_sensor_limit": 48,
     "next": {
-      "AI-08_part_2": 2285
+      "AI-06": 2283
     },
     "ai_in_release": "off by default (NEXT_PUBLIC_NEXOLAB_ASSISTANT not set by release scripts); turning on needs owner approval (AI-11)"
   },
