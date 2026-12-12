@@ -1,0 +1,306 @@
+#!/usr/bin/env python3
+"""Classify a NEXOLAB release into the release-gate categories of ADR 0014 (#2359).
+
+A release is the change between the source deployed on the Pi and the target source. Every changed path
+falls into one category; the release takes the strictest one, and the gates it needs are the union of all
+categories met. Unknown paths fail closed to ``critical-infra``.
+
+Categories, from the least to the most strict:
+
+* ``no-runtime``: documentation, tests, CI and project state only;
+* ``frontend``: the Next.js application;
+* ``backend-compatible``: services, contracts and configuration, without a schema change;
+* ``postgres-migration``: an Alembic revision is added or changed;
+* ``critical-infra``: host infrastructure, owner tools, operational scripts, or an unknown path;
+* ``irreversible-data``: a revision without a working downgrade, one that destroys data on upgrade, or a
+  revision removed from history.
+
+A release usually deploys one component. With ``--component frontend`` (or ``backend``, ``agent``) only the paths
+that ship in that component's artifact count; host tools and units under ``infrastructure/``, ``scripts/`` and
+``docs/operations/`` ship through owner packages with their own approval and count only with ``--component all``
+(the default). Unknown paths count in every mode. For a frontend release, ``--backend-deployed <sha>`` adds the
+«frontend follows backend» compatibility gate when the backend changed after the deployed backend source.
+
+The classifier only reads Git objects or files; it changes nothing.
+
+    python3 scripts/classify-release-gate.py --from <deployed sha> --to <target sha> [--component frontend]
+    python3 scripts/classify-release-gate.py --paths <path> ...   # files read from --repo
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import fnmatch
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+ORDER = ("no-runtime", "frontend", "backend-compatible", "postgres-migration", "critical-infra", "irreversible-data")
+
+MIGRATIONS = "services/telemetry-service/migrations/"
+REVISIONS = MIGRATIONS + "versions/"
+
+NO_RUNTIME_PREFIXES = (".project/", "tests/", "e2e/", "evidence/", ".github/", "scripts/tests/")
+NO_RUNTIME_FILES = {
+    "AGENTS.md", "CLAUDE.md", "README.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md",
+    "PROJECT_PROFILE.yaml", ".gitignore", ".gitattributes", ".prettierignore", "commitlint.config.mjs",
+    "eslint.config.mjs", "vitest.config.ts", "security/vulnerability-exceptions.json",
+}
+NO_RUNTIME_GLOBS = ("playwright*.config.ts", "services/*/tests/*", "services/*/tests/**", "services/*/README.md",
+                    "services/*/requirements-dev.txt", "services/*/pytest.ini",
+                    "scripts/classify-*.py", "scripts/validate-*.py", "scripts/verify-project.ps1")
+FRONTEND_PREFIXES = ("src/", "public/")
+FRONTEND_FILES = {"next.config.ts", "package.json", "package-lock.json", "postcss.config.mjs", "tsconfig.json",
+                  ".nvmrc"}
+BACKEND_PREFIXES = ("services/telemetry-service/", "services/device-agent/", "services/telegram-gateway/",
+                    "services/nexolab-mcp/", "contracts/", "schemas/", "config/")
+BACKEND_FILES = {"security/container-images.json"}
+CRITICAL_PREFIXES = ("infrastructure/", "scripts/", "security/", "tools/")
+
+# SQL that loses rows or columns when a revision is applied
+DESTRUCTIVE_SQL = re.compile(r"\b(DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|DROP\s+COLUMN)\b", re.IGNORECASE)
+DESTRUCTIVE_OPS = {"drop_table", "drop_column"}
+
+GATES = {
+    "no-runtime": ["CI: every required check GREEN on the exact head"],
+    "frontend": [
+        "verified artifact: the checksum of the CI-built artifact, and the runtime identity (source SHA and build id) "
+        "after the deploy",
+        "rollback: the previous artifact is present and its identity is recorded",
+    ],
+    "backend-compatible": [
+        "compatibility: contract and service tests GREEN; for Device Agent changes, the new agent started on a copy of "
+        "the production edge.db keeps the registry revision, the scheduler targets and every identifier",
+        "verified backup: a fresh verified set (see «backup gate») taken immediately before the window",
+        "rollback: the previous images are present, and the rollback steps are written for this release",
+    ],
+    "postgres-migration": [
+        "migration rehearsal on a restored copy of the production database: upgrade and downgrade, both timed",
+    ],
+    "critical-infra": [
+        "full recovery plan: an off-device copy of the latest verified backup and the key custody recorded",
+        "controlled acceptance: the owner approves the window, and the acceptance checks are written in advance",
+    ],
+    "irreversible-data": [
+        "separate owner approval that names the data that cannot be restored by a downgrade",
+    ],
+}
+REQUIRES = {  # each category also needs the gates of these
+    "no-runtime": (),
+    "frontend": ("no-runtime",),
+    "backend-compatible": ("frontend",),
+    "postgres-migration": ("backend-compatible",),
+    "critical-infra": ("backend-compatible",),
+    "irreversible-data": ("postgres-migration",),
+}
+BACKUP_GATE = {
+    "dr-1428": "until ADR 0014's transition criteria are met on the Pi, a «verified backup» means the DR #1428 "
+               "gate: a fresh capture, the key custody (B), the off-device copy (C) and the isolated restore (D)",
+    "backup-lite": "a Backup Lite set no older than 26 hours whose stream was authenticated and whose same-host "
+                   "isolated restore check returned LOCAL_RESTORE_VERIFIED",
+}
+
+
+def matches(path: str, patterns) -> bool:
+    return any(fnmatch.fnmatch(path, pattern) for pattern in patterns)
+
+
+COMPONENTS = ("all", "frontend", "backend", "agent")
+AGENT_PREFIXES = ("services/device-agent/", "config/")
+
+
+def path_category(path: str) -> str | None:
+    """The category of one path, or None when no rule knows it (the caller fails closed)."""
+    return path_rule(path)[0]
+
+
+def path_rule(path: str) -> tuple[str | None, str | None]:
+    """(category, shipping component); the component is None for paths that ship in no application artifact
+    (no-runtime) and «host» for owner-installed infrastructure."""
+    if path.startswith(MIGRATIONS):
+        return "postgres-migration", "backend"
+    if path in NO_RUNTIME_FILES or path.startswith(NO_RUNTIME_PREFIXES) or matches(path, NO_RUNTIME_GLOBS):
+        return "no-runtime", None
+    if path.startswith("docs/"):
+        # owner tools and units shipped under docs/operations are installed on the host by the owner
+        if path.endswith(".md") or not path.startswith("docs/operations/"):
+            return "no-runtime", None
+        return "critical-infra", "host"
+    if path in FRONTEND_FILES or path.startswith(FRONTEND_PREFIXES):
+        return "frontend", "frontend"
+    if path.startswith(AGENT_PREFIXES):
+        return "backend-compatible", "agent"
+    if path in BACKEND_FILES or path.startswith(BACKEND_PREFIXES):
+        return "backend-compatible", "backend"
+    if path.startswith(CRITICAL_PREFIXES):
+        return "critical-infra", "host"
+    return None, None
+
+
+def _function(tree: ast.Module, name: str) -> ast.FunctionDef | None:
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == name:
+            return node
+    return None
+
+
+def _is_noop(body: list[ast.stmt]) -> bool:
+    for statement in body:
+        if isinstance(statement, ast.Pass):
+            continue
+        if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant):
+            continue  # a docstring or `...`
+        return False
+    return True
+
+
+def revision_findings(source: str) -> list[str]:
+    """Reasons why a revision cannot be undone by its downgrade; empty when it can."""
+    try:
+        tree = ast.parse(source)
+    except SyntaxError as error:
+        return [f"not parseable: {error.msg}"]
+    findings = []
+    downgrade = _function(tree, "downgrade")
+    upgrade = _function(tree, "upgrade")
+    if downgrade is None:
+        findings.append("no downgrade()")
+    elif _is_noop(downgrade.body) and not (upgrade is not None and _is_noop(upgrade.body)):
+        findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
+    elif any(isinstance(statement, ast.Raise) for statement in downgrade.body):
+        findings.append("downgrade() raises")
+    if upgrade is None:
+        findings.append("no upgrade()")
+    else:
+        for node in ast.walk(upgrade):
+            if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:
+                findings.append(f"upgrade() calls {node.attr}")
+    # SQL text anywhere outside downgrade(): module constants are often executed by upgrade()
+    skip = {id(node) for node in ast.walk(downgrade)} if downgrade else set()
+    for node in ast.walk(tree):
+        if id(node) in skip or not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+            continue
+        hit = DESTRUCTIVE_SQL.search(node.value)
+        if hit:
+            findings.append(f"destructive SQL outside downgrade(): {hit.group(1).upper()}")
+    return sorted(set(findings))
+
+
+def classify(changes: list[tuple[str, str]], read, component: str = "all",
+             backend_changed: bool = False) -> dict:
+    """``changes`` are (status, path) with status A, M or D; ``read(path)`` returns the target text or None.
+    ``backend_changed`` says the backend or agent changed after the deployed backend source (frontend releases)."""
+    if component not in COMPONENTS:
+        raise ValueError(f"unknown component: {component}")
+    met = {"no-runtime"} if changes else set()
+    counts: dict[str, int] = {}
+    unclassified, revisions, not_shipped = [], [], 0
+    for status, path in changes:
+        category, ships_in = path_rule(path)
+        if category is None:
+            unclassified.append(path)  # fail closed in every mode: it may be part of any artifact
+            category = "critical-infra"
+        elif component != "all" and ships_in not in (None, component):
+            not_shipped += 1
+            continue
+        counts[category] = counts.get(category, 0) + 1
+        met.add(category)
+        if path.startswith(REVISIONS) and path.endswith(".py") and not path.endswith("__init__.py"):
+            if status == "D":
+                findings = ["revision removed from history"]
+            else:
+                text = read(path)
+                findings = ["target text unreadable"] if text is None else revision_findings(text)
+            revisions.append({"path": path, "status": status, "reversible": not findings, "findings": findings})
+            if findings:
+                met.add("irreversible-data")
+    category = max(met, key=ORDER.index) if met else "no-runtime"
+    needed: list[str] = []
+
+    def collect(name: str) -> None:
+        for parent in REQUIRES[name]:
+            collect(parent)
+        if name not in needed:
+            needed.append(name)
+
+    for name in sorted(met, key=ORDER.index):
+        collect(name)
+    gates = [{"category": name, "gate": gate} for name in needed for gate in GATES[name]]
+    if component == "frontend" and backend_changed:
+        gates.append({"category": "frontend", "gate": FRONTEND_FOLLOWS_BACKEND})
+    return {"component": component, "category": category, "categories": sorted(met, key=ORDER.index),
+            "paths": counts, "not_shipped_in_component": not_shipped, "unclassified": sorted(unclassified),
+            "revisions": revisions, "gates": gates}
+
+
+FRONTEND_FOLLOWS_BACKEND = ("compatibility: the backend changed after the deployed backend source; release the "
+                            "backend first, or show that this frontend works against the deployed backend (its "
+                            "missing endpoints appear as unavailable, never as errors or as empty data)")
+
+
+def backend_changed_since(repo: Path, deployed: str, head: str) -> bool:
+    return any(path_rule(path)[1] in ("backend", "agent") for _, path in git_changes(repo, deployed, head))
+
+
+def git_changes(repo: Path, base: str, head: str) -> list[tuple[str, str]]:
+    out = subprocess.run(["git", "-C", str(repo), "diff", "--name-status", "--no-renames", f"{base}..{head}"],
+                         capture_output=True, text=True, check=True, timeout=120).stdout
+    changes = []
+    for line in out.splitlines():
+        status, _, path = line.partition("\t")
+        changes.append((status[:1], path))
+    return changes
+
+
+def git_reader(repo: Path, head: str):
+    def read(path: str) -> str | None:
+        result = subprocess.run(["git", "-C", str(repo), "show", f"{head}:{path}"], capture_output=True, text=True,
+                                check=False, timeout=60)
+        return result.stdout if result.returncode == 0 else None
+    return read
+
+
+def file_reader(repo: Path):
+    def read(path: str) -> str | None:
+        try:
+            return (repo / path).read_text(encoding="utf-8")
+        except OSError:
+            return None
+    return read
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+    parser.add_argument("--repo", type=Path, default=Path("."))
+    parser.add_argument("--from", dest="base")
+    parser.add_argument("--to", dest="head")
+    parser.add_argument("--paths", nargs="+")
+    parser.add_argument("--component", choices=COMPONENTS, default="all",
+                        help="the artifact this release deploys; «all» counts host tools and units too")
+    parser.add_argument("--backend-deployed", help="frontend releases: the backend source running on the Pi")
+    parser.add_argument("--backup-gate", choices=sorted(BACKUP_GATE), default="dr-1428",
+                        help="dr-1428 until ADR 0014's transition criteria are met on the Pi")
+    args = parser.parse_args(argv)
+    if args.paths and (args.base or args.head):
+        parser.error("use either --paths or --from/--to")
+    if args.backend_deployed and not (args.component == "frontend" and args.head):
+        parser.error("--backend-deployed applies to --component frontend with --to")
+    if args.paths:
+        report = classify([("M", path) for path in args.paths], file_reader(args.repo), args.component)
+    elif args.base and args.head:
+        changed = bool(args.backend_deployed) and backend_changed_since(args.repo, args.backend_deployed, args.head)
+        report = classify(git_changes(args.repo, args.base, args.head), git_reader(args.repo, args.head),
+                          args.component, changed)
+        report.update({"from": args.base, "to": args.head})
+    else:
+        parser.error("give --from and --to, or --paths")
+    if any(gate["gate"].startswith("verified backup") for gate in report["gates"]):
+        report["backup_gate"] = {"source": args.backup_gate, "meaning": BACKUP_GATE[args.backup_gate]}
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

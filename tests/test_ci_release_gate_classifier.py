@@ -1,0 +1,254 @@
+"""#2359 ADR 0014: release-gate categories, classified from the changed paths."""
+from __future__ import annotations
+
+import importlib.util
+import io
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from contextlib import redirect_stdout
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+SPEC = importlib.util.spec_from_file_location("classify_release_gate", ROOT / "scripts" / "classify-release-gate.py")
+crg = importlib.util.module_from_spec(SPEC)
+assert SPEC.loader is not None
+sys.modules[SPEC.name] = crg
+SPEC.loader.exec_module(crg)
+
+REVISION = "services/telemetry-service/migrations/versions/20990101_0099_example.py"
+REVERSIBLE = '''
+def upgrade() -> None:
+    op.add_column("t", sa.Column("c", sa.Text(), nullable=True))
+
+
+def downgrade() -> None:
+    op.drop_column("t", "c")
+'''
+
+
+def revision(upgrade: str, downgrade: str | None, prelude: str = "") -> str:
+    text = prelude + f"\n\ndef upgrade() -> None:\n{upgrade}\n"
+    if downgrade is not None:
+        text += f"\n\ndef downgrade() -> None:\n{downgrade}\n"
+    return text
+
+
+def gates(report: dict) -> list[str]:
+    return [gate["gate"] for gate in report["gates"]]
+
+
+class PathCategoryTests(unittest.TestCase):
+    def test_each_area_has_its_category(self) -> None:
+        cases = {
+            "docs/adr/0014-backup-lite-and-release-gate-categories.md": "no-runtime",
+            "docs/operations/backup-lite.md": "no-runtime",
+            "docs/operations/ai-runtime/nexolab-ai-runtime.py": "critical-infra",
+            ".project/CURRENT_STATE.md": "no-runtime",
+            "tests/test_ci_release_gate_classifier.py": "no-runtime",
+            "services/telemetry-service/tests/test_api.py": "no-runtime",
+            ".github/workflows/telemetry-service.yml": "no-runtime",
+            "security/vulnerability-exceptions.json": "no-runtime",
+            "src/app/(dashboard)/page.tsx": "frontend",
+            "package-lock.json": "frontend",
+            "services/telemetry-service/app/main.py": "backend-compatible",
+            "services/device-agent/dual_bus_main.py": "backend-compatible",
+            "contracts/telemetry-event.v1.schema.json": "backend-compatible",
+            "security/container-images.json": "backend-compatible",
+            REVISION: "postgres-migration",
+            "services/telemetry-service/migrations/env.py": "postgres-migration",
+            "infrastructure/systemd/nexolab-dr-backup.service": "critical-infra",
+            "scripts/nexolab-dr-scheduled-backup.py": "critical-infra",
+            "security/disaster-recovery-assets.json": "critical-infra",
+        }
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(crg.path_category(path), expected)
+
+    def test_unknown_paths_are_unknown(self) -> None:
+        for path in ("middleware.ts", "lib/new-runtime.ts", "Makefile"):
+            with self.subTest(path=path):
+                self.assertIsNone(crg.path_category(path))
+
+
+class RevisionTests(unittest.TestCase):
+    def test_a_revision_with_a_working_downgrade_is_reversible(self) -> None:
+        self.assertEqual(crg.revision_findings(REVERSIBLE), [])
+
+    def test_a_missing_empty_or_raising_downgrade_is_irreversible(self) -> None:
+        add = '    op.add_column("t", sa.Column("c", sa.Text()))'
+        self.assertIn("no downgrade()", crg.revision_findings(revision(add, None)))
+        self.assertIn("downgrade() does nothing", crg.revision_findings(revision(add, "    pass")))
+        self.assertIn("downgrade() does nothing", crg.revision_findings(revision(add, '    """Nothing."""')))
+        self.assertIn("downgrade() raises",
+                      crg.revision_findings(revision(add, '    raise NotImplementedError("one way")')))
+
+    def test_a_merge_revision_that_does_nothing_both_ways_is_reversible(self) -> None:
+        self.assertEqual(crg.revision_findings(revision("    pass", "    pass")), [])
+
+    def test_destroying_data_on_upgrade_is_irreversible(self) -> None:
+        drop = crg.revision_findings(revision('    op.drop_table("old")', '    op.create_table("old")'))
+        self.assertIn("upgrade() calls drop_table", drop)
+        column = crg.revision_findings(revision('    op.drop_column("t", "c")', '    op.add_column("t", c)'))
+        self.assertIn("upgrade() calls drop_column", column)
+        # SQL in a module constant that upgrade() executes
+        prelude = 'CLEANUP = "DELETE FROM telemetry_samples WHERE captured_at < now()"'
+        self.assertIn("destructive SQL outside downgrade(): DELETE FROM",
+                      crg.revision_findings(revision("    op.execute(CLEANUP)", "    pass", prelude)))
+        truncate = crg.revision_findings(revision('    op.execute("TRUNCATE alert_transitions")', "    pass"))
+        self.assertIn("destructive SQL outside downgrade(): TRUNCATE", truncate)
+
+    def test_destructive_sql_inside_downgrade_only_is_reversible(self) -> None:
+        text = revision('    op.execute("INSERT INTO t VALUES (1)")', '    op.execute("DELETE FROM t WHERE id = 1")')
+        self.assertEqual(crg.revision_findings(text), [])
+
+    def test_an_unparseable_revision_is_irreversible(self) -> None:
+        self.assertTrue(crg.revision_findings("def upgrade(:\n")[0].startswith("not parseable"))
+
+    def test_the_repository_history_has_only_the_known_flagged_revisions(self) -> None:
+        """New destructive revisions must be seen; the two historical ones prune or correct rows."""
+        versions = ROOT / "services" / "telemetry-service" / "migrations" / "versions"
+        flagged = sorted(path.name for path in versions.glob("2*.py") if crg.revision_findings(path.read_text()))
+        self.assertEqual(flagged, ["20260820_0026_add_equipment_discovery_inbox.py",
+                                   "20260908_0037_correct_kk2_panel_catalog.py"])
+
+
+class ClassifyTests(unittest.TestCase):
+    def read(self, texts: dict[str, str]):
+        return lambda path: texts.get(path)
+
+    def test_a_frontend_release_needs_no_backup_gate(self) -> None:
+        report = crg.classify([("M", "src/app/page.tsx"), ("M", "docs/x.md")], self.read({}))
+        self.assertEqual(report["category"], "frontend")
+        self.assertEqual(report["categories"], ["no-runtime", "frontend"])
+        self.assertFalse(any("backup" in gate for gate in gates(report)))
+        self.assertTrue(any(gate.startswith("verified artifact") for gate in gates(report)))
+        self.assertTrue(any(gate.startswith("rollback") for gate in gates(report)))
+
+    def test_a_backend_release_needs_a_verified_backup_and_rollback(self) -> None:
+        report = crg.classify([("M", "services/telemetry-service/app/main.py")], self.read({}))
+        self.assertEqual(report["category"], "backend-compatible")
+        self.assertTrue(any(gate.startswith("verified backup") for gate in gates(report)))
+        self.assertTrue(any("edge.db" in gate for gate in gates(report)))
+        self.assertFalse(any(gate.startswith("migration rehearsal") for gate in gates(report)))
+
+    def test_a_reversible_migration_needs_a_rehearsal(self) -> None:
+        report = crg.classify([("A", REVISION)], self.read({REVISION: REVERSIBLE}))
+        self.assertEqual(report["category"], "postgres-migration")
+        self.assertTrue(any(gate.startswith("migration rehearsal") for gate in gates(report)))
+        self.assertEqual(report["revisions"][0]["reversible"], True)
+
+    def test_an_irreversible_or_removed_revision_needs_a_separate_approval(self) -> None:
+        one_way = revision('    op.drop_table("old")', '    raise RuntimeError("one way")')
+        for change, texts in ((("A", REVISION), {REVISION: one_way}), (("D", REVISION), {}),
+                              (("M", REVISION), {})):
+            with self.subTest(change=change):
+                report = crg.classify([change], self.read(texts))
+                self.assertEqual(report["category"], "irreversible-data")
+                self.assertTrue(any(gate.startswith("separate owner approval") for gate in gates(report)))
+                self.assertTrue(any(gate.startswith("migration rehearsal") for gate in gates(report)))
+                self.assertFalse(report["revisions"][0]["reversible"])
+
+    def test_host_infrastructure_needs_the_full_recovery_plan(self) -> None:
+        report = crg.classify([("M", "infrastructure/systemd/nexolab-dr-backup.timer")], self.read({}))
+        self.assertEqual(report["category"], "critical-infra")
+        self.assertTrue(any(gate.startswith("full recovery plan") for gate in gates(report)))
+        self.assertTrue(any(gate.startswith("controlled acceptance") for gate in gates(report)))
+
+    def test_an_unknown_path_fails_closed_in_every_component(self) -> None:
+        for component in crg.COMPONENTS:
+            with self.subTest(component=component):
+                report = crg.classify([("A", "middleware.ts"), ("M", "src/a.ts")], self.read({}), component)
+                self.assertEqual(report["category"], "critical-infra")
+                self.assertEqual(report["unclassified"], ["middleware.ts"])
+
+    def test_a_component_release_counts_only_what_ships_in_it(self) -> None:
+        changes = [("M", "src/a.ts"), ("M", "services/telemetry-service/app/main.py"), ("A", REVISION),
+                   ("M", "infrastructure/systemd/x.service"), ("M", "docs/operations/ai-runtime/tool.py"),
+                   ("M", "services/device-agent/main.py")]
+        texts = {REVISION: REVERSIBLE}
+        frontend = crg.classify(changes, self.read(texts), "frontend")
+        self.assertEqual((frontend["category"], frontend["not_shipped_in_component"]), ("frontend", 5))
+        backend = crg.classify(changes, self.read(texts), "backend")
+        self.assertEqual((backend["category"], backend["not_shipped_in_component"]), ("postgres-migration", 4))
+        agent = crg.classify(changes, self.read(texts), "agent")
+        self.assertEqual((agent["category"], agent["not_shipped_in_component"]), ("backend-compatible", 5))
+        everything = crg.classify(changes, self.read(texts), "all")
+        self.assertEqual((everything["category"], everything["not_shipped_in_component"]), ("critical-infra", 0))
+        with self.assertRaises(ValueError):
+            crg.classify(changes, self.read(texts), "dashboard")
+
+    def test_a_frontend_release_follows_the_backend(self) -> None:
+        report = crg.classify([("M", "src/a.ts")], self.read({}), "frontend", backend_changed=True)
+        self.assertIn(crg.FRONTEND_FOLLOWS_BACKEND, gates(report))
+        quiet = crg.classify([("M", "src/a.ts")], self.read({}), "frontend", backend_changed=False)
+        self.assertNotIn(crg.FRONTEND_FOLLOWS_BACKEND, gates(quiet))
+
+    def test_gates_are_listed_once_from_the_least_strict(self) -> None:
+        report = crg.classify([("M", "src/a.ts"), ("M", "services/device-agent/main.py")], self.read({}))
+        listed = gates(report)
+        self.assertEqual(len(listed), len(set(listed)))
+        self.assertEqual(report["gates"][0]["category"], "no-runtime")
+
+    def test_no_change_is_no_runtime(self) -> None:
+        report = crg.classify([], self.read({}))
+        self.assertEqual((report["category"], report["categories"]), ("no-runtime", []))
+
+
+class CommandLineTests(unittest.TestCase):
+    def run_main(self, argv: list[str]) -> dict:
+        buffer = io.StringIO()
+        with redirect_stdout(buffer):
+            self.assertEqual(crg.main(argv), 0)
+        return json.loads(buffer.getvalue())
+
+    def test_paths_mode_reads_revisions_from_the_repository(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / REVISION
+            target.parent.mkdir(parents=True)
+            target.write_text(revision('    op.drop_table("old")', "    pass"), encoding="utf-8")
+            report = self.run_main(["--repo", directory, "--paths", REVISION])
+        self.assertEqual(report["category"], "irreversible-data")
+        self.assertEqual(report["backup_gate"]["source"], "dr-1428")
+
+    def test_the_backup_gate_names_its_source(self) -> None:
+        report = self.run_main(["--paths", "services/telemetry-service/app/main.py", "--backup-gate", "backup-lite"])
+        self.assertIn("LOCAL_RESTORE_VERIFIED", report["backup_gate"]["meaning"])
+        frontend = self.run_main(["--paths", "src/a.ts"])
+        self.assertNotIn("backup_gate", frontend)
+
+    def test_git_mode_classifies_a_commit_range(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            def git(*args: str) -> str:
+                return subprocess.run(["git", "-C", directory, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+                                       "-c", "commit.gpgsign=false", *args], capture_output=True, text=True,
+                                      check=True, timeout=60).stdout.strip()
+            git("init", "-q")
+            (Path(directory) / "src").mkdir()
+            (Path(directory) / "src" / "a.ts").write_text("1\n", encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-q", "-m", "one")
+            base = git("rev-parse", "HEAD")
+            (Path(directory) / "src" / "a.ts").write_text("2\n", encoding="utf-8")
+            (Path(directory) / "services" / "telemetry-service" / "app").mkdir(parents=True)
+            (Path(directory) / "services" / "telemetry-service" / "app" / "m.py").write_text("x = 1\n", encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-q", "-m", "two")
+            head = git("rev-parse", "HEAD")
+            report = self.run_main(["--repo", directory, "--from", base, "--to", head, "--component", "frontend",
+                                    "--backend-deployed", base])
+        self.assertEqual((report["category"], report["from"], report["to"]), ("frontend", base, head))
+        self.assertIn(crg.FRONTEND_FOLLOWS_BACKEND, gates(report))
+
+    def test_conflicting_arguments_are_refused(self) -> None:
+        for argv in (["--paths", "a", "--from", "x", "--to", "y"], [], ["--paths", "src/a.ts", "--backend-deployed", "x"]):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit), redirect_stdout(io.StringIO()):
+                import contextlib
+                with contextlib.redirect_stderr(io.StringIO()):
+                    crg.main(argv)
+
+
+if __name__ == "__main__":
+    unittest.main()
