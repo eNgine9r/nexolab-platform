@@ -1038,6 +1038,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim above +8 °C",
       "average temperature of CoolesSlim today when temperature >= 8 °C",
       "average temperature of CoolesSlim today when temperature <= -2 °C",
+      "maximum pressure of CoolesSlim yesterday when pressure = 2 bar",
+      "максимальний тиск вітрини, коли тиск дорівнює 2 бар",
       "середня температура вітрини від 2 до 8 градусів",
     ]) {
       expect(hasValueCondition(question)).toBe(true);
