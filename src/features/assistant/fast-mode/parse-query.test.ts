@@ -134,6 +134,8 @@ const CASES: [string, FastIntent, Partial<FastPlan>?][] = [
   ["Яка максимальна потужність вітрини за тиждень?", "energy_statistics"],
   ["Скільки було розморожувань вітрини?", "defrost_events"],
   ["CoolesSlim compressor duty cycle last 24 h", "compressor_runtime"],
+  // #2283: a temperature while the compressor runs is a restricted temperature statistic, not the duty
+  ["середня температура вітрини під час роботи компресора вчора", "temperature_statistics"],
   ["energy used by CoolesSlim today", "energy_statistics"],
   ["how many defrosts of CoolesSlim yesterday", "defrost_events"],
   // alerts and data quality
