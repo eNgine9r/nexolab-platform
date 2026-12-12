@@ -78,9 +78,14 @@ export function formatNumber(value: number): string {
   return fixed === "-0.0" ? "0.0" : fixed;
 }
 
+/** #2285 (AI-08): the unit as the answers write it («degC» → «°C»). */
+export function unitText(unit: string | null | undefined): string {
+  return unit ? (UNIT_TEXT[unit] ?? unit) : "";
+}
+
 function withUnit(value: number | null, unit: string | null): string {
   if (value === null || !Number.isFinite(value)) return "—";
-  const text = unit ? (UNIT_TEXT[unit] ?? unit) : "";
+  const text = unitText(unit);
   return text ? `${formatNumber(value)} ${text}` : formatNumber(value);
 }
 
@@ -289,6 +294,22 @@ function physical(value: number, unit: string | null | undefined): number | null
 }
 
 /** The same rule as the AI-01 tools (`matchesMetric`): the family itself or one of its dotted ids. */
+/**
+ * #2285 (AI-08): whether a current reading belongs to the answer: «current pressure» shows pressure only, «temperature
+ * and pressure» both, an unnamed quantity everything. The evidence tables use the same rule as the answer.
+ */
+export function readingInAnswer(
+  plan: Pick<FastPlan, "metric" | "quantities">,
+  reading: { metric?: string | null },
+): boolean {
+  const wanted: Array<"temperature" | "pressure"> = plan.metric
+    ? [plan.metric]
+    : plan.quantities?.length === 2
+      ? plan.quantities
+      : [];
+  return !wanted.length || wanted.some((family) => metricMatches(reading.metric ?? "temperature", family));
+}
+
 function metricMatches(metric: string, wanted: string | null): boolean {
   if (!wanted) return true;
   return metric === wanted || metric.startsWith(`${wanted}.`);
@@ -525,11 +546,7 @@ export async function answerPlan(
   if (plan.intent === "current_readings" || plan.intent === "current_reading") {
     // #2279 review: «current pressure» shows the pressure readings only
     // #2279 review: a metric family matches its dotted ids («temperature.probe», «pressure.process»)
-    const shown = wanted.length
-      ? target.readings.filter((reading) =>
-          wanted.some((family) => metricMatches(reading.metric ?? "temperature", family)),
-        )
-      : target.readings;
+    const shown = target.readings.filter((reading) => readingInAnswer(plan, reading));
     // #2279 review: «warmest right now» ranks the current readings in one physical unit, extreme first
     const extreme = plan.aggregation.length === 1 ? plan.aggregation[0] : null;
     const ranked =

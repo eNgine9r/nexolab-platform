@@ -26,9 +26,18 @@ The page `/assistant` is the operator's dialogue with the read-only assistant. I
   - A failed request shows a plain message with no technical cause, and «Зупинити» aborts a running request.
 - **Lifetime:** the dialogue lives in the browser tab only and is never stored. A change of user or organization starts a new dialogue.
 
+## Evidence of an answer (AI-08 #2285, part 1)
+
+- **Tables:** built directly from the tool results with the answers' number rule (one decimal, no «-0.0»). Coverage, records and gaps are shown, and a stale reading is never shown as a current value. Refusals, clarifications and unavailable answers have no evidence.
+- **Copy:** the answer and the tables, as tab-separated text for a spreadsheet. A failed copy says so.
+- **CSV and XLSX:** CSV is UTF-8 with one BOM. A cell a spreadsheet would run as a formula is neutralised, and negative numbers stay numeric. XLSX uses the existing writer (`src/features/export/xlsx-writer.ts`). File names carry no user data (`assistant-YYYY-MM-DD-HHMM`).
+- **«Графіки вітрини»:** opens the monitoring charts of the cabinet the answer read (`/refrigeration/<id>?tab=graphs`).
+- **Conclusions:** marked «Чернетка інженерного висновку … не затверджений протокол».
+- **Part 2 (open):** charts inside the answer, through the existing chart system.
+
 ## Not in this package
 
-- **Cards, tables, charts and exports** of evidence: AI-08 (#2285).
+- **Charts inside the answer:** AI-08 (#2285) part 2.
 - **RBAC and prompt-injection acceptance:** AI-09 (#2286).
 - **A model runtime:** AI-04 (#2281). No model is accepted for the Pi.
 - **Release, the disable switch and the update package:** AI-11 (#2288).
