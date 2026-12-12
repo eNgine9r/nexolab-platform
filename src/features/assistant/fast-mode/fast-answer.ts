@@ -1,0 +1,722 @@
+import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
+import { parseQuery } from "./parse-query";
+
+/**
+ * #2279 (AI-02): Fast Engineering Mode — answers simple questions from the read-only tools of AI-01 with fixed
+ * templates. Every number in an answer is the tool's number, formatted by one rule; nothing is estimated, and the
+ * answer carries its evidence (source, period, records, coverage). Works without any language model: a question
+ * that needs reasoning is returned as `needs_llm` with its plan.
+ */
+
+/** Calls one AI-01 tool by name (in production `runAssistantTool` bound to the user's own credentials). */
+export type ToolRunner = (name: string, params: Record<string, unknown>) => Promise<unknown>;
+
+export type FastAnswer = {
+  mode: "answer" | "refusal" | "clarification" | "unavailable" | "needs_llm" | "not_supported";
+  plan: FastPlan;
+  text: string;
+  /** The tool results the text was built from; the UI shows them as evidence. */
+  evidence: { tool: string; params: Record<string, unknown>; result: unknown }[];
+};
+
+type Reading = {
+  channelId: string;
+  metric?: string;
+  label: string;
+  compactLabel: string;
+  unit: string;
+  value: number | null;
+  quality: string;
+  capturedAt: string | null;
+  fresh: boolean;
+};
+
+type Statistics = {
+  channelId: string;
+  label: string;
+  compactLabel: string;
+  unit: string | null;
+  minimum: number | null;
+  maximum: number | null;
+  average: number | null;
+  validCount: number;
+  invalidCount: number;
+  provenance: {
+    period?: { from: string; to: string; label: string };
+    recordCount?: number;
+    coveragePercent?: number | null;
+    gapCount?: number;
+    gapTotalSeconds?: number;
+    boundToEquipmentSince?: string | null;
+  };
+};
+
+type ToolList<T> = { status: "available" | "unavailable"; reason?: string; items: T[] };
+
+const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set([
+  "refrigeration_metrics",
+  "superheat",
+  "subcooling",
+  "compressor_runtime",
+  "energy_statistics",
+  "defrost_events",
+]);
+
+const UNIT_TEXT: Record<string, string> = {
+  degC: "°C",
+  "°C": "°C",
+  C: "°C",
+  bar: "bar",
+  K: "K",
+  W: "W",
+  kWh: "kWh",
+};
+
+/** One rule for every number: one decimal, the ordinary minus, no «-0.0». */
+export function formatNumber(value: number): string {
+  const fixed = value.toFixed(1);
+  return fixed === "-0.0" ? "0.0" : fixed;
+}
+
+function withUnit(value: number | null, unit: string | null): string {
+  if (value === null || !Number.isFinite(value)) return "—";
+  const text = unit ? (UNIT_TEXT[unit] ?? unit) : "";
+  return text ? `${formatNumber(value)} ${text}` : formatNumber(value);
+}
+
+function clock(iso: string | null, timeZone: string): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
+function absoluteRange(range: PlanTimeRange, now: Date): { from: string; to: string } {
+  if (range.type === "absolute") return { from: range.from, to: range.to };
+  return { from: new Date(now.getTime() - range.hours * 3_600_000).toISOString(), to: now.toISOString() };
+}
+
+function periodText(range: PlanTimeRange, lang: "uk" | "en"): string {
+  if (range.type === "absolute") return range.label;
+  if (range.hours < 1) {
+    const minutes = Math.round(range.hours * 60);
+    return lang === "uk" ? `останні ${minutes} хв` : `last ${minutes} min`;
+  }
+  if (range.hours === 1) return lang === "uk" ? "остання година" : "last hour";
+  if (range.hours % 24 === 0) {
+    const days = range.hours / 24;
+    if (lang === "en") return days === 1 ? "last 24 hours" : `last ${days} days`;
+    return days === 1 ? "останні 24 години" : `останні ${days} діб`;
+  }
+  return lang === "uk" ? `останні ${range.hours} год` : `last ${range.hours} h`;
+}
+
+type Equipment = { id: string; name: string };
+
+async function equipmentList(run: ToolRunner, evidence: FastAnswer["evidence"]): Promise<Equipment[]> {
+  const result = (await run("list_equipment", {})) as { items?: { id: string; name: string }[] };
+  evidence.push({ tool: "list_equipment", params: {}, result });
+  return (result.items ?? []).map(({ id, name }) => ({ id, name }));
+}
+
+async function readingsOf(
+  run: ToolRunner,
+  equipmentId: string,
+  evidence: FastAnswer["evidence"],
+): Promise<ToolList<Reading>> {
+  const params = { equipmentId };
+  const result = (await run("get_current_readings", params)) as ToolList<Reading>;
+  evidence.push({ tool: "get_current_readings", params, result });
+  return result;
+}
+
+const MAX_EQUIPMENT_SEARCHED = 20;
+
+/** The equipment named in the plan, or — for a sensor without equipment — the equipment that has that sensor. */
+async function resolveTarget(
+  plan: FastPlan,
+  run: ToolRunner,
+  evidence: FastAnswer["evidence"],
+): Promise<{ equipment: Equipment; reading: Reading | null; readings: Reading[] } | "search_limit" | null> {
+  const all = await equipmentList(run, evidence);
+  const named = plan.equipmentRef
+    ? all.filter((item) => item.name.toLowerCase() === plan.equipmentRef?.toLowerCase())
+    : all.slice(0, MAX_EQUIPMENT_SEARCHED);
+  for (const equipment of named) {
+    const readings = await readingsOf(run, equipment.id, evidence);
+    if (!plan.sensorRef) return { equipment, reading: null, readings: readings.items };
+    const reading = readings.items.find((item) => item.compactLabel === plan.sensorRef);
+    if (reading) return { equipment, reading, readings: readings.items };
+  }
+  // #2279 review: a search cut at the limit has not shown that the sensor does not exist
+  return !plan.equipmentRef && all.length > MAX_EQUIPMENT_SEARCHED ? "search_limit" : null;
+}
+
+function answer(
+  mode: FastAnswer["mode"],
+  plan: FastPlan,
+  text: string,
+  evidence: FastAnswer["evidence"] = [],
+) {
+  return { mode, plan, text, evidence } satisfies FastAnswer;
+}
+
+function readingLine(reading: Reading, timeZone: string, lang: "uk" | "en"): string {
+  if (!reading.fresh || reading.value === null) {
+    const state =
+      reading.quality === "stale" ? (lang === "uk" ? "дані застаріли" : "data are stale") : reading.quality;
+    return `${reading.compactLabel}: ${lang === "uk" ? "немає актуального значення" : "no current value"} (${state})`;
+  }
+  return `${reading.compactLabel}: ${withUnit(reading.value, reading.unit)} (${clock(reading.capturedAt, timeZone)})`;
+}
+
+function statisticsLine(item: Statistics, aggregations: FastPlan["aggregation"], lang: "uk" | "en"): string {
+  const names =
+    lang === "uk"
+      ? { minimum: "мін", maximum: "макс", average: "середня", range: "розкид" }
+      : { minimum: "min", maximum: "max", average: "average", range: "range" };
+  const parts: string[] = [];
+  const wanted = aggregations.filter((value) => value !== "current" && value !== "count");
+  for (const aggregation of wanted.length ? wanted : (["minimum", "maximum", "average"] as const)) {
+    if (aggregation === "range") {
+      const range = item.maximum !== null && item.minimum !== null ? item.maximum - item.minimum : null;
+      parts.push(`${names.range} ${withUnit(range, item.unit === "degC" ? "K" : item.unit)}`);
+    } else if (aggregation === "minimum" || aggregation === "maximum" || aggregation === "average") {
+      parts.push(`${names[aggregation]} ${withUnit(item[aggregation], item.unit)}`);
+    }
+  }
+  const coverage = item.provenance.coveragePercent;
+  const coverageText =
+    coverage === null || coverage === undefined
+      ? ""
+      : lang === "uk"
+        ? `; покриття ${coverage}%`
+        : `; coverage ${coverage}%`;
+  const since = item.provenance.boundToEquipmentSince
+    ? lang === "uk"
+      ? `; на цьому обладнанні з ${item.provenance.boundToEquipmentSince}`
+      : `; on this equipment since ${item.provenance.boundToEquipmentSince}`
+    : "";
+  return `${item.compactLabel}: ${parts.join(", ")} (${item.provenance.recordCount ?? 0} ${
+    lang === "uk" ? "записів" : "records"
+  }${coverageText}${since})`;
+}
+
+function duration(seconds: number, lang: "uk" | "en"): string {
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  const rest = Math.round(seconds % 60);
+  const [h, m, s] = lang === "uk" ? ["год", "хв", "с"] : ["h", "min", "s"];
+  return hours ? `${hours} ${h} ${minutes} ${m}` : minutes ? `${minutes} ${m} ${rest} ${s}` : `${rest} ${s}`;
+}
+
+function qualityLine(item: Statistics, lang: "uk" | "en"): string {
+  const coverage = item.provenance.coveragePercent;
+  const coverageText = coverage === null || coverage === undefined ? "—" : `${coverage}%`;
+  const gaps = item.provenance.gapCount ?? 0;
+  const gapText = gaps
+    ? ` (${lang === "uk" ? "разом" : "total"} ${duration(item.provenance.gapTotalSeconds ?? 0, lang)})`
+    : "";
+  const records = item.provenance.recordCount ?? 0;
+  if (lang === "uk") {
+    const none = item.validCount === 0 ? " — достовірних даних немає" : "";
+    return `${item.compactLabel}: записів ${records}, достовірних ${item.validCount}, недостовірних ${item.invalidCount}; покриття ${coverageText}; пропусків ${gaps}${gapText}${none}`;
+  }
+  const none = item.validCount === 0 ? " — no valid data" : "";
+  return `${item.compactLabel}: records ${records}, valid ${item.validCount}, invalid ${item.invalidCount}; coverage ${coverageText}; gaps ${gaps}${gapText}${none}`;
+}
+
+const ALERT_STATE_TEXT = {
+  uk: { acknowledged: "квитовано", resolved: "вирішено", closed: "закрито" },
+} as const;
+
+const QUANTITY_TEXT: Record<"uk" | "en", Record<string, string>> = {
+  uk: { temperature: "температуру", pressure: "тиск" },
+  en: { temperature: "temperature", pressure: "pressure" },
+};
+
+/** «temperature.probe» → «temperature»; quantities other than temperature and pressure → null (not compared). */
+function metricFamily(metric: string | undefined): "temperature" | "pressure" | null {
+  if (!metric) return null;
+  if (metricMatches(metric, "temperature")) return "temperature";
+  if (metricMatches(metric, "pressure")) return "pressure";
+  return null;
+}
+
+/** A value in its family's base unit (°C, bar), or null when the unit is not known to convert. */
+function physical(value: number, unit: string | null | undefined): number | null {
+  switch ((unit ?? "degC").trim().toLowerCase()) {
+    case "degc":
+    case "°c":
+    case "c":
+      return value;
+    case "k":
+      return value - 273.15;
+    case "degf":
+    case "°f":
+      return ((value - 32) * 5) / 9;
+    case "bar":
+      return value;
+    case "kpa":
+      return value / 100;
+    case "mpa":
+      return value * 10;
+    case "pa":
+      return value / 100_000;
+    case "psi":
+      return value * 0.0689476;
+    default:
+      return null;
+  }
+}
+
+/** The same rule as the AI-01 tools (`matchesMetric`): the family itself or one of its dotted ids. */
+function metricMatches(metric: string, wanted: string | null): boolean {
+  if (!wanted) return true;
+  return metric === wanted || metric.startsWith(`${wanted}.`);
+}
+
+export type FastAnswerOptions = ParseContext & { timeZone?: string };
+
+/** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
+export async function answerFastQuery(
+  question: string,
+  run: ToolRunner,
+  options: FastAnswerOptions = {},
+): Promise<FastAnswer> {
+  const plan = parseQuery(question, options);
+  const lang = plan.lang;
+  const timeZone = options.timeZone ?? "Europe/Kyiv";
+  const now = options.now ?? new Date();
+
+  if (plan.intent === "forbidden") return answer("refusal", plan, plan.reason ?? "Запит відхилено.");
+  if (plan.intent === "clarify")
+    return answer("clarification", plan, plan.reason ?? "Уточніть, будь ласка, запит.");
+  if (plan.intent === "unavailable_or_invalid") {
+    return answer("unavailable", plan, plan.reason ?? "Таких даних немає.");
+  }
+  if (plan.needsLlm || plan.intent === "chart") {
+    return answer(
+      "needs_llm",
+      plan,
+      lang === "uk"
+        ? "Це питання потребує аналізу; швидкий режим його не формулює."
+        : "This question needs analysis; Fast Mode does not phrase it.",
+    );
+  }
+  if (plan.unsupported?.includes("grouping")) {
+    // #2279 review: «per day over the last week» asks for a breakdown; one overall value is not its answer
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Розбивку по годинах чи днях асистент ще не рахує. Одне загальне значення замість неї не підставляється."
+        : "The assistant cannot break results down by hour or day yet. No single overall value is given instead.",
+    );
+  }
+  if (plan.unsupported?.includes("aggregation")) {
+    // #2279 review: a median, percentile or deviation is not answered with minimum, maximum and average, nor with the
+    // current reading when no period is named
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Медіану, перцентилі та відхилення асистент ще не рахує. Інша статистика замість них не підставляється."
+        : "The assistant cannot compute medians, percentiles or deviations yet. No other statistic is given instead.",
+    );
+  }
+  // #2279 review: a value condition is refused on every path; readings are never listed unfiltered for it either
+  // (a threshold count keeps its own, more specific answer below)
+  const thresholdCount =
+    plan.aggregation.includes("count") &&
+    (plan.intent === "temperature_statistics" ||
+      plan.intent === "pressure_statistics" ||
+      plan.intent === "compare_periods");
+  if (plan.unsupported?.includes("condition") && !thresholdCount) {
+    // #2279 review: «average when above 8 °C» is a conditional statistic; the unconditional one is not its answer
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Статистику з умовою за значенням (вище чи нижче порогу) асистент ще не рахує. Безумовне значення не підставляється."
+        : "The assistant cannot compute a statistic restricted by a value condition yet. No unconditional value is given instead.",
+    );
+  }
+  if (
+    plan.aggregation.includes("count") &&
+    (plan.intent === "temperature_statistics" ||
+      plan.intent === "pressure_statistics" ||
+      plan.intent === "compare_periods")
+  ) {
+    // #2279 review: «how many times did it exceed 8 °C» is a threshold count; summary statistics are not its answer
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Підрахунок перевищень порогу асистент ще не виконує. Значення не підмінюється іншою статистикою."
+        : "The assistant cannot count threshold exceedances yet. No other statistic is given instead.",
+    );
+  }
+  if (NOT_IN_FAST_MODE.has(plan.intent)) {
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Ця величина ще недоступна асистентові. Значення не вигадується."
+        : "This quantity is not available to the assistant yet. No value is made up.",
+    );
+  }
+
+  const evidence: FastAnswer["evidence"] = [];
+
+  if (plan.intent === "active_alerts" || plan.intent === "alert_history") {
+    // #2279 review: the journal tool does not filter by equipment or period; a scoped question is not answered
+    // with the count of the whole journal
+    // a quantity («pressure alarms»), like equipment, sensor, period or severity, is a filter the journal tool lacks
+    if (plan.equipmentRef || plan.sensorRef || plan.timeRange || plan.alertSeverity || plan.metric) {
+      return answer(
+        "not_supported",
+        plan,
+        lang === "uk"
+          ? "Журнал тривог асистент поки не фільтрує за обладнанням, датчиком, періодом чи серйозністю; відкрийте розділ «Тривоги» з фільтром."
+          : "The assistant cannot filter the alarm journal by equipment, sensor, period or severity yet; open Alerts with a filter.",
+      );
+    }
+    const params: Record<string, unknown> =
+      plan.intent === "active_alerts"
+        ? {}
+        : { limit: 50, ...(plan.alertState ? { state: plan.alertState } : {}) };
+    const tool = plan.intent === "active_alerts" ? "get_active_alerts" : "get_alert_history";
+    const result = (await run(tool, params)) as {
+      items: { title?: string; severity?: string }[];
+      total: number;
+    };
+    evidence.push({ tool, params, result });
+    const count = result.total;
+    const text =
+      plan.intent === "active_alerts"
+        ? lang === "uk"
+          ? count === 0
+            ? "Активних тривог немає (у всьому доступному вам журналі)."
+            : `Активних тривог у доступному вам журналі: ${count}.`
+          : count === 0
+            ? "No active alarms (in the whole journal you can see)."
+            : `Active alarms in the journal you can see: ${count}.`
+        : plan.alertState
+          ? lang === "uk"
+            ? `Тривог зі станом «${ALERT_STATE_TEXT.uk[plan.alertState]}» у доступному вам журналі: ${count}.`
+            : `Alarms in state «${plan.alertState}» in the journal you can see: ${count}.`
+          : lang === "uk"
+            ? `Записів у доступному вам журналі тривог: ${count}.`
+            : `Entries in the alarm journal you can see: ${count}.`;
+    return answer("answer", plan, text, evidence);
+  }
+
+  if (!plan.equipmentRef && !plan.sensorRef) {
+    // #2279 review: no question is answered for whichever equipment the list returns first
+    return answer(
+      "clarification",
+      plan,
+      lang === "uk"
+        ? "Уточніть, будь ласка, обладнання або датчик."
+        : "Please name the equipment or the sensor.",
+    );
+  }
+  const target = await resolveTarget(plan, run, evidence);
+  if (target === "search_limit") {
+    return answer(
+      "clarification",
+      plan,
+      lang === "uk"
+        ? `Датчик ${plan.sensorRef} не знайдено серед перших ${MAX_EQUIPMENT_SEARCHED} одиниць обладнання. Уточніть, будь ласка, обладнання.`
+        : `Sensor ${plan.sensorRef} is not among the first ${MAX_EQUIPMENT_SEARCHED} pieces of equipment. Please name the equipment.`,
+      evidence,
+    );
+  }
+  if (!target) {
+    const what = plan.sensorRef ?? plan.equipmentRef ?? "";
+    return answer(
+      "unavailable",
+      plan,
+      lang === "uk"
+        ? `Не знайдено: ${what}. Значення не вигадується.`
+        : `Not found: ${what}. No value is made up.`,
+      evidence,
+    );
+  }
+
+  // #2279 review: a sensor that measures another quantity than the one asked is not answered with that quantity
+  // (also a quantity outside the two families, e.g. `energy.active_power`: «current temperature of 115-1» is never
+  // answered in watts)
+  const sensorMetric = target.reading?.metric;
+  const sensorFamily = sensorMetric ? metricFamily(sensorMetric) : null;
+  // #2279 review: «temperature and pressure» keeps both families as the restriction (the plan's metric is then null)
+  const wanted: Array<"temperature" | "pressure"> = plan.metric
+    ? [plan.metric]
+    : plan.quantities?.length === 2
+      ? plan.quantities
+      : [];
+  // an «unknown» metric (a legacy channel) is not a mismatch: the statistics tool resolves it from the catalog
+  if (
+    target.reading &&
+    wanted.length &&
+    sensorMetric &&
+    sensorMetric !== "unknown" &&
+    !wanted.some((family) => metricMatches(sensorMetric, family))
+  ) {
+    const asked = wanted.map((family) => QUANTITY_TEXT[lang][family]).join(lang === "uk" ? " чи " : " or ");
+    const measured = (sensorFamily ? QUANTITY_TEXT[lang][sensorFamily] : null) ?? sensorMetric;
+    return answer(
+      "unavailable",
+      plan,
+      lang === "uk"
+        ? `Датчик ${target.reading.compactLabel} вимірює ${measured}, а не ${asked}. Значення не підмінюється.`
+        : `Sensor ${target.reading.compactLabel} measures ${measured}, not ${asked}. No other quantity is given instead.`,
+      evidence,
+    );
+  }
+  if (plan.intent === "current_reading" && target.reading) {
+    const line = readingLine(target.reading, timeZone, lang);
+    return answer("answer", plan, `${target.equipment.name} · ${line}`, evidence);
+  }
+  if (plan.intent === "current_readings" || plan.intent === "current_reading") {
+    // #2279 review: «current pressure» shows the pressure readings only
+    // #2279 review: a metric family matches its dotted ids («temperature.probe», «pressure.process»)
+    const shown = wanted.length
+      ? target.readings.filter((reading) =>
+          wanted.some((family) => metricMatches(reading.metric ?? "temperature", family)),
+        )
+      : target.readings;
+    // #2279 review: «warmest right now» ranks the current readings in one physical unit, extreme first
+    const extreme = plan.aggregation.length === 1 ? plan.aggregation[0] : null;
+    const ranked =
+      extreme === "maximum" || extreme === "minimum"
+        ? [...shown]
+            .filter((reading) => reading.value !== null && physical(reading.value, reading.unit) !== null)
+            .sort((left, right) => {
+              const a = physical(left.value as number, left.unit) as number;
+              const b = physical(right.value as number, right.unit) as number;
+              return extreme === "maximum" ? b - a : a - b;
+            })
+            .concat(
+              shown.filter(
+                (reading) => reading.value === null || physical(reading.value, reading.unit) === null,
+              ),
+            )
+        : shown;
+    const lines = ranked.map((reading) => readingLine(reading, timeZone, lang));
+    const empty =
+      plan.metric === "pressure"
+        ? lang === "uk"
+          ? "Датчиків тиску на цьому обладнанні немає."
+          : "No pressure sensors on this equipment."
+        : lang === "uk"
+          ? "Немає прив'язаних датчиків."
+          : "No sensors are bound.";
+    return answer(
+      "answer",
+      plan,
+      [target.equipment.name, ...(lines.length ? lines : [empty])].join("\n"),
+      evidence,
+    );
+  }
+
+  // statistics: temperature, pressure, data quality, comparison
+  const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
+  // #2279 review: data quality of «temperature and pressure» is asked per family (the tool takes one metric and
+  // batches any number of channels itself), never for every quantity
+  const perFamily = plan.intent === "data_quality" && !target.reading && wanted.length === 2 ? wanted : null;
+  const channelIds = target.reading ? [target.reading.channelId] : undefined;
+  // a question about a sensor that names no quantity uses the sensor's own (a pressure sensor → pressure)
+  const pressure =
+    plan.intent === "pressure_statistics" ||
+    (plan.intent === "temperature_statistics" &&
+      plan.metric === null &&
+      metricMatches(target.reading?.metric ?? "", "pressure"));
+  const tool = pressure
+    ? "get_pressure_statistics"
+    : plan.intent === "data_quality"
+      ? "get_data_quality"
+      : plan.intent === "compare_periods"
+        ? "compare_periods"
+        : "get_temperature_statistics";
+  const absolute = absoluteRange(range, now);
+  const params: Record<string, unknown> =
+    tool === "compare_periods"
+      ? {
+          equipmentId: target.equipment.id,
+          ...(channelIds ? { channelIds } : {}),
+          // #2279 review: the quantity the question names (or the previous question's), temperature otherwise
+          // the named quantity, else the sensor's own, else temperature for equipment-wide comparisons
+          metric: plan.metric ?? sensorFamily ?? "temperature",
+          firstRange: { type: "absolute", ...absolute },
+          // #2279 review: a second period the question names is used as named
+          secondRange: plan.comparisonRange
+            ? { type: "absolute", ...absoluteRange(plan.comparisonRange, now) }
+            : {
+                type: "absolute",
+                from: new Date(
+                  Date.parse(absolute.from) - (Date.parse(absolute.to) - Date.parse(absolute.from)),
+                ).toISOString(),
+                to: absolute.from,
+              },
+        }
+      : {
+          equipmentId: target.equipment.id,
+          ...(channelIds ? { channelIds } : {}),
+          // a data-quality question about one quantity covers that quantity's sensors only
+          ...(tool === "get_data_quality" && plan.metric ? { metric: plan.metric } : {}),
+          timeRange: range,
+        };
+  let result: unknown;
+  try {
+    if (perFamily) {
+      const parts: ToolList<Statistics>[] = [];
+      for (const family of perFamily) {
+        const familyParams = { ...params, metric: family };
+        const part = (await run(tool, familyParams)) as ToolList<Statistics>;
+        evidence.push({ tool, params: familyParams, result: part });
+        parts.push(part);
+      }
+      // #2279 review: a family without a valid sample still reports its invalid counts, coverage and gaps
+      result = {
+        status: parts.some((part) => part.status === "available") ? "available" : "unavailable",
+        ...(parts.every((part) => part.status !== "available") && parts[0]?.reason
+          ? { reason: parts[0].reason }
+          : {}),
+        items: parts.flatMap((part) => part.items ?? []),
+      };
+    } else {
+      result = await run(tool, params);
+    }
+  } catch (error) {
+    // #2279 review: parameters the tools refuse are an answer about the question, never a failed promise
+    if ((error as { code?: unknown } | null)?.code === "invalid_parameters") {
+      return answer(
+        "unavailable",
+        plan,
+        lang === "uk"
+          ? `Такий запит асистент не виконує: ${(error as Error).message}.`
+          : `The assistant cannot run this request: ${(error as Error).message}.`,
+        evidence,
+      );
+    }
+    throw error;
+  }
+  if (!perFamily) evidence.push({ tool, params, result });
+
+  const assumed = plan.assumedPeriod
+    ? lang === "uk"
+      ? " (період не вказано — показано останні 24 години)"
+      : " (no period given — last 24 hours shown)"
+    : "";
+  const header = `${target.equipment.name} · ${periodText(range, lang)}${assumed}`;
+
+  if (tool === "compare_periods") {
+    const comparison = result as { first: ToolList<Statistics>; second: ToolList<Statistics> };
+    // #2279 review: a period without data is said so, never shown as an empty comparison
+    const missing = (part: ToolList<Statistics>) =>
+      part.status !== "available" || !part.items.some((item) => item.validCount > 0);
+    if (missing(comparison.first) || missing(comparison.second)) {
+      const which =
+        missing(comparison.first) && missing(comparison.second)
+          ? lang === "uk"
+            ? "за обидва періоди"
+            : "for both periods"
+          : missing(comparison.first)
+            ? lang === "uk"
+              ? "за перший період"
+              : "for the first period"
+            : plan.comparisonRange
+              ? `${lang === "uk" ? "за" : "for"} ${periodText(plan.comparisonRange, lang)}`
+              : lang === "uk"
+                ? "за попередній період"
+                : "for the previous period";
+      return answer(
+        "unavailable",
+        plan,
+        lang === "uk"
+          ? `${header}\nДаних ${which} немає — порівняння неможливе. Значення не вигадується.`
+          : `${header}\nNo data ${which} — no comparison is possible. No value is made up.`,
+        evidence,
+      );
+    }
+    const lines = comparison.first.items.map((item) => {
+      const before = comparison.second.items.find((other) => other.channelId === item.channelId);
+      const now_ = statisticsLine(item, plan.aggregation, lang);
+      const then = before
+        ? statisticsLine(before, plan.aggregation, lang)
+        : lang === "uk"
+          ? "немає даних"
+          : "no data";
+      // #2279 review: a second period the question named is labelled by its own dates; «previous period» is only the
+      // derived preceding window
+      const secondLabel = plan.comparisonRange
+        ? periodText(plan.comparisonRange, lang)
+        : lang === "uk"
+          ? "попередній період"
+          : "previous period";
+      return `${now_}\n  ${secondLabel} — ${then}`;
+    });
+    return answer("answer", plan, [header, ...lines].join("\n"), evidence);
+  }
+
+  const statistics = result as ToolList<Statistics>;
+  if (plan.intent === "data_quality" && statistics.items.length) {
+    // #2279 review: every series is kept (a sensor with no valid reading is the answer), with invalid counts and gaps
+    const lines = statistics.items.map((item) => qualityLine(item, lang));
+    return answer("answer", plan, [header, ...lines].join("\n"), evidence);
+  }
+  if (statistics.status !== "available") {
+    const text =
+      lang === "uk"
+        ? `${header}\nДаних за цей період немає (${statistics.reason ?? "немає записів"}). Значення не вигадується.`
+        : `${header}\nNo data for this period (${statistics.reason ?? "no records"}). No value is made up.`;
+    return answer("unavailable", plan, text, evidence);
+  }
+  let items = statistics.items.filter((item) => item.validCount > 0);
+  if (!plan.sensorRef && plan.aggregation.length === 1) {
+    // «яка найтепліша точка» / «максимальна температура»: the extreme across the sensors, with who has it
+    const aggregation = plan.aggregation[0];
+    if (aggregation === "maximum" || aggregation === "minimum") {
+      const key: "maximum" | "minimum" = aggregation;
+      // #2279 review: values are ranked in one physical unit (kPa and bar compared as pressures); an item whose unit
+      // cannot be converted is never ranked against the others
+      const comparable = items.map((item) => {
+        const raw = item[key];
+        return raw === null ? null : physical(raw, item.unit);
+      });
+      if (comparable.every((value, index) => value !== null || items[index][key] === null)) {
+        let bestIndex = -1;
+        comparable.forEach((value, index) => {
+          if (value === null) return;
+          if (bestIndex < 0) bestIndex = index;
+          else if (
+            key === "maximum"
+              ? value > (comparable[bestIndex] as number)
+              : value < (comparable[bestIndex] as number)
+          )
+            bestIndex = index;
+        });
+        if (bestIndex >= 0) {
+          const best = items[bestIndex];
+          items = [best, ...items.filter((item) => item !== best)];
+        }
+      }
+    }
+  }
+  return answer(
+    "answer",
+    plan,
+    [header, ...items.map((item) => statisticsLine(item, plan.aggregation, lang))].join("\n"),
+    evidence,
+  );
+}

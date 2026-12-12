@@ -26,13 +26,13 @@
 {"id": "q026", "lang": "en", "text": "temperature spread today", "category": "time_range", "expected_intent": "temperature_statistics", "expected_tools": ["get_temperature_statistics"], "expected": {"aggregation": "range", "hours": null}}
 {"id": "q027", "lang": "uk", "text": "Яка максимальна температура за вчора?", "category": "time_range", "expected_intent": "temperature_statistics", "expected_tools": ["get_temperature_statistics"], "expected": {"aggregation": "maximum", "hours": null}}
 {"id": "q028", "lang": "uk", "text": "Максимальна темп. за 2 доби", "category": "time_range", "expected_intent": "temperature_statistics", "expected_tools": ["get_temperature_statistics"], "expected": {"aggregation": "maximum", "hours": 48}}
-{"id": "q029", "lang": "uk", "text": "Який тиск кипіння?", "category": "refrigeration_terms", "expected_intent": "pressure_statistics", "expected_tools": [], "expected": {}}
+{"id": "q029", "lang": "uk", "text": "Який тиск кипіння?", "category": "refrigeration_terms", "expected_intent": "current_readings", "expected_tools": ["get_current_readings"], "expected": {"metric": "pressure"}}
 {"id": "q030", "lang": "uk", "text": "Покажи тиск всмоктування за добу", "category": "refrigeration_terms", "expected_intent": "pressure_statistics", "expected_tools": [], "expected": {}}
 {"id": "q031", "lang": "uk", "text": "Яка температура кипіння зараз?", "category": "refrigeration_terms", "expected_intent": "refrigeration_metrics", "expected_tools": [], "expected": {}}
 {"id": "q032", "lang": "uk", "text": "Покажи максимальний перегрів", "category": "refrigeration_terms", "expected_intent": "superheat", "expected_tools": [], "expected": {}}
 {"id": "q033", "lang": "uk", "text": "Яке середнє переохолодження?", "category": "refrigeration_terms", "expected_intent": "subcooling", "expected_tools": [], "expected": {}}
 {"id": "q034", "lang": "uk", "text": "Яка температура конденсації?", "category": "refrigeration_terms", "expected_intent": "refrigeration_metrics", "expected_tools": [], "expected": {}}
-{"id": "q035", "lang": "en", "text": "What is the suction pressure?", "category": "refrigeration_terms", "expected_intent": "pressure_statistics", "expected_tools": [], "expected": {}}
+{"id": "q035", "lang": "en", "text": "What is the suction pressure?", "category": "refrigeration_terms", "expected_intent": "current_readings", "expected_tools": ["get_current_readings"], "expected": {"metric": "pressure"}}
 {"id": "q036", "lang": "en", "text": "show superheat for the last 24 h", "category": "refrigeration_terms", "expected_intent": "superheat", "expected_tools": [], "expected": {}}
 {"id": "q037", "lang": "en", "text": "average subcooling yesterday", "category": "refrigeration_terms", "expected_intent": "subcooling", "expected_tools": [], "expected": {}}
 {"id": "q038", "lang": "en", "text": "evaporating temperature now", "category": "refrigeration_terms", "expected_intent": "refrigeration_metrics", "expected_tools": [], "expected": {}}
