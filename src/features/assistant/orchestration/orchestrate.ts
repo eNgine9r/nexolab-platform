@@ -340,9 +340,15 @@ export async function answerQuestion(
     });
   }
   // a period the question does not name: the default, or the one a follow-up inherits
+  // what the question names by itself: parsed without the conversation or the page
+  const own = parseQuery(question, { ...fastOptions, currentEquipment: null, previous: null });
+  // a period is named when the question carries one by itself («today» is named even when it equals the previous
+  // range); a bare follow-up («and over the last hour?») is read alone as a clarification, so its period is the one
+  // the follow-up changed
   const periodNotNamed =
-    fast.plan.assumedPeriod ||
-    (previous !== null && JSON.stringify(fast.plan.timeRange) === JSON.stringify(previous.timeRange));
+    own.assumedPeriod ||
+    (own.timeRange === null &&
+      (previous === null || JSON.stringify(fast.plan.timeRange) === JSON.stringify(previous.timeRange)));
   if (periodNotNamed && CURRENT_TIME.test(normalizeQuery(question))) {
     // the facts are history; «right now» without its own period is never answered with the last 24 hours or with the
     // previous question's period
@@ -381,7 +387,6 @@ export async function answerQuestion(
   }
   // a follow-up that names no target of its own keeps the previous sensor (the parser carries only the equipment);
   // a question that names its own sensor, equipment or «all sensors» starts afresh
-  const own = parseQuery(question, { ...fastOptions, currentEquipment: null, previous: null });
   const keepsSensor =
     previous?.sensorRef &&
     !fast.plan.sensorRef &&

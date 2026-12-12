@@ -479,6 +479,19 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     );
     expect(afterComparison.mode).toBe("not_supported");
     expect(afterComparison.facts).toHaveLength(0);
+    // a period the question names itself is named, even when it equals the comparison's first period
+    const named = await answerQuestion(
+      "Analyse pressure of CoolesSlim today",
+      { run },
+      {
+        ...OPTIONS,
+        conversation: {
+          version: 1,
+          turns: [{ plan: JSON.parse(JSON.stringify(compared)), at: NOW.toISOString() }],
+        },
+      },
+    );
+    expect(named).toMatchObject({ mode: "answer", source: "facts" });
   });
 
   it("keeps an unsupported subject in a conclusion follow-up", async () => {
