@@ -18,3 +18,19 @@
 - Exercise owner-approved accounts, unknown account, wrong account, provider denial, expired cookie, mapping removal, disabled or locked local account, organization permissions, account switch, multiple tabs, logout, browser Back and refresh after expiry. Reject forged assertions, replay and cross-site POSTs. Check live graphs, WebSocket first-frame binding, image uploads, device-agent reads and reconnect. No hardware writes.
 - Verify offline local sign-in, password visibility controls, organization checks, telemetry and logout with external identity unavailable. No fallback to the local password form on the external host. Record only outcomes, route class, time and safe status, never identifiers, credentials, cookies, OAuth URLs or private telemetry.
 - Require separate site approval and current release/restore checks. If any verification fails, keep or restore the previous approved gateway, OAuth profile and application pair. Disable the bridge by removing the optional file setting, revoke affected sessions and repeat the LAN and access checks. No database migration is needed.
+
+## Entrance on the existing Raspberry Pi gateway (#2380)
+
+This narrower installation changes only the signed-out screen and its button. The existing Google gate and the separate application session stay in effect. This step does not activate the account exchange above or diagnose a provider 403. It needs no keys, account data, new listener, or application release.
+
+With owner approval, stage the reviewed `entry.html`, `entry.mjs` and `legacy-entry.mjs` together in a private, versioned directory beside the existing user gateway. Check their digests. Save the previous gateway and check that its digest and that of its WebSocket helper still match the inspected pair. In a candidate copy, load the adapter once with Node 22.23.1 and insert its call immediately after the existing validation. The exact host guard, private auth-request guard, OAuth proxy, upstream routes and socket handler stay in place.
+
+```js
+const { handleEntry } = require("./entry-2380/legacy-entry.mjs");
+// Inside the original HTTP callback, keep the original session check.
+const access = await validateSession(req);
+if (handleEntry(req, res, HOST, access)) return;
+// Continue with the existing deny, error and allow handlers.
+```
+
+Rehearse both versions on an unused loopback port. Check anonymous GET and HEAD, origin rejection, fixed POST redirect and the real provider destination without following it. Check private API, auth-request, socket rejection, the previous sign-in route, and local availability. Stop the rehearsal. After green review and a fresh comparison, replace only the user gateway script atomically, restart its user unit and repeat checks over HTTPS. A restart can briefly interrupt external sockets. On failure restore the pinned original atomically, restart that same unit and check the original redirect and private routes. Keep the rollback copy. Record outcomes in #2380 without login URLs or session material. When the full gateway is accepted, retire this integration with the old gateway.
