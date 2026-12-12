@@ -1190,6 +1190,9 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     for (const question of [
       "average temperature of CoolesSlim over the last 30 seconds",
       "average temperature of CoolesSlim over the last 2 years",
+      "average temperature of CoolesSlim for the last thirty seconds",
+      "average temperature of CoolesSlim for the last two years",
+      "Середня температура вітрини за останні тридцять секунд",
     ]) {
       expect(parseQuery(question, CONTEXT)).toMatchObject({
         intent: "unavailable_or_invalid",
@@ -1627,6 +1630,12 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         to: "2026-12-11T08:00:00.000Z",
       });
     }
+  });
+
+  it("asks about both extremes right now (#2279 review)", () => {
+    expect(parseQuery("minimum and maximum temperature of CoolesSlim right now", CONTEXT).intent).toBe(
+      "clarify",
+    );
   });
 
   it("never reads a date or a period as a sensor name", () => {

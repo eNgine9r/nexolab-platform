@@ -1354,6 +1354,10 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   const unsupportedUnit =
     /(?<![\p{N}.,])\d+(?:[.,]\d+)?\s*(?:seconds?|secs?(?![\p{L}])|s(?![\p{L}])|секунд\p{L}*|сек\.?(?![\p{L}])|years?|yrs?(?![\p{L}])|рок\p{L}*|рік(?![\p{L}]))/iu.exec(
       text,
+    ) ??
+    // #2279 review: the same units with a number word or «last/this» («thirty seconds», «two years», «last year»)
+    /(?<![\p{L}])(?:an?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|\p{L}+ty|hundred|few|several|last|past|this|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|кілька|декілька|останн\p{L}*|минул\p{L}*|цього|цей)\s+(?:seconds?|секунд\p{L}*|years?|рок\p{L}*|рік)(?![\p{L}])/iu.exec(
+      text,
     );
   if (unsupportedUnit) {
     return {
@@ -2132,6 +2136,22 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
         lang === "uk"
           ? "Уточніть, будь ласка, одну величину: енергію, температуру чи тиск."
           : "Please name one quantity: energy, temperature or pressure.",
+    });
+  }
+  if (
+    !period &&
+    aggregations.length === 2 &&
+    aggregations.every((value) => value === "maximum" || value === "minimum") &&
+    stems("поточн", "зараз", "now", "current", "live", "актуальн", "нині").test(text)
+  ) {
+    // #2279 review: both extremes «right now» are asked about; the current snapshot is never replaced by history
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "uk"
+          ? "Уточніть, будь ласка: найвище чи найнижче поточне значення? Або запитайте «поточні температури» — покажу всі."
+          : "Please choose: the highest or the lowest current value? Or ask for «current temperatures» to see them all.",
     });
   }
   const intent = metricIntent(text, aggregations, period);
