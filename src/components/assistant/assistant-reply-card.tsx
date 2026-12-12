@@ -102,12 +102,12 @@ export function AssistantReplyCard({ reply }: { reply: AssistantReply }) {
         : "Не вдалося скопіювати: виділіть текст і скопіюйте вручну.",
     );
   };
-  const notice = draft ? DRAFT_CONCLUSION_NOTICE : null;
+  const draftNotice = draft ? DRAFT_CONCLUSION_NOTICE : null;
   const download = (kind: "csv" | "xlsx") => {
     const blob =
       kind === "csv"
-        ? new Blob([tablesToCsv(tables, notice)], { type: "text/csv;charset=utf-8" })
-        : new Blob([tablesToXlsx(tables, new Date(), notice) as BlobPart], { type: XLSX_MEDIA_TYPE });
+        ? new Blob([tablesToCsv(tables, draftNotice)], { type: "text/csv;charset=utf-8" })
+        : new Blob([tablesToXlsx(tables, new Date(), draftNotice) as BlobPart], { type: XLSX_MEDIA_TYPE });
     triggerBrowserBlobDownload({ blob, filename: evidenceFilename(kind) });
   };
   return (
