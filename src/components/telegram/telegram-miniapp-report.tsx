@@ -285,7 +285,7 @@ function ReportView({ snapshot }: { snapshot: JsonRecord }) {
         <QualityWarning reasons={qualityReasons} />
       ) : null}
 
-      <nav className="scrollbar-thin flex gap-2 overflow-x-auto pb-1 text-[11px]" aria-label="Розділи звіту">
+      <nav className="flex scrollbar-thin gap-2 overflow-x-auto pb-1 text-[11px]" aria-label="Розділи звіту">
         {[
           ["#m-packets", "М-пакети"],
           ["#summary", "Показники"],
