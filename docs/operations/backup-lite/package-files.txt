@@ -1,0 +1,19 @@
+# NEXOLAB #2360 Backup Lite owner package: repository paths staged from one merged main commit.
+# The agent copies each file (git show <commit>:<path>) into a new directory, writes SHA256SUMS and
+# gives the owner the directory and the hash of SHA256SUMS. See docs/operations/backup-lite.md.
+# New on the Pi (installed into /usr/local/lib/nexolab-dr):
+scripts/nexolab-backup-lite.py
+scripts/nexolab-dr-isolated-restore.py
+scripts/nexolab-dr-offdevice-copy.py
+scripts/object-storage-s3.py
+scripts/disaster-recovery-domain-counts.sql
+security/disaster-recovery-assets.json
+# Already installed by DR-A (#1786); the install only checks that they are identical:
+scripts/nexolab-dr-scheduled-backup.py
+scripts/nexolab-dr-stream.py
+scripts/nexolab-volume-archive.py
+# Units, config template and the optional off-device copy drop-in:
+infrastructure/systemd/nexolab-backup-lite.service
+infrastructure/systemd/nexolab-backup-lite.timer
+infrastructure/systemd/nexolab-backup-lite.example.json
+docs/operations/backup-lite/20-offdevice-copy.conf
