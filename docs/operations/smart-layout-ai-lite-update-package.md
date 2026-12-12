@@ -1,6 +1,6 @@
 # Smart Layout and AI Lite update package (E7/E8)
 
-Status on 2026-12-11: **planned, not built, not deployed.** Every production step below needs the Product Owner's
+Status on 2026-12-12: **planned, not built, not deployed.** Every production step below needs the Product Owner's
 separate approval for `prepare` and for `execute`. Nothing in this document authorises a cutover.
 
 ## Why a separate package
@@ -16,9 +16,13 @@ None of the commits below are ancestors of `0f810ee5`:
 | SL-03 #2275 | `1c36159a` (#2297)               | frontend (stored with SL-02 settings)                  | an individual marker size                            |
 | SL-04 #2276 | `f2f227b4` (#2300), part 2 #2303 | frontend                                               | marker details on hover, focus and selection         |
 | AI-00 #2277 | `33356b01` (#2290)               | documentation                                          | none                                                 |
-| AI-01 #2278 | `e0b51121` (#2292)               | frontend server code                                   | **none: not wired to any page or API**               |
-| AI-02 #2279 | #2296 (in review)                | frontend code                                          | **none: not wired to any page or API**               |
+| AI-01 #2278 | `e0b51121` (#2292)               | frontend code (read-only tools)                        | through the assistant page only                      |
+| AI-02 #2279 | `34ac6fb9` (#2296)               | frontend code (Fast Mode)                              | through the assistant page only                      |
 | AI-03 #2280 | #2293, #2298, #2299, #2301       | development benchmark only                             | none; no model is accepted                           |
+| AI-05 #2282 | `83ebc514` (#2308)               | frontend code (orchestration)                          | through the assistant page only                      |
+| AI-07 #2284 | `8f44b891` (#2310)               | frontend page `/assistant`                             | **off unless the build turns it on (#2288)**         |
+| AI-08 #2285 | `2e3efe98` (#2314), part 1       | frontend (evidence tables, exports)                    | through the assistant page only                      |
+| AI-09 #2286 | `28a842f1` (#2312)               | tests and documentation                                | none                                                 |
 
 ## Package split
 
@@ -43,12 +47,21 @@ None of the commits below are ancestors of `0f810ee5`:
 
 ### S2 — AI Lite
 
-**No package yet.** AI Lite has no page, no API and no accepted model; its code at `X` is dormant and reachable from
-nowhere. Its own package is AI-11 (#2288): disable switch, update and rollback. It comes after:
+**Off in S1.** The assistant page, its menu item and the cabinet entry point «Запитати AI» are in the code at `X`. They
+stay off unless the frontend build sets `NEXT_PUBLIC_NEXOLAB_ASSISTANT=on` (#2288). The release scripts
+(`scripts/build-frontend-release-artifact.sh`, `scripts/build-offline-bundle.sh`) pass no such argument, so S1 ships no
+assistant:
 
-- AI-07: the «AI Асистент» page;
-- AI-09: RBAC and the injection acceptance;
-- AI-10: Pi resource acceptance.
+- no menu item;
+- no cabinet link;
+- `/assistant` only says the assistant is off and reads nothing.
+
+**Turning it on** is a separate frontend build and a separate owner decision. It belongs to AI-11 (#2288), which also
+needs AI-10, the Pi resource acceptance (#2287).
+
+- AI Lite has no backend part, no migration, no model file and no new API. It reads through the existing Telemetry API
+  with the user's own credentials (`docs/architecture/ai-lite-security-acceptance.md`).
+- Its rollback is the previous frontend artifact, or a rebuild without the switch.
 
 Under the owner's rule of 2026-12-11, Fast Mode is the planner. A model may only phrase results, behind the AI-05
 numeric check, and none is accepted for the Pi. No model file is part of any package.

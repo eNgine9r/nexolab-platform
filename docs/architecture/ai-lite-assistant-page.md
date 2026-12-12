@@ -2,6 +2,17 @@
 
 The page `/assistant` is the operator's dialogue with the read-only assistant. It runs over the AI-05 orchestrator (`ai-lite-orchestration.md`), Fast Mode (`ai-lite-fast-mode.md`) and the AI-01 tools (`ai-lite-tools.md`). ADR 0012 and the threat model apply.
 
+## Availability (#2288)
+
+The assistant is **off unless the frontend build sets `NEXT_PUBLIC_NEXOLAB_ASSISTANT=on`**. While it is off:
+
+- the menu has no «AI Асистент»;
+- cabinets have no «Запитати AI»;
+- `/assistant` only says the assistant is off and reads nothing.
+
+The release scripts pass no such argument. Turning it on in production is a separate build that needs the owner's
+approval (AI-11 #2288, after the Pi acceptance AI-10 #2287).
+
 ## Access
 
 - **Menu:** «AI Асистент» is in the «Моніторинг» group. It is shown only to a membership with both `telemetry.read` and `dashboard.read`, because the tools read equipment and telemetry.

@@ -57,7 +57,8 @@ describe("Sidebar", () => {
   it("renders every platform destination as an internal route", () => {
     render(<Sidebar security={demo} open onClose={() => undefined} />);
 
-    for (const item of platformNavItems) {
+    // #2288: a destination behind a build switch is listed only when it is on
+    for (const item of platformNavItems.filter((entry) => !entry.enabled || entry.enabled())) {
       expect(screen.getByRole("link", { name: item.label })).toHaveAttribute("href", item.href);
     }
     expect(screen.queryByRole("button", { name: "Графіки" })).not.toBeInTheDocument();
@@ -94,17 +95,31 @@ describe("Sidebar", () => {
 
 it("groups each canonical destination once and describes planned Lockers", () => {
   render(<Sidebar security={demo} open onClose={vi.fn()} />);
-  expect(screen.getAllByRole("link")).toHaveLength(14);
-  expect(new Set(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).size).toBe(14);
+  // #2288: the assistant is off unless the build turns it on
+  expect(screen.getAllByRole("link")).toHaveLength(13);
+  expect(new Set(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).size).toBe(13);
+  expect(screen.queryByRole("link", { name: "AI Асистент" })).not.toBeInTheDocument();
   for (const group of platformNavGroups) {
     const region = screen.getByRole("region", { name: group.label });
-    expect(within(region).getAllByRole("link")).toHaveLength(group.items.length);
-    for (const item of group.items)
+    const shown = group.items.filter((entry) => !entry.enabled || entry.enabled());
+    expect(within(region).getAllByRole("link")).toHaveLength(shown.length);
+    for (const item of shown)
       expect(within(region).getByRole("link", { name: item.label })).toHaveAttribute("href", item.href);
   }
   const lockers = screen.getByRole("link", { name: "Поштомати" });
   expect(lockers).toHaveAccessibleDescription("Заплановано");
   expect(within(lockers).getByText("Заплановано")).toBeVisible();
+});
+
+it("lists the AI assistant only when the build turns it on (#2288)", () => {
+  vi.stubEnv("NEXT_PUBLIC_NEXOLAB_ASSISTANT", "on");
+  try {
+    render(<Sidebar security={demo} open onClose={vi.fn()} />);
+    expect(screen.getAllByRole("link")).toHaveLength(14);
+    expect(screen.getByRole("link", { name: "AI Асистент" })).toHaveAttribute("href", "/assistant");
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });
 
 it("keeps canonical link clicks closing the mobile menu", () => {

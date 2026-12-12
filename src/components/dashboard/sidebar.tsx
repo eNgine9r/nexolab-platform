@@ -27,6 +27,7 @@ import { BrandLogo } from "./brand-logo";
 import type { SecurityPermission } from "@/features/security/security-session";
 import type { DashboardSecurityModel } from "@/hooks/use-dashboard-security";
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
+import { assistantEnabled } from "@/features/assistant/client/assistant-availability";
 
 type NavItem = {
   label: string;
@@ -39,6 +40,8 @@ type NavItem = {
   /** #2054: administration tools appear only for a membership that can change something there. */
   anyOfPermissions?: readonly SecurityPermission[];
   administratorOnly?: boolean;
+  /** #2288: a destination behind a build switch (the AI assistant is off unless the build turns it on). */
+  enabled?: () => boolean;
 };
 
 export const platformNavItems: readonly NavItem[] = [
@@ -94,6 +97,7 @@ export const platformNavItems: readonly NavItem[] = [
     group: "monitoring",
     permission: "telemetry.read",
     anyOfPermissions: ["dashboard.read"],
+    enabled: () => assistantEnabled(),
   },
   { label: "Звіти", icon: FileText, href: "/reports", group: "tests", permission: "reports.read" },
   {
@@ -135,6 +139,7 @@ interface SidebarProps {
 export function canSeePlatformDestination(security: SidebarProps["security"], href: string): boolean {
   const item = platformNavItems.find((entry) => entry.href === href);
   if (!item) return false;
+  if (item.enabled && !item.enabled()) return false;
   if (security?.mode === "demo") return true;
   const membership =
     security?.state === "ready" && security.session && security.membership
