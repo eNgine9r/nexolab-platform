@@ -14317,6 +14317,36 @@
         "e2e/test-sessions-selector.production.e2e.ts",
         ".project/"
       ]
+    },
+    {
+      "issue": 2365,
+      "title": "Single Google entry for the external monitor",
+      "lifecycle": "needs_validation",
+      "scope": "Opt-in protected gateway and named local sessions. No site activation, enrollment or permissions changes.",
+      "branch": "feat/google-sso-entry",
+      "depends_on": [],
+      "permitted_paths": [
+        "infrastructure/external-access/",
+        "scripts/inspection/nexolab_google_oauth_gate.py",
+        "tests/test_nexolab_google_oauth_gate.py",
+        "services/telemetry-service/app/security/",
+        "services/telemetry-service/app/main.py",
+        "services/telemetry-service/app/live_api.py",
+        "services/telemetry-service/tests/",
+        "src/app/login/",
+        "src/components/security/",
+        "src/components/dashboard/security-gate*",
+        "src/components/dashboard/platform-account-boundary.tsx",
+        "src/features/security/",
+        "src/hooks/use-dashboard-security*",
+        "e2e/authenticated-dashboard.production.e2e.ts",
+        "e2e/security-rbac.production.e2e.ts",
+        "e2e/refrigeration-layout.production.e2e.ts",
+        "e2e/local-auth.production.e2e.ts",
+        "e2e/settings-version.production.e2e.ts",
+        "docs/operations/google-single-sign-on.md",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [

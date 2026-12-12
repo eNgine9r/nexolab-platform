@@ -35,10 +35,7 @@ export async function signInWithPassword(
 ): Promise<RuntimeAuthResult> {
   if (runtimeAuthProvider() === "local") {
     if (!apiBaseUrl) {
-      return {
-        ok: false,
-        message: "NEXOLAB API не налаштовано для локальної автентифікації.",
-      };
+      return { ok: false, status: null };
     }
     return signInWithLocalPassword(apiBaseUrl, usernameOrEmail, password);
   }
