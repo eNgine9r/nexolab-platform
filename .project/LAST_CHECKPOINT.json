@@ -10,7 +10,7 @@
     "date": "2026-12-12",
     "branch": "feat/google-sso-entry",
     "status": "needs_validation",
-    "evidence": "Local Chromium entry and recovery checks plus isolated gateway, named local session, refresh, revocation and WebSocket checks with synthetic provider responses.",
+    "evidence": "Chromium verified the production build through a loopback HTTPS gateway, local sign-in form, explicit start, callback, named viewer session, reload, one automatic exchange after storage loss and logout. Isolated API checks covered refresh, revocation and WebSocket identity. Google and OAuth Proxy replies were synthetic.",
     "next": "Verify real proxy ID-token response, private routing, owner mapping, offline LAN and rollback before a separate site decision.",
     "site_changed": false
   },

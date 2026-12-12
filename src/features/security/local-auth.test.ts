@@ -200,7 +200,10 @@ describe("local browser authentication", () => {
         .fn()
         .mockResolvedValueOnce(tokenResponse("access-1", "refresh-1", 1))
         .mockImplementation(async () =>
-          Response.json({ detail: { code: "google_session_required" } }, { status }),
+          Response.json(
+            { detail: { code: status === 401 ? "google_expired" : "google_unavailable" } },
+            { status },
+          ),
         );
       vi.stubGlobal("fetch", fetchMock);
       await signInWithLocalPassword(API_BASE_URL, "operator", "valid-password");

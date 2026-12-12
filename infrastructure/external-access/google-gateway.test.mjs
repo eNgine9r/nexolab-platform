@@ -121,6 +121,14 @@ test("signed-out page is standalone, explicit and contains no session diagnostic
   }
   assert.equal(proxy.length + upstream.length, 0);
 });
+test("refresh distinguishes outer expiry from a revoked local token", async (t) => {
+  const { hit, upstream } = await fixture(t);
+  const response = await hit("/api/v1/auth/local/refresh", { origin }, "POST", "{}");
+  assert.equal(response.status, 401);
+  assert.deepEqual(JSON.parse(response.data), { detail: { code: "google_expired" } });
+  assert.equal(upstream.length, 0);
+});
+
 test("only same-origin POST starts OAuth; callback and switch use a fixed location", async (t) => {
   const { hit, proxy } = await fixture(t);
   const url = "/auth/google/start";

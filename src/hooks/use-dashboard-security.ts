@@ -26,6 +26,7 @@ import {
   invalidateMonitoringReadModel,
   readMonitoringReadModel,
 } from "@/lib/monitoring-read-model-cache";
+import { isSameOrigin } from "@/lib/runtime/public-endpoints";
 import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
 
 const SECURITY_SESSION_CACHE_KEY = "security:session";
@@ -74,6 +75,16 @@ class SecuritySessionLoadError extends Error {
 }
 
 function loadRuntime(): Runtime {
+  // The production shell is prerendered without a browser origin. Wait for
+  // the browser to resolve its own endpoints before reporting a runtime error.
+  if (
+    typeof window === "undefined" &&
+    process.env.NEXT_PUBLIC_NEXOLAB_DATA_MODE?.trim() === "live" &&
+    (isSameOrigin(process.env.NEXT_PUBLIC_NEXOLAB_API_BASE_URL) ||
+      isSameOrigin(process.env.NEXT_PUBLIC_NEXOLAB_WEBSOCKET_URL))
+  ) {
+    return { mode: "live", apiBaseUrl: null, configuredOrganizationId: null, error: null };
+  }
   try {
     const config = getTelemetryRuntimeConfig();
     if (config.mode === "demo") {

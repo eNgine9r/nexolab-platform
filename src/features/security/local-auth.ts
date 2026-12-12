@@ -646,7 +646,7 @@ async function requestTokenPair(
     if (!response.ok) {
       // Expiry of the optional outer gate does not revoke a local refresh token.
       const gateExpired =
-        response.status === 401 && asRecord(asRecord(body)?.detail)?.code === "google_session_required";
+        response.status === 401 && asRecord(asRecord(body)?.detail)?.code === "google_expired";
       return {
         ok: false,
         status: response.status,
