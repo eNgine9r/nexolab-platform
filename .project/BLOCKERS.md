@@ -1,3 +1,12 @@
+## 2026-12-12 (night) — owner steps after #2339
+
+- **#2330 site path (owner, each approved separately):**
+  1. Install Broker 1.20.0.
+  2. Deploy ZIP `164b3cf0…` to `:3105`.
+  3. `lan-gateway-upstream.py check`, then `switch --execute`.
+  4. Authenticated acceptance.
+- **#1710 / #1876:** run `nexolab-compat-cache-check.py` as root; its verdict decides whether a removal is proposed. `6d782e2d…` is withdrawn. `642cb75f…` waits for the owner's decision, which is not requested by the agent.
+
 ## 2026-12-12 (evening) — #2339 site switch prerequisites; a correction on manifest 6d782e2d
 
 - **#2339 / #2330 site switch (owner, in order, each approved separately):**

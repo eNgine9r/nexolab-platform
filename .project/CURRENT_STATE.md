@@ -1,3 +1,18 @@
+## 2026-12-12 (29) — #2339 merged; compat cache check merged; manifest 6d782e2d withdrawn
+
+- **Merged after exact-head GREEN:**
+  - #2340 `790e672b` (#2339): reversible LAN gateway switch and its isolated rehearsal (13 cases on the real gateway). Codex review added:
+    - rollback while the runtime or the gateway is unhealthy;
+    - unique, never-overwritten receipts;
+    - recovery of an interrupted temporary write;
+    - refusal of any unloaded gateway-environment change.
+  - #2341 `dc766be8` (#1710, #1876): read-only check of the `nexolab-compat-1019` caches, owner-run as root. Its git calls run no index write, hook or filter. Any process, unit, cron, mount, truncated or unreadable evidence keeps the caches. Not run on the Pi.
+- **Site, read only:** the switch tool's `check` passes drift, loaded environment, fallback and gateway probes (page 200, API 401, WebSocket 101), then refuses at TARGET until a same-origin release runs on `:3105`.
+- **Manifests (#1876):**
+  - `6d782e2d…` is withdrawn: the removal op's reference scan already skipped both `c296c58f` paths on 2026-11-30 (receipt 235, #1327 scripts and deployment summaries).
+  - `642cb75f…` re-checked: 0 rollback references, no container, not protected, 17 archived-history references. The physical saving is unknown (shared layers). No approval is requested.
+- **Nothing changed on the installation.**
+
 ## 2026-12-12 (28) — #2339 reversible LAN gateway switch rehearsed in isolation; site check refuses until a same-origin release runs on :3105
 
 - **Tool `docs/operations/unified-frontend/lan-gateway-upstream.py`:**

@@ -75,11 +75,7 @@
     "frontend_https_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"
   },
   "selection": {
-    "active_work_package": {
-      "issue": 2339,
-      "title": "Rehearse a reversible LAN gateway switch to the verified same-origin runtime",
-      "branch": "feat/2339-lan-gateway-switch-rehearsal"
-    },
+    "active_work_package": null,
     "next_work_package": {
       "issue": 2330,
       "title": "Unified frontend runtime: one same-origin artifact, one loopback runtime, two gateways",
@@ -14235,8 +14231,8 @@
     {
       "issue": 2339,
       "title": "Rehearse a reversible LAN gateway switch to the verified same-origin runtime",
-      "lifecycle": "review",
-      "scope": "Parent #2330, ADR 0013. Owner-run lan-gateway-upstream.py (dry run by default, fixed upstreams, one managed drop-in, journal, verified automatic restore) and an isolated rehearsal on the real gateway. Site switch needs Broker 1.20.0, a same-origin release on :3105 and separate owner approval.",
+      "lifecycle": "needs_validation",
+      "scope": "Parent #2330, ADR 0013. Owner-run lan-gateway-upstream.py (dry run by default, fixed upstreams, one managed drop-in, journal, verified automatic restore) and an isolated rehearsal on the real gateway. Site switch needs Broker 1.20.0, a same-origin release on :3105 and separate owner approval. Merged #2340 790e672b; site switch unverified (needs Broker 1.20.0, a same-origin release on :3105 and owner approval).",
       "branch": "feat/2339-lan-gateway-switch-rehearsal",
       "depends_on": [
         2330
