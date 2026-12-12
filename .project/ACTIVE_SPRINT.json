@@ -14205,7 +14205,7 @@
       "issue": 2283,
       "title": "AI-06 AI Lite: engineering analytics",
       "lifecycle": "review",
-      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329. Kwork merged #2329 5d9cf93d; superheat/subcooling/saturation (point in time) in PR #2334.",
+      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329. Kwork merged #2329 5d9cf93d; superheat/subcooling/saturation (point in time) in PR #2334. Superheat/subcooling/saturation merged #2334 b631abac. Energy waits for backend migration 0044 (after DR #1428).",
       "branch": "feat/2283-ai-analytics",
       "depends_on": [
         2282

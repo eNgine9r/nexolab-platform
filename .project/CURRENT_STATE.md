@@ -1,3 +1,16 @@
+## 2026-12-12 (26) — AI-06 superheat, subcooling and saturation temperatures merged; energy waits for the backend
+
+- **Merged after exact-head GREEN:** #2334 `b631abac`, AI-06 point-in-time derived values: superheat, subcooling, evaporation and condensation saturation temperatures from the server kernel (ADR 0010), with the cabinet screen's names and reasons.
+- **Codex review, nine rounds.** Refused, never substituted:
+  - a named period, statistic, comparison or operating state;
+  - a derived value combined with another quantity or a named sensor (a clarification asks for separate questions).
+- **AI-06 energy:** waits for the backend. Cabinet consumption needs `refrigeration_energy_meter_bindings` (migration 0044); production stays at schema 0039 until DR #1428. Recorded on #2283.
+- **Owner requests open:**
+  - the approval IDs for `642cb75f…` and `6d782e2d…`;
+  - two SSDs (≥ 128 GB) and the Broker 1.20.0 install for DR (#1428);
+  - the #1963 decision.
+- **Nothing changed on the installation.**
+
 ## 2026-12-12 (25) — DR external capture, AI-06 Kwork, ADR 0013 and the same-origin HTTPS path merged; Broker 1.20.0 package staged
 
 - **Merged after exact-head GREEN:**
