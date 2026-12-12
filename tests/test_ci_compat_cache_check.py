@@ -104,6 +104,17 @@ class CompatCacheCheckTests(unittest.TestCase):
             proc.terminate()
             proc.wait(timeout=5)
 
+    def test_a_configured_fsmonitor_hook_never_runs(self) -> None:
+        """#2341 review: the check runs git as root; a hook configured in the checkout must not execute."""
+        marker = self.tmp / "hook-ran"
+        hook = self.tmp / "fsmonitor.sh"
+        hook.write_text(f"#!/bin/sh\ntouch {marker}\nexit 1\n")
+        hook.chmod(0o755)
+        subprocess.run(["git", "-C", str(self.root), "config", "core.fsmonitor", str(hook)], check=True)
+        subprocess.run(["git", "-C", str(self.root), "config", "core.untrackedCache", "true"], check=True)
+        self.verdicts()
+        self.assertFalse(marker.exists())
+
     def test_a_failed_container_inspection_keeps_the_cache(self) -> None:
         real = check.run
 

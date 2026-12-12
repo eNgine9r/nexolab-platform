@@ -30,6 +30,7 @@ TARGETS = ("node_modules", ".next")
 UNIT_DIRS = (Path("/etc/systemd/system"), Path("/lib/systemd/system"), Path("/home/nexolab/.config/systemd/user"))
 CRON_PATHS = (Path("/etc/crontab"), Path("/etc/cron.d"), Path("/var/spool/cron/crontabs"))
 PROC = Path("/proc")
+GIT_SAFE = ["-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "core.hooksPath=/dev/null"]
 WALK_LIMIT_FILES = 400_000
 WALK_LIMIT_S = 120.0
 
@@ -70,7 +71,8 @@ def usage(path: Path) -> dict:
 def git_state(target: str) -> dict:
     # --no-optional-locks: `git status` would otherwise refresh and rewrite the index (as root under sudo), which
     # this read-only check must never do (#2341 review)
-    git = ["git", "--no-optional-locks", "-c", f"safe.directory={ROOT}", "-C", str(ROOT)]
+    # GIT_SAFE as in the Operator Broker (#2341 review): no fsmonitor hook, untracked cache or hooks may run as root
+    git = ["git", "--no-optional-locks", *GIT_SAFE, "-c", f"safe.directory={ROOT}", "-C", str(ROOT)]
     code, head = run([*git, "rev-parse", "HEAD"])
     if code != 0:
         return {"repository": False}
