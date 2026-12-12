@@ -788,6 +788,17 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     const english = await answerFastQuery("CoolesSlim compressor duty cycle last 24 h", run, OPTIONS);
     expect(english.text).toContain("Kwork (compressor duty): 50.0 % of the time with valid data.");
 
+    // #2283 review: a duty restricted to an operating state is not answered with the whole period's
+    const restricted = fakeTools({ get_compressor_runtime: () => runtime });
+    for (const question of [
+      "CoolesSlim compressor runtime during defrost yesterday",
+      "compressor duty cycle of CoolesSlim while the door is open yesterday",
+      "Робочий час компресора вітрини під час відтайки за добу",
+    ]) {
+      expect((await answerFastQuery(question, restricted.run, OPTIONS)).mode).toBe("not_supported");
+    }
+    expect(restricted.calls.map((call) => call.name)).not.toContain("get_compressor_runtime");
+
     const unbound = fakeTools({
       get_compressor_runtime: () => ({
         ...runtime,
