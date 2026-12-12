@@ -438,6 +438,40 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect(calls.map((call) => call.name)).toContain("get_pressure_statistics");
   });
 
+  it("keeps the analysed quantity for a conclusion about the same target", async () => {
+    const { run, calls } = fakeTools();
+    const first = await answerQuestion("Analyse pressure of CoolesSlim yesterday", { run }, OPTIONS);
+    const conversation = JSON.parse(JSON.stringify(first.conversation));
+    calls.length = 0;
+    const conclusion = await answerQuestion("Write a conclusion", { run }, { ...OPTIONS, conversation });
+    expect(conclusion).toMatchObject({ mode: "answer", source: "facts" });
+    expect(conclusion.plan).toMatchObject({ intent: "conclusion", metric: "pressure" });
+    expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+  });
+
+  it("asks for a period instead of analysing history for «right now»", async () => {
+    const { run, calls } = fakeTools();
+    for (const question of [
+      "Analyse average temperature of CoolesSlim right now",
+      "Проаналізуй поточну температуру вітрини",
+    ]) {
+      const reply = await answerQuestion(question, { run }, OPTIONS);
+      expect(reply.mode, question).toBe("clarification");
+    }
+    expect(calls).toHaveLength(0);
+    const named = await answerQuestion(
+      "Analyse temperature of CoolesSlim over the last hour",
+      { run },
+      OPTIONS,
+    );
+    expect(named.mode).toBe("answer");
+    // a follow-up «and right now?» is answered with the current readings, not with the previous period's history
+    const conversation = JSON.parse(JSON.stringify(named.conversation));
+    const now = await answerQuestion("and right now?", { run }, { ...OPTIONS, conversation });
+    expect(now.plan).toMatchObject({ intent: "current_readings", timeRange: null });
+    expect(now.source).toBe("fast_mode");
+  });
+
   it("keeps the analysed quantity for a period-only follow-up", async () => {
     const { run, calls } = fakeTools();
     const first = await answerQuestion("Analyse pressure of CoolesSlim yesterday", { run }, OPTIONS);

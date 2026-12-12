@@ -125,6 +125,9 @@ export function buildExplainRequest(
   };
 }
 
+const CURRENT_TIME =
+  /(?<![\p{L}])(?:right\s+now|now|currently|current|live|зараз|наразі|поточн\p{L}*|нині|актуальн\p{L}*)(?![\p{L}])/iu;
+
 const NOT_SUPPORTED_TEXT: Partial<Record<FastPlan["intent"], { uk: string; en: string }>> = {
   chart: {
     uk: "Графік у відповіді асистента ще недоступний. Відкрийте графік обладнання на його сторінці.",
@@ -202,12 +205,18 @@ type Quantity = "temperature" | "pressure";
 function analysisQuantities(
   plan: FastPlan,
   question: string,
+  previous: FastPlan | null,
 ): { metrics: Array<Quantity | null>; assumed: boolean } | null {
   if (namesOtherQuantity(normalizeQuery(question))) return null;
   if (plan.metric) return { metrics: [plan.metric], assumed: false };
   if (plan.quantities?.length) return { metrics: plan.quantities, assumed: false };
   const named = namedQuantities(normalizeQuery(question));
   if (named.length) return { metrics: named, assumed: false };
+  // a follow-up about the same target («Write a conclusion» after a pressure analysis) keeps the previous quantity
+  if (previous && previous.equipmentRef === plan.equipmentRef && previous.sensorRef === plan.sensorRef) {
+    if (previous.metric) return { metrics: [previous.metric], assumed: false };
+    if (previous.quantities?.length) return { metrics: previous.quantities, assumed: false };
+  }
   // a sensor's own quantity is used for a sensor (Fast Mode: a pressure sensor → pressure)
   if (plan.sensorRef) return { metrics: [null], assumed: false };
   return { metrics: ["temperature"], assumed: true };
@@ -312,6 +321,21 @@ export async function answerQuestion(
           : "The assistant cannot make this comparison yet (several sensors or pieces of equipment, or alarms or data quality between periods). Nothing else is analysed in its place.",
     });
   }
+  // a period the question does not name: the default, or the one a follow-up inherits
+  const periodNotNamed =
+    fast.plan.assumedPeriod ||
+    (previous !== null && JSON.stringify(fast.plan.timeRange) === JSON.stringify(previous.timeRange));
+  if (periodNotNamed && CURRENT_TIME.test(normalizeQuery(question))) {
+    // the facts are history; «right now» without its own period is never answered with the last 24 hours or with the
+    // previous question's period
+    return reply(fast, state, {
+      mode: "clarification",
+      text:
+        lang === "uk"
+          ? "Аналіз робиться за період. Назвіть його (наприклад, «за останню годину») або запитайте поточні показання."
+          : "An analysis covers a period. Name it (e.g. «over the last hour») or ask for the current readings.",
+    });
+  }
   if (namesComparison(normalizeQuery(question))) {
     // the facts cover one period; an analysis that compares two («yesterday compared with today») is not answered
     // with one of them — the comparison itself is Fast Mode's
@@ -334,7 +358,7 @@ export async function answerQuestion(
     });
   }
 
-  const quantities = analysisQuantities(fast.plan, question);
+  const quantities = analysisQuantities(fast.plan, question, previous);
   if (!quantities) {
     // the facts cover temperature and pressure only; another subject is never answered with them
     return reply(fast, state, {
