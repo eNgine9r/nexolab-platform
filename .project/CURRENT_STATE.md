@@ -1,8 +1,8 @@
-## 2026-12-12 — fixed test telemetry snapshot (#2342)
+## 2026-12-12 — fixed test telemetry snapshot removed (#2342)
 
-- The owner approved removal of the selected historical test snapshot, including its test-linked measurements and obsolete telemetry identities. Preserve subsequent data and continuing devices. Use existing storage.
-- Added a read-only [scope audit](../docs/operations/storage/test-snapshot-audit.md) and synthetic coverage for both boundaries, late delivery and per-series latest reconciliation. The site manifest stays private. A successful comparison is inventory evidence only.
-- #1428, live session handling, healthy acquisition and the isolated removal rehearsal remain open. No change to the site, retention policy or release baselines.
+- The owner explicitly requested one-time removal of the selected test snapshot and its linked measurements without backup or additional storage. The general recovery requirement (#1428) and rolling policy are unchanged.
+- The [read-only audit](../docs/operations/storage/test-snapshot-audit.md) checked both boundaries, per-profile counts and continuing series. A separate site transaction followed a temporary-table rehearsal. All later events and continuing latest rows compared byte for byte. The private manifest stays on site.
+- The approved historical samples, corresponding session contexts and obsolete telemetry projections are gone. Physical inventory, session setup, dashboard settings, reports and last-known values for continuing channels remain. Ingestion continued and the API was ready. The existing degraded endpoint persisted. No backup, restore, hardware write or site release was performed.
 
 ## 2026-12-12 (29) — #2339 merged; compat cache check merged; manifest 6d782e2d withdrawn
 

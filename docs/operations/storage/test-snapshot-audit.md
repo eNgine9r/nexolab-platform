@@ -2,6 +2,8 @@
 
 The Product Owner approved one historical test snapshot including its test-linked measurements and the listed obsolete telemetry profiles. Keep the original boundary even if verification runs later. Leave the rolling policy (#1551), physical inventory, unrelated reports, dashboard configuration and subsequent acquisition unchanged.
 
+> **Completed scope.** The owner subsequently requested one-time removal without a backup. The site operation completed separately. This audit describes the pre-removal state. A repeat comparison against the consumed scope should now report differences. Do not replay the operation. The recovery guidance below still applies to future work.
+
 ## Read-only check
 
 Use the site-private scope file and its independently recorded SHA-256. Do not copy the file or logs with device identifiers into Git. Review the original report hash and the host before running the audit. It reads the history table once and can cause substantial disk reads. Run it during a quiet period. Its single read-only transaction uses one database worker, a one-second lock timeout and a five-minute statement timeout.

@@ -1,6 +1,6 @@
-## 2026-12-12 — test snapshot removal (#2342)
+## 2026-12-12 — test scope closed (#2342), general recovery still open
 
-The fixed test scope has owner approval. No additional SSD is planned. Root capture lacks headroom and no independent workstation destination is mounted. The #1428 restore has not been demonstrated. Resolve the running test bindings and degraded acquisition before site work. The separate 30-day policy does not implement this request. Keep later telemetry and protected reports intact.
+The owner waived backup for this single disposable test snapshot and the site cleanup committed. Do not replay it. The temporary-table rehearsal did not establish disaster recovery. #1428 and the degraded acquisition endpoint remain independent items. No new network share was configured.
 
 ## 2026-12-12 (night) — owner steps after #2339
 
