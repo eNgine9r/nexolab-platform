@@ -31,7 +31,7 @@ async function assertRecoveredNode(
   await expect(page.getByTestId(`node-row-availability-${nodeId}`)).toHaveText("online");
   await row.click();
 
-  await expect(page.getByTestId("node-availability")).toHaveText("Online");
+  await expect(page.getByTestId("node-availability")).toHaveText("На зв’язку");
   await expect(page.getByTestId("node-operational-state")).toContainText("0 events");
   await expect(page.getByTestId("node-operational-state")).toContainText("fleet-acceptance");
   await expect(page.getByTestId("node-broker-synchronization")).toContainText("Синхронізовано");
