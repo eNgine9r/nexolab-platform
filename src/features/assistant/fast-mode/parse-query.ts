@@ -1518,9 +1518,24 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   ) {
     unsupported.push("aggregation");
   }
+  // #2279 review: an operating state («during defrost», «while the compressor runs», «при відкритих дверях») restricts
+  // a measurement statistic like a value does; the tools cannot filter by it
+  const stateCondition =
+    [
+      "temperature_statistics",
+      "pressure_statistics",
+      "compare_periods",
+      "current_reading",
+      "current_readings",
+      "data_quality",
+    ].includes(result.intent) &&
+    (DEFROST.test(text) ||
+      COMPRESSOR.test(text) ||
+      /(?<![\p{L}])(?:fan|вентилятор\p{L}*|door|двер\p{L}*)/iu.test(text));
   if (
     // a threshold count records its condition too, so a follow-up that changes the aggregation keeps it
     hasValueCondition(question) ||
+    stateCondition ||
     (inherited.includes("condition") && !hasValueCondition(question))
   ) {
     unsupported.push("condition");

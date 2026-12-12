@@ -718,4 +718,15 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     const lines = result.text.split("\n");
     expect(lines[1]).toContain("115-2");
   });
+
+  it("does not answer a statistic restricted to an operating state (#2279 review)", async () => {
+    const { run, calls } = fakeTools();
+    for (const question of [
+      "average pressure during defrost of CoolesSlim yesterday",
+      "середня температура вітрини під час роботи компресора вчора",
+    ]) {
+      expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("not_supported");
+    }
+    expect(calls.map((call) => call.name)).not.toContain("get_pressure_statistics");
+  });
 });
