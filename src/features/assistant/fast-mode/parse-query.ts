@@ -2024,13 +2024,22 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       const compared = named && UNSUPPORTED_COMPARISON.has(named) ? named : (previous as FastPlan).intent;
       // #2279 review: alarms and data quality can be read but not compared in Fast Mode; the comparison is
       // handed on as a comparison, never answered as a single reading of the journal or of one period
-      if (compared === "active_alerts" || compared === "alert_history" || compared === "data_quality") {
+      // #2283 review: the compressor's duty is computed for one period only; a comparison is never one period's answer
+      if (
+        compared === "active_alerts" ||
+        compared === "alert_history" ||
+        compared === "data_quality" ||
+        compared === "compressor_runtime"
+      ) {
         return plan({
           intent: "analysis",
           lang,
           needsLlm: true,
           equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null,
-          reason: "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
+          reason:
+            compared === "compressor_runtime"
+              ? "Порівняння робочого часу компресора між періодами швидкий режим не виконує."
+              : "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
         });
       }
       return plan({ intent: compared, lang, equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null });

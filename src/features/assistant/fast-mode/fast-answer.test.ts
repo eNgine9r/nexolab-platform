@@ -799,6 +799,16 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     }
     expect(restricted.calls.map((call) => call.name)).not.toContain("get_compressor_runtime");
 
+    // #2283 review: a comparison of two periods is never answered with one period's duty
+    const compared = fakeTools({ get_compressor_runtime: () => runtime });
+    for (const question of [
+      "Compare CoolesSlim compressor duty cycle today with yesterday",
+      "Порівняй робочий час компресора вітрини сьогодні і вчора",
+    ]) {
+      expect((await answerFastQuery(question, compared.run, OPTIONS)).mode).not.toBe("answer");
+    }
+    expect(compared.calls.map((call) => call.name)).not.toContain("get_compressor_runtime");
+
     const unbound = fakeTools({
       get_compressor_runtime: () => ({
         ...runtime,
