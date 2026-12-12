@@ -35,7 +35,7 @@ The two release paths are not alike:
 ## Decision
 
 1. **One artifact.** Every release is one same-origin build (`--api-base-url same-origin --websocket-url same-origin`, local auth). Its SHA is verified once in CI and deployed once.
-2. **One runtime, on loopback only.** The artifact runs as one `next start` service on `127.0.0.1`, the model of today's HTTPS release. The server-only API origin points to the private Telemetry API (`http://127.0.0.1:8082` or the Compose service name). The runtime is never bound to a LAN address, `tailscale0` or the Funnel.
+2. **One runtime, on loopback only.** The artifact runs as one `next start` service on `127.0.0.1`, the model of today's HTTPS release. The server-only API origin points to the private Telemetry API (`NEXOLAB_SERVER_API_BASE_URL`; on `nexolab-edge-01` the `:3105` unit already sets the private address, because the API does not listen on loopback). The runtime is never bound to a LAN address, `tailscale0` or the Funnel.
 3. **Two gateways, unchanged in role:**
    - **Public HTTPS:** Funnel → gateway → oauth2-proxy (Google, one allowed account) → runtime. Inside, the same local JWT and RBAC apply.
    - **Local fallback:** the LAN gateway on LAN addresses and loopback (never `tailscale0`) → runtime, with local auth only. It works with the WAN down. Tailnet `:8443` and `:8444` keep going through it.
@@ -51,15 +51,15 @@ The two release paths are not alike:
 
 ## Transition (controlled, reversible until the last step)
 
-| Step | Change                                                                                                                             | Rollback                                                        | Approval                      |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------------------------- |
-| 0    | Baseline: CPU, RAM, swap, SSD, API and page latency, WebSocket, telemetry freshness (`frontend-runtime-probe.py`)                  | —                                                               | none (read-only)              |
-| 1    | Release tooling: `deploy.https-frontend` accepts the same-origin contract; CI publishes one artifact                               | previous broker version (`install-operator-broker.sh rollback`) | owner installs the broker     |
-| 2    | Deploy the next release once, to the loopback runtime                                                                              | the retained previous release                                   | owner (release approval)      |
-| 3    | LAN gateway upstream: add the loopback runtime to its allow-list and switch, with an automatic return to `:3000` on a failed probe | switch back to `:3000` (the Docker dashboard keeps running)     | owner (production change)     |
-| 4    | Observe, then repeat the baseline probes. Prove offline LAN access with the WAN disconnected (A6)                                  | as step 3                                                       | owner (WAN disconnection)     |
-| 5    | Stop the Docker dashboard and keep its last image as rollback for the agreed period; stop `:3104` and the `lab.nexolab` units      | start them again                                                | owner (stopping services)     |
-| 6    | Remove the retired images and release trees through owner-approved manifests                                                       | none (irreversible)                                             | owner (irreversible deletion) |
+| Step | Change                                                                                                                                                                                                             | Rollback                                                        | Approval                      |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- | ----------------------------- |
+| 0    | Baseline: CPU, RAM, swap, SSD, API and page latency, WebSocket, telemetry freshness (`frontend-runtime-probe.py`)                                                                                                  | —                                                               | none (read-only)              |
+| 1    | Release tooling: `deploy.https-frontend` accepts the same-origin contract; CI publishes one artifact                                                                                                               | previous broker version (`install-operator-broker.sh rollback`) | owner installs the broker     |
+| 2    | Deploy the next release once, to the loopback runtime                                                                                                                                                              | the retained previous release                                   | owner (release approval)      |
+| 3    | LAN gateway upstream: point `NEXOLAB_LAN_GATEWAY_DASHBOARD` at `http://127.0.0.1:3105/` (loopback is already allowed) once a same-origin release runs there, with an automatic return to `:3000` on a failed probe | switch back to `:3000` (the Docker dashboard keeps running)     | owner (production change)     |
+| 4    | Observe, then repeat the baseline probes. Prove offline LAN access with the WAN disconnected (A6)                                                                                                                  | as step 3                                                       | owner (WAN disconnection)     |
+| 5    | Stop the Docker dashboard and keep its last image as rollback for the agreed period; stop `:3104` and the `lab.nexolab` units                                                                                      | start them again                                                | owner (stopping services)     |
+| 6    | Remove the retired images and release trees through owner-approved manifests                                                                                                                                       | none (irreversible)                                             | owner (irreversible deletion) |
 
 ## Consequences
 
