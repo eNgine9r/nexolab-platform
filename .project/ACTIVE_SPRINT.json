@@ -76,11 +76,11 @@
   },
   "selection": {
     "active_work_package": {
-      "issue": 2279
+      "issue": 2282,
+      "title": "AI-05 AI Lite: intent and tool orchestration",
+      "branch": "feat/2282-ai-lite-orchestration"
     },
-    "next_work_package": {
-      "issue": 2282
-    },
+    "next_work_package": null,
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
       "order": [
@@ -14106,13 +14106,13 @@
       "issue": 2279,
       "title": "AI-02 AI Lite: deterministic Fast Engineering Mode",
       "branch": "feat/2279-fast-mode",
-      "lifecycle": "review",
-      "scope": "Parser and executor over the AI-01 tools: periods, comparisons, follow-ups, alarms; refuses forbidden requests; never substitutes another statistic. PR #2296."
+      "lifecycle": "needs_validation",
+      "scope": "Parser and executor over the AI-01 tools: periods, comparisons, follow-ups, alarms; refuses forbidden requests; never substitutes another statistic. PR #2296 merged 34ac6fb9 (2026-12-12)."
     },
     {
       "issue": 2282,
       "title": "AI-05 AI Lite: intent and tool orchestration",
-      "lifecycle": "ready",
+      "lifecycle": "in_progress",
       "scope": "Owner rule 2026-12-11: Fast Mode stays the planner and the guard; a model may only phrase results Fast Mode fetched, behind a runtime numeric check; no model is accepted for the Pi. Depends on AI-02 (#2296).",
       "branch": "feat/2282-ai-lite-orchestration",
       "depends_on": [
