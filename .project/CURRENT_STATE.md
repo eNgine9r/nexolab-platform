@@ -1,3 +1,23 @@
+## 2026-12-12 (17) — AI-07 «AI Асистент» page merged; AI-09 security acceptance next
+
+- **Merged after exact-head GREEN:** #2310 AI-07 `8f44b891` (head `0a786aea`); all 13 review threads are resolved.
+- **What AI-07 delivers:**
+  - `/assistant` in «Моніторинг», shown with `telemetry.read` + `dashboard.read` and re-checked on the page. Demo mode shows no assistant.
+  - The status says no local model is connected.
+  - An equipment selector, period chips that add words to the question, and suggested questions filtered by permission.
+  - Send, stop (cancels every read) and new dialogue.
+  - Answer cards show the state in words and an icon, the source and the read tools used.
+  - «Запитати AI» on a cabinet's chart tab opens the assistant with that cabinet.
+- **Review hardening:**
+  - fresh runtime credentials per request;
+  - a new cabinet starts a new context;
+  - same-named cabinets are settled by the selected id or a code in the question, and shown as «name · code»;
+  - the dialogue survives revalidation of the same session.
+- **Not verified:** the page has not been opened in a browser against live data, and there is no Pi or site evidence.
+- **Next Ready WP:** AI-09 #2286 RBAC, prompt-injection and forbidden-operation acceptance, on `feat/2286-ai-security-acceptance`.
+- **Space:** unchanged at 21.90 GiB free. The owner approval IDs for `642cb75f…` and `6d782e2d…` and a decision on about 12 GB of rollback-referenced images or DR to external media are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (16) — AI-05 orchestration merged; AI-07 assistant page next
 
 - **Merged after exact-head GREEN:** #2308 AI-05 `83ebc514` (head `66d04601`); all 24 review threads are resolved.
