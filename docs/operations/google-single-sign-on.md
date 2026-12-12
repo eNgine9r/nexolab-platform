@@ -34,3 +34,41 @@ if (handleEntry(req, res, HOST, access)) return;
 ```
 
 Rehearse both versions on an unused loopback port. Check anonymous GET and HEAD, origin rejection, fixed POST redirect and the real provider destination without following it. Check private API, auth-request, socket rejection, the previous sign-in route, and local availability. Stop the rehearsal. After green review and a fresh comparison, replace only the user gateway script atomically, restart its user unit and repeat checks over HTTPS. A restart can briefly interrupt external sockets. On failure restore the pinned original atomically, restart that same unit and check the original redirect and private routes. Keep the rollback copy. Record outcomes in #2380 without login URLs or session material. When the full gateway is accepted, retire this integration with the old gateway.
+
+## First owner association, isolated rehearsal (#2382)
+
+Use one existing, individually approved owner profile. Other users keep their own local accounts. The public entrance cannot enroll anyone. `owner-enrollment.mjs` is an operator-side preflight library. It has no public route, session issuer, database connection, proxy listener or file writer. The automated rehearsal supplies synthetic adapters. A reviewed private site adapter and owner presence are still required for a real association.
+
+### Private operator procedure
+
+1. Confirm the intended local profile and organization with the owner out of band. Resolve their exact canonical account and organization UUIDs on the protected host. A role, display label, email or identity row ID cannot select the account. Verify owner control of the Google account and the existing single-address allowlist separately. Obtain the Google client ID from protected configuration and the Ed25519 **public** key from the dedicated gateway signing pair. Keep values out of argv, URLs, output and shared history.
+2. In one isolated operator process, pass these pinned inputs to `prepareOwnerBinding`. Implement `readLocal(accountId, organizationId)` with a fresh read-only snapshot on each call. Return `rows` from the query below and positive evidence of absence at both planned mount destinations as `gatewayAbsent` and `telemetryAbsent`. Treat unreadable paths, existing entries including symlinks, errors or an unknown state as a refusal. An installation with existing trust needs a separate rotation procedure.
+3. The private `privateAuth(phase)` adapter must supervise the owner's fresh Google sign-in, enforce the approved restrictive provider profile and check renewal of **that same** proxy session. For each phase return only the direct, non-redirected private auth-request Response in memory. Reject any other source, another login in place of renewal or a failed renewal. Never ask for tokens or cookies, accept browser-supplied identity fields or enable header logging. Two valid tokens alone cannot establish continuity. The first proof must postdate the start of the check (whole seconds), the renewed proof must have a later issuance, and both must still be valid at confirmation. If the proxy cannot demonstrate this, leave the current site intact.
+4. Use `confirmOwner()` for explicit, local operator confirmation of this selected pairing after the two checks. Recheck the local account and absence of existing trust before accepting the result. A refusal discards the attempt. No fallback association, automatic registration or retry under a different identity is allowed.
+5. The private return value is an in-memory proposal. Do not print it. A separate approved site action must revalidate the selected account, protect against simultaneous creation with exclusive file creation and confirm matching protected views on both services. Never overwrite existing trust. Keep the current entrance in place until the full site acceptance above. Record only pass/fail, phase and time.
+
+The read-only query uses two bound parameters in account, organization order. Bind them through the local database driver. Return typed booleans, never text flags. Preserve the exact field names.
+
+```sql
+SELECT a.id, i.subject, i.provider, o.id AS "organizationId",
+       a.is_active AS "accountActive", i.is_active AS "identityActive",
+       (a.locked_until IS NULL OR a.locked_until <= CURRENT_TIMESTAMP) AS unlocked,
+       m.is_active AS "membershipActive", o.is_active AS "organizationActive",
+       EXISTS (SELECT 1 FROM security_membership_roles r
+                WHERE r.membership_id=m.id AND r.role='administrator') AS administrator
+  FROM security_local_accounts a
+  JOIN security_identities i ON i.id=a.identity_id
+  JOIN security_organization_memberships m ON m.identity_id=i.id
+  JOIN security_organizations o ON o.id=m.organization_id
+ WHERE a.id=$1 AND o.id=$2
+```
+
+### Repeat the software check
+
+Use an isolated development checkout with dependencies already installed. The Vitest fixture uses generated keys, simulated time and a local replacement for the public-key fetch. Only synthetic associations are written to a temporary directory. The service tests use temporary SQLite databases. Neither test suite proves actual Google sign-in, renewal or recovery.
+
+```sh
+node_modules/.bin/vitest run infrastructure/external-access
+python3 -m unittest discover -s tests -p 'test_nexolab_google_oauth_gate.py'
+(cd services/telemetry-service && python3 -m pytest -q tests/test_google_bridge.py)
+```
