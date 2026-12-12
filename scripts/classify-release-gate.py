@@ -81,9 +81,16 @@ LINE_COMMENT = re.compile(r"--[^\n]*")
 # EXECUTE FUNCTION/PROCEDURE in CREATE TRIGGER is not dynamic SQL
 # #2361 review: an UPDATE, an upsert or a MERGE overwrites stored values that a downgrade cannot bring back. A
 # backfill of a new column is flagged too: statically it looks the same, and a reviewer confirms it with the owner.
+# Any UPDATE … SET (quoted names and aliases included, #2361 review), a MERGE, and a column type change with or
+# without USING; foreign-key actions (ON UPDATE SET NULL …) are removed before matching.
+_IDENT = r'(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)'
+_QUALIFIED = _IDENT + r"(?:\s*\.\s*" + _IDENT + r")*"
 OVERWRITE_SQL = re.compile(
-    r"\bUPDATE\s+(?:ONLY\s+)?[\w.\"]+(?:\s+(?:AS\s+)?\w+)?\s+SET\b|\bDO\s+UPDATE\s+SET\b|\bMERGE\s+INTO\b",
-    re.IGNORECASE)
+    r"\bUPDATE\s+(?:ONLY\s+)?" + _QUALIFIED + r"\s*\*?(?:\s+(?:AS\s+)?" + _IDENT + r")?\s+SET\b"
+    r"|\bDO\s+UPDATE\s+SET\b|\bMERGE\s+INTO\b|\bALTER\s+COLUMN\b[^;]*?\bTYPE\b|\bSET\s+DATA\s+TYPE\b",
+    re.IGNORECASE | re.DOTALL)
+FK_ACTION = re.compile(
+    r"\bON\s+(?:UPDATE|DELETE)\s+(?:SET\s+NULL|SET\s+DEFAULT|CASCADE|RESTRICT|NO\s+ACTION)\b", re.IGNORECASE)
 DYNAMIC_EXECUTE = re.compile(r"\bEXECUTE\s+(?!FUNCTION\b|PROCEDURE\b)", re.IGNORECASE)
 
 
@@ -107,7 +114,7 @@ def _destructive(text: str) -> str | None:
             return " ".join(hit.group(1).upper().split())
         if ALTER_DROP.search(candidate):
             return "ALTER TABLE ... DROP"
-        if OVERWRITE_SQL.search(candidate):
+        if OVERWRITE_SQL.search(FK_ACTION.sub(" ", candidate)):
             return "UPDATE/MERGE overwrites stored values"
     return None
 DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete() / sa.delete(t) (#2361 review)
@@ -589,6 +596,11 @@ def revision_findings(source: str) -> list[str]:
                 if ((isinstance(node, ast.Name) and node.id in ORM_NAMES)
                         or (isinstance(node, ast.Attribute) and ORM_ATTRIBUTES.match(node.attr))):
                     findings.append("upgrade() writes through an ORM session that cannot be inspected")
+                # #2361 review: a column type change can rewrite or truncate every stored value
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr == "alter_column"
+                        and any(k.arg in ("type_", "postgresql_using") or k.arg is None for k in node.keywords)):
+                    findings.append("upgrade() changes a column type (values may be rewritten)")
                 if isinstance(node, ast.Attribute) and (node.attr in DESTRUCTIVE_OPS or (
                         DESTRUCTIVE_VERB.search(node.attr) and node.attr not in SCHEMA_ONLY_DROPS)):
                     findings.append(f"upgrade() calls {node.attr}")

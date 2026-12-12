@@ -209,6 +209,26 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_type_conversions_and_quoted_update_aliases(self) -> None:
+        """#2361 review: alter_column(type_=…, postgresql_using="0"); UPDATE readings AS "r" SET …."""
+        for call in ('op.alter_column("readings", "value", type_=sa.Integer(), postgresql_using="0")',
+                     'op.alter_column("readings", "value", type_=sa.String(10))', 'op.alter_column("t", "c", **kw)'):
+            with self.subTest(call=call):
+                found = crg.revision_findings(revision(f"    {call}", '    op.alter_column("readings", "value", type_=sa.Float())'))
+                self.assertIn("upgrade() changes a column type (values may be rewritten)", found)
+        nullable = crg.revision_findings(revision('    op.alter_column("t", "c", nullable=True)',
+                                                  '    op.alter_column("t", "c", nullable=False)'))
+        self.assertEqual(nullable, [])
+        for statement in ('UPDATE readings AS \\"r\\" SET value = 0', 'UPDATE \\"Readings\\" SET value = 0',
+                          "ALTER TABLE t ALTER COLUMN c TYPE integer USING 0"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+                self.assertIn("destructive SQL outside downgrade(): UPDATE/MERGE overwrites stored values", found)
+        fk = crg.revision_findings(revision(
+            '    op.execute("ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES p(id) ON UPDATE SET NULL")',
+            '    op.execute("ALTER TABLE t DROP CONSTRAINT fk")'))
+        self.assertEqual(fk, [])
+
     def test_orm_session_writes_are_uninspectable(self) -> None:
         """#2361 review: session.query(readings).update({...}) overwrites values without SQL text."""
         for body in ('    session = Session(bind=op.get_bind())\n    session.query(readings).update({"value": 0})',
