@@ -401,6 +401,9 @@ export function AcquisitionCadencePanel({
             </p>
             <div className="mt-4 grid gap-4 xl:grid-cols-2">
               {configuration.effectiveDevices.map((device) => {
+                if (device.lifecycle === "retired") {
+                  return null;
+                }
                 const inheritedInterval =
                   defaultsByKey.get(`${device.busId}:${device.deviceFamily}`) ??
                   device.effectiveIntervalSeconds;

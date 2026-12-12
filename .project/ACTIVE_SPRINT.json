@@ -13769,6 +13769,7 @@
         ".project/"
       ],
       "evidence": {
+        "retirement_2026_12_12": "Owner-approved subset verified in the registry and catalog. No obsolete options in cabinet and inventory readers. Six current bindings kept. #2349 covers interval controls. General broker design remains undecided.",
         "site_cutover": false,
         "hardware_verified": false,
         "merged": "picker default-hide of silent legacy channels merged (#1964); production inventory reconciliation needs an authorized read of the production registry/latest telemetry",
@@ -14246,7 +14247,7 @@
     {
       "issue": 2346,
       "title": "Upgrade the optional Remote Desktop Commander service",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "scope": "Verify official package integrity, reviewed commands and session persistence. Supervised access handoff completed. Product release unchanged.",
       "branch": "ops/2346-managed-commander",
       "depends_on": [],
@@ -14254,6 +14255,18 @@
         "infrastructure/remote-admin/",
         "scripts/",
         "docs/operations/raspberry-pi-remote-admin-reliability.md",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2349,
+      "title": "Exclude retired instruments from per-device interval controls",
+      "lifecycle": "needs_validation",
+      "scope": "Render only non-retired devices in the settings override list. Preserve the complete registry response, current controls and saved records.",
+      "branch": "fix/2349-retired-device-controls",
+      "depends_on": [],
+      "permitted_paths": [
+        "src/components/settings/",
         ".project/"
       ]
     }

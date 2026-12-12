@@ -1,3 +1,10 @@
+## 2026-12-12 — operator inventory and interval settings (#1963, #2349)
+
+- The owner requested retirement of obsolete test instruments and a removed controller. The local registry, actual cabinet bindings, saved dashboard links and later measurements were reconciled before the change. The old numbered profiles are distinct from the commissioned sections.
+- The registry audit confirms retirement of 27 legacy test profiles and the removed controller. The other polling targets were unchanged. Device Agent reported healthy with four active workers, no degraded endpoints and an empty queue.
+- The central catalog retained the historical identities and archived references. The deployed inventory and scheme readers returned zero obsolete options. The removed controller's active cabinet link ended. Six independent sensor bindings, the saved chart and historical values remain available.
+- The per-device interval list now excludes explicitly retired profiles in source. Verification covered the disabled instrument case and a matching unit on another bus. Applying the UI change to the installation remains a separate release step.
+
 ## 2026-12-12 (31) — Broker 1.20.0 installed by the owner; DR #1428 A2 backup captured
 
 - **Owner:** Operator Broker 1.19.0 → 1.20.0 (`ACCEPTANCE_OK`), and a one-time `backup.start` approval.
