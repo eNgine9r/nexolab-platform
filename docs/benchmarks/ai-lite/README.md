@@ -178,4 +178,37 @@ unchanged: numeric fidelity 100 %, the required numbers present, Ukrainian answe
 limit. Licences are reviewed before any production use: Llama 3.2 requires attribution, and Gemma has a
 prohibited-use policy.
 
-Runs and results follow in this section. Nothing is downloaded to the Raspberry Pi.
+### Results (2026-12-12, explain mode, 19 cases, GitHub `ubuntu-24.04-arm`, llama.cpp b12793, 2 threads)
+
+| Candidate                      | Run         | Numeric fidelity | Required numbers | Ukrainian | p50 / p95 (runner) | Measured server peak |
+| ------------------------------ | ----------- | ---------------- | ---------------- | --------- | ------------------ | -------------------- |
+| `gemma3-1b-it-q4_0`            | 49026714565 | 94.7 %           | 73.7 %           | 100 %     | 2.3 / 4.3 s        | 1195 MiB             |
+| `gemma3-1b-it-q4_k_m`          | 49026720627 | 94.7 %           | 68.4 %           | 100 %     | 5.7 / 9.5 s        | 1276 MiB             |
+| `llama3.2-1b-instruct-q4_k_m`  | 49026727120 | 73.7 %           | 63.2 %           | 89.5 %    | 2.6 / 9.2 s        | 1237 MiB             |
+| `qwen2.5-0.5b-instruct-q8_0`   | 49026733742 | 84.2 %           | 68.4 %           | 73.7 %    | 1.1 / 3.5 s        | 781 MiB              |
+| `qwen2.5-1.5b-instruct-q3_k_m` | 49026739934 | 94.7 %           | 63.2 %           | 100 %     | 8.0 / 18.9 s       | 1088 MiB             |
+| `qwen3-1.7b-iq3_m`             | 49026746636 | **100 %**        | 89.5 %           | 100 %     | 17.1 / 29.3 s      | 1569 MiB             |
+| `qwen3-1.7b-q3_k_m`            | 49026753339 | **100 %**        | 84.2 %           | 100 %     | 8.7 / 16.0 s       | 1540 MiB             |
+
+**Findings.**
+
+1. **The measured memory is well above the size × 1.3 estimate.** Gemma 3 1B Q4_0 (722 MB file) peaks at 1195 MiB;
+   Qwen3-1.7B Q3_K_M (1073 MB) at 1540 MiB. Only Qwen2.5-0.5B stays below the 1024 MiB runtime limit.
+2. **Only Qwen3-1.7B keeps every number.** A smaller quantisation keeps the 100 % fidelity: Q3_K_M is twice as fast as
+   IQ3_M and is the better of the two. Its 1.5 GiB peak does not fit the Pi: about 1.6 GiB is available, and the
+   governor keeps a 512 MiB reserve.
+3. **The other models invent numbers.** The invented tokens include a cabinet number without its suffix (`115`), a
+   sensor label that is not in the facts (`114-1`), and list numbering (`1`, `2`, `3`). The scorer counts list markers
+   as numbers on purpose: an answer must not contain a number that the facts do not.
+4. **Llama 3.2 1B and Qwen2.5-0.5B also answer partly in another language** (89.5 % and 73.7 % Ukrainian).
+
+**Decision (unchanged acceptance, owner rule of 2026-12-11).**
+
+- **No model is accepted for the Raspberry Pi.** Fast Engineering Mode stays the assistant on the Pi: deterministic
+  tools and templates, no model.
+- **Qwen3-1.7B Q3_K_M is the candidate for an optional LAN inference node** (a separate machine, the owner's hardware
+  decision). It must phrase only results that Fast Mode fetched, and AI-05 re-checks every number at runtime.
+- **Re-measuring on the Pi** (AI-10) makes sense only for a model whose measured peak fits the limit. None of the
+  accurate models does today.
+
+Nothing was downloaded to the Raspberry Pi.
