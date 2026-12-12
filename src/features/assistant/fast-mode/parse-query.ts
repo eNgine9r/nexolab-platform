@@ -491,7 +491,8 @@ export function hasValueCondition(text: string): boolean {
   const words = String.raw`(?:above|below|over|under|exceed\p{L}*|greater than|less than|higher than|lower than|more than|at most|at least|up to|вище|нижче|більше|менше|понад|перевищ\p{L}*|щонайбільше|щонайменше)`;
   // #2279 review: a bounded range of values («between 2 and 8 °C», «від 2 до 8 °C») is a condition too; a value unit
   // is required so clock or duration ranges are not taken for one
-  const unit = String.raw`\s*(?:°\s*[CС]?|℃|bar|бар|kpa|кпа|psi)(?![\p{L}])`;
+  // #2279 review: spelled-out units («degrees Celsius», «градусів») count as value units too
+  const unit = String.raw`\s*(?:°\s*[CС]?|℃|bar|бар|kpa|кпа|psi|degrees?(?:\s+(?:celsius|c))?|celsius|град\p{L}*(?:\s+цельсія)?)(?![\p{L}])`;
   const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from)\s+${number}(?:${unit})?\s+(?:and|to|і|й|та|до|по)\s+${number}${unit}`;
   return (
     new RegExp(
@@ -986,6 +987,8 @@ const DATE_RANGE = stems(
   "з .{0,40}(?:по|до) ",
   "від .{0,40}до ",
   "from .{0,40}(?:to|until|till) ",
+  // #2279 review: «since … until yesterday» is a bounded range too
+  "since .{0,40}(?:to|until|till) ",
   "between ",
   "між ",
 );

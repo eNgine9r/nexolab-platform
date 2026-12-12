@@ -1033,6 +1033,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "current temperatures of CoolesSlim at most 8 °C",
       "температура вітрини від 2 до 8 °C",
       "датчики вітрини щонайменше 4 бар",
+      "average temperature of CoolesSlim today between 2 and 8 degrees Celsius",
+      "середня температура вітрини від 2 до 8 градусів",
     ]) {
       expect(hasValueCondition(question)).toBe(true);
     }
@@ -1469,6 +1471,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("compare temperature of CoolesSlim this week with previous week", CONTEXT).intent).toBe(
       "clarify",
     );
+  });
+
+  it("honours an end bound after «since N ago» (#2279 review)", () => {
+    expect(
+      parseQuery("average temperature of CoolesSlim since 2 days ago until yesterday", CONTEXT),
+    ).toMatchObject({
+      intent: "unavailable_or_invalid",
+    });
   });
 
   it("never reads a date or a period as a sensor name", () => {
