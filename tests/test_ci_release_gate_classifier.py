@@ -220,10 +220,17 @@ class RevisionTests(unittest.TestCase):
                                                   '    op.alter_column("t", "c", nullable=False)'))
         self.assertEqual(nullable, [])
         for statement in ('UPDATE readings AS \\"r\\" SET value = 0', 'UPDATE \\"Readings\\" SET value = 0',
-                          "ALTER TABLE t ALTER COLUMN c TYPE integer USING 0"):
+                          "ALTER TABLE t ALTER COLUMN c TYPE integer USING 0",
+                          "ALTER TABLE readings ALTER value TYPE integer USING 0",
+                          "ALTER TABLE t ALTER c SET DATA TYPE bigint"):
             with self.subTest(statement=statement):
                 found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
                 self.assertIn("destructive SQL outside downgrade(): UPDATE/MERGE overwrites stored values", found)
+        for harmless in ("ALTER TABLE t ADD COLUMN type text", "ALTER TYPE mood ADD VALUE 'calm'",
+                         "ALTER TABLE t ALTER COLUMN c SET DEFAULT 0"):
+            with self.subTest(harmless=harmless):
+                self.assertEqual(crg.revision_findings(revision(f'    op.execute("{harmless}")',
+                                                                '    op.execute("SELECT 1")')), [])
         fk = crg.revision_findings(revision(
             '    op.execute("ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES p(id) ON UPDATE SET NULL")',
             '    op.execute("ALTER TABLE t DROP CONSTRAINT fk")'))

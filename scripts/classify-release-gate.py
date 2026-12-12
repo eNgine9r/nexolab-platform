@@ -87,7 +87,9 @@ _IDENT = r'(?:"(?:[^"]|"")+"|[A-Za-z_][\w$]*)'
 _QUALIFIED = _IDENT + r"(?:\s*\.\s*" + _IDENT + r")*"
 OVERWRITE_SQL = re.compile(
     r"\bUPDATE\s+(?:ONLY\s+)?" + _QUALIFIED + r"\s*\*?(?:\s+(?:AS\s+)?" + _IDENT + r")?\s+SET\b"
-    r"|\bDO\s+UPDATE\s+SET\b|\bMERGE\s+INTO\b|\bALTER\s+COLUMN\b[^;]*?\bTYPE\b|\bSET\s+DATA\s+TYPE\b",
+    r"|\bDO\s+UPDATE\s+SET\b|\bMERGE\s+INTO\b"
+    # ALTER [COLUMN] c [SET DATA] TYPE …, with COLUMN optional (#2361 review); never ALTER TABLE/TYPE itself
+    r"|\bALTER\s+(?:COLUMN\s+)?(?!TABLE\b|TYPE\b)" + _IDENT + r"\s+(?:SET\s+DATA\s+)?TYPE\b",
     re.IGNORECASE | re.DOTALL)
 FK_ACTION = re.compile(
     r"\bON\s+(?:UPDATE|DELETE)\s+(?:SET\s+NULL|SET\s+DEFAULT|CASCADE|RESTRICT|NO\s+ACTION)\b", re.IGNORECASE)
