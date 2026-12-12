@@ -141,8 +141,18 @@ test("enforces authenticated organization roles and immutable audit attribution"
     const context = await browser.newContext();
     const page = await context.newPage();
     try {
+      const session = page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/v1/auth/session" &&
+          response.request().method() === "GET",
+      );
       await page.goto(equipmentRoute, { waitUntil: "networkidle" });
-      await expect(page.getByText("Authorization bearer token is required", { exact: true })).toBeVisible();
+      expect((await session).status()).toBe(401);
+      await expect(page.getByRole("heading", { name: "Потрібен вхід до системи" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Увійти", exact: true })).toBeVisible();
+      await expect(page.locator("body")).not.toContainText(
+        /bearer|AUTHENTICATION_REQUIRED|HTTP status|Session API|Dashboard origin/i,
+      );
       await expect(page.getByRole("button", { name: /^Редагувати схему(?: та датчики)?$/ })).toHaveCount(0);
     } finally {
       await context.close();

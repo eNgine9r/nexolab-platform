@@ -6,6 +6,7 @@ from typing import Iterable
 from uuid import uuid4
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import Database
@@ -210,6 +211,11 @@ class LocalAuthRepository:
             account, identity = row
             return _account_record(account, identity)
 
+    def get_bound_account(self, account_id: str) -> LocalAccountRecord:
+        with Session(self._engine) as session:
+            account, identity = _bound_account(session, account_id)
+            return _account_record(account, identity)
+
     def record_failed_login(
         self,
         *,
@@ -257,13 +263,25 @@ class LocalAuthRepository:
         source_ip: str | None,
         user_agent: str | None,
         now: datetime,
+        assertion_id: str | None = None,
     ) -> str:
-        session_id = str(uuid4())
+        # The database primary key consumes a signed assertion exactly once,
+        # including concurrent exchanges on different workers and after logout.
+        session_id = assertion_id if assertion_id is not None else str(uuid4())
         with Session(self._engine) as session:
             with session.begin():
-                account = session.get(SecurityLocalAccount, account_id)
-                if account is None or not account.is_active:
-                    raise LocalAccountNotFoundError("local account is not active")
+                if assertion_id is None:
+                    account = session.get(SecurityLocalAccount, account_id)
+                    if account is None or not account.is_active:
+                        raise LocalAccountNotFoundError("local account is not active")
+                else:
+                    account, identity = _bound_account(session, account_id, lock=True)
+                    if _is_locked(account, now):
+                        raise LocalAccountNotFoundError("local account is locked")
+                    if session.get(SecurityLocalSession, session_id) is not None:
+                        raise LocalSessionInvalidError("duplicate assertion")
+                    # Google authentication must not clear failed password attempts.
+                    identity.last_authenticated_at = now
                 session.add(
                     SecurityLocalSession(
                         id=session_id,
@@ -277,6 +295,13 @@ class LocalAuthRepository:
                         user_agent=bounded(user_agent, 512),
                     )
                 )
+                if assertion_id is not None:
+                    try:
+                        session.flush()
+                    except IntegrityError:
+                        # The unique index arbitrates concurrent inserts even
+                        # when a database does not implement SELECT FOR UPDATE.
+                        raise LocalSessionInvalidError("session collision") from None
         return session_id
 
     def rotate_refresh_token(
@@ -289,6 +314,7 @@ class LocalAuthRepository:
         expires_at: datetime,
         idle_timeout_seconds: int,
         now: datetime,
+        expected_subject: str | None = None,
     ) -> LocalSessionRecord:
         with Session(self._engine, expire_on_commit=False) as session:
             with session.begin():
@@ -330,6 +356,14 @@ class LocalAuthRepository:
                 if row is None:
                     raise LocalSessionInvalidError("refresh session was not found")
                 local_session, account, identity = row
+                # Enforce the same binding before rotation AND retry recovery.
+                if expected_subject is not None and (
+                    account.id != expected_subject
+                    or identity.subject != expected_subject
+                    or identity.provider != LOCAL_AUTH_PROVIDER
+                    or _is_locked(account, now)
+                ):
+                    raise LocalSessionInvalidError("refresh identity mismatch")
                 self._assert_session_rows_active(
                     local_session,
                     account,
@@ -482,6 +516,31 @@ class LocalAuthRepository:
                 raise LocalSessionInvalidError("local session idle timeout expired")
         if not account.is_active or not identity.is_active:
             raise LocalSessionInvalidError("local account is inactive")
+
+
+def _bound_account(
+    session: Session, account_id: str, *, lock: bool = False
+) -> tuple[SecurityLocalAccount, SecurityIdentity]:
+    query = (
+        select(SecurityLocalAccount, SecurityIdentity)
+        .join(SecurityIdentity, SecurityIdentity.id == SecurityLocalAccount.identity_id)
+        .where(
+            SecurityLocalAccount.id == account_id,
+            SecurityIdentity.subject == account_id,
+            SecurityIdentity.provider == LOCAL_AUTH_PROVIDER,
+            SecurityLocalAccount.is_active.is_(True),
+            SecurityIdentity.is_active.is_(True),
+        )
+    )
+    row = session.execute(query.with_for_update() if lock else query).one_or_none()
+    if row is None:
+        raise LocalAccountNotFoundError("no active bound local account")
+    return row[0], row[1]
+
+
+def _is_locked(account: SecurityLocalAccount, now: datetime) -> bool:
+    until = _as_utc(account.locked_until)
+    return until is not None and until > now
 
 
 def normalize_username(value: str) -> str:
