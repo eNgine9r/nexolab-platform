@@ -466,6 +466,13 @@ def _check_marker(item: BundleSet) -> tuple[bool, dict[str, Any] | None, str]:
             return False, None, "verified marker does not match the bundle on disk"
         if restore is None or sha256_file(restore)[0] != (marker.get("restore_receipt") or {}).get("sha256"):
             return False, None, "verified marker does not match the local restore receipt"
+        # #2373 review: the local restore flow needs the leaf-A backup receipt; a set without it cannot justify
+        # deleting an older complete set
+        receipt = item.files.get(".receipt.json")
+        recorded_receipt = marker.get("backup_receipt") or {}
+        if (receipt is None or recorded_receipt.get("file") != item.stem + ".receipt.json"
+                or sha256_file(receipt)[0] != recorded_receipt.get("sha256")):
+            return False, None, "verified marker does not match the backup receipt"
     except (OSError, UnicodeError, ValueError, AttributeError) as exc:
         return False, None, f"verified marker is unreadable ({type(exc).__name__})"
     return True, marker, "verified"

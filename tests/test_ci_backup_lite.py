@@ -82,7 +82,9 @@ def write_set(directory: Path, stem: str, *, owned: bool = True, verified: bool 
         marker.write_text(json.dumps({
             "kind": bl.VERIFIED_KIND, "status": bl.LOCAL_STATUS, "verified_at": "2026-12-01T03:30:00Z",
             "bundle": {"file": bundle.name, "size": len(content), "sha256": digest},
-            "restore_receipt": {"sha256": hashlib.sha256(restore.read_bytes()).hexdigest()}}), encoding="utf-8")
+            "restore_receipt": {"sha256": hashlib.sha256(restore.read_bytes()).hexdigest()},
+            "backup_receipt": {"file": receipt.name, "sha256": hashlib.sha256(receipt.read_bytes()).hexdigest()}}),
+            encoding="utf-8")
         files[".verified.json"] = marker
     return files
 
@@ -552,6 +554,19 @@ class RetentionTests(unittest.TestCase):
 
     def present(self) -> set[str]:
         return {p.name.split(".", 1)[0] for p in self.dir.iterdir() if p.is_file()}
+
+    def test_a_verified_set_without_its_backup_receipt_justifies_no_deletion(self) -> None:
+        """#2373 review: a lost or corrupted .receipt.json makes the set unusable for the local restore flow."""
+        for n in range(3):
+            write_set(self.dir, self.day(n))
+        (self.dir / f"{self.day(2)}.receipt.json").write_text("{}", encoding="utf-8")  # corrupted
+        result = self.apply()
+        self.assertEqual(result["deleted"], [])
+        self.assertIn(self.day(0), self.present())
+        (self.dir / f"{self.day(1)}.receipt.json").unlink()  # lost
+        result = self.apply()
+        self.assertEqual(result["deleted"], [])
+        self.assertIn(self.day(0), self.present())
 
     def test_verified_sets_beyond_keep_are_deleted_oldest_first(self) -> None:
         for n in range(4):
