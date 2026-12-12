@@ -164,8 +164,15 @@ class BindingRepositoryMixin:
                     else:
                         # #1937: a re-added channel reopens its row (its limits stay keyed to it); the closed
                         # interval is recorded in this event before it is reopened
+                        # A released interval may reopen, but its unit is immutable.
+                        # Reject cross-unit reuse before the evidence guard fires.
+                        if binding.unit != specification.unit:
+                            raise SessionConflictError(
+                                "binding_historical_unit_mismatch",
+                                "This input used a different unit in this session. "
+                                "Start a new session for the new unit.",
+                            )
                         previous_interval = _interval_payload(binding)
-                        binding.unit = specification.unit
                         binding.binding_metadata = metadata
                         binding.activated_at = (
                             payload.occurred_at if state in ACTIVE_STATES else None

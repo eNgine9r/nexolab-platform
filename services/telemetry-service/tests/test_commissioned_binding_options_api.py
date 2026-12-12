@@ -309,3 +309,36 @@ def test_only_authenticated_scope_can_resolve_and_bind(
         assert bound.json()["event"]["actor_id"] == "engineer-a"
         assert seen[-1] == secured.ORGANIZATION_A
         assert client.post(path, headers={**b, **key}, json=command()).status_code == 404
+
+
+def test_reopen_preserves_historical_unit(tmp_path: Path, options: list) -> None:
+    voltage = ProductionChannel(
+        "edge-01", "WAVESHARE-8AI:commissioning-abcdef0123456789:1",
+        "commissioning-abcdef0123456789:1-ai-2", "analog.input", "mV",
+        "waveshare-analog-input-8ch-b-v3", "waveshare-modbus-rtu-analog-input-8ch-b-v3-readonly-v1",
+        "ai-2", 1, analog_mode=0,
+    )
+    options[:] = [voltage]
+    with build_client(tmp_path) as client:
+        session_id = create_session(client, number="ANALOG-REOPEN")
+        path = f"/api/v1/sessions/{session_id}/bindings"
+        saved = client.post(path, headers={"Idempotency-Key": "voltage"}, json=command(voltage))
+        assert saved.status_code == 201
+        binding_id = saved.json()["binding"]["id"]
+        removed = client.post(
+            f"{path}/{binding_id}/remove",
+            headers={"Idempotency-Key": "release"}, json={"actor_id": "test"},
+        )
+        assert removed.status_code == 200
+        original = client.get(path, params={"include_released": True}).json()
+        assert len(original) == 1 and original[0]["released_at"]
+        options[:] = [replace(voltage, unit="uA", analog_mode=3)]
+        denied = client.post(path, headers={"Idempotency-Key": "current"}, json=command(options[0]))
+        assert denied.status_code == 409
+        assert denied.json()["detail"]["code"] == "binding_historical_unit_mismatch"
+        assert client.get(path, params={"include_released": True}).json() == original
+        options[:] = [replace(voltage, analog_mode=1)]
+        reopened = client.post(path, headers={"Idempotency-Key": "reopen"}, json=command(options[0]))
+        assert reopened.status_code == 201
+        assert reopened.json()["binding"]["id"] == binding_id
+        assert reopened.json()["binding"]["binding_metadata"]["analog_mode"] == 1
