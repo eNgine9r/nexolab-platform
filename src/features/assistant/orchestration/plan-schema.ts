@@ -63,7 +63,6 @@ const KEYS: ReadonlySet<string> = new Set([
 export const MAX_REFERENCE_LENGTH = 80;
 export const MAX_REASON_LENGTH = 500;
 const MAX_HOURS = MAX_RANGE_DAYS * 24;
-// eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

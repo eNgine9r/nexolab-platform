@@ -55,8 +55,19 @@ question ─► answerQuestion ─► restoreConversation (validatePlan, cap, ex
   - it is text of at most 1,200 characters and 12 lines;
   - it has no control or bidirectional characters, markup, links or digits outside 0–9;
   - it has no numbers written in words (uk/en);
+  - it has no scaled number notations («7.3e2», «7.3 × 10^2», «8.6k», hexadecimal);
+  - it gives no advice to operate the equipment anywhere in a sentence: an unambiguous control phrase («disable the compressor», «вимкніть»), or a control verb after a recommending phrase («you should lower…», «варто змінити…»). Describing what happened is allowed;
   - no sentence would be refused by the Fast Mode refusal rules (commands, setpoints, registers, injected instructions, secrets, code);
   - every number token, with its sign, is copied exactly from the facts or the question. «0.6» does not match «-0.6», and «7.30» does not match «7.3».
+
+## Analysed quantities
+
+- **Facts cover temperature and pressure only.** A question that names energy, superheat, subcooling, evaporating or condensing temperature, the compressor or defrosts is `not_supported`; temperature or pressure is never given in its place.
+- **Quantities used:**
+  - the plan's own quantity, or the quantities the question names;
+  - for a sensor, its own quantity;
+  - otherwise temperature, and the first fact line says it was assumed.
+- **The resolved quantities are remembered** in the plan, so a period-only follow-up («and over the last hour?») stays about the same measurements.
 
 ## Fallbacks
 

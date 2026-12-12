@@ -5,7 +5,7 @@ import {
   type FastAnswerOptions,
   type ToolRunner,
 } from "../fast-mode/fast-answer";
-import { namedQuantities, type FastPlan } from "../fast-mode/parse-query";
+import { namedQuantities, namesOtherQuantity, normalizeQuery, type FastPlan } from "../fast-mode/parse-query";
 
 import { previousPlan, rememberTurn, restoreConversation, type ConversationState } from "./conversation";
 import { checkExplanation, type ExplanationCheck } from "./numeric-fidelity";
@@ -94,7 +94,6 @@ export type OrchestrationDependencies = {
   explainTimeoutMs?: number;
 };
 
-// eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]+/gu;
 
 function bounded(text: string, maxLength: number): string {
@@ -187,10 +186,33 @@ function reply(
   };
 }
 
+type Quantity = "temperature" | "pressure";
+
+/**
+ * The quantities an analysis is about: the plan's own (a follow-up keeps them), or the ones the question names. Null
+ * when it names a quantity the facts cannot cover (energy, superheat, compressor, defrost…); temperature, stated as an
+ * assumption, when it names none.
+ */
+function analysisQuantities(
+  plan: FastPlan,
+  question: string,
+): { metrics: Array<Quantity | null>; assumed: boolean } | null {
+  if (namesOtherQuantity(normalizeQuery(question))) return null;
+  if (plan.metric) return { metrics: [plan.metric], assumed: false };
+  if (plan.quantities?.length) return { metrics: plan.quantities, assumed: false };
+  const named = namedQuantities(normalizeQuery(question));
+  if (named.length) return { metrics: named, assumed: false };
+  // a sensor's own quantity is used for a sensor (Fast Mode: a pressure sensor → pressure)
+  if (plan.sensorRef) return { metrics: [null], assumed: false };
+  return { metrics: ["temperature"], assumed: true };
+}
+
 /** The deterministic plans whose answers are the facts of an analysis question. */
-function factPlans(plan: FastPlan, question: string, equipment: string | null): FastPlan[] {
-  const named = plan.metric ? [plan.metric] : namedQuantities(question);
-  const metrics: Array<"temperature" | "pressure"> = named.length ? named : ["temperature"];
+function factPlans(
+  plan: FastPlan,
+  metrics: ReadonlyArray<Quantity | null>,
+  equipment: string | null,
+): FastPlan[] {
   // an unsupported calculation the question names (a median, a value condition) stays in the plan, so its facts are
   // refused like in Fast Mode instead of being replaced by other statistics
   const base: FastPlan = {
@@ -276,17 +298,42 @@ export async function answerQuestion(
     });
   }
 
+  const quantities = analysisQuantities(fast.plan, question);
+  if (!quantities) {
+    // the facts cover temperature and pressure only; another subject is never answered with them
+    return reply(fast, state, {
+      mode: "not_supported",
+      text:
+        lang === "uk"
+          ? "Аналіз енергії, перегріву, переохолодження, компресора чи відтаювань асистент ще не робить. Температура чи тиск замість них не підставляються."
+          : "The assistant cannot analyse energy, superheat, subcooling, the compressor or defrosts yet. Temperature or pressure is not given instead.",
+    });
+  }
+  // the resolved quantities stay in the remembered plan, so «and over the last hour?» keeps the same measurements
+  const analysisPlan: FastPlan = {
+    ...fast.plan,
+    metric: quantities.metrics.length === 1 ? quantities.metrics[0] : null,
+    ...(quantities.metrics.length > 1
+      ? { quantities: quantities.metrics.filter((item) => item !== null) }
+      : {}),
+  };
   const evidence: FastAnswer["evidence"] = [];
-  const facts: string[] = [];
-  for (const factPlan of factPlans(fast.plan, question, equipment)) {
+  const facts: string[] = quantities.assumed
+    ? [
+        lang === "uk"
+          ? "Величину не названо: аналіз за температурою."
+          : "No quantity named: analysing temperature.",
+      ]
+    : [];
+  for (const factPlan of factPlans(analysisPlan, quantities.metrics, equipment)) {
     const answer = await answerPlan(factPlan, dependencies.run, fastOptions);
     evidence.push(...answer.evidence);
     // an unknown sensor, a missing period or a refused parameter is the answer; no explanation is made without facts
-    if (answer.mode !== "answer") return reply({ ...answer, plan: fast.plan, evidence }, state);
+    if (answer.mode !== "answer") return reply({ ...answer, plan: analysisPlan, evidence }, state);
     facts.push(...answer.text.split("\n").filter((line) => line.trim()));
   }
-  const withFacts = { ...fast, evidence };
-  const conversation = rememberTurn(state, fast.plan, now);
+  const withFacts = { ...fast, plan: analysisPlan, evidence };
+  const conversation = rememberTurn(state, analysisPlan, now);
   const factsReply = (fallback: FallbackReason) =>
     reply(withFacts, conversation, {
       mode: "answer",

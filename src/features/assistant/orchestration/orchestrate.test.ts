@@ -44,6 +44,7 @@ function statistics(
 function fakeTools(sensorLabel = "115-2") {
   const calls: { name: string; params: Record<string, unknown> }[] = [];
   const items = [statistics("115-1", 2.1, 6.84, 4.05), statistics("115-2", -0.6, 7.25, 3.5, sensorLabel)];
+  const pressure = [{ ...statistics("P-1", 1.2, 2.4, 1.8), metric: "pressure", unit: "bar" }];
   const run: ToolRunner = async (name, params) => {
     calls.push({ name, params });
     switch (name) {
@@ -67,8 +68,11 @@ function fakeTools(sensorLabel = "115-2") {
           ],
         };
       case "get_temperature_statistics":
-      case "get_data_quality":
         return { status: "available", items };
+      case "get_pressure_statistics":
+        return { status: "available", items: pressure };
+      case "get_data_quality":
+        return { status: "available", items: params.metric === "pressure" ? pressure : items };
       case "get_active_alerts":
         return { status: "available", items: [], total: 0 };
       default:
@@ -282,6 +286,37 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect(request.question.length).toBeLessThanOrEqual(500);
     expect(request.question).not.toContain("\u0007");
     expect(request.facts.length).toBeLessThanOrEqual(MAX_FACTS);
+  });
+
+  it("never answers another subject with temperature, and states an assumed quantity", async () => {
+    const { run, calls } = fakeTools();
+    const model = explainer(async () => "-0.6 °C");
+    for (const question of [
+      "Analyse energy of CoolesSlim yesterday",
+      "Проаналізуй відтаювання вітрини за добу",
+    ]) {
+      const reply = await answerQuestion(question, { run, explainer: model }, OPTIONS);
+      expect(reply.mode, question).toBe("not_supported");
+    }
+    expect(calls).toHaveLength(0);
+    expect(model.requests).toHaveLength(0);
+    const assumed = await answerQuestion("Analyse CoolesSlim yesterday", { run }, OPTIONS);
+    expect(assumed.facts[0]).toBe("No quantity named: analysing temperature.");
+    expect(assumed.plan.metric).toBe("temperature");
+  });
+
+  it("keeps the analysed quantity for a period-only follow-up", async () => {
+    const { run, calls } = fakeTools();
+    const first = await answerQuestion("Analyse pressure of CoolesSlim yesterday", { run }, OPTIONS);
+    expect(first).toMatchObject({ mode: "answer", source: "facts" });
+    expect(first.conversation.turns.at(-1)?.plan).toMatchObject({ intent: "analysis", metric: "pressure" });
+    const conversation = JSON.parse(JSON.stringify(first.conversation));
+    const second = await answerQuestion("and over the last hour?", { run }, { ...OPTIONS, conversation });
+    expect(second.plan).toMatchObject({ intent: "analysis", metric: "pressure" });
+    expect(calls.filter((call) => call.name === "get_temperature_statistics")).toHaveLength(0);
+    expect(calls.filter((call) => call.name === "get_pressure_statistics").at(-1)?.params).toMatchObject({
+      timeRange: { type: "relative", hours: 1 },
+    });
   });
 
   it("asks or refuses instead of explaining without facts", async () => {

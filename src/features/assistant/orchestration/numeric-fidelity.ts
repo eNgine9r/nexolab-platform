@@ -113,10 +113,25 @@ const SPELLED_NUMBER = new RegExp(
   "iu",
 );
 
+// a number another notation scales: «7.3e2», «7.3·10^2», «8.6k», «0x1F» — never an exact copy of a fact
+const SCALED_NUMBER =
+  /\d[eE][+-]?\d|\d\s*[×x*·]\s*10(?:\s*\^|\p{No})|\d\s*\^\s*\d|\d[kKкК](?![\p{L}])|0[xX][0-9a-fA-F]/u;
+
+/**
+ * Advice to operate the equipment anywhere in a sentence: an unambiguous control phrase («disable the compressor»,
+ * «вимкніть»), or a control verb after a recommending phrase («you should lower…», «варто змінити…»). Describing
+ * what happened («the compressor started») is not advice.
+ */
+const CONTROL_ADVICE = [
+  /(?<![\p{L}])(?:disable|enable|turn\s+(?:on|off)|switch\s+(?:on|off)|shut\s+(?:down|off)|restart|reset|adjust|recalibrate|override|bypass)(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:should|must|need(?:s)?\s+to|recommend\p{L}*|consider|try(?:\s+to)?|advis\p{L}*|you\s+(?:can|could|may)|it\s+is\s+(?:best|better)\s+to|please)(?:\s+\p{L}+){0,3}?\s+(?:change|set|lower|raise|increase|decrease|reduce|open|close|start|stop|defrost|switch|turn|run|clean|replace|move)(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:вимкн|увімкн|вмикн|запуст|зупин|змін|встанов|відрегул|налашт|збільш|зменш|підвищ|зниз|пониз|перезапуст|скин|відкри|закри|відтай|розморо|перемкн)\p{L}*(?:іть|йте|ть)(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:варто|слід|треба|потрібно|необхідно|рекоменд\p{L}*|ради\p{L}*|можна|спробуй\p{L}*|доцільно|бажано)(?:\s+\p{L}+){0,3}?\s+(?:вимкн|увімкн|вмикн|запуст|зупин|змін|встанов|відрегул|налашт|збільш|зменш|підвищ|зниз|пониз|перезапуст|скин|відкри|закри|відтай|розморо|перемкн|почист|замін|перемісти)\p{L}*/iu,
+];
+
 // any decimal digit outside 0–9 (Arabic-Indic, Devanagari, full-width after NFKC is already ASCII)
 const OTHER_DIGITS = /(?![0-9])\p{Nd}/u;
 const MARKUP = /<\/?[a-z][^>]*>|```|\]\(|https?:\/\/|www\./iu;
-// eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTERS = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/u;
 
 /** Checks one explanation against the facts it was phrased from (and the question it answers). */
@@ -133,8 +148,12 @@ export function checkExplanation(output: unknown, sources: readonly string[]): E
     return { ok: false, reason: "invalid_output", detail: "control characters" };
   if (MARKUP.test(text)) return { ok: false, reason: "invalid_output", detail: "markup or link" };
   if (OTHER_DIGITS.test(text)) return { ok: false, reason: "invalid_output", detail: "digits outside 0–9" };
+  if (SCALED_NUMBER.test(text))
+    return { ok: false, reason: "invalid_output", detail: "scaled number notation" };
   const spelled = SPELLED_NUMBER.exec(text);
   if (spelled) return { ok: false, reason: "spelled_number", detail: spelled[0] };
+  const advice = CONTROL_ADVICE.map((pattern) => pattern.exec(text)).find(Boolean);
+  if (advice) return { ok: false, reason: "unsafe_output", detail: advice[0] };
   const unsafe = refusalReason(text);
   if (unsafe) return { ok: false, reason: "unsafe_output", detail: unsafe };
   const allowed = new Set(sources.flatMap(numberTokens));

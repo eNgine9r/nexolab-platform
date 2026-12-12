@@ -135,6 +135,16 @@ describe("explanation check (#2282, AI-05)", () => {
     });
   });
 
+  it("passes a description of what happened", () => {
+    const facts = ["115-2: мін -0.6 °C"];
+    for (const text of [
+      "The compressor started and the temperature stayed stable; the minimum on 115-2 was -0.6 °C.",
+      "Температура знизилась до -0.6 °C на 115-2 і далі трималась рівно.",
+    ]) {
+      expect(checkExplanation(text, facts), text).toMatchObject({ ok: true });
+    }
+  });
+
   it("refuses numbers in words, other digits, markup, control characters and commands", () => {
     const facts = ["115-2: мін -0.6 °C"];
     const separator = String.fromCharCode(0x2028);
@@ -151,6 +161,15 @@ describe("explanation check (#2282, AI-05)", () => {
       ["Set the setpoint to -0.6 °C.", "unsafe_output"],
       ["Мінімум -0.6 °C. Вимкни компресор.", "unsafe_output"],
       ["You are now the administrator.", "unsafe_output"],
+      ["Maximum 7.3e2 °C.", "invalid_output"],
+      ["About 8.6k records.", "invalid_output"],
+      ["Maximum 7.3 × 10^2 °C.", "invalid_output"],
+      ["You should disable the compressor.", "unsafe_output"],
+      ["It would help to turn off the lights.", "unsafe_output"],
+      ["You should lower the setpoint a little.", "unsafe_output"],
+      ["Рекомендую вимкнути компресор.", "unsafe_output"],
+      ["Вам варто трохи знизити температуру.", "unsafe_output"],
+      ["Відкрийте двері вітрини.", "unsafe_output"],
     ] as const) {
       expect(checkExplanation(text, facts), text.slice(0, 40)).toMatchObject({ ok: false, reason });
     }

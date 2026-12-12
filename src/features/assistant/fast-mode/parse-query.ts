@@ -271,12 +271,20 @@ const ENERGY = stems(
   "power",
   "потужн",
 );
-const DEFROST = stems("розморож", "відтав", "відтай", "defrost");
+const DEFROST = stems("розморож", "відтав", "відтай", "відтаю", "defrost");
 
 /**
  * #2279 review: a quantity the alarm journal and the data-quality filter cannot carry (superheat, subcooling, boiling
  * or condensing, compressor, defrost); naming one on those paths is asked about, never broadened to every quantity.
  */
+/**
+ * #2282 (AI-05): a quantity other than temperature and pressure (energy, superheat, subcooling, evaporating or
+ * condensing temperature, compressor, defrost), which the facts of an analysis cannot cover.
+ */
+export function namesOtherQuantity(text: string): boolean {
+  return ENERGY.test(text) || otherQuantity(text);
+}
+
 function otherQuantity(text: string): boolean {
   return [SUPERHEAT, SUBCOOLING, BOILING, CONDENSING, COMPRESSOR, DEFROST].some((pattern) =>
     pattern.test(text),
