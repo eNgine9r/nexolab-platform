@@ -1277,6 +1277,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim last night",
       "average temperature of CoolesSlim on 10 March",
       "average temperature of CoolesSlim on May 10",
+      "average temperature of CoolesSlim on 01/12/2026",
     ]) {
       expect(parseQuery(question, CONTEXT)).toMatchObject({
         intent: "unavailable_or_invalid",

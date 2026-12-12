@@ -305,6 +305,8 @@ const WARMEST = stems(
   "найхолодн",
   "найбільше відхилення",
   "warmest",
+  "hottest",
+  "найгаряч",
   "coldest",
   "largest deviation",
 );
@@ -1289,6 +1291,15 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
       reason: `«${calendar[0]}» — календарний період; швидкий режим його ще не розбирає. Назвіть дати («з 07.12 по 11.12») або «за останні 7 діб».`,
     };
   }
+  // #2279 review: a slash date («01/12/2026») can be day/month or month/day; it is asked about, never dropped
+  const slashDate = /(?<![\p{N}/])\d{1,2}\/\d{1,2}\/\d{2,4}(?![\p{N}/])/u.exec(text);
+  if (slashDate) {
+    return {
+      type: "invalid_date",
+      label: slashDate[0],
+      reason: `Дату «${slashDate[0]}» можна прочитати двояко. Назвіть її як «01.12.2026» або «2026-12-01».`,
+    };
+  }
   const unreadPeriod =
     /(?<![\p{L}])(?:\d{1,2}\s+(?:march|may)|(?:march|may)\s+\d{1,2}(?![\p{N}:.])|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
       text,
@@ -1561,7 +1572,8 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
 
 function aggregationsOf(text: string): Aggregation[] {
   const found: Aggregation[] = [];
-  if (MAXIMUM.test(text) || stems("найтепл", "warmest").test(text)) found.push("maximum");
+  if (MAXIMUM.test(text) || stems("найтепл", "warmest", "hottest", "найгаряч").test(text))
+    found.push("maximum");
   if (MINIMUM.test(text) || stems("найхолодн", "coldest").test(text)) found.push("minimum");
   if (AVERAGE.test(text)) found.push("average");
   if (RANGE.test(text)) found.push("range");

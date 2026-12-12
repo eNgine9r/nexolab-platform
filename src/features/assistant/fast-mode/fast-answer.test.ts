@@ -777,5 +777,7 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       OPTIONS,
     );
     expect(warmest.text).not.toContain("115-3");
+    const hottest = await answerFastQuery("Which sensor is hottest right now on CoolesSlim?", run, OPTIONS);
+    expect(hottest.text.split("\n")[1]).toContain("115-2");
   });
 });
