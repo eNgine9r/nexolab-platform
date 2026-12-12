@@ -1021,7 +1021,8 @@ const DURATION =
 const CALENDAR_PERIOD =
   /(?<![\p{L}])(?:(?:this|current|previous)\s+(?:week|month)|(?<!(?:the|past)\s)last\s+(?:week|month)|цього\s+(?:тижня|місяця)|поточн\p{L}*\s+(?:тижн|місяц)\p{L}*|минул\p{L}*\s+(?:тижн|місяц)\p{L}*|попередн\p{L}*\s+(?:тижн|місяц)\p{L}*|(?:за|на|у|в)\s+(?:цей|цьому)\s+(?:тиждень|тижні|місяць|місяці))(?![\p{L}])/iu;
 
-const TIME_UNIT = String.raw`(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|місяць)(?![\p{L}])`;
+const TIME_UNIT_WORD = String.raw`(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|місяць)`;
+const TIME_UNIT = `${TIME_UNIT_WORD}(?![\\p{L}])`;
 const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
   ["twenty[- ]four", "24"],
   ["двадцять\\s+чотири", "24"],
@@ -1089,6 +1090,19 @@ function withNumberWords(text: string): string {
       `${digits} `,
     );
   }
+  // #2279 review: a half after the unit («one hour and a half», «година з половиною») → N.5
+  result = result.replace(
+    new RegExp(
+      String.raw`(?<![\p{N}.,])(\d+(?:[.,]\d+)?)\s+(${TIME_UNIT_WORD})\s+(?:and\s+a\s+half|з\s+половиною)(?![\p{L}])`,
+      "giu",
+    ),
+    (_whole: string, count: string, unit: string) => `${Number(count.replace(",", ".")) + 0.5} ${unit}`,
+  );
+  // «година з половиною» without a number is one and a half
+  result = result.replace(
+    /(?<!\d\s*)(?<![\p{L}])(годин[аиу]|an?\s+hour|hour)\s+(?:з\s+половиною|and\s+a\s+half)(?![\p{L}])/giu,
+    "1.5 hour",
+  );
   // #2279 review: a compound number («twenty one hours», «двадцять одна година») is read whole, never as its last word
   return result
     .replace(
