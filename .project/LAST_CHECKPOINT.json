@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T17:13:28Z",
+  "timestamp": "2026-12-12T17:50:00Z",
   "actor": "codex",
-  "event": "#2337 reconciled frontend baselines from live identity probes and release evidence. No deployment. See CURRENT_STATE for the #2330 transition and #1710 cleanup findings. #2283 energy still awaits DR and migration 0044.",
+  "event": "#2339 reversible LAN gateway switch rehearsed in isolation (10 cases on the real gateway). Site check refuses at TARGET until a same-origin release runs on :3105 (needs Broker 1.20.0 and owner approval). Rollback 13496544 confirmed for LAN and HTTPS. 6d782e2d held pending receipt 235. Nothing changed on the installation.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",

@@ -76,9 +76,9 @@
   },
   "selection": {
     "active_work_package": {
-      "issue": 2283,
-      "title": "AI-06 AI Lite: engineering analytics",
-      "branch": "feat/2283-ai-analytics"
+      "issue": 2339,
+      "title": "Rehearse a reversible LAN gateway switch to the verified same-origin runtime",
+      "branch": "feat/2339-lan-gateway-switch-rehearsal"
     },
     "next_work_package": {
       "issue": 2330,
@@ -14229,6 +14229,21 @@
         "tests/",
         "scripts/",
         ".github/workflows/",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2339,
+      "title": "Rehearse a reversible LAN gateway switch to the verified same-origin runtime",
+      "lifecycle": "review",
+      "scope": "Parent #2330, ADR 0013. Owner-run lan-gateway-upstream.py (dry run by default, fixed upstreams, one managed drop-in, journal, verified automatic restore) and an isolated rehearsal on the real gateway. Site switch needs Broker 1.20.0, a same-origin release on :3105 and separate owner approval.",
+      "branch": "feat/2339-lan-gateway-switch-rehearsal",
+      "depends_on": [
+        2330
+      ],
+      "permitted_paths": [
+        "docs/operations/unified-frontend/",
+        "tests/",
         ".project/"
       ]
     }
