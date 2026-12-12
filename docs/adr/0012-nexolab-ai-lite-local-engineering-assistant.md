@@ -71,7 +71,7 @@ Supporting documents: `docs/architecture/ai-lite-tools.md` (logical tools → ex
 `docs/architecture/ai-lite-threat-model.md` (threats, controls, tests), `docs/architecture/ai-lite-resources.md` (budget,
 governor, measurement method).
 
-### Amendment 2026-12-13: raw readings for engineering calculations (AI-06, #2283)
+### Amendment 2026-12-12: raw readings for engineering calculations (AI-06, #2283)
 
 The Product Owner allowed the assistant to read a compressor's binding to its cabinet and the history an engineering calculation needs. The preferred form is a server-side, read-only function that returns the finished result with the existing NEXOLAB algorithm. Until such a function reaches the installation (after DR #1428), the tool composes existing GET paths under a transport guard:
 

@@ -48,7 +48,7 @@ export function isAllowedAssistantPath(pathname: string): boolean {
 }
 
 /**
- * #2283 (AI-06, Product Owner decision 2026-12-13): raw history only for the metrics an engineering calculation needs,
+ * #2283 (AI-06, Product Owner decision 2026-12-12): raw history only for the metrics an engineering calculation needs,
  * of one controller (node and equipment named), over at most 31 days, one bounded page at a time. The readings stay
  * inside the tool that computes the result; a language model never receives them.
  */

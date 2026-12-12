@@ -330,7 +330,7 @@ describe("read-only transport (#2286, AI-09)", () => {
     expect(sent).toHaveLength(0);
   });
 
-  // #2283 (AI-06, Product Owner decision 2026-12-13): raw readings only as an engineering calculation needs them
+  // #2283 (AI-06, Product Owner decision 2026-12-12): raw readings only as an engineering calculation needs them
   it("refuses raw history outside one controller, one engineering metric, 31 days and one bounded page", async () => {
     const { guarded, sent } = transport();
     const allowed = new URLSearchParams({
