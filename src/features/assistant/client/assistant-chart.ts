@@ -5,6 +5,7 @@ import {
   type ChartSeries,
   type ChartSeriesIdentity,
 } from "@/features/charts";
+import { deriveChartSourceGapMs } from "@/features/charts/continuity";
 
 import type { AssistantReply } from "../orchestration/orchestrate";
 import type { SeriesPoint } from "../tools/series-points";
@@ -28,7 +29,10 @@ type StatisticsItem = {
 };
 
 const STATISTICS_TOOLS = new Set(["get_temperature_statistics", "get_pressure_statistics"]);
-/** The aggregate behind the statistics has 60 buckets; a gap of more than three is a break even between readings. */
+/**
+ * The aggregate behind the statistics has 60 buckets. Empty buckets and failures are explicit breaks already (see
+ * series-points.ts), so two neighbouring buckets' readings — up to two bucket widths apart — are never a gap.
+ */
 const BUCKETS = 60;
 
 /** The chart's heading from what it actually draws (a sensor's own quantity, or both). */
@@ -61,7 +65,7 @@ export function answerChart(reply: Pick<AssistantReply, "mode" | "plan" | "evide
   if (!periods.length) return null;
   const fromMs = Math.min(...periods.map((period) => period.from));
   const toMs = Math.max(...periods.map((period) => period.to));
-  const maximumSourceGapMs = Math.max(1, ((toMs - fromMs) / BUCKETS) * 3);
+  const bucketWidthMs = (toMs - fromMs) / BUCKETS;
   const series: ChartSeries[] = [];
   items.forEach((item) => {
     const points = item.series ?? [];
@@ -74,6 +78,16 @@ export function answerChart(reply: Pick<AssistantReply, "mode" | "plan" | "evide
       nativeUnit: item.unit ?? "",
     };
     const token = CHART_SERIES_TOKENS[series.length % CHART_SERIES_TOKENS.length];
+    const samples = points.map(([timestampMs, value], index) => ({
+      id: `${item.channelId}:${index}`,
+      timestampMs,
+      value,
+      // an empty bucket is a missing measurement, not a reading of another quality
+      quality: "valid" as const,
+    }));
+    // #2285 review: raw readings keep the continuity of their own cadence (the chart system's rule); aggregate
+    // readings of neighbouring buckets are never a gap
+    const maximumSourceGapMs = Math.max(deriveChartSourceGapMs(samples), bucketWidthMs * 2.5);
     series.push({
       identity,
       name: item.compactLabel || item.label || item.channelId,
@@ -81,17 +95,7 @@ export function answerChart(reply: Pick<AssistantReply, "mode" | "plan" | "evide
       dashStyle: token.dashStyle,
       markerShape: token.markerShape,
       freshness: "historical",
-      segments: buildChartSegments(
-        identity,
-        points.map(([timestampMs, value], index) => ({
-          id: `${item.channelId}:${index}`,
-          timestampMs,
-          value,
-          // an empty bucket is a missing measurement, not a reading of another quality
-          quality: "valid" as const,
-        })),
-        { maximumSourceGapMs },
-      ),
+      segments: buildChartSegments(identity, samples, { maximumSourceGapMs }),
       visible: true,
       semanticMode: "instantaneous",
       displayPrecision: 1,

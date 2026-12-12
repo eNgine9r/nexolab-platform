@@ -97,4 +97,34 @@ describe("assistant answer chart (#2285, AI-08)", () => {
     );
     expect(pressure?.title).toBe("Тиск");
   });
+
+  it("keeps raw readings of a slow cadence continuous over a short window (#2285 review)", () => {
+    // ten minutes, one reading a minute: no reading is a gap
+    const points = Array.from(
+      { length: 10 },
+      (_, index) => [index * 60_000, 4 + index / 10] as [number, number],
+    );
+    const chart = answerChart(
+      reply({
+        evidence: [
+          {
+            tool: "get_temperature_statistics",
+            params: {},
+            result: {
+              items: [
+                {
+                  channelId: "c1",
+                  series: points,
+                  provenance: {
+                    period: { from: "1970-01-01T00:00:00.000Z", to: "1970-01-01T00:10:00.000Z" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    expect(chart?.scene.series[0].segments).toHaveLength(1);
+  });
 });
