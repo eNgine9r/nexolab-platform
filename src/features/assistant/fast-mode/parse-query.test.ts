@@ -1057,6 +1057,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim below negative two degrees Celsius yesterday",
       "average temperature of CoolesSlim below minus 2 °C",
       "середня температура вітрини нижче мінус двох градусів",
+      "average temperature of CoolesSlim yesterday when temperature ≠ 2 °C",
+      "average temperature of CoolesSlim yesterday when temperature is not 2 °C",
       "середня температура вітрини нижче нуля",
       "максимальний тиск вітрини, коли тиск дорівнює 2 бар",
       "середня температура вітрини від 2 до 8 градусів",
@@ -1581,6 +1583,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       from: "2026-12-11T10:00:00.000Z",
       to: "2026-12-11T12:00:00.000Z",
     });
+  });
+
+  it("asks about an end-only bare hour on a named day (#2279 review)", () => {
+    for (const question of [
+      "average temperature of CoolesSlim until 8 today",
+      "середня температура вітрини сьогодні до 8",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
   });
 
   it("reads a single open-ended hour on a named day (#2279 review)", () => {

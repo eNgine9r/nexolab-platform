@@ -521,7 +521,12 @@ export function hasValueCondition(text: string): boolean {
       String.raw`(?<![\p{L}])(?:temperature|pressure|температур\p{L}*|тиск\p{L}*|when|where|while|коли|де)\s+(?:\p{L}+\s+){0,2}(?:between|між|від)\s+(?!\d{1,2}\.\d{2}(?:\.\d{4})?\s)${value}\s+(?:and|і|й|та|до)\s+${value}(?![\p{N}\p{L}:.,])${notDuration}`,
       "iu",
     ).test(text) ||
-    new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥]|={1,2})\s*${value}`, "iu").test(text) ||
+    new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥≠]|={1,2}|!=|<>)\s*${value}`, "iu").test(text) ||
+    // #2279 review: «is not 2 °C», «не дорівнює 2», «not equal to 2» exclude a value: a condition too
+    new RegExp(
+      String.raw`(?<![\p{L}])(?:is\s+not|isn['’]t|not\s+equal\s+to|не\s+дорівню\p{L}*|не\s+рівн\p{L}*)\s+${value}`,
+      "iu",
+    ).test(text) ||
     // #2279 review: equality is a value condition too («when pressure = 2 bar», «equals 2», «дорівнює 2»)
     new RegExp(String.raw`(?<![\p{L}])(?:equals?|equal\s+to|дорівню\p{L}*)\s+${value}`, "iu").test(text)
   );
@@ -716,6 +721,11 @@ function withHourOnlyClocks(original: string): string {
         .replace(
           /(?<![\p{L}])(from|since|з|із|від)\s+(\d{1,2})\s+(to|until|till|до|по)\s+(\d{1,2})(?![\p{N}:.,]|\s*(?:°|℃|bar|бар|kpa|кпа|mpa|мпа|psi|%|k(?![\p{L}])|к(?![\p{L}])|degrees?|град|hours?|hrs?|h(?![\p{L}])|год|годин|minutes?|mins?|хв|days?|доб|дн|тижн|weeks?|місяц|months?|тому|ago))/giu,
           "$1 $2:00 $3 $4:00",
+        )
+        // an end-only bare hour on a named day («until 8 today», «сьогодні до 8») is a clock time too
+        .replace(
+          /(?<![\p{L}])(until|till|before|up\s+to|до|по|раніше)\s+(\d{1,2})(?![\p{N}:.,]|\s*(?:°|℃|bar|бар|kpa|кпа|mpa|мпа|psi|%|k(?![\p{L}])|к(?![\p{L}])|degrees?|град|hours?|hrs?|h(?![\p{L}])|год|годин|minutes?|mins?|хв|days?|доб|дн|тижн|weeks?|місяц|months?|тому|ago))/giu,
+          "$1 $2:00",
         )
         // a single open-ended hour on a named day («since 8 today», «сьогодні з 8») is a clock time too
         .replace(
