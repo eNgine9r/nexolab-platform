@@ -1,3 +1,10 @@
+## 2026-12-12 — operator inventory and interval settings (#1963, #2349)
+
+- The owner requested retirement of obsolete test instruments and a removed controller. The local registry, actual cabinet bindings, saved dashboard links and later measurements were reconciled before the change. The old numbered profiles are distinct from the commissioned sections.
+- The registry audit confirms retirement of 27 legacy test profiles and the removed controller. The other polling targets were unchanged. Device Agent reported healthy with four active workers, no degraded endpoints and an empty queue.
+- The central catalog retained the historical identities and archived references. The deployed inventory and scheme readers returned zero obsolete options. The removed controller's active cabinet link ended. Six independent sensor bindings, the saved chart and historical values remain available.
+- The per-device interval list now excludes explicitly retired profiles in source. Verification covered the disabled instrument case and a matching unit on another bus. Applying the UI change to the installation remains a separate release step.
+
 ## 2026-12-12 — optional administration service updated (#2346)
 
 The approved ARM64 handoff to the official Desktop Commander 0.3.6 release succeeded. The same remote identity reconnected and the independent guard remained active. Agent uptime continued and the MQTT queue was empty. The installer checks the published archive, extracted runtime, command review and rotated-session persistence. See [the administration runbook](../docs/operations/raspberry-pi-remote-admin-reliability.md). The product release and offline runtime dependencies are unchanged.
