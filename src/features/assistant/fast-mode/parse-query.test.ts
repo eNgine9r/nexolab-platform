@@ -1234,6 +1234,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim before 2026-12-10",
       "середня температура вітрини до 10.12",
       "average temperature of CoolesSlim for 0 hours",
+      "average temperature of CoolesSlim in the last zero hours",
       "average temperature of CoolesSlim for -2 hours",
       "average temperature of CoolesSlim for -30 minutes",
     ]) {

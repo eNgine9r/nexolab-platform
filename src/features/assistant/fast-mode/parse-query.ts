@@ -1068,6 +1068,7 @@ const FRACTION_PHRASES: ReadonlyArray<[string, number]> = [
 const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
   ["twenty[- ]four", "24"],
   ["двадцять\\s+чотири", "24"],
+  ["zero|нуль|нуля|нульову", "0"],
   ["one|an?|один|одна|одну|одного|одній", "1"],
   ["two|два|дві|двох", "2"],
   ["three|три|трьох", "3"],
