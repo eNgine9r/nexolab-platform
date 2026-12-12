@@ -1,0 +1,14 @@
+# NEXOLAB #2360 Backup Lite source template only. DO NOT install until the owner approves
+# (docs/operations/backup-lite.md); enable it only after one good manual run.
+[Unit]
+Description=NEXOLAB nightly Backup Lite (missed runs are caught up after boot)
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=20min
+AccuracySec=1min
+Persistent=true
+Unit=nexolab-backup-lite.service
+
+[Install]
+WantedBy=timers.target

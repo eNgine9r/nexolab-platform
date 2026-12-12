@@ -477,6 +477,18 @@ class IsolatedRestoreMetadataTests(unittest.TestCase):
         result = ir.evaluate_object_metadata(self.DB, self.head(), None)
         self.assertEqual(result["metadata_fidelity"], "UNVERIFIED_NO_SOURCE_OBSERVATION")
 
+    def test_local_mode_accepts_a_match_with_the_restored_database_only(self) -> None:
+        """#2373 review: mode=local has no source observation; a full match with the restored database is
+        OK_AGAINST_RESTORED_DATABASE, never OK, and any mismatch is still DEGRADED."""
+        local = ir.evaluate_object_metadata(self.DB, self.head(), None, local=True)
+        self.assertEqual(local["metadata_fidelity"], "OK_AGAINST_RESTORED_DATABASE")
+        self.assertEqual(local["metadata_basis"], ["database"])
+        head = self.head()
+        head[0] = {**head[0], "etag": '"different"'}
+        self.assertEqual(ir.evaluate_object_metadata(self.DB, head, None, local=True)["metadata_fidelity"], "DEGRADED")
+        self.assertEqual(ir.evaluate_object_metadata(self.DB, self.head(), None)["metadata_fidelity"],
+                         "UNVERIFIED_NO_SOURCE_OBSERVATION")
+
     def test_receipt_block_has_counts_only(self) -> None:
         result = ir.evaluate_object_metadata(self.DB, self.head(), self.OBSERVED)
         text = json.dumps(result)
