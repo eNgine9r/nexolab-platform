@@ -1269,6 +1269,9 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       ["average temperature of CoolesSlim over the last twenty one hours", 21],
       ["середня температура вітрини за останні двадцять дві години", 22],
       ["average temperature of CoolesSlim over the last 2 hrs", 2],
+      ["average temperature of CoolesSlim in the last eleven hours", 11],
+      ["average temperature of CoolesSlim over the last one and a half hours", 1.5],
+      ["середня температура вітрини за дві з половиною години", 2.5],
     ];
     for (const [question, hours] of cases) {
       expect(parseQuery(question, CONTEXT).timeRange).toEqual({ type: "relative", hours });
@@ -1277,6 +1280,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "average temperature of CoolesSlim over the last few hours",
       "середня температура вітрини за кілька годин",
       "average temperature of CoolesSlim over the last forty eight hours",
+      "average temperature of CoolesSlim over the last seventy hours",
     ]) {
       expect(parseQuery(question, CONTEXT)).toMatchObject({
         intent: "unavailable_or_invalid",
@@ -1345,6 +1349,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       aggregation: ["average"],
       timeRange: { label: "вчора" },
     });
+  });
+
+  it("resolves a newly named sensor in a comparison on its own (#2279 review)", () => {
+    const first = parseQuery("maximum temperature of CoolesSlim yesterday", CONTEXT);
+    expect(
+      parseQuery("compare temperature of sensor 120-1 today with yesterday", { ...CONTEXT, previous: first }),
+    ).toMatchObject({ intent: "compare_periods", sensorRef: "120-1", equipmentRef: null });
   });
 
   it("never reads a date or a period as a sensor name", () => {

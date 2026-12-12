@@ -981,6 +981,13 @@ const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
   ["eight|вісім|восьми", "8"],
   ["nine|дев['ʼ’]?ять|дев['ʼ’]?яти", "9"],
   ["ten|десять|десяти", "10"],
+  ["eleven|одинадцять|одинадцяти", "11"],
+  ["thirteen|тринадцять|тринадцяти", "13"],
+  ["fourteen|чотирнадцять|чотирнадцяти", "14"],
+  ["sixteen|шістнадцять|шістнадцяти", "16"],
+  ["seventeen|сімнадцять|сімнадцяти", "17"],
+  ["eighteen|вісімнадцять|вісімнадцяти", "18"],
+  ["nineteen|дев['ʼ’]?ятнадцять|дев['ʼ’]?ятнадцяти", "19"],
   ["twelve|дванадцять|дванадцяти", "12"],
   ["fifteen|п['ʼ’]?ятнадцять|п['ʼ’]?ятнадцяти", "15"],
   ["twenty|двадцять|двадцяти", "20"],
@@ -997,6 +1004,20 @@ function withNumberWords(text: string): string {
     .replace(/(?<![\p{L}])half(?:\s+an?)?[\s-]+hour(?![\p{L}])/giu, "0.5 hour")
     .replace(/(?<![\p{L}])пів\s*(годин\p{L}*|доб\p{L}*)/giu, "0.5 $1")
     .replace(/(?<![\p{L}])півтор[аи]\s+(годин\p{L}*|доб\p{L}*)/giu, "1.5 $1");
+  // «one and a half hours», «2 and a half hours», «дві з половиною години» → N.5
+  result = result.replace(
+    new RegExp(String.raw`(?<![\p{N}.,])(\d+)\s+(?:and\s+a\s+half|з\s+половиною)\s+(?=${TIME_UNIT})`, "giu"),
+    "$1.5 ",
+  );
+  for (const [words, digits] of NUMBER_WORDS) {
+    result = result.replace(
+      new RegExp(
+        String.raw`(?<![\p{L}])(?:${words})\s+(?:and\s+a\s+half|з\s+половиною)\s+(?=${TIME_UNIT})`,
+        "giu",
+      ),
+      `${digits}.5 `,
+    );
+  }
   for (const [words, digits] of NUMBER_WORDS) {
     result = result.replace(
       new RegExp(String.raw`(?<![\p{L}])(?:${words})\s+(?=${TIME_UNIT})`, "giu"),
@@ -1024,6 +1045,18 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     String.raw`(?<![\p{L}])(?:a\s+few|few|several|a\s+couple\s+of|couple\s+of|кілька|декілька|пару|кількох)\s+${TIME_UNIT}`,
     "iu",
   ).exec(text);
+  // a number word left before a unit (one the conversion does not know) is asked about, never read as one unit
+  const unread = new RegExp(
+    String.raw`(?<![\p{L}])(?:\p{L}+teen|\p{L}+ty|hundred|thousand|and\s+a\s+half|з\s+половиною|\p{L}*надцят\p{L}*|\p{L}*десят\p{L}*|сорок\p{L}*|сто)\s+${TIME_UNIT}`,
+    "iu",
+  ).exec(text);
+  if (unread) {
+    return {
+      type: "invalid_date",
+      label: unread[0],
+      reason: `Тривалість «${unread[0]}» не прочитано. Назвіть її цифрами («за останні 11 годин»).`,
+    };
+  }
   const partial = new RegExp(
     String.raw`(?<![\p{L}])(?:forty|fifty|sixty|hundred|сорок\p{L}*|п['ʼ’]?ятдесят\p{L}*|шістдесят\p{L}*|сто)[\s-]+\d+\s+${TIME_UNIT}`,
     "iu",
@@ -1720,7 +1753,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       intent: "compare_periods",
       lang,
       sensorRef: sensorRef ?? inheritedSensor,
-      equipmentRef: equipmentRef ?? previous?.equipmentRef ?? context.currentEquipment ?? null,
+      // #2279 review: a newly named sensor is resolved on its own, never inside the previous question's equipment
+      equipmentRef:
+        equipmentRef ?? (sensorRef ? null : previous?.equipmentRef) ?? context.currentEquipment ?? null,
       timeRange: both
         ? calendarDay(0, context)
         : (period ?? previous?.timeRange ?? { type: "relative", hours: 24 }),
