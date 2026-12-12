@@ -47,10 +47,14 @@ NO_RUNTIME_FILES = {
     "AGENTS.md", "CLAUDE.md", "README.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", "SECURITY.md",
     "PROJECT_PROFILE.yaml", ".gitignore", ".gitattributes", ".prettierignore", "commitlint.config.mjs",
     "eslint.config.mjs", "vitest.config.ts", "security/vulnerability-exceptions.json",
+    # development and CI validators only, named one by one (#2361 review): operational validators such as
+    # validate-site-dr-inventory-v2.py are loaded by recovery tools on the host and stay critical-infra
+    "scripts/classify-ci-impact.py", "scripts/classify-release-gate.py", "scripts/validate-project-state.py",
+    "scripts/validate-adr-registry.py", "scripts/validate-container-supply-chain.py",
+    "scripts/validate-dependency-policy.py", "scripts/validate-playwright-migration.py", "scripts/verify-project.ps1",
 }
 NO_RUNTIME_GLOBS = ("playwright*.config.ts", "services/*/tests/*", "services/*/tests/**", "services/*/README.md",
-                    "services/*/requirements-dev.txt", "services/*/pytest.ini",
-                    "scripts/classify-*.py", "scripts/validate-*.py", "scripts/verify-project.ps1")
+                    "services/*/requirements-dev.txt", "services/*/pytest.ini")
 FRONTEND_PREFIXES = ("src/", "public/")
 FRONTEND_FILES = {"next.config.ts", "package.json", "package-lock.json", "postcss.config.mjs", "tsconfig.json",
                   ".nvmrc"}

@@ -62,6 +62,12 @@ class PathCategoryTests(unittest.TestCase):
             "infrastructure/systemd/nexolab-dr-backup.service": "critical-infra",
             "scripts/nexolab-dr-scheduled-backup.py": "critical-infra",
             "security/disaster-recovery-assets.json": "critical-infra",
+            # #2361 review: development validators are named one by one; recovery validators stay critical
+            "scripts/validate-project-state.py": "no-runtime",
+            "scripts/classify-release-gate.py": "no-runtime",
+            "scripts/validate-site-dr-inventory-v2.py": "critical-infra",
+            "scripts/validate-disaster-recovery-assets.py": "critical-infra",
+            "scripts/validate-new-recovery-contract.py": "critical-infra",
         }
         for path, expected in cases.items():
             with self.subTest(path=path):
