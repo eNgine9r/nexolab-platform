@@ -902,6 +902,16 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(boiling.text).toContain("Температура кипіння: -9.8 °C");
     expect(boiling.text).toContain("Температура конденсації: 38.2 °C");
 
+    // #2283 review: a derived value with a measured pressure or temperature is asked about separately
+    const mixed = fakeTools({ get_refrigeration_metrics: () => metrics });
+    for (const question of [
+      "Current superheat and pressure of CoolesSlim",
+      "Перегрів і температура вітрини зараз",
+    ]) {
+      expect((await answerFastQuery(question, mixed.run, OPTIONS)).mode).toBe("clarification");
+    }
+    expect(mixed.calls.map((call) => call.name)).not.toContain("get_refrigeration_metrics");
+
     // #2283 review: two named quantities are both answered; one unavailable does not hide the other
     const both = await answerFastQuery("Перегрів і переохолодження вітрини зараз", run, OPTIONS);
     expect(both.mode).toBe("answer");

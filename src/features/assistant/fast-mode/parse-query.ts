@@ -1793,6 +1793,21 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const { unsupported: _previousUnsupported, ...result } = parsed;
   void _previousUnsupported;
   const text = normalizeQuery(question);
+  // #2283 review: superheat or subcooling together with a measured pressure or temperature is two answers from two
+  // sources; neither is given alone as the whole answer
+  if (
+    (result.intent === "superheat" || result.intent === "subcooling") &&
+    (PRESSURE.test(text) || (TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text)))
+  ) {
+    return {
+      ...result,
+      intent: "clarify",
+      reason:
+        result.lang === "en"
+          ? "Please ask about superheat or subcooling and about pressure or temperature in separate questions."
+          : "Запитайте, будь ласка, окремо про перегрів чи переохолодження і окремо про тиск чи температуру.",
+    };
+  }
   const previous = context.previous?.unsupported ? context.previous : null;
   // only a follow-up inherits: a question that names its own sensor or equipment starts afresh
   const followUp =
