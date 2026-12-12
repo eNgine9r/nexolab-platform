@@ -14259,6 +14259,22 @@
       ]
     },
     {
+      "issue": 2355,
+      "title": "Keep explicitly retired instruments out of new chart choices",
+      "lifecycle": "needs_validation",
+      "scope": "Reconcile exact local registry identities in the picker. Preserve selections, historical charts and unavailable equipment.",
+      "branch": "fix/2355-retired-chart-choices",
+      "depends_on": [
+        2349
+      ],
+      "permitted_paths": [
+        "src/components/live-dashboards/",
+        "src/features/live-dashboards/",
+        "src/hooks/use-retired-dashboard-channels.ts",
+        ".project/"
+      ]
+    },
+    {
       "issue": 2349,
       "title": "Exclude retired instruments from per-device interval controls",
       "lifecycle": "needs_validation",

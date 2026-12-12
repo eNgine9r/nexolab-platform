@@ -46,6 +46,7 @@ const VISUALIZATION_LABELS = {
 } as const;
 
 export function DashboardEditor({
+  organizationId,
   draft,
   setDraft,
   inventory,
@@ -58,6 +59,7 @@ export function DashboardEditor({
   onUseServerVersion,
   onSaveAsCopy,
 }: {
+  organizationId: string | null;
   draft: LiveDashboardDraft;
   setDraft: Dispatch<SetStateAction<LiveDashboardDraft>>;
   inventory: LiveDashboardInventoryModel;
@@ -217,6 +219,7 @@ export function DashboardEditor({
         </section>
 
         <DashboardChannelPicker
+          organizationId={organizationId}
           inventory={inventory}
           selected={selected}
           count={draft.items.length}
