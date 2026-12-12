@@ -172,7 +172,7 @@ export function EquipmentLifecyclePanel({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <IconButton label="Оновити lifecycle-дані" onClick={() => void refresh()} disabled={loading}>
+          <IconButton label="Оновити прив’язки датчиків" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </IconButton>
           {canManage && repository && mutable ? (

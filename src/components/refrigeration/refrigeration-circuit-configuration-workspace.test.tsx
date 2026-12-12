@@ -227,7 +227,7 @@ describe("RefrigerationCircuitConfigurationWorkspace", () => {
     );
 
     expect(await screen.findByRole("heading", { name: "Основний контур" })).toBeInTheDocument();
-    expect(screen.getByText(/Frontend не створює прихованих\/default thresholds/)).toBeInTheDocument();
+    expect(screen.getByText(/Інтерфейс не підставляє прихованих чи типових порогів/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Додати версію конфігурації" })).toBeDisabled();
   });
 

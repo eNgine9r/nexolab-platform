@@ -233,7 +233,7 @@ test("enforces authenticated organization roles and immutable audit attribution"
           response.request().method() === "PUT" &&
           new URL(response.url()).pathname === `/api/v1/equipment/${equipmentId}/layout/draft`,
       );
-      await page.getByLabel("Вибрати production-фото обладнання").setInputFiles({
+      await page.getByLabel("Вибрати фото обладнання для схеми").setInputFiles({
         name: "security-acceptance.png",
         mimeType: "image/png",
         buffer: equipmentPhoto,

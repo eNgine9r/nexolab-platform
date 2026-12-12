@@ -236,12 +236,12 @@ export function RefrigerationLayoutLifecyclePanel({
                   ref={photoInput}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
-                  aria-label="Вибрати production-фото обладнання"
+                  aria-label="Вибрати фото обладнання для схеми"
                   className="sr-only"
                   onChange={uploadPhoto}
                 />
                 <RefrigerationIconButton
-                  label={draft.image ? "Замінити production-фото" : "Завантажити production-фото"}
+                  label={draft.image ? "Замінити фото схеми" : "Завантажити фото схеми"}
                   onClick={() => photoInput.current?.click()}
                   disabled={action !== "idle" || mode === "edit"}
                   tone="info"

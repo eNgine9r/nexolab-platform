@@ -229,7 +229,7 @@ export function RefrigerationCircuitConfigurationWorkspace({
     return (
       <PanelMessage
         title="Конфігурація контуру недоступна"
-        text="Live API конфігурації не підключено. Demo-дані не використовуються як authoritative state."
+        text="Конфігурацію контуру не підключено до локального сервера. Демонстраційні дані замість неї не використовуються."
       />
     );
   }
@@ -356,7 +356,7 @@ export function RefrigerationCircuitConfigurationWorkspace({
 
         {!canManage ? (
           <div className="mt-4 rounded-xl border border-slate-400/15 bg-slate-400/[0.05] p-3 text-xs text-slate-300">
-            Режим перегляду. Зміни доступні лише користувачу з правом <code>equipment.manage</code>.
+            Режим перегляду. Змінювати конфігурацію може лише користувач із правом керування обладнанням.
           </div>
         ) : null}
         {error ? <ErrorBox text={error} /> : null}
@@ -433,7 +433,7 @@ export function RefrigerationCircuitConfigurationWorkspace({
                 </Field>
                 <div className="flex items-center justify-between gap-3 pt-1 sm:col-span-2">
                   <p className="text-[10px] text-slate-500">
-                    Буде створено Circuit + початковий lifecycle record. Без hardware action.
+                    Буде створено контур і його початковий стан. Обладнання це не змінює.
                   </p>
                   <button
                     type="submit"
@@ -544,7 +544,7 @@ function CircuitLifecycleSection({
           title: `r${item.revision} · ${lifecycleLabels[item.state]}`,
           meta: intervalText(item.validFrom, item.validTo, displayTimeZone),
         }))}
-        empty="Lifecycle history відсутня."
+        empty="Історії станів ще немає."
       />
       {canManage ? (
         <form onSubmit={onSubmit} className="mt-3 grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
@@ -574,7 +574,7 @@ function CircuitLifecycleSection({
             <CheckCircle2 className="h-3.5 w-3.5" /> Додати стан
           </button>
           <p className="text-[10px] text-slate-500 sm:col-span-3">
-            Буде додано нову lifecycle-версію з effective time {effectiveAt || "—"}.
+            Буде додано новий стан, чинний з {effectiveAt || "—"}.
           </p>
         </form>
       ) : null}
@@ -620,7 +620,7 @@ function CircuitConfigurationSection({
           title: `r${item.revision} · ${item.refrigerantCode} · ${item.calculationPolicyVersion}`,
           meta: `${intervalText(item.validFrom, item.validTo, displayTimeZone)} · ${item.propertyProviderProfile ?? "provider unresolved"}`,
         }))}
-        empty="Configuration history відсутня — derived values мають залишатися unavailable."
+        empty="Історії конфігурації ще немає — розрахункові величини лишаються недоступними."
       />
       {canManage ? (
         <form onSubmit={onSubmit} className="mt-3 grid gap-2 md:grid-cols-2 xl:grid-cols-4">
@@ -640,7 +640,7 @@ function CircuitConfigurationSection({
               className={inputClass}
               required
             >
-              <option value="">Оберіть policy</option>
+              <option value="">Оберіть правило розрахунку</option>
               {policies.map((policy) => (
                 <option key={policy.id} value={policy.version}>
                   {policy.version}
@@ -664,7 +664,7 @@ function CircuitConfigurationSection({
             <PolicySummary policy={selectedPolicy} />
           ) : (
             <div className="rounded-xl border border-amber-400/15 bg-amber-400/[0.05] p-3 text-xs text-amber-200 md:col-span-2 xl:col-span-4">
-              Canonical calculation policy не вибрано. Frontend не створює прихованих/default thresholds.
+              Правило розрахунку не вибрано. Інтерфейс не підставляє прихованих чи типових порогів.
             </div>
           )}
           <div className="flex justify-end md:col-span-2 xl:col-span-4">
@@ -781,7 +781,7 @@ function CircuitBindingsSection({
                         onClick={() => void onEnd(role)}
                         className={dangerButtonClass}
                       >
-                        Завершити binding
+                        Завершити прив’язку
                       </button>
                     ) : null}
                   </div>
@@ -792,7 +792,7 @@ function CircuitBindingsSection({
                       ) : candidates.length === 0 ? (
                         <div className="grid gap-2">
                           <p className="text-xs text-amber-200">
-                            Немає accepted сумісних Signals для цього role та effective time.
+                            Немає придатних для розрахунків сумісних сигналів для цієї ролі на цей час.
                           </p>
                           <Link
                             href="/settings/instrumentation"
@@ -817,7 +817,7 @@ function CircuitBindingsSection({
                           </select>
                           <div className="mt-2 flex items-center justify-between gap-2">
                             <p className="text-[9px] text-slate-600">
-                              Список сформовано backend authority на {effectiveAt || "—"}.
+                              Перелік сформовано сервером на {effectiveAt || "—"}.
                             </p>
                             <button
                               type="button"
@@ -947,7 +947,8 @@ function localDateTimeValue(date: Date): string {
 
 function parseLocalDateTime(value: string): Date {
   const date = new Date(value);
-  if (!value || !Number.isFinite(date.getTime())) throw new Error("Вкажіть коректний effective time.");
+  if (!value || !Number.isFinite(date.getTime()))
+    throw new Error("Вкажіть коректний час, з якого діє зміна.");
   return date;
 }
 
