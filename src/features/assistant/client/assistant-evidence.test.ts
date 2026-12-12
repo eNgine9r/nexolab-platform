@@ -100,7 +100,17 @@ describe("assistant evidence views (#2285, AI-08)", () => {
                   value: 9.1,
                   unit: "degC",
                   fresh: false,
+                  quality: "stale",
                   capturedAt: "2026-12-10T08:00:00Z",
+                },
+                // a bound sensor without any sample (#2285 review)
+                {
+                  compactLabel: "115-4",
+                  value: null,
+                  unit: "degC",
+                  fresh: false,
+                  quality: "no-data",
+                  capturedAt: null,
                 },
               ],
             },
@@ -111,6 +121,7 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     );
     expect(table.rows[0]).toEqual(["115-1", "4.2", "°C", "актуальне", "11.12.2026 13:59:55"]);
     expect(table.rows[1].slice(0, 4)).toEqual(["115-3", "", "°C", "застаріле"]);
+    expect(table.rows[2].slice(0, 4)).toEqual(["115-4", "", "°C", "немає даних"]);
   });
 
   it("shows no evidence for a refusal, a clarification or an unavailable answer", () => {

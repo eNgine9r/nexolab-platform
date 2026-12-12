@@ -19,6 +19,7 @@ export type EvidenceTable = {
 
 type Reading = {
   metric?: string | null;
+  quality?: string | null;
   compactLabel?: string;
   label?: string;
   value?: number | null;
@@ -52,6 +53,17 @@ const TABLE_TITLE: Record<string, string> = {
   get_pressure_statistics: "Статистика тиску",
   get_data_quality: "Якість даних",
 };
+
+/**
+ * #2285 review: the state of a reading as the tool reports it: a current value, a stale sample, or no data at all (a
+ * bound sensor without a sample) — never folded into one word.
+ */
+function readingState(item: Reading): string {
+  if (item.fresh !== false && item.value != null) return "актуальне";
+  if (item.quality === "stale") return "застаріле";
+  if (item.value == null || item.quality === "no-data") return "немає даних";
+  return item.quality ? `немає актуального значення (${item.quality})` : "немає актуального значення";
+}
 
 function number(value: number | null | undefined): string {
   return typeof value === "number" && Number.isFinite(value) ? formatNumber(value) : "";
@@ -113,7 +125,7 @@ export function evidenceTables(
           // a stale value is never shown as current, here as in the answer
           item.fresh === false ? "" : number(item.value),
           unitText(item.unit),
-          item.fresh === false ? "застаріле" : item.value == null ? "немає значення" : "актуальне",
+          readingState(item),
           time(item.capturedAt, timeZone),
         ]);
       if (rows.length)
