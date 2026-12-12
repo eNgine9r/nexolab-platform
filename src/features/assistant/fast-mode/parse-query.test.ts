@@ -1371,6 +1371,10 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       intent: "compare_periods",
       sensorRef: "115-1",
     });
+    expect(
+      parseQuery("And maximum of all CoolesSlim sensors today?", { ...CONTEXT, previous: first }).sensorRef,
+    ).toBeNull();
+    expect(parseQuery("And today?", { ...CONTEXT, previous: first }).sensorRef).toBe("115-1");
   });
 
   it("never reads a date or a period as a sensor name", () => {

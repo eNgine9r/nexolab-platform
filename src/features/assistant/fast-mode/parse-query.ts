@@ -2109,7 +2109,6 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     // #2279 review: an unnamed quantity stays unnamed, so the sensor's own decides (a pressure sensor → pressure)
     const metric = previous.metric;
     // #2279 review: equipment named in the follow-up replaces the previous one, and its sensor is not inherited
-    const changedEquipment = equipmentRef !== null && equipmentRef !== previous.equipmentRef;
     // #2279 review: «And average?» after a data-quality question asks for a statistic of the same quantity, never the
     // quality report again
     const qualityToStatistic = previous.intent === "data_quality" && aggregations.length > 0;
@@ -2126,7 +2125,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     return plan({
       ...previous,
       equipmentRef: equipmentRef ?? previous.equipmentRef,
-      sensorRef: sensorRef ?? (changedEquipment ? null : previous.sensorRef),
+      // #2279 review: a follow-up that names equipment («… of all CoolesSlim sensors») is equipment-wide; only one that
+      // names neither keeps the previous sensor
+      sensorRef: sensorRef ?? (equipmentRef !== null ? null : previous.sensorRef),
       intent:
         fromReading || qualityToStatistic
           ? metric === "pressure"
