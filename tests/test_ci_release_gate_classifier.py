@@ -105,6 +105,20 @@ class RevisionTests(unittest.TestCase):
         conditional = 'def _maybe() -> None:\n    if False:\n        raise RuntimeError()\n    op.drop_column("t", "c")\n'
         self.assertEqual(crg.revision_findings(revision(add, "    _maybe()", conditional)), [])
 
+    def test_a_diagnostic_only_downgrade_does_nothing(self) -> None:
+        """#2361 review: printing or logging a message reverses nothing."""
+        rename = '    op.rename_table("readings", "readings_v2")'
+        for body in ('    print("Downgrade unsupported; restore the backup")',
+                     '    logger.warning("restore the backup")\n    note = "manual"',
+                     '    if True:\n        warnings.warn("restore the backup")'):
+            with self.subTest(body=body):
+                self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
+        working = crg.revision_findings(revision(rename, '    op.rename_table("readings_v2", "readings")'))
+        self.assertEqual(working, [])
+        batch = crg.revision_findings(revision('    op.add_column("t", c)',
+                                               '    with op.batch_alter_table("t") as b:\n        b.drop_column("c")'))
+        self.assertEqual(batch, [])
+
     def test_a_merge_revision_that_does_nothing_both_ways_is_reversible(self) -> None:
         self.assertEqual(crg.revision_findings(revision("    pass", "    pass")), [])
 

@@ -572,15 +572,27 @@ def _called_helper(statement: ast.stmt, helpers: dict):
     return None
 
 
+# Calls that change the schema or the data: Alembic operations (also on a batch_alter_table handle) and SQL
+# execution. Anything else in a function (print, logging, warnings, assignments, conditions) changes nothing.
+ALEMBIC_OPERATIONS = {
+    "add_column", "alter_column", "batch_alter_table", "bulk_insert", "create_check_constraint", "create_exclude_constraint",
+    "create_foreign_key", "create_index", "create_primary_key", "create_table", "create_table_comment",
+    "create_unique_constraint", "drop_column", "drop_constraint", "drop_index", "drop_table", "drop_table_comment",
+    "execute", "rename_table", "create_sequence", "drop_sequence", "invoke"}
+
+
 def _does_nothing(function, helpers: dict, seen: frozenset = frozenset()) -> bool:
-    """Every statement is a no-op, or a call to a local helper that itself does nothing."""
+    """No Alembic operation or SQL execution anywhere in the function or in the local helpers it calls (#2361 review: a
+    downgrade that only prints or logs a message reverses nothing)."""
     if id(function) in seen:
         return True
-    for statement in function.body:
-        if _is_noop([statement]):
+    for node in ast.walk(function):
+        if not isinstance(node, ast.Call):
             continue
-        helper = _called_helper(statement, helpers)
-        if helper is None or not _does_nothing(helper, helpers, seen | {id(function)}):
+        if isinstance(node.func, ast.Attribute) and (node.func.attr in ALEMBIC_OPERATIONS or _executes(node.func.attr)):
+            return False
+        if isinstance(node.func, ast.Name) and node.func.id in helpers and \
+                not _does_nothing(helpers[node.func.id], helpers, seen | {id(function)}):
             return False
     return True
 
@@ -674,10 +686,10 @@ def revision_findings(source: str) -> list[str]:
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
     if downgrade is None:
         findings.append("no downgrade()")
-    elif _does_nothing(downgrade, helpers) and not (upgrade is not None and _does_nothing(upgrade, helpers)):
-        findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     elif _always_raises(downgrade, helpers):
         findings.append("downgrade() raises")
+    elif _does_nothing(downgrade, helpers) and not (upgrade is not None and _does_nothing(upgrade, helpers)):
+        findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     if upgrade is None:
         findings.append("no upgrade()")
     else:
