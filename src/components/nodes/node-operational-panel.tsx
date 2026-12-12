@@ -18,10 +18,10 @@ import type {
 
 function availabilityLabel(value: NodeAvailability): string {
   return {
-    online: "Online",
-    offline: "Offline",
-    stale: "Stale heartbeat",
-    unknown: "Немає operational evidence",
+    online: "На зв’язку",
+    offline: "Не на зв’язку",
+    stale: "Сигнал присутності застарів",
+    unknown: "Немає даних про стан",
   }[value];
 }
 
@@ -34,8 +34,8 @@ function availabilityClass(value: NodeAvailability): string {
 
 function brokerLabel(value: BrokerSynchronizationState): string {
   return {
-    disabled: "Control plane вимкнений",
-    unknown: "Немає broker evidence",
+    disabled: "Керування вузлами вимкнене",
+    unknown: "Немає даних від брокера",
     pending: "Очікує обробки",
     processing: "Виконується",
     retrying: "Повторна спроба",

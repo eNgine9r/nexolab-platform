@@ -136,7 +136,9 @@ export function ReportTelemetrySelector({
         <div className="flex items-start gap-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-300" />
           <div>
-            <p className="text-[11px] font-semibold text-red-100">Не вдалося визначити evidence scope</p>
+            <p className="text-[11px] font-semibold text-red-100">
+              Не вдалося визначити, які канали входять у звіт
+            </p>
             <p className="mt-1 text-[10px] leading-5 text-red-200/75">
               {configurationError?.message ?? "Конфігурація сесії недоступна."}
             </p>
@@ -177,14 +179,14 @@ export function ReportTelemetrySelector({
           hierarchy={model.hierarchy}
           value={committedPointKeys}
           onConfirm={confirm}
-          title="Телеметрія у evidence"
+          title="Телеметрія у звіті"
           maxVisibleNodes={800}
         />
       )}
 
       <p className="text-[10px] leading-5 text-slate-500" data-testid="report-telemetry-selection-count">
         У звіт увійде {committedPointKeys.length} з {model.hierarchy.leafCount} збережених каналів. Вибір
-        змінює лише immutable report evidence і не впливає на фізичне опитування.
+        змінює лише незмінний набір даних звіту й не впливає на фізичне опитування.
       </p>
     </div>
   );
