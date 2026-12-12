@@ -12,6 +12,7 @@ class LocalAuthSettings(BaseSettings):
     )
 
     auth_local_enabled: bool = False
+    auth_google_bridge_file: str | None = None
     auth_local_private_key_file: str | None = None
     auth_local_public_key_file: str | None = None
     auth_local_issuer: str = "urn:nexolab:local"

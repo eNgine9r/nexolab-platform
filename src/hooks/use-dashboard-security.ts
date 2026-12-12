@@ -8,9 +8,11 @@ import { createRuntimeCredentialProvider, signOut as signOutRuntime } from "@/fe
 import {
   createAuthenticatedFetch,
   getSecurityCredentials,
+  GOOGLE_HANDOFF_KEY,
   HttpSecuritySessionClient,
   SECURITY_CREDENTIALS_INVALIDATED_EVENT,
   SECURITY_CREDENTIALS_UPDATED_EVENT,
+  SELECTED_ORGANIZATION_KEY,
   setSecurityCredentials,
   type SecurityMembership,
   type SecuritySession,
@@ -24,9 +26,9 @@ import {
   invalidateMonitoringReadModel,
   readMonitoringReadModel,
 } from "@/lib/monitoring-read-model-cache";
+import { isSameOrigin } from "@/lib/runtime/public-endpoints";
 import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
 
-const STORAGE_KEY = "nexolab.selectedOrganizationId";
 const SECURITY_SESSION_CACHE_KEY = "security:session";
 const SECURITY_SESSION_CACHE = { freshTtlMs: 5_000, staleTtlMs: 5_000, maxEntriesPerScope: 1 } as const;
 
@@ -73,6 +75,16 @@ class SecuritySessionLoadError extends Error {
 }
 
 function loadRuntime(): Runtime {
+  // The production shell is prerendered without a browser origin. Wait for
+  // the browser to resolve its own endpoints before reporting a runtime error.
+  if (
+    typeof window === "undefined" &&
+    process.env.NEXT_PUBLIC_NEXOLAB_DATA_MODE?.trim() === "live" &&
+    (isSameOrigin(process.env.NEXT_PUBLIC_NEXOLAB_API_BASE_URL) ||
+      isSameOrigin(process.env.NEXT_PUBLIC_NEXOLAB_WEBSOCKET_URL))
+  ) {
+    return { mode: "live", apiBaseUrl: null, configuredOrganizationId: null, error: null };
+  }
   try {
     const config = getTelemetryRuntimeConfig();
     if (config.mode === "demo") {
@@ -101,7 +113,7 @@ function loadRuntime(): Runtime {
 
 function storedOrganizationId(): string | null {
   try {
-    return window.localStorage.getItem(STORAGE_KEY)?.trim() || null;
+    return window.localStorage.getItem(SELECTED_ORGANIZATION_KEY)?.trim() || null;
   } catch {
     return null;
   }
@@ -109,7 +121,7 @@ function storedOrganizationId(): string | null {
 
 function persistOrganizationId(organizationId: string): void {
   try {
-    window.localStorage.setItem(STORAGE_KEY, organizationId);
+    window.localStorage.setItem(SELECTED_ORGANIZATION_KEY, organizationId);
   } catch {
     // Storage is an optimization only; authorization remains server-side.
   }
@@ -117,9 +129,33 @@ function persistOrganizationId(organizationId: string): void {
 
 function clearPersistedOrganizationId(): void {
   try {
-    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(SELECTED_ORGANIZATION_KEY);
   } catch {
     // Storage cleanup is best effort; server-side authorization remains authoritative.
+  }
+}
+
+function startGoogleHandoffOnce(): boolean {
+  try {
+    // An interrupted handoff can land back on this page. Write and verify
+    // the tab marker before navigating, even in restricted browsers.
+    const storage = window.sessionStorage;
+    if (storage.getItem(GOOGLE_HANDOFF_KEY) !== null) return false;
+    storage.setItem(GOOGLE_HANDOFF_KEY, "1");
+    if (storage.getItem(GOOGLE_HANDOFF_KEY) !== "1") return false;
+    window.location.replace("/login/google");
+    return true;
+  } catch {
+    // Without reliable tab storage, offer a user-initiated retry only.
+    return false;
+  }
+}
+
+function finishGoogleHandoff(): void {
+  try {
+    window.sessionStorage.removeItem(GOOGLE_HANDOFF_KEY);
+  } catch {
+    // A valid verified session still works without the navigation marker.
   }
 }
 
@@ -261,6 +297,7 @@ export function useDashboardSecurity(): DashboardSecurityModel {
           organizationId: selected.organizationId,
         });
         persistOrganizationId(selected.organizationId);
+        finishGoogleHandoff();
         setSession(nextSession);
         setMembership(selected);
         clearFailure();
@@ -271,11 +308,16 @@ export function useDashboardSecurity(): DashboardSecurityModel {
         if (nextError instanceof SecuritySessionLoadError) {
           setSession(null);
           setMembership(null);
+          const googleRequired = nextError.failure.code === "GOOGLE_SIGN_IN_REQUIRED";
+          if (googleRequired && startGoogleHandoffOnce()) {
+            setState("loading");
+            return;
+          }
           setError(nextError.failure.message);
           setErrorCode(nextError.failure.code);
           setDiagnostics(nextError.failure.diagnostics);
           setState(
-            nextError.failure.code === "AUTHENTICATION_REQUIRED"
+            googleRequired || nextError.failure.code === "AUTHENTICATION_REQUIRED"
               ? "unauthenticated"
               : nextError.failure.code === "ACCESS_DENIED"
                 ? "forbidden"

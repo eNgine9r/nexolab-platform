@@ -53,6 +53,7 @@ export type SecuritySession = {
 
 export type SecuritySessionErrorCode =
   | "AUTHENTICATION_REQUIRED"
+  | "GOOGLE_SIGN_IN_REQUIRED"
   | "ACCESS_DENIED"
   | "INVALID_RESPONSE"
   | "SESSION_API_ERROR"
@@ -101,6 +102,8 @@ export type HttpSecuritySessionClientOptions = {
   browserLocation?: BrowserLocationSnapshot | null;
 };
 
+export const GOOGLE_HANDOFF_KEY = "nexolab.google-sign-in.pending";
+export const SELECTED_ORGANIZATION_KEY = "nexolab.selectedOrganizationId";
 const SESSION_ENDPOINT_PATH = "/api/v1/auth/session" as const;
 const DEFAULT_SESSION_TIMEOUT_MS = 8_000;
 
@@ -135,6 +138,8 @@ export class HttpSecuritySessionClient {
       const response = await this.fetchImpl(`${this.apiBaseUrl}${SESSION_ENDPOINT_PATH}`, {
         method: "GET",
         credentials: "same-origin",
+        redirect: "error",
+        cache: "no-store",
         headers: { Accept: "application/json" },
         signal: controller.signal,
       });
@@ -142,6 +147,15 @@ export class HttpSecuritySessionClient {
       if (!response.ok) {
         const message = readErrorMessage(payload);
         if (response.status === 401) {
+          // Only the same-origin gateway can request a handoff. A regular
+          // local 401 (including an unsigned LAN visit) stays on the page.
+          if (
+            this.apiBaseUrl === this.browserLocation?.origin &&
+            !response.redirected &&
+            response.headers.get("X-Nexolab-SSO") === "required"
+          ) {
+            return this.failure("GOOGLE_SIGN_IN_REQUIRED", "Потрібен вхід через Google.", 401);
+          }
           return this.failure(
             "AUTHENTICATION_REQUIRED",
             message ?? "Потрібна автентифікація оператора.",
