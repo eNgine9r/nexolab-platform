@@ -44,11 +44,10 @@ approval (AI-11 #2288, after the Pi acceptance AI-10 #2287).
 - **CSV and XLSX:** CSV is UTF-8 with one BOM. A cell a spreadsheet would run as a formula is neutralised, and negative numbers stay numeric. XLSX uses the existing writer (`src/features/export/xlsx-writer.ts`). File names carry no user data (`assistant-YYYY-MM-DD-HHMM`).
 - **«Графіки вітрини»:** opens the monitoring charts of the cabinet the answer read (`/refrigeration/<id>?tab=graphs`).
 - **Conclusions:** marked «Чернетка інженерного висновку … не затверджений протокол».
-- **Part 2 (open):** charts inside the answer, through the existing chart system.
+- **Charts (part 2):** «покажи графік …» is answered with the period's statistics and drawn by the existing chart system (legend, cursor, zoom, PNG). The chart uses the same aggregate points the statistics come from, breaks the line where a bucket had no valid reading, and marks its series as historical, never live. A chart restricted to an operating state or a value is refused.
 
 ## Not in this package
 
-- **Charts inside the answer:** AI-08 (#2285) part 2.
 - **RBAC and prompt-injection acceptance:** AI-09 (#2286).
 - **A model runtime:** AI-04 (#2281). No model is accepted for the Pi.
 - **Release, the disable switch and the update package:** AI-11 (#2288).

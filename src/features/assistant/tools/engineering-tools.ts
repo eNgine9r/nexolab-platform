@@ -26,6 +26,7 @@ import type { TelemetrySample } from "@/lib/telemetry/types";
 
 import { AssistantToolError, createReadOnlyFetch, type AssistantCredentials } from "./read-only-fetch";
 import { resolveTimeRange, type ResolvedTimeRange } from "./time-range";
+import { seriesPoints, type SeriesPoint } from "./series-points";
 
 export const TOOL_ALGORITHM_VERSION = "assistant-tools/v1";
 
@@ -70,6 +71,10 @@ export type SeriesStatistics = {
   validCount: number;
   invalidCount: number;
   provenance: Provenance;
+  /** #2285 (AI-08): the series identity and its chart points from the same aggregate (see series-points.ts). */
+  nodeId?: string;
+  equipmentId?: string;
+  series?: SeriesPoint[];
 };
 
 export type ToolContext = {
@@ -413,6 +418,8 @@ export async function getStatistics(context: ToolContext, params: Record<string,
       item: HistoryAggregateSeries;
       range: ResolvedTimeRange;
       boundedSince: string | null;
+      fromMs: number;
+      bucketMs: number;
     }[] = [];
     for (const [fromMs, group] of [...groups.entries()].sort(([a], [b]) => a - b)) {
       const bounded = fromMs > range.from.getTime();
@@ -440,44 +447,51 @@ export async function getStatistics(context: ToolContext, params: Record<string,
             item,
             range: seriesRange,
             boundedSince: bounded ? seriesRange.from.toISOString() : null,
+            fromMs: response.fromMs,
+            bucketMs: response.bucketMs,
           });
         }
       }
     }
     const byChannel = new Map(chosen.map((sensor) => [sensor.channelId, sensor]));
-    const items: SeriesStatistics[] = answered.map(({ item, range: seriesRange, boundedSince }) => {
-      const sensor = byChannel.get(item.channel_id);
-      const statistics = item.statistics;
-      const label = sensor?.label ?? item.channel_id;
-      return {
-        channelId: item.channel_id,
-        label,
-        compactLabel: compactSensorLabel(label),
-        metric: item.metric,
-        unit: item.unit,
-        minimum: statistics?.minimum ?? null,
-        maximum: statistics?.maximum ?? null,
-        average:
-          statistics && statistics.valid_count > 0 ? statistics.valid_sum / statistics.valid_count : null,
-        validCount: statistics?.valid_count ?? item.validCount,
-        invalidCount: statistics?.invalid_count ?? item.count - item.validCount,
-        provenance: {
-          source: "GET /api/v1/telemetry/history/aggregate",
-          period: {
-            from: seriesRange.from.toISOString(),
-            to: seriesRange.to.toISOString(),
-            label: seriesRange.label,
+    const items: SeriesStatistics[] = answered.map(
+      ({ item, range: seriesRange, boundedSince, fromMs, bucketMs }) => {
+        const sensor = byChannel.get(item.channel_id);
+        const statistics = item.statistics;
+        const label = sensor?.label ?? item.channel_id;
+        return {
+          channelId: item.channel_id,
+          label,
+          compactLabel: compactSensorLabel(label),
+          metric: item.metric,
+          unit: item.unit,
+          minimum: statistics?.minimum ?? null,
+          maximum: statistics?.maximum ?? null,
+          average:
+            statistics && statistics.valid_count > 0 ? statistics.valid_sum / statistics.valid_count : null,
+          validCount: statistics?.valid_count ?? item.validCount,
+          invalidCount: statistics?.invalid_count ?? item.count - item.validCount,
+          nodeId: item.node_id,
+          equipmentId: item.equipment_id,
+          series: seriesPoints(item, fromMs, bucketMs),
+          provenance: {
+            source: "GET /api/v1/telemetry/history/aggregate",
+            period: {
+              from: seriesRange.from.toISOString(),
+              to: seriesRange.to.toISOString(),
+              label: seriesRange.label,
+            },
+            boundToEquipmentSince: boundedSince,
+            recordCount: item.count,
+            coveragePercent: coveragePercent(item, seriesRange),
+            gapCount: statistics?.gap_count ?? 0,
+            gapTotalSeconds: Math.round((statistics?.gap_total_ms ?? 0) / 1000),
+            algorithm: TOOL_ALGORITHM_VERSION,
+            kind: "measured" as const,
           },
-          boundToEquipmentSince: boundedSince,
-          recordCount: item.count,
-          coveragePercent: coveragePercent(item, seriesRange),
-          gapCount: statistics?.gap_count ?? 0,
-          gapTotalSeconds: Math.round((statistics?.gap_total_ms ?? 0) / 1000),
-          algorithm: TOOL_ALGORITHM_VERSION,
-          kind: "measured" as const,
-        },
-      };
-    });
+        };
+      },
+    );
     // #2278 review: an entry with no readings is not an answer; it stays in `items` for data-quality reporting
     const measured = items.some((item) => item.validCount > 0);
     return {

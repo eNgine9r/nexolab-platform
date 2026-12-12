@@ -16,7 +16,8 @@ question ─► answerQuestion ─► restoreConversation (validatePlan, cap, ex
                                │
                            needs_llm
                                │
-     chart, test sessions ─────┴─► not_supported (no model, no substitute)
+     test sessions ────────────┴─► not_supported (no model, no substitute)
+     chart ─► the statistics fact plans only, answered by Fast Mode; the page draws them (AI-08)
      analysis, conclusion ─► fact plans: statistics + data quality per quantity, via answerPlan
                                │  (an unknown sensor, a missing period or an unsupported calculation is the answer)
                                ▼
@@ -87,7 +88,7 @@ question ─► answerQuestion ─► restoreConversation (validatePlan, cap, ex
 
 - The check guarantees that every number shown was in the facts or the question, with its sign. It does not prove that a number is attributed to the right sensor. The facts are therefore always shown under the explanation, and the UI (AI-07/AI-08) labels the explanation as generated.
 - Numbers inside free-text data (an equipment or sensor name) count as facts, because they are tool results.
-- The explanation of a chart or a test-session comparison is not supported yet. It returns `not_supported`, never another answer.
+- **Charts:** a chart question is answered with the statistics of its period, with no model and no data quality; the page draws them (AI-08). A test-session comparison is not supported yet and returns `not_supported`, never another answer.
 - Nothing here starts a model, downloads weights or calls a network service. The runtime and the Resource Governor are AI-04 (#2281).
 
 ## Tests

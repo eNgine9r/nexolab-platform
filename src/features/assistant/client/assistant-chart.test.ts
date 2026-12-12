@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+
+import type { AssistantReply } from "../orchestration/orchestrate";
+
+import { answerChart } from "./assistant-chart";
+
+function reply(overrides: Partial<AssistantReply> = {}): AssistantReply {
+  return {
+    mode: "answer",
+    source: "fast_mode",
+    plan: { intent: "chart", metric: "temperature" } as AssistantReply["plan"],
+    text: "",
+    facts: [],
+    explanation: null,
+    fallback: null,
+    evidence: [
+      { tool: "list_equipment", params: {}, result: { items: [] } },
+      {
+        tool: "get_temperature_statistics",
+        params: { equipmentId: "cab-1" },
+        result: {
+          items: [
+            {
+              channelId: "rs485:115-1",
+              compactLabel: "115-1",
+              metric: "temperature",
+              unit: "degC",
+              nodeId: "edge-01",
+              equipmentId: "cab-1",
+              series: [
+                [1_000, 2.1],
+                [2_000, 2.4],
+                [3_000, null],
+                [4_000, 3.0],
+              ],
+              provenance: {
+                period: { from: "1970-01-01T00:00:00.000Z", to: "1970-01-01T00:01:00.000Z", label: "test" },
+              },
+            },
+            { channelId: "rs485:115-2", compactLabel: "115-2", series: [[1_000, null]], provenance: {} },
+          ],
+        },
+      },
+    ],
+    conversation: { version: 1, turns: [] },
+    ...overrides,
+  };
+}
+
+describe("assistant answer chart (#2285, AI-08)", () => {
+  it("draws the statistics points as historical series, broken where a bucket had no reading", () => {
+    const chart = answerChart(reply());
+    expect(chart).not.toBeNull();
+    expect(chart!.scene.xDomain).toEqual({ fromMs: 0, toMs: 60_000 });
+    expect(chart!.title).toBe("Температура");
+    expect(chart!.rangeLabel).toBe("test");
+    // a series without any valid point is not drawn
+    expect(chart!.scene.series).toHaveLength(1);
+    const [series] = chart!.scene.series;
+    expect(series).toMatchObject({ name: "115-1", freshness: "historical", visible: true });
+    expect(series.segments).toHaveLength(2);
+    expect(series.segments[0].points.map((point) => point.value)).toEqual([2.1, 2.4]);
+    expect(series.segments[1].points.map((point) => point.value)).toEqual([3.0]);
+  });
+
+  it("draws nothing for other answers", () => {
+    expect(
+      answerChart(reply({ plan: { intent: "temperature_statistics" } as AssistantReply["plan"] })),
+    ).toBeNull();
+    expect(answerChart(reply({ mode: "not_supported" }))).toBeNull();
+    expect(answerChart(reply({ evidence: [] }))).toBeNull();
+  });
+});
