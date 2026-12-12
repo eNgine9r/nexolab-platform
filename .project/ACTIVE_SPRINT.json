@@ -14363,6 +14363,22 @@
         "infrastructure/external-access/google-gateway.test.mjs",
         ".project/"
       ]
+    },
+    {
+      "issue": 2380,
+      "title": "Activate the animated entrance on the existing Raspberry Pi gateway",
+      "lifecycle": "needs_validation",
+      "scope": "Owner-approved presentation change only. Keep existing session enforcement and LAN. Record installation or rollback evidence on #2380.",
+      "branch": "feat/2380-raspberry-entry",
+      "depends_on": [
+        2378
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/legacy-entry.mjs",
+        "infrastructure/external-access/legacy-entry.test.mjs",
+        "docs/operations/google-single-sign-on.md",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [
