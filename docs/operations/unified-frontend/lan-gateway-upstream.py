@@ -210,8 +210,12 @@ def journal_path() -> Path:
     return STATE_DIR / JOURNAL_NAME
 
 
+def temporary_for(path: Path) -> Path:
+    return path.with_name(f".{path.name}.tmp")
+
+
 def write_atomic(path: Path, text: str, mode: int) -> None:
-    temporary = path.with_name(f".{path.name}.tmp")
+    temporary = temporary_for(path)
     with open(temporary, "w", encoding="utf-8") as handle:
         handle.write(text)
         handle.flush()
@@ -423,6 +427,11 @@ def reload_and_restart(host: Host) -> None:
 def restore_previous(host: Host, journal: dict) -> None:
     """Back to the exact drop-in set recorded before the switch, and the Docker identity through the gateway."""
     switch_file = DROPIN_DIR / SWITCH_NAME
+    # the tool's own temporary file, left by a write interrupted before its rename (#2340 review); systemd ignores it,
+    # and only this exact name is removed, so any other unexpected file still stops the restore as drift
+    leftover = temporary_for(switch_file)
+    if leftover.exists() and not leftover.is_symlink() and leftover.is_file():
+        leftover.unlink()
     if switch_file.exists():
         if switch_file.read_text() != switch_content():
             raise RuntimeError(f"{SWITCH_NAME} changed during the transition; it is not removed")
@@ -442,7 +451,7 @@ def restore_previous(host: Host, journal: dict) -> None:
 def manual_steps() -> str:
     return (
         "Manual restore (owner):\n"
-        f"  sudo rm -f {DROPIN_DIR / SWITCH_NAME}\n"
+        f"  sudo rm -f {DROPIN_DIR / SWITCH_NAME} {temporary_for(DROPIN_DIR / SWITCH_NAME)}\n"
         f"  sudo systemctl daemon-reload && sudo systemctl restart {UNIT}\n"
         f"  curl -s {GATEWAY}/api/runtime-identity   # must equal {FALLBACK}/api/runtime-identity\n"
         f"  then remove {journal_path()} once the identity matches"

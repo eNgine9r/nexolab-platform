@@ -416,6 +416,24 @@ class LanGatewayUpstreamSwitchTests(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assert_unchanged()
 
+    def test_a_write_interrupted_before_its_rename_is_recovered(self) -> None:
+        """#2340 review: the tool's temporary file is cleaned up; an unrelated stray file still stops the restore."""
+        tool.write_journal({"phase": "switching", "previous_dropins": self.before,
+                            "previous_identity": [SOURCE, BUILD + "-docker"], "target_identity": [SOURCE, BUILD]})
+        leftover = tool.temporary_for(self.dropins / tool.SWITCH_NAME)
+        leftover.write_text(tool.switch_content()[:20])
+        code, out = self.run_tool("recover", "--execute")
+        self.assertEqual(code, 0, out)
+        self.assertFalse(leftover.exists())
+        self.assert_unchanged()
+        # an unrelated file is not the tool's: the restore refuses to call that state «previous»
+        tool.write_journal({"phase": "switching", "previous_dropins": self.before,
+                            "previous_identity": [SOURCE, BUILD + "-docker"], "target_identity": [SOURCE, BUILD]})
+        (self.dropins / "99-unrelated.conf").write_text("[Service]\n")
+        code, out = self.run_tool("recover", "--execute")
+        self.assertEqual(code, 4, out)
+        self.assertTrue((self.dropins / "99-unrelated.conf").exists())
+
     def test_interrupted_transition_is_refused_then_recovered(self) -> None:
         # a crash after the drop-in was written and the gateway restarted, before the verification finished
         tool.write_journal({"phase": "switching", "previous_dropins": self.before,
