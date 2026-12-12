@@ -209,6 +209,17 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_string_slices_are_not_inspectable(self) -> None:
+        """#2361 review: `SQL[2:]` of "__DROP TABLE old_data" executes DROP TABLE."""
+        for expression in ("SQL[2:]", "SQL[::-1]", "SQL[2:][0:]"):
+            with self.subTest(expression=expression):
+                found = crg.revision_findings(revision(f"    op.execute({expression})", '    op.create_table("old_data")',
+                                                       'SQL = "__DROP TABLE old_data"\n'))
+                self.assertIn("upgrade() executes an expression that cannot be inspected", found)
+        element = crg.revision_findings(revision("    op.execute(SQLS[1])", '    op.execute("SELECT 2")',
+                                                 'SQLS = ("SELECT 1", "SELECT 2")\n'))
+        self.assertEqual(element, [])
+
     def test_formatted_interpolations_are_not_rendered(self) -> None:
         """#2361 review: `{verb:.4}` executes DROP from "DROP_OLD"; conversions change the text too."""
         for expression in ("{verb:.4}", "{verb!r}", "{verb:>8}"):

@@ -306,6 +306,10 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
     if isinstance(argument, ast.Tuple):  # only an immutable tuple; a list can be changed later (#2361 review)
         return all(_inspectable(element, constants, loops, values, sink) for element in argument.elts)
     if isinstance(argument, ast.Subscript):
+        # an index picks a scanned tuple element (or one character of a string); a slice can cut new SQL out of a
+        # string («__DROP TABLE x»[2:]), so it is not inspectable (#2361 review)
+        if isinstance(argument.slice, ast.Slice):
+            return False
         return _inspectable(argument.value, constants, loops, values, sink)
     if isinstance(argument, ast.Call):
         if isinstance(argument.func, ast.Attribute) and argument.func.attr == "bindparams":
