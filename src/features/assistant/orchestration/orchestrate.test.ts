@@ -481,6 +481,74 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect(afterComparison.facts).toHaveLength(0);
   });
 
+  it("keeps an unsupported subject in a conclusion follow-up", async () => {
+    const { run, calls } = fakeTools();
+    for (const subject of ["Energy of CoolesSlim yesterday", "Alarms of CoolesSlim yesterday"]) {
+      const plan = parseQuery(subject, OPTIONS);
+      const conversation = {
+        version: 1,
+        turns: [{ plan: JSON.parse(JSON.stringify(plan)), at: NOW.toISOString() }],
+      };
+      const conclusion = await answerQuestion("Write a conclusion", { run }, { ...OPTIONS, conversation });
+      expect(conclusion.mode, subject).toBe("not_supported");
+      expect(conclusion.facts).toHaveLength(0);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("searches every cabinet for a newly named sensor instead of the inherited equipment", async () => {
+    const calls: { name: string; params: Record<string, unknown> }[] = [];
+    const reading = (compactLabel: string) => ({
+      channelId: `rs485:${compactLabel}`,
+      label: compactLabel,
+      compactLabel,
+      metric: "temperature",
+      unit: "degC",
+      value: 3,
+      quality: "valid",
+      capturedAt: "2026-12-11T11:59:55Z",
+      fresh: true,
+    });
+    const run: ToolRunner = async (name, params) => {
+      calls.push({ name, params });
+      if (name === "list_equipment") {
+        return {
+          status: "available",
+          items: [
+            { id: "cab-1", name: "CoolesSlim VCC L1250" },
+            { id: "cab-2", name: "OtherCabinet" },
+          ],
+        };
+      }
+      if (name === "get_current_readings") {
+        return { status: "available", items: [reading(params.equipmentId === "cab-2" ? "120-1" : "115-1")] };
+      }
+      const compact = (params.channelIds as string[] | undefined)?.[0]?.replace("rs485:", "") ?? "115-1";
+      return { status: "available", items: [statistics(compact, 1, 5, 3)] };
+    };
+    const options = { ...OPTIONS, equipment: [...(OPTIONS.equipment ?? []), { name: "OtherCabinet" }] };
+    const first = await answerQuestion(
+      "Analyse temperature of sensor 115-1 of CoolesSlim yesterday",
+      { run },
+      options,
+    );
+    expect(first.mode).toBe("answer");
+    const second = await answerQuestion(
+      "Analyse temperature of sensor 120-1 yesterday",
+      { run },
+      {
+        ...options,
+        conversation: JSON.parse(JSON.stringify(first.conversation)),
+      },
+    );
+    expect(second.mode).toBe("answer");
+    expect(second.plan.sensorRef).toBe("120-1");
+    expect(calls.filter((call) => call.name === "get_temperature_statistics").at(-1)?.params).toMatchObject({
+      equipmentId: "cab-2",
+      channelIds: ["rs485:120-1"],
+    });
+  });
+
   it("keeps the analysed quantity for a conclusion about the same target", async () => {
     const { run, calls } = fakeTools();
     const first = await answerQuestion("Analyse pressure of CoolesSlim yesterday", { run }, OPTIONS);

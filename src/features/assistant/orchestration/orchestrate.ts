@@ -130,6 +130,17 @@ export function buildExplainRequest(
 const CURRENT_TIME =
   /(?<![\p{L}])(?:right\s+now|now|currently|current|live|зараз|наразі|поточн\p{L}*|нині|актуальн\p{L}*)(?![\p{L}])/iu;
 
+const OTHER_SUBJECTS: ReadonlySet<FastPlan["intent"]> = new Set<FastPlan["intent"]>([
+  "refrigeration_metrics",
+  "superheat",
+  "subcooling",
+  "compressor_runtime",
+  "energy_statistics",
+  "defrost_events",
+  "active_alerts",
+  "alert_history",
+]);
+
 const ALL_SENSORS = /(?<![\p{L}])(?:all|every|усі|всі|усіх|всіх|кожн\p{L}*)(?![\p{L}])/iu;
 
 const NOT_SUPPORTED_TEXT: Partial<Record<FastPlan["intent"], { uk: string; en: string }>> = {
@@ -216,6 +227,9 @@ function analysisQuantities(
   if (plan.quantities?.length) return { metrics: plan.quantities, assumed: false };
   const named = namedQuantities(normalizeQuery(question));
   if (named.length) return { metrics: named, assumed: false };
+  // a follow-up of an energy, refrigeration-circuit, compressor, defrost or alarm question keeps its subject, which the
+  // measurement facts cannot cover
+  if (previous && OTHER_SUBJECTS.has(previous.intent)) return null;
   // a follow-up about the same target («Write a conclusion» after a pressure analysis) keeps the previous quantity
   if (previous && previous.equipmentRef === plan.equipmentRef && previous.sensorRef === plan.sensorRef) {
     if (previous.metric) return { metrics: [previous.metric], assumed: false };
@@ -374,10 +388,14 @@ export async function answerQuestion(
     !own.sensorRef &&
     !own.equipmentRef &&
     !ALL_SENSORS.test(normalizeQuery(question));
+  // a newly named sensor without equipment is searched in every cabinet; the equipment inherited from the previous
+  // question may not be its own
   const target: FastPlan =
     keepsSensor && previous
       ? { ...fast.plan, sensorRef: previous.sensorRef, equipmentRef: previous.equipmentRef }
-      : fast.plan;
+      : own.sensorRef && !own.equipmentRef
+        ? { ...fast.plan, equipmentRef: null }
+        : fast.plan;
   const equipment = target.equipmentRef ?? options.currentEquipment ?? null;
   if (!equipment && !target.sensorRef) {
     return reply(fast, state, {
@@ -406,8 +424,8 @@ export async function answerQuestion(
       mode: "not_supported",
       text:
         lang === "uk"
-          ? "Аналіз енергії, перегріву, переохолодження, компресора чи відтаювань асистент ще не робить. Температура чи тиск замість них не підставляються."
-          : "The assistant cannot analyse energy, superheat, subcooling, the compressor or defrosts yet. Temperature or pressure is not given instead.",
+          ? "Аналіз енергії, перегріву, переохолодження, компресора, відтаювань чи тривог асистент ще не робить. Температура чи тиск замість них не підставляються."
+          : "The assistant cannot analyse energy, superheat, subcooling, the compressor, defrosts or alarms yet. Temperature or pressure is not given instead.",
     });
   }
   // the resolved quantities stay in the remembered plan, so «and over the last hour?» keeps the same measurements
