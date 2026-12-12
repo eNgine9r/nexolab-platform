@@ -729,4 +729,25 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     }
     expect(calls.map((call) => call.name)).not.toContain("get_pressure_statistics");
   });
+
+  it("refuses breakdowns and labels a named second period by its dates (#2279 review)", async () => {
+    const { run } = fakeTools();
+    expect(
+      (await answerFastQuery("average temperature of CoolesSlim per day over the last week", run, OPTIONS))
+        .mode,
+    ).toBe("not_supported");
+    const compared = fakeTools({
+      compare_periods: () => ({
+        first: { status: "available", items: [statistics("115-1", 2, 6, 4)] },
+        second: { status: "available", items: [statistics("115-1", 3, 7, 5)] },
+      }),
+    });
+    const result = await answerFastQuery(
+      "compare temperature of CoolesSlim on 08.12 with 10.12",
+      compared.run,
+      OPTIONS,
+    );
+    expect(result.text).toContain("10.12.2026");
+    expect(result.text).not.toContain("previous period");
+  });
 });

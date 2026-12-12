@@ -70,7 +70,7 @@ export type FastPlan = {
    * restricted by a value); kept for follow-ups that only change the period, so they are not answered with other
    * statistics.
    */
-  unsupported?: Array<"aggregation" | "condition">;
+  unsupported?: Array<"aggregation" | "condition" | "grouping">;
 };
 
 export type ParseContext = {
@@ -1034,6 +1034,14 @@ function withNumberWords(text: string): string {
     .replace(/(?<![\p{L}])half(?:\s+an?)?[\s-]+hour(?![\p{L}])/giu, "0.5 hour")
     .replace(/(?<![\p{L}])пів\s*(годин\p{L}*|доб\p{L}*)/giu, "0.5 $1")
     .replace(/(?<![\p{L}])півтор[аи]\s+(годин\p{L}*|доб\p{L}*)/giu, "1.5 $1");
+  // «1/2 hour», «3/4 години» → 0.5, 0.75 (exact to two decimals; other fractions stay and are asked about)
+  result = result.replace(
+    new RegExp(String.raw`(?<![\p{N}.,/])(\d+)\s*/\s*(\d+)\s+(?=${TIME_UNIT})`, "giu"),
+    (whole: string, numerator: string, denominator: string) => {
+      const value = Number(numerator) / Number(denominator);
+      return Number(denominator) > 0 && Number.isInteger(value * 100) ? `${value} ` : whole;
+    },
+  );
   // «one and a half hours», «2 and a half hours», «дві з половиною години» → N.5
   result = result.replace(
     new RegExp(String.raw`(?<![\p{N}.,])(\d+)\s+(?:and\s+a\s+half|з\s+половиною)\s+(?=${TIME_UNIT})`, "giu"),
@@ -1085,6 +1093,14 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
       type: "invalid_date",
       label: unread[0],
       reason: `Тривалість «${unread[0]}» не прочитано. Назвіть її цифрами («за останні 11 годин»).`,
+    };
+  }
+  const fraction = new RegExp(String.raw`(?<![\p{N}])\d+\s*/\s*\d+\s+${TIME_UNIT}`, "iu").exec(text);
+  if (fraction) {
+    return {
+      type: "invalid_date",
+      label: fraction[0],
+      reason: `Тривалість «${fraction[0]}» не прочитано. Назвіть її десятковим числом або хвилинами («за останні 20 хв»).`,
     };
   }
   const partial = new RegExp(
@@ -1511,7 +1527,16 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   // another condition («And maximum?» keeps «above 8 °C»); an unsupported aggregation stays until a supported one is
   // named.
   const inherited = followUp ? (previous?.unsupported ?? []) : [];
-  const unsupported: Array<"aggregation" | "condition"> = [];
+  const unsupported: Array<"aggregation" | "condition" | "grouping"> = [];
+  // #2279 review: a breakdown («per day over the last week», «погодинно», «по днях») is not one overall statistic
+  if (
+    /(?<![\p{L}])(?:(?:per|each|every|by)\s+(?:the\s+)?(?:hour|day|week|month)|hourly|daily|weekly|monthly|щодня|щогодини|щотижня|щомісяця|погодинн\p{L}*|подобов\p{L}*|по\s+(?:днях|годинах|тижнях|добах)|за\s+кожн\p{L}*\s+(?:день|годину|добу|тиждень))(?![\p{L}])/iu.test(
+      text,
+    ) ||
+    inherited.includes("grouping")
+  ) {
+    unsupported.push("grouping");
+  }
   if (
     hasUnsupportedAggregation(question) ||
     (inherited.includes("aggregation") && !aggregationsOf(text).length)

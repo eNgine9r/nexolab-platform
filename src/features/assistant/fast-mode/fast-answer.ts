@@ -312,6 +312,16 @@ export async function answerFastQuery(
         : "This question needs analysis; Fast Mode does not phrase it.",
     );
   }
+  if (plan.unsupported?.includes("grouping")) {
+    // #2279 review: «per day over the last week» asks for a breakdown; one overall value is not its answer
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Розбивку по годинах чи днях асистент ще не рахує. Одне загальне значення замість неї не підставляється."
+        : "The assistant cannot break results down by hour or day yet. No single overall value is given instead.",
+    );
+  }
   if (plan.unsupported?.includes("aggregation")) {
     // #2279 review: a median, percentile or deviation is not answered with minimum, maximum and average, nor with the
     // current reading when no period is named
@@ -608,9 +618,11 @@ export async function answerFastQuery(
             ? lang === "uk"
               ? "за перший період"
               : "for the first period"
-            : lang === "uk"
-              ? "за попередній період"
-              : "for the previous period";
+            : plan.comparisonRange
+              ? `${lang === "uk" ? "за" : "for"} ${periodText(plan.comparisonRange, lang)}`
+              : lang === "uk"
+                ? "за попередній період"
+                : "for the previous period";
       return answer(
         "unavailable",
         plan,
@@ -628,9 +640,14 @@ export async function answerFastQuery(
         : lang === "uk"
           ? "немає даних"
           : "no data";
-      return lang === "uk"
-        ? `${now_}\n  попередній період — ${then}`
-        : `${now_}\n  previous period — ${then}`;
+      // #2279 review: a second period the question named is labelled by its own dates; «previous period» is only the
+      // derived preceding window
+      const secondLabel = plan.comparisonRange
+        ? periodText(plan.comparisonRange, lang)
+        : lang === "uk"
+          ? "попередній період"
+          : "previous period";
+      return `${now_}\n  ${secondLabel} — ${then}`;
     });
     return answer("answer", plan, [header, ...lines].join("\n"), evidence);
   }
