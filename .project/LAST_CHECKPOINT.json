@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T01:30:00Z",
+  "timestamp": "2026-12-12T13:40:00Z",
   "actor": "claude",
-  "event": "SSD watch: 21.42 GiB free (−0.48 GiB/day); the 20 GiB reserve is reached around 2026-12-15/16. AI-06 #2283 blocked on a security-boundary decision. Nothing changed on the installation.",
+  "event": "Owner decisions 2026-12-12 in progress: DR external capture (PR #2328), AI-06 Kwork (PR #2329), unified frontend ADR 0013 + probe (PR #2331); 28 dev worktrees removed (766 MiB), 22.10 GiB free; dates of the previous checkpoint corrected (2026-12-13 → 2026-12-12).",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",

@@ -1,3 +1,26 @@
+## 2026-12-12 (24) — owner decisions: DR on an external SSD, AI-06 extension, #1963 broker read, unified frontend
+
+- **SSD:**
+  - 28 merged, clean development worktrees removed (766 MiB); 22.10 GiB free;
+  - manifests `642cb75f…` and `6d782e2d…` re-verified clean;
+  - corrected forecast: about 9–10 days to the reserve at the broker-measured PostgreSQL growth.
+- **DR #1428 on an external SSD (PR #2328):**
+  - capture SSD ≥ 128 GB (64 GB minimum), custody SSD ≥ 128 GB on another disk;
+  - the drop-in requires the mount;
+  - Broker 1.20.0 checks 28 GiB on the medium and 20 GiB on the root SSD;
+  - the backend window then needs about 25 GiB on the root SSD instead of 33.
+- **AI-06 (PR #2329):**
+  - Kwork = tON / tValid with coverage, breaks and starts;
+  - the transport passes raw history only for one controller, `compressor.speed`, ≤ 31 days, pages ≤ 1000, ≤ 62 500 rows per answer;
+  - readings never leave the tool;
+  - ADR 0012 amendment, threat model T7, acceptance row;
+  - a Codex finding (duty restricted to defrost/door) is fixed.
+- **Unified frontend #2330 (PR #2331):**
+  - ADR 0013: one same-origin artifact, one loopback runtime, LAN and HTTPS gateways;
+  - read-only probe and baseline: three Next.js servers 41/61/68 MiB; `:3104` is a stale `08f1c8a4` duplicate.
+- **Dates corrected:** the 2026-12-13 dates in the earlier state entry, both PRs and two issue comments were wrong; they read 2026-12-12 now.
+- **Nothing changed on the installation by the agent** apart from removing its own development worktrees in its home directory.
+
 ## 2026-12-12 (23) — residual technical copy (#1845) cleared on reports, sessions, nodes and the Telegram report
 
 - **Merged after exact-head GREEN:**

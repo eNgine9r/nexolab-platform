@@ -75,8 +75,16 @@
     "frontend_https_source_sha": "13496544e11e99289a89f6b1247d3fbfef8537de"
   },
   "selection": {
-    "active_work_package": null,
-    "next_work_package": null,
+    "active_work_package": {
+      "issue": 2283,
+      "title": "AI-06 AI Lite: engineering analytics",
+      "branch": "feat/2283-ai-analytics"
+    },
+    "next_work_package": {
+      "issue": 1963,
+      "title": "Active instrument inventory by default; safe retirement of obsolete sensors/meters",
+      "branch": "feat/1963-broker-inventory-read"
+    },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
       "order": [
@@ -13752,7 +13760,7 @@
       "title": "Active instrument inventory by default; safe retirement of obsolete sensors/meters",
       "lifecycle": "needs_validation",
       "priority": "high",
-      "scope": "Pilot monitoring (#1950, PO 2026-12-01).",
+      "scope": "Pilot monitoring (#1950, PO 2026-12-01). Owner decision 2026-12-12: a limited read-only Operator Broker operation (channel inventory, statuses, bindings, last measurement time; no DB access beyond it, no secrets, no writes), installed separately by the owner.",
       "depends_on": [
         1950
       ],
@@ -14196,8 +14204,8 @@
     {
       "issue": 2283,
       "title": "AI-06 AI Lite: engineering analytics",
-      "lifecycle": "blocked",
-      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Blocked 2026-12-13: Kwork needs raw speed readings and the controller binding, both outside the assistant's AI-09 read allow-list; extending it is an architecture/owner decision (proposal on #2283).",
+      "lifecycle": "review",
+      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329.",
       "branch": "feat/2283-ai-analytics",
       "depends_on": [
         2282
@@ -14206,6 +14214,21 @@
         "src/features/assistant/",
         "src/components/assistant/",
         "docs/",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2330,
+      "title": "Unified frontend runtime: one same-origin artifact, one loopback runtime, two gateways",
+      "lifecycle": "in_progress",
+      "scope": "Owner request 2026-12-12. ADR 0013 and the read-only before/after probe (PR #2331); then release tooling (deploy.https-frontend accepts the same-origin contract), the LAN gateway upstream switch, controlled retirement of the Docker dashboard, :3104 and dead units. Every production step needs separate approval.",
+      "branch": "docs/2330-unified-frontend-adr",
+      "depends_on": [],
+      "permitted_paths": [
+        "docs/",
+        "tests/",
+        "scripts/",
+        ".github/workflows/",
         ".project/"
       ]
     }
