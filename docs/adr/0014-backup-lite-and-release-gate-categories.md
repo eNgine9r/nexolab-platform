@@ -98,7 +98,7 @@ The key stays in `/etc/nexolab` (root, 0600), separate from the backup directory
 Two safety rules:
 
 - Unknown paths fail closed to `critical-infra`.
-- A revision without a working `downgrade()`, one that destroys rows or columns on upgrade, or one removed from history is `irreversible-data`. The check is conservative: two historical revisions (0026, 0037) are flagged, because they prune or correct rows.
+- A revision without a working `downgrade()`, one that destroys rows or columns on upgrade, one that overwrites stored values (`UPDATE … SET`, an upsert, `MERGE`; a backfill of a new column is flagged too and confirmed by the reviewer), or one removed from history is `irreversible-data`. The check is conservative: two historical revisions (0026, 0037) are flagged, because they prune or correct rows.
 
 The revision analysis is a conservative static check, not a proof. It follows local helpers and local bindings, renders f-strings with known values, and flags any SQL it cannot read as `irreversible-data`. A reviewer still reads every migration in the release.
 

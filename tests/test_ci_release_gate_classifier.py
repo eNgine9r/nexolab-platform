@@ -156,7 +156,7 @@ class RevisionTests(unittest.TestCase):
         self.assertIn("upgrade() calls an uninspected helper: delete", imported)
         opaque = crg.revision_findings(revision("    statement = build()\n    op.execute(statement)", "    pass"))
         self.assertIn("upgrade() executes an expression that cannot be inspected", opaque)
-        plain = crg.revision_findings(revision('    op.execute(text("UPDATE t SET c = 1"))\n    op.execute(SQL)',
+        plain = crg.revision_findings(revision('    op.execute(text("INSERT INTO t VALUES (1)"))\n    op.execute(SQL)',
                                                '    op.execute("UPDATE t SET c = NULL")', 'SQL = "SELECT 1"\n'))
         self.assertEqual(plain, [])
 
@@ -208,6 +208,23 @@ class RevisionTests(unittest.TestCase):
         unshadowed = crg.revision_findings(revision('    op.execute(f"{verb} TABLE old_data")', "    pass",
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
+
+    def test_overwriting_stored_values_is_irreversible(self) -> None:
+        """#2361 review: UPDATE … SET, an upsert or MERGE overwrite values a downgrade cannot restore."""
+        for statement in ("UPDATE readings SET value = 0", "update only public.readings r set value = 0",
+                          "INSERT INTO t VALUES (1) ON CONFLICT (id) DO UPDATE SET v = 1",
+                          "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET v = s.v"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")',
+                                                       '    op.execute("UPDATE readings SET value = NULL")'))
+                self.assertIn("destructive SQL outside downgrade(): UPDATE/MERGE overwrites stored values", found)
+        for statement in ("CREATE TRIGGER t BEFORE UPDATE OR DELETE ON x FOR EACH ROW EXECUTE FUNCTION f()",
+                          "SELECT * FROM t FOR UPDATE", "INSERT INTO t VALUES (1) ON CONFLICT DO NOTHING"):
+            with self.subTest(statement=statement):
+                self.assertEqual(crg.revision_findings(revision(f'    op.execute("{statement}")',
+                                                                '    op.execute("SELECT 1")')), [])
+        expression = crg.revision_findings(revision("    op.execute(t.update().values(v=0))", "    pass"))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", expression)
 
     def test_module_rebinding_applies_in_execution_order(self) -> None:
         """#2361 review: a module loop rebinds `verb` before a later f-string uses it."""
@@ -369,8 +386,13 @@ class RevisionTests(unittest.TestCase):
         """New destructive revisions must be seen; 0026 prunes rows, 0037 corrects rows, 0024 runs dynamic SQL."""
         versions = ROOT / "services" / "telemetry-service" / "migrations" / "versions"
         flagged = sorted(path.name for path in versions.glob("2*.py") if crg.revision_findings(path.read_text()))
-        # 0024 builds its INSERT text with a join, which the scan cannot read: flagged conservatively
-        self.assertEqual(flagged, ["20260807_0024_add_local_membership_permissions.py",
+        # 0024 builds its INSERT text with a join, which the scan cannot read: flagged conservatively.
+        # 0008, 0009, 0021 and 0023 overwrite stored values (backfills, a normalisation, an upsert).
+        self.assertEqual(flagged, ["20260725_0008_add_security_rbac_audit.py",
+                                   "20260726_0009_scope_test_sessions_to_organizations.py",
+                                   "20260731_0021_normalize_refrigeration_sensor_capacity.py",
+                                   "20260807_0023_add_telemetry_latest_projection.py",
+                                   "20260807_0024_add_local_membership_permissions.py",
                                    "20260820_0026_add_equipment_discovery_inbox.py",
                                    "20260908_0037_correct_kk2_panel_catalog.py"])
 

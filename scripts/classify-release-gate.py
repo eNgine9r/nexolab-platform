@@ -79,6 +79,11 @@ BLOCK_COMMENT = re.compile(r"/\*(?:(?!/\*|\*/).)*\*/", re.DOTALL)
 LINE_COMMENT = re.compile(r"--[^\n]*")
 # #2361 review: dynamic SQL inside a DO block or function body (EXECUTE '…' || …) cannot be read statically;
 # EXECUTE FUNCTION/PROCEDURE in CREATE TRIGGER is not dynamic SQL
+# #2361 review: an UPDATE, an upsert or a MERGE overwrites stored values that a downgrade cannot bring back. A
+# backfill of a new column is flagged too: statically it looks the same, and a reviewer confirms it with the owner.
+OVERWRITE_SQL = re.compile(
+    r"\bUPDATE\s+(?:ONLY\s+)?[\w.\"]+(?:\s+(?:AS\s+)?\w+)?\s+SET\b|\bDO\s+UPDATE\s+SET\b|\bMERGE\s+INTO\b",
+    re.IGNORECASE)
 DYNAMIC_EXECUTE = re.compile(r"\bEXECUTE\s+(?!FUNCTION\b|PROCEDURE\b)", re.IGNORECASE)
 
 
@@ -102,6 +107,8 @@ def _destructive(text: str) -> str | None:
             return " ".join(hit.group(1).upper().split())
         if ALTER_DROP.search(candidate):
             return "ALTER TABLE ... DROP"
+        if OVERWRITE_SQL.search(candidate):
+            return "UPDATE/MERGE overwrites stored values"
     return None
 DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete() / sa.delete(t) (#2361 review)
 
