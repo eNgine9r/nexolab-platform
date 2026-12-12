@@ -94,8 +94,8 @@ describe("Sidebar", () => {
 
 it("groups each canonical destination once and describes planned Lockers", () => {
   render(<Sidebar security={demo} open onClose={vi.fn()} />);
-  expect(screen.getAllByRole("link")).toHaveLength(13);
-  expect(new Set(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).size).toBe(13);
+  expect(screen.getAllByRole("link")).toHaveLength(14);
+  expect(new Set(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).size).toBe(14);
   for (const group of platformNavGroups) {
     const region = screen.getByRole("region", { name: group.label });
     expect(within(region).getAllByRole("link")).toHaveLength(group.items.length);
@@ -120,7 +120,8 @@ it("shows only destinations permitted by the selected membership", () => {
   for (const label of ["Графіки", "Енергомоніторинг", "Звіти", "Налаштування"]) {
     expect(screen.getByRole("link", { name: label })).toBeInTheDocument();
   }
-  for (const label of ["Огляд", "Вузли", "Тривоги", "Камери", "Поштомати", "Обладнання"]) {
+  // #2284: the assistant also reads equipment, so telemetry alone does not show it
+  for (const label of ["Огляд", "Вузли", "Тривоги", "Камери", "Поштомати", "Обладнання", "AI Асистент"]) {
     expect(screen.queryByRole("link", { name: label })).not.toBeInTheDocument();
   }
 });

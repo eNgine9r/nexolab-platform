@@ -1,6 +1,6 @@
 "use client";
 
-import { LineChart } from "lucide-react";
+import { Bot, LineChart } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -114,16 +114,27 @@ export function CabinetSensorCharts({
     <div className="grid min-w-0 gap-2 [&>*]:min-w-0">
       <div className="flex flex-wrap items-center justify-end gap-2">
         {equipmentId ? (
-          <Link
-            href={`/refrigeration/compare?cabinet=${encodeURIComponent(equipmentId)}`}
-            // #2159: the short word on a phone lets the link share a row with the export button
-            aria-label="Порівняти з іншими вітринами"
-            className="secondary-button mr-auto gap-2"
-          >
-            <LineChart className="h-4 w-4" />
-            <span className="sm:hidden">Порівняти</span>
-            <span className="max-sm:hidden">Порівняти з іншими вітринами</span>
-          </Link>
+          <div className="mr-auto flex flex-wrap gap-2">
+            <Link
+              href={`/refrigeration/compare?cabinet=${encodeURIComponent(equipmentId)}`}
+              // #2159: the short word on a phone lets the link share a row with the export button
+              aria-label="Порівняти з іншими вітринами"
+              className="secondary-button gap-2"
+            >
+              <LineChart className="h-4 w-4" />
+              <span className="sm:hidden">Порівняти</span>
+              <span className="max-sm:hidden">Порівняти з іншими вітринами</span>
+            </Link>
+            {/* #2284 (AI-07): the read-only assistant with this cabinet selected; its page re-checks access */}
+            <Link
+              href={`/assistant?equipment=${encodeURIComponent(equipmentId)}`}
+              aria-label="Запитати AI про цю вітрину"
+              className="secondary-button gap-2"
+            >
+              <Bot className="h-4 w-4" aria-hidden="true" />
+              Запитати AI
+            </Link>
+          </div>
         ) : null}
         {/* #1965: raw measurements of the selected cabinet series for the chosen period */}
         <SeriesCsvExportButton

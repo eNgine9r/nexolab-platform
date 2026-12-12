@@ -1343,6 +1343,8 @@ test("grouped navigation shows destinations allowed for the viewer", async ({ br
     "/live",
     "/alerts",
     "/energy",
+    // #2284: the viewer reads equipment and telemetry, so the read-only assistant is listed
+    "/assistant",
     "/sessions",
     "/reports",
     "/nodes",
@@ -1416,7 +1418,15 @@ test("navigation follows a restricted selected membership on mobile and desktop"
       for (const name of ["Огляд", "Сесії випробувань", "Звіти", "Налаштування"]) {
         await expect(navigation.getByRole("link", { name, exact: true })).toBeVisible();
       }
-      for (const name of ["Графіки", "Енергомоніторинг", "Тривоги", "Вузли", "Камери", "Поштомати"]) {
+      for (const name of [
+        "Графіки",
+        "Енергомоніторинг",
+        "AI Асистент",
+        "Тривоги",
+        "Вузли",
+        "Камери",
+        "Поштомати",
+      ]) {
         await expect(navigation.getByRole("link", { name, exact: true })).toHaveCount(0);
       }
       await expect(page.getByRole("link", { name: "Відкрити тривоги" })).toHaveCount(0);

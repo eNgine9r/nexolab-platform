@@ -1,0 +1,163 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+
+import { getSecurityCredentials } from "@/features/security/security-session";
+import { resolvePublicApiBaseUrl } from "@/lib/runtime/public-endpoints";
+
+import type { ToolRunner } from "../fast-mode/fast-answer";
+import { emptyConversation, type ConversationState } from "../orchestration/conversation";
+import { answerQuestion, type AssistantReply } from "../orchestration/orchestrate";
+import { AssistantToolError, type AssistantCredentials } from "../tools/read-only-fetch";
+import { runAssistantTool, type ToolContext } from "../tools/engineering-tools";
+
+import { failureMessage, MAX_QUESTION_LENGTH } from "./assistant-dialogue";
+
+/**
+ * #2284 (AI-07): one dialogue of the «AI Асистент» page. Every question goes through the AI-05 orchestrator with the
+ * signed-in user's own credentials; the API checks permissions on every read. No model is configured, so answers are
+ * Fast Mode templates or tool facts. The dialogue lives in this tab only and is never stored.
+ */
+
+export type AssistantEquipment = { id: string; name: string; code: string | null };
+
+export type DialogueEntry = {
+  id: number;
+  question: string;
+  reply: AssistantReply | null;
+  error: string | null;
+  pending: boolean;
+};
+
+/** Builds the tool runner of one request; replaced in tests. */
+export type ToolRunnerFactory = (context: ToolContext) => ToolRunner;
+
+export const defaultToolRunnerFactory: ToolRunnerFactory = (context) => (name, params) =>
+  runAssistantTool(name, context, params);
+
+function toolContext(signal: AbortSignal): ToolContext | null {
+  const apiBaseUrl = resolvePublicApiBaseUrl();
+  if (!apiBaseUrl) return null;
+  const snapshot = getSecurityCredentials();
+  const credentials: AssistantCredentials = {
+    authorization: snapshot.accessToken ? `Bearer ${snapshot.accessToken}` : null,
+    organizationId: snapshot.organizationId,
+  };
+  return { apiBaseUrl, credentials, signal };
+}
+
+/**
+ * The dialogue of one user and organization: the page mounts it with a key per user and organization, so a change of
+ * either starts a new dialogue and a new equipment list.
+ */
+export function useAssistantDialogue(options: {
+  initialEquipmentId?: string | null;
+  createRunner?: ToolRunnerFactory;
+}) {
+  const createRunner = options.createRunner ?? defaultToolRunnerFactory;
+  const [entries, setEntries] = useState<DialogueEntry[]>([]);
+  const [loaded, setLoaded] = useState<{ state: "ready" | "error"; items: AssistantEquipment[] } | null>(
+    null,
+  );
+  const [selectedEquipmentId, setSelectedEquipmentId] = useState<string | null>(
+    options.initialEquipmentId ?? null,
+  );
+  const conversation = useRef<ConversationState>(emptyConversation());
+  const active = useRef<AbortController | null>(null);
+  const nextId = useRef(1);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const context = toolContext(controller.signal);
+    // the API address is resolved in the browser; without it there is nothing to read
+    const request = context
+      ? createRunner(context)("list_equipment", {})
+      : Promise.reject(new AssistantToolError("unavailable", "The API address is not configured"));
+    request
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        const items = ((result as { items?: AssistantEquipment[] }).items ?? []).map((item) => ({
+          id: item.id,
+          name: item.name,
+          code: item.code ?? null,
+        }));
+        setLoaded({ state: "ready", items });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLoaded({ state: "error", items: [] });
+      });
+    return () => controller.abort();
+  }, [createRunner]);
+
+  const equipment = useMemo(() => loaded?.items ?? [], [loaded]);
+  const equipmentState: "loading" | "ready" | "error" = loaded?.state ?? "loading";
+
+  // a cabinet the user cannot see (or that no longer exists) is not selected
+  const selected = useMemo(
+    () => equipment.find((item) => item.id === selectedEquipmentId) ?? null,
+    [equipment, selectedEquipmentId],
+  );
+
+  const stop = useCallback(() => {
+    active.current?.abort();
+  }, []);
+
+  const newDialogue = useCallback(() => {
+    active.current?.abort();
+    conversation.current = emptyConversation();
+    setEntries([]);
+  }, []);
+
+  const ask = useCallback(
+    async (rawQuestion: string) => {
+      const question = rawQuestion.trim().slice(0, MAX_QUESTION_LENGTH);
+      if (!question || active.current) return;
+      const controller = new AbortController();
+      active.current = controller;
+      const id = nextId.current++;
+      setEntries((current) => [...current, { id, question, reply: null, error: null, pending: true }]);
+      const settle = (patch: Partial<DialogueEntry>) =>
+        setEntries((current) =>
+          current.map((entry) => (entry.id === id ? { ...entry, ...patch, pending: false } : entry)),
+        );
+      const context = toolContext(controller.signal);
+      try {
+        if (!context) throw new AssistantToolError("unavailable", "The API address is not configured");
+        const reply = await answerQuestion(
+          question,
+          { run: createRunner(context) },
+          {
+            equipment: equipment.map((item) => ({ name: item.name, aliases: item.code ? [item.code] : [] })),
+            currentEquipment: selected?.name ?? null,
+            timeZone: "Europe/Kyiv",
+            conversation: conversation.current,
+          },
+        );
+        if (controller.signal.aborted) {
+          settle({ error: failureMessage(undefined, true) });
+          return;
+        }
+        conversation.current = reply.conversation;
+        settle({ reply });
+      } catch (error) {
+        const code = error instanceof AssistantToolError ? error.code : undefined;
+        settle({ error: failureMessage(code, controller.signal.aborted) });
+      } finally {
+        if (active.current === controller) active.current = null;
+      }
+    },
+    [createRunner, equipment, selected],
+  );
+
+  return {
+    entries,
+    pending: entries.some((entry) => entry.pending),
+    equipment,
+    equipmentState,
+    selectedEquipment: selected,
+    selectEquipment: setSelectedEquipmentId,
+    ask,
+    stop,
+    newDialogue,
+  };
+}

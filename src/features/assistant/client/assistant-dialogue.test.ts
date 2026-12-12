@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  failureMessage,
+  PERIOD_CHOICES,
+  replySource,
+  replyStatus,
+  suggestedQuestions,
+  withPeriod,
+} from "./assistant-dialogue";
+
+describe("«AI Асистент» dialogue helpers (#2284, AI-07)", () => {
+  it("suggests only questions the user may ask", () => {
+    const reader = suggestedQuestions(["dashboard.read", "telemetry.read"]);
+    expect(reader.length).toBeGreaterThan(0);
+    expect(reader.some((text) => text.includes("тривоги"))).toBe(false);
+    expect(suggestedQuestions(["dashboard.read", "telemetry.read", "alerts.read"])).toContain(
+      "Які зараз активні тривоги?",
+    );
+    expect(suggestedQuestions(["alerts.read"])).toEqual(["Які зараз активні тривоги?"]);
+    expect(suggestedQuestions([])).toEqual([]);
+  });
+
+  it("adds a period's words to the question once", () => {
+    const hour = PERIOD_CHOICES.find((choice) => choice.id === "1h")!;
+    expect(withPeriod("Яка максимальна температура вітрини?", hour)).toBe(
+      "Яка максимальна температура вітрини за останню годину?",
+    );
+    expect(withPeriod("Яка максимальна температура вітрини за останню годину?", hour)).toBe(
+      "Яка максимальна температура вітрини за останню годину?",
+    );
+    expect(withPeriod("  ", hour)).toBe("за останню годину");
+    expect(withPeriod("Покажи статистику", hour)).toBe("Покажи статистику за останню годину");
+  });
+
+  it("names every reply state in words and a generated explanation as generated", () => {
+    expect(replyStatus({ mode: "answer" })).toEqual({ label: "Відповідь", tone: "ok" });
+    expect(replyStatus({ mode: "refusal" })).toEqual({ label: "Відхилено", tone: "blocked" });
+    expect(replyStatus({ mode: "unavailable" }).label).toBe("Немає даних");
+    expect(replyStatus({ mode: "not_supported" }).label).toBe("Не підтримується");
+    expect(replyStatus({ mode: "clarification" }).label).toBe("Потрібне уточнення");
+    expect(replySource({ mode: "answer", source: "model" })).toMatch(/згенеровано/);
+    expect(replySource({ mode: "answer", source: "facts" })).toMatch(/без мовної моделі/);
+    expect(replySource({ mode: "answer", source: "fast_mode" })).toMatch(/без мовної моделі/);
+    expect(replySource({ mode: "refusal", source: "fast_mode" })).toBeNull();
+  });
+
+  it("keeps technical causes out of the dialogue", () => {
+    expect(failureMessage(undefined, true)).toBe("Запит зупинено.");
+    expect(failureMessage("unauthenticated", false)).toMatch(/Увійдіть знову/);
+    expect(failureMessage("denied", false)).toMatch(/доступ/);
+    expect(failureMessage("upstream_error", false)).toBe("Дані зараз недоступні. Спробуйте пізніше.");
+    expect(failureMessage(undefined, false)).toBe("Дані зараз недоступні. Спробуйте пізніше.");
+  });
+});

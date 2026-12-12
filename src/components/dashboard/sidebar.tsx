@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
   Boxes,
+  Bot,
   Camera,
   ChartNoAxesCombined,
   ChevronRight,
@@ -84,6 +85,15 @@ export const platformNavItems: readonly NavItem[] = [
     href: "/energy",
     group: "monitoring",
     permission: "telemetry.read",
+  },
+  // #2284 (AI-07): read-only answers from NEXOLAB data; the tools read equipment and telemetry with the user's access
+  {
+    label: "AI Асистент",
+    icon: Bot,
+    href: "/assistant",
+    group: "monitoring",
+    permission: "telemetry.read",
+    anyOfPermissions: ["dashboard.read"],
   },
   { label: "Звіти", icon: FileText, href: "/reports", group: "tests", permission: "reports.read" },
   {
@@ -174,7 +184,7 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
           </button>
         </div>
 
-        <nav className="flex-1 scrollbar-thin overflow-y-auto px-3 py-4" aria-label="Головна навігація">
+        <nav className="scrollbar-thin flex-1 overflow-y-auto px-3 py-4" aria-label="Головна навігація">
           {groups.map((group) => (
             <section
               key={group.id}
