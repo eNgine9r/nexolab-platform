@@ -1031,6 +1031,32 @@ class LocalModeRunTests(LocalFixture):
         self.assertTrue(all(name.startswith(LOCAL_PREFIX + "-") for kind in removed.values() for name in kind))
         self.assertFalse(any(name.startswith("nexolab-") for name in docker.removed))
 
+    def test_transient_helpers_get_run_prefixed_names_the_watch_can_stop(self) -> None:
+        """#2373 review: an unnamed `run --rm` helper escaped the teardown's `<prefix>-` name filter."""
+        self.assertEqual(ir.name_transient_run(["run", "--rm", "-i", "img"], "p-tmp-1"),
+                         ["run", "--name", "p-tmp-1", "--rm", "-i", "img"])
+        for unchanged in (["run", "-d", "--name", "p-postgres", "img"], ["run", "--rm", "--name", "x", "img"],
+                          ["ps", "-a"], []):
+            self.assertEqual(ir.name_transient_run(unchanged, "p-tmp-9"), unchanged)
+        inner = LocalFakeDocker()
+        guarded = ir.GuardedDocker(inner, lambda: None, LOCAL_PREFIX)
+        guarded("run", "--rm", "--network", "none", "img", "true")
+        guarded("run", "--rm", "--network", "none", "img", "true")
+        guarded("run", "-d", "--name", f"{LOCAL_PREFIX}-postgres", "img")
+        names = [call[call.index("--name") + 1] for call in inner.calls if call[0] == "run"]
+        self.assertEqual(names, [f"{LOCAL_PREFIX}-tmp-1", f"{LOCAL_PREFIX}-tmp-2", f"{LOCAL_PREFIX}-postgres"])
+        self.assertEqual(guarded.transient_name(), f"{LOCAL_PREFIX}-tmp-3")
+
+        class Listed(LocalFakeDocker):
+            def __call__(self, *args, **kwargs):
+                if args[0] == "ps" and "--filter" in args:
+                    self.calls.append(list(args))
+                    return subprocess.CompletedProcess(args, 0, f"{LOCAL_PREFIX}-tmp-1\nnexolab-central-postgres-1".encode(), b"")
+                return super().__call__(*args, **kwargs)
+        listed = Listed()
+        removed = ir.teardown(listed, LOCAL_PREFIX, kinds=("containers",))
+        self.assertEqual(removed["containers"], [f"{LOCAL_PREFIX}-tmp-1"])
+
     def test_local_status_rules(self) -> None:
         def local_checks(drop=(), fail=(), extra_na=(), waivers=()):
             checks = ir.Checks(waivers=frozenset(waivers))

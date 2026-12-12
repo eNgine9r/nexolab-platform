@@ -1098,16 +1098,34 @@ class Docker:
         return json.loads(self(*args).stdout.decode("utf-8"))
 
 
-class GuardedDocker:
-    """mode=local: every Docker call is bracketed by the memory watch (ResourceAbort once it tripped)."""
+def name_transient_run(args: list[str] | tuple[str, ...], name: str) -> list[str]:
+    """`docker run --rm` without a name gets this run-prefixed one (#2373 review): teardown removes only
+    `<prefix>-*` names, so an unnamed helper would keep running on the host after the memory watch trips."""
+    args = list(args)
+    if not args or args[0] != "run" or "--rm" not in args or "--name" in args:
+        return args
+    return [args[0], "--name", name, *args[1:]]
 
-    def __init__(self, inner: Any, guard: Callable[[], None]) -> None:
+
+class GuardedDocker:
+    """mode=local: every Docker call is bracketed by the memory watch (ResourceAbort once it tripped), and every
+    transient `run --rm` container gets a unique run-prefixed name, so the watch's teardown can stop it."""
+
+    def __init__(self, inner: Any, guard: Callable[[], None], prefix: str = "") -> None:
         self.inner = inner
         self.guard = guard
         self.binary = inner.binary
+        self.prefix = prefix
+        self.transient = 0
+
+    def transient_name(self) -> str:
+        self.transient += 1
+        return f"{self.prefix}-tmp-{self.transient}"
 
     def __call__(self, *args: str, **kwargs: Any) -> subprocess.CompletedProcess:
         self.guard()
+        if self.prefix and args and args[0] == "run" and "--rm" in args and "--name" not in args:
+            args = tuple(name_transient_run(args, self.transient_name()))
         result = self.inner(*args, **kwargs)
         self.guard()
         return result
@@ -1343,7 +1361,7 @@ class Restore:
             resources = config.local_resources
             self.watch = ResourceWatch(resources["memory_reserve_mib"] * MiB, meminfo,
                                        resources["watch_interval_seconds"], self._on_memory_trip)
-            self.docker = GuardedDocker(self.raw_docker, self.watch.check)
+            self.docker = GuardedDocker(self.raw_docker, self.watch.check, config.prefix)
         self.environ = dict(os.environ if environ is None else environ)
         self.resolve = resolve
         self.connect = connect
@@ -1598,6 +1616,8 @@ class Restore:
         argv = [self.docker.binary, "run", "--rm", "-i", "--pull", "never", "--network", "none", *self._label(),
                 *self._limits("helper"), "--entrypoint", "pg_restore", self.config.images["postgres"], "--data-only",
                 "-f", "-"]
+        if isinstance(self.docker, GuardedDocker):  # mode=local: a name the memory watch's teardown can stop
+            argv = [argv[0], *name_transient_run(argv[1:], self.docker.transient_name())]
         self._guard()
         with dump.open("rb") as handle:
             process = subprocess.Popen(argv, stdin=handle, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
