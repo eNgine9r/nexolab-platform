@@ -912,11 +912,15 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "Перегрів і енергоспоживання вітрини",
       "superheat and power of CoolesSlim",
       "superheat and 115-1 of CoolesSlim",
-      "Перегрів і покази вітрини",
     ]) {
       expect((await answerFastQuery(question, mixed.run, OPTIONS)).mode).toBe("clarification");
     }
     expect(mixed.calls.map((call) => call.name)).not.toContain("get_refrigeration_metrics");
+
+    // #2283 review: words that only ask to show the value are not a second quantity
+    for (const question of ["Показати перегрів вітрини зараз", "Current superheat reading of CoolesSlim"]) {
+      expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("answer");
+    }
 
     // #2283 review: two named quantities are both answered; one unavailable does not hide the other
     const both = await answerFastQuery("Перегрів і переохолодження вітрини зараз", run, OPTIONS);
