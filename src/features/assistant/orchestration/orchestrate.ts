@@ -5,7 +5,13 @@ import {
   type FastAnswerOptions,
   type ToolRunner,
 } from "../fast-mode/fast-answer";
-import { namedQuantities, namesOtherQuantity, normalizeQuery, type FastPlan } from "../fast-mode/parse-query";
+import {
+  namedQuantities,
+  namesComparison,
+  namesOtherQuantity,
+  normalizeQuery,
+  type FastPlan,
+} from "../fast-mode/parse-query";
 
 import { previousPlan, rememberTurn, restoreConversation, type ConversationState } from "./conversation";
 import { checkExplanation, type ExplanationCheck } from "./numeric-fidelity";
@@ -304,6 +310,17 @@ export async function answerQuestion(
         lang === "uk"
           ? `${fast.plan.reason} Асистент ще не робить такого порівняння, і аналіз іншого об'єкта замість нього не підставляється.`
           : "The assistant cannot make this comparison yet (several sensors or pieces of equipment, or alarms or data quality between periods). Nothing else is analysed in its place.",
+    });
+  }
+  if (namesComparison(normalizeQuery(question))) {
+    // the facts cover one period; an analysis that compares two («yesterday compared with today») is not answered
+    // with one of them — the comparison itself is Fast Mode's
+    return reply(fast, state, {
+      mode: "not_supported",
+      text:
+        lang === "uk"
+          ? "Аналіз із порівнянням періодів асистент ще не робить, і факти одного періоду замість нього не підставляються. Порівняння показників запитайте окремо, наприклад: «порівняй температуру вітрини сьогодні з учора»."
+          : "The assistant cannot analyse a comparison of periods yet, and the facts of one period are not given instead. Ask for the comparison itself, e.g. «compare CoolesSlim temperature today with yesterday».",
     });
   }
   const equipment = fast.plan.equipmentRef ?? options.currentEquipment ?? null;

@@ -281,6 +281,10 @@ const DEFROST = stems("розморож", "відтав", "відтай", "ві�
  * #2282 (AI-05): a quantity other than temperature and pressure (energy, superheat, subcooling, evaporating or
  * condensing temperature, compressor, defrost), which the facts of an analysis cannot cover.
  */
+export function namesComparison(text: string): boolean {
+  return COMPARE.test(text);
+}
+
 export function namesOtherQuantity(text: string): boolean {
   return ENERGY.test(text) || otherQuantity(text);
 }
@@ -1850,7 +1854,8 @@ function withQuantities(result: FastPlan, question: string, context: ParseContex
     // a follow-up that names no quantity keeps the union where it restricts the answer; naming one replaces it
     if (
       rest.metric === null &&
-      ["current_reading", "current_readings", "data_quality"].includes(rest.intent)
+      // #2282 review: an analysis follow-up keeps both quantities too
+      ["current_reading", "current_readings", "data_quality", "analysis", "conclusion"].includes(rest.intent)
     ) {
       return { ...rest, quantities: previous.quantities };
     }

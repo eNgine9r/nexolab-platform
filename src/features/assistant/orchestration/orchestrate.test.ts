@@ -405,6 +405,39 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     });
   });
 
+  it("does not answer an analysis of two periods with the facts of one", async () => {
+    const { run, calls } = fakeTools();
+    for (const question of [
+      "Analyse temperature of CoolesSlim yesterday compared with today",
+      "Проаналізуй температуру вітрини сьогодні порівняно з учора",
+    ]) {
+      const reply = await answerQuestion(question, { run }, OPTIONS);
+      expect(reply.mode, question).toBe("not_supported");
+      expect(reply.facts).toHaveLength(0);
+    }
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps both analysed quantities for a period-only follow-up", async () => {
+    const { run, calls } = fakeTools();
+    const first = await answerQuestion(
+      "Analyse temperature and pressure of CoolesSlim yesterday",
+      { run },
+      OPTIONS,
+    );
+    expect(first).toMatchObject({ mode: "answer", source: "facts" });
+    expect(first.conversation.turns.at(-1)?.plan).toMatchObject({
+      metric: null,
+      quantities: ["temperature", "pressure"],
+    });
+    const conversation = JSON.parse(JSON.stringify(first.conversation));
+    calls.length = 0;
+    const second = await answerQuestion("and over the last hour?", { run }, { ...OPTIONS, conversation });
+    expect(second.plan).toMatchObject({ intent: "analysis", quantities: ["temperature", "pressure"] });
+    expect(calls.map((call) => call.name)).toContain("get_temperature_statistics");
+    expect(calls.map((call) => call.name)).toContain("get_pressure_statistics");
+  });
+
   it("keeps the analysed quantity for a period-only follow-up", async () => {
     const { run, calls } = fakeTools();
     const first = await answerQuestion("Analyse pressure of CoolesSlim yesterday", { run }, OPTIONS);
