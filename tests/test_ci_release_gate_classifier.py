@@ -209,6 +209,21 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_text_keyword_and_module_loops(self) -> None:
+        """#2361 review: text(text=SQL) is inspected; a module-level `for SQL in ...` rebinds SQL."""
+        keyword = crg.revision_findings(revision(
+            '    SQL = "DROP" + " TABLE old_data"\n    op.execute(text(text=SQL))', '    op.create_table("old_data")'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", keyword)
+        literal = crg.revision_findings(revision('    op.execute(text(text="DROP TABLE old_data"))', "    pass"))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", literal)
+        for call in ("text()", "text(**options)", 'text("SELECT 1", bind=x)'):
+            with self.subTest(call=call):
+                self.assertIn("upgrade() executes an expression that cannot be inspected",
+                              crg.revision_findings(revision(f"    op.execute({call})", "    pass")))
+        looped = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")',
+                                                'SQL = "SELECT 1"\nfor SQL in ("DROP" + " TABLE old_data",):\n    pass\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", looped)
+
     def test_quoted_comment_markers_and_mutable_collections(self) -> None:
         """#2361 review: a quoted `--` before DROP TABLE; a module list changed through a subscript."""
         quoted = crg.revision_findings(revision(

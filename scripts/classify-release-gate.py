@@ -309,11 +309,21 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
         if isinstance(argument.func, ast.Attribute) and argument.func.attr == "bindparams":
             return _inspectable(argument.func.value, constants, loops, values, sink)
         name = argument.func.id if isinstance(argument.func, ast.Name) else getattr(argument.func, "attr", "")
-        return name == "text" and all(_inspectable(arg, constants, loops, values, sink) for arg in argument.args)
+        sql = _text_arguments(argument) if name == "text" else None
+        return sql is not None and all(_inspectable(arg, constants, loops, values, sink) for arg in sql)
     return False
 
 
 EXECUTE_CALLS = {"execute", "exec_driver_sql", "executescript"}
+
+
+def _text_arguments(call: ast.Call) -> list[ast.AST] | None:
+    """The SQL given to text(...): positional or `text=` (#2361 review). None (not inspectable) for *args, **kwargs,
+    any other keyword, or no SQL at all."""
+    if any(isinstance(arg, ast.Starred) for arg in call.args) or any(k.arg != "text" for k in call.keywords):
+        return None
+    sql = [*call.args, *(k.value for k in call.keywords)]
+    return sql or None
 
 
 def _sql_arguments(call: ast.Call) -> list[ast.AST]:
@@ -401,7 +411,8 @@ def _literal_sql(value: ast.AST) -> bool:
         if isinstance(value.func, ast.Attribute) and value.func.attr == "bindparams":
             return _literal_sql(value.func.value)
         name = value.func.id if isinstance(value.func, ast.Name) else getattr(value.func, "attr", "")
-        return name == "text" and bool(value.args) and all(_literal_sql(arg) for arg in value.args)
+        sql = _text_arguments(value) if name == "text" else None
+        return sql is not None and all(_literal_sql(arg) for arg in sql)
     return False
 
 
@@ -522,7 +533,11 @@ def revision_findings(source: str) -> list[str]:
                         constants.discard(name)
                         values.pop(name, None)
         elif not isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.Expr, ast.FunctionDef, ast.AsyncFunctionDef)):
-            for name in _bindings(ast.Module(body=[node], type_ignores=[])):
+            rebound = set(_bindings(ast.Module(body=[node], type_ignores=[])))
+            # module-level `for` targets rebind too (#2361 review)
+            rebound.update(name for inner in ast.walk(node) if isinstance(inner, (ast.For, ast.AsyncFor))
+                           for name in _target_names(inner.target))
+            for name in rebound:
                 constants.discard(name)
                 values.pop(name, None)
     for node in ast.walk(tree):
