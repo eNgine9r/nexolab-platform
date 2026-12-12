@@ -1329,7 +1329,7 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   await expect(registry.getByText(/Придатність для розрахунків ще не визначено/)).toBeVisible();
   await expect(registry.getByRole("heading", { name: "RFX11 pressure transmitter" }).first()).toBeVisible();
 
-  const signalForm = registry.getByText("Новий Signal", { exact: true }).locator("..");
+  const signalForm = registry.getByText("Новий сигнал", { exact: true }).locator("..");
   let signalWrites = 0;
   page.on("request", (request) => {
     if (
@@ -1353,9 +1353,9 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
     await expect(quantity).toHaveValue("pressure");
     await expect(signalForm.getByLabel("Новий: ключ сигналу")).toHaveValue("pressure.2");
     await expect(signalForm.getByLabel("Новий сигнал: одиниця вимірювання")).toHaveValue("");
-    await expect(signalForm.getByRole("button", { name: "Створити Signal" })).toBeDisabled();
+    await expect(signalForm.getByRole("button", { name: "Створити сигнал" })).toBeDisabled();
     await signalForm.getByLabel("Новий сигнал: одиниця вимірювання").selectOption("bar");
-    await expect(signalForm.getByRole("button", { name: "Створити Signal" })).toBeEnabled();
+    await expect(signalForm.getByRole("button", { name: "Створити сигнал" })).toBeEnabled();
     await expect
       .poll(() =>
         page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
@@ -1363,7 +1363,7 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
       .toBe(true);
     expect(signalWrites).toBe(0);
   }
-  await signalForm.getByRole("button", { name: "Створити Signal" }).click();
+  await signalForm.getByRole("button", { name: "Створити сигнал" }).click();
   await expect(registry.getByText("RFX11 suction pressure", { exact: true }).first()).toBeVisible();
   expect(signalWrites).toBe(1);
 
@@ -1371,9 +1371,9 @@ test("authors an accepted Instrument and Signal before binding it through RFX-10
   await acceptanceSection.getByLabel("Придатність для розрахунків").selectOption("accepted");
   await acceptanceSection.getByLabel("Позначка стану").fill("rfx11-browser-accepted");
   await acceptanceSection.getByLabel("Діє з").fill("2026-09-18T10:00");
-  await acceptanceSection.getByRole("button", { name: "Додати acceptance record" }).click();
+  await acceptanceSection.getByRole("button", { name: "Додати запис придатності" }).click();
   await expect(registry.getByText(/Прилад визнано придатним для розрахунків/)).toBeVisible();
-  await expect(acceptanceSection.getByText(/r1 · accepted/)).toBeVisible();
+  await expect(acceptanceSection.getByText(/Запис 1 · придатний/)).toBeVisible();
 
   const instrumentsResponse = await page.request.get(`${apiBaseUrl}/api/v1/instrumentation/instruments`);
   expect(instrumentsResponse.status()).toBe(200);
