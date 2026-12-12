@@ -1,3 +1,21 @@
+## 2026-12-12 (33) — one frontend on HTTPS and LAN: `main` `42cb3a3a` (owner-approved)
+
+- **HTTPS (`:3105`).** The agent deployed with the owner's approval in words, through the Operator Broker.
+  - `deploy.https-frontend prepare`: receipt 1113, `PREPARE_PASS`.
+  - `execute`: receipt 1114, 21:46:18–21:46:29 UTC, `HTTPS_FRONTEND_GREEN`.
+  - Artifact: same-origin ZIP `93f4261b…`, build `YHcuSbhGBQwkBfBFAvrcn`.
+  - Previous: `ce27c7ff` / `3NNd0NPE…`; rollback is `phase=rollback`.
+- **LAN gateway.** The owner ran `lan-gateway-upstream.py switch --execute` from the checksum-pinned package `~/owner-outbox/lan-gateway-switch-42cb3a3a` (`SHA256SUMS` `609833f7…`). Result: `SWITCHED_VERIFIED` to `127.0.0.1:3105`. The Docker dashboard stays running as the instant rollback (`rollback --execute`).
+- **Agent checks after the deploy:**
+  - LAN and `:3105` report the same identity;
+  - gateway health OK;
+  - the public link redirects to the Google sign-in;
+  - pages 200;
+  - API without a session 401, WebSocket handshake 101;
+  - the Smart Layout chunk is served.
+- **Owner checks:** 13 containers running, 53 GiB free, 1708 MiB RAM available.
+- **Observation:** seven days, until 2026-12-19. Then the retirement plan (#2366): `:3104`, then the Docker dashboard and old builds.
+
 ## 2026-12-12 (32) — Owner directive «FULL AUTONOMOUS ENGINEERING MODE»: Backup Lite, release gates, AI-03b, retention, unified frontend package
 
 **Backup Lite and release gates (priority 1)**

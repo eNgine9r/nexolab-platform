@@ -14218,7 +14218,7 @@
       "issue": 2330,
       "title": "Unified frontend runtime: one same-origin artifact, one loopback runtime, two gateways",
       "lifecycle": "in_progress",
-      "scope": "Owner request 2026-12-12. ADR 0013 and the read-only before/after probe (PR #2331); then release tooling (deploy.https-frontend accepts the same-origin contract), the LAN gateway upstream switch, controlled retirement of the Docker dashboard, :3104 and dead units. Every production step needs separate approval. ADR 0013 + probe merged #2331 cbb9c396; HTTPS accepts same-origin merged #2333 bfdc554c (Broker 1.20.0, not installed).",
+      "scope": "Owner request 2026-12-12. ADR 0013 and the read-only before/after probe (PR #2331); then release tooling (deploy.https-frontend accepts the same-origin contract), the LAN gateway upstream switch, controlled retirement of the Docker dashboard, :3104 and dead units. Every production step needs separate approval. ADR 0013 + probe merged #2331 cbb9c396; HTTPS accepts same-origin merged #2333 bfdc554c (Broker 1.20.0, not installed). 2026-12-12: :3105 deployed with same-origin 42cb3a3a (receipts 1113/1114) and LAN switched; observation until 2026-12-19, then #2366.",
       "branch": "docs/2330-unified-frontend-adr",
       "depends_on": [],
       "permitted_paths": [
@@ -14233,7 +14233,7 @@
       "issue": 2339,
       "title": "Rehearse a reversible LAN gateway switch to the verified same-origin runtime",
       "lifecycle": "needs_validation",
-      "scope": "Parent #2330, ADR 0013. Owner-run lan-gateway-upstream.py (dry run by default, fixed upstreams, one managed drop-in, journal, verified automatic restore) and an isolated rehearsal on the real gateway. Site switch needs Broker 1.20.0, a same-origin release on :3105 and separate owner approval. Merged #2340 790e672b; site switch unverified (needs Broker 1.20.0, a same-origin release on :3105 and owner approval).",
+      "scope": "Parent #2330, ADR 0013. Owner-run lan-gateway-upstream.py (dry run by default, fixed upstreams, one managed drop-in, journal, verified automatic restore) and an isolated rehearsal on the real gateway. Site switch needs Broker 1.20.0, a same-origin release on :3105 and separate owner approval. Merged #2340 790e672b; site switch unverified (needs Broker 1.20.0, a same-origin release on :3105 and owner approval). 2026-12-12: owner ran switch --execute, SWITCHED_VERIFIED to 127.0.0.1:3105 (42cb3a3a/YHcuSbhG); Docker dashboard kept as rollback.",
       "branch": "feat/2339-lan-gateway-switch-rehearsal",
       "depends_on": [
         2330
@@ -14338,8 +14338,8 @@
     {
       "issue": 2360,
       "title": "Backup Lite runner: authenticated capture, same-host isolated restore check, verified retention",
-      "lifecycle": "in_progress",
-      "scope": "Owner directive 2026-12-12 priority 1. Local restore mode, orchestrator, units, owner package and tests; source only, installation by the owner.",
+      "lifecycle": "review",
+      "scope": "Owner directive 2026-12-12 priority 1. Local restore mode, orchestrator, units, owner package and tests; source only, installation by the owner. PR #2373.",
       "branch": "feat/2360-backup-lite-runner",
       "depends_on": [
         2359

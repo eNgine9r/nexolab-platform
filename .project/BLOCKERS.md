@@ -1,9 +1,6 @@
 ## 2026-12-12 (23:40 EET) — owner decisions open after the autonomous-mode directive
 
-- **Unified frontend.**
-  - Deploy the verified same-origin ZIP `93f4261b…` (`main` `42cb3a3a`) to `:3105` with `deploy.https-frontend` prepare and execute. Rollback goes to the current `3NNd0NPE…`.
-  - Then the LAN switch: `lan-gateway-upstream.py check`, then `switch --execute`.
-  - Both need the owner's approval in words.
+- **Unified frontend:** done on 2026-12-12 (HTTPS deploy and LAN switch). The retirement of `:3104` and of the Docker dashboard waits for seven days of observation, until 2026-12-19, and the owner's approval per step (#2366).
 - **DR #1428.** The owner's steps remain: step 7 `verify` with the key, then B, C and D. Under ADR 0014, B (key custody) stays an owner step even after Backup Lite.
 - **AI Lite.** No model fits the Pi. A LAN inference node for Qwen3-1.7B Q3_K_M is the owner's hardware decision.
 - **#2357.** Remote access (Desktop Commander) on demand, and the desktop session: owner decisions.
