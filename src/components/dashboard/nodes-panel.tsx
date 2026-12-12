@@ -6,15 +6,15 @@ import { Sparkline } from "./sparkline";
 
 function stateLabel(node: EdgeNode): string {
   if (node.state === "standby") {
-    return "Standby";
+    return "Резерв";
   }
   if (node.state === "warning") {
-    return "Warning";
+    return "Попередження";
   }
   if (node.state === "offline") {
-    return "Offline";
+    return "Не на зв’язку";
   }
-  return "Online";
+  return "На зв’язку";
 }
 
 function stateColor(node: EdgeNode): string {

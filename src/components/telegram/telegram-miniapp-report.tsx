@@ -183,7 +183,7 @@ function LoadPanel({ state, onRetry }: { state: Exclude<LoadState["kind"], "read
     ],
     report_required: [
       "Оберіть конкретний звіт",
-      "Відкрийте «Відкрити NEXOLAB» у повідомленні зі звітом — Mini App не вибирає persisted snapshot самостійно.",
+      "Відкрийте «Відкрити NEXOLAB» у повідомленні зі звітом — Mini App сам не вибирає, який збережений звіт показати.",
     ],
     denied: [
       "Доступ не підтверджено",
@@ -322,7 +322,7 @@ function ReportView({ snapshot }: { snapshot: JsonRecord }) {
               />
             ))
           ) : (
-            <UnavailableRow text="Список M-пакетів недоступний у цьому snapshot." />
+            <UnavailableRow text="Список M-пакетів у цьому збереженому звіті недоступний." />
           )}
         </div>
       </section>
@@ -401,7 +401,7 @@ function ReportView({ snapshot }: { snapshot: JsonRecord }) {
       </section>
 
       <footer className="px-2 pt-1 text-center text-[10px] leading-4 text-slate-500">
-        NEXOLAB Mini App показує persisted snapshot. Керування обладнанням, підтвердження тривог і
+        NEXOLAB Mini App показує збережений знімок звіту. Керування обладнанням, підтвердження тривог і
         адміністративні дії відсутні.
       </footer>
     </div>
@@ -522,7 +522,7 @@ function QualityWarning({ reasons }: { reasons: string[] }) {
           <p className="mt-1 text-[11px] leading-4 text-amber-100/65">
             {reasons.length
               ? reasons.map(qualityReason).join(" · ")
-              : "Частина evidence у вікні звіту недоступна."}
+              : "Частина даних у вікні звіту недоступна."}
           </p>
         </div>
       </div>
@@ -598,20 +598,20 @@ function energyValue(section: JsonRecord): string {
   return section.status !== "available" || n === null ? "Недоступно" : `${n.toFixed(2)} kWh`;
 }
 function energyEvidence(section: JsonRecord): string {
-  if (section.status === "available") return "evidence валідний";
+  if (section.status === "available") return "дані достовірні";
   const reason = text(section.reason);
   return (
     (
       {
         not_configured: "джерело не налаштоване",
         unsupported_metric: "метрика не підтримується",
-        boundary_evidence_missing: "немає boundary evidence",
-        boundary_evidence_stale: "boundary evidence застарілий",
-        invalid_evidence: "evidence невалідний",
+        boundary_evidence_missing: "немає показів на межах вікна",
+        boundary_evidence_stale: "покази на межах вікна застарілі",
+        invalid_evidence: "дані недостовірні",
         counter_discontinuity: "розрив лічильника",
         continuity_gap: "розрив безперервності",
       } as Record<string, string>
-    )[reason ?? ""] ?? "evidence недоступний"
+    )[reason ?? ""] ?? "дані недоступні"
   );
 }
 function duration(section: JsonRecord): string {
@@ -634,7 +634,7 @@ function derivedMetric(value: unknown, unit: string): string {
 function unavailableReason(reason: string | null): string {
   return (
     (
-      { no_data: "немає даних", stale: "застарілі дані", invalid_quality: "невалідна якість" } as Record<
+      { no_data: "немає даних", stale: "застарілі дані", invalid_quality: "недостовірні покази" } as Record<
         string,
         string
       >
@@ -653,11 +653,11 @@ function qualityReason(value: string): string {
       {
         m_packet_coverage_incomplete: "неповне покриття M-пакетів",
         compressor_coverage_incomplete: "неповне покриття компресора",
-        energy_evidence_unavailable: "energy evidence недоступний",
+        energy_evidence_unavailable: "дані енергії недоступні",
         defrost_evidence_unavailable: "відтайка недоступна",
         defrost_coverage_incomplete: "неповне покриття відтайки",
       } as Record<string, string>
-    )[value] ?? "частина evidence недоступна"
+    )[value] ?? "частина даних недоступна"
   );
 }
 function formatDate(value: string | null): string {
