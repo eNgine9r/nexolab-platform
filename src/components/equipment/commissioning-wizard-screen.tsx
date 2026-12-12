@@ -1249,10 +1249,9 @@ function ProfileStep({
             <h3 className="font-semibold text-white">{profile.displayName}</h3>
           </div>
           <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
-            <SummaryRow label="Ідентифікатор профілю" value={profile.id} />
-            <SummaryRow label="Версія" value={profile.version} />
+            {/* #1923 P3: no internal profile id, version or capability code for the operator */}
             <SummaryRow label="Протокол" value="Modbus RTU" />
-            <SummaryRow label="Підтримка" value={profile.capabilityStatus} />
+            <SummaryRow label="Підтримка" value={CAPABILITY_TEXT[profile.capabilityStatus]} />
             <SummaryRow
               label="Активація"
               value={
@@ -1364,8 +1363,8 @@ function ReviewStep({
         {unsupported
           ? "Цей прилад не підтримується: чернетку буде збережено, але перевірку запустити не можна."
           : profile?.activationSupported === false
-            ? "Збереження створює commissioning intent для discovery/preflight. Активація опитування для цього профілю вимкнена."
-            : "Збереження створює лише commissioning intent. Воно не активує опитування."}
+            ? "Збереження лише записує план підключення для пошуку й перевірки читанням. Робоче опитування для цього профілю вимкнене."
+            : "Збереження лише записує план підключення. Опитування воно не вмикає."}
       </div>
     </StepFrame>
   );
@@ -1564,9 +1563,8 @@ function ActivationPanel({
             <dl className="mt-2 space-y-1">
               <div>
                 <dt className="inline text-slate-500">Профіль: </dt>
-                <dd className="inline">
-                  {plan.profileId} · {plan.profileVersion}
-                </dd>
+                {/* #1923 P3: the profile's name, never its internal id and version */}
+                <dd className="inline">{profile?.id === plan.profileId ? profile.displayName : "—"}</dd>
               </div>
               <div>
                 <dt className="inline text-slate-500">Вузол / шина: </dt>
@@ -1731,7 +1729,6 @@ function CommissioningSummary({
         <SummaryRow label="Профіль" value={profile?.displayName ?? "Потрібен профіль"} />
         <SummaryRow label="Підключення" value={`${draft.nodeId ?? "—"} · ${draft.busId ?? "—"}`} />
         <SummaryRow label="Прив’язка" value={equipment?.name ?? "Не вибрано"} />
-        <SummaryRow label="Версія" value={session ? String(session.version) : "—"} />
       </dl>
       <div className="mt-5 rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-[10px] leading-4 text-amber-100/80">
         Перевірка обладнання: {preflight ? evidenceLabel(preflight.evidenceLevel) : "не виконувалась"}
@@ -1744,6 +1741,11 @@ function CommissioningSummary({
     </aside>
   );
 }
+
+const CAPABILITY_TEXT: Record<SupportedDeviceProfile["capabilityStatus"], string> = {
+  repository_supported: "Підтримується; на обладнанні ще не перевірено",
+  repository_supported_hardware_evidenced: "Підтримується й перевірено на обладнанні",
+};
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (

@@ -342,6 +342,35 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     );
   });
 
+  it("describes a chosen profile in plain words, without internal ids, versions or codes (#1923)", async () => {
+    const savedSession: CommissioningSession = {
+      ...persistedSession,
+      lifecycle: "ready_for_preflight",
+      manufacturer: "Danfoss",
+      model: "AK-CC25 Pro",
+      profileId: danfossProfile.id,
+      profileVersion: danfossProfile.version,
+      transportKind: "modbus_rtu",
+      unitId: 35,
+      version: 2,
+    };
+    const repository = commissioningRepository(async () => savedSession, {
+      listProfiles: async () => [danfossProfile],
+      listConnections: async () => connectionInventory,
+    });
+    runtimeFactory.create.mockReturnValue(runtime(repository));
+
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Danfoss AK-CC25 Pro" });
+    fireEvent.click(screen.getByRole("button", { name: /Профіль$/u }));
+
+    expect(await screen.findByText("Підтримується й перевірено на обладнанні")).toBeInTheDocument();
+    expect(screen.queryByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).not.toBeInTheDocument();
+    expect(screen.queryByText("repository_supported_hardware_evidenced")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ідентифікатор профілю")).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/commissioning intent|discovery\/preflight/u);
+  });
+
   it("clears a stale inventory error after the adapter finder reloads successfully", async () => {
     const listConnections = vi
       .fn<CommissioningRepository["listConnections"]>()
@@ -444,7 +473,9 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     fireEvent.click(screen.getByRole("button", { name: /Профіль/ }));
 
     expect(screen.getAllByText("Danfoss AK-CC25 Pro").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).toBeInTheDocument();
+    // #1923: the support in words, never the internal version string
+    expect(screen.getByText("Підтримується й перевірено на обладнанні")).toBeInTheDocument();
+    expect(screen.queryByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).not.toBeInTheDocument();
     expect(screen.getByText("Вимкнено — лише пошук і перевірка")).toBeInTheDocument();
     expect(screen.getByText(/Робоче опитування та активація недоступні/)).toBeInTheDocument();
 
