@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T19:30:00Z",
+  "timestamp": "2026-12-12T20:30:00Z",
   "actor": "claude",
-  "event": "AI-08 part 1 evidence views #2314 merged (2e3efe98) after exact-head GREEN; AI-08 part 2 (charts in answers) remains in progress. Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
+  "event": "AI assistant build switch #2316 merged (dc14c05a): off unless NEXT_PUBLIC_NEXOLAB_ASSISTANT=on; release builds ship no assistant; update package plan S2 «off in S1». Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -6710,7 +6710,8 @@
       "AI-05": "83ebc514",
       "AI-07": "8f44b891",
       "AI-09": "28a842f1",
-      "AI-08_part_1": "2e3efe98"
+      "AI-08_part_1": "2e3efe98",
+      "AI-11_part_1_switch": "dc14c05a"
     },
     "review": {},
     "model_decision": "none accepted (2026-12-11); planning below target; 0.6B rejected as explainer (sign); 1.7B 100 % fidelity but above the Pi 1 GiB limit; nothing on the Pi",
@@ -6725,7 +6726,8 @@
     "scheme_sensor_limit": 48,
     "next": {
       "AI-08_part_2": 2285
-    }
+    },
+    "ai_in_release": "off by default (NEXT_PUBLIC_NEXOLAB_ASSISTANT not set by release scripts); turning on needs owner approval (AI-11)"
   },
   "space_cleanup_2026_12_11": {
     "approval": "owner 2026-12-11, items a–e through the Operator Broker with conditions",
