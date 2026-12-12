@@ -209,6 +209,15 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_loop_variables_shadow_module_values(self) -> None:
+        """#2361 review: `for verb in ("DROP",)` shadows module `verb = "SELECT"`."""
+        looped = crg.revision_findings(revision('    for verb in ("DROP",):\n        op.execute(f"{verb} TABLE old_data")',
+                                                '    op.create_table("old_data")', 'verb = "SELECT"\n'))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", looped)
+        computed = crg.revision_findings(revision('    for SQL in build():\n        op.execute(SQL)', "    pass",
+                                                  'SQL = "SELECT 1"\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", computed)
+
     def test_aliases_and_return_wrapped_helpers_are_followed(self) -> None:
         """#2361 review: `statement = SQL` after shadowing; `return _unsupported()` in downgrade()."""
         prelude = 'SQL = "SELECT 1"\n'
@@ -323,6 +332,14 @@ class ClassifyTests(unittest.TestCase):
                 compose = crg.classify([("M", "infrastructure/compose/compose.central.yaml")], self.read({}),
                                        component)
                 self.assertEqual(compose["category"], "critical-infra")
+
+    def test_image_publishing_workflows_ship_in_the_images(self) -> None:
+        """#2361 review: these workflows build and publish runtime images."""
+        edge = crg.classify([("M", ".github/workflows/edge-image.yml")], self.read({}), "agent")
+        self.assertEqual(edge["category"], "backend-compatible")
+        chain = crg.classify([("M", ".github/workflows/container-supply-chain.yml")], self.read({}), "backend")
+        self.assertEqual(chain["category"], "backend-compatible")
+        self.assertEqual(crg.path_category(".github/workflows/ci.yml"), "no-runtime")
 
     def test_a_frontend_release_follows_the_backend(self) -> None:
         report = crg.classify([("M", "src/a.ts")], self.read({}), "frontend", backend_changed=True)

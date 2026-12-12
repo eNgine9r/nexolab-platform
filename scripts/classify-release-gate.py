@@ -137,6 +137,9 @@ BUILD_INPUTS = {
     ".github/workflows/frontend-release-artifact.yml": ("frontend", frozenset({"frontend"})),
     "scripts/build-offline-bundle.sh": ("backend-compatible", frozenset({"frontend", "backend", "agent"})),
     ".github/workflows/offline-bundle.yml": ("backend-compatible", frozenset({"frontend", "backend", "agent"})),
+    # #2361 review: workflows that build and publish runtime images
+    ".github/workflows/edge-image.yml": ("backend-compatible", frozenset({"agent"})),
+    ".github/workflows/container-supply-chain.yml": ("backend-compatible", frozenset({"backend", "agent"})),
 }
 # compose files define how the deployed containers run: they count for every component and for the host
 COMPOSE_PREFIXES = ("infrastructure/compose/", "infrastructure/offline/compose.")
@@ -211,10 +214,10 @@ def _strings(node: ast.AST, values: dict[str, list[str]], loops: dict) -> list[s
     if isinstance(node, ast.Constant) and isinstance(node.value, (str, int, float)) and not isinstance(node.value, bool):
         return [str(node.value)]
     if isinstance(node, ast.Name):
-        if node.id in values:
-            return values[node.id]
-        source = loops.get(node.id)
-        return None if source is None else _strings(source, values, {})
+        # #2361 review: a loop variable shadows a module value of the same name, so the loop is resolved first
+        if node.id in loops:
+            return _strings(loops[node.id], values, {})
+        return values.get(node.id)
     if isinstance(node, (ast.Tuple, ast.List)):
         result: list[str] = []
         for element in node.elts:
@@ -269,10 +272,9 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
             sink.extend(rendered)
         return True
     if isinstance(argument, ast.Name):
-        if argument.id in constants:
-            return True
-        source = loops.get(argument.id)
-        return source is not None and _inspectable(source, constants, values=values, sink=sink)
+        if argument.id in loops:  # the loop shadows a module constant of the same name (#2361 review)
+            return _inspectable(loops[argument.id], constants, values=values, sink=sink)
+        return argument.id in constants
     if isinstance(argument, ast.Starred):
         return _inspectable(argument.value, constants, loops, values, sink)
     if isinstance(argument, (ast.Tuple, ast.List)):
