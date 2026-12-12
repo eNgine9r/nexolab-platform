@@ -186,6 +186,23 @@ class ClassifyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             crg.classify(changes, self.read(texts), "dashboard")
 
+    def test_build_recipes_ship_in_the_artifact_they_build(self) -> None:
+        """#2361 review: the dashboard Dockerfile builds the released frontend artifact."""
+        for path in ("infrastructure/offline/Dockerfile.dashboard", "scripts/build-frontend-release-artifact.sh",
+                     ".github/workflows/frontend-release-artifact.yml"):
+            with self.subTest(path=path):
+                report = crg.classify([("M", path)], self.read({}), "frontend")
+                self.assertEqual(report["category"], "frontend")
+                self.assertTrue(any(gate.startswith("verified artifact") for gate in gates(report)))
+                self.assertEqual(crg.classify([("M", path)], self.read({}), "backend")["not_shipped_in_component"], 1)
+        bundle = crg.classify([("M", "scripts/build-offline-bundle.sh")], self.read({}), "agent")
+        self.assertEqual(bundle["category"], "backend-compatible")
+        for component in ("frontend", "backend", "agent", "all"):
+            with self.subTest(component=component):
+                compose = crg.classify([("M", "infrastructure/compose/compose.central.yaml")], self.read({}),
+                                       component)
+                self.assertEqual(compose["category"], "critical-infra")
+
     def test_a_frontend_release_follows_the_backend(self) -> None:
         report = crg.classify([("M", "src/a.ts")], self.read({}), "frontend", backend_changed=True)
         self.assertIn(crg.FRONTEND_FOLLOWS_BACKEND, gates(report))

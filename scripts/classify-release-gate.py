@@ -113,6 +113,18 @@ def matches(path: str, patterns) -> bool:
 
 COMPONENTS = ("all", "frontend", "backend", "agent")
 AGENT_PREFIXES = ("services/device-agent/", "config/")
+# #2361 review: build recipes ship in the artifact they build, wherever they live
+BUILD_INPUTS = {
+    "infrastructure/offline/Dockerfile.dashboard": ("frontend", frozenset({"frontend"})),
+    "infrastructure/offline/Dockerfile.dashboard.dockerignore": ("frontend", frozenset({"frontend"})),
+    "scripts/build-frontend-release-artifact.sh": ("frontend", frozenset({"frontend"})),
+    ".github/workflows/frontend-release-artifact.yml": ("frontend", frozenset({"frontend"})),
+    "scripts/build-offline-bundle.sh": ("backend-compatible", frozenset({"frontend", "backend", "agent"})),
+    ".github/workflows/offline-bundle.yml": ("backend-compatible", frozenset({"frontend", "backend", "agent"})),
+}
+# compose files define how the deployed containers run: they count for every component and for the host
+COMPOSE_PREFIXES = ("infrastructure/compose/", "infrastructure/offline/compose.")
+EVERYWHERE = frozenset({"frontend", "backend", "agent", "host"})
 
 
 def path_category(path: str) -> str | None:
@@ -120,26 +132,30 @@ def path_category(path: str) -> str | None:
     return path_rule(path)[0]
 
 
-def path_rule(path: str) -> tuple[str | None, str | None]:
-    """(category, shipping component); the component is None for paths that ship in no application artifact
-    (no-runtime) and «host» for owner-installed infrastructure."""
+def path_rule(path: str) -> tuple[str | None, frozenset[str] | None]:
+    """(category, components the path ships in); None components for paths that ship in no artifact
+    (no-runtime); «host» for owner-installed infrastructure."""
+    if path in BUILD_INPUTS:
+        return BUILD_INPUTS[path]
     if path.startswith(MIGRATIONS):
-        return "postgres-migration", "backend"
+        return "postgres-migration", frozenset({"backend"})
     if path in NO_RUNTIME_FILES or path.startswith(NO_RUNTIME_PREFIXES) or matches(path, NO_RUNTIME_GLOBS):
         return "no-runtime", None
     if path.startswith("docs/"):
         # owner tools and units shipped under docs/operations are installed on the host by the owner
         if path.endswith(".md") or not path.startswith("docs/operations/"):
             return "no-runtime", None
-        return "critical-infra", "host"
+        return "critical-infra", frozenset({"host"})
     if path in FRONTEND_FILES or path.startswith(FRONTEND_PREFIXES):
-        return "frontend", "frontend"
+        return "frontend", frozenset({"frontend"})
     if path.startswith(AGENT_PREFIXES):
-        return "backend-compatible", "agent"
+        return "backend-compatible", frozenset({"agent"})
     if path in BACKEND_FILES or path.startswith(BACKEND_PREFIXES):
-        return "backend-compatible", "backend"
+        return "backend-compatible", frozenset({"backend"})
+    if path.startswith(COMPOSE_PREFIXES):
+        return "critical-infra", EVERYWHERE
     if path.startswith(CRITICAL_PREFIXES):
-        return "critical-infra", "host"
+        return "critical-infra", frozenset({"host"})
     return None, None
 
 
@@ -206,7 +222,7 @@ def classify(changes: list[tuple[str, str]], read, component: str = "all",
         if category is None:
             unclassified.append(path)  # fail closed in every mode: it may be part of any artifact
             category = "critical-infra"
-        elif component != "all" and ships_in not in (None, component):
+        elif component != "all" and ships_in is not None and component not in ships_in:
             not_shipped += 1
             continue
         counts[category] = counts.get(category, 0) + 1
@@ -245,7 +261,8 @@ FRONTEND_FOLLOWS_BACKEND = ("compatibility: the backend changed after the deploy
 
 
 def backend_changed_since(repo: Path, deployed: str, head: str) -> bool:
-    return any(path_rule(path)[1] in ("backend", "agent") for _, path in git_changes(repo, deployed, head))
+    return any(path_rule(path)[1] and path_rule(path)[1] & {"backend", "agent"}
+               for _, path in git_changes(repo, deployed, head))
 
 
 def git_changes(repo: Path, base: str, head: str) -> list[tuple[str, str]]:

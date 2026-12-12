@@ -109,7 +109,7 @@ Two safety rules:
 | `critical-infra`     | the full recovery plan (off-device copy, key custody) and controlled acceptance                                                                                                      |
 | `irreversible-data`  | a separate owner approval naming the data a downgrade cannot restore                                                                                                                 |
 
-A frontend release counts only the paths that ship in the frontend artifact. Host tools and units ship in owner packages, which carry their own approval. A frontend release therefore needs no backup gate.
+A frontend release counts only the paths that ship in the frontend artifact, including its build recipes (the dashboard Dockerfile, the artifact build script and workflow); compose files count for every component. Host tools and units ship in owner packages, which carry their own approval. A frontend release therefore needs no backup gate.
 
 Production activation of any category still needs the owner's approval, as before.
 
