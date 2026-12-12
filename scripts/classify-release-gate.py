@@ -287,6 +287,43 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
     return False
 
 
+def _local_bindings(function, constants: set[str], values: dict[str, list[str]], loops: dict,
+                    sink: list[str]) -> tuple[set[str], dict[str, list[str]]]:
+    """#2361 review: a local assignment or a parameter shadows a module constant. A shadowed name stays trusted only
+    when every local value is itself inspectable (its rendered texts go to ``sink``); otherwise it is not."""
+    bound: dict[str, list] = {}
+    arguments = function.args
+    for argument in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs,
+                     *(a for a in (arguments.vararg, arguments.kwarg) if a)]:
+        bound.setdefault(argument.arg, []).append(None)
+    for node in ast.walk(function):
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    bound.setdefault(target.id, []).append(node.value)
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.NamedExpr)) and isinstance(node.target, ast.Name):
+            bound.setdefault(node.target.id, []).append(None)  # computed or annotated: not trusted
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            for item in node.items:
+                if isinstance(item.optional_vars, ast.Name):
+                    bound.setdefault(item.optional_vars.id, []).append(None)
+    local_constants, local_values = set(constants), dict(values)
+    for name, assigned in bound.items():
+        if name in loops:
+            continue
+        if all(value is not None and _inspectable(value, constants, loops, values, sink) for value in assigned):
+            local_constants.add(name)
+            options = [_strings(value, values, loops) for value in assigned]
+            if all(option is not None for option in options):
+                local_values[name] = [text for option in options for text in option]
+            else:
+                local_values.pop(name, None)
+        else:
+            local_constants.discard(name)
+            local_values.pop(name, None)
+    return local_constants, local_values
+
+
 def _called_helper(statement: ast.stmt, helpers: dict):
     """The local helper a statement only calls (`_helper()` as a bare expression), or None."""
     if (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call)
@@ -373,11 +410,13 @@ def revision_findings(source: str) -> list[str]:
         for function in _reachable(upgrade, helpers):
             loops = {node.target.id: node.iter for node in ast.walk(function)
                      if isinstance(node, ast.For) and isinstance(node.target, ast.Name)}
+            local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
                 if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:
                     findings.append(f"upgrade() calls {node.attr}")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "execute"
-                        and node.args and not _inspectable(node.args[0], constants, loops, values, rendered)):
+                        and node.args and not _inspectable(node.args[0], local_constants, loops, local_values,
+                                                           rendered)):
                     findings.append("upgrade() executes an expression that cannot be inspected")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                         and node.func.id not in helpers and node.func.id not in SAFE_CALLS

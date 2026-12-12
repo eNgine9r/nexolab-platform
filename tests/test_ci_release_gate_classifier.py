@@ -186,6 +186,21 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertIn("downgrade() does nothing", crg.revision_findings(revision(add, body)))
 
+    def test_local_bindings_shadow_module_constants(self) -> None:
+        """#2361 review: a local `SQL = "DROP" + " TABLE x"` shadows a trusted module constant `SQL`."""
+        prelude = 'SQL = "SELECT 1"\n'
+        shadowed = crg.revision_findings(revision('    SQL = "DROP" + " TABLE old_data"\n    op.execute(SQL)',
+                                                  '    op.create_table("old_data")', prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", shadowed)
+        helper = ('def _run(SQL) -> None:\n    op.execute(SQL)\n\n\n' + prelude)
+        parameter = crg.revision_findings(revision('    _run("DROP TABLE old_data")', "    pass", helper))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", parameter)
+        literal = crg.revision_findings(revision('    SQL = "DROP TABLE old_data"\n    op.execute(SQL)', "    pass",
+                                                 prelude))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", literal)
+        rendered = crg.revision_findings(revision('    verb = "DROP"\n    op.execute(f"{verb} TABLE old_data")', "    pass"))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", rendered)
+
     def test_destructive_sql_inside_downgrade_only_is_reversible(self) -> None:
         text = revision('    op.execute("INSERT INTO t VALUES (1)")', '    op.execute("DELETE FROM t WHERE id = 1")')
         self.assertEqual(crg.revision_findings(text), [])
