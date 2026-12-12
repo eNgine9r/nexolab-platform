@@ -37,6 +37,7 @@ class SessionBindingCreate(ConfigurationCommand):
     channel_id: str = Field(min_length=1, max_length=128)
     metric: str = Field(min_length=1, max_length=128)
     unit: str | None = Field(default=None, max_length=32)
+    analog_mode: int | None = Field(default=None, strict=True, ge=0, le=4)
     binding_metadata: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("node_id", "equipment_id", "channel_id", "metric", "unit")
@@ -62,6 +63,7 @@ class SessionBindingOptionRead(BaseModel):
     profile_version: str
     register_key: str
     register_address: int
+    analog_mode: int | None = None
 
 
 class SessionBindingRemove(ConfigurationCommand):

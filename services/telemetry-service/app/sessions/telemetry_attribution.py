@@ -476,6 +476,36 @@ def resolve_telemetry_context(
     )
 
 
+_COMMISSIONED_SOURCES = {
+    "XJP60D-S": "dixell-xjp60d-sections",
+    "SDM120M": "eastron-sdm120m",
+    "WAVESHARE-8AI": "waveshare-analog-input-8ch-b-v3",
+}
+
+
+def _matches_capture_contract(binding: dict, event: TelemetryEvent) -> bool:
+    # Only the new bus-scoped identities have a commissioned contract. Legacy
+    # snapshots may contain arbitrary client metadata, including analog_mode.
+    family, separator, _ = event.equipment_id.partition(":")
+    source = _COMMISSIONED_SOURCES.get(family)
+    if not separator or source is None:
+        return True
+    metadata = binding.get("metadata")
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("device_type") != source
+        or event.source != source
+        or event.unit != binding.get("unit")
+    ):
+        return False
+    if family == "WAVESHARE-8AI":
+        # E.g. 0–20 mA and 4–20 mA both publish uA. Missing mode evidence
+        # cannot identify which range produced the sample.
+        mode = metadata.get("analog_mode")
+        return type(mode) is int and type(event.raw_status) is int and event.raw_status == mode
+    return True
+
+
 def _snapshot_binding_id(
     payload: Any,
     event: TelemetryEvent,
@@ -488,7 +518,7 @@ def _snapshot_binding_id(
             "configuration snapshot payload has no bindings list"
         )
 
-    matching_ids: list[str] = []
+    match: dict | None = None
     for binding in bindings:
         if not isinstance(binding, dict):
             raise TelemetryAttributionError(
@@ -505,13 +535,16 @@ def _snapshot_binding_id(
                 raise TelemetryAttributionError(
                     "configuration snapshot binding has no valid identifier"
                 )
-            matching_ids.append(binding_id)
+            if match is not None:
+                raise TelemetryAttributionError(
+                    "configuration snapshot contains duplicate telemetry identities"
+                )
+            match = binding
 
-    if len(matching_ids) > 1:
-        raise TelemetryAttributionError(
-            "configuration snapshot contains duplicate telemetry identities"
-        )
-    return matching_ids[0] if matching_ids else None
+    # An incompatible reading still belongs in ordinary telemetry history.
+    if match is None or not _matches_capture_contract(match, event):
+        return None
+    return match["id"]
 
 
 def _attributed_sample_select() -> Any:

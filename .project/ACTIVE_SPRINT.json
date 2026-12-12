@@ -14261,12 +14261,27 @@
     {
       "issue": 2349,
       "title": "Exclude retired instruments from per-device interval controls",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "scope": "Render only non-retired devices in the settings override list. Preserve the complete registry response, current controls and saved records.",
       "branch": "fix/2349-retired-device-controls",
       "depends_on": [],
       "permitted_paths": [
         "src/components/settings/",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2350,
+      "title": "Authorize confirmed commissioned channels for new session bindings",
+      "lifecycle": "needs_validation",
+      "scope": "Use one local resolver for production choices and individual binds. Preserve archived session identity and the fixed reference preset.",
+      "branch": "feat/2350-commissioned-session-bindings",
+      "depends_on": [],
+      "permitted_paths": [
+        "services/telemetry-service/app/main.py",
+        "services/telemetry-service/app/refrigeration/commissioned_channels.py",
+        "services/telemetry-service/app/sessions/",
+        "services/telemetry-service/tests/",
         ".project/"
       ]
     }
