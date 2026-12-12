@@ -1043,11 +1043,12 @@ function withNumberWords(text: string): string {
     .replace(/(?<![\p{L}])half(?:\s+an?)?[\s-]+hour(?![\p{L}])/giu, "0.5 hour")
     .replace(/(?<![\p{L}])пів\s*(годин\p{L}*|доб\p{L}*)/giu, "0.5 $1")
     .replace(/(?<![\p{L}])півтор[аи]\s+(годин\p{L}*|доб\p{L}*)/giu, "1.5 $1");
-  // «1/2 hour», «3/4 години» → 0.5, 0.75 (exact to two decimals; other fractions stay and are asked about)
+  // «1/2 hour», «3/4 години» → 0.5, 0.75; a mixed number «1 1/2 hours» → 1.5 (exact to two decimals; other fractions
+  // stay and are asked about)
   result = result.replace(
-    new RegExp(String.raw`(?<![\p{N}.,/])(\d+)\s*/\s*(\d+)\s+(?=${TIME_UNIT})`, "giu"),
-    (whole: string, numerator: string, denominator: string) => {
-      const value = Number(numerator) / Number(denominator);
+    new RegExp(String.raw`(?<![\p{N}.,/])(?:(\d+)\s+)?(\d+)\s*/\s*(\d+)\s+(?=${TIME_UNIT})`, "giu"),
+    (whole: string, integer: string | undefined, numerator: string, denominator: string) => {
+      const value = Number(integer ?? 0) + Number(numerator) / Number(denominator);
       return Number(denominator) > 0 && Number.isInteger(value * 100) ? `${value} ` : whole;
     },
   );
