@@ -486,7 +486,8 @@ export function hasUnsupportedAggregation(text: string): boolean {
 }
 
 export function hasValueCondition(text: string): boolean {
-  const number = String.raw`[-−]?\d+(?:[.,]\d+)?`;
+  // #2279 review: an explicit plus («above +8 °C») is a value too
+  const number = String.raw`[-−+]?\d+(?:[.,]\d+)?`;
   const notDuration = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів))`;
   const words = String.raw`(?:above|below|over|under|exceed\p{L}*|greater than|less than|higher than|lower than|more than|at most|at least|up to|вище|нижче|більше|менше|понад|перевищ\p{L}*|щонайбільше|щонайменше)`;
   // #2279 review: a bounded range of values («between 2 and 8 °C», «від 2 до 8 °C») is a condition too; a value unit
@@ -1157,7 +1158,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     };
   }
   const unreadPeriod =
-    /(?<![\p{L}])(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
+    /(?<![\p{L}])(?:\d{1,2}\s+(?:march|may)|(?:march|may)\s+\d{1,2}(?![\p{N}:.])|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
       text,
     );
   if (unreadPeriod) {

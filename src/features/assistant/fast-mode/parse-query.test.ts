@@ -1034,6 +1034,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "температура вітрини від 2 до 8 °C",
       "датчики вітрини щонайменше 4 бар",
       "average temperature of CoolesSlim today between 2 and 8 degrees Celsius",
+      "average temperature of CoolesSlim today between -2 and +8 degrees Celsius",
+      "average temperature of CoolesSlim above +8 °C",
       "середня температура вітрини від 2 до 8 градусів",
     ]) {
       expect(hasValueCondition(question)).toBe(true);
@@ -1241,6 +1243,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "середня температура вітрини 10 грудня",
       "середня температура вітрини позавчора",
       "average temperature of CoolesSlim last night",
+      "average temperature of CoolesSlim on 10 March",
+      "average temperature of CoolesSlim on May 10",
     ]) {
       expect(parseQuery(question, CONTEXT)).toMatchObject({
         intent: "unavailable_or_invalid",
