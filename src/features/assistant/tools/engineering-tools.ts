@@ -75,6 +75,8 @@ export type SeriesStatistics = {
   nodeId?: string;
   equipmentId?: string;
   series?: SeriesPoint[];
+  /** How the aggregate returned the series: its readings themselves (`raw`) or bucket extrema (`aggregate`). */
+  seriesMode?: "raw" | "aggregate";
 };
 
 export type ToolContext = {
@@ -476,6 +478,7 @@ export async function getStatistics(context: ToolContext, params: Record<string,
           nodeId: item.node_id,
           equipmentId: item.equipment_id,
           series: seriesPoints(item, fromMs, bucketMs, toMs),
+          seriesMode: item.mode,
           provenance: {
             source: "GET /api/v1/telemetry/history/aggregate",
             period: {

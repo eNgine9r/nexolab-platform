@@ -25,6 +25,7 @@ type StatisticsItem = {
   nodeId?: string;
   equipmentId?: string;
   series?: SeriesPoint[];
+  seriesMode?: "raw" | "aggregate";
   provenance?: { period?: { from?: string; to?: string; label?: string } };
 };
 
@@ -85,9 +86,11 @@ export function answerChart(reply: Pick<AssistantReply, "mode" | "plan" | "evide
       // an empty bucket is a missing measurement, not a reading of another quality
       quality: "valid" as const,
     }));
-    // #2285 review: raw readings keep the continuity of their own cadence (the chart system's rule); aggregate
-    // readings of neighbouring buckets are never a gap
-    const maximumSourceGapMs = Math.max(deriveChartSourceGapMs(samples), bucketWidthMs * 2.5);
+    // #2285 review: raw readings keep the continuity of their own cadence alone (the chart system's rule); only the
+    // extrema of neighbouring aggregate buckets, up to two bucket widths apart, are never a gap
+    const cadenceGapMs = deriveChartSourceGapMs(samples);
+    const maximumSourceGapMs =
+      item.seriesMode === "raw" ? cadenceGapMs : Math.max(cadenceGapMs, bucketWidthMs * 2.5);
     series.push({
       identity,
       name: item.compactLabel || item.label || item.channelId,

@@ -127,4 +127,33 @@ describe("assistant answer chart (#2285, AI-08)", () => {
     );
     expect(chart?.scene.series[0].segments).toHaveLength(1);
   });
+
+  it("breaks raw readings at an outage, whatever the chart's window (#2285 review)", () => {
+    // two clusters of one-second readings, 30 minutes apart, in a 24-hour chart
+    const cluster = (startMs: number) =>
+      Array.from({ length: 60 }, (_, index) => [startMs + index * 1_000, 4] as [number, number]);
+    const chart = answerChart(
+      reply({
+        evidence: [
+          {
+            tool: "get_temperature_statistics",
+            params: {},
+            result: {
+              items: [
+                {
+                  channelId: "c1",
+                  seriesMode: "raw",
+                  series: [...cluster(0), ...cluster(30 * 60_000)],
+                  provenance: {
+                    period: { from: "1970-01-01T00:00:00.000Z", to: "1970-01-02T00:00:00.000Z" },
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    );
+    expect(chart?.scene.series[0].segments).toHaveLength(2);
+  });
 });
