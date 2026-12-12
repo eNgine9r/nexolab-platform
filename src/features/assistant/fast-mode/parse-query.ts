@@ -1832,6 +1832,11 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       ? (equipmentRef ?? (inherit ? (previous?.equipmentRef ?? null) : null))
       : (equipmentRef ?? (inherit ? previous?.equipmentRef : null) ?? context.currentEquipment ?? null);
     const statisticPeriod = period ?? inheritedPeriod;
+    const alarmFollowUp =
+      alerts &&
+      inherit &&
+      previous !== null &&
+      (previous.intent === "active_alerts" || previous.intent === "alert_history");
     if (
       inherit &&
       previous?.intent === "data_quality" &&
@@ -1878,8 +1883,19 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       sensorRef: sensor,
       equipmentRef: equipment,
       alertState: alerts ? alertStateOf(text) : null,
-      alertSeverity: alerts ? alertSeverityOf(text) : null,
-      timeRange: alerts ? period : statistic ? (statisticPeriod ?? { type: "relative", hours: 24 }) : period,
+      // #2279 review: an alarm follow-up keeps the filters it does not replace (severity, quantity, and the period of
+      // a history question), so the scope guard never broadens the journal
+      alertSeverity: alerts
+        ? (alertSeverityOf(text) ?? (alarmFollowUp ? (previous?.alertSeverity ?? null) : null))
+        : null,
+      timeRange: alerts
+        ? (period ??
+          (alarmFollowUp && intent === "alert_history" && previous?.intent === "alert_history"
+            ? (previous?.timeRange ?? null)
+            : null))
+        : statistic
+          ? (statisticPeriod ?? { type: "relative", hours: 24 })
+          : period,
       assumedPeriod: !alerts && statistic && !statisticPeriod,
       // #2279 review: a statistics follow-up that names a quantity but no calculation («And temperature today?» after
       // «maximum temperature … yesterday») keeps the previous calculation
@@ -1907,9 +1923,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
                   ? "pressure"
                   : TEMPERATURE.test(text)
                     ? "temperature"
-                    : // #2279 review: a quality follow-up that names no quantity keeps the previous one
-                      intent === "data_quality" && previous?.intent === "data_quality"
-                      ? previous.metric
+                    : // #2279 review: a quality or alarm follow-up that names no quantity keeps the previous one
+                      (intent === "data_quality" && previous?.intent === "data_quality") || alarmFollowUp
+                      ? (previous?.metric ?? null)
                       : null
               : null,
     });

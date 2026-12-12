@@ -1309,6 +1309,16 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("keeps alarm filters a follow-up does not replace (#2279 review)", () => {
+    const critical = parseQuery("critical alarm history", CONTEXT);
+    expect(critical.alertSeverity).toBe("critical");
+    expect(parseQuery("And resolved alarms?", { ...CONTEXT, previous: critical })).toMatchObject({
+      intent: "alert_history",
+      alertState: "resolved",
+      alertSeverity: "critical",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();
