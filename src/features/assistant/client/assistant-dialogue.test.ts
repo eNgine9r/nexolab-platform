@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   equipmentNamedByCode,
   failureMessage,
+  nextRememberedCabinet,
   parserEquipment,
   parserEquipmentFor,
   PERIOD_CHOICES,
@@ -96,5 +97,52 @@ describe("«AI Асистент» dialogue helpers (#2284, AI-07)", () => {
     expect(parserEquipmentFor("Яка зараз температура FIRSTCAB?", twins)).toEqual([
       { name: "SharedCabinet", aliases: ["FIRSTCAB", "SECONDCAB"] },
     ]);
+  });
+
+  it("remembers a cabinet named by code and carries it through follow-ups on the same name (#2284 review)", () => {
+    const turn = (at: string, equipmentRef: string | null) => ({ at, plan: { equipmentRef } });
+    const named = nextRememberedCabinet(null, {
+      explicitId: "cab-1",
+      rememberedId: null,
+      moved: true,
+      turn: turn("t1", "SharedCabinet"),
+    });
+    expect(named).toEqual({ id: "cab-1", at: "t1", name: "sharedcabinet" });
+    // six follow-ups on the same name: the cabinet moves with the newest turn
+    let current = named;
+    for (const at of ["t2", "t3", "t4", "t5", "t6", "t7"]) {
+      current = nextRememberedCabinet(current, {
+        explicitId: null,
+        rememberedId: "cab-1",
+        moved: true,
+        turn: turn(at, "SharedCabinet"),
+      });
+    }
+    expect(current).toEqual({ id: "cab-1", at: "t7", name: "sharedcabinet" });
+    // another equipment, an unanswered question or a dropped memory do not carry it
+    expect(
+      nextRememberedCabinet(current, {
+        explicitId: null,
+        rememberedId: "cab-1",
+        moved: true,
+        turn: turn("t8", "OtherCabinet"),
+      }),
+    ).toEqual(current);
+    expect(
+      nextRememberedCabinet(current, {
+        explicitId: null,
+        rememberedId: "cab-1",
+        moved: false,
+        turn: undefined,
+      }),
+    ).toEqual(current);
+    expect(
+      nextRememberedCabinet(current, {
+        explicitId: null,
+        rememberedId: null,
+        moved: true,
+        turn: turn("t9", "SharedCabinet"),
+      }),
+    ).toEqual(current);
   });
 });

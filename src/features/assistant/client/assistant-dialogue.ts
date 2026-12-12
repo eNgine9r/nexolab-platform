@@ -96,6 +96,38 @@ export function equipmentNamedByCodes(
     .map((item) => item.id);
 }
 
+export type RememberedCabinet = { id: string; at: string; name: string | null };
+
+/**
+ * #2284 review: the cabinet a dialogue named by its code, after one answered question. A question naming a code
+ * remembers that cabinet with its turn; a follow-up that stays on the same named equipment carries it to the new turn
+ * (so the six-turn cap never drops it); anything else keeps it as it was, to expire with its turn.
+ */
+export function nextRememberedCabinet(
+  remembered: RememberedCabinet | null,
+  answer: {
+    explicitId: string | null;
+    rememberedId: string | null;
+    moved: boolean;
+    turn: { at: string; plan: { equipmentRef: string | null } } | undefined;
+  },
+): RememberedCabinet | null {
+  const { explicitId, rememberedId, moved, turn } = answer;
+  if (!moved || !turn) return remembered;
+  const name = turn.plan.equipmentRef?.toLowerCase() ?? null;
+  if (explicitId) return { id: explicitId, at: turn.at, name };
+  if (
+    rememberedId &&
+    remembered &&
+    remembered.id === rememberedId &&
+    name !== null &&
+    name === remembered.name
+  ) {
+    return { ...remembered, at: turn.at };
+  }
+  return remembered;
+}
+
 /**
  * The parser's equipment for one question: grouped by name, unless the question names several cabinets by code, so
  * «FIRSTCAB і SECONDCAB» stays two pieces of equipment (asked about) even when they share a name.

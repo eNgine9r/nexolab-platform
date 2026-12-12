@@ -20,7 +20,9 @@ import {
   equipmentNamedByCode,
   failureMessage,
   MAX_QUESTION_LENGTH,
+  nextRememberedCabinet,
   parserEquipmentFor,
+  type RememberedCabinet,
 } from "./assistant-dialogue";
 
 /**
@@ -93,7 +95,7 @@ export function useAssistantDialogue(options: {
   const conversation = useRef<ConversationState>(emptyConversation());
   // the cabinet a question of this dialogue named by its code; its follow-ups stay on it
   // tied to the conversation turn it answered: it expires with that turn
-  const namedByCode = useRef<{ id: string; at: string } | null>(null);
+  const namedByCode = useRef<RememberedCabinet | null>(null);
   const active = useRef<AbortController | null>(null);
   const nextId = useRef(1);
 
@@ -208,8 +210,12 @@ export function useAssistantDialogue(options: {
           JSON.stringify(reply.conversation.turns.at(-1) ?? null) !==
           JSON.stringify(conversation.current.turns.at(-1) ?? null);
         conversation.current = reply.conversation;
-        const turn = reply.conversation.turns.at(-1);
-        if (explicit && moved && turn) namedByCode.current = { id: explicit, at: turn.at };
+        namedByCode.current = nextRememberedCabinet(namedByCode.current, {
+          explicitId: explicit,
+          rememberedId,
+          moved,
+          turn: reply.conversation.turns.at(-1),
+        });
         settle({ reply });
       } catch (error) {
         if (controller.signal.aborted) return;
