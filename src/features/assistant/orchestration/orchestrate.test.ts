@@ -338,6 +338,8 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     for (const question of [
       "Analyse energy of CoolesSlim yesterday",
       "Проаналізуй відтаювання вітрини за добу",
+      "Analyse alarms of CoolesSlim yesterday",
+      "Проаналізуй тривоги вітрини за тиждень",
     ]) {
       const reply = await answerQuestion(question, { run, explainer: model }, OPTIONS);
       expect(reply.mode, question).toBe("not_supported");

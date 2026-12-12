@@ -7,6 +7,7 @@ import {
 } from "../fast-mode/fast-answer";
 import {
   namedQuantities,
+  namesAlarms,
   namesComparison,
   namesOtherQuantity,
   normalizeQuery,
@@ -388,6 +389,16 @@ export async function answerQuestion(
     });
   }
 
+  if (namesAlarms(normalizeQuery(question))) {
+    // the alarm journal cannot be filtered by equipment or period yet; measurements are never its analysis
+    return reply(fast, state, {
+      mode: "not_supported",
+      text:
+        lang === "uk"
+          ? "Аналіз тривог асистент ще не робить: журнал тривог не фільтрується за обладнанням чи періодом. Температура чи тиск замість нього не підставляються."
+          : "The assistant cannot analyse alarms yet: the alarm journal cannot be filtered by equipment or period. Temperature or pressure is not given instead.",
+    });
+  }
   const quantities = analysisQuantities(target, question, previous);
   if (!quantities) {
     // the facts cover temperature and pressure only; another subject is never answered with them

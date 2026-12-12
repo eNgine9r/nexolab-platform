@@ -281,6 +281,11 @@ const DEFROST = stems("розморож", "відтав", "відтай", "ві�
  * #2282 (AI-05): a quantity other than temperature and pressure (energy, superheat, subcooling, evaporating or
  * condensing temperature, compressor, defrost), which the facts of an analysis cannot cover.
  */
+/** #2282 (AI-05): alarms are the question's subject («analyse the alarms»); measurement facts do not answer it. */
+export function namesAlarms(text: string): boolean {
+  return ALERTS.test(text);
+}
+
 export function namesComparison(text: string): boolean {
   return COMPARE.test(text);
 }
