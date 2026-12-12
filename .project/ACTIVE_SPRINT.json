@@ -14319,6 +14319,52 @@
       ]
     },
     {
+      "issue": 2365,
+      "title": "Single Google entry for the external monitor",
+      "lifecycle": "needs_validation",
+      "scope": "Opt-in protected gateway and named local sessions. No site activation, enrollment or permissions changes.",
+      "branch": "feat/google-sso-entry",
+      "depends_on": [],
+      "permitted_paths": [
+        "infrastructure/external-access/",
+        "scripts/inspection/nexolab_google_oauth_gate.py",
+        "tests/test_nexolab_google_oauth_gate.py",
+        "services/telemetry-service/app/security/",
+        "services/telemetry-service/app/main.py",
+        "services/telemetry-service/app/live_api.py",
+        "services/telemetry-service/tests/",
+        "src/app/login/",
+        "src/components/security/",
+        "src/components/dashboard/security-gate*",
+        "src/components/dashboard/platform-account-boundary.tsx",
+        "src/features/security/",
+        "src/hooks/use-dashboard-security*",
+        "e2e/authenticated-dashboard.production.e2e.ts",
+        "e2e/security-rbac.production.e2e.ts",
+        "e2e/refrigeration-layout.production.e2e.ts",
+        "e2e/local-auth.production.e2e.ts",
+        "e2e/settings-version.production.e2e.ts",
+        "docs/operations/google-single-sign-on.md",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2378,
+      "title": "Pausable background waves on the external Google entry",
+      "lifecycle": "needs_validation",
+      "scope": "Animate decorative plots under the stationary card. Preserve public entry isolation and reduced-motion support. Hardware and site activation remain separate.",
+      "branch": "feat/2378-login-waves",
+      "depends_on": [
+        2365
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/entry.html",
+        "infrastructure/external-access/entry.mjs",
+        "infrastructure/external-access/google-gateway.test.mjs",
+        ".project/"
+      ]
+    },
+    {
       "issue": 2359,
       "title": "ADR 0014: Backup Lite and release-gate categories, with an automated release-gate classifier",
       "lifecycle": "review",

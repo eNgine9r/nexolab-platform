@@ -70,6 +70,16 @@ def verify(config: dict[str, object], *, expected_origin: str) -> None:
         raise GoogleOAuthGateError("API and browser routing policy changed")
 
 
+def verify_handoff(config: dict[str, object], *, expected_origin: str) -> None:
+    """Check only the dedicated loopback Google ID-token consumer for #2365."""
+    base = dict(config)
+    if base.pop("set_authorization_header", None) is not True:
+        raise GoogleOAuthGateError("ID token response on private auth_request is required")
+    if base.pop("prompt", None) != "select_account":
+        raise GoogleOAuthGateError("explicit Google account selection is required")
+    verify(base, expected_origin=expected_origin)
+
+
 def verify_allowlist(content: str, *, expected_email: str) -> None:
     """Operator-only gate; both actual email and allowlist stay off GitHub."""
     if not isinstance(expected_email, str) or not expected_email or "\n" in expected_email:
@@ -83,12 +93,14 @@ def main() -> int:
     p = argparse.ArgumentParser()
     p.add_argument("--config", required=True, type=pathlib.Path)
     p.add_argument("--expected-origin", required=True)
+    p.add_argument("--google-handoff", action="store_true", help="check the dedicated SSO gateway profile")
     p.add_argument("--allowlist", type=pathlib.Path)
     p.add_argument("--expected-email-file", type=pathlib.Path)
     args = p.parse_args()
     try:
         data = tomllib.loads(args.config.read_text(encoding="utf-8"))
-        verify(data, expected_origin=args.expected_origin)
+        check = verify_handoff if args.google_handoff else verify
+        check(data, expected_origin=args.expected_origin)
         if bool(args.allowlist) != bool(args.expected_email_file):
             raise GoogleOAuthGateError("both allowlist and expected-identity file are required together")
         if args.allowlist:

@@ -15,7 +15,7 @@ async function login(browser: Browser, username: string) {
   const page = await context.newPage();
   await page.goto("/login", { waitUntil: "networkidle" });
   await page.getByLabel("Логін або email").fill(username);
-  await page.getByLabel("Пароль").fill(password);
+  await page.getByLabel("Пароль", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Увійти" }).click();
   await expect(page.getByLabel("Вийти з NEXOLAB")).toBeVisible();
   const accessToken = await page.evaluate(() =>
