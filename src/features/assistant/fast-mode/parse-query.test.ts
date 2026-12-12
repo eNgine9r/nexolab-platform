@@ -1434,6 +1434,16 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     });
   });
 
+  it("does not carry the previous quantity to a newly named sensor in a comparison (#2279 review)", () => {
+    const first = parseQuery("average pressure of CoolesSlim yesterday", CONTEXT);
+    expect(
+      parseQuery("compare sensor 120-1 today with yesterday", { ...CONTEXT, previous: first }).metric,
+    ).toBeNull();
+    expect(parseQuery("compare today with yesterday", { ...CONTEXT, previous: first }).metric).toBe(
+      "pressure",
+    );
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

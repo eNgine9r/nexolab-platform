@@ -1852,7 +1852,8 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
         : (second ?? (period ? null : (previous?.comparisonRange ?? null))),
       assumedPeriod: !both && !period && !previous?.timeRange,
       aggregation: aggregations.length ? aggregations : (previous?.aggregation ?? []),
-      metric: metricOf(text, previous),
+      // #2279 review: a newly named sensor or equipment starts its own scope; the previous quantity is not kept for it
+      metric: metricOf(text, sensorRef || equipmentRef ? null : previous),
     });
   }
 
