@@ -2146,18 +2146,19 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
   }
   if (
     !period &&
-    aggregations.length === 2 &&
-    aggregations.every((value) => value === "maximum" || value === "minimum") &&
+    aggregations.some((value) => value !== "current") &&
+    !currentExtreme(text, aggregations, period) &&
     stems("поточн", "зараз", "now", "current", "live", "актуальн", "нині").test(text)
   ) {
-    // #2279 review: both extremes «right now» are asked about; the current snapshot is never replaced by history
+    // #2279 review: a calculation «right now» other than one extreme (both extremes, an average, a spread, a count —
+    // also in a follow-up of a historical question) is asked about; the current snapshot is never replaced by history
     return plan({
       intent: "clarify",
       lang,
       reason:
         lang === "uk"
-          ? "Уточніть, будь ласка: найвище чи найнижче поточне значення? Або запитайте «поточні температури» — покажу всі."
-          : "Please choose: the highest or the lowest current value? Or ask for «current temperatures» to see them all.",
+          ? "Зараз є одне значення на датчик. Запитайте найвище чи найнижче поточне значення, «поточні температури» — покажу всі, або назвіть період для розрахунку («середня за останню годину»)."
+          : "Right now there is one value per sensor. Ask for the highest or the lowest current value, for «current temperatures» to see them all, or name a period for the calculation («average over the last hour»).",
     });
   }
   const intent = metricIntent(text, aggregations, period);

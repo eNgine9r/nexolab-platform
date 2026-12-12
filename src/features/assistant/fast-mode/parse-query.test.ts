@@ -1638,6 +1638,9 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("minimum and maximum temperature of CoolesSlim right now", CONTEXT).intent).toBe(
       "clarify",
     );
+    expect(parseQuery("average temperature of CoolesSlim right now", CONTEXT).intent).toBe("clarify");
+    const first = parseQuery("average temperature of CoolesSlim yesterday", CONTEXT);
+    expect(parseQuery("And average right now?", { ...CONTEXT, previous: first }).intent).toBe("clarify");
   });
 
   it("never reads a date or a period as a sensor name", () => {
