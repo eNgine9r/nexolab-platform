@@ -199,7 +199,15 @@ class RevisionTests(unittest.TestCase):
                                                  prelude))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", literal)
         rendered = crg.revision_findings(revision('    verb = "DROP"\n    op.execute(f"{verb} TABLE old_data")', "    pass"))
-        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", rendered)
+        self.assertIn("upgrade() executes an expression that cannot be inspected", rendered)
+        # #2361 review: a module value shadowed locally is never rendered into a local f-string
+        shadow = crg.revision_findings(revision(
+            '    verb = "DROP"\n    SQL = f"{verb} TABLE old_data"\n    op.execute(SQL)',
+            '    op.create_table("old_data")', 'verb = "SELECT"\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", shadow)
+        unshadowed = crg.revision_findings(revision('    op.execute(f"{verb} TABLE old_data")', "    pass",
+                                                    'verb = "DROP"\n'))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
     def test_aliases_and_return_wrapped_helpers_are_followed(self) -> None:
         """#2361 review: `statement = SQL` after shadowing; `return _unsupported()` in downgrade()."""

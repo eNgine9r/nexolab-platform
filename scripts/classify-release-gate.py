@@ -319,23 +319,18 @@ def _local_bindings(function, constants: set[str], values: dict[str, list[str]],
             for item in node.items:
                 if isinstance(item.optional_vars, ast.Name):
                     bound.setdefault(item.optional_vars.id, []).append(None)
-    local_constants, local_values = set(constants), dict(values)
-    for name, assigned in bound.items():
-        if name in loops:
-            continue
-        # only literal text is trusted locally: an alias (`statement = SQL`), a subscript or a tuple is not, so a
-        # shadowed or computed value can never pass through another name (#2361 review)
-        if all(value is not None and _literal_sql(value) and _inspectable(value, constants, loops, values, sink)
-               for value in assigned):
+    # #2361 review: every name bound in this function loses its module value; f-strings may interpolate only
+    # module values that this function does not rebind, and loop variables over literals. A locally bound name is
+    # never interpolated, so no shadowed or reordered value can be rendered wrongly.
+    shadowed = {name for name in bound if name not in loops}
+    local_values = {name: options for name, options in values.items() if name not in shadowed}
+    local_constants = set(constants) - shadowed
+    for name in shadowed:
+        # only literal text is trusted locally: an alias (`statement = SQL`), a subscript or a tuple is not
+        if all(value is not None and _literal_sql(value) and _inspectable(value, local_constants, loops, local_values,
+                                                                            sink)
+               for value in bound[name]):
             local_constants.add(name)
-            options = [_strings(value, values, loops) for value in assigned]
-            if all(option is not None for option in options):
-                local_values[name] = [text for option in options for text in option]
-            else:
-                local_values.pop(name, None)
-        else:
-            local_constants.discard(name)
-            local_values.pop(name, None)
     return local_constants, local_values
 
 
