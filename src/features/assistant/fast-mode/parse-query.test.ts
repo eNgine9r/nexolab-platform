@@ -1258,6 +1258,29 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     }
   });
 
+  it("reads durations written in words and asks about vague ones (#2279 review)", () => {
+    const cases: Array<[string, number]> = [
+      ["average temperature of CoolesSlim over the last two hours", 2],
+      ["average temperature of CoolesSlim for the last half hour", 0.5],
+      ["середня температура вітрини за останні дві години", 2],
+      ["середня температура вітрини за пів години", 0.5],
+      ["середня температура вітрини за півтори години", 1.5],
+      ["average temperature of CoolesSlim over the last hour", 1],
+    ];
+    for (const [question, hours] of cases) {
+      expect(parseQuery(question, CONTEXT).timeRange).toEqual({ type: "relative", hours });
+    }
+    for (const question of [
+      "average temperature of CoolesSlim over the last few hours",
+      "середня температура вітрини за кілька годин",
+    ]) {
+      expect(parseQuery(question, CONTEXT)).toMatchObject({
+        intent: "unavailable_or_invalid",
+        timeRange: null,
+      });
+    }
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

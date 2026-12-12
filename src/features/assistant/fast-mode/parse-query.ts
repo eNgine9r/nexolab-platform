@@ -967,9 +967,61 @@ type InvalidDate = { type: "invalid_date"; label: string; reason?: string };
 const DURATION =
   /(?<![\p{N}.,])\d+(?:[.,]\d{1,2})?\s*(?:годин|год\.?|hours?|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu;
 
-function periodOf(text: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
+const TIME_UNIT = String.raw`(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|місяць)(?![\p{L}])`;
+const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
+  ["twenty[- ]four", "24"],
+  ["двадцять\\s+чотири", "24"],
+  ["one|an?|один|одна|одну|одного|одній", "1"],
+  ["two|два|дві|двох", "2"],
+  ["three|три|трьох", "3"],
+  ["four|чотири|чотирьох", "4"],
+  ["five|п['ʼ’]?ять|пяти|п['ʼ’]?яти", "5"],
+  ["six|шість|шести", "6"],
+  ["seven|сім|семи", "7"],
+  ["eight|вісім|восьми", "8"],
+  ["nine|дев['ʼ’]?ять|дев['ʼ’]?яти", "9"],
+  ["ten|десять|десяти", "10"],
+  ["twelve|дванадцять|дванадцяти", "12"],
+  ["fifteen|п['ʼ’]?ятнадцять|п['ʼ’]?ятнадцяти", "15"],
+  ["twenty|двадцять|двадцяти", "20"],
+  ["thirty|тридцять|тридцяти", "30"],
+];
+
+/**
+ * #2279 review: durations written in words («two hours», «дві години», «half an hour», «пів години», «півтори
+ * години») become digits so their magnitude is read; vague amounts («a few hours», «кілька годин») stay words and are
+ * asked about.
+ */
+function withNumberWords(text: string): string {
+  let result = text
+    .replace(/(?<![\p{L}])half(?:\s+an?)?[\s-]+hour(?![\p{L}])/giu, "0.5 hour")
+    .replace(/(?<![\p{L}])пів\s*(годин\p{L}*|доб\p{L}*)/giu, "0.5 $1")
+    .replace(/(?<![\p{L}])півтор[аи]\s+(годин\p{L}*|доб\p{L}*)/giu, "1.5 $1");
+  for (const [words, digits] of NUMBER_WORDS) {
+    result = result.replace(
+      new RegExp(String.raw`(?<![\p{L}])(?:${words})\s+(?=${TIME_UNIT})`, "giu"),
+      `${digits} `,
+    );
+  }
+  return result;
+}
+
+function periodOf(original: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
   const now = context.now ?? new Date();
   const timeZone = context.timeZone ?? "Europe/Kyiv";
+  const text = withNumberWords(original);
+  // a vague amount of time («a few hours», «кілька годин») is asked about, never read as one unit
+  const vague = new RegExp(
+    String.raw`(?<![\p{L}])(?:a\s+few|few|several|a\s+couple\s+of|couple\s+of|кілька|декілька|пару|кількох)\s+${TIME_UNIT}`,
+    "iu",
+  ).exec(text);
+  if (vague) {
+    return {
+      type: "invalid_date",
+      label: vague[0],
+      reason: `Тривалість «${vague[0]}» неточна. Назвіть, будь ласка, число («за останні 3 години»).`,
+    };
+  }
   // #2279 review: a period named in words Fast Mode does not read (weekdays, month names such as «10 грудня», «the day
   // before yesterday», parts of the day) is asked about; it is never treated as an omitted period and the 24-hour
   // default («середа» is Wednesday; «середня» — average — is not matched)
