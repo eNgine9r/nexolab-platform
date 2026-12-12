@@ -1,6 +1,6 @@
 import { createXlsx, type XlsxSheet } from "@/features/export/xlsx-writer";
 
-import { formatNumber, unitText } from "../fast-mode/fast-answer";
+import { formatNumber, readingInAnswer, unitText } from "../fast-mode/fast-answer";
 import type { AssistantReply } from "../orchestration/orchestrate";
 
 /**
@@ -9,9 +9,16 @@ import type { AssistantReply } from "../orchestration/orchestrate";
  * computed here.
  */
 
-export type EvidenceTable = { title: string; columns: string[]; rows: string[][] };
+export type EvidenceTable = {
+  title: string;
+  columns: string[];
+  rows: string[][];
+  /** The measurement period every row shares (otherwise each row has its own «Період»). */
+  period?: string;
+};
 
 type Reading = {
+  metric?: string | null;
   compactLabel?: string;
   label?: string;
   value?: number | null;
@@ -98,6 +105,8 @@ export function evidenceTables(
     if (tool === "get_current_readings") {
       if (!readingAnswer || index !== lastReading) return;
       const rows = items<Reading>(result)
+        // #2285 review: the quantity the answer shows («current pressure» — pressure only), and the named sensor
+        .filter((item) => readingInAnswer(reply.plan, item))
         .filter((item) => !reply.plan.sensorRef || sensor(item) === reply.plan.sensorRef)
         .map((item) => [
           sensor(item),
@@ -123,8 +132,10 @@ export function evidenceTables(
       ...(bound ? [time(item.provenance?.boundToEquipmentSince, timeZone)] : []),
     ];
     const scopeColumns = [...(shared ? [] : ["Період"]), ...(bound ? ["На обладнанні з"] : [])];
+    const sharedPeriod = shared ? { period: shared } : {};
     if (tool === "get_data_quality") {
       tables.push({
+        ...sharedPeriod,
         title: heading,
         columns: [
           "Датчик",
@@ -149,6 +160,7 @@ export function evidenceTables(
       });
     } else {
       tables.push({
+        ...sharedPeriod,
         title: heading,
         columns: [
           "Датчик",
@@ -209,18 +221,27 @@ export function tablesToCsv(tables: readonly EvidenceTable[]): string {
   return `\uFEFF${blocks.join("\r\n\r\n")}\r\n`;
 }
 
-/** A table as tab-separated text for the clipboard (pastes into a spreadsheet as cells). */
+/** A table as tab-separated text for the clipboard (pastes into a spreadsheet as cells), under its title. */
 export function tableToText(table: EvidenceTable): string {
-  return [table.columns, ...table.rows]
+  return [[table.title], table.columns, ...table.rows]
     .map((row) => row.map((cell) => cell.replace(/[\t\r\n]+/gu, " ")).join("\t"))
     .join("\n");
+}
+
+/**
+ * The rows of a worksheet: a sheet name is short, so a shared period is kept in the cells of every row (#2285 review).
+ */
+export function sheetRows(table: EvidenceTable): string[][] {
+  return table.period
+    ? [["Період", ...table.columns], ...table.rows.map((row) => [table.period as string, ...row])]
+    : [table.columns, ...table.rows];
 }
 
 /** Every table of an answer as one XLSX workbook, through the existing writer. */
 export function tablesToXlsx(tables: readonly EvidenceTable[], created: Date = new Date()): Uint8Array {
   const sheets: XlsxSheet[] = tables.map((table, index) => ({
     name: `${index + 1} ${table.title}`.slice(0, 31),
-    rows: [table.columns, ...table.rows],
+    rows: sheetRows(table),
     numericColumns: new Set(table.columns.filter((column) => !TEXT_COLUMNS.has(column))),
   }));
   return createXlsx(sheets, created);

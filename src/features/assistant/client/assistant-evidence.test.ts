@@ -7,6 +7,7 @@ import {
   evidenceFilename,
   evidenceTables,
   isDraftConclusion,
+  sheetRows,
   tablesToCsv,
   tableToCsv,
   tableToText,
@@ -138,7 +139,7 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     const file = tablesToCsv([table, { ...table, title: "second" }]);
     expect(file.startsWith("\uFEFFt\r\n")).toBe(true);
     expect(file.match(/\uFEFF/gu)).toHaveLength(1);
-    expect(tableToText(table).split("\n")[0]).toBe("Датчик\tМін");
+    expect(tableToText(table).split("\n").slice(0, 2)).toEqual(["t", "Датчик\tМін"]);
   });
 
   it("links the cabinet the answer read, names files without user data and marks a conclusion as a draft", () => {
@@ -226,5 +227,36 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     expect(table.columns.slice(0, 3)).toEqual(["Датчик", "Період", "На обладнанні з"]);
     expect(table.rows[0].slice(0, 3)).toEqual(["115-1", "останні 24 години", ""]);
     expect(table.rows[1].slice(0, 3)).toEqual(["115-2", "з 11.12 10:00", "11.12.2026 10:00:00"]);
+  });
+
+  it("shows only the quantity a reading answer asked for (#2285 review)", () => {
+    const [table] = evidenceTables(
+      reply(
+        [
+          {
+            tool: "get_current_readings",
+            params: { equipmentId: "cab-1" },
+            result: {
+              items: [
+                { compactLabel: "115-1", metric: "temperature", value: 4.2, unit: "degC", fresh: true },
+                { compactLabel: "P-1", metric: "pressure.suction", value: 1.8, unit: "bar", fresh: true },
+              ],
+            },
+          },
+        ],
+        {
+          plan: { intent: "current_readings", metric: "pressure", sensorRef: null } as AssistantReply["plan"],
+        },
+      ),
+    );
+    expect(table.rows.map((row) => row[0])).toEqual(["P-1"]);
+  });
+
+  it("keeps the shared period in every exported row (#2285 review)", () => {
+    const [table] = evidenceTables(reply(STATISTICS));
+    expect(table.period).toBe("останні 24 години");
+    const rows = sheetRows(table);
+    expect(rows[0].slice(0, 2)).toEqual(["Період", "Датчик"]);
+    expect(rows[1].slice(0, 2)).toEqual(["останні 24 години", "115-2"]);
   });
 });
