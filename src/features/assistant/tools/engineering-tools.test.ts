@@ -302,6 +302,31 @@ describe("time ranges (#2278)", () => {
 });
 
 describe("engineering tools (#2278)", () => {
+  it("stops every read when the request is cancelled, also for clients without a signal (#2284 review)", async () => {
+    const controller = new AbortController();
+    const seen: (AbortSignal | null | undefined)[] = [];
+    const fetchImpl = (async (_input: RequestInfo | URL, init: RequestInit = {}) => {
+      seen.push(init.signal);
+      return new Promise<Response>((_, reject) => {
+        const fail = () => reject(new DOMException("aborted", "AbortError"));
+        if (init.signal?.aborted) fail();
+        else init.signal?.addEventListener("abort", fail);
+      });
+    }) as unknown as typeof fetch;
+    const pending = runAssistantTool("list_equipment", {
+      apiBaseUrl: API,
+      credentials: { authorization: "Bearer t", organizationId: "org" },
+      fetchImpl,
+      signal: controller.signal,
+    });
+    // the read is in flight (or not yet started): either way the cancelled request rejects
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    controller.abort();
+    await expect(pending).rejects.toBeTruthy();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((signal) => signal?.aborted)).toBe(true);
+  });
+
   it("lists the equipment the user may see", async () => {
     const { context } = fakeApi();
     const result = await runAssistantTool("list_equipment", context);

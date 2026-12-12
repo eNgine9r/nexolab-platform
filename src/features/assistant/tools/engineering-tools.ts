@@ -92,6 +92,24 @@ type Clients = {
   dispose: () => void;
 };
 
+/** The request's own signal and the tool context's, combined: either one aborts the read. */
+function withContextSignal(
+  init: RequestInit | undefined,
+  signal: AbortSignal | undefined,
+): RequestInit | undefined {
+  const own = init?.signal ?? undefined;
+  if (!signal || own === signal) return init;
+  if (!own) return { ...init, signal };
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (own.aborted || signal.aborted) controller.abort();
+  else {
+    own.addEventListener("abort", abort, { once: true });
+    signal.addEventListener("abort", abort, { once: true });
+  }
+  return { ...init, signal: controller.signal };
+}
+
 let scopeCounter = 0;
 
 function clients(context: ToolContext): Clients {
@@ -102,7 +120,8 @@ function clients(context: ToolContext): Clients {
   });
   let lastStatus = 0;
   const fetchImpl: typeof fetch = async (input, init) => {
-    const response = await guarded(input, init);
+    // #2284 review: every read of a request stops with it, including clients that take no signal of their own
+    const response = await guarded(input, withContextSignal(init, context.signal));
     lastStatus = response.status;
     return response;
   };

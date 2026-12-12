@@ -77,6 +77,36 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.evidence).toHaveLength(2);
   });
 
+  it("settles same-named equipment by the selected id, or asks (#2284 review)", async () => {
+    const twins = {
+      list_equipment: () => ({
+        status: "available",
+        items: [
+          { id: "cab-1", name: "CoolesSlim VCC L1250" },
+          { id: "cab-2", name: "CoolesSlim VCC L1250" },
+        ],
+      }),
+    };
+    const ambiguous = fakeTools(twins);
+    const asked = await answerFastQuery(
+      "Яка максимальна температура вітрини за добу?",
+      ambiguous.run,
+      OPTIONS,
+    );
+    expect(asked.mode).toBe("clarification");
+    expect(ambiguous.calls.map((call) => call.name)).toEqual(["list_equipment"]);
+
+    const selected = fakeTools(twins);
+    const answered = await answerFastQuery("Яка максимальна температура вітрини за добу?", selected.run, {
+      ...OPTIONS,
+      currentEquipmentId: "cab-2",
+    });
+    expect(answered.mode).toBe("answer");
+    expect(selected.calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
+      equipmentId: "cab-2",
+    });
+  });
+
   it("never shows a stale value as current and never prints «-0.0»", async () => {
     const { run } = fakeTools();
     const result = await answerFastQuery("Покажи всі температури вітрини", run, OPTIONS);

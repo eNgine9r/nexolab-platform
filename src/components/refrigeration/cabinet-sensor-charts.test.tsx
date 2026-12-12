@@ -110,5 +110,10 @@ describe("CabinetSensorCharts (#1955)", () => {
       "href",
       "/refrigeration/compare?cabinet=cab%201",
     );
+    // #2284: the read-only assistant opens with this cabinet selected
+    expect(screen.getByRole("link", { name: "Запитати AI про цю вітрину" })).toHaveAttribute(
+      "href",
+      "/assistant?equipment=cab%201",
+    );
   });
 });

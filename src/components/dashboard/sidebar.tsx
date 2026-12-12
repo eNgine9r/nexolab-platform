@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
   Boxes,
+  Bot,
   Camera,
   ChartNoAxesCombined,
   ChevronRight,
@@ -84,6 +85,15 @@ export const platformNavItems: readonly NavItem[] = [
     href: "/energy",
     group: "monitoring",
     permission: "telemetry.read",
+  },
+  // #2284 (AI-07): read-only answers from NEXOLAB data; the tools read equipment and telemetry with the user's access
+  {
+    label: "AI Асистент",
+    icon: Bot,
+    href: "/assistant",
+    group: "monitoring",
+    permission: "telemetry.read",
+    anyOfPermissions: ["dashboard.read"],
   },
   { label: "Звіти", icon: FileText, href: "/reports", group: "tests", permission: "reports.read" },
   {
