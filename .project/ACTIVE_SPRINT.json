@@ -14340,6 +14340,7 @@
         "src/features/security/",
         "src/hooks/use-dashboard-security*",
         "e2e/authenticated-dashboard.production.e2e.ts",
+        "e2e/security-rbac.production.e2e.ts",
         "docs/operations/google-single-sign-on.md",
         ".project/"
       ]
