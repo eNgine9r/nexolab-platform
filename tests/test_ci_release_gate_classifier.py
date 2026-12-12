@@ -209,6 +209,15 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_module_rebinding_applies_in_execution_order(self) -> None:
+        """#2361 review: a module loop rebinds `verb` before a later f-string uses it."""
+        prelude = 'verb = "SELECT"\nfor verb in ("DROP",):\n    pass\nSQL = f"{verb} TABLE old_data"\n'
+        found = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")', prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", found)
+        before = 'verb = "DROP"\nSQL = f"{verb} TABLE old_data"\nverb = "SELECT"\n'
+        rendered = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")', before))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", rendered)
+
     def test_module_walrus_rebinds_names(self) -> None:
         """#2361 review: `(SQL := "DROP" + ...)` at module level, alone or inside another assignment."""
         for statement in ('(SQL := "DROP" + " TABLE old_data")\n', 'OTHER = (SQL := "DROP" + " TABLE old_data")\n',

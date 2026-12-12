@@ -508,53 +508,44 @@ def revision_findings(source: str) -> list[str]:
     constants: set[str] = set()
     values: dict[str, list[str]] = {}
     rendered: list[str] = []  # complete texts of f-strings, scanned for destructive SQL below
+
+    def forget(names) -> None:
+        for name in names:
+            constants.discard(name)
+            values.pop(name, None)
+
+    # One pass over the module in execution order (#2361 review): every rebinding is applied before any later
+    # statement is evaluated, so a value rendered into SQL is always the one in force at that point.
     for node in tree.body:
-        if isinstance(node, ast.Assign):
-            targets = [target.id for target in node.targets if isinstance(target, ast.Name)]
-        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)) and isinstance(node.target, ast.Name):
-            targets = [node.target.id]
-        else:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            forget([node.name])
             continue
-        value = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
-        # #2361 review: a later module assignment the scan cannot read removes the earlier trusted value
-        if value is not None and _inspectable(value, constants, values=values, sink=rendered):
-            constants.update(targets)
-            options = _strings(value, values, {})
-            for name in targets:
-                if options is not None:
-                    values[name] = options
-                else:
-                    values.pop(name, None)
-        else:
-            constants.difference_update(targets)
-            for name in targets:
-                values.pop(name, None)
-    # #2361 review: module names rebound in any other way (unpacking, loops, imports, deletes, a function's `global`)
-    # are not trusted anywhere in the revision
-    for node in tree.body:
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if not isinstance(target, ast.Name):
-                    for name in _target_names(target):
-                        constants.discard(name)
+        # a walrus anywhere in the statement rebinds its target before the statement's own binding
+        forget(name for inner in ast.walk(node) if isinstance(inner, ast.NamedExpr)
+               for name in _target_names(inner.target))
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+            targets = ([t for t in node.targets] if isinstance(node, ast.Assign) else [node.target])
+            names = [t.id for t in targets if isinstance(t, ast.Name)]
+            forget(name for t in targets if not isinstance(t, ast.Name) for name in _target_names(t))
+            if names and _inspectable(node.value, constants, values=values, sink=rendered):
+                options = _strings(node.value, values, {})
+                constants.update(names)
+                for name in names:
+                    if options is not None:
+                        values[name] = options
+                    else:
                         values.pop(name, None)
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
-            # a walrus anywhere at module level, also inside an assignment's value, rebinds its target (#2361 review)
-            for inner in ast.walk(node):
-                if isinstance(inner, ast.NamedExpr):
-                    for name in _target_names(inner.target):
-                        constants.discard(name)
-                        values.pop(name, None)
-        if isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign, ast.FunctionDef, ast.AsyncFunctionDef)):
-            pass
-        else:
-            rebound = set(_bindings(ast.Module(body=[node], type_ignores=[])))
-            # module-level `for` targets rebind too (#2361 review)
-            rebound.update(name for inner in ast.walk(node) if isinstance(inner, (ast.For, ast.AsyncFor))
-                           for name in _target_names(inner.target))
-            for name in rebound:
-                constants.discard(name)
-                values.pop(name, None)
+            else:
+                forget(names)
+            continue
+        if isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+            forget(_target_names(node.target))
+            continue
+        # loops, conditionals, with, try, imports, deletes, expressions: everything they bind
+        rebound = set(_bindings(ast.Module(body=[node], type_ignores=[])))
+        rebound.update(name for inner in ast.walk(node) if isinstance(inner, (ast.For, ast.AsyncFor))
+                       for name in _target_names(inner.target))
+        forget(rebound)
     for node in ast.walk(tree):
         if isinstance(node, (ast.Global, ast.Nonlocal)):
             for name in node.names:
