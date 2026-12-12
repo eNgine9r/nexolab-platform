@@ -62,6 +62,13 @@
     "settings_2349": "Local regression tests and build verified. Production UI rollout pending.",
     "hardware_write": "none"
   },
+  "session_binding_service_2350": {
+    "date": "2026-12-12",
+    "owner_scope": "Commissioned Dixell sections, meters and analog inputs with confirmed native mode",
+    "checks": "223 tests passed on migrated PostgreSQL and isolated fixtures, including reload, replay, scoped grants and range drift",
+    "settings": "PR #2351 merged after CI and authenticated dashboard acceptance",
+    "rollout": "No deployment. Wizard #2352, #1428 and a separately approved compatible release are required."
+  },
   "evidence_snapshot": {
     "issue_1522_cadence_aware_freshness": {
       "review_date": "2026-11-21",

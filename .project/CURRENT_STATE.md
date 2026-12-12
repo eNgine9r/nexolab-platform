@@ -1,3 +1,9 @@
+## 2026-12-12 — commissioned session binding service (#2350)
+
+The operator interval filter merged in #2351. The owner expanded new sessions to confirmed Dixell sections, metering and native analog inputs. On configured installations, the service checks active registration, commissioning, node ownership, freshness and units at selection and at save. The frozen analog range also controls subsequent attribution. Historical snapshots and the separate fixed reference preset retain their original meaning.
+
+Verification included a migrated, isolated PostgreSQL database and 223 passing session and commissioning tests. No site activation or writes to instruments. The matching operator UI is tracked in #2352.
+
 ## 2026-12-12 — operator inventory and interval settings (#1963, #2349)
 
 - The owner requested retirement of obsolete test instruments and a removed controller. The local registry, actual cabinet bindings, saved dashboard links and later measurements were reconciled before the change. The old numbered profiles are distinct from the commissioned sections.

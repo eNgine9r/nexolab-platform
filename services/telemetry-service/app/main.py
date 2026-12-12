@@ -81,6 +81,7 @@ from app.security.repository import SecurityRepository
 from app.sessions.api import create_session_router
 from app.sessions.audit_api import create_session_audit_router
 from app.sessions.audit_repository import AuditedSessionRepository
+from app.sessions.commissioned_options import CommissionedSessionOptions
 from app.sessions.configuration_api import create_session_configuration_router
 from app.sessions.telemetry_api import create_session_telemetry_router
 from app.sessions.telemetry_attribution import SessionAwareDatabase
@@ -136,19 +137,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     refrigeration_circuit_repository = RefrigerationCircuitRepository(database)
     calculation_policy_repository = CalculationPolicyRepository(database)
     equipment_lifecycle_repository = PostgresEquipmentLifecycleRepository(database)
+    commissioned_reader = (
+        LocalCommissionedTemperatureReader(resolved.commissioning_device_agent_base_url)
+        if resolved.commissioning_device_agent_base_url else None
+    )
     sensor_configuration_repository = PostgresSensorConfigurationRepository(
         database,
-        read_commissioned=(
-            LocalCommissionedTemperatureReader(resolved.commissioning_device_agent_base_url)
-            if resolved.commissioning_device_agent_base_url else None
-        ),
+        read_commissioned=commissioned_reader,
         commissioned_organization_id=resolved.auth_default_organization_id,
     )
     live_dashboard_repository = LiveDashboardRepository(database)
     security_repository = SecurityRepository(database)
     channel_name_store = ChannelNameStore(
         database,
-        read_commissioned=sensor_configuration_repository._read_commissioned,
+        read_commissioned=commissioned_reader,
         commissioned_organization_id=resolved.auth_default_organization_id,
     )
     instrumentation_repository = InstrumentationRepository(database)
@@ -394,6 +396,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         create_session_configuration_router(
             session_repository,
             security_dependencies,
+            commissioned_options=(
+                CommissionedSessionOptions(
+                    database, commissioned_reader, resolved.auth_default_organization_id
+                )
+                if commissioned_reader is not None else None
+            ),
         )
     )
     app.include_router(

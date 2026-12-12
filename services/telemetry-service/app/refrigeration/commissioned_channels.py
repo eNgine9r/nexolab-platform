@@ -159,6 +159,21 @@ class LocalCommissionedTemperatureReader:
         """The Device Agent's acquisition registry, read-only (raises on failure)."""
         return self._read("/api/v1/acquisition-registry")
 
+    def session_registry(self) -> tuple[str, dict]:
+        """Pair the read-only registry with its node, rejecting a revision race."""
+        registry = self.registry()
+        config = self._read("/api/v1/xjp60d/configuration")
+        node = config.get("node_id")
+        revision = registry.get("revision")
+        if (
+            not isinstance(node, str) or not node.strip() or len(node) > 64
+            or type(revision) is not int or revision < 1
+            or type(config.get("registry_revision")) is not int
+            or config["registry_revision"] != revision
+        ):
+            raise ValueError("Missing node or inconsistent session registry revision")
+        return node, registry
+
     def __call__(self) -> CommissionedTemperatureInventory | None:
         try:
             registry = self._read("/api/v1/acquisition-registry")
