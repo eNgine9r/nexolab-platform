@@ -127,7 +127,9 @@ read-only:
 SELECT 'channel_names', count(*) FROM commissioned_channel_names
 UNION ALL SELECT 'dashboard_views', count(*) FROM live_dashboards WHERE view_settings IS NOT NULL
 UNION ALL SELECT 'receipt_outbox', count(*) FROM telemetry_committed_receipts
-UNION ALL SELECT 'meter_links', count(*) FROM refrigeration_energy_meter_bindings;
+UNION ALL SELECT 'meter_links', count(*) FROM refrigeration_energy_meter_bindings
+UNION ALL SELECT 'layout_display_drafts', count(*) FROM refrigeration_layout_drafts WHERE display_settings IS NOT NULL
+UNION ALL SELECT 'layout_display_revisions', count(*) FROM refrigeration_layout_revisions WHERE display_settings IS NOT NULL;
 ```
 
 | Situation                           | Action                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
@@ -136,6 +138,15 @@ UNION ALL SELECT 'meter_links', count(*) FROM refrigeration_energy_meter_binding
 | Backend problem, preflight all zero | Stop the new backend → `alembic downgrade 20261116_0039` with the **new** image → start `recovery-75ceb4654afb`                                                                                                                                                                                                                                                                                                                                                                     |
 | Backend problem, preflight not zero | 1) let the receipt outbox drain (agents connected) until `receipt_outbox = 0`; 2) export the remaining rows with `pg_dump --data-only -t commissioned_channel_names -t live_dashboards -t refrigeration_energy_meter_bindings` into the window's evidence folder next to the backup receipt; 3) owner-approved clear of exactly those rows; 4) downgrade and old image as above. The export is re-applied after the next successful activation. Telemetry samples are never touched |
 | Schema or data damage               | DR restore of the pre-window backup (step 1), then re-apply the export of step 2 if one exists                                                                                                                                                                                                                                                                                                                                                                                      |
+
+**`0046` (Smart Layout marker sizes, when the window includes it).** Its `downgrade()` does **not** refuse. It drops `display_settings` from the layout drafts and the layout revisions, so saved scheme-wide and per-marker sizes would be lost. When either `layout_display_*` count is not zero:
+
+1. Before the downgrade, export them as in `smart-layout-ai-lite-update-package.md` (rollback, step «marker settings»). That means two `COPY (SELECT id, display_settings … WHERE display_settings IS NOT NULL) TO STDOUT` exports into the window's evidence folder.
+2. After a later re-upgrade, restore them by the procedure there:
+   - drafts with one `UPDATE` per row;
+   - immutable revisions inside the documented trigger-disabled transaction, only where `display_settings IS NULL`.
+
+The old backend ignores marker sizes in any case: the frontend hides them without `0046`, and a viewer's own size stays in the browser.
 
 The rehearsal (gate 2) runs this path on the restored copy **with** a channel name, a saved view and a meter link
 present: the refusal, the export, the clear, the downgrade and the old image starting. CI covers the `0044` refusal and
