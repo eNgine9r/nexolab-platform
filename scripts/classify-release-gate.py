@@ -116,6 +116,11 @@ DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete(
 # constraint drops change the schema only and lose no rows or values.
 DESTRUCTIVE_VERB = re.compile(r"(?:^|_)(?:drop|delete|truncate|purge|clear|remove)(?:_|$)", re.IGNORECASE)
 SCHEMA_ONLY_DROPS = {"drop_index", "drop_constraint"}
+# #2361 review: an ORM session writes without any SQL text or execute() call (query().update(), merge(), flush(),
+# bulk_*_mappings, …); any session use in upgrade-reachable code is uninspectable
+ORM_NAMES = {"Session", "sessionmaker", "scoped_session"}
+# Alembic's own op.bulk_insert only inserts rows and stays allowed
+ORM_ATTRIBUTES = re.compile(r"^(?:query|merge|flush|commit|add_all|bulk_(?!insert$)\w+|Session|sessionmaker|scoped_session)$")
 
 GATES = {
     "no-runtime": ["CI: every required check GREEN on the exact head"],
@@ -581,6 +586,9 @@ def revision_findings(source: str) -> list[str]:
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
+                if ((isinstance(node, ast.Name) and node.id in ORM_NAMES)
+                        or (isinstance(node, ast.Attribute) and ORM_ATTRIBUTES.match(node.attr))):
+                    findings.append("upgrade() writes through an ORM session that cannot be inspected")
                 if isinstance(node, ast.Attribute) and (node.attr in DESTRUCTIVE_OPS or (
                         DESTRUCTIVE_VERB.search(node.attr) and node.attr not in SCHEMA_ONLY_DROPS)):
                     findings.append(f"upgrade() calls {node.attr}")

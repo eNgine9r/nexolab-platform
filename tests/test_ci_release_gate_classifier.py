@@ -209,6 +209,18 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_orm_session_writes_are_uninspectable(self) -> None:
+        """#2361 review: session.query(readings).update({...}) overwrites values without SQL text."""
+        for body in ('    session = Session(bind=op.get_bind())\n    session.query(readings).update({"value": 0})',
+                     "    orm.Session(op.get_bind()).merge(obj)", "    s = sessionmaker()()\n    s.flush()",
+                     "    session.bulk_update_mappings(Reading, rows)"):
+            with self.subTest(body=body):
+                found = crg.revision_findings(revision(body, '    op.execute("SELECT 1")'))
+                self.assertIn("upgrade() writes through an ORM session that cannot be inspected", found)
+        alembic_insert = crg.revision_findings(revision('    op.bulk_insert(table, [{"id": 1}])',
+                                                        '    op.execute("DELETE FROM t WHERE id = 1")'))
+        self.assertEqual(alembic_insert, [])
+
     def test_destructive_verbs_in_any_api_are_found(self) -> None:
         """#2361 review: SQLAlchemy Table.drop() and friends lose rows whatever API they come from."""
         for call in ('sa.Table("old_data", sa.MetaData(), autoload_with=op.get_bind()).drop(op.get_bind())',
