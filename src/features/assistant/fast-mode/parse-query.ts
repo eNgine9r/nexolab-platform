@@ -1061,9 +1061,18 @@ const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
  * asked about.
  */
 function withNumberWords(text: string): string {
+  // #2279 review: halves and quarters of every unit («half a day», «півдня», «a quarter of an hour», «чверть години»)
   let result = text
-    .replace(/(?<![\p{L}])half(?:\s+an?)?[\s-]+hour(?![\p{L}])/giu, "0.5 hour")
-    .replace(/(?<![\p{L}])пів\s*(годин\p{L}*|доб\p{L}*)/giu, "0.5 $1")
+    .replace(/(?<![\p{L}])half(?:\s+an?)?[\s-]+(hour|day|week|month|minute)(?![\p{L}])/giu, "0.5 $1")
+    .replace(
+      /(?<![\p{L}])(?:an?\s+)?quarter(?:\s+of)?(?:\s+an?)?\s+(hour|day|week|month)(?![\p{L}])/giu,
+      "0.25 $1",
+    )
+    .replace(/(?<![\p{L}])чверть\s+(годин\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*)/giu, "0.25 $1")
+    .replace(
+      /(?<![\p{L}])пів\s*(годин\p{L}*|доб\p{L}*|дн\p{L}*|тиж\p{L}*|місяц\p{L}*|хвилин\p{L}*)/giu,
+      "0.5 $1",
+    )
     .replace(/(?<![\p{L}])півтор[аи]\s+(годин\p{L}*|доб\p{L}*)/giu, "1.5 $1");
   // #2279 review: a leading-dot decimal («.5 hours», «,5 години») is 0.5
   result = result.replace(new RegExp(String.raw`(?<![\p{N}.,])[.,](\d+)\s*(?=${TIME_UNIT})`, "giu"), "0.$1 ");
