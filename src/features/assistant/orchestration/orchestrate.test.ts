@@ -156,6 +156,34 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect(reply.plan.intent).not.toBe("temperature_statistics");
   });
 
+  it("keeps the previous question when one cannot be answered", async () => {
+    const { run, calls } = fakeTools();
+    const options = { ...OPTIONS, sensors: ["115-1", "115-2"] };
+    const first = await answerQuestion("Яка максимальна температура вітрини за добу?", { run }, options);
+    const unknown = await answerQuestion(
+      "Яка температура датчика 999-9?",
+      { run },
+      {
+        ...options,
+        conversation: first.conversation,
+      },
+    );
+    expect(unknown.mode).toBe("unavailable");
+    expect(unknown.conversation.turns.map((turn) => turn.plan.intent)).toEqual(["temperature_statistics"]);
+    const followUp = await answerQuestion(
+      "а за останню годину?",
+      { run },
+      {
+        ...options,
+        conversation: unknown.conversation,
+      },
+    );
+    expect(followUp.plan).toMatchObject({ intent: "temperature_statistics", sensorRef: null });
+    expect(calls.filter((call) => call.name === "get_temperature_statistics").at(-1)?.params).toMatchObject({
+      timeRange: { type: "relative", hours: 1 },
+    });
+  });
+
   it("keeps at most the last turns and never remembers a refusal", async () => {
     const { run } = fakeTools();
     let conversation: unknown;
@@ -282,6 +310,16 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     expect((await answerQuestion(ANALYSIS, { run, explainer: failing }, OPTIONS)).fallback).toBe(
       "explainer_error",
     );
+    // an adapter that throws before returning its promise falls back the same way, with the facts kept
+    const throwing: Explainer = {
+      id: "sync",
+      explain() {
+        throw new Error("no runtime");
+      },
+    };
+    const thrown = await answerQuestion(ANALYSIS, { run, explainer: throwing }, OPTIONS);
+    expect(thrown).toMatchObject({ source: "facts", fallback: "explainer_error" });
+    expect(thrown.text).toContain("115-2: мін -0.6 °C");
   });
 
   it("bounds what reaches a model", async () => {

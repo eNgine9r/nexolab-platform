@@ -250,10 +250,13 @@ async function explainWithTimeout(
   });
   try {
     return await Promise.race([
-      explainer.explain(request, controller.signal).then(
-        (output) => ({ output }),
-        () => ({ failure: "explainer_error" as const }),
-      ),
+      // through a promise callback, so an adapter that throws before returning its promise falls back too
+      Promise.resolve()
+        .then(() => explainer.explain(request, controller.signal))
+        .then(
+          (output) => ({ output }),
+          () => ({ failure: "explainer_error" as const }),
+        ),
       timeout,
     ]);
   } finally {
@@ -277,7 +280,12 @@ export async function answerQuestion(
   const fast = await answerFastQuery(question, dependencies.run, { ...fastOptions, previous });
   const lang = fast.plan.lang;
 
-  if (fast.mode !== "needs_llm") return reply(fast, rememberTurn(state, fast.plan, now));
+  if (fast.mode !== "needs_llm") {
+    // only an answered question (or a calculation that stays refused for its follow-ups) moves the context; an unknown
+    // sensor or a clarification leaves the previous question in place
+    const remembered = fast.mode === "answer" || fast.mode === "not_supported";
+    return reply(fast, remembered ? rememberTurn(state, fast.plan, now) : state);
+  }
 
   const notSupported = NOT_SUPPORTED_TEXT[fast.plan.intent];
   if (notSupported) {
