@@ -125,6 +125,20 @@ class CompatCacheCheckTests(unittest.TestCase):
         check.UNIT_DIRS = (self.units, runtime)
         self.assertEqual({row["verdict"] for row in self.verdicts().values()}, {"KEEP"})
 
+    def test_a_configured_clean_filter_never_runs(self) -> None:
+        """#2341 review: a clean filter on a tracked file with stale stat data must not execute as root."""
+        marker = self.tmp / "filter-ran"
+        git = ["git", "-C", str(self.root)]
+        subprocess.run([*git, "config", "filter.custom.clean", f"touch {marker}; cat"], check=True)
+        (self.root / ".gitattributes").write_text("package.json filter=custom\n")
+        tracked = self.root / "package.json"
+        tracked.write_text("{}\n")
+        os.utime(tracked, (1_600_000_000, 1_600_000_000))
+        self.verdicts()
+        self.assertFalse(marker.exists())
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertNotIn('"status"', source)
+
     def test_a_failed_container_inspection_keeps_the_cache(self) -> None:
         real = check.run
 

@@ -90,10 +90,10 @@ def git_state(target: str) -> dict:
         return {"repository": False}
     _, branch = run([*git, "symbolic-ref", "-q", "--short", "HEAD"])
     _, tracked = run([*git, "ls-files", "--", target])
-    _, dirty = run([*git, "status", "--porcelain=v1", "--untracked-files=no"])
+    # no `git status` (#2341 review): with stale stat data it runs configured clean filters, as root under sudo.
+    # rev-parse, symbolic-ref, check-ignore and ls-files read refs, ignore rules and the index only.
     return {"repository": True, "head": head.strip(), "branch": branch.strip() or None,
-            "ignored": run([*git, "check-ignore", "-q", target])[0] == 0, "tracked_files": len(tracked.split()),
-            "checkout_modified_files": len(dirty.splitlines())}
+            "ignored": run([*git, "check-ignore", "-q", target])[0] == 0, "tracked_files": len(tracked.split())}
 
 
 def processes_using(path: Path) -> list[dict]:
