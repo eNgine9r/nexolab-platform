@@ -1,3 +1,20 @@
+## 2026-12-12 (19) — AI-08 part 1 (evidence tables and exports) merged; charts in answers remain
+
+- **Merged after exact-head GREEN:** #2314 AI-08 part 1 `2e3efe98` (head `ae04c501`); all review threads are resolved.
+- **What part 1 delivers:** answer evidence as tables built directly from the tool results, scoped to the answer itself, never to cabinets searched on the way.
+  - Rows use the answers' number rule, show coverage and gaps, and keep their own period and binding time. A stale sample, a sensor with no data and a current value are told apart.
+  - Copy, CSV and XLSX neutralise formula cells and keep the period.
+  - «Графіки вітрини» opens the monitoring charts of the cabinet the answer read.
+  - A conclusion carries «Чернетка … не затверджений протокол» on the page, in copies and in exports (threat model T11).
+- **Still open in AI-08 (#2285):** charts inside the answer. They need a downsampled series read tool and the existing chart system.
+- **AI programme status:**
+  - merged: AI-00, AI-01, AI-02, AI-03, AI-05, AI-07, AI-08 part 1 and AI-09;
+  - not started: AI-04 (runtime; no model is accepted for the Pi) and AI-06 (analytics);
+  - blocked on Pi access: AI-10;
+  - waiting for AI-10: AI-11.
+- **Space:** unchanged at 21.90 GiB free; owner approval IDs and the decision on about 12 GB or DR media are still pending.
+- **Nothing changed on the installation by the agent.**
+
 ## 2026-12-12 (18) — AI-09 security acceptance merged; AI-08 evidence views next
 
 - **Merged after exact-head GREEN:** #2312 AI-09 `28a842f1` (head `647d91c7`), with no open review threads.
