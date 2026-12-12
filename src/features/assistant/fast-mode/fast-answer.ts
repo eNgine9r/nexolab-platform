@@ -495,7 +495,24 @@ export async function answerFastQuery(
           wanted.some((family) => metricMatches(reading.metric ?? "temperature", family)),
         )
       : target.readings;
-    const lines = shown.map((reading) => readingLine(reading, timeZone, lang));
+    // #2279 review: «warmest right now» ranks the current readings in one physical unit, extreme first
+    const extreme = plan.aggregation.length === 1 ? plan.aggregation[0] : null;
+    const ranked =
+      extreme === "maximum" || extreme === "minimum"
+        ? [...shown]
+            .filter((reading) => reading.value !== null && physical(reading.value, reading.unit) !== null)
+            .sort((left, right) => {
+              const a = physical(left.value as number, left.unit) as number;
+              const b = physical(right.value as number, right.unit) as number;
+              return extreme === "maximum" ? b - a : a - b;
+            })
+            .concat(
+              shown.filter(
+                (reading) => reading.value === null || physical(reading.value, reading.unit) === null,
+              ),
+            )
+        : shown;
+    const lines = ranked.map((reading) => readingLine(reading, timeZone, lang));
     const empty =
       plan.metric === "pressure"
         ? lang === "uk"

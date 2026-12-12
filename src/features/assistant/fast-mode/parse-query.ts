@@ -1610,6 +1610,21 @@ const STATISTIC_INTENTS = new Set<FastIntent>([
   "alert_history",
 ]);
 
+/**
+ * #2279 review: «Which sensor is warmest right now?», «maximum current temperature»: an extreme of the current readings,
+ * never the trailing 24-hour statistics.
+ */
+function currentExtreme(
+  text: string,
+  aggregations: readonly Aggregation[],
+  period: PlanTimeRange | null,
+): Aggregation | null {
+  if (period || !stems("поточн", "зараз", "now", "current", "live", "актуальн", "нині").test(text))
+    return null;
+  if (aggregations.length !== 1) return null;
+  return aggregations[0] === "maximum" || aggregations[0] === "minimum" ? aggregations[0] : null;
+}
+
 function metricIntent(
   text: string,
   aggregations: readonly Aggregation[],
@@ -1630,12 +1645,14 @@ function metricIntent(
   if ((BOILING.test(text) || CONDENSING.test(text)) && !PRESSURE.test(text)) return "refrigeration_metrics";
   // #2279 review: «current pressure of …» is a reading; statistics only with a period or an aggregation
   if (PRESSURE.test(text)) {
+    if (currentExtreme(text, aggregations, period)) return null;
     return aggregations.length || period || STATISTICS.test(text) ? "pressure_statistics" : null;
   }
   if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text))) return "compressor_runtime";
   if (DEFROST.test(text)) return "defrost_events";
   if (ENERGY.test(text)) return "energy_statistics";
   if (TEMPERATURE.test(text) || WARMEST.test(text)) {
+    if (currentExtreme(text, aggregations, period)) return null;
     return aggregations.length || period || WARMEST.test(text) || STATISTICS.test(text)
       ? "temperature_statistics"
       : null;
@@ -2303,6 +2320,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
     }
     if (
       (sensorTarget || equipment) &&
+      !currentExtreme(text, aggregations, period) &&
       (period ||
         aggregations.some((value) => value !== "current") ||
         STATISTICS.test(text) ||
@@ -2325,12 +2343,14 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
         metric,
       });
     }
+    const extreme = currentExtreme(text, aggregations, period);
     return plan({
       intent: sensorTarget ? "current_reading" : "current_readings",
       lang,
       sensorRef: sensorTarget,
       equipmentRef: equipment,
-      aggregation: ["current"],
+      // the current readings ranked by the extreme the question names («warmest right now»)
+      aggregation: extreme ? [extreme] : ["current"],
       metric,
     });
   }

@@ -754,4 +754,15 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.text).toContain("10.12.2026");
     expect(result.text).not.toContain("previous period");
   });
+
+  it("ranks current readings for «warmest right now» instead of using history (#2279 review)", async () => {
+    const current = () => ({
+      status: "available",
+      items: [reading("115-1", 2), reading("115-2", 8)],
+    });
+    const { run, calls } = fakeTools({ get_current_readings: current });
+    const result = await answerFastQuery("Which sensor is warmest right now on CoolesSlim?", run, OPTIONS);
+    expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+    expect(result.text.split("\n")[1]).toContain("115-2");
+  });
 });
