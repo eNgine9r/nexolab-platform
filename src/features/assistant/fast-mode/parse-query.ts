@@ -586,9 +586,10 @@ function zonedTimestamps(text: string, now: Date, timeZone: string): PlanTimeRan
     }
     if (
       stamps.length === 1 &&
-      !(words("з", "із", "від").test(text) || stems("since", "from", "after", "після").test(text))
+      // #2279 review: the qualifier must belong to the timestamp («from sensor 115-1 before …Z» is an end bound)
+      (boundBefore(text, stamps[0], "end") || !boundBefore(text, stamps[0], "start"))
     ) {
-      return { type: "invalid_date", label };
+      return { type: "invalid_date", label, reason: BOTH_BOUNDS_REASON };
     }
     const instants = stamps.map((stamp) => {
       const zone = stamp[3].toLowerCase() === "z" ? "Z" : stamp[3].replace(/^([+-]\d{2})(\d{2})$/u, "$1:$2");
@@ -1930,6 +1931,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       // #2279 review: «And pressure today?» after a data-quality question stays a data-quality report
       return plan({
         ...previous,
+        sensorRef: sensor,
         lang,
         metric: intent === "pressure_statistics" ? "pressure" : "temperature",
         timeRange: period ?? previous.timeRange,
@@ -1945,6 +1947,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       // #2279 review: «And maximum pressure?» after a comparison stays a comparison of the same periods
       return plan({
         ...previous,
+        sensorRef: sensor,
         lang,
         metric: intent === "pressure_statistics" ? "pressure" : "temperature",
         timeRange: period ?? previous.timeRange,
@@ -2081,6 +2084,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       }
       return plan({
         ...previous,
+        sensorRef: sensorTarget,
         intent: family === "pressure" ? "pressure_statistics" : "temperature_statistics",
         lang,
         metric: family,
@@ -2094,6 +2098,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       // #2279 review: «And pressure?» after a data-quality question is the quality of pressure for the same period
       return plan({
         ...previous,
+        sensorRef: sensorTarget,
         lang,
         metric: metric ?? previous.metric,
         timeRange: period ?? previous.timeRange,
@@ -2106,6 +2111,7 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       // follow-up that also names a period or aggregation applies them (a new period derives the window before it)
       return plan({
         ...previous,
+        sensorRef: sensorTarget,
         lang,
         metric: metric ?? previous.metric,
         timeRange: period ?? previous.timeRange,
