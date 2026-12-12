@@ -58,6 +58,8 @@ const STATISTICS: Evidence = [
   },
 ];
 
+const READINGS_PLAN = { plan: { intent: "current_readings", sensorRef: null } as AssistantReply["plan"] };
+
 describe("assistant evidence views (#2285, AI-08)", () => {
   it("builds tables from the tool results with the answers' number rule, coverage and gaps", () => {
     const [table] = evidenceTables(reply(STATISTICS));
@@ -78,30 +80,33 @@ describe("assistant evidence views (#2285, AI-08)", () => {
 
   it("never shows a stale reading as a current value", () => {
     const [table] = evidenceTables(
-      reply([
-        {
-          tool: "get_current_readings",
-          params: { equipmentId: "cab-1" },
-          result: {
-            items: [
-              {
-                compactLabel: "115-1",
-                value: 4.24,
-                unit: "degC",
-                fresh: true,
-                capturedAt: "2026-12-11T11:59:55Z",
-              },
-              {
-                compactLabel: "115-3",
-                value: 9.1,
-                unit: "degC",
-                fresh: false,
-                capturedAt: "2026-12-10T08:00:00Z",
-              },
-            ],
+      reply(
+        [
+          {
+            tool: "get_current_readings",
+            params: { equipmentId: "cab-1" },
+            result: {
+              items: [
+                {
+                  compactLabel: "115-1",
+                  value: 4.24,
+                  unit: "degC",
+                  fresh: true,
+                  capturedAt: "2026-12-11T11:59:55Z",
+                },
+                {
+                  compactLabel: "115-3",
+                  value: 9.1,
+                  unit: "degC",
+                  fresh: false,
+                  capturedAt: "2026-12-10T08:00:00Z",
+                },
+              ],
+            },
           },
-        },
-      ]),
+        ],
+        READINGS_PLAN,
+      ),
     );
     expect(table.rows[0]).toEqual(["115-1", "4.2", "°C", "актуальне", "11.12.2026 13:59:55"]);
     expect(table.rows[1].slice(0, 4)).toEqual(["115-3", "", "°C", "застаріле"]);
@@ -155,5 +160,71 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     expect(isDraftConclusion(reply([], { plan: { intent: "analysis" } as AssistantReply["plan"] }))).toBe(
       false,
     );
+  });
+
+  it("shows only the reads of the answer, never the search through other cabinets (#2285 review)", () => {
+    const search: Evidence = [
+      { tool: "list_equipment", params: {}, result: { items: [] } },
+      {
+        tool: "get_current_readings",
+        params: { equipmentId: "cab-1" },
+        result: { items: [{ compactLabel: "200-1", value: 1, unit: "degC", fresh: true }] },
+      },
+      {
+        tool: "get_current_readings",
+        params: { equipmentId: "cab-2" },
+        result: {
+          items: [
+            { compactLabel: "115-1", value: 4.24, unit: "degC", fresh: true },
+            { compactLabel: "115-2", value: 5, unit: "degC", fresh: true },
+          ],
+        },
+      },
+    ];
+    const tables = evidenceTables(
+      reply(search, { plan: { intent: "current_reading", sensorRef: "115-1" } as AssistantReply["plan"] }),
+    );
+    expect(tables).toHaveLength(1);
+    expect(tables[0].rows.map((row) => row[0])).toEqual(["115-1"]);
+    // a statistics answer shows its statistics, not the readings used to find its channels
+    expect(evidenceTables(reply([...search, ...STATISTICS.slice(1)])).map((table) => table.title)).toEqual([
+      "Статистика температури · останні 24 години",
+    ]);
+  });
+
+  it("keeps each row's own period when a sensor joined the cabinet during it (#2285 review)", () => {
+    const [table] = evidenceTables(
+      reply([
+        {
+          tool: "get_temperature_statistics",
+          params: { equipmentId: "cab-1" },
+          result: {
+            items: [
+              {
+                compactLabel: "115-1",
+                minimum: 1,
+                maximum: 2,
+                average: 1.5,
+                provenance: { period: { label: "останні 24 години" } },
+              },
+              {
+                compactLabel: "115-2",
+                minimum: 3,
+                maximum: 4,
+                average: 3.5,
+                provenance: {
+                  period: { label: "з 11.12 10:00" },
+                  boundToEquipmentSince: "2026-12-11T08:00:00Z",
+                },
+              },
+            ],
+          },
+        },
+      ]),
+    );
+    expect(table.title).toBe("Статистика температури");
+    expect(table.columns.slice(0, 3)).toEqual(["Датчик", "Період", "На обладнанні з"]);
+    expect(table.rows[0].slice(0, 3)).toEqual(["115-1", "останні 24 години", ""]);
+    expect(table.rows[1].slice(0, 3)).toEqual(["115-2", "з 11.12 10:00", "11.12.2026 10:00:00"]);
   });
 });

@@ -35,6 +35,7 @@ type Statistics = {
     coveragePercent?: number | null;
     gapCount?: number;
     gapTotalSeconds?: number;
+    boundToEquipmentSince?: string | null;
   };
 };
 
@@ -82,36 +83,52 @@ function time(iso: string | null | undefined, timeZone: string): string {
 
 /** The tables of one answer: one per read tool that returned measurements. Evidence of a refusal is empty. */
 export function evidenceTables(
-  reply: Pick<AssistantReply, "evidence" | "mode">,
+  reply: Pick<AssistantReply, "evidence" | "mode" | "plan">,
   timeZone = "Europe/Kyiv",
 ): EvidenceTable[] {
   if (reply.mode !== "answer") return [];
   const tables: EvidenceTable[] = [];
-  for (const { tool, result } of reply.evidence) {
+  // #2285 review: current readings are the answer only for a reading question, and only from the last read — the
+  // cabinet where a sensor named without its cabinet was found; earlier reads of the search are not evidence
+  const readingAnswer = reply.plan.intent === "current_reading" || reply.plan.intent === "current_readings";
+  const lastReading = reply.evidence.map((item) => item.tool).lastIndexOf("get_current_readings");
+  reply.evidence.forEach(({ tool, result }, index) => {
     const title = TABLE_TITLE[tool];
-    if (!title) continue;
+    if (!title) return;
     if (tool === "get_current_readings") {
-      const rows = items<Reading>(result).map((item) => [
-        sensor(item),
-        // a stale value is never shown as current, here as in the answer
-        item.fresh === false ? "" : number(item.value),
-        unitText(item.unit),
-        item.fresh === false ? "застаріле" : item.value == null ? "немає значення" : "актуальне",
-        time(item.capturedAt, timeZone),
-      ]);
+      if (!readingAnswer || index !== lastReading) return;
+      const rows = items<Reading>(result)
+        .filter((item) => !reply.plan.sensorRef || sensor(item) === reply.plan.sensorRef)
+        .map((item) => [
+          sensor(item),
+          // a stale value is never shown as current, here as in the answer
+          item.fresh === false ? "" : number(item.value),
+          unitText(item.unit),
+          item.fresh === false ? "застаріле" : item.value == null ? "немає значення" : "актуальне",
+          time(item.capturedAt, timeZone),
+        ]);
       if (rows.length)
         tables.push({ title, columns: ["Датчик", "Значення", "Одиниця", "Стан", "Виміряно"], rows });
-      continue;
+      return;
     }
     const list = items<Statistics>(result);
-    if (!list.length) continue;
-    const period = list[0]?.provenance?.period?.label;
-    const heading = period ? `${title} · ${period}` : title;
+    if (!list.length) return;
+    // #2285 review: a sensor bound to the cabinet during the period has a shorter period of its own; each row keeps it
+    const periods = list.map((item) => item.provenance?.period?.label ?? "");
+    const shared = periods.every((period) => period === periods[0]) ? periods[0] : "";
+    const bound = list.some((item) => item.provenance?.boundToEquipmentSince);
+    const heading = shared ? `${title} · ${shared}` : title;
+    const scope = (item: Statistics, index: number): string[] => [
+      ...(shared ? [] : [periods[index]]),
+      ...(bound ? [time(item.provenance?.boundToEquipmentSince, timeZone)] : []),
+    ];
+    const scopeColumns = [...(shared ? [] : ["Період"]), ...(bound ? ["На обладнанні з"] : [])];
     if (tool === "get_data_quality") {
       tables.push({
         title: heading,
         columns: [
           "Датчик",
+          ...scopeColumns,
           "Записів",
           "Достовірних",
           "Недостовірних",
@@ -119,8 +136,9 @@ export function evidenceTables(
           "Пропусків",
           "Пропуски, с",
         ],
-        rows: list.map((item) => [
+        rows: list.map((item, index) => [
           sensor(item),
+          ...scope(item, index),
           count(item.provenance?.recordCount),
           count(item.validCount),
           count(item.invalidCount),
@@ -132,9 +150,20 @@ export function evidenceTables(
     } else {
       tables.push({
         title: heading,
-        columns: ["Датчик", "Мін", "Макс", "Середнє", "Одиниця", "Записів", "Покриття, %", "Пропусків"],
-        rows: list.map((item) => [
+        columns: [
+          "Датчик",
+          ...scopeColumns,
+          "Мін",
+          "Макс",
+          "Середнє",
+          "Одиниця",
+          "Записів",
+          "Покриття, %",
+          "Пропусків",
+        ],
+        rows: list.map((item, index) => [
           sensor(item),
+          ...scope(item, index),
           number(item.minimum),
           number(item.maximum),
           number(item.average),
@@ -145,9 +174,18 @@ export function evidenceTables(
         ]),
       });
     }
-  }
+  });
   return tables;
 }
+
+const TEXT_COLUMNS: ReadonlySet<string> = new Set([
+  "Датчик",
+  "Одиниця",
+  "Стан",
+  "Виміряно",
+  "Період",
+  "На обладнанні з",
+]);
 
 const NUMERIC = /^-?\d+(?:\.\d+)?$/u;
 
@@ -183,11 +221,7 @@ export function tablesToXlsx(tables: readonly EvidenceTable[], created: Date = n
   const sheets: XlsxSheet[] = tables.map((table, index) => ({
     name: `${index + 1} ${table.title}`.slice(0, 31),
     rows: [table.columns, ...table.rows],
-    numericColumns: new Set(
-      table.columns.filter(
-        (column) => column !== "Датчик" && column !== "Одиниця" && column !== "Стан" && column !== "Виміряно",
-      ),
-    ),
+    numericColumns: new Set(table.columns.filter((column) => !TEXT_COLUMNS.has(column))),
   }));
   return createXlsx(sheets, created);
 }
