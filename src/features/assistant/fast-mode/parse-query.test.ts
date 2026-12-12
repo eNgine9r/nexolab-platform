@@ -1358,6 +1358,21 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ).toMatchObject({ intent: "compare_periods", sensorRef: "120-1", equipmentRef: null });
   });
 
+  it("does not keep a previous sensor when a comparison names the equipment (#2279 review)", () => {
+    const first = parseQuery("maximum temperature of sensor 115-1 of CoolesSlim yesterday", CONTEXT);
+    expect(first.sensorRef).toBe("115-1");
+    expect(
+      parseQuery("compare all temperatures of CoolesSlim today with yesterday", {
+        ...CONTEXT,
+        previous: first,
+      }),
+    ).toMatchObject({ intent: "compare_periods", sensorRef: null });
+    expect(parseQuery("compare today with yesterday", { ...CONTEXT, previous: first })).toMatchObject({
+      intent: "compare_periods",
+      sensorRef: "115-1",
+    });
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

@@ -1615,10 +1615,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
   }
   const equipmentRef = named[0] ?? null;
   // #2279 review: a sensor belongs to its equipment; naming other equipment never carries the old sensor over
-  const inheritedSensor =
-    equipmentRef !== null && equipmentRef !== (context.previous?.equipmentRef ?? null)
-      ? null
-      : (context.previous?.sensorRef ?? null);
+  // #2279 review: a question that names its equipment («compare all temperatures of CoolesSlim …») is about the whole
+  // equipment; only a follow-up that names neither keeps the conversation's sensor
+  const inheritedSensor = equipmentRef !== null ? null : (context.previous?.sensorRef ?? null);
   if (period?.type === "relative" && period.hours > MAX_PERIOD_HOURS) {
     // #2279 review: the tools read at most 31 days; a longer question is answered as such, not as an error
     return plan({
