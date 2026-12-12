@@ -1465,6 +1465,12 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
   });
 
+  it("asks about compared calendar weeks (#2279 review)", () => {
+    expect(parseQuery("compare temperature of CoolesSlim this week with previous week", CONTEXT).intent).toBe(
+      "clarify",
+    );
+  });
+
   it("never reads a date or a period as a sensor name", () => {
     expect(parseQuery("Яка температура вітрини 2026-12-10?", CONTEXT).sensorRef).toBeNull();
     expect(parseQuery("середня температура вітрини за 6-12 годин", CONTEXT).sensorRef).toBeNull();

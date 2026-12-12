@@ -727,6 +727,7 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     for (const question of [
       "average pressure during defrost of CoolesSlim yesterday",
       "середня температура вітрини під час роботи компресора вчора",
+      "середній тиск вітрини під час відтайки вчора",
     ]) {
       expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("not_supported");
     }

@@ -259,7 +259,7 @@ const ENERGY = stems(
   "power",
   "потужн",
 );
-const DEFROST = stems("розморож", "відтав", "defrost");
+const DEFROST = stems("розморож", "відтав", "відтай", "defrost");
 
 /**
  * #2279 review: a quantity the alarm journal and the data-quality filter cannot carry (superheat, subcooling, boiling
@@ -998,6 +998,10 @@ type InvalidDate = { type: "invalid_date"; label: string; reason?: string };
 const DURATION =
   /(?<![\p{N}.,])\d+(?:[.,]\d{1,2})?\s*(?:годин|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu;
 
+/** #2279 review: a calendar week or month («this week», «last month», «цього тижня», «минулого місяця»). */
+const CALENDAR_PERIOD =
+  /(?<![\p{L}])(?:(?:this|current|previous)\s+(?:week|month)|(?<!(?:the|past)\s)last\s+(?:week|month)|цього\s+(?:тижня|місяця)|поточн\p{L}*\s+(?:тижн|місяц)\p{L}*|минул\p{L}*\s+(?:тижн|місяц)\p{L}*|попередн\p{L}*\s+(?:тижн|місяц)\p{L}*|(?:за|на|у|в)\s+(?:цей|цьому)\s+(?:тиждень|тижні|місяць|місяці))(?![\p{L}])/iu;
+
 const TIME_UNIT = String.raw`(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|місяць)(?![\p{L}])`;
 const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
   ["twenty[- ]four", "24"],
@@ -1141,11 +1145,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   // #2279 review: a calendar week or month («this week», «last month», «цього тижня», «минулого місяця») is not the
   // trailing 168 or 720 hours; it is asked about (comparisons ask in their own way). «the last week», «за тиждень» and
   // «останній тиждень» stay trailing windows.
-  const calendar = COMPARE.test(text)
-    ? null
-    : /(?<![\p{L}])(?:(?:this|current|previous)\s+(?:week|month)|(?<!(?:the|past)\s)last\s+(?:week|month)|цього\s+(?:тижня|місяця)|поточн\p{L}*\s+(?:тижн|місяц)\p{L}*|минул\p{L}*\s+(?:тижн|місяц)\p{L}*|попередн\p{L}*\s+(?:тижн|місяц)\p{L}*|(?:за|на|у|в)\s+(?:цей|цьому)\s+(?:тиждень|тижні|місяць|місяці))(?![\p{L}])/iu.exec(
-        text,
-      );
+  const calendar = COMPARE.test(text) ? null : CALENDAR_PERIOD.exec(text);
   if (calendar) {
     return {
       type: "invalid_date",
@@ -1796,6 +1796,15 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
         intent: "clarify",
         lang,
         reason: "Уточніть, будь ласка, обладнання або датчик для порівняння.",
+      });
+    }
+    const calendarPeriod = CALENDAR_PERIOD.exec(text);
+    if (calendarPeriod) {
+      // #2279 review: calendar weeks or months are compared by their boundaries, which Fast Mode does not read yet
+      return plan({
+        intent: "clarify",
+        lang,
+        reason: `«${calendarPeriod[0]}» — календарний період; швидкий режим його ще не порівнює. Назвіть обидва періоди датами («з 01.12 по 07.12»).`,
       });
     }
     // #2279 review: «сьогодні з учора» names both periods; otherwise the second is the window just before
