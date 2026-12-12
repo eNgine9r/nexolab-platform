@@ -1,0 +1,62 @@
+{
+  "schema_version": 1,
+  "kind": "nexolab-backup-lite",
+  "_comment": "#2360 TEMPLATE ONLY. Do not install until the owner approves (docs/operations/backup-lite.md). Replace every CONFIRM value on the site; the runner refuses to start while one is left. Install as /etc/nexolab/backup-lite.json mode 0600 root:root.",
+  "dr_config": "/etc/nexolab/dr-backup.json",
+  "backup_dir": "/var/backups/nexolab/dr",
+  "lock_file": "/run/nexolab-backup-lite/backup-lite.lock",
+  "runtime_dir": "/run/nexolab-backup-lite",
+  "work_root": "/var/lib/nexolab-backup-lite/work",
+  "metrics_file": "/home/nexolab/nexolab-platform/runtime/observability/backup-lite.prom",
+  "reserve_free_bytes": 21474836480,
+  "keep_verified": 2,
+  "step_timeouts_seconds": {
+    "capture": 7200,
+    "authenticate": 3600,
+    "restore": 10800,
+    "offdevice_copy": 7200
+  },
+  "restore": {
+    "images": {
+      "telemetry": "CONFIRM-telemetry-service-image-of-the-running-release",
+      "postgres": "postgres:16-alpine",
+      "object_storage": "CONFIRM-object-storage-image-of-the-running-release",
+      "mqtt": "eclipse-mosquitto:2.0.22"
+    },
+    "approved_image_ids": [
+      "CONFIRM-sha256-image-id-telemetry",
+      "CONFIRM-sha256-image-id-postgres",
+      "CONFIRM-sha256-image-id-object-storage",
+      "CONFIRM-sha256-image-id-mqtt"
+    ],
+    "production_hosts": ["CONFIRM-lan-address-of-this-host"],
+    "postgres": {
+      "user": "nexolab",
+      "database": "nexolab"
+    },
+    "object_storage": {
+      "bucket": "nexolab-equipment-images"
+    },
+    "local_auth": {
+      "username": "CONFIRM-restore-check-account",
+      "password_file": "/etc/nexolab/backup-lite-restore-check.password",
+      "organization_id": "CONFIRM-organization-uuid"
+    },
+    "objectives_file": "/usr/local/lib/nexolab-dr/disaster-recovery-assets.json",
+    "ready_timeout_seconds": 900,
+    "local_resources": {
+      "container_memory_mib": {
+        "postgres": 256,
+        "telemetry": 320,
+        "object_storage": 96,
+        "mqtt": 48,
+        "helper": 192
+      },
+      "cpus": 1.0,
+      "pids_limit": 256,
+      "memory_reserve_mib": 512,
+      "restore_size_factor": 8,
+      "watch_interval_seconds": 2
+    }
+  }
+}
