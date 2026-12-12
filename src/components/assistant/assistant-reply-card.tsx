@@ -6,7 +6,9 @@ import { AlertTriangle, Ban, CheckCircle2, Copy, Download, Info, LineChart } fro
 
 import { replySource, replyStatus, type ReplyTone } from "@/features/assistant/client/assistant-dialogue";
 import {
+  answerTextForCopy,
   chartEquipmentId,
+  DRAFT_CONCLUSION_NOTICE,
   evidenceFilename,
   evidenceTables,
   isDraftConclusion,
@@ -100,11 +102,12 @@ export function AssistantReplyCard({ reply }: { reply: AssistantReply }) {
         : "Не вдалося скопіювати: виділіть текст і скопіюйте вручну.",
     );
   };
+  const notice = draft ? DRAFT_CONCLUSION_NOTICE : null;
   const download = (kind: "csv" | "xlsx") => {
     const blob =
       kind === "csv"
-        ? new Blob([tablesToCsv(tables)], { type: "text/csv;charset=utf-8" })
-        : new Blob([tablesToXlsx(tables) as BlobPart], { type: XLSX_MEDIA_TYPE });
+        ? new Blob([tablesToCsv(tables, notice)], { type: "text/csv;charset=utf-8" })
+        : new Blob([tablesToXlsx(tables, new Date(), notice) as BlobPart], { type: XLSX_MEDIA_TYPE });
     triggerBrowserBlobDownload({ blob, filename: evidenceFilename(kind) });
   };
   return (
@@ -130,8 +133,7 @@ export function AssistantReplyCard({ reply }: { reply: AssistantReply }) {
           data-testid="assistant-draft-conclusion"
         >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          Чернетка інженерного висновку. Це не затверджений протокол: перевірте дані й затвердьте висновок
-          окремо.
+          {DRAFT_CONCLUSION_NOTICE}
         </p>
       ) : null}
       <p className="leading-6 whitespace-pre-wrap text-slate-100" data-testid="assistant-reply-text">
@@ -145,7 +147,7 @@ export function AssistantReplyCard({ reply }: { reply: AssistantReply }) {
           <button
             type="button"
             className="secondary-button gap-1.5"
-            onClick={() => void copy(reply.text, "Відповідь")}
+            onClick={() => void copy(answerTextForCopy(reply), "Відповідь")}
           >
             <Copy className="h-3.5 w-3.5" aria-hidden="true" />
             Копіювати відповідь

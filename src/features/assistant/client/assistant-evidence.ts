@@ -233,8 +233,10 @@ export function tableToCsv(table: EvidenceTable): string {
  * The tables of an answer as one CSV file: UTF-8 with a BOM, so spreadsheets read Cyrillic; each table under its title,
  * separated by an empty line.
  */
-export function tablesToCsv(tables: readonly EvidenceTable[]): string {
+export function tablesToCsv(tables: readonly EvidenceTable[], notice: string | null = null): string {
   const blocks = tables.map((table) => `${csvCell(table.title)}\r\n${tableToCsv(table)}`);
+  // a draft conclusion's warning travels with its data (threat model T11)
+  if (notice) blocks.unshift(csvCell(notice));
   return `\uFEFF${blocks.join("\r\n\r\n")}\r\n`;
 }
 
@@ -258,12 +260,18 @@ export function sheetRows(table: EvidenceTable): string[][] {
 }
 
 /** Every table of an answer as one XLSX workbook, through the existing writer. */
-export function tablesToXlsx(tables: readonly EvidenceTable[], created: Date = new Date()): Uint8Array {
+export function tablesToXlsx(
+  tables: readonly EvidenceTable[],
+  created: Date = new Date(),
+  notice: string | null = null,
+): Uint8Array {
   const sheets: XlsxSheet[] = tables.map((table, index) => ({
     name: `${index + 1} ${table.title}`.slice(0, 31),
     rows: sheetRows(table),
     numericColumns: new Set(table.columns.filter((column) => !TEXT_COLUMNS.has(column))),
   }));
+  // a draft conclusion's warning is the first sheet of its workbook (threat model T11)
+  if (notice) sheets.unshift({ name: "Примітка", rows: [["Примітка"], [notice]] });
   return createXlsx(sheets, created);
 }
 
@@ -286,6 +294,15 @@ export function chartEquipmentId(reply: Pick<AssistantReply, "evidence" | "mode"
     if (typeof id === "string" && id) return id;
   }
   return null;
+}
+
+/** The warning a draft conclusion carries wherever it goes: on the page, in the clipboard and in exports. */
+export const DRAFT_CONCLUSION_NOTICE =
+  "Чернетка інженерного висновку. Це не затверджений протокол: перевірте дані й затвердьте висновок окремо.";
+
+/** The answer as copied: a draft conclusion keeps its warning (#2285 review, threat model T11). */
+export function answerTextForCopy(reply: Pick<AssistantReply, "plan" | "mode" | "text">): string {
+  return isDraftConclusion(reply) ? `${DRAFT_CONCLUSION_NOTICE}\n\n${reply.text}` : reply.text;
 }
 
 /** A conclusion is a draft for an engineer, never an approved protocol. */

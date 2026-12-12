@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { AssistantReply } from "../orchestration/orchestrate";
 
 import {
+  answerTextForCopy,
   chartEquipmentId,
+  DRAFT_CONCLUSION_NOTICE,
   evidenceFilename,
   evidenceTables,
   isDraftConclusion,
@@ -272,5 +274,17 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     const rows = sheetRows(table);
     expect(rows[0].slice(0, 2)).toEqual(["Період", "Датчик"]);
     expect(rows[1].slice(0, 2)).toEqual(["останні 24 години", "115-2"]);
+  });
+
+  it("keeps the draft warning of a conclusion in copied text and in CSV (#2285 review)", () => {
+    const conclusion = reply([], {
+      text: "Висновок: …",
+      plan: { intent: "conclusion" } as AssistantReply["plan"],
+    });
+    expect(answerTextForCopy(conclusion).startsWith(DRAFT_CONCLUSION_NOTICE)).toBe(true);
+    expect(answerTextForCopy(reply([], { text: "Відповідь" }))).toBe("Відповідь");
+    const [table] = evidenceTables(reply(STATISTICS));
+    expect(tablesToCsv([table], DRAFT_CONCLUSION_NOTICE).split("\r\n")[0]).toContain("Чернетка");
+    expect(tablesToCsv([table]).split("\r\n")[0]).not.toContain("Чернетка");
   });
 });
