@@ -912,13 +912,20 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "Перегрів і енергоспоживання вітрини",
       "superheat and power of CoolesSlim",
       "superheat and 115-1 of CoolesSlim",
+      "Температура кипіння і енергоспоживання вітрини",
+      "Температура кипіння і температура вітрини зараз",
     ]) {
       expect((await answerFastQuery(question, mixed.run, OPTIONS)).mode).toBe("clarification");
     }
     expect(mixed.calls.map((call) => call.name)).not.toContain("get_refrigeration_metrics");
 
     // #2283 review: words that only ask to show the value are not a second quantity
-    for (const question of ["Показати перегрів вітрини зараз", "Current superheat reading of CoolesSlim"]) {
+    for (const question of [
+      "Показати перегрів вітрини зараз",
+      "Current superheat reading of CoolesSlim",
+      "Перегрів і температура кипіння вітрини зараз",
+      "current boiling temperature of CoolesSlim",
+    ]) {
       expect((await answerFastQuery(question, run, OPTIONS)).mode).toBe("answer");
     }
 

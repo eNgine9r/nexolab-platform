@@ -300,6 +300,13 @@ function otherQuantity(text: string): boolean {
   );
 }
 const ALERTS = stems("тривог", "аварі", "alarm", "alert");
+/**
+ * #2283 review: a measured temperature, as opposed to the boiling, evaporation or condensation (saturation) temperature,
+ * which is a derived value: «температура вітрини», but not «температура кипіння»; «cabinet temperature», but not
+ * «boiling temperature».
+ */
+const MEASURED_TEMPERATURE =
+  /(?<![\p{L}])(?:температур\p{L}*(?![\p{L}])(?!\s+(?:кипін\p{L}*|конденс\p{L}*|насич\p{L}*|випаров\p{L}*))|(?<!(?:boiling|evaporat\p{L}*|condens\p{L}*|saturat\p{L}*)\s+)temperature\p{L}*(?![\p{L}]))/iu;
 const ACTIVE = stems("активн", "зараз", "поточн", "active", "current", "any ", "open");
 const HISTORY = stems("історі", "history", "журнал", "log");
 const QUALITY = stems("пропуск", "покритт", "якіст\\p{L}* даних", "gap", "coverage", "data quality");
@@ -1793,17 +1800,16 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const { unsupported: _previousUnsupported, ...result } = parsed;
   void _previousUnsupported;
   const text = normalizeQuery(question);
-  // #2283 review: superheat or subcooling together with a measured pressure or temperature is two answers from two
-  // sources; neither is given alone as the whole answer
+  // #2283 review: a derived value (superheat, subcooling, boiling or condensation temperature) together with another
+  // quantity or a named sensor is two answers from two sources; the derived value alone is never the whole answer.
+  // «Показати» or «reading» only asks to show the value and is not a second quantity.
   if (
     (result.intent === "superheat" ||
       result.intent === "subcooling" ||
-      (result.intent === "refrigeration_metrics" && (SUPERHEAT.test(text) || SUBCOOLING.test(text)))) &&
+      result.intent === "refrigeration_metrics") &&
     (PRESSURE.test(text) ||
-      (TEMPERATURE.test(text) && !BOILING.test(text) && !CONDENSING.test(text)) ||
-      // any other measured quantity or a named sensor alongside is a second answer as well
+      MEASURED_TEMPERATURE.test(text) ||
       ENERGY.test(text) ||
-      // (#2283 review: «показати» or «reading» only asks to show the value and is not a second quantity)
       /(?<![\p{L}])(?:power|потужн\p{L}*|енерго\p{L}*|вологіст\p{L}*|humidity)/iu.test(text) ||
       result.sensorRef !== null)
   ) {
@@ -1812,8 +1818,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       intent: "clarify",
       reason:
         result.lang === "en"
-          ? "Please ask about superheat or subcooling and about pressure or temperature in separate questions."
-          : "Запитайте, будь ласка, окремо про перегрів чи переохолодження і окремо про тиск чи температуру.",
+          ? "Please ask about the derived value (superheat, subcooling, boiling or condensation temperature) and about the other quantity in separate questions."
+          : "Запитайте, будь ласка, окремо про розрахункову величину (перегрів, переохолодження, температуру кипіння чи конденсації) і окремо про іншу величину.",
     };
   }
   const previous = context.previous?.unsupported ? context.previous : null;
