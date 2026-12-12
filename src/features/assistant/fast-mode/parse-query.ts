@@ -487,7 +487,8 @@ export function hasUnsupportedAggregation(text: string): boolean {
 
 export function hasValueCondition(text: string): boolean {
   // #2279 review: an explicit plus («above +8 °C») is a value too
-  const number = String.raw`[-−+]?\d+(?:[.,]\d+)?`;
+  // a leading-dot decimal («< .5 bar») is a value too
+  const number = String.raw`[-−+]?(?:\d+(?:[.,]\d+)?|[.,]\d+)`;
   const notDuration = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів))`;
   const words = String.raw`(?:above|below|over|under|exceed\p{L}*|greater than|less than|higher than|lower than|more than|at most|at least|up to|вище|нижче|більше|менше|понад|перевищ\p{L}*|щонайбільше|щонайменше)`;
   // #2279 review: a bounded range of values («between 2 and 8 °C», «від 2 до 8 °C») is a condition too; a value unit
