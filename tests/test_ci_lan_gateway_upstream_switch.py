@@ -317,6 +317,20 @@ class LanGatewayUpstreamSwitchTests(unittest.TestCase):
         code, out = self.run_tool("check", *self.identity_args())
         self.assertEqual((code, "DRIFT" in out), (2, True), out)
         (self.dropins / "30-local.conf").unlink()
+        # #2340 review: an API change on disk, not yet loaded, would be activated by the switch's restart
+        (self.dropins / "30-api.conf").write_text("[Service]\nEnvironment=NEXOLAB_LAN_GATEWAY_API=http://127.0.0.1:9/\n")
+        code, out = self.run_tool("switch", *self.identity_args(), "--execute")
+        self.assertEqual((code, "DRIFT" in out), (2, True), out)
+        (self.dropins / "30-api.conf").unlink()
+        (self.dropins / "30-envfile.conf").write_text("[Service]\nEnvironmentFile=/etc/nexolab/gateway.env\n")
+        code, out = self.run_tool("check", *self.identity_args())
+        self.assertEqual((code, "DRIFT" in out), (2, True), out)
+        (self.dropins / "30-envfile.conf").unlink()
+        # the loaded API differs from the Stage 1 file (edited and loaded elsewhere): refused too
+        self.host.loaded["NEXOLAB_LAN_GATEWAY_API"] = "http://127.0.0.1:9/"
+        code, out = self.run_tool("check", *self.identity_args())
+        self.assertEqual((code, "DRIFT" in out), (2, True), out)
+        self.host.systemctl("daemon-reload")
         # a drop-in added on disk without daemon-reload: the loaded unit differs from the files
         (self.dropins / tool.SWITCH_NAME).write_text(tool.switch_content())
         code, out = self.run_tool("check", *self.identity_args())

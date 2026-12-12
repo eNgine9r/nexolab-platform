@@ -193,8 +193,12 @@ def classify(rows: dict[str, str]) -> str:
         raise Refused(f"DRIFT: {STAGE1_NAME} is missing or differs from the expected Stage 1 upstreams")
     others = {name for name in rows if name not in (STAGE1_NAME, SWITCH_NAME)}
     for name in sorted(others):
-        if DASHBOARD_KEY in (DROPIN_DIR / name).read_text():
-            raise Refused(f"DRIFT: {name} also sets {DASHBOARD_KEY}")
+        text = (DROPIN_DIR / name).read_text()
+        # #2340 review: any other gateway variable (an API change not yet loaded) or an environment file would be
+        # activated by the restart; only the Stage 1 file and the managed one may set the gateway environment
+        if any(key.startswith("NEXOLAB_LAN_GATEWAY_") for key in parse_environment(text)) or \
+                "EnvironmentFile=" in text:
+            raise Refused(f"DRIFT: {name} also sets the gateway environment")
     if SWITCH_NAME not in rows:
         return "docker"
     if (DROPIN_DIR / SWITCH_NAME).read_text() != switch_content():
@@ -324,15 +328,24 @@ def identity(host: Host, base: str) -> tuple[str, str] | None:
     return (source, build) if isinstance(source, str) and isinstance(build, str) else None
 
 
-def effective_dashboard(host: Host) -> str | None:
+def effective_environment(host: Host) -> dict[str, str] | None:
     code, out = host.systemctl("show", UNIT, "-p", "Environment", "--value")
     if code != 0:
         return None
-    for item in out.split():
-        key, _, value = item.partition("=")
-        if key == DASHBOARD_KEY:
-            return value
-    return None
+    return dict(item.partition("=")[::2] for item in out.split() if "=" in item)
+
+
+def effective_dashboard(host: Host) -> str | None:
+    environment = effective_environment(host)
+    return environment.get(DASHBOARD_KEY) if environment is not None else None
+
+
+def loaded_matches_files(host: Host, state: str) -> str | None:
+    """None when the loaded unit uses exactly the Stage 1 values and the dashboard of `state`; else the difference."""
+    environment = effective_environment(host) or {}
+    expected = {**STAGE1_ENV, DASHBOARD_KEY: upstream_for(state)}
+    differing = {key: environment.get(key) for key, value in expected.items() if environment.get(key) != value}
+    return None if not differing else f"the loaded unit uses {differing}, the files say {expected}"
 
 
 def unit_active(host: Host) -> bool:
@@ -372,9 +385,9 @@ def gather(host: Host, sha256: str | None, source: str | None, build: str | None
     state = classify(rows)
     if not unit_active(host):
         raise Refused(f"{UNIT} is not active")
-    effective = effective_dashboard(host)
-    if effective != upstream_for(state):
-        raise Refused(f"DRIFT: the loaded unit uses {effective}, the files say {upstream_for(state)}")
+    difference = loaded_matches_files(host, state)
+    if difference:
+        raise Refused(f"DRIFT: {difference}")
     fallback = identity(host, FALLBACK)
     if fallback is None:
         raise Refused("FALLBACK: the Docker dashboard does not answer; it is the return path")
