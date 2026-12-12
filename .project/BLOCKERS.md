@@ -1,3 +1,8 @@
+## 2026-12-12 — retention and transition findings (#2337)
+
+- **#2330** Retain the Docker dashboard until the approved same-origin transition, login and WebSocket verification, offline test and rollback rehearsal. Network recovery checks HTTP on port 3000 (`nexolab-network-compat-recovery.py`). Stage 3 requires the dashboard container (`wp2c-stage3-backend.py`). Reconcile the Compose startup path and the broker's Stage 2 rollback lookup before removing either component. The lab gateway and DNS services are also pulled in by the Tailscale lifecycle drop-in.
+- **#1876 / #1710** Hold manifest `6d782e2d…`. Two #1327 helpers name both artifacts and two deployment summaries name the LAN artifact. Compare with receipt 235 before asking for approval. The old `8a162f49` dashboard image is a separate candidate. Require a fresh broker reference scan and the owner's exact manifest approval. Keep recovery material and backups under #1428.
+
 ## 2026-12-12 (afternoon) — owner decisions on SSD/DR, AI-06 and #1963; corrected SSD forecast
 
 Correction: the previous entry was dated 2026-12-13 and forecast the 20 GiB reserve «in about three days». Both were wrong; the date was 2026-12-12 and the 0.48 GiB/day rate compared readings taken hours apart.
