@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T22:30:00Z",
+  "timestamp": "2026-12-12T23:30:00Z",
   "actor": "claude",
-  "event": "AI-08 part 2 chart answers #2318 merged (7a075dd1) after exact-head GREEN; AI-08 complete. AI-06 #2283 is the next Ready WP. Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
+  "event": "Redesign copy PRs merged after exact-head GREEN: #2320 (6d4cfaaf) and #2321 (de7dbd38) for #1923, #2322 (f2c24272) for #1845. Nothing changed on the installation; free 21.90 GiB; owner approval IDs pending.",
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
@@ -5801,7 +5801,7 @@
       }
     }
   ],
-  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: AI-06 #2283 deterministic analytics.",
+  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; a read-only account or broker read for #1963; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: remaining #1845 residual copy (reports, sessions, Telegram mini app), #1923 e2e, AI-06 #2283.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6737,5 +6737,16 @@
     "status": "waiting for owner approval IDs; nothing removed",
     "target_reachable": false,
     "free_bytes": 23516692480
+  },
+  "redesign_copy_2026_12_12": {
+    "merged": {
+      "1923_wizard": "6d4cfaaf",
+      "1923_registry": "de7dbd38",
+      "1845_cabinet_screens": "f2c24272"
+    },
+    "open": [
+      "#1923 e2e for quick form, registry and P1 cases",
+      "#1845 residual copy on reports, sessions, Telegram mini app; authenticated screenshots"
+    ]
   }
 }
