@@ -202,8 +202,13 @@ const TEXT_COLUMNS: ReadonlySet<string> = new Set([
 const NUMERIC = /^-?\d+(?:\.\d+)?$/u;
 
 /** One CSV cell: quoted when needed, and a text that a spreadsheet would run as a formula is neutralised. */
+/** A text a spreadsheet would run as a formula gets a leading apostrophe; genuine numbers stay numbers. */
+function neutralised(value: string): string {
+  return !NUMERIC.test(value) && /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
+}
+
 function csvCell(value: string): string {
-  const safe = !NUMERIC.test(value) && /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
+  const safe = neutralised(value);
   return /[",\n\r;]/u.test(safe) ? `"${safe.replace(/"/gu, '""')}"` : safe;
 }
 
@@ -223,9 +228,12 @@ export function tablesToCsv(tables: readonly EvidenceTable[]): string {
 
 /** A table as tab-separated text for the clipboard (pastes into a spreadsheet as cells), under its title. */
 export function tableToText(table: EvidenceTable): string {
-  return [[table.title], table.columns, ...table.rows]
-    .map((row) => row.map((cell) => cell.replace(/[\t\r\n]+/gu, " ")).join("\t"))
-    .join("\n");
+  return (
+    [[table.title], table.columns, ...table.rows]
+      // #2285 review: pasted cells are neutralised like CSV cells (a sensor label «=1+1» stays text)
+      .map((row) => row.map((cell) => neutralised(cell.replace(/[\t\r\n]+/gu, " ").trimStart())).join("\t"))
+      .join("\n")
+  );
 }
 
 /**

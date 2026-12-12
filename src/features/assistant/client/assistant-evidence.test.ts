@@ -140,6 +140,9 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     expect(file.startsWith("\uFEFFt\r\n")).toBe(true);
     expect(file.match(/\uFEFF/gu)).toHaveLength(1);
     expect(tableToText(table).split("\n").slice(0, 2)).toEqual(["t", "Датчик\tМін"]);
+    // pasted cells are neutralised too, and negative numbers stay numbers (#2285 review)
+    expect(tableToText(table).split("\n")[2]).toBe(`'=HYPERLINK("x")\t-0.6`);
+    expect(tableToText(table).split("\n")[3]).toBe("'+cmd\t1.0");
   });
 
   it("links the cabinet the answer read, names files without user data and marks a conclusion as a draft", () => {
