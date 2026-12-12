@@ -911,7 +911,7 @@ function distinctPeriodMentions(text: string): number {
   if (stems("сьогодн", "today").test(text)) found.add("today");
   if (stems("вчора", "учора", "yesterday").test(text)) found.add("yesterday");
   for (const match of text.matchAll(
-    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
+    /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
   )) {
     found.add(`${match[1].replace(",", ".")}:${match[2].slice(0, 3).toLowerCase()}`);
   }
@@ -965,7 +965,7 @@ type InvalidDate = { type: "invalid_date"; label: string; reason?: string };
 
 /** A duration in the question («2 hours», «3 доби», «30 хв»). */
 const DURATION =
-  /(?<![\p{N}.,])\d+(?:[.,]\d{1,2})?\s*(?:годин|год\.?|hours?|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu;
+  /(?<![\p{N}.,])\d+(?:[.,]\d{1,2})?\s*(?:годин|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu;
 
 const TIME_UNIT = String.raw`(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|місяць)(?![\p{L}])`;
 const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
@@ -1003,7 +1003,16 @@ function withNumberWords(text: string): string {
       `${digits} `,
     );
   }
-  return result;
+  // #2279 review: a compound number («twenty one hours», «двадцять одна година») is read whole, never as its last word
+  return result
+    .replace(
+      new RegExp(String.raw`(?<![\p{L}])(?:twenty|двадцять|двадцяти)[\s-]+(\d)\s+(?=${TIME_UNIT})`, "giu"),
+      "2$1 ",
+    )
+    .replace(
+      new RegExp(String.raw`(?<![\p{L}])(?:thirty|тридцять|тридцяти)[\s-]+(\d)\s+(?=${TIME_UNIT})`, "giu"),
+      "3$1 ",
+    );
 }
 
 function periodOf(original: string, context: ParseContext): PlanTimeRange | InvalidDate | null {
@@ -1015,6 +1024,17 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     String.raw`(?<![\p{L}])(?:a\s+few|few|several|a\s+couple\s+of|couple\s+of|кілька|декілька|пару|кількох)\s+${TIME_UNIT}`,
     "iu",
   ).exec(text);
+  const partial = new RegExp(
+    String.raw`(?<![\p{L}])(?:forty|fifty|sixty|hundred|сорок\p{L}*|п['ʼ’]?ятдесят\p{L}*|шістдесят\p{L}*|сто)[\s-]+\d+\s+${TIME_UNIT}`,
+    "iu",
+  ).exec(text);
+  if (partial) {
+    return {
+      type: "invalid_date",
+      label: partial[0],
+      reason: `Тривалість «${partial[0]}» не прочитано повністю. Назвіть її цифрами («за останні 48 годин»).`,
+    };
+  }
   if (vague) {
     return {
       type: "invalid_date",
@@ -1038,7 +1058,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   }
   // #2279 review: a negative duration («-2 hours») is invalid; its sign is never dropped into a positive window
   const negative =
-    /(?<![\p{N}\p{L}])[-−]\s*\d+(?:[.,]\d+)?\s*(?:годин|год\.?|hours?|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu.exec(
+    /(?<![\p{N}\p{L}])[-−]\s*\d+(?:[.,]\d+)?\s*(?:годин|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб|дн|день|days?|тижн|тиждень|weeks?|місяц|months?|хвилин|хв\.?|minutes?|mins?(?![\p{L}]))/iu.exec(
       text,
     );
   if (negative) {
@@ -1206,7 +1226,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   // #2279 review: a compound duration («1 hour 30 minutes», «2 доби 3 години») is the sum of its adjacent parts
   const parts = [
     ...text.matchAll(
-      /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
+      /(?<![\p{N}.,])(\d+(?:[.,]\d{1,2})?)\s*(годин\p{L}*|год\.?|hours?|hrs?(?![\p{L}])|h(?![\p{L}])|доб\p{L}*|дн\p{L}*|день|days?|тижн\p{L}*|тиждень|weeks?|місяц\p{L}*|місяць|months?|хвилин\p{L}*|хв\.?|minutes?|mins?(?![\p{L}]))/giu,
     ),
   ];
   if (parts.length) {

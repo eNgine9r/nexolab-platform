@@ -1266,6 +1266,9 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       ["середня температура вітрини за пів години", 0.5],
       ["середня температура вітрини за півтори години", 1.5],
       ["average temperature of CoolesSlim over the last hour", 1],
+      ["average temperature of CoolesSlim over the last twenty one hours", 21],
+      ["середня температура вітрини за останні двадцять дві години", 22],
+      ["average temperature of CoolesSlim over the last 2 hrs", 2],
     ];
     for (const [question, hours] of cases) {
       expect(parseQuery(question, CONTEXT).timeRange).toEqual({ type: "relative", hours });
@@ -1273,6 +1276,7 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     for (const question of [
       "average temperature of CoolesSlim over the last few hours",
       "середня температура вітрини за кілька годин",
+      "average temperature of CoolesSlim over the last forty eight hours",
     ]) {
       expect(parseQuery(question, CONTEXT)).toMatchObject({
         intent: "unavailable_or_invalid",
