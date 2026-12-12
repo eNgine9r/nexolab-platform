@@ -764,5 +764,18 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     const result = await answerFastQuery("Which sensor is warmest right now on CoolesSlim?", run, OPTIONS);
     expect(calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
     expect(result.text.split("\n")[1]).toContain("115-2");
+    // a pressure channel is never ranked as «warmest»
+    const mixed = fakeTools({
+      get_current_readings: () => ({
+        status: "available",
+        items: [reading("115-1", 8), { ...reading("115-3", 20), metric: "pressure.process", unit: "bar" }],
+      }),
+    });
+    const warmest = await answerFastQuery(
+      "Which sensor is warmest right now on CoolesSlim?",
+      mixed.run,
+      OPTIONS,
+    );
+    expect(warmest.text).not.toContain("115-3");
   });
 });

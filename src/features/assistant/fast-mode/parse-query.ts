@@ -1096,7 +1096,14 @@ const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
  * години») become digits so their magnitude is read; vague amounts («a few hours», «кілька годин») stay words and are
  * asked about.
  */
-function withNumberWords(text: string): string {
+function withNumberWords(original: string): string {
+  // #2279 review: a Unicode fraction («½» is «1⁄2» after NFKC; «1½» is «11⁄2») is an ordinary fraction; its numerator is
+  // the single digit before the fraction slash and any digits before it are the whole number
+  const text = original.replace(
+    /(\d*)(\d)\u2044(\d+)/gu,
+    (_whole: string, integer: string, numerator: string, denominator: string) =>
+      `${integer ? `${integer} ` : ""}${numerator}/${denominator}`,
+  );
   // #2279 review: halves and quarters of every unit («half a day», «півдня», «a quarter of an hour», «чверть години»)
   let result = text
     .replace(/(?<![\p{L}])half(?:\s+an?)?[\s-]+(hour|day|week|month|minute)(?![\p{L}])/giu, "0.5 $1")
@@ -2241,7 +2248,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
       ? null
       : PRESSURE.test(text)
         ? "pressure"
-        : TEMPERATURE.test(text)
+        : // #2279 review: «warmest», «coldest» are about temperature
+          TEMPERATURE.test(text) ||
+            /(?<![\p{L}])(?:warmest|coldest|hottest|найтепл\p{L}*|найхолодн\p{L}*)/iu.test(text)
           ? "temperature"
           : inherit
             ? (previous?.metric ?? (previous?.intent === "pressure_statistics" ? "pressure" : null))
