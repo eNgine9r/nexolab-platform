@@ -209,6 +209,23 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_module_reassignment_and_keyword_sql_are_inspected(self) -> None:
+        """#2361 review: a later module `SQL = "DROP" + ...` removes trust; `op.execute(sqltext=...)` is checked."""
+        reassigned = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")',
+                                                    'SQL = "SELECT 1"\nSQL = "DROP" + " TABLE old_data"\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", reassigned)
+        augmented = crg.revision_findings(revision("    op.execute(SQL)", "    pass", 'SQL = "SELECT 1"\nSQL += x\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", augmented)
+        keyword = crg.revision_findings(revision('    SQL = "DROP" + " TABLE old_data"\n    op.execute(sqltext=SQL)',
+                                                 '    op.create_table("old_data")'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", keyword)
+        literal_keyword = crg.revision_findings(revision('    op.execute(sqltext="DROP TABLE old_data")', "    pass"))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", literal_keyword)
+        for call in ("op.execute(**options)", "op.get_bind().exec_driver_sql(build())", "op.execute()"):
+            with self.subTest(call=call):
+                self.assertIn("upgrade() executes an expression that cannot be inspected",
+                              crg.revision_findings(revision(f"    {call}", "    pass")))
+
     def test_loop_variables_shadow_module_values(self) -> None:
         """#2361 review: `for verb in ("DROP",)` shadows module `verb = "SELECT"`."""
         looped = crg.revision_findings(revision('    for verb in ("DROP",):\n        op.execute(f"{verb} TABLE old_data")',

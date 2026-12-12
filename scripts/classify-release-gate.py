@@ -289,6 +289,21 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
     return False
 
 
+EXECUTE_CALLS = {"execute", "exec_driver_sql", "executescript"}
+
+
+def _sql_arguments(call: ast.Call) -> list[ast.AST]:
+    """The SQL a call executes: the first positional argument or `sqltext=` (#2361 review). `**kwargs`, `*args` or
+    no SQL argument at all yields an opaque marker, which is never inspectable."""
+    opaque = ast.Call(func=ast.Name(id="__opaque__", ctx=ast.Load()), args=[], keywords=[])
+    if any(isinstance(arg, ast.Starred) for arg in call.args) or any(k.arg is None for k in call.keywords):
+        return [opaque]
+    if call.args:
+        return [call.args[0]]
+    sql = [k.value for k in call.keywords if k.arg in ("sqltext", "statement", "sql")]
+    return sql or [opaque]
+
+
 def _literal_sql(value: ast.AST) -> bool:
     """A string, an f-string, or text(...)/.bindparams() of one; never a name, subscript or collection."""
     if isinstance(value, (ast.Constant, ast.JoinedStr)):
@@ -399,12 +414,26 @@ def revision_findings(source: str) -> list[str]:
     values: dict[str, list[str]] = {}
     rendered: list[str] = []  # complete texts of f-strings, scanned for destructive SQL below
     for node in tree.body:
-        if isinstance(node, ast.Assign) and _inspectable(node.value, constants, values=values, sink=rendered):
-            names = [target.id for target in node.targets if isinstance(target, ast.Name)]
-            constants.update(names)
-            options = _strings(node.value, values, {})
-            if options is not None:
-                values.update({name: options for name in names})
+        if isinstance(node, ast.Assign):
+            targets = [target.id for target in node.targets if isinstance(target, ast.Name)]
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)) and isinstance(node.target, ast.Name):
+            targets = [node.target.id]
+        else:
+            continue
+        value = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
+        # #2361 review: a later module assignment the scan cannot read removes the earlier trusted value
+        if value is not None and _inspectable(value, constants, values=values, sink=rendered):
+            constants.update(targets)
+            options = _strings(value, values, {})
+            for name in targets:
+                if options is not None:
+                    values[name] = options
+                else:
+                    values.pop(name, None)
+        else:
+            constants.difference_update(targets)
+            for name in targets:
+                values.pop(name, None)
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
@@ -426,9 +455,10 @@ def revision_findings(source: str) -> list[str]:
             for node in ast.walk(function):
                 if isinstance(node, ast.Attribute) and node.attr in DESTRUCTIVE_OPS:
                     findings.append(f"upgrade() calls {node.attr}")
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "execute"
-                        and node.args and not _inspectable(node.args[0], local_constants, loops, local_values,
-                                                           rendered)):
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and node.func.attr in EXECUTE_CALLS
+                        and not all(_inspectable(sql, local_constants, loops, local_values, rendered)
+                                    for sql in _sql_arguments(node))):
                     findings.append("upgrade() executes an expression that cannot be inspected")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                         and node.func.id not in helpers and node.func.id not in SAFE_CALLS
