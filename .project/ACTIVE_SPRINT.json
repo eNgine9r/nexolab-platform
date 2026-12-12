@@ -14347,6 +14347,22 @@
         "docs/operations/google-single-sign-on.md",
         ".project/"
       ]
+    },
+    {
+      "issue": 2378,
+      "title": "Pausable background waves on the external Google entry",
+      "lifecycle": "needs_validation",
+      "scope": "Animate decorative plots under the stationary card. Preserve public entry isolation and reduced-motion support. Hardware and site activation remain separate.",
+      "branch": "feat/2378-login-waves",
+      "depends_on": [
+        2365
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/entry.html",
+        "infrastructure/external-access/entry.mjs",
+        "infrastructure/external-access/google-gateway.test.mjs",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [
