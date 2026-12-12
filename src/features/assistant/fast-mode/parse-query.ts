@@ -515,7 +515,7 @@ export function hasValueCondition(text: string): boolean {
     // #2279 review: a unitless range that qualifies a measurement («when temperature is between 2 and 8», «коли тиск
     // між 2 і 4») is a condition too; durations and clock ranges are not
     new RegExp(
-      String.raw`(?<![\p{L}])(?:temperature|pressure|температур\p{L}*|тиск\p{L}*|when|where|while|коли|де)\s+(?:\p{L}+\s+){0,2}(?:between|між|від)\s+(?!\d{1,2}\.\d{2}(?:\.\d{4})?\s)${number}\s+(?:and|і|й|та|до)\s+${number}(?![\p{N}:.,])${notDuration}`,
+      String.raw`(?<![\p{L}])(?:temperature|pressure|температур\p{L}*|тиск\p{L}*|when|where|while|коли|де)\s+(?:\p{L}+\s+){0,2}(?:between|між|від)\s+(?!\d{1,2}\.\d{2}(?:\.\d{4})?\s)${value}\s+(?:and|і|й|та|до)\s+${value}(?![\p{N}\p{L}:.,])${notDuration}`,
       "iu",
     ).test(text) ||
     new RegExp(String.raw`(?:[<>]=?|=[<>]|[≤≥]|={1,2})\s*${number}`, "u").test(text) ||
@@ -1044,6 +1044,13 @@ const CALENDAR_PERIOD =
 
 const TIME_UNIT_WORD = String.raw`(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|місяць)`;
 const TIME_UNIT = `${TIME_UNIT_WORD}(?![\\p{L}])`;
+/** Fractions that follow a whole number in a duration («and a half», «з чвертю»). */
+const FRACTION_PHRASES: ReadonlyArray<[string, number]> = [
+  [String.raw`and\s+a\s+half|з\s+половиною`, 0.5],
+  [String.raw`and\s+three\s+quarters|з\s+трьома\s+чвертями`, 0.75],
+  [String.raw`and\s+a\s+quarter|з\s+чвертю`, 0.25],
+];
+
 const NUMBER_WORDS: ReadonlyArray<[string, string]> = [
   ["twenty[- ]four", "24"],
   ["двадцять\\s+чотири", "24"],
@@ -1100,19 +1107,18 @@ function withNumberWords(text: string): string {
       return Number(denominator) > 0 && Number.isInteger(value * 100) ? `${value} ` : whole;
     },
   );
-  // «one and a half hours», «2 and a half hours», «дві з половиною години» → N.5
-  result = result.replace(
-    new RegExp(String.raw`(?<![\p{N}.,])(\d+)\s+(?:and\s+a\s+half|з\s+половиною)\s+(?=${TIME_UNIT})`, "giu"),
-    "$1.5 ",
-  );
-  for (const [words, digits] of NUMBER_WORDS) {
+  // «one and a half hours», «2 and a quarter hours», «дві з половиною години», «три з чвертю» → N.5, N.25, N.75
+  for (const [phrase, fraction] of FRACTION_PHRASES) {
     result = result.replace(
-      new RegExp(
-        String.raw`(?<![\p{L}])(?:${words})\s+(?:and\s+a\s+half|з\s+половиною)\s+(?=${TIME_UNIT})`,
-        "giu",
-      ),
-      `${digits}.5 `,
+      new RegExp(String.raw`(?<![\p{N}.,])(\d+)\s+(?:${phrase})\s+(?=${TIME_UNIT})`, "giu"),
+      (_whole: string, count: string) => `${Number(count) + fraction} `,
     );
+    for (const [words, digits] of NUMBER_WORDS) {
+      result = result.replace(
+        new RegExp(String.raw`(?<![\p{L}])(?:${words})\s+(?:${phrase})\s+(?=${TIME_UNIT})`, "giu"),
+        `${Number(digits) + fraction} `,
+      );
+    }
   }
   for (const [words, digits] of NUMBER_WORDS) {
     result = result.replace(
@@ -1120,19 +1126,27 @@ function withNumberWords(text: string): string {
       `${digits} `,
     );
   }
-  // #2279 review: a half after the unit («one hour and a half», «година з половиною») → N.5
-  result = result.replace(
-    new RegExp(
-      String.raw`(?<![\p{N}.,])(\d+(?:[.,]\d+)?)\s+(${TIME_UNIT_WORD})\s+(?:and\s+a\s+half|з\s+половиною)(?![\p{L}])`,
-      "giu",
-    ),
-    (_whole: string, count: string, unit: string) => `${Number(count.replace(",", ".")) + 0.5} ${unit}`,
-  );
-  // «година з половиною» without a number is one and a half
-  result = result.replace(
-    /(?<!\d\s*)(?<![\p{L}])(годин[аиу]|an?\s+hour|hour)\s+(?:з\s+половиною|and\s+a\s+half)(?![\p{L}])/giu,
-    "1.5 hour",
-  );
+  // #2279 review: a fraction after the unit («one hour and a half», «дві години з чвертю») is added to the count
+  for (const [phrase, fraction] of FRACTION_PHRASES) {
+    result = result.replace(
+      new RegExp(
+        String.raw`(?<![\p{N}.,])(\d+(?:[.,]\d+)?)\s+(${TIME_UNIT_WORD})\s+(?:${phrase})(?![\p{L}])`,
+        "giu",
+      ),
+      (_whole: string, count: string, unit: string) =>
+        `${Number(count.replace(",", ".")) + fraction} ${unit}`,
+    );
+  }
+  // «година з половиною», «an hour and a quarter» without a number: one plus the fraction
+  for (const [phrase, fraction] of FRACTION_PHRASES) {
+    result = result.replace(
+      new RegExp(
+        String.raw`(?<!\d\s*)(?<![\p{L}])(?:годин[аиу]|an?\s+hour|hour)\s+(?:${phrase})(?![\p{L}])`,
+        "giu",
+      ),
+      `${1 + fraction} hour`,
+    );
+  }
   // #2279 review: a compound number («twenty one hours», «двадцять одна година») is read whole, never as its last word
   return result
     .replace(
@@ -1162,7 +1176,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
   ).exec(text);
   // a number word left before a unit (one the conversion does not know) is asked about, never read as one unit
   const unread = new RegExp(
-    String.raw`(?<![\p{L}])(?:\p{L}+teen|\p{L}+ty|hundred|thousand|and\s+a\s+half|з\s+половиною|\p{L}*надцят\p{L}*|\p{L}*десят\p{L}*|сорок\p{L}*|сто)\s+${TIME_UNIT}`,
+    String.raw`(?<![\p{L}])(?:\p{L}+teen|\p{L}+ty|hundred|thousand|and\s+a\s+half|з\s+половиною|and\s+(?:a|three)\s+quarters?|з\s+(?:трьома\s+)?чвер\p{L}*|\p{L}*надцят\p{L}*|\p{L}*десят\p{L}*|сорок\p{L}*|сто)\s+${TIME_UNIT}`,
     "iu",
   ).exec(text);
   if (unread) {
