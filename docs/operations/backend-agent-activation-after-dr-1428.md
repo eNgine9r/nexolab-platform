@@ -93,10 +93,9 @@ the old image therefore **requires** the schema downgrade to `0039` first.
 
 ## Frontend
 
-After the backend and the agent are verified: LAN `deploy.lan-frontend` then `:443` `deploy.https-frontend` through the
-broker grant, artifacts built from the same SHA (same-origin for LAN, `external_origin` for `:443`). Order matters: the
-new frontend opens a Dixell Live link only with the identity that the new backend reports, so before the backend it
-would show no link rather than a wrong one. Rollback: `phase=rollback` to `ce27c7ff`.
+**No frontend release belongs to this window.** The single same-origin frontend from `main` (`42cb3a3a`, ADR 0013) already serves HTTPS and LAN through `:3105`, and its features that need the new backend appear by themselves once the backend reports them. The earlier two-artifact procedure (`deploy.lan-frontend` with a same-origin build and `deploy.https-frontend` with an `external_origin` build) is **retired**: an `external_origin` build on `:3105` would send LAN browsers to the Funnel origin, which needs internet and Google (`unified-frontend/lan-gateway-switch.md`), and would break the offline LAN entrance.
+
+A later frontend release is a normal `frontend` release (ADR 0014): one same-origin artifact (`api_base_url=same-origin`, `websocket_url=same-origin`, local auth, `external_https_stage=false`) through `deploy.https-frontend`, the gateway's `lan-gateway-upstream.py check` afterwards, and `phase=rollback` to the previous same-origin build.
 
 ## Dixell after the window (each step approved separately)
 
