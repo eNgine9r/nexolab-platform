@@ -1820,6 +1820,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const stateCondition =
     // #2283 review: the compressor's duty «during defrost» or «while the door is open» would be the whole period's
     (result.intent === "compressor_runtime" && (DEFROST.test(text) || doorOrFan.test(text))) ||
+    // #2283 (AI-06): a derived value «during defrost» or «while the compressor runs» is not the present value
+    (["superheat", "subcooling", "refrigeration_metrics"].includes(result.intent) &&
+      (DEFROST.test(text) || COMPRESSOR.test(text) || doorOrFan.test(text))) ||
     ([
       "temperature_statistics",
       "pressure_statistics",

@@ -6,33 +6,14 @@ import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 import { AlertTriangle, RefreshCw, Snowflake } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { DERIVED_METRIC_LABELS, derivedReasonText } from "@/features/refrigeration/thermodynamics-labels";
 import type {
   CircuitThermodynamicsSnapshot,
-  DerivedThermodynamicMetric,
   DerivedThermodynamicValue,
   RefrigerationThermodynamicsRepository,
 } from "@/features/refrigeration/thermodynamics-repository";
 import { displayUnit } from "@/features/charts/units";
 
-const metricLabels: Record<DerivedThermodynamicMetric, string> = {
-  "refrigeration.temperature.evaporation_saturation": "Температура кипіння",
-  "refrigeration.temperature.condensation_saturation": "Температура конденсації",
-  "refrigeration.superheat": "Перегрів",
-  "refrigeration.subcooling": "Переохолодження",
-};
-
-const reasonLabels: Record<string, string> = {
-  circuit_lifecycle_unresolved: "Стан контуру не визначено.",
-  circuit_not_active: "Контур не активний для розрахунку.",
-  circuit_configuration_unresolved: "Конфігурація контуру не визначена.",
-  calculation_policy_unresolved: "Політика розрахунку не визначена.",
-  property_provider_profile_unresolved: "Профіль властивостей холодоагенту не визначено.",
-  property_provider_unavailable: "Локальний модуль властивостей недоступний.",
-  binding_unresolved: "Не вистачає прив’язки вимірювального сигналу.",
-  acquisition_source_unresolved: "Джерело вимірювання не підтверджено.",
-  raw_sample_unavailable: "Немає придатного вимірювання для цього часу.",
-  instrument_version_unresolved: "Версію вимірювального приладу не визначено.",
-};
 export function RefrigerationThermodynamicsOverview({
   equipmentId,
   repository,
@@ -169,7 +150,9 @@ function MetricCard({ metric }: { metric: DerivedThermodynamicValue }) {
 
   return (
     <article className="rounded-xl border border-white/[0.07] bg-[#081a32] p-3">
-      <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{metricLabels[metric.metric]}</p>
+      <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">
+        {DERIVED_METRIC_LABELS[metric.metric]}
+      </p>
       <p
         className={
           available
@@ -185,9 +168,7 @@ function MetricCard({ metric }: { metric: DerivedThermodynamicValue }) {
         </p>
       ) : (
         <>
-          <p className="mt-1 text-[10px] leading-4 text-slate-400">
-            {reasonLabels[reasonCode] ?? "Дані не пройшли перевірку якості або повноти."}
-          </p>
+          <p className="mt-1 text-[10px] leading-4 text-slate-400">{derivedReasonText(reasonCode)}</p>
           <code className="mt-1 block text-[9px] break-all text-slate-600">
             {metric.reasonCodes.length > 0 ? metric.reasonCodes.join(", ") : "unavailable"}
           </code>

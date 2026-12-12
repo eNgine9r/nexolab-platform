@@ -31,6 +31,9 @@ const READ_PATHS: readonly RegExp[] = [
   /^\/api\/v1\/equipment\/[^/]+\/sensor-bindings$/,
   // #2283 (AI-06): which compressor controller is bound to the cabinet, and since when
   /^\/api\/v1\/equipment\/[^/]+\/controller-binding$/,
+  // #2283 (AI-06): the cabinet's refrigeration circuits and their derived values at one moment (ADR 0010)
+  /^\/api\/v1\/refrigeration\/circuits$/,
+  /^\/api\/v1\/refrigeration\/circuits\/[^/]+\/derived$/,
   /^\/api\/v1\/telemetry\/latest$/,
   /^\/api\/v1\/telemetry\/history\/aggregate$/,
   /^\/api\/v1\/alerts$/,

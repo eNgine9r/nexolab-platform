@@ -1,3 +1,6 @@
+import { DERIVED_METRIC_LABELS, derivedReasonText } from "@/features/refrigeration/thermodynamics-labels";
+import type { DerivedThermodynamicMetric } from "@/features/refrigeration/thermodynamics-repository";
+
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
 import { parseQuery } from "./parse-query";
 
@@ -53,13 +56,7 @@ type Statistics = {
 
 type ToolList<T> = { status: "available" | "unavailable"; reason?: string; items: T[] };
 
-const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set([
-  "refrigeration_metrics",
-  "superheat",
-  "subcooling",
-  "energy_statistics",
-  "defrost_events",
-]);
+const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set(["energy_statistics", "defrost_events"]);
 
 const UNIT_TEXT: Record<string, string> = {
   degC: "°C",
@@ -247,6 +244,75 @@ function compressorRuntimeText(
     lines.push(`Starts: ${result.startCount ?? 0}; data breaks: ${result.continuityBreaks ?? 0}.`);
   }
   return { mode: "answer", text: lines.join("\n") };
+}
+
+type RefrigerationMetrics = {
+  status: "available" | "unavailable";
+  reason?: string;
+  items: {
+    circuit: string;
+    metrics: {
+      metric: DerivedThermodynamicMetric;
+      available: boolean;
+      value: number | null;
+      unit: string;
+      reasonCodes: string[];
+      effectiveAt: string | null;
+    }[];
+  }[];
+};
+
+const METRICS_OF_INTENT: Partial<Record<FastIntent, DerivedThermodynamicMetric[]>> = {
+  superheat: ["refrigeration.superheat"],
+  subcooling: ["refrigeration.subcooling"],
+  refrigeration_metrics: [
+    "refrigeration.temperature.evaporation_saturation",
+    "refrigeration.temperature.condensation_saturation",
+  ],
+};
+
+const DERIVED_LABELS_EN: Record<DerivedThermodynamicMetric, string> = {
+  "refrigeration.temperature.evaporation_saturation": "Evaporation temperature",
+  "refrigeration.temperature.condensation_saturation": "Condensation temperature",
+  "refrigeration.superheat": "Superheat",
+  "refrigeration.subcooling": "Subcooling",
+};
+
+/** #2283 (AI-06): the asked derived values of each circuit now, as the cabinet screen shows them. */
+function refrigerationMetricsText(
+  result: RefrigerationMetrics,
+  wanted: DerivedThermodynamicMetric[],
+  equipmentName: string,
+  timeZone: string,
+  lang: "uk" | "en",
+): { mode: FastAnswer["mode"]; text: string } {
+  if (!result.items.length) {
+    return {
+      mode: "unavailable",
+      text:
+        lang === "uk"
+          ? `Для «${equipmentName}» не налаштовано холодильний контур, тому перегрів, переохолодження й температури кипіння та конденсації не розраховуються.`
+          : `No refrigeration circuit is configured for «${equipmentName}», so superheat, subcooling and saturation temperatures are not computed.`,
+    };
+  }
+  const lines = [`${equipmentName} · ${lang === "uk" ? "зараз" : "now"}`];
+  let any = false;
+  for (const item of result.items) {
+    for (const metric of item.metrics.filter((entry) => wanted.includes(entry.metric))) {
+      const name = lang === "uk" ? DERIVED_METRIC_LABELS[metric.metric] : DERIVED_LABELS_EN[metric.metric];
+      const prefix = result.items.length > 1 ? `${item.circuit}, ${name.toLowerCase()}` : name;
+      if (metric.available && metric.value !== null) {
+        any = true;
+        const at = metric.effectiveAt ? ` (${clock(metric.effectiveAt, timeZone)})` : "";
+        lines.push(`${prefix}: ${withUnit(metric.value, metric.unit)}${at}`);
+      } else {
+        const why =
+          lang === "uk" ? derivedReasonText(metric.reasonCodes[0]) : "the inputs did not pass the checks";
+        lines.push(`${prefix}: ${lang === "uk" ? "недоступно" : "unavailable"} — ${why}`);
+      }
+    }
+  }
+  return { mode: any ? "answer" : "unavailable", text: lines.join("\n") };
 }
 
 function readingLine(reading: Reading, timeZone: string, lang: "uk" | "en"): string {
@@ -485,6 +551,23 @@ export async function answerPlan(
         : "The assistant cannot count threshold exceedances yet. No other statistic is given instead.",
     );
   }
+  if (METRICS_OF_INTENT[plan.intent]) {
+    // #2283 (AI-06): derived values exist for one moment; a period, a statistic or a comparison is not this, and is
+    // refused before any read
+    const defaultAggregation =
+      plan.aggregation.length === 3 &&
+      ["minimum", "maximum", "average"].every((name) => plan.aggregation.includes(name as never));
+    const current = plan.aggregation.every((name) => name === "current");
+    if (!plan.assumedPeriod || !(defaultAggregation || current)) {
+      return answer(
+        "not_supported",
+        plan,
+        lang === "uk"
+          ? "Перегрів, переохолодження й температури кипіння та конденсації асистент поки показує лише на поточний момент. Значення за період не підставляється."
+          : "The assistant shows superheat, subcooling and saturation temperatures for the present moment only. No value for a period is given instead.",
+      );
+    }
+  }
   if (NOT_IN_FAST_MODE.has(plan.intent)) {
     return answer(
       "not_supported",
@@ -581,6 +664,15 @@ export async function answerPlan(
         : `Not found: ${what}. No value is made up.`,
       evidence,
     );
+  }
+
+  const derivedWanted = METRICS_OF_INTENT[plan.intent];
+  if (derivedWanted) {
+    const params = { equipmentId: target.equipment.id };
+    const result = (await run("get_refrigeration_metrics", params)) as RefrigerationMetrics;
+    evidence.push({ tool: "get_refrigeration_metrics", params, result });
+    const reply = refrigerationMetricsText(result, derivedWanted, target.equipment.name, timeZone, lang);
+    return answer(reply.mode, plan, reply.text, evidence);
   }
 
   if (plan.intent === "compressor_runtime") {

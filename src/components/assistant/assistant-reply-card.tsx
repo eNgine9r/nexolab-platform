@@ -41,6 +41,7 @@ const TOOL_LABEL: Record<string, string> = {
   get_alert_history: "Історія тривог",
   compare_periods: "Порівняння періодів",
   get_compressor_runtime: "Робочий час компресора",
+  get_refrigeration_metrics: "Термодинаміка контуру",
 };
 
 async function copyText(text: string): Promise<boolean> {
