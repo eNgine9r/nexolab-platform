@@ -91,14 +91,18 @@ def _without_comments(text: str) -> str:
 
 
 def _destructive(text: str) -> str | None:
-    """The destructive statement found in SQL text, or None. Comments are removed first."""
-    text = _without_comments(text)
-    if DYNAMIC_EXECUTE.search(text):
-        return "dynamic EXECUTE"
-    hit = DESTRUCTIVE_SQL.search(text)
-    if hit:
-        return " ".join(hit.group(1).upper().split())
-    return "ALTER TABLE ... DROP" if ALTER_DROP.search(text) else None
+    """The destructive statement found in SQL text, or None. The text is scanned twice, as written and with comments
+    removed (#2361 review): removing comments without a SQL lexer can also remove code after a quoted `--` or `/*`,
+    and keeping them can split keywords, so a hit in either form counts."""
+    for candidate in (text, _without_comments(text)):
+        if DYNAMIC_EXECUTE.search(candidate):
+            return "dynamic EXECUTE"
+        hit = DESTRUCTIVE_SQL.search(candidate)
+        if hit:
+            return " ".join(hit.group(1).upper().split())
+        if ALTER_DROP.search(candidate):
+            return "ALTER TABLE ... DROP"
+    return None
 DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete() / sa.delete(t) (#2361 review)
 
 GATES = {
@@ -297,7 +301,7 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
         return argument.id in constants
     if isinstance(argument, ast.Starred):
         return _inspectable(argument.value, constants, loops, values, sink)
-    if isinstance(argument, (ast.Tuple, ast.List)):
+    if isinstance(argument, ast.Tuple):  # only an immutable tuple; a list can be changed later (#2361 review)
         return all(_inspectable(element, constants, loops, values, sink) for element in argument.elts)
     if isinstance(argument, ast.Subscript):
         return _inspectable(argument.value, constants, loops, values, sink)

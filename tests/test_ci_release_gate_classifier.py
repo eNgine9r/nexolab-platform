@@ -209,6 +209,20 @@ class RevisionTests(unittest.TestCase):
                                                     'verb = "DROP"\n'))
         self.assertIn("destructive SQL outside downgrade(): DROP TABLE", unshadowed)
 
+    def test_quoted_comment_markers_and_mutable_collections(self) -> None:
+        """#2361 review: a quoted `--` before DROP TABLE; a module list changed through a subscript."""
+        quoted = crg.revision_findings(revision(
+            '    op.execute("INSERT INTO audit_log(message) VALUES (\'-- cleanup\'); DROP TABLE old_data")',
+            '    op.create_table("old_data")'))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", quoted)
+        mutated = crg.revision_findings(revision(
+            '    SQLS[0] = "DROP" + " TABLE old_data"\n    op.execute(SQLS[0])', '    op.create_table("old_data")',
+            'SQLS = ["SELECT 1"]\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", mutated)
+        frozen = crg.revision_findings(revision("    op.execute(SQLS[0])", '    op.execute("SELECT 2")',
+                                                'SQLS = ("SELECT 1",)\n'))
+        self.assertEqual(frozen, [])
+
     def test_unpacking_globals_and_sql_comments(self) -> None:
         """#2361 review: `SQL, = (...)` shadows; a helper's `global SQL`; comments between keywords; dynamic SQL."""
         prelude = 'SQL = "SELECT 1"\n'
