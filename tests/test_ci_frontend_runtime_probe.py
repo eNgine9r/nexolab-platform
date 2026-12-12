@@ -33,6 +33,12 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:  # noqa: N802
         Handler.methods.append("GET")
+        if self.path == "/redirect":
+            self.send_response(302)
+            self.send_header("Location", "http://8.8.8.8/api/runtime-identity")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         body = json.dumps({"source_commit": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -71,6 +77,17 @@ class FrontendRuntimeProbeTests(unittest.TestCase):
         self.assertEqual(result["source_commit"], "ce27c7ff4069")
         self.assertIsNotNone(result["latency_ms_median"])
         self.assertEqual(set(Handler.methods), {"GET"})
+        # #2331 review: a redirect off the host's LAN is reported, never followed
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            elapsed, status, body = probe.timed_get(f"http://127.0.0.1:{server.server_address[1]}/redirect", 2.0)
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual((status, body), (302, b""))
+        self.assertIsNotNone(elapsed)
         # an unreachable runtime is reported, not raised
         self.assertFalse(probe.probe_target("http://127.0.0.1:9/x", 1)["reachable"])
 

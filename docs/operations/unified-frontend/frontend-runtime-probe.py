@@ -20,6 +20,7 @@ import os
 import statistics
 import sys
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
@@ -87,15 +88,28 @@ def next_processes(proc: Path = Path("/proc")) -> list[dict]:
     return sorted(rows, key=lambda row: row["pid"])
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is reported as its status, never followed: it could lead off the host's LAN (#2331 review)."""
+
+    def redirect_request(self, *_args, **_kwargs):  # noqa: ANN002, ANN003
+        return None
+
+
+# no proxies from the environment either: every request goes straight to the checked address
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+
+
 def timed_get(url: str, timeout: float = 5.0, limit: int = 65536) -> tuple[float | None, int | None, bytes]:
     if not allowed_url(url):
         raise ValueError(f"refused target {url}: only http on loopback or private addresses")
     request = urllib.request.Request(url, method="GET", headers={"Accept": "application/json"})
     started = time.monotonic()
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310 (checked above)
+        with _OPENER.open(request, timeout=timeout) as response:  # noqa: S310 (checked above)
             body = response.read(limit)
             return (time.monotonic() - started) * 1000, response.status, body
+    except urllib.error.HTTPError as error:  # an HTTP status (3xx included) is a measured answer
+        return (time.monotonic() - started) * 1000, error.code, b""
     except OSError:
         return None, None, b""
 
@@ -157,8 +171,12 @@ def main(argv: list[str] | None = None) -> int:
         "frontends": [probe_target(url, max(1, min(args.samples, 20))) for url in targets],
     }
     _, status, body = timed_get(args.health, limit=8 * 1024 * 1024)  # health lists the latest values
+    # #2331 review: ages are measured when the health answer arrives, not when the probe started
+    answered = datetime.now(timezone.utc)
     try:
-        report["telemetry"] = telemetry_freshness(json.loads(body), now) if status == 200 else {"reachable": False}
+        report["telemetry"] = (
+            telemetry_freshness(json.loads(body), answered) if status == 200 else {"reachable": False}
+        )
     except ValueError:
         report["telemetry"] = {"reachable": False}
     print(json.dumps(report, indent=2, sort_keys=True))
