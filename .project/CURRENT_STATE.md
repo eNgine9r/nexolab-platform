@@ -1,3 +1,28 @@
+## 2026-12-12 (25) — DR external capture, AI-06 Kwork, ADR 0013 and the same-origin HTTPS path merged; Broker 1.20.0 package staged
+
+- **Merged after exact-head GREEN:**
+  - #2328 `11e50a5d`: DR #1428 on an external SSD. Runbook, unit drop-in, Broker 1.20.0 `backup.start` checks the medium (28 GiB) and the root SSD (20 GiB).
+  - #2329 `5d9cf93d`: AI-06 Kwork with coverage under the bounded raw-history guard. Four Codex findings fixed:
+    - a state-restricted duty;
+    - a comparison;
+    - a single-cycle statistic;
+    - the temperature-while-running misparse.
+  - #2331 `cbb9c396`: ADR 0013 (Proposed) and the read-only before/after probe. Two Codex findings fixed: no redirects or proxies; telemetry ages measured at answer time.
+  - #2333 `bfdc554c`: `deploy.https-frontend` accepts the one same-origin artifact.
+- **Broker 1.20.0 owner package staged:**
+  - `~nexolab-dev/owner-outbox/broker-1.20.0-a5213307`, `SHA256SUMS` b559835e…;
+  - the DR drop-in in `dr-external-capture-a5213307`, `SHA256SUMS` d0ad6671…;
+  - all seven pins verified; the install acceptance is GREEN on `a5213307`;
+  - commands on #1428. Not installed.
+- **In review:** #2334, AI-06 superheat, subcooling and saturation temperatures at this moment.
+- **#1963 parked on an owner decision.** The read-only inventory broker op (branch `feat/1963-broker-inventory-read`, no PR) needs `docker exec`, which the broker's static contract forbids. Options on #1963:
+  - (a) a narrow exception;
+  - (b) reconciliation in the admin UI through existing APIs (recommended).
+- **Unified frontend #2330:**
+  - The LAN gateway already allows a loopback upstream.
+  - The switch to `:3105` waits for a same-origin release there, after Broker 1.20.0 and an approved release.
+- **Nothing changed on the installation.**
+
 ## 2026-12-12 (24) — owner decisions: DR on an external SSD, AI-06 extension, #1963 broker read, unified frontend
 
 - **SSD:**
