@@ -1,3 +1,21 @@
+## 2026-12-13 — ADR 0014 transition recorded; Backup Lite is the backup gate (critical-infra keeps C)
+
+- The owner confirmed two consecutive manual Backup Lite runs `VERIFIED`: `20261213T070408Z-e5406c` and `20261213T083655Z-27926f`.
+  - Both runs passed every stage. Retention kept the two new verified sets, removed two older unverified ones and kept the A2 backup.
+  - The owner accepted manual runs in place of nightly ones for local acceptance. The timer stays off.
+  - Every production container kept its uptime and stayed healthy (Operator Broker, 08:39 UTC).
+- **ADR 0014 updated:**
+  - `--backup-gate backup-lite` is the classifier's default;
+  - `postgres-migration` needs a fresh verified set (≤ 26 h);
+  - `critical-infra` keeps the off-device copy (C);
+  - #1428 independent recovery (D) stays open, since a local restore is not independent DR.
+- **Next, owner-requested** (consolidated update for final approval):
+  - ARM64 Offline Bundle;
+  - backend and compose review;
+  - migration rehearsal 0040–0046 on a restored copy;
+  - compatibility checks;
+  - verified rollback.
+
 ## 2026-12-13 — ADR 0014 release-gate classifier merged (#2361); Backup Lite fixes consolidated (#2389, #2392)
 
 - **ADR 0014 merged (#2361).** It adds `scripts/classify-release-gate.py` with the conservative static revision analysis behind it:
