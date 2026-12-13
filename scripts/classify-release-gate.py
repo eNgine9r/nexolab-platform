@@ -1185,8 +1185,9 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
     if isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
         if _block_ends(statement.finalbody, raises, **rest):
             return True
-        # an exception the body raises either propagates (ends) or reaches a handler, which must end as well
-        return _block_ends(statement.body, raises, **rest) and \
+        # normal completion runs the else block, so the body or the else must end; an exception the body raises
+        # either propagates (ends) or reaches a handler, which must end as well (#2361 review)
+        return (_block_ends(statement.body, raises, **rest) or _block_ends(statement.orelse, raises, **rest)) and \
             all(_block_ends(handler.body, raises, **rest) for handler in statement.handlers)
     if isinstance(statement, ast.While):
         return truth(statement.test) is True and not _breaks(statement.body)
