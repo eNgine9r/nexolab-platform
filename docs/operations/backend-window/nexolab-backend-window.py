@@ -42,6 +42,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime, timedelta, timezone
@@ -93,6 +94,7 @@ OPERATOR_DATA = (
     ("layout_display_revisions", "refrigeration_layout_revisions", "display_settings"),
 )
 BACKUP_STATUS = "LOCAL_RESTORE_VERIFIED"
+ONE_SHOT_PREFIX = "nexolab-backend-window-"  # every migrate/heads/downgrade container carries this name
 
 
 # ---------------------------------------------------------------- pins and documents
@@ -239,12 +241,31 @@ def redaction_backlog() -> int:
                     "AND received_at < now() - make_interval(days => 30);", timeout=180) or 0)
 
 
-def compose_run(document: Path, *command: str, timeout: int) -> tuple[float, str]:
+def one_shots() -> list[str]:
+    result = s3.run(["docker", "ps", "--filter", f"name={ONE_SHOT_PREFIX}", "--format", "{{.Names}}"], timeout=60)
+    return [name for name in result.stdout.decode().split() if name.startswith(ONE_SHOT_PREFIX)]
+
+
+def stop_one_shots() -> None:
+    """#2413 review: a timed-out client leaves its container running in the daemon; it is stopped and confirmed
+    gone before the schema is read or changed again (a running migration would commit after the check)."""
+    for name in one_shots():
+        s3.run(["docker", "stop", "--time", "30", name], timeout=120, check=False)
+    left = one_shots()
+    need(not left, f"ONE_SHOT_STILL_RUNNING {left}")
+
+
+def compose_run(document: Path, *command: str, timeout: int, purpose: str) -> tuple[float, str]:
     """A one-shot container of the service's document (no ports, no dependencies), as Compose runs a migration."""
+    name = f"{ONE_SHOT_PREFIX}{document.parent.name.lower()}-{purpose}"
     argv = ["docker", "compose", "--file", str(document), "--project-name", SPEC.project, "run", "--rm", "--no-deps",
-            "-T", SPEC.service, *command]
+            "--name", name, "-T", SPEC.service, *command]
     started = time.monotonic()
-    result = s3.run(argv, timeout=timeout, check=False)
+    try:
+        result = s3.run(argv, timeout=timeout, check=False)
+    except subprocess.TimeoutExpired as error:
+        stop_one_shots()
+        raise Stop(f"ONE_SHOT_TIMEOUT {purpose} after {timeout}s (its container was stopped)") from error
     seconds = round(time.monotonic() - started, 2)
     output = (result.stdout + result.stderr).decode(errors="replace")
     need(result.returncode == 0, f"ONE_SHOT_FAILED {' '.join(command)[:60]} exit={result.returncode}: {output[-600:]}")
@@ -252,7 +273,7 @@ def compose_run(document: Path, *command: str, timeout: int) -> tuple[float, str
 
 
 def heads(document: Path) -> list[str]:
-    _, output = compose_run(document, "alembic", "heads", timeout=300)
+    _, output = compose_run(document, "alembic", "heads", timeout=300, purpose="heads")
     return sorted(token for token in output.split() if REVISION.match(token) and token != "head")
 
 
@@ -358,7 +379,8 @@ def downgrade_and_restore(run_dir: Path, manifest: dict, args: argparse.Namespac
     report["operator_data_before_downgrade"] = data
     need(not any(data.values()), f"ROLLBACK_REFUSED_OPERATOR_DATA {data} (export first; see the activation plan)")
     report["downgrade_seconds"], _ = compose_run(run_dir / manifest["candidate_file"], "alembic", "downgrade",
-                                                 manifest["rollback_to"], timeout=args.migrate_timeout)
+                                                 manifest["rollback_to"], timeout=args.migrate_timeout,
+                                                 purpose="downgrade")
     restore_previous(run_dir, manifest, args, report, floor)
 
 
@@ -380,7 +402,7 @@ def mode_execute(args: argparse.Namespace, ws: Path) -> int:
         stop_service()
         stage = "migrate"
         report["migrate_seconds"], _ = compose_run(run_dir / manifest["candidate_file"], "/bin/sh", "-ec",
-                                                   MIGRATE_SCRIPT, timeout=args.migrate_timeout)
+                                                   MIGRATE_SCRIPT, timeout=args.migrate_timeout, purpose="migrate")
         stage = "heads"
         head_ids = heads(run_dir / manifest["candidate_file"])
         report["revision_after"] = revision()
@@ -393,6 +415,7 @@ def mode_execute(args: argparse.Namespace, ws: Path) -> int:
         report.update(failed_stage=stage, error=str(error)[:600])
         print(f"BACKEND_WINDOW_FAILED stage={stage} {str(error)[:300]}", flush=True)
         try:
+            stop_one_shots()  # no migration may still be running when the revision is read
             if stage == "stop" or revision() == manifest["rollback_to"]:
                 restore_previous(run_dir, manifest, args, report, floor)
             else:

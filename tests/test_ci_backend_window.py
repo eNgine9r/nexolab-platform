@@ -218,7 +218,7 @@ class FlowTests(unittest.TestCase):
         proof = {"rollback_file": "rollback.compose.yaml", "candidate_file": "candidate.compose.yaml",
                  "compose_sha256": {}, "baseline_effective": {"b": 1}, "candidate_effective": {"c": 1}}
 
-        def compose_run(path, *command, timeout):
+        def compose_run(path, *command, timeout, purpose):
             self.calls.append(f"run {Path(path).name} {' '.join(command).splitlines()[0][:40].strip()}")
             if "upgrade" in " ".join(command):
                 if "migrate" in self.failing:
@@ -242,6 +242,7 @@ class FlowTests(unittest.TestCase):
             mock.patch.object(bw, "stop_service", lambda: self.calls.append("stop")),
             mock.patch.object(bw, "compose_run", compose_run),
             mock.patch.object(bw, "heads", lambda path: ["20261211_0046"]),
+            mock.patch.object(bw, "stop_one_shots", lambda: self.calls.append("one-shots stopped")),
             mock.patch.object(bw, "revision", lambda: self.schema),
             mock.patch.object(bw, "operator_data", lambda: dict(self.data)),
             mock.patch.object(bw, "bring_up", bring_up),
@@ -268,7 +269,7 @@ class FlowTests(unittest.TestCase):
     def test_a_migration_that_changed_nothing_brings_the_old_container_back(self) -> None:
         self.failing, self.migrate_commits = {"migrate"}, False
         self.assertEqual(bw.mode_execute(args(), self.ws), 3)
-        self.assertEqual(self.calls[-1], "up rollback.compose.yaml")
+        self.assertEqual(self.calls[-2:], ["one-shots stopped", "up rollback.compose.yaml"])
         self.assertFalse(any("downgrade" in call for call in self.calls))
 
     def test_a_failure_after_the_migration_downgrades_then_brings_the_old_container_back(self) -> None:
@@ -311,6 +312,16 @@ class FlowTests(unittest.TestCase):
             self.assertEqual(bw.mode_rollback(args(), self.ws), 0)
         self.assertEqual(self.calls[-1], "up rollback.compose.yaml")
 
+    def test_a_migration_still_running_blocks_every_recovery_step(self) -> None:
+        """#2413 review: a timed-out migration container must be confirmed gone before the revision is read."""
+        self.failing, self.migrate_commits = {"migrate"}, False
+
+        def still_running():
+            raise bw.Stop("ONE_SHOT_STILL_RUNNING ['nexolab-backend-window-x-migrate']")
+        with mock.patch.object(bw, "stop_one_shots", still_running):
+            self.assertEqual(bw.mode_execute(args(), self.ws), 4)
+        self.assertNotIn("up rollback.compose.yaml", self.calls)
+
     def test_operator_data_before_the_upgrade_stops_everything(self) -> None:
         state_data = {**self.data, "meter_links": 1}
         with mock.patch.object(bw, "gather", lambda a: {"operator_data": state_data}):
@@ -336,6 +347,25 @@ class FlowTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
+    def test_a_timed_out_one_shot_is_named_stopped_and_reported(self) -> None:
+        argvs = []
+
+        def run(argv, timeout=120, check=True):
+            argvs.append(argv)
+            if argv[:3] == ["docker", "compose", "--file"]:
+                raise bw.subprocess.TimeoutExpired(argv, timeout)
+            if argv[:2] == ["docker", "ps"]:
+                names = b"" if any(a[:2] == ["docker", "stop"] for a in argvs) else b"nexolab-backend-window-r-migrate\n"
+                return SimpleNamespace(returncode=0, stdout=names)
+            return SimpleNamespace(returncode=0, stdout=b"")
+        with mock.patch.object(s3, "run", run):
+            with self.assertRaisesRegex(bw.Stop, "ONE_SHOT_TIMEOUT migrate"):
+                bw.compose_run(Path("/w/runs/R/candidate.compose.yaml"), "alembic", "upgrade", "head", timeout=5,
+                               purpose="migrate")
+        compose = argvs[0]
+        self.assertEqual(compose[compose.index("--name") + 1], "nexolab-backend-window-r-migrate")
+        self.assertIn(["docker", "stop", "--time", "30", "nexolab-backend-window-r-migrate"], argvs)
+
     def test_stop_is_confirmed_by_inspect(self) -> None:
         running = {"State": {"Running": True}}
         with mock.patch.object(s3, "run", lambda *a, **k: SimpleNamespace(returncode=1)), \
