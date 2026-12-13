@@ -215,7 +215,7 @@ class StageTests(Fixture):
         self.assertFalse(any(event[0] == "alembic" for event in restore.events))
 
     def test_the_real_service_start_runs_again_for_the_candidate_and_the_previous_image(self) -> None:
-        """#2405 review: each start writes its own env file; a second start never collides with the first."""
+        """#2405 review: a second start replaces the env file instead of colliding with the first one."""
         class RealStart(RehearsingRestore):
             def start_telemetry(self, image=None):
                 self.events.append(("start", image or self.config.images["telemetry"]))
@@ -230,7 +230,7 @@ class StageTests(Fixture):
         runs = [call for call in restore.raw_docker.calls if call[:2] == ["run", "-d"] and "--env-file" in call
                 and any(part.endswith(".env") and "telemetry" in part for part in call)]
         env_files = [call[call.index("--env-file") + 1] for call in runs]
-        self.assertEqual([Path(f).name for f in env_files], ["telemetry.env", "telemetry-2.env", "telemetry-3.env"])
+        self.assertEqual([Path(f).name for f in env_files], ["telemetry.env"] * 3)
         self.assertEqual([call[-1] for call in runs],
                          [restore.config.images["telemetry"], SPEC["candidate_image"], restore.config.images["telemetry"]])
 
