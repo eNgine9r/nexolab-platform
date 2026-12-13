@@ -262,6 +262,14 @@ _SQLITE_TRIGGER_NAMES = (
 
 
 def _replace_context_sample_foreign_key(ondelete: str) -> None:
+    # #2409: swap the ON DELETE action of the context -> sample key without re-checking every existing row.
+    # The key keeps the same columns and the same referenced unique key; only the delete action changes. Every
+    # existing row was already checked by the key being replaced, so it is re-created NOT VALID: PostgreSQL enforces
+    # it for every new and updated row at once and skips the full validation scan of telemetry_session_contexts, one
+    # probe into telemetry_samples per row, which held both tables locked for the whole migration transaction while
+    # the Telemetry Service was stopped. VALIDATE CONSTRAINT can run later without blocking reads or writes.
+    if ondelete not in ("RESTRICT", "CASCADE"):
+        raise ValueError(f"unsupported ON DELETE action: {ondelete}")
     op.drop_constraint(
         "fk_telemetry_context_event_id",
         "telemetry_session_contexts",
@@ -274,6 +282,7 @@ def _replace_context_sample_foreign_key(ondelete: str) -> None:
         ["telemetry_event_id"],
         ["event_id"],
         ondelete=ondelete,
+        postgresql_not_valid=True,
     )
 
 
