@@ -1293,15 +1293,17 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
             if isinstance(statement, (ast.Expr, ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign)) and \
                     operation(statement.value):
                 return True
-            if isinstance(statement, (ast.With, ast.AsyncWith)) and block(statement.body):
+            # the enclosing loop context goes into nested branches: a break or continue there skips the loop body too
+            # (#2361 review)
+            if isinstance(statement, (ast.With, ast.AsyncWith)) and block(statement.body, loop):
                 return True
             if (isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar") and \
-                    (block(statement.body) or block(statement.finalbody)):
+                    (block(statement.body, loop) or block(statement.finalbody, loop)):
                 return True
             if isinstance(statement, ast.If):
                 truth = _branch_truth(statement.test, dialects)
-                if truth is True and block(statement.body) or truth is False and block(statement.orelse) or \
-                        truth is None and block(statement.body) and block(statement.orelse):
+                if truth is True and block(statement.body, loop) or truth is False and block(statement.orelse, loop) \
+                        or truth is None and block(statement.body, loop) and block(statement.orelse, loop):
                     return True
             if isinstance(statement, (ast.For, ast.AsyncFor)) and _non_empty_iterable(statement.iter, visible) \
                     and block(statement.body, loop=True):

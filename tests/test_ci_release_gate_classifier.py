@@ -362,7 +362,11 @@ class RevisionTests(unittest.TestCase):
         for body in ('    for skip in (True,):\n        if skip:\n            break\n'
                      '        op.rename_table("readings_v2", "readings")',
                      '    for skip in (True,):\n        if skip:\n            continue\n'
-                     '        op.rename_table("readings_v2", "readings")'):
+                     '        op.rename_table("readings_v2", "readings")',
+                     '    for skip in (True,):\n        if True:\n            if skip:\n                break\n'
+                     '            op.rename_table("readings_v2", "readings")',
+                     '    for skip in (True,):\n        with ctx():\n            if skip:\n                continue\n'
+                     '            op.rename_table("readings_v2", "readings")'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
         inner_loop = crg.revision_findings(revision(rename, '    for table in ("readings_v2",):\n'
