@@ -466,6 +466,14 @@ class RevisionTests(unittest.TestCase):
                 found = crg.revision_findings(revision('    metadata.create_all(op.get_bind())',
                                                        '    op.drop_table("audit")', prelude))
                 self.assertTrue(any(f.startswith("upgrade() passes an imported callable") for f in found), found)
+        ddl = crg.revision_findings(revision(
+            '    verb = "UPDATE"\n    sa.event.listen(metadata, "after_create", sa.DDL(f"{verb} readings SET value = 0"))\n'
+            '    metadata.create_all(op.get_bind())', '    op.drop_table("audit")'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", ddl)
+        opaque_ddl = crg.revision_findings(revision(
+            '    sa.event.listen(metadata, "after_create", sa.DDL(make_sql()))\n    metadata.create_all(op.get_bind())',
+            '    op.drop_table("audit")'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", opaque_ddl)
         unregistered = crg.revision_findings(revision(
             '    metadata.create_all(op.get_bind())', '    sa.event.remove(metadata, "after_create", _rewrite)\n'
             '    op.drop_table("audit")', callback + '\n\nsa.event.listen(metadata, "after_create", _rewrite)\n'))

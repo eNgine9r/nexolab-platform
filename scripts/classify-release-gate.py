@@ -1763,7 +1763,10 @@ def revision_findings(source: str) -> list[str]:
                         if name in DESTRUCTIVE_OPS or (DESTRUCTIVE_VERB.search(_snake(name))
                                                        and _snake(name) not in SCHEMA_ONLY_DROPS):
                             findings.append(f"upgrade() calls {name}")
-                executes = any(_executes(name) for name in callees)
+                # #2361 review: a sa.DDL(...) object runs its SQL when an event fires it (`sa.event.listen(metadata,
+                # "after_create", sa.DDL(...))`), so its statement is inspected like an execute() argument. Only on
+                # the upgrade side: constructing one is not rollback work.
+                executes = any(_executes(name) for name in callees) or "DDL" in callees
                 if (executes and not all(_inspectable(sql, local_constants, loops, local_values, rendered)
                                          for sql in _sql_arguments(node))):
                     findings.append("upgrade() executes an expression that cannot be inspected")
