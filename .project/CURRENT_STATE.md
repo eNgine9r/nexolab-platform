@@ -1,3 +1,7 @@
+## 2026-12-13 — reconcile Google admission with the site (#1523)
+
+The owner previously reported the successful named-list rollout. A read-only inspection matched the installed launcher to the bounded multi-user source in #1524. The running gateway still uses Google as an admission check only. This integration preserves the newer handoff checks and does not repeat the old site migration.
+
 ## 2026-12-13 — first Google association rehearsal (#2382)
 
 The signed-out entrance was activated under #2380. It preserves both session gates. The isolated owner preflight checks a selected existing account, organization and two verified Google observations before returning a single proposed association. No account was linked. The synthetic checks cover account changes, one-to-one mapping, refusal and unchanged LAN access.

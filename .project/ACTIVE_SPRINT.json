@@ -14396,6 +14396,26 @@
         "docs/operations/google-single-sign-on.md",
         ".project/"
       ]
+    },
+    {
+      "issue": 1523,
+      "title": "Reconcile the named Google admission policy with the installed launcher",
+      "lifecycle": "needs_validation",
+      "scope": "Preserve the existing access list and local RBAC. Do not reapply the historical rollout.",
+      "branch": "fix/1523-google-gateway-multiuser",
+      "depends_on": [],
+      "permitted_paths": [
+        "scripts/inspection/nexolab_google_oauth_gate.py",
+        "scripts/operations/nexolab_google_oauth_*.py",
+        "tests/test_nexolab_google_oauth_*.py",
+        "tests/test_ci_risk_aware_verification.py",
+        "infrastructure/external-access/oauth2-proxy-google.example.cfg",
+        "docs/operations/nexolab-external-https-staging.md",
+        ".github/workflows/authenticated-dashboard-acceptance.yml",
+        ".github/workflows/offline-bundle.yml",
+        ".github/workflows/refrigeration-browser-acceptance.yml",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [
