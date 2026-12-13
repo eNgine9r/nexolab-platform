@@ -1442,14 +1442,20 @@ def _always_raises(function, helpers: dict, seen: frozenset = frozenset()) -> bo
     return False
 
 
-def _reachable(start: ast.AST, helpers: dict) -> list:
-    """``start`` and every local helper it calls, transitively."""
+def _reachable(start: ast.AST, helpers: dict, extra: tuple = ()) -> list:
+    """``start`` (and ``extra``) and every local helper they call or refer to, transitively: a helper passed as a
+    callback (`sa.event.listen(metadata, "after_create", _rewrite)`), stored or wrapped runs when the framework calls
+    it (#2361 review)."""
     seen: dict[int, ast.AST] = {id(start): start}
     queue = [start]
+    for function in extra:
+        if id(function) not in seen:
+            seen[id(function)] = function
+            queue.append(function)
     while queue:
         for node in ast.walk(queue.pop()):
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in helpers:
-                helper = helpers[node.func.id]
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in helpers:
+                helper = helpers[node.id]
                 if id(helper) not in seen:
                     seen[id(helper)] = helper
                     queue.append(helper)
@@ -1556,7 +1562,12 @@ def revision_findings(source: str) -> list[str]:
     else:
         # #2361 review: an operation moved into a local helper still runs on upgrade; follow the helpers that
         # upgrade() reaches, and flag calls to names that are neither local helpers nor known-safe callables
-        for function in _reachable(upgrade, helpers):
+        # a decorated helper nothing refers to is registered by its decorator (`@event.listens_for(…)`) and may run
+        # during the upgrade: it is inspected with it, unless downgrade() reaches it
+        downgrade_reached = {id(f) for f in _reachable(downgrade, helpers)} if downgrade else set()
+        registered = tuple(helper for helper in helpers.values()
+                           if helper.decorator_list and id(helper) not in downgrade_reached)
+        for function in _reachable(upgrade, helpers, registered):
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
