@@ -82,6 +82,33 @@ describe("rule-based engineering conclusions without a model (#2283, AI-06)", ()
     expect(spread.actions).toContain("не змінює");
   });
 
+  it("never calls data complete without a measured coverage of the whole period (#2426 review)", () => {
+    const unknown = {
+      ...item("115-1", 4.04),
+      provenance: { recordCount: 2880, coveragePercent: null, gapCount: 0 },
+    };
+    const text = ruleConclusionLines(evidence([unknown as never]), "uk").join("\n");
+    expect(text).toContain("Повноту даних не підтверджено: покриття невідоме для 115-1.");
+    expect(text).not.toContain("Дані повні");
+
+    const late = item("115-2", 3.5);
+    late.provenance = {
+      ...late.provenance,
+      boundToEquipmentSince: "2026-12-11T08:00:00.000Z",
+    } as typeof late.provenance;
+    const bound = ruleConclusionLines(evidence([late]), "uk").join("\n");
+    expect(bound).toContain("Частину датчиків прив’язано до вітрини всередині періоду.");
+    expect(bound).toContain("115-2: дані з 11.12, 10:00");
+    expect(bound).not.toContain("Дані повні");
+
+    const statisticsOnly = ruleConclusionLines(
+      [{ tool: "get_temperature_statistics", params: {}, result: { items: [item("115-1", 4.04)] } }],
+      "uk",
+    ).join("\n");
+    expect(statisticsOnly).toContain("Якість даних за період не перевірено");
+    expect(statisticsOnly).not.toContain("Дані повні");
+  });
+
   it("adds nothing when the analysis read no measurements", () => {
     expect(
       ruleConclusionLines([{ tool: "list_equipment", params: {}, result: { items: [] } }], "uk"),

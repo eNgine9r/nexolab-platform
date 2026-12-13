@@ -477,7 +477,7 @@ export async function answerQuestion(
   }
   // #2283 (AI-06): without a model's explanation, an analysis or a conclusion carries the rule-based findings built
   // from the same measurements (observation → data → causes → confidence → checks → actions); no number is added
-  const conclusions = ruleConclusionLines(evidence, lang);
+  const conclusions = ruleConclusionLines(evidence, lang, options.timeZone);
   const factsReply = (fallback: FallbackReason) =>
     reply(withFacts, conversation, {
       mode: "answer",

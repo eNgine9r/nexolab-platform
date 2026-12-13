@@ -30,6 +30,8 @@ type Item = {
     coveragePercent?: number | null;
     gapCount?: number;
     gapTotalSeconds?: number;
+    /** Set when the sensor was bound to the equipment inside the period: its figures start there. */
+    boundToEquipmentSince?: string | null;
   };
 };
 
@@ -67,13 +69,30 @@ function listed(lines: string[], lang: Lang): string {
   return shown.join("; ");
 }
 
+function moment(iso: string, timeZone: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return "—";
+  return new Intl.DateTimeFormat("uk-UA", {
+    timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(date);
+}
+
 function isTemperature(item: Item): boolean {
   const metric = item.metric ?? "temperature";
   return metric === "temperature" || metric.startsWith("temperature.");
 }
 
 /** The findings of the rules, in order: missing data first, then invalid readings, then the spread of temperatures. */
-export function ruleFindings(evidence: FastAnswer["evidence"], lang: Lang): RuleFinding[] {
+export function ruleFindings(
+  evidence: FastAnswer["evidence"],
+  lang: Lang,
+  timeZone = "Europe/Kyiv",
+): RuleFinding[] {
   const uk = lang === "uk";
   const quality = itemsOf(evidence, "get_data_quality");
   const findings: RuleFinding[] = [];
@@ -104,6 +123,32 @@ export function ruleFindings(evidence: FastAnswer["evidence"], lang: Lang): Rule
       actions: uk
         ? "перевірити датчик і його лінію; до того значення цього датчика не враховуються."
         : "check the sensor and its line; until then its values are not counted.",
+    });
+  }
+
+  // #2426 review: a sensor bound inside the period has figures from its binding only; that is said, never «complete»
+  const boundLater = quality.filter((item) => item.validCount > 0 && item.provenance?.boundToEquipmentSince);
+  if (boundLater.length) {
+    findings.push({
+      observation: uk
+        ? "Частину датчиків прив’язано до вітрини всередині періоду."
+        : "Some sensors were bound to the equipment inside the period.",
+      data: listed(
+        boundLater.map((item) =>
+          uk
+            ? `${item.compactLabel}: дані з ${moment(item.provenance?.boundToEquipmentSince as string, timeZone)}`
+            : `${item.compactLabel}: data since ${moment(item.provenance?.boundToEquipmentSince as string, timeZone)}`,
+        ),
+        lang,
+      ),
+      causes: uk
+        ? "датчик додано, замінено або переприв’язано в цьому періоді."
+        : "the sensor was added, replaced or re-bound in this period.",
+      confidence: uk ? "час прив’язки записаний (висока)." : "the binding time is recorded (high).",
+      check: uk ? "історію прив’язок цієї вітрини." : "the binding history of this equipment.",
+      actions: uk
+        ? "для висновку за весь період врахувати, що до прив’язки цей датчик вітрину не вимірював."
+        : "for the whole period, note that the sensor did not measure this equipment before its binding.",
     });
   }
 
@@ -215,22 +260,53 @@ export function ruleFindings(evidence: FastAnswer["evidence"], lang: Lang): Rule
 }
 
 /** The findings as answer lines, or nothing when the analysis read no data quality and no statistics. */
-export function ruleConclusionLines(evidence: FastAnswer["evidence"], lang: Lang): string[] {
+export function ruleConclusionLines(
+  evidence: FastAnswer["evidence"],
+  lang: Lang,
+  timeZone = "Europe/Kyiv",
+): string[] {
   const uk = lang === "uk";
-  const read =
-    itemsOf(evidence, "get_data_quality").length + itemsOf(evidence, "get_temperature_statistics").length;
+  const quality = itemsOf(evidence, "get_data_quality");
+  const read = quality.length + itemsOf(evidence, "get_temperature_statistics").length;
   if (!read) return [];
-  const findings = ruleFindings(evidence, lang);
+  const findings = ruleFindings(evidence, lang, timeZone);
+  // #2426 review: «complete» needs a measured coverage of the whole period for every sensor; otherwise it is unknown
+  const unknown = quality.filter(
+    (item) => item.validCount > 0 && typeof item.provenance?.coveragePercent !== "number",
+  );
   const lines = [
     uk
       ? "Інженерний висновок за правилами (без моделі, лише з виміряних даних):"
       : "Rule-based engineering conclusion (no model, measured data only):",
   ];
-  if (!findings.length) {
+  if (!quality.length) {
     lines.push(
       uk
-        ? "Дані повні, недостовірних показів немає. Відповідність режиму асистент не оцінює: межі для цієї вітрини йому не задано."
-        : "The data are complete and there are no invalid readings. The assistant cannot judge the regime: no limits are configured for it.",
+        ? "Якість даних за період не перевірено, тому про їхню повноту висновку немає."
+        : "The data quality of the period was not checked, so there is no conclusion about completeness.",
+    );
+  } else if (unknown.length) {
+    lines.push(
+      uk
+        ? `Повноту даних не підтверджено: покриття невідоме для ${listed(
+            unknown.map((item) => item.compactLabel),
+            lang,
+          )}.`
+        : `Completeness is not confirmed: coverage is unknown for ${listed(
+            unknown.map((item) => item.compactLabel),
+            lang,
+          )}.`,
+    );
+  }
+  if (!findings.length) {
+    lines.push(
+      quality.length && !unknown.length
+        ? uk
+          ? "Дані повні, недостовірних показів немає. Відповідність режиму асистент не оцінює: межі для цієї вітрини йому не задано."
+          : "The data are complete and there are no invalid readings. The assistant cannot judge the regime: no limits are configured for it."
+        : uk
+          ? "Інших спостережень немає. Відповідність режиму асистент не оцінює: межі для цієї вітрини йому не задано."
+          : "No other observations. The assistant cannot judge the regime: no limits are configured for it.",
     );
     return lines;
   }
