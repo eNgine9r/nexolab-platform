@@ -9,6 +9,19 @@ import { compactSensorLabel } from "@/features/refrigeration/compact-sensor-labe
 import { cabinetSeriesBounds, cabinetSeriesKeys } from "@/features/refrigeration/cabinet-series";
 import { calculateCompressorRuntimeDuty } from "@/features/refrigeration/compressor-runtime";
 import { HttpRefrigerationControllerBindingRepository } from "@/features/refrigeration/controller-binding-repository";
+import {
+  EnergyMeterLinksUnsupportedError,
+  HttpEnergyMeterBindingRepository,
+} from "@/features/refrigeration/energy-meter-binding-repository";
+import type { CommissionedEnergyMeter } from "@/features/energy/energy-commissioned-meters";
+import {
+  assessCounterContinuity,
+  deriveEnergyConsumption,
+  ENERGY_CONSUMPTION_ANCHOR_TOLERANCE_MS,
+  ENERGY_CONSUMPTION_METRIC,
+  energyCheckpoints,
+} from "@/features/energy/energy-consumption";
+import { selectEnergyBoundarySample } from "@/features/energy/energy-consumption-cache";
 import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
 import {
   HttpRefrigerationThermodynamicsRepository,
@@ -109,6 +122,8 @@ type Clients = {
   controllers: HttpRefrigerationControllerBindingRepository;
   /** #2283 (AI-06): circuits and their derived values, read only. */
   thermodynamics: HttpRefrigerationThermodynamicsRepository;
+  /** #2283 (AI-06): the cabinet's linked energy meters, read only; the guarded fetch refuses bind and unbind. */
+  energyMeters: HttpEnergyMeterBindingRepository;
   dispose: () => void;
 };
 
@@ -161,6 +176,7 @@ function clients(context: ToolContext): Clients {
     alerts: new AlertApiClient(context.apiBaseUrl, { fetch: fetchImpl, timeoutMs: 10_000 }),
     controllers: new HttpRefrigerationControllerBindingRepository(context.apiBaseUrl, fetchImpl),
     thermodynamics: new HttpRefrigerationThermodynamicsRepository(context.apiBaseUrl, fetchImpl),
+    energyMeters: new HttpEnergyMeterBindingRepository(context.apiBaseUrl, fetchImpl),
     dispose: () => clearStructuralSnapshotScope(scope),
   };
 }
@@ -697,6 +713,162 @@ export async function getCompressorRuntime(
   });
 }
 
+export type EnergyMeterConsumption = {
+  label: string;
+  meterEquipmentId: string;
+  nodeId: string;
+  /** `ready`: a counter difference; `discontinuity`: a reset or a replaced meter inside the period; never a guess. */
+  status: "ready" | "unavailable" | "discontinuity";
+  kwh: number | null;
+  /** The part of the period the meter was linked to the cabinet. */
+  from: string;
+  to: string;
+  reason: string | null;
+};
+
+export type EnergyConsumptionResult = {
+  status: ToolStatus;
+  reason?: string;
+  equipmentId: string;
+  /**
+   * The meters linked to the cabinet NOW, each with a counter difference for the whole asked period. The server lists
+   * only current links, so a meter unlinked since then is not included: this is never called the cabinet's total.
+   */
+  totalKwh: number | null;
+  scope: "currently_linked_meters";
+  meters: EnergyMeterConsumption[];
+  provenance: Provenance;
+};
+
+/**
+ * `get_energy_consumption` (#2283, AI-06): the energy a cabinet consumed, only from the cumulative counters of the
+ * meters linked to it (`GET /api/v1/equipment/{id}/energy-meters`, migration 0044), with the energy page's own method:
+ * the counter difference between valid readings at the period's edges (within 5 minutes of each edge), and readings at
+ * up to six checkpoints inside it, so a reset or a replaced meter makes the result «discontinuity», never a wrong
+ * number. A meter linked inside the period counts from its link. Nothing is estimated from power.
+ */
+export async function getEnergyConsumption(
+  context: ToolContext,
+  params: Record<string, unknown>,
+): Promise<EnergyConsumptionResult> {
+  const equipmentId = requireEquipmentId(params);
+  const range = resolveTimeRange(params.timeRange, context.now?.() ?? new Date());
+  const period = { from: range.from.toISOString(), to: range.to.toISOString(), label: range.label };
+  const provenance = {
+    source: "GET /api/v1/equipment/{id}/energy-meters",
+    period,
+    algorithm: TOOL_ALGORITHM_VERSION,
+    kind: "measured" as const,
+  };
+  const empty = (reason: string, meters: EnergyMeterConsumption[] = []): EnergyConsumptionResult => ({
+    status: "unavailable",
+    reason,
+    equipmentId,
+    totalKwh: null,
+    scope: "currently_linked_meters",
+    meters,
+    provenance,
+  });
+  return withClients(context, async (api) => {
+    let links;
+    try {
+      links = await api.energyMeters.list(equipmentId, context.signal);
+    } catch (error) {
+      if (error instanceof EnergyMeterLinksUnsupportedError) {
+        return empty(
+          "this server does not offer cabinet energy meters yet; they arrive with the backend update",
+        );
+      }
+      throw error;
+    }
+    if (!links.length) return empty("no energy meter is linked to this equipment");
+    const tolerance = ENERGY_CONSUMPTION_ANCHOR_TOLERANCE_MS;
+    const meters: EnergyMeterConsumption[] = [];
+    for (const link of links) {
+      const boundAtMs = Date.parse(link.boundAt);
+      const fromMs = Math.max(range.from.getTime(), Number.isFinite(boundAtMs) ? boundAtMs : Infinity);
+      const base = { label: link.label, meterEquipmentId: link.meterEquipmentId, nodeId: link.nodeId };
+      if (!Number.isFinite(fromMs) || fromMs >= range.to.getTime()) {
+        meters.push({
+          ...base,
+          status: "unavailable",
+          kwh: null,
+          from: period.from,
+          to: period.to,
+          reason: "linked after the period",
+        });
+        continue;
+      }
+      const window = { from: new Date(fromMs), to: range.to };
+      const meter: CommissionedEnergyMeter = {
+        nodeId: link.nodeId,
+        busId: "",
+        unitId: 0,
+        equipmentId: link.meterEquipmentId,
+        label: link.label,
+        modelLabel: "",
+        family: "sdm120",
+      };
+      // one bounded page around each edge or checkpoint, of this one meter's counter
+      const reading = async (at: Date) => {
+        const response = await api.telemetry.history(
+          {
+            node_id: link.nodeId,
+            equipment_id: link.meterEquipmentId,
+            metric: ENERGY_CONSUMPTION_METRIC,
+            from: new Date(at.getTime() - tolerance),
+            to: new Date(at.getTime() + 1),
+            limit: 200,
+            offset: 0,
+          },
+          context.signal,
+        );
+        return selectEnergyBoundarySample(response.items, meter, at, tolerance, link.nodeId);
+      };
+      const [start, end] = await Promise.all([reading(window.from), reading(window.to)]);
+      let result = deriveEnergyConsumption(start, end, meter);
+      if (result.status === "ready") {
+        const interior = await Promise.all(energyCheckpoints(window.from, window.to).map(reading));
+        const broken = assessCounterContinuity([start, ...interior, end]);
+        if (broken) result = { ...result, ...broken, valueKwh: null };
+      }
+      meters.push({
+        ...base,
+        status:
+          result.status === "ready"
+            ? "ready"
+            : result.status === "discontinuity"
+              ? "discontinuity"
+              : "unavailable",
+        kwh: result.status === "ready" ? result.valueKwh : null,
+        from: window.from.toISOString(),
+        to: window.to.toISOString(),
+        reason:
+          result.status === "ready"
+            ? null
+            : result.status === "discontinuity"
+              ? "the counter fell or jumped inside the period (a reset or a replaced meter)"
+              : "no valid counter reading within 5 minutes of an edge of the period",
+      });
+    }
+    const ready = meters.filter((item) => item.status === "ready");
+    if (!ready.length) return empty("no meter has valid counter readings for this period", meters);
+    const whole =
+      ready.length === meters.length &&
+      meters.every((item) => item.from === period.from && item.to === period.to);
+    return {
+      status: "available",
+      equipmentId,
+      totalKwh: whole
+        ? Math.round(ready.reduce((sum, item) => sum + (item.kwh ?? 0), 0) * 1000) / 1000
+        : null,
+      scope: "currently_linked_meters",
+      meters,
+      provenance,
+    };
+  });
+}
+
 export type DefrostCyclesResult = {
   status: ToolStatus;
   reason?: string;
@@ -914,6 +1086,7 @@ export const ASSISTANT_TOOLS = {
   get_alert_history: getAlerts,
   get_compressor_runtime: getCompressorRuntime,
   get_defrost_cycles: getDefrostCycles,
+  get_energy_consumption: getEnergyConsumption,
   get_refrigeration_metrics: getRefrigerationMetrics,
 } as const;
 

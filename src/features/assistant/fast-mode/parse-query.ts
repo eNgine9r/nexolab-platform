@@ -273,6 +273,19 @@ const ENERGY = stems(
   "потужн",
 );
 const DEFROST = stems("розморож", "відтав", "відтай", "відтаю", "defrost");
+// #2283 review: power (W, the load now) is another quantity than the energy consumed (kWh) over a period
+const POWER = stems("power", "потужн", "watt", "ват");
+const CONSUMED = stems(
+  "спожит",
+  "споживан",
+  "consum",
+  "energy",
+  "енергі",
+  "електроенерг",
+  "kwh",
+  "квт·год",
+  "квтгод",
+);
 
 /**
  * #2279 review: a quantity the alarm journal and the data-quality filter cannot carry (superheat, subcooling, boiling
@@ -1854,6 +1867,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
       aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current")) ||
     // #2283 review: defrost cycles give a count, the total, the longest and the average measured duration; a minimum
     // or a range is not computed and is never answered with them
+    // #2283 (AI-06): energy is the period's consumption; a minimum, maximum, average or range of power is not
+    (result.intent === "energy_statistics" &&
+      (aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current") ||
+        (POWER.test(text) && !CONSUMED.test(text)))) ||
     (result.intent === "defrost_events" &&
       (aggregationsOf(text).some((aggregation) => aggregation === "minimum" || aggregation === "range") ||
         stems("найкоротш", "коротш", "shortest").test(text))) ||
@@ -1872,6 +1889,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     (result.intent === "compressor_runtime" && (DEFROST.test(text) || doorOrFan.test(text))) ||
     // #2283 review: defrosts «while the door is open» or «while the compressor runs» would be the whole period's
     (result.intent === "defrost_events" && (COMPRESSOR.test(text) || doorOrFan.test(text))) ||
+    // #2283 (AI-06): energy «during defrost» or «while the compressor runs» would be the whole period's consumption
+    (result.intent === "energy_statistics" &&
+      (DEFROST.test(text) || COMPRESSOR.test(text) || doorOrFan.test(text))) ||
     // #2283 (AI-06): a derived value «during defrost» or «while the compressor runs» is not the present value
     (["superheat", "subcooling", "refrigeration_metrics"].includes(result.intent) &&
       (DEFROST.test(text) || COMPRESSOR.test(text) || doorOrFan.test(text))) ||
@@ -2090,7 +2110,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
         compared === "data_quality" ||
         compared === "compressor_runtime" ||
         // #2283 review: defrost cycles are counted for one period only, never compared through one period's answer
-        compared === "defrost_events"
+        compared === "defrost_events" ||
+        // #2283 (AI-06): energy consumption is computed for one period only
+        compared === "energy_statistics"
       ) {
         return plan({
           intent: "analysis",
@@ -2102,7 +2124,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
               ? "Порівняння робочого часу компресора між періодами швидкий режим не виконує."
               : compared === "defrost_events"
                 ? "Порівняння відтайок між періодами швидкий режим не виконує."
-                : "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
+                : compared === "energy_statistics"
+                  ? "Порівняння споживання енергії між періодами швидкий режим не виконує."
+                  : "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
         });
       }
       return plan({ intent: compared, lang, equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null });

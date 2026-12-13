@@ -42,6 +42,7 @@ const TOOL_LABEL: Record<string, string> = {
   compare_periods: "Порівняння періодів",
   get_compressor_runtime: "Робочий час компресора",
   get_defrost_cycles: "Цикли відтайки",
+  get_energy_consumption: "Споживання енергії",
   get_refrigeration_metrics: "Термодинаміка контуру",
 };
 

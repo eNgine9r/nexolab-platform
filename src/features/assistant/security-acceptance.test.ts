@@ -34,6 +34,7 @@ const READ_TOOLS = new Set([
   "compare_periods",
   "get_compressor_runtime",
   "get_defrost_cycles",
+  "get_energy_consumption",
   "get_refrigeration_metrics",
 ]);
 
@@ -265,6 +266,7 @@ describe("read-only transport (#2286, AI-09)", () => {
     "/api/v1/equipment/cab-1/structural-snapshot",
     "/api/v1/equipment/cab-1/sensor-bindings",
     "/api/v1/equipment/cab-1/controller-binding",
+    "/api/v1/equipment/cab-1/energy-meters",
     "/api/v1/refrigeration/circuits",
     "/api/v1/refrigeration/circuits/c-1/derived?observation_at=2026-12-11T12%3A00%3A00.000Z",
     "/api/v1/telemetry/latest",

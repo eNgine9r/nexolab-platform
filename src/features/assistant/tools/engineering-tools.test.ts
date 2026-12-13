@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ASSISTANT_TOOLS,
   getCompressorRuntime,
+  getEnergyConsumption,
   getRefrigerationMetrics,
   runAssistantTool,
   type ToolContext,
@@ -921,5 +922,125 @@ describe("refrigeration metrics at this moment (#2283, AI-06)", () => {
       reason: "no refrigeration circuit is configured for this equipment",
       items: [],
     });
+  });
+});
+
+describe("energy consumption from linked meters (#2283, AI-06)", () => {
+  const respond = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const LINK = {
+    id: "link-1",
+    equipment_id: equipmentId,
+    node_id: "edge-01",
+    meter_equipment_id: "SDM120M:commissioning-0ae914347f704234:1",
+    label: "Лічильник 1",
+    bound_at: "2026-12-01T00:00:00Z",
+  };
+
+  /** A cumulative counter every 30 s: 100 kWh plus 0.5 kWh per hour, optionally reset at `resetAtMs`. */
+  function counterHistory(resetAtMs: number | null = null) {
+    return (url: URL) => {
+      const from = Date.parse(url.searchParams.get("from") as string);
+      const to = Date.parse(url.searchParams.get("to") as string);
+      const limit = Number(url.searchParams.get("limit") ?? 200);
+      const items = [];
+      for (let t = Math.ceil(from / 30_000) * 30_000; t < to; t += 30_000) {
+        const hours = (t - Date.parse("2026-12-01T00:00:00Z")) / 3_600_000;
+        const value = resetAtMs !== null && t >= resetAtMs ? 0.5 : 100 + hours * 0.5;
+        items.push({
+          event_id: `energy-${t}`,
+          node_id: "edge-01",
+          captured_at: new Date(t).toISOString(),
+          metric: "electrical.energy.active",
+          value,
+          unit: "kWh",
+          quality: "valid",
+          source: "sdm120",
+          equipment_id: LINK.meter_equipment_id,
+          channel_id: "sdm120:1:energy",
+          alarm: null,
+          raw_value: value,
+          raw_status: 0,
+        });
+      }
+      items.reverse();
+      const page = items.slice(0, limit);
+      return respond({
+        items: page,
+        count: page.length,
+        limit,
+        offset: 0,
+        next_offset: null,
+        snapshot_at: null,
+      });
+    };
+  }
+
+  function energyApi(links: unknown, history = counterHistory()) {
+    return fakeApi({
+      [`/api/v1/equipment/${equipmentId}/energy-meters`]: () =>
+        links === null ? respond({ detail: "Not Found" }, 404) : respond({ items: links }),
+      "/api/v1/telemetry/history": history,
+    });
+  }
+
+  it("takes the counter difference of each linked meter at the period's edges and checkpoints", async () => {
+    const api = energyApi([LINK]);
+    const result = await getEnergyConsumption(api.context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(result.status).toBe("available");
+    expect(result.meters).toHaveLength(1);
+    expect(result.meters[0].status).toBe("ready");
+    expect(result.meters[0].kwh).toBeCloseTo(12, 1);
+    expect(result.totalKwh).toBeCloseTo(12, 1);
+    const reads = api.calls.filter((call) => call.url.pathname === "/api/v1/telemetry/history");
+    // two edges and the checkpoints, each one bounded page of this one meter's counter
+    expect(reads.length).toBeGreaterThanOrEqual(2);
+    for (const read of reads) {
+      expect(read.url.searchParams.get("metric")).toBe("electrical.energy.active");
+      expect(read.url.searchParams.get("equipment_id")).toBe(LINK.meter_equipment_id);
+      expect(Number(read.url.searchParams.get("limit"))).toBeLessThanOrEqual(1000);
+      expect(read.init.method ?? "GET").toBe("GET");
+    }
+  });
+
+  it("names a reset inside the period and gives no number for it", async () => {
+    const api = energyApi([LINK], counterHistory(NOW.getTime() - 6 * 3_600_000));
+    const result = await getEnergyConsumption(api.context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(result.status).toBe("unavailable");
+    expect(result.meters[0].status).toBe("discontinuity");
+    expect(result.meters[0].kwh).toBeNull();
+    expect(result.totalKwh).toBeNull();
+  });
+
+  it("says why when the server has no meter links yet or none is linked", async () => {
+    const older = await getEnergyConsumption(energyApi(null).context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(older.status).toBe("unavailable");
+    expect(older.reason).toContain("does not offer cabinet energy meters");
+    const none = await getEnergyConsumption(energyApi([]).context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(none.reason).toBe("no energy meter is linked to this equipment");
+  });
+
+  it("counts a meter linked inside the period from its link and then gives no total", async () => {
+    const api = energyApi([{ ...LINK, bound_at: new Date(NOW.getTime() - 6 * 3_600_000).toISOString() }]);
+    const result = await getEnergyConsumption(api.context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
+    expect(result.meters[0].status).toBe("ready");
+    expect(result.meters[0].kwh).toBeCloseTo(3, 1);
+    expect(result.meters[0].from).toBe(new Date(NOW.getTime() - 6 * 3_600_000).toISOString());
+    expect(result.totalKwh).toBeNull();
   });
 });
