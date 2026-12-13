@@ -761,11 +761,15 @@ class RevisionTests(unittest.TestCase):
                      'op.create_table("audit", sa.Column("v", sa.Integer(), sa.DefaultClause(**{"arg": sa.text("reset_readings()")})))',
                      'op.create_table("audit", sa.Column("v", sa.Integer()), sa.CheckConstraint(**{"sqltext": "audit(v) > 0"}))',
                      'op.create_index("ix", "readings", [sa.text("reset_readings()")])',
-                     'sa.Index("ix", sa.text("stamp(v)"))'):
+                     'sa.Index("ix", sa.text("stamp(v)"))',
+                     'op.create_index(index_name="ix", table_name="audit", columns=[sa.text("reset_readings(v)")])',
+                     'op.create_index(**{"index_name": "ix", "table_name": "audit", "columns": [sa.text("reset_readings(v)")]})'):
             with self.subTest(call=call):
                 found = crg.revision_findings(revision(f"    {call}", '    op.drop_table("audit")'))
                 self.assertTrue(any("cannot be inspected" in f for f in found), found)
         plain_index = crg.revision_findings(revision('    op.create_index("ix", "t", ["a", "b"])\n'
+                                                     '    op.create_index(index_name="ix3", table_name="t", columns=["a"], '
+                                                     'unique=True, postgresql_include=["b"])\n'
                                                      '    op.create_index("ix2", "t", [sa.text("lower(name)")])',
                                                      '    op.drop_index("ix")'))
         self.assertEqual(plain_index, [])

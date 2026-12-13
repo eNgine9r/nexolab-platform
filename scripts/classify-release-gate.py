@@ -555,6 +555,12 @@ EXPRESSION_CALL_KEYWORDS = {"CheckConstraint": {"sqltext"}, "Computed": {"sqltex
                             "create_check_constraint": {"condition"}, "DefaultClause": {"arg"}}
 # index expressions are evaluated for every existing row when the index is built (#2361 review)
 INDEX_CALLS = {"Index", "create_index"}
+# index keywords that name things or set options, never an evaluated expression (postgresql_where is inspected as an
+# expression keyword; postgresql_ops maps column names to operator classes)
+INDEX_PLAIN_KEYWORDS = {"index_name", "table_name", "name", "schema", "unique", "if_not_exists", "quote", "info",
+                        "postgresql_concurrently", "postgresql_using", "postgresql_with", "postgresql_tablespace",
+                        "postgresql_ops", "postgresql_include", "postgresql_nulls_not_distinct", "sqlite_where",
+                        "postgresql_where", "_table"}
 EXPRESSION_BEARING = {"Column", "Index", "create_index", "CheckConstraint", "Computed", "create_check_constraint",
                       "alter_column", "add_column", "UniqueConstraint", "create_unique_constraint", "ExcludeConstraint",
                       "create_exclude_constraint", "Identity", "Sequence"}
@@ -619,7 +625,10 @@ def _expression_arguments(call: ast.Call, callables: dict[str, set[str]] | None 
         if len(call.args) > position and call.args[position] not in found:
             found.append(call.args[position])
     if names & INDEX_CALLS:
-        elements = [element for arg in call.args
+        # positional or keyword (columns=, expressions=, a literal ** dict): every element that is not a plain
+        # column name is an expression (#2361 review)
+        values = list(call.args) + [value for key, value in keywords if key not in INDEX_PLAIN_KEYWORDS]
+        elements = [element for arg in values
                     for element in (arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg])]
         # column names are plain strings; any expression element (text(), func.x(), literal_column()) is evaluated
         found += [element for element in elements if not isinstance(element, ast.Constant)
