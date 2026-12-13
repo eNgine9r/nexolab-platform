@@ -190,7 +190,9 @@ KNOWN_SQL_FUNCTIONS = {
     "numrange", "json_array_elements_text", "jsonb_array_elements_text", "isfinite", "lower_inf", "upper_inf",
     "isempty", "upper", "lower", "range_merge", "json_extract", "json_object", "json_array", "datetime", "julianday",
     "strftime", "ifnull", "iif", "typeof", "instr", "printf", "hex", "quote", "zeroblob", "changes", "function",
-    "procedure"}
+    "procedure", "btree", "gist", "gin", "hash", "brin", "spgist", "tsvector", "to_tsvector", "clock_timestamp",
+    "statement_timestamp", "transaction_timestamp", "localtimestamp", "current_date", "current_time",
+    "char_length", "octet_length", "jsonb_path_exists", "array_position", "cardinality", "nullif", "sign"}
 SQL_CALL = re.compile(r'("?)([^\W\d][\w$.]*)\1\s*\(', re.UNICODE)
 # every data statement runs the functions it names (#2361 review: VALUES (reset_readings()) inside an INSERT too)
 SELECT_STATEMENT = re.compile(r"\b(?:SELECT|PERFORM|INSERT|UPDATE|DELETE|MERGE|VALUES|RETURNING)\b[^;]*",
@@ -207,12 +209,46 @@ def _unknown_select_function(text: str) -> str | None:
     # running it now; a definition's own body is scanned by the destructive patterns
     unquoted = re.sub(r"\b(?:FUNCTION|PROCEDURE)\s+" + _QUALIFIED + r"\s*\(", "FUNCTION (", unquoted,
                       flags=re.IGNORECASE)
-    for statement in SELECT_STATEMENT.finditer(unquoted):
-        for match in SQL_CALL.finditer(statement.group(0)):
-            name = match.group(2).split(".")[-1].lower()
-            if name not in KNOWN_SQL_FUNCTIONS:
+    pieces = [statement.group(0) for statement in SELECT_STATEMENT.finditer(unquoted)]
+    pieces += _ddl_expressions(unquoted)  # DEFAULT, CHECK, GENERATED AS, USING, WHERE are evaluated (#2361 review)
+    for piece in pieces:
+        for match in SQL_CALL.finditer(piece):
+            if not _known_function(match.group(2)):
                 return match.group(2)
     return None
+
+
+def _known_function(qualified: str) -> bool:
+    """A built-in by name, either unqualified or in pg_catalog; `maintenance.lower` is not the built-in lower
+    (#2361 review)."""
+    parts = qualified.lower().split(".")
+    if len(parts) > 1 and parts[:-1] != ["pg_catalog"]:
+        return False
+    return parts[-1] in KNOWN_SQL_FUNCTIONS
+
+
+DDL_EXPRESSION = re.compile(r"\b(?:DEFAULT|CHECK|GENERATED\s+ALWAYS\s+AS|USING|WHERE)\b", re.IGNORECASE)
+
+
+def _ddl_expressions(text: str) -> list[str]:
+    """The expressions DDL evaluates against existing rows: what follows DEFAULT, CHECK, GENERATED ALWAYS AS, USING
+    or WHERE, up to the next comma or semicolon at the same depth, or the parenthesis that closes it."""
+    expressions = []
+    for keyword in DDL_EXPRESSION.finditer(text):
+        depth, i = 0, keyword.end()
+        while i < len(text):
+            char = text[i]
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth < 0:
+                    break
+            elif char in ",;" and depth == 0:
+                break
+            i += 1
+        expressions.append(text[keyword.end():i])
+    return expressions
 
 
 def _regex_without_comments(text: str) -> str:
@@ -506,6 +542,53 @@ def _executes(name: str) -> bool:
 def _as_text(value: str | bytes) -> str:
     """SQL text from a str or bytes constant: psycopg and sqlite accept byte strings as queries (#2361 review)."""
     return value.decode("utf-8", "replace") if isinstance(value, bytes) else value
+
+
+EXPRESSION_KEYWORDS = {"server_default", "server_onupdate", "postgresql_where", "sqlite_where", "postgresql_using",
+                       "sqltext", "condition"}
+EXPRESSION_CALLS = {"CheckConstraint": 0, "Computed": 0, "create_check_constraint": 2}
+
+
+def _plain_expression(expression: ast.AST) -> bool:
+    """A default or condition that runs no stored function: a literal, a name, sa.true()/false()/null(),
+    sa.literal(…), or sa.func.<known built-in>()."""
+    if isinstance(expression, (ast.Constant, ast.Name, ast.Attribute)):
+        return True
+    if isinstance(expression, ast.Call) and isinstance(expression.func, ast.Attribute):
+        name = expression.func.attr
+        if name in ("true", "false", "null", "literal", "literal_column") and \
+                all(isinstance(arg, ast.Constant) for arg in expression.args):
+            return True
+        receiver = expression.func.value
+        if isinstance(receiver, ast.Attribute) and receiver.attr == "func":
+            return _known_function(name) and all(_plain_expression(arg) for arg in expression.args)
+    return False
+
+
+def _rendered_expression(expression: ast.AST, values: dict[str, list[str]], loops: dict) -> list[str]:
+    """The texts of an expression argument built from known values: an f-string, text(f"…"), a module constant or
+    str(<constant>); [] when it cannot be rendered."""
+    node = expression
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "bindparams":
+        node = node.func.value
+    while isinstance(node, ast.Call):  # text(str(X)), text(f"…"), str(48)
+        name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
+        if name in ("text", "str") and len(node.args) == 1 and not node.keywords:
+            node = node.args[0]
+        else:
+            return []
+    return _strings(node, values, loops) or []
+
+
+def _expression_arguments(call: ast.Call) -> list[ast.AST]:
+    """Arguments holding SQL expressions the database evaluates (defaults, check conditions, computed columns,
+    partial-index predicates)."""
+    found = [keyword.value for keyword in call.keywords if keyword.arg in EXPRESSION_KEYWORDS]
+    name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", None)
+    position = EXPRESSION_CALLS.get(name)
+    if position is not None and len(call.args) > position:
+        found.append(call.args[position])
+    return found
 
 
 def _complete_literals(arguments: list[ast.AST]) -> list[str]:
@@ -977,6 +1060,19 @@ def revision_findings(source: str) -> list[str]:
                         and not imported_modules[_root_name(node.func)] <= SAFE_MODULES):
                     findings.append(f"upgrade() calls an imported helper that cannot be inspected: "
                                     f"{_root_name(node.func)}.{node.func.attr}")
+                # #2361 review: expressions the database evaluates for existing rows, given as Alembic/SQLAlchemy
+                # arguments (server_default=, CheckConstraint("…"), Computed("…"), postgresql_where=, …)
+                if isinstance(node, ast.Call):
+                    for expression in _expression_arguments(node):
+                        texts = _complete_literals([expression]) or _rendered_expression(expression, local_values,
+                                                                                         loops)
+                        if not texts and not _plain_expression(expression):
+                            findings.append("upgrade() passes a database expression that cannot be inspected")
+                        for text in texts:
+                            unknown = next((m.group(2) for m in SQL_CALL.finditer(text)
+                                            if not _known_function(m.group(2))), None)
+                            if unknown:
+                                findings.append(f"upgrade() evaluates a function that cannot be inspected: {unknown}")
                 # #2361 review: a call whose target is computed (getattr(op, "execute")(…), ops["x"](…), a lambda or a
                 # call's result) cannot be resolved, so its effect cannot be inspected
                 if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):

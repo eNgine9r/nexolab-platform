@@ -714,6 +714,27 @@ class RevisionTests(unittest.TestCase):
                 self.assertEqual(crg.revision_findings(revision(f'    op.execute("{statement}")',
                                                                 '    op.execute("SELECT 1")')), [])
 
+    def test_ddl_expressions_and_qualified_functions(self) -> None:
+        """#2361 review: DEFAULT reset_readings() runs for existing rows; maintenance.lower() is not pg lower()."""
+        for statement in ("ALTER TABLE readings ADD COLUMN touched integer DEFAULT reset_readings()",
+                          "ALTER TABLE t ADD CONSTRAINT c CHECK (audit(v) > 0)",
+                          "ALTER TABLE t ADD COLUMN g integer GENERATED ALWAYS AS (stamp(v)) STORED",
+                          "SELECT maintenance.lower(1)"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+                self.assertTrue(any("cannot be inspected: " in f for f in found), found)
+        for call in ('op.add_column("r", sa.Column("t", sa.Integer(), server_default=sa.text("reset_readings()")))',
+                     'op.create_check_constraint("c", "t", "audit(v) > 0")',
+                     'op.add_column("r", sa.Column("g", sa.Integer(), sa.Computed("stamp(v)")))'):
+            with self.subTest(call=call):
+                found = crg.revision_findings(revision(f"    {call}", '    op.drop_column("r", "t")'))
+                self.assertTrue(any("evaluates a function that cannot be inspected" in f for f in found), found)
+        clean = crg.revision_findings(revision(
+            '    op.add_column("r", sa.Column("t", sa.DateTime(), server_default=sa.text("now()")))\n'
+            '    op.execute("CREATE INDEX ix ON t USING btree (lower(name)) WHERE deleted_at IS NULL")\n'
+            '    op.execute("SELECT pg_catalog.lower(1)")', '    op.drop_column("r", "t")'))
+        self.assertEqual(clean, [])
+
     def test_byte_string_sql_is_scanned(self) -> None:
         """#2361 review: cursor().execute(b"DROP TABLE old_data") is SQL too."""
         found = crg.revision_findings(revision(
