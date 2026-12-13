@@ -274,9 +274,18 @@ describe("read-only access (#2278)", () => {
     ]) {
       await expect(runAssistantTool(name, context)).rejects.toBeInstanceOf(AssistantToolError);
     }
+    // #2283 (AI-06): the one defrost tool only reads the controller's reported state
+    expect(Object.keys(ASSISTANT_TOOLS).filter((name) => /defrost/i.test(name))).toEqual([
+      "get_defrost_cycles",
+    ]);
+    expect(
+      Object.keys(ASSISTANT_TOOLS)
+        .filter((name) => name !== "get_defrost_cycles")
+        .every((name) => !/write|set|start|stop|defrost|relay|sql|shell|delete/i.test(name)),
+    ).toBe(true);
     expect(
       Object.keys(ASSISTANT_TOOLS).every(
-        (name) => !/write|set|start|stop|defrost|relay|sql|shell|delete/i.test(name),
+        (name) => !/write|set|start|stop|relay|sql|shell|delete/i.test(name),
       ),
     ).toBe(true);
     expect(calls).toHaveLength(0);
