@@ -69,6 +69,20 @@ Nothing is created to make a check pass, and no MQTT check is waived. A `dynamic
 
 The first real run (2026-12-13, run `20261213T055151Z-1ef742`) ended `FAILED_RESTORE` because the tool assumed `dynamic-security` on this persistence-only broker. The CI workflow `backup-lite-mqtt-restore` reproduces the Pi's broker with real Docker. It publishes a retained message, archives the volume like the capture, then restores it with the tool's own helper and config. The restored broker must serve that message, and a corrupt persistence file must never pass.
 
+## Equipment photos through the restored API (#2391)
+
+The check `object_storage.images_served_by_api` fetches every equipment photo of the restore-check account's organization through `GET /api/v1/equipment/{id}/images/{image}/content` on the restored API. Each must return HTTP 200 and the exact bytes the restored database records. The API refuses a stored photo above `EQUIPMENT_IMAGE_MAX_BYTES` with 503. The restored service therefore gets the production value, which the installer derives.
+
+The second real run (2026-12-13, run `20261213T062628Z-cec37c`) failed this check. All other checks passed. The restored service had been started with the application default (1.5 MiB) instead of the site's setting.
+
+A failed run now explains itself in the journal: the runner's reason carries a compact detail of every failed check, and the image probes record the API's error code and message. The CI workflow `backup-lite-restore` repeats the whole photo path with real Docker, using the telemetry service and VersityGW built from the backend deployed on the Pi:
+
+1. upload through the API;
+2. DR-A's `capture_directory()`;
+3. the restore tool's helper;
+4. a read-only VersityGW with new credentials;
+5. `restored_telemetry_env()`.
+
 ## Restore-check sign-in (no password)
 
 In `mode=local` the restore check needs no account, no password and no password file (#2376). After the restored Telemetry Service is ready, it:
@@ -135,6 +149,7 @@ The copy into a private temporary directory keeps the files from changing after 
    - `production_hosts`: this host's name and its global addresses (`ip -j address`), without Docker bridges, loopback, link-local or temporary addresses;
    - `dr_config`: the `--config` of the installed `nexolab-dr-backup.service` (default `/etc/nexolab/dr-backup.json`). Its `output_dir` must be `/var/backups/nexolab/dr` and its key file must exist; the key is never opened. The PostgreSQL user and database come from its `pg_dump` command;
    - the object storage bucket: only the `OBJECT_STORAGE_BUCKET` entry is read from the telemetry container;
+   - `restore.telemetry_settings` (#2391): the production settings that change what the restored API answers. Only the `EQUIPMENT_IMAGE_MAX_BYTES` entry is read from the telemetry container. When it is unset, the application default applies on both sides;
    - `restore.mqtt` (#2388): the MQTT broker mode, read from the `mosquitto.conf` bind-mounted into the running `mqtt` container. See [MQTT store check](#mqtt-store-check-2388);
    - the template defaults for everything else.
 

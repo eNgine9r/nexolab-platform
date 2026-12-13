@@ -18,6 +18,9 @@ Steps. Steps 1 to 4 only read; any refusal there changes nothing on the host:
    * the DR config path from the installed nexolab-dr-backup.service (default /etc/nexolab/dr-backup.json), and the
      PostgreSQL user and database from its pg_dump command;
    * the object storage bucket (only the OBJECT_STORAGE_BUCKET entry is read from the container environment);
+   * restore.telemetry_settings (#2391): the production settings that change what the restored API answers. Only
+     the EQUIPMENT_IMAGE_MAX_BYTES entry is read from the telemetry container environment; when it is absent the
+     application default applies on both sides;
    * the MQTT broker mode (#2388) from the mosquitto.conf mounted into the running mqtt container: "persistence"
      (no dynamic-security plugin, persistence true in /mosquitto/data/) or "dynamic-security". Static password or
      ACL files, include_dir, an unknown plugin or persistence off refuse: the restore check would not verify them;
@@ -113,6 +116,10 @@ MQTT_KNOWN_DIRECTIVES = frozenset({
     "max_connections", "max_keepalive", "message_size_limit", "retain_available", "set_tcp_nodelay", "sys_interval",
     "upgrade_outgoing_qos", "queue_qos0_messages", "user", "plugin", "global_plugin", "allow_zero_length_clientid",
 })
+# #2391: production settings copied to the restored telemetry service (only these entries leave the daemon)
+TELEMETRY_SETTINGS = {"EQUIPMENT_IMAGE_MAX_BYTES": (1024, 50 * 1024 * 1024)}
+SETTING_FORMAT = ('{{range .Config.Env}}{{if eq (index (split . "=") 0) "%s"}}{{println .}}'
+                  '{{end}}{{end}}')
 # Only the OBJECT_STORAGE_BUCKET entry leaves the Docker daemon; no other environment value is read.
 BUCKET_FORMAT = ('{{range .Config.Env}}{{if eq (index (split . "=") 0) "OBJECT_STORAGE_BUCKET"}}{{println .}}'
                  '{{end}}{{end}}')
@@ -503,6 +510,24 @@ def parse_mosquitto_config(text: str) -> dict[str, str]:
     return {"broker": "persistence", "persistence_file": name}
 
 
+def telemetry_settings(host: Host, telemetry_container: str) -> dict[str, int]:
+    """#2391: the allow-listed production settings of the running telemetry service, one env entry each."""
+    settings: dict[str, int] = {}
+    for key, (low, high) in TELEMETRY_SETTINGS.items():
+        result = host.run(["docker", "inspect", "--type", "container", "--format", SETTING_FORMAT % key, "--",
+                           telemetry_container], 60)
+        if result.returncode != 0:
+            raise Refused("DOCKER_INSPECT_FAILED", result.stderr.strip()[-200:])
+        values = sorted({line.split("=", 1)[1] for line in result.stdout.splitlines() if line.startswith(key + "=")})
+        if not values:
+            continue  # unset in production: the application default applies to the restored service as well
+        if len(values) > 1 or not values[0].isdigit() or not low <= int(values[0]) <= high:
+            raise Refused("TELEMETRY_SETTING_INVALID", f"{telemetry_container} {key} is not one integer in "
+                                                       f"{low}..{high}")
+        settings[key] = int(values[0])
+    return settings
+
+
 def production_hosts(host: Host) -> list[str]:
     result = host.run(["ip", "-j", "address", "show", "scope", "global"], 30)
     try:
@@ -557,7 +582,8 @@ def existing_config(host: Host) -> dict[str, Any] | None:
 
 def derive_config(template: dict[str, Any], *, commit: str, dr_config: str, postgres: dict[str, str],
                   images: dict[str, dict[str, str]], bucket: str, hosts: list[str],
-                  existing: dict[str, Any] | None, mqtt: dict[str, str]) -> dict[str, Any]:
+                  existing: dict[str, Any] | None, mqtt: dict[str, str],
+                  settings: dict[str, int] | None = None) -> dict[str, Any]:
     config = json.loads(json.dumps(template))  # deep copy, template key order kept
     config["_comment"] = (f"#2376 written by install-backup-lite.py from the running host (source commit {commit}). "
                           "Re-run the installer after a release that changes an image. The only hand-set key it "
@@ -570,6 +596,7 @@ def derive_config(template: dict[str, Any], *, commit: str, dr_config: str, post
     restore["postgres"] = dict(postgres)
     restore["object_storage"] = {**(restore.get("object_storage") or {}), "bucket": bucket}
     restore["mqtt"] = dict(mqtt)  # #2388: derived from the running broker, never from the template
+    restore["telemetry_settings"] = dict(settings or {})  # #2391: derived from the running telemetry service
     restore.pop("local_auth", None)  # #2376: no restore-check password
     if existing is not None and isinstance(existing.get("offdevice_copy"), dict):
         config["offdevice_copy"] = existing["offdevice_copy"]  # an owner decision (enrolled medium), kept
@@ -660,8 +687,12 @@ def install(package: Path, sums_sha256: str, host: Host) -> int:
         host.out(f"PRODUCTION_HOSTS {' '.join(hosts)}")
         mqtt = mqtt_broker(host, images["mqtt"]["container"])
         host.out("MQTT_BROKER " + " ".join(f"{key}={value}" for key, value in mqtt.items()))
+        settings = telemetry_settings(host, images["telemetry"]["container"])
+        host.out("TELEMETRY_SETTINGS " + (" ".join(f"{key}={value}" for key, value in settings.items())
+                                          or "application defaults"))
         config = derive_config(template, commit=commit, dr_config=dr_config, postgres=postgres, images=images,
-                               bucket=bucket, hosts=hosts, existing=existing_config(host), mqtt=mqtt)
+                               bucket=bucket, hosts=hosts, existing=existing_config(host), mqtt=mqtt,
+                               settings=settings)
         if "offdevice_copy" in config:
             host.out("KEPT offdevice_copy from the existing config")
         data = (json.dumps(config, indent=2) + "\n").encode("utf-8")
