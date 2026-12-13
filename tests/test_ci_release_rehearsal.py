@@ -318,6 +318,28 @@ class StageTests(Fixture):
         self.assertEqual([call[-1] for call in runs],
                          [restore.config.images["telemetry"], SPEC["candidate_image"], restore.config.images["telemetry"]])
 
+    def test_the_verified_image_allowance_carries_over_to_the_rehearsal_starts(self) -> None:
+        """#2405 review: a photo above the default limit; the allowance needs the restore's verified checks."""
+        granted = []
+
+        class LargePhoto(RehearsingRestore):
+            def start_telemetry(self, image=None):
+                self.events.append(("start", image or self.config.images["telemetry"]))
+                self.os_access, self.os_secret = getattr(self, "os_access", "a"), getattr(self, "os_secret", "s")
+                self.pg_password = getattr(self, "pg_password", "p")
+                ir.Restore.start_telemetry(self, image)
+
+            def _local_image_env(self):
+                names = {item["name"] for item in self.checks.items if item["passed"]}
+                if not {"object_storage.tree_equals_archive", "object_storage.reference_integrity"} <= names:
+                    raise ir.RestoreFailed("local image limit requires verified archive and object references")
+                granted.append(1)
+                return {"EQUIPMENT_IMAGE_MAX_BYTES": "1600000"}
+
+        receipt = self.rehearsal(cls=LargePhoto).run()
+        self.assertEqual(receipt["release_rehearsal"]["status"], "PASS", receipt["release_rehearsal"]["failed_checks"])
+        self.assertEqual(granted, [1])  # granted once, by the verified restore
+
     def test_an_os_error_in_the_rehearsal_is_contained(self) -> None:
         class Broken(RehearsingRestore):
             def _timed_alembic(self, image, *args):

@@ -1739,6 +1739,7 @@ class Restore:
         self._keep_signing_key = False
         self._migrate_env: Path | None = None
         self._rehearsal_ran = False
+        self._image_env: dict[str, str] | None = None
         self._watch_before_rehearsal: str | None = None
         # #2405: session rows the restored-key probes added to the restored copy (revoked, never deleted)
         self._probe_sessions: list[str] = []
@@ -2372,6 +2373,13 @@ class Restore:
                    "http": statuses}
         self.checks.add(IMAGE_API_CHECK, passed, summary)
 
+    def _image_allowance(self) -> dict[str, str]:
+        """#2405 review: the image read allowance is granted once, by the verified restore's own checks; the release
+        rehearsal's later starts reuse it (their checks are kept apart from the restore's)."""
+        if self._image_env is None:
+            self._image_env = self._local_image_env()
+        return self._image_env
+
     def start_telemetry(self, image: str | None = None) -> None:
         auth = self.config.local_auth
         organization = ((self.check_account or {}).get("organization_id", DEFAULT_ORGANIZATION_ID)
@@ -2384,7 +2392,7 @@ class Restore:
             database_url=self._database_url(), bucket=self.config.bucket,
             object_storage_host=self.containers["object-storage"], access_key=self.os_access,
             secret_key=self.os_secret, organization_id=organization, issuer=auth["issuer"],
-            audience=auth["audience"], settings={**self.config.telemetry_settings, **self._local_image_env()}))
+            audience=auth["audience"], settings={**self.config.telemetry_settings, **self._image_allowance()}))
         self._run_service("telemetry", image or self.config.images["telemetry"], [
             "--env-file", str(env), "-v", f"{self.volumes['local-auth']}:/run/secrets/local-auth:ro",
             "-v", f"{self.volumes['central-ingestion-spool']}:/app/data/telemetry-ingestion"], [])
