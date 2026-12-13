@@ -33,6 +33,17 @@ Status on 2026-12-11, after the release of `ce27c7ff` on the LAN and `:443` (bef
 - **Not a criterion of A1–A11:** the personal Overview (#2224) has its own nine checks in sheet section 10; none is reported yet.
 - **Release `ce27c7ff` (2026-12-11):** two fixes of the keyboard focus on the Overview (#2252, #2255) that belong to the keyboard half of A7, and the fixes #2247 (Energy startup) and #2249 («Графіки» search). Sheet section 13 lists the site checks for them; none is reported yet. No site evidence is reported on `13496544` or `ce27c7ff`.
 - The site sheet: `docs/operations/redesign-site-checks-2026-12.md`.
+- **Bench on the release candidate `f896f8b2` (2026-12-13).** The browser stacks were dispatched on `main` `b0aa2f30`, whose code equals `f896f8b2` (only documentation and state differ). All runs were GREEN:
+
+  | Stack                                                                     | Run         | Result        |
+  | ------------------------------------------------------------------------- | ----------- | ------------- |
+  | Authenticated Dashboard (A1–A4, A7, A8, A9 with a simulated Device Agent) | 49159733557 | 50 passed     |
+  | Refrigeration Browser (A10)                                               | 49159744820 | 12 passed     |
+  | Offline Auth (A6, the disconnected runtime)                               | 49159742134 | 10 + 1 passed |
+  | Alerts Browser (A11)                                                      | 49159736653 | 1 passed      |
+  | Security Browser (A5)                                                     | 49159739326 | 1 passed      |
+
+  The candidate is the AI Lite activation package (`docs/operations/ai-lite-activation-package.md`); it also carries the redesign of `main` since `42cb3a3a`. Site evidence still needs that release on the installation.
 
 ## Scenarios
 

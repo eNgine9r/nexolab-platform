@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T20:45:00Z",
+  "timestamp": "2026-12-13T21:30:00Z",
   "actor": "claude",
-  "event": "AI-06 rule-based engineering conclusion merged (#2426); the AI Lite activation candidate is now f896f8b2 (run 49157771032, ZIP d6cb02fc…, build DAzOp9KloHNSRkmgqe5Ox), verified and staged; it supersedes 41f3377e. Activation waits for the owner's approval in words.",
+  "event": "Bench acceptance re-run on the release code of f896f8b2 (main b0aa2f30): dashboard 50, refrigeration 12, offline auth 10+1, alerts 1, security 1 passed; the activation of f896f8b2 waits for the owner's approval in words.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -6907,6 +6907,15 @@
     "superseded": {
       "source": "41f3377ecba2c53d4b5554dc1fb8616054401ba0",
       "zip_sha256": "afc2d40076f5cd05f82bac752d27d5791c9e078f56d67524ec0b9b7deb6131de"
+    },
+    "bench_runs": {
+      "authenticated_dashboard": 49159733557,
+      "refrigeration": 49159744820,
+      "offline_auth": 49159742134,
+      "alerts": 49159736653,
+      "security": 49159739326,
+      "source": "b0aa2f30 (code equal to f896f8b2)",
+      "result": "all GREEN"
     }
   }
 }
