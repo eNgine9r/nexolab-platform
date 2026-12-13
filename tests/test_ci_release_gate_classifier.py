@@ -331,7 +331,9 @@ class RevisionTests(unittest.TestCase):
                      '    return True and op.rename_table("readings_v2", "readings")',
                      '    return op.rename_table("readings_v2", "readings") if True else None'):
             with self.subTest(body=body):
-                self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
+                found = crg.revision_findings(revision(rename, body))
+                # a downgrade that fails on every path is reported as raising, one that skips its work as doing nothing
+                self.assertTrue({"downgrade() does nothing", "downgrade() raises"} & set(found), found)
         returned = crg.revision_findings(revision(rename, '    return op.rename_table("readings_v2", "readings")'))
         self.assertEqual(returned, [])
         conditional = crg.revision_findings(revision(
@@ -393,6 +395,16 @@ class RevisionTests(unittest.TestCase):
                 found = crg.revision_findings(revision(
                     rename, body, failing + 'def _check():\n    _fail()\n    return 1\n'))
                 self.assertTrue({"downgrade() does nothing", "downgrade() raises"} & set(found), found)
+        for body in ('    op.rename_table("readings_v2", "readings")\n    if True:\n        raise NotImplementedError("x")',
+                     '    op.rename_table("readings_v2", "readings")\n    _fail()',
+                     '    op.rename_table("readings_v2", "readings")\n    try:\n        raise RuntimeError()\n'
+                     '    except RuntimeError:\n        raise'):
+            with self.subTest(body=body):
+                self.assertIn("downgrade() raises", crg.revision_findings(revision(rename, body, failing)))
+        for body in ('    op.rename_table("readings_v2", "readings")\n    if flag:\n        raise RuntimeError()',
+                     '    op.rename_table("readings_v2", "readings")\n    if flag:\n        _fail()'):
+            with self.subTest(body=body):
+                self.assertEqual(crg.revision_findings(revision(rename, body)), [])
         returning = crg.revision_findings(revision(
             rename, '    _note()\n    op.rename_table("readings_v2", "readings")',
             'def _note():\n    if True:\n        return\n'))

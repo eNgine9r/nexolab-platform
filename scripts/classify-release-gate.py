@@ -1064,6 +1064,52 @@ def _branch_truth(test, dialects: set[str]) -> bool | None:
     return None
 
 
+def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> bool:
+    """The function raises or exits on every path: no reachable return, and its body never falls off its end, also
+    through helpers that never return (#2361 review: an operation followed by `if True: raise …` is rolled back with
+    the failing transaction)."""
+    if id(function) in stack or _is_lazy(function):
+        return False
+    inner = stack | {id(function)}
+    local = {**scope, **{node.name: node for node in function.body
+                         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
+
+    def ends_call(call) -> bool:
+        return isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in local and \
+            _never_returns(local[call.func.id], local, inner)
+
+    def may_return(statements) -> bool:
+        """A return is reachable in this block: before anything that raises on every path."""
+        for statement in statements:
+            if isinstance(statement, ast.Return):
+                return True
+            if isinstance(statement, ast.If):
+                known = _constant_truth(statement.test)
+                branches = [statement.body] if known else [statement.orelse] if known is False else \
+                    [statement.body, statement.orelse]
+            elif isinstance(statement, (ast.For, ast.AsyncFor)):
+                branches = [statement.orelse] if _empty_iterable(statement.iter) else [statement.body, statement.orelse]
+            elif isinstance(statement, ast.While):
+                branches = [statement.orelse] if _constant_truth(statement.test) is False else \
+                    [statement.body, statement.orelse]
+            elif isinstance(statement, (ast.With, ast.AsyncWith)):
+                branches = [statement.body]
+            elif isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
+                branches = [statement.body, statement.orelse, statement.finalbody] + \
+                    [handler.body for handler in statement.handlers]
+            elif type(statement).__name__ == "Match":
+                branches = [case.body for case in statement.cases]
+            else:
+                branches = []
+            if any(may_return(branch) for branch in branches):
+                return True
+            if _must_end(statement, returns=False, ends_call=ends_call):
+                return False
+        return False
+
+    return not may_return(function.body) and _block_ends(function.body, returns=False, ends_call=ends_call)
+
+
 def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                     callables: dict[str, set[str]] | None = None, seen: frozenset = frozenset()) -> bool:
     """Positive evidence that the function runs an Alembic operation or SQL every time it completes (#2361 review).
@@ -1110,15 +1156,10 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                        for name in {call.func.id} | (callables or {}).get(call.func.id, set()))
         return False
 
-    def ends_call(call, stack: frozenset = frozenset()) -> bool:
+    def ends_call(call) -> bool:
         """A call to a local helper that raises or exits on every path, directly or through another such helper."""
-        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
-            return False
-        helper = scope.get(call.func.id)
-        if helper is None or id(helper) in stack or _is_lazy(helper):
-            return False
-        return _block_ends(helper.body, returns=False,
-                           ends_call=lambda inner_call: ends_call(inner_call, stack | {id(helper)}))
+        return isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in scope and \
+            _never_returns(scope[call.func.id], scope)
 
     def block(statements) -> bool:
         for statement in statements:
@@ -1423,7 +1464,7 @@ def revision_findings(source: str) -> list[str]:
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
     if downgrade is None:
         findings.append("no downgrade()")
-    elif _always_raises(downgrade, helpers):
+    elif _always_raises(downgrade, helpers) or _never_returns(downgrade, _bound_once(helpers, tree)):
         findings.append("downgrade() raises")
     elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
