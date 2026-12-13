@@ -6,6 +6,13 @@
   "timestamp": "2026-12-12T19:55:00Z",
   "actor": "codex",
   "event": "Owner installed Broker 1.20.0 and approved A2; DR #1428 A2 bundle nexolab-dr-20261212T194735Z-490b5f.nxs (18.9 MB, CAPTURED_RESTORE_UNVERIFIED) captured with no monitoring impact. Remaining DR: owner verify with key, B, C, D.",
+  "named_admission_1523": {
+    "date": "2026-12-13",
+    "branch": "fix/1523-google-gateway-multiuser",
+    "status": "needs_validation",
+    "evidence": "The installed launcher matches the named-list candidate. The existing browser gate still has no local session exchange. No protected list read or changed.",
+    "next": "Keep the active launcher and list. Verify individually approved associations with actual users before a separate site switch."
+  },
   "owner_preflight_2382": {
     "date": "2026-12-13",
     "branch": "ops/google-owner-enrollment",
