@@ -104,6 +104,8 @@ class FakeSystem:
         self.plan_returncode = 0
         # #2388: the central broker's config bind mount, as on the Pi (catalog release directory)
         self.mqtt_sources = [MQTT_CONFIG_SOURCE]
+        self.mqtt_image = {"entrypoint": ["docker-entrypoint.sh"], "cmd": ["/usr/sbin/mosquitto", "-c",
+                                                                           "/mosquitto/config/mosquitto.conf"]}
 
     def __call__(self, argv: list[str], timeout: int):
         self.calls.append(list(argv))
@@ -122,6 +124,8 @@ class FakeSystem:
                 return result(0, "".join(entry + "\n" for entry in self.bucket_env), "")
             if template == inst.MQTT_CONFIG_FORMAT and targets == ["nexolab-central-mqtt-1"]:
                 return result(0, "".join(json.dumps(source) + "\n" for source in self.mqtt_sources), "")
+            if template == inst.MQTT_IMAGE_FORMAT and targets == ["nexolab-central-mqtt-1"]:
+                return result(0, json.dumps(self.mqtt_image) + "\n", "")
         if argv[:3] == ["docker", "image", "inspect"]:
             reference = argv[-1]
             if reference in self.tags:
@@ -249,6 +253,17 @@ class MqttBrokerTests(Fixture):
             with self.subTest(reason=reason):
                 with self.assertRaisesRegex(inst.Refused, reason):
                     inst.parse_mosquitto_config(text)
+
+    def test_the_image_baked_dynamic_security_broker_is_recognised(self) -> None:
+        """compose.central-mqtt-security.yaml mounts no config: the NEXOLAB image bakes it in (#2388 review)."""
+        dockerfile = (ROOT / "infrastructure/mqtt/dynamic-security/Dockerfile").read_text(encoding="utf-8")
+        self.assertIn(f"ENTRYPOINT {json.dumps(inst.DYNSEC_IMAGE_ENTRYPOINT)}", dockerfile)
+        self.assertIn(f"CMD {json.dumps(inst.DYNSEC_IMAGE_CMD)}", dockerfile)
+        self.assertIn("COPY mosquitto.conf /mosquitto/config/mosquitto.conf", dockerfile)
+        self.system.mqtt_sources = []
+        self.system.mqtt_image = {"entrypoint": inst.DYNSEC_IMAGE_ENTRYPOINT, "cmd": inst.DYNSEC_IMAGE_CMD}
+        self.assertEqual(self.install(), inst.EXIT_OK, self.lines)
+        self.assertEqual(self.config()["restore"]["mqtt"], {"broker": "dynamic-security"})
 
     def test_no_single_config_mount_refuses_and_changes_nothing(self) -> None:
         for sources in ([], [MQTT_CONFIG_SOURCE, MQTT_CONFIG_SOURCE]):

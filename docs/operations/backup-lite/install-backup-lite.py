@@ -99,6 +99,11 @@ INSPECT_FORMAT = (
 MQTT_CONFIG_DESTINATION = "/mosquitto/config/mosquitto.conf"
 MQTT_CONFIG_FORMAT = ('{{range .Mounts}}{{if eq .Destination "' + MQTT_CONFIG_DESTINATION + '"}}{{json .Source}}'
                       '{{println}}{{end}}{{end}}')
+# The NEXOLAB dynamic-security image (infrastructure/mqtt/dynamic-security) bakes its config into the image instead of
+# mounting it; it is recognised by its fixed entrypoint and command (#2388 review).
+MQTT_IMAGE_FORMAT = '{"entrypoint":{{json .Config.Entrypoint}},"cmd":{{json .Config.Cmd}}}'
+DYNSEC_IMAGE_ENTRYPOINT = ["/usr/local/bin/nexolab-mqtt-entrypoint"]
+DYNSEC_IMAGE_CMD = ["/usr/sbin/mosquitto", "-c", MQTT_CONFIG_DESTINATION]
 MQTT_DATA = "/mosquitto/data"
 MQTT_KNOWN_DIRECTIVES = frozenset({
     "persistence", "persistence_location", "persistence_file", "autosave_interval", "autosave_on_changes",
@@ -439,13 +444,30 @@ def mqtt_broker(host: Host, container: str) -> dict[str, str]:
         sources = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
     except ValueError as exc:
         raise Refused("DOCKER_INSPECT_FAILED", "unexpected docker inspect output") from exc
+    if not sources and baked_dynamic_security(host, container):
+        return {"broker": "dynamic-security"}
     if len(sources) != 1 or not isinstance(sources[0], str) or not sources[0].startswith("/"):
-        raise Refused("MQTT_CONFIG_UNKNOWN", f"{container} has no single {MQTT_CONFIG_DESTINATION} bind mount")
+        raise Refused("MQTT_CONFIG_UNKNOWN", f"{container} has no single {MQTT_CONFIG_DESTINATION} bind mount and "
+                                             "is not the NEXOLAB dynamic-security image")
     try:
         text = read_regular(host.path(sources[0]), MiB).decode("utf-8")
     except (OSError, ValueError, UnicodeError) as exc:
         raise Refused("MQTT_CONFIG_UNREADABLE", f"{sources[0]}: {type(exc).__name__}") from None
     return parse_mosquitto_config(text)
+
+
+def baked_dynamic_security(host: Host, container: str) -> bool:
+    """The reference broker (compose.central-mqtt-security.yaml) runs the NEXOLAB dynamic-security image, whose
+    mosquitto.conf is baked in (infrastructure/mqtt/dynamic-security/Dockerfile) and loads the plugin."""
+    result = host.run(["docker", "inspect", "--type", "container", "--format", MQTT_IMAGE_FORMAT, "--", container], 60)
+    if result.returncode != 0:
+        raise Refused("DOCKER_INSPECT_FAILED", result.stderr.strip()[-200:])
+    try:
+        config = json.loads(result.stdout.strip() or "null")
+    except ValueError as exc:
+        raise Refused("DOCKER_INSPECT_FAILED", "unexpected docker inspect output") from exc
+    return isinstance(config, dict) and config.get("entrypoint") == DYNSEC_IMAGE_ENTRYPOINT \
+        and config.get("cmd") == DYNSEC_IMAGE_CMD
 
 
 def parse_mosquitto_config(text: str) -> dict[str, str]:
