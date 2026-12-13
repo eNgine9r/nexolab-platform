@@ -903,8 +903,15 @@ def revision_findings(source: str) -> list[str]:
                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
                         _executes(node.func.attr):
                     rendered.extend(_complete_literals(_sql_arguments(node)))
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                # #2361 review: an imported name is judged by where it comes from, before any safe-name exemption
+                # (`from legacy import backfill as text` is not sqlalchemy's text)
+                untrusted_import = (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+                                    and node.func.id in imported_modules
+                                    and not imported_modules[node.func.id] <= SAFE_MODULES)
+                if untrusted_import or (
+                        isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                         and node.func.id not in helpers and node.func.id not in SAFE_CALLS
+                        and node.func.id not in imported_modules
                         and not node.func.id.endswith(("Error", "Exception"))):
                     findings.append(f"upgrade() calls an uninspected helper: {node.func.id}")
     # SQL text anywhere except in downgrade() and in helpers only downgrade() reaches: module constants are

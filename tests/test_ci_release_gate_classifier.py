@@ -172,6 +172,15 @@ class RevisionTests(unittest.TestCase):
                                                 '    import json as helper\n    op.execute("SELECT 1")',
                                                 "import legacy_migrations as helper\n"))
         self.assertTrue(any(f.startswith("upgrade() calls an imported helper") for f in scoped), scoped)
+        for prelude in ("from legacy_migrations import backfill as text\n", "from legacy import run as Column\n",
+                        "import legacy\ntext = legacy.backfill\n"):
+            with self.subTest(prelude=prelude):
+                name = "Column" if "Column" in prelude else "text"
+                found = crg.revision_findings(revision(f"    {name}(op.get_bind())", '    op.execute("SELECT 1")', prelude))
+                self.assertIn(f"upgrade() calls an uninspected helper: {name}", found)
+        safe_text = crg.revision_findings(revision('    op.execute(text("SELECT 1"))', '    op.execute("SELECT 2")',
+                                                   "from sqlalchemy import text\n"))
+        self.assertEqual(safe_text, [])
         for name in ("alter_column", "bulk_insert", "execute"):
             with self.subTest(name=name):
                 named = crg.revision_findings(revision(f"    legacy_migrations.{name}(op.get_bind())",
@@ -355,7 +364,8 @@ class RevisionTests(unittest.TestCase):
         expression = crg.revision_findings(revision("    op.execute(t.delete())", '    op.add_column("x", c)', prelude))
         self.assertIn("upgrade() calls delete", expression)
         imported = crg.revision_findings(revision("    op.execute(delete(t))", "    pass", "from sqlalchemy import delete\n" + prelude))
-        self.assertIn("upgrade() calls an uninspected helper: delete", imported)
+        # sqlalchemy.delete is a known constructor now; the execute of its result is what cannot be inspected
+        self.assertIn("upgrade() executes an expression that cannot be inspected", imported)
         opaque = crg.revision_findings(revision("    statement = build()\n    op.execute(statement)", "    pass"))
         self.assertIn("upgrade() executes an expression that cannot be inspected", opaque)
         plain = crg.revision_findings(revision('    op.execute(text("INSERT INTO t VALUES (1)"))\n    op.execute(SQL)',
