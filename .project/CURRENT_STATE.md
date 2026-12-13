@@ -1,3 +1,9 @@
+## 2026-12-13 — first Google association rehearsal (#2382)
+
+The signed-out entrance was activated under #2380. It preserves both session gates. The isolated owner preflight checks a selected existing account, organization and two verified Google observations before returning a single proposed association. No account was linked. The synthetic checks cover account changes, one-to-one mapping, refusal and unchanged LAN access.
+
+The owner confirmed that step 7 of #1428 passed for the A2 capture. The stream authenticated successfully. The original receipt still reports restore unverified. Independent key custody, off-device evidence and restore acceptance remain open.
+
 ## 2026-12-13 — Raspberry Pi sign-in screen (#2380)
 
 The existing external gateway can present #2378 to a signed-out visitor and wait for the Google button. The adapter preserves both session checks and the private dashboard. The current site lacks the new dashboard callback. The release is confined to the entrance. Consult #2380 for the actual site result and rollback evidence.

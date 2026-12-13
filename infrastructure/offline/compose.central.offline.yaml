@@ -1,3 +1,10 @@
+# #2368: bounded container logs (json-file, at most 5 x 10 MiB per container); applies when a container is recreated
+x-nexolab-logging: &nexolab-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   mqtt:
     image: ${OFFLINE_MQTT_IMAGE:?OFFLINE_MQTT_IMAGE is required}
@@ -28,6 +35,7 @@ services:
     build: !reset null
 
   dashboard:
+    logging: *nexolab-logging
     image: ${OFFLINE_DASHBOARD_IMAGE:?OFFLINE_DASHBOARD_IMAGE is required}
     pull_policy: never
     restart: unless-stopped

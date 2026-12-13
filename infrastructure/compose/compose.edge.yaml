@@ -1,7 +1,15 @@
 name: nexolab-edge
 
+# #2368: bounded container logs (json-file, at most 5 x 10 MiB per container); applies when a container is recreated
+x-nexolab-logging: &nexolab-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   mqtt:
+    logging: *nexolab-logging
     image: eclipse-mosquitto:2.0.22
     restart: unless-stopped
     ports:
@@ -17,6 +25,7 @@ services:
       start_period: 10s
 
   device-agent:
+    logging: *nexolab-logging
     image: ${DEVICE_AGENT_IMAGE:-ghcr.io/engine9r/nexolab-device-agent:edge}
     restart: unless-stopped
     environment:
