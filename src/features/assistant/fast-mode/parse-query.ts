@@ -1784,7 +1784,9 @@ function metricIntent(
   if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text)) && !TEMPERATURE.test(text)) {
     return "compressor_runtime";
   }
-  if (DEFROST.test(text)) return "defrost_events";
+  // #2283 review: «average temperature during defrost» is a temperature statistic restricted to an operating state
+  // (refused below), never a count of defrost cycles
+  if (DEFROST.test(text) && !TEMPERATURE.test(text) && !WARMEST.test(text)) return "defrost_events";
   if (ENERGY.test(text)) return "energy_statistics";
   if (TEMPERATURE.test(text) || WARMEST.test(text)) {
     if (currentExtreme(text, aggregations, period)) return null;

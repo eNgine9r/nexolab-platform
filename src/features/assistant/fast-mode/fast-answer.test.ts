@@ -830,6 +830,9 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     // #2283 review: a comparison of periods or an operating-state restriction is not answered with one period's count
     const limited = fakeTools({ get_defrost_cycles: () => cycles });
     for (const question of [
+      // #2283 review: a temperature statistic restricted to defrost is not a count of defrosts
+      "Average temperature of CoolesSlim during defrost yesterday",
+      "Середня температура вітрини під час відтайки вчора",
       "Compare defrosts of CoolesSlim yesterday and today",
       "How many defrosts of CoolesSlim yesterday while the door is open?",
       "Скільки відтайок вітрини за добу при відкритих дверях?",
@@ -838,6 +841,8 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       expect(reply.mode).not.toBe("answer");
     }
     expect(limited.calls.map((call) => call.name)).not.toContain("get_defrost_cycles");
+    // nor with the whole period's temperatures: the restriction is refused, never dropped
+    expect(limited.calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
     // a command to start a defrost stays refused: the tool only reads
     const command = fakeTools({ get_defrost_cycles: () => cycles });
     const refused = await answerFastQuery("Запусти відтайку вітрини", command.run, OPTIONS);
