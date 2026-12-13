@@ -162,6 +162,19 @@ class RevisionTests(unittest.TestCase):
                                                 '    return op.rename_table("readings_v2", "readings")\n    yield'))
         self.assertIn("downgrade() does nothing", hidden)
 
+    def test_nested_loops_and_scoped_imports(self) -> None:
+        """#2361 review: an inner loop over an outer loop variable; a local `import json as helper` elsewhere."""
+        nested = crg.revision_findings(revision(
+            '    for SQL in ("DROP",):\n        for statement in (SQL,):\n            op.execute(f"{statement} TABLE old_data")',
+            '    op.create_table("old_data")', 'SQL = "SELECT"\n'))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", nested)
+        scoped = crg.revision_findings(revision("    helper.backfill(op.get_bind())",
+                                                '    import json as helper\n    op.execute("SELECT 1")',
+                                                "import legacy_migrations as helper\n"))
+        self.assertTrue(any(f.startswith("upgrade() calls an imported helper") for f in scoped), scoped)
+        cyclic = crg.revision_findings(revision("    for x in (x,):\n        op.execute(x)", "    pass"))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", cyclic)
+
     def test_alias_tracking_ends_and_generator_expressions_are_deferred(self) -> None:
         """#2361 review: reassigned aliases must not loop forever; an unconsumed genexp runs nothing."""
         import signal

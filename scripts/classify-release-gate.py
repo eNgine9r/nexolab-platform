@@ -355,7 +355,9 @@ def _strings(node: ast.AST, values: dict[str, list[str]], loops: dict) -> list[s
     if isinstance(node, ast.Name):
         # #2361 review: a loop variable shadows a module value of the same name, so the loop is resolved first
         if node.id in loops:
-            return _strings(loops[node.id], values, {})
+            # outer loops stay visible to an inner loop's iterable; the variable itself is removed, so a
+            # self-referencing iterable cannot recurse (#2361 review)
+            return _strings(loops[node.id], values, {k: v for k, v in loops.items() if k != node.id})
         return values.get(node.id)
     if isinstance(node, (ast.Tuple, ast.List)):
         result: list[str] = []
@@ -414,7 +416,8 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
         return True
     if isinstance(argument, ast.Name):
         if argument.id in loops:  # the loop shadows a module constant of the same name (#2361 review)
-            return _inspectable(loops[argument.id], constants, values=values, sink=sink)
+            return _inspectable(loops[argument.id], constants,
+                                {k: v for k, v in loops.items() if k != argument.id}, values, sink)
         return argument.id in constants
     if isinstance(argument, ast.Starred):
         return _inspectable(argument.value, constants, loops, values, sink)
@@ -570,19 +573,22 @@ SAFE_MODULES = {
     "decimal", "typing", "hashlib", "base64", "textwrap", "string", "math", "collections", "collections.abc"}
 
 
-def _imported_modules(tree: ast.Module) -> dict[str, str]:
-    """Local name → fully qualified module (or `module.name` for `from module import name`), for every import."""
-    names: dict[str, str] = {}
+def _imported_modules(tree: ast.Module) -> dict[str, set[str]]:
+    """Local name → every module it is imported as, in any scope (#2361 review: an unrelated local `import json as
+    helper` in another function must not make a module-level `helper` safe). Values are fully qualified modules, or
+    `module.name` for `from module import name`."""
+    names: dict[str, set[str]] = {}
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                names[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
+                name = alias.asname or alias.name.split(".")[0]
+                names.setdefault(name, set()).add(alias.name if alias.asname else alias.name.split(".")[0])
         elif isinstance(node, ast.ImportFrom) and node.module:
             for alias in node.names:
                 qualified = f"{node.module}.{alias.name}"
                 # `from alembic import op`, `from sqlalchemy.dialects import postgresql`: the name is a module
-                names[alias.asname or alias.name] = qualified if qualified in SAFE_MODULES else (
-                    node.module if node.module in SAFE_MODULES else qualified)
+                names.setdefault(alias.asname or alias.name, set()).add(
+                    qualified if qualified in SAFE_MODULES else (node.module if node.module in SAFE_MODULES else qualified))
     return names
 
 
@@ -831,7 +837,7 @@ def revision_findings(source: str) -> list[str]:
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
     # every module a name may stand for; `worker = legacy_migrations` (anywhere, aliases of aliases too) adds to it.
     # The sets only grow over a finite set of modules, so the loop always ends (#2361 review).
-    imported_modules: dict[str, set[str]] = {name: {module} for name, module in _imported_modules(tree).items()}
+    imported_modules: dict[str, set[str]] = _imported_modules(tree)
     changed = True
     while changed:
         changed = False
