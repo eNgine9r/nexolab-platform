@@ -228,7 +228,8 @@ export function evidenceTables(
     if (tool === "get_energy_consumption") {
       // #2283 (AI-06): the counter difference of each linked meter; a meter without one is named, never counted
       const energy = (result ?? {}) as EnergyConsumption;
-      if (energy.status !== "available" || !energy.meters?.length) return;
+      // #2283 review: a meter's reset is shown even when no meter has a number
+      if (!energy.meters?.length) return;
       const period = energy.provenance?.period?.label ?? "";
       const rows = energy.meters.map((meter) => [
         meter.label ?? "",

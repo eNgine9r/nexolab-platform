@@ -273,6 +273,19 @@ const ENERGY = stems(
   "потужн",
 );
 const DEFROST = stems("розморож", "відтав", "відтай", "відтаю", "defrost");
+// #2283 review: power (W, the load now) is another quantity than the energy consumed (kWh) over a period
+const POWER = stems("power", "потужн", "watt", "ват");
+const CONSUMED = stems(
+  "спожит",
+  "споживан",
+  "consum",
+  "energy",
+  "енергі",
+  "електроенерг",
+  "kwh",
+  "квт·год",
+  "квтгод",
+);
 
 /**
  * #2279 review: a quantity the alarm journal and the data-quality filter cannot carry (superheat, subcooling, boiling
@@ -1856,7 +1869,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // or a range is not computed and is never answered with them
     // #2283 (AI-06): energy is the period's consumption; a minimum, maximum, average or range of power is not
     (result.intent === "energy_statistics" &&
-      aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current")) ||
+      (aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current") ||
+        (POWER.test(text) && !CONSUMED.test(text)))) ||
     (result.intent === "defrost_events" &&
       (aggregationsOf(text).some((aggregation) => aggregation === "minimum" || aggregation === "range") ||
         stems("найкоротш", "коротш", "shortest").test(text))) ||

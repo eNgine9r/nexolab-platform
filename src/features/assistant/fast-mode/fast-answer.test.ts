@@ -812,6 +812,25 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(broken.text).toContain("Сума не наводиться");
     expect(broken.text).not.toContain("Разом");
 
+    // #2283 review: the only meter reset: the reset is named, not «missing readings»
+    const onlyReset = fakeTools({
+      get_energy_consumption: () => ({
+        status: "unavailable",
+        reason: "no meter has valid counter readings for this period",
+        totalKwh: null,
+        meters: [meter("Лічильник 1", null, "discontinuity")],
+        provenance: { period },
+      }),
+    });
+    const resetOnly = await answerFastQuery(
+      "Скільки електроенергії спожила вітрина за добу?",
+      onlyReset.run,
+      OPTIONS,
+    );
+    expect(resetOnly.mode).toBe("unavailable");
+    expect(resetOnly.text).toContain("Лічильник 1: лічильник скинуто або замінено");
+    expect(resetOnly.text).not.toContain("Немає достовірних показів лічильника на межах періоду");
+
     // a comparison, an operating-state restriction or a statistic of power is not answered with one period's total
     const limited = fakeTools({
       get_energy_consumption: () => ({ status: "available", totalKwh: 1, meters: [] }),
@@ -821,6 +840,9 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       "Energy consumed by CoolesSlim during defrost yesterday",
       "Скільки енергії спожила вітрина, поки працював компресор?",
       "Maximum energy of CoolesSlim yesterday",
+      // #2283 review: power is another quantity than the energy consumed
+      "Current power of CoolesSlim",
+      "Яка потужність вітрини зараз?",
     ]) {
       const reply = await answerFastQuery(question, limited.run, OPTIONS);
       expect(reply.mode).not.toBe("answer");

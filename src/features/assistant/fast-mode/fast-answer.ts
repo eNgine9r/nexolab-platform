@@ -294,7 +294,7 @@ function energyConsumptionText(
   lang: "uk" | "en",
 ): { mode: FastAnswer["mode"]; text: string } {
   const lines = [`${equipmentName} · ${period}`];
-  if (result.status !== "available") {
+  if (result.status !== "available" && !result.meters.length) {
     const reason = result.reason ?? "";
     const why = /not offer cabinet energy meters/.test(reason)
       ? lang === "uk"
@@ -338,6 +338,15 @@ function energyConsumptionText(
           : `${meter.label}: no valid readings at the edges of the period.`,
       );
     }
+  }
+  if (result.status !== "available") {
+    // #2283 review: every meter's own reason (a reset is a reset, not missing readings)
+    lines.push(
+      lang === "uk"
+        ? "Споживання не оцінюється за потужністю чи температурами."
+        : "Consumption is never estimated from power or temperatures.",
+    );
+    return { mode: "unavailable", text: lines.join("\n") };
   }
   if (result.totalKwh !== null && result.meters.length > 1) {
     lines.push(lang === "uk" ? `Разом: ${kwh(result.totalKwh)} kWh.` : `Total: ${kwh(result.totalKwh)} kWh.`);
@@ -713,6 +722,16 @@ export async function answerPlan(
   }
   if (plan.unsupported?.includes("aggregation") && METRICS_OF_INTENT[plan.intent]) {
     return answer("not_supported", plan, derivedPresentOnly(lang));
+  }
+  if (plan.unsupported?.includes("aggregation") && plan.intent === "energy_statistics") {
+    // #2283 review: power or a statistic of it is never answered with the period's consumed energy
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Асистент рахує лише спожиту енергію за період (кВт·год) за лічильниками вітрини. Потужність, її мінімум, максимум чи середнє він ще не показує, і спожита енергія замість них не підставляється."
+        : "The assistant computes only the energy consumed over a period (kWh) from the cabinet's meters. Power, or its minimum, maximum or average, is not given yet, and consumed energy is not given instead.",
+    );
   }
   if (plan.unsupported?.includes("aggregation") && plan.intent === "compressor_runtime") {
     return answer(
