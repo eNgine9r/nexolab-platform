@@ -339,7 +339,10 @@ def bring_up(run_dir: Path, name: str, expected: dict, args: argparse.Namespace)
 
 
 def stop_service() -> None:
-    s3.run(["docker", "stop", "--time", "60", SPEC.container], timeout=120)
+    """Stops the Telemetry Service and confirms it: the schema is never changed under a running backend."""
+    s3.run(["docker", "stop", "--time", "60", SPEC.container], timeout=120, check=False)
+    state = (s3.inspect(SPEC.container).get("State") or {})
+    need(not state.get("Running"), "SERVICE_NOT_STOPPED (the schema is not changed under a running backend)")
 
 
 def restore_previous(run_dir: Path, manifest: dict, args: argparse.Namespace, report: dict, floor) -> None:
@@ -393,9 +396,8 @@ def mode_execute(args: argparse.Namespace, ws: Path) -> int:
             if stage == "stop" or revision() == manifest["rollback_to"]:
                 restore_previous(run_dir, manifest, args, report, floor)
             else:
-                with_candidate_stopped = s3.run(["docker", "stop", "--time", "60", SPEC.container], timeout=120,
-                                                check=False)
-                report["candidate_stopped"] = with_candidate_stopped.returncode == 0
+                stop_service()  # confirmed before any downgrade; otherwise the rollback stays unverified
+                report["candidate_stopped"] = True
                 downgrade_and_restore(run_dir, manifest, args, report, floor)
         except Exception as rollback_error:  # noqa: BLE001
             report.update(outcome="HARD_BLOCKER_ROLLBACK_UNVERIFIED", rollback_error=str(rollback_error)[:600],
@@ -425,7 +427,7 @@ def mode_rollback(args: argparse.Namespace, ws: Path) -> int:
     container = s3.inspect(SPEC.container)
     need(container["Image"] == manifest["candidate_image_id"], "CANDIDATE_NOT_RUNNING (nothing to roll back)")
     report = {"work_package": WORK_PACKAGE, "mode": "rollback", "run": name, "started_at_utc": s3.utc_now()}
-    floor = s3.parse_ts(s3.readiness().get("last_persisted_at")) if s3.health(container) == "healthy" else None
+    floor = s3.last_persisted()  # best effort: an unready candidate must still be rolled back
     data = operator_data()
     report["operator_data_before_downgrade"] = data
     need(not any(data.values()), f"ROLLBACK_REFUSED_OPERATOR_DATA {data} (export first; see the activation plan)")

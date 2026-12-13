@@ -274,7 +274,7 @@ class FlowTests(unittest.TestCase):
     def test_a_failure_after_the_migration_downgrades_then_brings_the_old_container_back(self) -> None:
         self.failing = {"candidate"}
         self.assertEqual(bw.mode_execute(args(), self.ws), 3)
-        self.assertEqual(self.calls[-3:], ["docker stop", "run candidate.compose.yaml alembic downgrade 20261116_0039",
+        self.assertEqual(self.calls[-3:], ["stop", "run candidate.compose.yaml alembic downgrade 20261116_0039",
                                            "up rollback.compose.yaml"])
         self.assertEqual(self.schema, "20261116_0039")
 
@@ -284,6 +284,32 @@ class FlowTests(unittest.TestCase):
         with mock.patch.object(bw, "operator_data", lambda: {**original(), "channel_names": 2}):
             self.assertEqual(bw.mode_execute(args(), self.ws), 4)
         self.assertFalse(any("downgrade" in call for call in self.calls))
+
+    def test_no_downgrade_while_the_candidate_cannot_be_stopped(self) -> None:
+        """#2413 review: the schema is never changed under a running backend."""
+        self.failing = {"candidate"}
+        stops = []
+
+        def stop():
+            stops.append(1)
+            self.calls.append("stop")
+            if len(stops) > 1:
+                raise bw.Stop("SERVICE_NOT_STOPPED")
+        with mock.patch.object(bw, "stop_service", stop):
+            self.assertEqual(bw.mode_execute(args(), self.ws), 4)
+        self.assertFalse(any("downgrade" in call for call in self.calls))
+
+    def test_an_unready_candidate_is_still_rolled_back(self) -> None:
+        """#2413 review: readiness failing before the rollback only removes the continuity floor."""
+        self.assertEqual(bw.mode_execute(args(), self.ws), 0)
+        self.calls.clear()
+
+        def unready():
+            raise bw.Stop("API_NOT_READY 503")
+        with mock.patch.object(s3, "sha256_file", lambda path: ""), mock.patch.object(s3, "readiness", unready), \
+                mock.patch.object(s3, "last_persisted", lambda: None):
+            self.assertEqual(bw.mode_rollback(args(), self.ws), 0)
+        self.assertEqual(self.calls[-1], "up rollback.compose.yaml")
 
     def test_operator_data_before_the_upgrade_stops_everything(self) -> None:
         state_data = {**self.data, "meter_links": 1}
@@ -310,6 +336,16 @@ class FlowTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
+    def test_stop_is_confirmed_by_inspect(self) -> None:
+        running = {"State": {"Running": True}}
+        with mock.patch.object(s3, "run", lambda *a, **k: SimpleNamespace(returncode=1)), \
+                mock.patch.object(s3, "inspect", lambda name: running):
+            with self.assertRaisesRegex(bw.Stop, "SERVICE_NOT_STOPPED"):
+                bw.stop_service()
+        with mock.patch.object(s3, "run", lambda *a, **k: SimpleNamespace(returncode=0)), \
+                mock.patch.object(s3, "inspect", lambda name: {"State": {"Running": False}}):
+            bw.stop_service()
+
     def test_never_as_root_and_only_on_the_site_node(self) -> None:
         with mock.patch.object(bw.os, "geteuid", return_value=0), mock.patch("builtins.print") as printed:
             self.assertEqual(bw.main(["plan", "--candidate-image", "x:1", "--candidate-image-id", NEW_ID,
