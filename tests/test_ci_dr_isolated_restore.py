@@ -1140,6 +1140,7 @@ class TokenFakeDocker(LocalFakeDocker):
         self.sessions: dict[str, dict] = {}
         self.tokens: list[str] = []
         self.probe_images: list[list[dict]] = []
+        self.image_results: list[dict] = []
 
     def __call__(self, *args, input_bytes=None, stdin=None, check=True, timeout=600):
         if args[0] == "exec" and "psql" in args:
@@ -1174,7 +1175,7 @@ class TokenFakeDocker(LocalFakeDocker):
                    "session_provider": "nexolab-local" if accepted else None,
                    "session_subject_matches": accepted and cfg["subject"] == self.account["subject"],
                    "session_member_of_organization": accepted and cfg["organization_id"] == self.account["organization_id"],
-                   "authorized_status": 200 if accepted else 401, "dashboards": [], "image_content": []}
+                   "authorized_status": 200 if accepted else 401, "dashboards": [], "image_content": self.image_results}
             return subprocess.CompletedProcess(list(args), 0, json.dumps(out).encode(), b"")
         return super().__call__(*args, input_bytes=input_bytes, stdin=stdin, check=check, timeout=timeout)
 
@@ -1233,6 +1234,89 @@ class LocalTokenAuthTests(LocalFixture):
         self.assertIn(ir.LOCAL_TOKEN_CHECK, ir.LOCAL_REQUIRED_CHECKS)
         self.assertNotIn("local_auth.login_with_restored_keys", ir.LOCAL_REQUIRED_CHECKS)
 
+    def image_restore(self, size=1_600_000):
+        restore, docker = self.token_restore()
+        restore.check_account = self.ACCOUNT
+        restore.pg_password, restore.os_access, restore.os_secret = "x", "y", "z"
+        restore.image_rows = [{"id": "img-a", "equipment_id": "eq-a", "sha256": "1" * 64,
+                               "organization_id": ORG, "size": size}]
+        return restore, docker
+
+    def test_larger_limit_only_in_disposable_telemetry_and_only_as_needed(self) -> None:
+        restore, _ = self.image_restore()
+        restore.image_rows += [dict(restore.image_rows[0], id="other", organization_id="other", size=3 * ir.MiB)]
+        restore.checks.add("object_storage.tree_equals_archive", True)
+        restore.checks.add("object_storage.reference_integrity", True)
+        restore.start_telemetry()
+        env = (restore.secrets_dir / "telemetry.env").read_text(encoding="utf-8")
+        self.assertIn("EQUIPMENT_IMAGE_MAX_BYTES=1600000\n", env)
+        self.assertEqual(restore.receipt["local_image_read_limit"], {
+            "scope": "disposable telemetry only", "default_bytes": 1_572_864, "limit_bytes": 1_600_000,
+            "ceiling_bytes": 2 * ir.MiB, "over_default": 1})
+        self.assertTrue(any("isolated telemetry image limit" in w for w in restore.warnings))
+        for mode in ("site", "rehearsal"):
+            other = self.restore(mode=mode, verification={
+                "source_observation": str(self.tmp / "obs.json"),
+                "dashboards": [{"id": ORG, "from": CREATED, "to": CREATED}]})
+            other.image_rows = restore.image_rows
+            other.check_account = self.ACCOUNT
+            self.assertEqual(other._local_image_env(), {})
+
+    def test_local_images_respect_default_account_and_sample_bound(self) -> None:
+        restore, _ = self.image_restore(1_572_864)
+        restore.image_rows = [dict(restore.image_rows[0], id=str(i)) for i in range(17)]
+        restore.image_rows[-1]["size"] = 3 * ir.MiB
+        self.assertEqual(len(restore._local_image_sample()), 16)
+        self.assertEqual(restore._local_image_env(), {})
+        restore.check_account = None
+        self.assertEqual(restore._local_image_sample(), [])
+        self.assertEqual(restore._local_image_env(), {})
+        self.assertNotIn("local_image_read_limit", restore.receipt)
+
+    def test_local_images_refuse_invalid_and_unverified_expansion(self) -> None:
+        restore, _ = self.image_restore(2 * ir.MiB)
+        for name in ("object_storage.tree_equals_archive", "object_storage.reference_integrity"):
+            with self.assertRaisesRegex(ir.RestoreFailed, "verified archive"):
+                restore._local_image_env()
+            restore.checks.add(name, True)
+        self.assertEqual(restore._local_image_env(), {"EQUIPMENT_IMAGE_MAX_BYTES": "2097152"})
+        for size in (0, -1, None, True, 1.2, "1600000", (2 * ir.MiB) + 1):
+            restore.image_rows[0]["size"] = size
+            with self.subTest(size=size), self.assertRaisesRegex(ir.RestoreFailed, "image size"):
+                restore._local_image_env()
+        self.assertIn("object_storage.image_size_policy", restore.checks.failed())
+        restore, _ = self.image_restore(ir.DEFAULT_IMAGE_LIMIT + 1)
+        restore.checks.add("object_storage.tree_equals_archive", True)
+        restore.checks.add("object_storage.reference_integrity", False)
+        with self.assertRaisesRegex(ir.RestoreFailed, "verified archive"):
+            restore._local_image_env()
+
+    def test_local_images_require_exact_coverage_status_and_digest(self) -> None:
+        restore, _ = self.image_restore()
+        sample = restore.image_rows + [dict(restore.image_rows[0], id="img-b", sha256="2" * 64)]
+        a = {"id": "img-a", "status": 200, "sha256": "1" * 64}
+        b = {"id": "img-b", "status": 200, "sha256": "2" * 64}
+        for results in (None, {}, [], [a], [a, a], [a, b, b], [a, dict(b, id="other")],
+                        [a, dict(b, sha256="0" * 64)], [a, {}], [a, None], [a, dict(b, status=200.0)],
+                        [a, dict(b, status=403)], [a, dict(b, status=404)], [a, dict(b, status=503)]):
+            with self.subTest(results=results):
+                restore._check_local_images(sample, results)
+                self.assertFalse(restore.checks.items[-1]["passed"])
+        self.assertEqual(restore.receipt["local_image_failure"],
+                         {"requested": 2, "received": 2, "verified": 1, "http": {"200": 1, "503": 1}})
+        restore._check_local_images(sample, [b, a])
+        self.assertTrue(restore.checks.items[-1]["passed"])
+        restore._check_local_images([], [b])
+        self.assertFalse(restore.checks.items[-1]["passed"])
+        restore._check_local_images([], [])
+        self.assertTrue(restore.checks.items[-1]["passed"])
+
+    def test_local_image_probe_cannot_silently_skip_a_missing_response(self) -> None:
+        restore, _ = self.image_restore()
+        self.probe(restore)
+        self.assertIn(ir.IMAGE_API_CHECK, restore.checks.failed())
+        self.assertFalse(restore._passed("object_storage."))
+
     def test_only_the_chosen_organizations_images_are_fetched(self) -> None:
         """#2384 review: the image API is scoped to the caller's organization; other organizations' images would 404."""
         restore, docker = self.token_restore()
@@ -1242,7 +1326,10 @@ class LocalTokenAuthTests(LocalFixture):
             {"id": "img-b1", "equipment_id": "eq-b", "sha256": "2" * 64, "organization_id": other},
             {"id": "img-a2", "equipment_id": "eq-a", "sha256": "3" * 64, "organization_id": ORG},
         ]
+        docker.image_results = [{"id": "img-a1", "status": 200, "sha256": "1" * 64},
+                                {"id": "img-a2", "status": 200, "sha256": "3" * 64}]
         self.probe(restore)
+        self.assertTrue(restore._passed("object_storage."))
         self.assertEqual([i["id"] for i in docker.probe_images[0]], ["img-a1", "img-a2"])
         self.assertTrue(any("1 equipment image(s) belong to another organization" in w for w in restore.warnings))
 

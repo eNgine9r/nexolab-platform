@@ -87,6 +87,14 @@ Production accounts, keys and the production API are never used: everything abov
 
 The configuration accepts no `restore.local_auth.username`, `password_file` or `organization_id` any more. A config that still has them is refused with a message; re-run the installer. Only `restore.local_auth.issuer` and `audience` may be set; the defaults are `urn:nexolab:local` and `nexolab-api`, the same values for the token and the restored service. The #1632 `site` and `rehearsal` modes keep their password login unchanged.
 
+## Existing equipment images (#2390)
+
+The telemetry API applies its upload limit on reads too. In local mode the restore check selects up to 16 images in database order for the restored account's organization. It compares every referenced object's size and SHA-256 against the restored tree, including objects outside that sample.
+
+When a sampled image exceeds the 1.5 MiB default, only the disposable telemetry container gets an explicit `EQUIPMENT_IMAGE_MAX_BYTES`. The value is the largest sampled size, up to 2 MiB. The archive tree, object references and preceding object checks must pass first. Invalid sizes and samples above that ceiling stop verification. The private receipt records any change in `local_image_read_limit`. The probe performs reads only. Site and rehearsal modes keep their existing configuration.
+
+Every requested image must return HTTP 200 exactly once with its original SHA-256. The failure summary reports counts by status without identifiers or file contents. Local success with the adjusted limit leaves rendering in the live application unverified. Production limits, uploads and stored files are unchanged.
+
 ## Retention
 
 Retention only looks at top-level files in `/var/backups/nexolab/dr` that are named like a #1630 bundle set (`nexolab-dr-<UTC>-<hex>.*`) **and** have this runner's run record (`<stem>.backup-lite.json`).

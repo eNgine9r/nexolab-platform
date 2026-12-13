@@ -143,6 +143,9 @@ SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 AUTH_VALUE = re.compile(r"^[!-~]{1,255}$")  # printable ASCII without spaces (written into an env file)
 MiB = 1024**2
 GiB = 1024**3
+DEFAULT_IMAGE_LIMIT = 1536 * 1024  # telemetry EQUIPMENT_IMAGE_MAX_BYTES default
+LOCAL_IMAGE_CEILING = 2 * MiB
+IMAGE_API_CHECK = "object_storage.images_served_by_api"
 DISK_RESERVE_BYTES = 20 * GiB
 RESTORE_OVERHEAD_BYTES = 512 * MiB
 MIN_MEMORY_RESERVE_MIB = 512
@@ -2180,11 +2183,69 @@ class Restore:
         return {"account_id": account["account_id"], "subject": account["subject"],
                 "organization_id": account["organization_id"]}
 
+    def _local_image_sample(self) -> list[dict[str, Any]]:
+        # The API is scoped to the restored account's organization. All rows, including
+        # those outside this sample, remain subject to the full tree and reference checks.
+        if not self.config.local or self.check_account is None:
+            return []
+        organization = self.check_account["organization_id"]
+        return [row for row in getattr(self, "image_rows", [])
+                if str(row.get("organization_id")) == str(organization)][:16]
+
+    def _local_image_env(self) -> dict[str, str]:
+        sample = self._local_image_sample()
+        if not sample:
+            return {}
+        sizes = [row.get("size") for row in sample]
+        if any(type(size) is not int or not 0 < size <= LOCAL_IMAGE_CEILING for size in sizes):
+            self.checks.add("object_storage.image_size_policy", False,
+                            {"ceiling_bytes": LOCAL_IMAGE_CEILING, "requested": len(sample)})
+            raise RestoreFailed("invalid image size or local restore image ceiling exceeded")
+        largest = max(sizes)
+        if largest <= DEFAULT_IMAGE_LIMIT:
+            return {}
+        required = {"object_storage.tree_equals_archive", "object_storage.reference_integrity"}
+        verified = {item["name"] for item in self.checks.items if item["passed"] is True}
+        if not required <= verified or not self._passed("object_storage."):
+            raise RestoreFailed("local image limit requires verified archive and object references")
+        # The deployed API applies its upload limit to reads too. Only the disposable
+        # telemetry container gets the exact allowance needed for this verified sample.
+        self.receipt["local_image_read_limit"] = {
+            "scope": "disposable telemetry only", "default_bytes": DEFAULT_IMAGE_LIMIT,
+            "limit_bytes": largest, "ceiling_bytes": LOCAL_IMAGE_CEILING,
+            "over_default": sum(size > DEFAULT_IMAGE_LIMIT for size in sizes)}
+        self.warnings.append("isolated telemetry image limit adjusted for existing images; "
+                             "does not prove readability with the live API limit")
+        return {"EQUIPMENT_IMAGE_MAX_BYTES": str(largest)}
+
+    def _check_local_images(self, sample: list[dict[str, Any]], images: Any) -> None:
+        expected = {row["id"]: row["sha256"] for row in sample}
+        remaining = expected.copy()
+        statuses: dict[str, int] = {}
+        results = images if isinstance(images, list) else []
+        for result in results:
+            if not isinstance(result, dict):
+                continue
+            status = result.get("status")
+            label = str(status) if type(status) is int and 100 <= status <= 599 else "invalid"
+            statuses[label] = statuses.get(label, 0) + 1
+            identifier = result.get("id")
+            if (label == "200" and isinstance(identifier, str) and identifier in remaining
+                    and result.get("sha256") == remaining[identifier]):
+                del remaining[identifier]
+        passed = (isinstance(images, list) and len(results) == len(sample) == len(expected) and not remaining)
+        summary = {"requested": len(sample), "received": len(results), "verified": len(expected) - len(remaining),
+                   "http": statuses}
+        self.checks.add(IMAGE_API_CHECK, passed, summary)
+        if not passed:
+            self.receipt["local_image_failure"] = summary
+
     def start_telemetry(self) -> None:
         auth = self.config.local_auth
         organization = ((self.check_account or {}).get("organization_id", DEFAULT_ORGANIZATION_ID)
                         if self.config.local else auth["organization_id"])
         env = self._env_file("telemetry.env", {
+            **self._local_image_env(),
             "DATABASE_URL": self._database_url(), "DATABASE_CONNECT_TIMEOUT_SECONDS": "3",
             "MQTT_ENABLED": "false", "BROKER_CONTROL_ENABLED": "false", "RETENTION_ENABLED": "false",
             "OBJECT_STORAGE_BACKEND": "s3", "OBJECT_STORAGE_BUCKET": self.config.bucket,
@@ -2306,14 +2367,11 @@ class Restore:
             claims = local_access_claims(issuer=self.config.local_auth["issuer"],
                                          audience=self.config.local_auth["audience"], subject=account["subject"],
                                          session_id=session_id, now=int(self.clock().timestamp()))
+            sample = self._local_image_sample()
             payload = {"token": sign_rs256(claims, key), "forged_token": sign_rs256(claims, control_signing_key()),
                        "subject": account["subject"], "organization_id": account["organization_id"],
                        "dashboards": dashboards,
-                       # #2384 review: the image API is scoped to the caller's organization, so only that
-                       # organization's images are probed with this account's token
-                       "images": [{"id": r["id"], "equipment_id": r["equipment_id"]}
-                                  for r in getattr(self, "image_rows", [])
-                                  if str(r.get("organization_id")) == str(account["organization_id"])][:16]}
+                       "images": [{"id": r["id"], "equipment_id": r["equipment_id"]} for r in sample]}
             del key, claims
             signature = verify_rs256(payload["token"], self.public_pem)
             stdin = json.dumps(payload).encode()
@@ -2344,12 +2402,7 @@ class Restore:
             # their bytes are still checked against the database by object_storage.reference_integrity
             self.warnings.append(f"{other_organizations} equipment image(s) belong to another organization and were "
                                  "not fetched through the API with the restore-check account")
-        images = data.get("image_content", [])
-        expected = {r["id"]: r["sha256"] for r in getattr(self, "image_rows", [])}
-        if images:
-            self.checks.add("object_storage.images_served_by_api",
-                            all(i["status"] == 200 and i["sha256"] == expected.get(i["id"]) for i in images),
-                            images)
+        self._check_local_images(sample, data.get("image_content", []))
         data["token_signature"] = detail["token_signature"]
         return data
 
@@ -2474,6 +2527,9 @@ class Restore:
                 if self.watch.armed:
                     self.checks.add("resources.memory_watch", self.watch.tripped is None, self.watch.summary())
             remove_tree(self.secrets_dir)
+            # The S3 and API checks run after the initial archive comparison.
+            if config.local and "object-storage" in receipt["stores"] and not self._passed("object_storage."):
+                receipt["stores"]["object-storage"]["status"] = "failed"
             receipt["checks"] = self.checks.items
             receipt["completed_at"] = iso(self.clock())
             receipt["status"] = evaluate_status(self.checks, rehearsal=config.rehearsal, mode=config.mode,
@@ -2821,10 +2877,13 @@ def main(argv: list[str] | None = None) -> int:
         if getattr(restore, "created_resources", False) and (code != EXIT_OK or args.teardown_after):
             receipt["teardown"] = restore.teardown()
     path, digest = write_outputs(receipt, config)
+    reason = receipt.get("refused") or receipt.get("error")
+    if not reason and receipt.get("local_image_failure"):
+        reason = {"failed_checks": receipt["failed_checks"], "images": receipt["local_image_failure"]}
     print(json.dumps({"status": receipt.get("status"), "receipt": str(path), "receipt_sha256": digest,
                       "failed_checks": receipt.get("failed_checks"), "evidence_class": receipt.get("evidence_class"),
                       "waived_checks": receipt.get("waived_checks"),
-                      "reason": receipt.get("refused") or receipt.get("error"),
+                      "reason": reason,
                       "rpo_rto": {k: receipt.get("rpo_rto", {}).get(k) for k in ("rpo_seconds", "rto_seconds")}},
                      sort_keys=True))
     return code
