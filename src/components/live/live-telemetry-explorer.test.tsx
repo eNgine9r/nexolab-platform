@@ -395,3 +395,37 @@ it("exposes stable inventory loading readiness until an empty snapshot settles",
   expect(screen.queryByTestId("live-inventory-loading")).not.toBeInTheDocument();
   expect(screen.getByText("Каналів не знайдено")).toBeVisible();
 });
+
+describe("LiveTelemetryExplorer partial history reply (acceptance A6)", () => {
+  it("marks a chart drawn from some of the selected series as still loading", () => {
+    const telemetry: LiveTelemetryModel = {
+      ...modelWithChart(),
+      historyStatus: "loading",
+      historyProgress: { loaded: 1, total: 3 },
+    };
+    render(<LiveTelemetryExplorer telemetry={telemetry} organizationId="lab-org" />);
+
+    const workspace = screen.getByTestId("live-chart-workspace");
+    expect(workspace).toHaveAttribute("data-history-progress", "1/3");
+    expect(within(workspace).getByText(/Завантажено каналів: 1 з 3/)).toBeVisible();
+  });
+
+  it("never shows the series that did load when another series of the request failed", () => {
+    // the history loader rejects the whole request when one series fails (history-reliability.test.ts);
+    // the explorer then names the failure and offers a retry instead of a chart missing that series
+    const retryHistory = vi.fn();
+    const telemetry: LiveTelemetryModel = {
+      ...modelWithChart(),
+      historyStatus: "error",
+      historyProgress: null,
+      historyError: new Error("HTTP 503"),
+      retryHistory,
+    };
+    render(<LiveTelemetryExplorer telemetry={telemetry} organizationId="lab-org" />);
+
+    expect(screen.queryByTestId("live-chart-workspace")).not.toBeInTheDocument();
+    expect(screen.getByText("Не вдалося завантажити історію")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Повторити завантаження історії/ }));
+    expect(retryHistory).toHaveBeenCalledTimes(1);
+  });
+});

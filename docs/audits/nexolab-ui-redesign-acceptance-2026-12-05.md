@@ -118,7 +118,13 @@ Evidence:
 
 - Repeated on `ce27c7ff` on 2026-12-11 (LAN interface, no credentials): the same twelve pages answer 200 and name no external host in any script, style, image or frame tag; the 48 script and style files they load contain other hosts only as text — XML namespace names (`www.w3.org`, `schemas.openxmlformats.org`, `purl.org`), documentation links in error messages (`nextjs.org`, `react.dev`, `github.com`) and local parsing bases (`localhost`, `nexolab.invalid`); no stylesheet imports or loads anything from another host. This is a reading of files, not a check with the WAN blocked.
 
-Not covered: **operation with the WAN blocked** (CI cannot prove it; it is a site check — section 8 of `docs/operations/redesign-site-checks-2026-12.md`, after the owner agrees to the disconnection); a partial reply of the history request (some series of a chart missing).
+- A partial reply of the history request (2026-12-13), when some series of a chart are missing:
+  - `src/lib/telemetry/history-reliability.test.ts`, «aborts the remaining series after the first failure»: one failed series rejects the whole multi-series load and stops the other requests, so a chart is never completed without it.
+  - `src/components/live/live-telemetry-explorer.test.tsx`, «partial history reply (acceptance A6)»:
+    - while series still load, a chart drawn from some of them says «Завантаження історії… Завантажено каналів: 1 з 3.»;
+    - when one series failed, the chart workspace is gone, «Не вдалося завантажити історію» is shown, and «Повторити завантаження історії» retries.
+
+Not covered: **operation with the WAN blocked**. CI cannot prove it; it is a site check (section 8 of `docs/operations/redesign-site-checks-2026-12.md`) after the owner agrees to the disconnection.
 
 ### A7. The A2 path on a phone, and by keyboard on a PC
 
