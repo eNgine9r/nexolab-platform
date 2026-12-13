@@ -43,6 +43,12 @@ Its overall status is always `BLOCKED`, with exit code 78 and no site authorizat
 
 ## Isolated restore gate (#1632)
 
+For a persistence-only broker, set `mqtt.broker` to `persistence` in the isolated restore configuration.
+The receipt must declare this mode in `mqtt_broker`. Its `mqtt.persistence_restored` check must match the
+verified store, including a valid Mosquitto file header, an identical restored tree and no dynamic-security file.
+Both broker modes require `mqtt.broker_started`. Older receipts without a mode still require
+`mqtt.dynamic_security_present`. Unknown modes and mixed evidence block verification (#2401).
+
 Without `--restore-receipt`/`--custody-receipt` the `isolated_restore` gate is `UNVERIFIED`, exactly as before.
 With them, the gate is `REPORTED_OK` only if **every** rule below holds; otherwise it is `BLOCKED` with the
 first failing rule as the reason (a claim alone never changes the gate). This change was explicitly requested by

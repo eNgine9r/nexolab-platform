@@ -207,6 +207,43 @@ def _load_objectives(path: Path) -> dict:
     return {"software_rpo_seconds": rpo, "software_restore_target_seconds": rto}
 
 
+def _check_mqtt_evidence(receipt: dict, ir) -> str:
+    """Match the checks to the producer's explicit mode. Older receipts used dynamic security only."""
+    broker = receipt.get("mqtt_broker", "dynamic-security")
+    if broker not in ("dynamic-security", "persistence"):
+        raise HealthBlocked("invalid MQTT broker mode")
+    checks = {item["name"]: item.get("detail") for item in receipt["checks"]}
+    block = receipt["stores"].get("mqtt-dynamic-security")
+    proof = block.get("verification") if isinstance(block, dict) else None
+    if not isinstance(proof, dict) or proof.get("broker", "dynamic-security") != broker:
+        raise HealthBlocked("MQTT store does not match the declared broker")
+    if broker == "dynamic-security":
+        if "mqtt.persistence_restored" in checks or "persistence" in proof:
+            raise HealthBlocked("unexpected MQTT persistence evidence for dynamic security")
+        return broker
+
+    if "mqtt.dynamic_security_present" in checks or "dynamic_security" in proof:
+        raise HealthBlocked("mixed MQTT persistence and dynamic-security evidence")
+    summary = proof.get("persistence")
+    if not isinstance(summary, dict) or proof.get("tree_equals_archive") is not True \
+            or summary.get("persistence_file_present") is not True \
+            or summary.get("persistence_header_valid") is not True \
+            or summary.get("dynamic_security_present") is not False \
+            or type(summary.get("persistence_file_size")) is not int or summary["persistence_file_size"] < 15:
+        raise HealthBlocked("invalid MQTT persistence verification")
+    try:
+        ir.parse_mqtt({"broker": broker, "persistence_file": summary.get("persistence_file")})
+    except ir.Refused as exc:
+        raise HealthBlocked("invalid MQTT persistence file name") from exc
+    if json.dumps(checks.get("mqtt.persistence_restored"), sort_keys=True) != \
+            json.dumps({**summary, "reasons": []}, sort_keys=True):
+        raise HealthBlocked("mqtt.persistence_restored does not match the verified store")
+    startup = checks.get("mqtt.broker_started")
+    if not isinstance(startup, dict) or startup.get("running") is not True:
+        raise HealthBlocked("mqtt.broker_started lacks running evidence")
+    return broker
+
+
 def _check_receipt_mode_and_checks(receipt: dict, ir) -> list:
     evidence_class = receipt["evidence_class"]
     if evidence_class != SITE_EVIDENCE_CLASS:
@@ -232,12 +269,15 @@ def _check_receipt_mode_and_checks(receipt: dict, ir) -> list:
     isolation_bad = [n for n in not_passed if n.startswith("isolation.")]
     if isolation_bad:
         raise HealthBlocked(f"isolation check(s) not PASS: {', '.join(isolation_bad)}")
-    missing = [n for n in (*ir.REQUIRED_CHECKS, *SITE_MODE_CHECKS) if n not in names]
+    broker = _check_mqtt_evidence(receipt, ir)
+    # The producer selects the broker-specific requirements in evaluate_status below.
+    missing = [n for n in (*ir.REQUIRED_CHECKS, *SITE_MODE_CHECKS) if n not in names
+               and not (broker == "persistence" and n == "mqtt.dynamic_security_present")]
     if missing:
         raise HealthBlocked(f"mandatory check(s) missing: {', '.join(missing)}")
     if not_passed or receipt["failed_checks"]:
         raise HealthBlocked(f"verification check(s) not PASS: {', '.join(not_passed) or 'failed_checks set'}")
-    if ir.evaluate_status(ir.Checks(list(checks)), rehearsal=False) != "PASS":
+    if ir.evaluate_status(ir.Checks(list(checks)), mode="site", mqtt_broker=broker) != "PASS":
         raise HealthBlocked("receipt status is inconsistent with its checks")
     target = receipt["target"]
     isolation, internet = target.get("isolation"), target.get("internet")
