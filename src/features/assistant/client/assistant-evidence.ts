@@ -57,6 +57,7 @@ const TABLE_TITLE: Record<string, string> = {
   get_data_quality: "Якість даних",
   get_compressor_runtime: "Робочий час компресора",
   get_defrost_cycles: "Цикли відтайки",
+  get_energy_consumption: "Споживання енергії",
   get_refrigeration_metrics: "Термодинаміка контуру",
 };
 
@@ -71,6 +72,13 @@ type RefrigerationMetrics = {
       effectiveAt?: string | null;
     }[];
   }[];
+};
+
+type EnergyConsumption = {
+  status?: string;
+  totalKwh?: number | null;
+  meters?: Array<{ label?: string; status?: string; kwh?: number | null; from?: string; to?: string }>;
+  provenance?: { period?: { label?: string } };
 };
 
 type DefrostCycles = {
@@ -214,6 +222,32 @@ export function evidenceTables(
           ["Розривів даних", count(runtime.continuityBreaks)],
           ["Записів", count(runtime.provenance?.recordCount)],
         ],
+      });
+      return;
+    }
+    if (tool === "get_energy_consumption") {
+      // #2283 (AI-06): the counter difference of each linked meter; a meter without one is named, never counted
+      const energy = (result ?? {}) as EnergyConsumption;
+      if (energy.status !== "available" || !energy.meters?.length) return;
+      const period = energy.provenance?.period?.label ?? "";
+      const rows = energy.meters.map((meter) => [
+        meter.label ?? "",
+        meter.status === "ready"
+          ? number(meter.kwh ?? null)
+          : meter.status === "discontinuity"
+            ? "скидання"
+            : "—",
+        time(meter.from, timeZone),
+        time(meter.to, timeZone),
+      ]);
+      if (energy.totalKwh !== null && energy.totalKwh !== undefined && energy.meters.length > 1) {
+        rows.push(["Разом", number(energy.totalKwh), "", ""]);
+      }
+      tables.push({
+        ...(period ? { period } : {}),
+        title: [title, period].filter(Boolean).join(" · "),
+        columns: ["Лічильник", "Спожито, kWh", "Від", "До"],
+        rows,
       });
       return;
     }

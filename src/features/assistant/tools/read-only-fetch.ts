@@ -31,6 +31,8 @@ const READ_PATHS: readonly RegExp[] = [
   /^\/api\/v1\/equipment\/[^/]+\/sensor-bindings$/,
   // #2283 (AI-06): which compressor controller is bound to the cabinet, and since when
   /^\/api\/v1\/equipment\/[^/]+\/controller-binding$/,
+  // #2283 (AI-06): which energy meters are linked to the cabinet, and since when
+  /^\/api\/v1\/equipment\/[^/]+\/energy-meters$/,
   // #2283 (AI-06): the cabinet's refrigeration circuits and their derived values at one moment (ADR 0010)
   /^\/api\/v1\/refrigeration\/circuits$/,
   /^\/api\/v1\/refrigeration\/circuits\/[^/]+\/derived$/,
@@ -60,6 +62,8 @@ export const RAW_HISTORY_METRICS: ReadonlySet<string> = new Set([
   "compressor.speed",
   // #2283 (AI-06): the controller's reported state, for defrost cycles from confirmed states only
   "refrigeration.control_state",
+  // #2283 (AI-06): a linked meter's cumulative energy counter, read at the period's edges and checkpoints only
+  "electrical.energy.active",
 ]);
 export const RAW_HISTORY_MAX_DAYS = 31;
 export const RAW_HISTORY_MAX_PAGE = 1000;

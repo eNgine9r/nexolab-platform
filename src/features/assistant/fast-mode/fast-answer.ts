@@ -57,7 +57,8 @@ type Statistics = {
 type ToolList<T> = { status: "available" | "unavailable"; reason?: string; items: T[] };
 
 // #2283 (AI-06): defrost cycles are answered from the controller's confirmed state (`get_defrost_cycles`)
-const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set(["energy_statistics"]);
+// #2283 (AI-06): energy is answered from the cabinet's linked meters (get_energy_consumption)
+const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set<FastIntent>();
 
 const UNIT_TEXT: Record<string, string> = {
   degC: "°C",
@@ -261,6 +262,94 @@ type DefrostCycles = {
   coveragePercent: number | null;
   provenance: { boundToEquipmentSince?: string | null };
 };
+
+type EnergyConsumption = {
+  status: "available" | "unavailable";
+  reason?: string;
+  totalKwh: number | null;
+  meters: Array<{
+    label: string;
+    status: "ready" | "unavailable" | "discontinuity";
+    kwh: number | null;
+    from: string;
+    to: string;
+    reason: string | null;
+  }>;
+  provenance: { period?: { from: string; to: string } };
+};
+
+function kwh(value: number): string {
+  return value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2);
+}
+
+/**
+ * #2283 (AI-06): a cabinet's energy only from the counters of its linked meters; a meter without valid readings at an
+ * edge, or with a reset inside the period, is named and never counted; nothing is estimated from power.
+ */
+function energyConsumptionText(
+  result: EnergyConsumption,
+  equipmentName: string,
+  period: string,
+  timeZone: string,
+  lang: "uk" | "en",
+): { mode: FastAnswer["mode"]; text: string } {
+  const lines = [`${equipmentName} · ${period}`];
+  if (result.status !== "available") {
+    const reason = result.reason ?? "";
+    const why = /not offer cabinet energy meters/.test(reason)
+      ? lang === "uk"
+        ? "Прив’язка електролічильників до вітрин з’явиться після оновлення серверу."
+        : "Cabinet energy meters arrive with the server update."
+      : /no energy meter is linked/.test(reason)
+        ? lang === "uk"
+          ? "До цієї вітрини не прив’язано жодного електролічильника."
+          : "No energy meter is linked to this cabinet."
+        : lang === "uk"
+          ? "Немає достовірних показів лічильника на межах періоду."
+          : "No valid meter readings at the edges of the period.";
+    lines.push(
+      why,
+      lang === "uk"
+        ? "Споживання не оцінюється за потужністю чи температурами."
+        : "Consumption is never estimated from power or temperatures.",
+    );
+    return { mode: "unavailable", text: lines.join("\n") };
+  }
+  const periodFrom = result.provenance.period?.from;
+  for (const meter of result.meters) {
+    const partial = periodFrom && meter.from !== periodFrom;
+    const since = partial
+      ? lang === "uk"
+        ? ` (з ${clock(meter.from, timeZone)})`
+        : ` (since ${clock(meter.from, timeZone)})`
+      : "";
+    if (meter.status === "ready" && meter.kwh !== null) {
+      lines.push(`${meter.label}: ${kwh(meter.kwh)} kWh${since}`);
+    } else if (meter.status === "discontinuity") {
+      lines.push(
+        lang === "uk"
+          ? `${meter.label}: лічильник скинуто або замінено в цьому періоді — споживання не показано.`
+          : `${meter.label}: the counter was reset or replaced in this period — no consumption is given.`,
+      );
+    } else {
+      lines.push(
+        lang === "uk"
+          ? `${meter.label}: немає достовірних показів на межах періоду.`
+          : `${meter.label}: no valid readings at the edges of the period.`,
+      );
+    }
+  }
+  if (result.totalKwh !== null && result.meters.length > 1) {
+    lines.push(lang === "uk" ? `Разом: ${kwh(result.totalKwh)} kWh.` : `Total: ${kwh(result.totalKwh)} kWh.`);
+  } else if (result.totalKwh === null && result.meters.length > 1) {
+    lines.push(
+      lang === "uk"
+        ? "Сума не наводиться: не всі лічильники мають покази за весь період."
+        : "No total is given: not every meter has readings for the whole period.",
+    );
+  }
+  return { mode: "answer", text: lines.join("\n") };
+}
 
 /**
  * #2283 (AI-06): defrost cycles only from the state the controller reported; a run whose beginning was not seen is
@@ -798,6 +887,22 @@ export async function answerPlan(
     const result = (await run("get_compressor_runtime", params)) as CompressorRuntime;
     evidence.push({ tool: "get_compressor_runtime", params, result });
     const reply = compressorRuntimeText(
+      result,
+      target.equipment.name,
+      periodText(range, lang),
+      timeZone,
+      lang,
+    );
+    return answer(reply.mode, plan, reply.text, evidence);
+  }
+
+  if (plan.intent === "energy_statistics") {
+    // #2283 (AI-06): the cabinet's linked meters, over the named period (the last 24 hours otherwise)
+    const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
+    const params = { equipmentId: target.equipment.id, timeRange: range };
+    const result = (await run("get_energy_consumption", params)) as EnergyConsumption;
+    evidence.push({ tool: "get_energy_consumption", params, result });
+    const reply = energyConsumptionText(
       result,
       target.equipment.name,
       periodText(range, lang),
