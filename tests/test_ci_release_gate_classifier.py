@@ -422,6 +422,13 @@ class RevisionTests(unittest.TestCase):
             rename, '    op.rename_table("readings_v2", "readings")\n    return flag and _fail()', failing))
         self.assertEqual(short_circuit, [])
         callback = 'def _rewrite(target, connection, **kw):\n    connection.execute(readings.update().values(value=0))\n'
+        rewriter = ('class Rewriter:\n    @staticmethod\n    def run(connection):\n'
+                    '        connection.execute(readings.update().values(value=0))\n')
+        for body in ('    op.create_table("audit")\n    Rewriter.run(op.get_bind())',
+                     '    op.create_table("audit")\n    Rewriter().run(op.get_bind())'):
+            with self.subTest(body=body):
+                found = crg.revision_findings(revision(body, '    op.drop_table("audit")', rewriter))
+                self.assertIn("upgrade() executes an expression that cannot be inspected", found)
         unregistered = crg.revision_findings(revision(
             '    metadata.create_all(op.get_bind())', '    sa.event.remove(metadata, "after_create", _rewrite)\n'
             '    op.drop_table("audit")', callback + '\n\nsa.event.listen(metadata, "after_create", _rewrite)\n'))

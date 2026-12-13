@@ -1442,10 +1442,10 @@ def _always_raises(function, helpers: dict, seen: frozenset = frozenset()) -> bo
     return False
 
 
-def _reachable(start: ast.AST, helpers: dict, extra: tuple = ()) -> list:
+def _reachable(start: ast.AST, helpers: dict, extra: tuple = (), classes: dict | None = None) -> list:
     """``start`` (and ``extra``) and every local helper they call or refer to, transitively: a helper passed as a
     callback (`sa.event.listen(metadata, "after_create", _rewrite)`), stored or wrapped runs when the framework calls
-    it (#2361 review)."""
+    it (#2361 review). A local class referred to brings every method it defines (`Rewriter.run(bind)`)."""
     seen: dict[int, ast.AST] = {id(start): start}
     queue = [start]
     for function in extra:
@@ -1454,12 +1454,20 @@ def _reachable(start: ast.AST, helpers: dict, extra: tuple = ()) -> list:
             queue.append(function)
     while queue:
         for node in ast.walk(queue.pop()):
-            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id in helpers:
-                helper = helpers[node.id]
+            if not (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)):
+                continue
+            targets = [helpers[node.id]] if node.id in helpers else list((classes or {}).get(node.id, []))
+            for helper in targets:
                 if id(helper) not in seen:
                     seen[id(helper)] = helper
                     queue.append(helper)
     return list(seen.values())
+
+
+def _class_methods(tree: ast.Module) -> dict[str, list]:
+    """Every module-level class and the functions defined anywhere in its body."""
+    return {node.name: [item for item in ast.walk(node) if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))]
+            for node in tree.body if isinstance(node, ast.ClassDef)}
 
 
 def revision_findings(source: str) -> list[str]:
@@ -1567,12 +1575,17 @@ def revision_findings(source: str) -> list[str]:
     referenced = {node.id for code in module_code for node in ast.walk(code)
                   if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
     registered = tuple(helper for name, helper in helpers.items() if helper.decorator_list or name in referenced)
+    # local classes: referring to one (calling a method, instantiating it, registering it) brings all its methods; a
+    # decorated class, or one module code refers to, is registered like a helper
+    classes = _class_methods(tree)
+    registered += tuple(method for node in tree.body if isinstance(node, ast.ClassDef)
+                        and (node.decorator_list or node.name in referenced) for method in classes[node.name])
     if upgrade is None:
         findings.append("no upgrade()")
     else:
         # #2361 review: an operation moved into a local helper still runs on upgrade; follow the helpers that
         # upgrade() reaches, and flag calls to names that are neither local helpers nor known-safe callables
-        for function in _reachable(upgrade, helpers, registered):
+        for function in _reachable(upgrade, helpers, registered, classes):
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
@@ -1646,7 +1659,7 @@ def revision_findings(source: str) -> list[str]:
                     findings.append(f"upgrade() calls an uninspected helper: {node.func.id}")
     # SQL text anywhere except in downgrade() and in helpers only downgrade() reaches: module constants are
     # often executed by upgrade()
-    upgrade_side = {id(function) for function in _reachable(upgrade, helpers, registered)} if upgrade else set()
+    upgrade_side = {id(function) for function in _reachable(upgrade, helpers, registered, classes)} if upgrade else set()
     downgrade_only = [function for function in (_reachable(downgrade, helpers) if downgrade else [])
                       if id(function) not in upgrade_side]
     skip = {id(node) for function in downgrade_only for node in ast.walk(function)}
