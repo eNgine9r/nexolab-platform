@@ -1588,7 +1588,18 @@ def revision_findings(source: str) -> list[str]:
         for function in _reachable(upgrade, helpers, registered, classes):
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
+            called = {id(node.func) for node in ast.walk(function) if isinstance(node, ast.Call)}
             for node in ast.walk(function):
+                # #2361 review: an imported callable passed rather than called (`sa.event.listen(metadata,
+                # "after_create", rewrite)`, a stored reference) runs code this scan cannot read when the framework
+                # calls it; anything taken from an untrusted module that is not called here counts the same way
+                if id(node) not in called and isinstance(node, (ast.Name, ast.Attribute)) and \
+                        isinstance(node.ctx, ast.Load):
+                    root = node.id if isinstance(node, ast.Name) else _root_name(node)
+                    if root in imported_modules and not imported_modules[root] <= SAFE_MODULES and (
+                            isinstance(node, ast.Attribute) or root == node.id):
+                        label = root if isinstance(node, ast.Name) else f"{root}.{node.attr}"
+                        findings.append(f"upgrade() passes an imported callable that cannot be inspected: {label}")
                 # #2361 review: a function reached through an imported module (`legacy.backfill(bind)`) runs code
                 # this scan cannot read, unless the module is one of the known operation or utility modules
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)

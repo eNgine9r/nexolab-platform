@@ -429,6 +429,13 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(body=body):
                 found = crg.revision_findings(revision(body, '    op.drop_table("audit")', rewriter))
                 self.assertIn("upgrade() executes an expression that cannot be inspected", found)
+        for body, prelude in (('    sa.event.listen(metadata, "after_create", rewrite)\n    metadata.create_all(op.get_bind())',
+                               'from legacy_migrations import rewrite\n'),
+                              ('    sa.event.listen(metadata, "after_create", legacy_migrations.rewrite)\n'
+                               '    metadata.create_all(op.get_bind())', 'import legacy_migrations\n')):
+            with self.subTest(body=body):
+                found = crg.revision_findings(revision(body, '    op.drop_table("audit")', prelude))
+                self.assertTrue(any(f.startswith("upgrade() passes an imported callable") for f in found), found)
         unregistered = crg.revision_findings(revision(
             '    metadata.create_all(op.get_bind())', '    sa.event.remove(metadata, "after_create", _rewrite)\n'
             '    op.drop_table("audit")', callback + '\n\nsa.event.listen(metadata, "after_create", _rewrite)\n'))
