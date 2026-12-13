@@ -1,3 +1,7 @@
+## 2026-12-13 — team sign-in rehearsal (#2385)
+
+The private helper extends an approved owner proposal one colleague at a time. It checks both accounts in a single query, independently checks for administrator roles elsewhere, compares the protected views and named roster, and preserves existing bindings. A six-person synthetic exercise reached the isolated service with separate permissions. Foreign sessions and replay were refused. Local sessions worked with the gateway stopped. The production entrance still requires separate local authentication.
+
 ## 2026-12-13 — reconcile Google admission with the site (#1523)
 
 The owner previously reported the successful named-list rollout. A read-only inspection matched the installed launcher to the bounded multi-user source in #1524. The running gateway still uses Google as an admission check only. This integration preserves the newer handoff checks and does not repeat the old site migration.

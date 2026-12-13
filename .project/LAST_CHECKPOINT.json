@@ -6,6 +6,13 @@
   "timestamp": "2026-12-12T19:55:00Z",
   "actor": "codex",
   "event": "Owner installed Broker 1.20.0 and approved A2; DR #1428 A2 bundle nexolab-dr-20261212T194735Z-490b5f.nxs (18.9 MB, CAPTURED_RESTORE_UNVERIFIED) captured with no monitoring impact. Remaining DR: owner verify with key, B, C, D.",
+  "team_association_2385": {
+    "date": "2026-12-13",
+    "branch": "feat/2385-google-team-enrollment",
+    "status": "needs_validation",
+    "evidence": "Synthetic provider only. Six-user Node and FastAPI rehearsals passed with SQLite and PostgreSQL 16.2 at revision 0046. Chromium confirmed one exchange and return to the dashboard. A separate disposable proxy verified account selection and the callback destination. No real identity, service configuration or account change.",
+    "next": "Check the inert candidate on the target. Keep existing services until private enrollment, matching dashboard and telemetry, independent recovery, release review and site acceptance."
+  },
   "named_admission_1523": {
     "date": "2026-12-13",
     "branch": "fix/1523-google-gateway-multiuser",
