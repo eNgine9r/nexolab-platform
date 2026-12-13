@@ -190,7 +190,7 @@ KNOWN_SQL_FUNCTIONS = {
     "numrange", "json_array_elements_text", "jsonb_array_elements_text", "isfinite", "lower_inf", "upper_inf",
     "isempty", "upper", "lower", "range_merge", "json_extract", "json_object", "json_array", "datetime", "julianday",
     "strftime", "ifnull", "iif", "typeof", "instr", "printf", "hex", "quote", "zeroblob", "changes", "function",
-    "procedure", "btree", "gist", "gin", "hash", "brin", "spgist", "tsvector", "to_tsvector", "clock_timestamp",
+    "procedure", "include", "nulls", "desc", "asc", "collate", "tablespace", "only", "btree", "gist", "gin", "hash", "brin", "spgist", "tsvector", "to_tsvector", "clock_timestamp",
     "statement_timestamp", "transaction_timestamp", "localtimestamp", "current_date", "current_time",
     "char_length", "octet_length", "jsonb_path_exists", "array_position", "cardinality", "nullif", "sign"}
 # the whole qualified name, each part quoted or not (#2361 review: "maintenance"."lower"( is not pg lower)
@@ -239,7 +239,9 @@ def _known_function(qualified: str) -> bool:
     return parts[-1] in KNOWN_SQL_FUNCTIONS and parts[-1] not in SQL_RUNNING_FUNCTIONS
 
 
-DDL_EXPRESSION = re.compile(r"\b(?:DEFAULT|CHECK|GENERATED\s+ALWAYS\s+AS|USING|WHERE)\b", re.IGNORECASE)
+# also the element list of CREATE INDEX … ON table (…) without USING, and EXCLUDE (…) (#2361 review)
+DDL_EXPRESSION = re.compile(r"\b(?:(?:DEFAULT|CHECK|GENERATED\s+ALWAYS\s+AS|USING|WHERE|EXCLUDE)\b|ON\s+(?:ONLY\s+)?"
+                            + _QUALIFIED + r"(?=\s*\())", re.IGNORECASE | re.UNICODE)
 
 
 def _ddl_expressions(text: str) -> list[str]:
@@ -950,6 +952,24 @@ def _constant_truth(node) -> bool | None:
         return None
 
 
+def _empty_iterable(node) -> bool:
+    """A literal that iterates over nothing: (), [], {}, set(), "", b"", range(0) or range with constant bounds that
+    give no values."""
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return not node.elts
+    if isinstance(node, ast.Dict):
+        return not node.keys
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (str, bytes)) and not node.value
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+        if node.func.id in ("set", "list", "tuple", "dict", "frozenset") and not node.args:
+            return True
+        if node.func.id == "range" and node.args and all(isinstance(a, ast.Constant) and type(a.value) is int
+                                                         for a in node.args):
+            return len(range(*[a.value for a in node.args])) == 0 if len(node.args) <= 3 else False
+    return False
+
+
 def _breaks(statements: list) -> bool:
     """A break that leaves this loop: one outside every inner loop, function and class."""
     stack = list(statements)
@@ -1022,8 +1042,11 @@ def _own_nodes(function):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.GeneratorExp)):
             continue
         children: list = []
-        # a branch behind a constant test never runs: `if False: op.rename_table(…)` reverses nothing
+        # a branch behind a constant test never runs: `if False: op.rename_table(…)` reverses nothing; nor does the
+        # body of a loop over a literal empty iterable (`for t in (): …`, #2361 review)
         known = _constant_truth(node.test) if isinstance(node, (ast.If, ast.While)) else None
+        if isinstance(node, (ast.For, ast.AsyncFor)) and _empty_iterable(node.iter):
+            known = False
         for field, value in ast.iter_fields(node):
             if known is not None and (field == "body" and not known or field == "orelse" and known):
                 continue

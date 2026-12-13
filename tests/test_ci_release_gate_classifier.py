@@ -302,7 +302,9 @@ class RevisionTests(unittest.TestCase):
                      '    if flag:\n        return\n    else:\n        raise RuntimeError()\n    op.rename_table("readings_v2", "readings")',
                      '    while True:\n        pass\n    op.rename_table("readings_v2", "readings")',
                      '    try:\n        return\n    finally:\n        pass\n    op.rename_table("readings_v2", "readings")',
-                     '    if False:\n        op.rename_table("readings_v2", "readings")'):
+                     '    if False:\n        op.rename_table("readings_v2", "readings")',
+                     '    for table in ():\n        op.rename_table("readings_v2", "readings")',
+                     '    for table in range(0):\n        op.rename_table("readings_v2", "readings")'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
         returned = crg.revision_findings(revision(rename, '    return op.rename_table("readings_v2", "readings")'))
@@ -315,6 +317,16 @@ class RevisionTests(unittest.TestCase):
                      '    while flag:\n        return\n    op.rename_table("readings_v2", "readings")'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
+        index_sql = crg.revision_findings(revision(
+            '    op.execute("CREATE INDEX ix_readings ON readings (reset_readings(value))")', '    op.drop_index("ix_readings")'))
+        self.assertTrue(any("cannot be inspected: reset_readings" in f for f in index_sql), index_sql)
+        clean_sql = crg.revision_findings(revision(
+            '    op.execute("CREATE UNIQUE INDEX ix ON readings (lower(name), id) INCLUDE (value)")',
+            '    op.drop_index("ix")'))
+        self.assertEqual(clean_sql, [])
+        loop = crg.revision_findings(revision(rename, '    for table in ("readings_v2",):\n'
+                                                      '        op.rename_table(table, "readings")'))
+        self.assertEqual(loop, [])
         sql_running = crg.revision_findings(revision(
             "    op.execute(\"SELECT query_to_xml('SELECT reset_readings()', false, false, '')\")",
             '    op.execute("SELECT 1")'))
