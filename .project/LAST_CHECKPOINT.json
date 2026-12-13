@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T21:30:00Z",
+  "timestamp": "2026-12-13T21:15:00Z",
   "actor": "claude",
-  "event": "Bench acceptance re-run on the release code of f896f8b2 (main b0aa2f30): dashboard 50, refrigeration 12, offline auth 10+1, alerts 1, security 1 passed; the activation of f896f8b2 waits for the owner's approval in words.",
+  "event": "Owner approved the frontend-only activation of f896f8b2. prepare PASS (receipt 1153); execute (receipt 1154) failed the pinned tool's OAuth check (anonymous public / answered 200: the #2380 entry page) and rolled back to 42cb3a3a by itself (ROLLED_BACK_VERIFIED). Gate intact (dashboard paths 302 to /oauth2/start). Tool fixed (#2429, probe /api/runtime-identity); owner broker upgrade package staged.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Owner: approve in words the AI Lite activation (f896f8b2, ZIP d6cb02fc…, build DAzOp9KloHNSRkmgqe5Ox); agent then runs deploy.https-frontend prepare/execute and the post-checks; the same release carries the redesign for the site acceptance sheet (A3–A6, A8–A11). Backend: B0 plan and copy C (owner), then the single B3 command; the Stage A set is fresh until ~2026-12-14 19:00 UTC.",
+  "next_action": "Owner: install the broker upgrade package broker-1.20.1-gate-097af75a (installer upgrade; tool pin 3c507d9e…, broker 1.20.1). Agent then reruns deploy.https-frontend prepare/execute of the approved f896f8b2 and the post-checks; rollback to 42cb3a3a on failure.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6903,7 +6903,7 @@
     },
     "release_gate": "classifier critical-infra only from five Compose files and offline-bundle.yml (#2370), not in this artifact and not applied by deploy.https-frontend; the shipped paths classify as frontend; owner decides",
     "package": "docs/operations/ai-lite-activation-package.md",
-    "status": "waiting_for_owner_approval",
+    "status": "approved_by_owner_waiting_for_broker_tool_upgrade",
     "superseded": {
       "source": "41f3377ecba2c53d4b5554dc1fb8616054401ba0",
       "zip_sha256": "afc2d40076f5cd05f82bac752d27d5791c9e078f56d67524ec0b9b7deb6131de"
@@ -6916,6 +6916,15 @@
       "security": 49159739326,
       "source": "b0aa2f30 (code equal to f896f8b2)",
       "result": "all GREEN"
+    },
+    "attempt_2026_12_13": {
+      "prepare_receipt": 1153,
+      "execute_receipt": 1154,
+      "result": "HTTPS_FRONTEND_FAILED anonymous public request answered 200; ROLLED_BACK_VERIFIED 42cb3a3a/YHcuSbhGBQwkBfBFAvrcn",
+      "cause": "#2380 made the public root an anonymous sign-in entry page; the pinned v2 tool still required 302 on /",
+      "after_rollback": "identities 42cb3a3a on :3105 and LAN; containers healthy; 43 GiB free; 1496 MiB available",
+      "fix": "#2429 (097af75a): GATE_PROBE_PATH=/api/runtime-identity must answer 302/401/403 anonymously",
+      "owner_package": "~/owner-outbox/broker-1.20.1-gate-097af75a (SHA256SUMS 3ff0c62c…)"
     }
   }
 }
