@@ -1099,6 +1099,11 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> boo
     if id(function) in stack or _is_lazy(function):
         return False
     inner = stack | {id(function)}
+    dialects = _dialect_names(function)
+
+    def truth(test):
+        return _branch_truth(test, dialects)  # production runs PostgreSQL (#2361 review)
+
     local = {**scope, **{node.name: node for node in function.body
                          if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
 
@@ -1112,20 +1117,20 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> boo
             if isinstance(statement, ast.Return):
                 return True
             if isinstance(statement, ast.If):
-                known = _constant_truth(statement.test)
+                known = truth(statement.test)
                 branches = [statement.body] if known else [statement.orelse] if known is False else \
                     [statement.body, statement.orelse]
             elif isinstance(statement, (ast.For, ast.AsyncFor)):
                 branches = [statement.orelse] if _empty_iterable(statement.iter) else [statement.body, statement.orelse]
             elif isinstance(statement, ast.While):
-                branches = [statement.orelse] if _constant_truth(statement.test) is False else \
+                branches = [statement.orelse] if truth(statement.test) is False else \
                     [statement.body, statement.orelse]
             elif isinstance(statement, (ast.With, ast.AsyncWith)):
                 branches = [statement.body]
             elif isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
                 # a finally that raises on every path overrides any return in the body, handlers or else (#2361
                 # review: `try: return` / `finally: raise …`)
-                if _block_ends(statement.finalbody, returns=False, ends_call=ends_call) and \
+                if _block_ends(statement.finalbody, truth=truth, returns=False, ends_call=ends_call) and \
                         not may_return(statement.finalbody):
                     branches = [statement.finalbody]
                 else:
@@ -1137,11 +1142,12 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> boo
                 branches = []
             if any(may_return(branch) for branch in branches):
                 return True
-            if _must_end(statement, returns=False, ends_call=ends_call):
+            if _must_end(statement, truth=truth, returns=False, ends_call=ends_call):
                 return False
         return False
 
-    return not may_return(function.body) and _block_ends(function.body, returns=False, ends_call=ends_call)
+    return not may_return(function.body) and \
+        _block_ends(function.body, truth=truth, returns=False, ends_call=ends_call)
 
 
 def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],

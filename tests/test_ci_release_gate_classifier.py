@@ -400,10 +400,14 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    try:\n        raise RuntimeError()\n'
                      '    except RuntimeError:\n        raise',
                      '    op.rename_table("readings_v2", "readings")\n    try:\n        return\n'
-                     '    finally:\n        raise RuntimeError("x")'):
+                     '    finally:\n        raise RuntimeError("x")',
+                     '    op.rename_table("readings_v2", "readings")\n'
+                     '    if op.get_bind().dialect.name == "postgresql":\n        raise RuntimeError("x")\n    return'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() raises", crg.revision_findings(revision(rename, body, failing)))
         for body in ('    op.rename_table("readings_v2", "readings")\n    if flag:\n        raise RuntimeError()',
+                     '    op.rename_table("readings_v2", "readings")\n'
+                     '    if op.get_bind().dialect.name == "sqlite":\n        raise RuntimeError("x")\n    return',
                      '    op.rename_table("readings_v2", "readings")\n    try:\n        return\n    finally:\n        if flag:\n'
                      '            raise RuntimeError("x")',
                      '    op.rename_table("readings_v2", "readings")\n    if flag:\n        _fail()'):
