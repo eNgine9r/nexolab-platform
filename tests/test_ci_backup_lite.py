@@ -209,8 +209,6 @@ class Fixture(unittest.TestCase):
         self.key = keys / "dr-backup.key"
         self.key.write_bytes(KEY)
         self.key.chmod(0o600)
-        self.password = keys / "restore-check.password"
-        self.password.write_text("restore-check", encoding="utf-8")
         self.dr = {"schema_version": 1, "kind": "nexolab-dr-scheduled-backup", "repository": "eNgine9r/nexolab-platform",
                    "source_commit": COMMIT, "output_dir": str(self.backups), "key_file": str(self.key),
                    "lock_file": "/run/nexolab-dr-backup/backup.lock", "metrics_file": str(self.tmp / "dr-backup.prom"),
@@ -238,8 +236,6 @@ class Fixture(unittest.TestCase):
                              "object_storage": "nexolab/object-storage:test", "mqtt": "eclipse-mosquitto:2.0.22"}
         restore["approved_image_ids"] = ["sha256:" + "1" * 64]
         restore["production_hosts"] = ["192.0.2.10"]
-        restore["local_auth"] = {"username": "restore-check", "password_file": str(self.password),
-                                 "organization_id": "00000000-0000-0000-0000-000000002360"}
         restore["objectives_file"] = str(ROOT / "security" / "disaster-recovery-assets.json")
         for key, value in overrides.items():
             if value is None:
@@ -534,6 +530,30 @@ class ConfigTests(Fixture):
         self.assertTrue(raw["metrics_file"].startswith("/home/nexolab/nexolab-platform/runtime/observability/"))
         self.assertIsInstance(bl.load_config(self.config()), bl.Config)
 
+    def test_the_restore_check_needs_no_password(self) -> None:
+        """#2376: no restore-check account or password file; the #2360 fields are refused with a clear message."""
+        self.assertNotIn("local_auth", json.loads(EXAMPLE.read_text(encoding="utf-8"))["restore"])
+        self.assertNotIn("local_auth", bl.load_config(self.config()).restore)
+        for stale in ({"username": "restore-check"}, {"password_file": "/etc/nexolab/backup-lite-restore-check.password"},
+                      {"organization_id": "00000000-0000-0000-0000-000000002360"}):
+            data = json.loads(self.config().read_text(encoding="utf-8"))
+            data["restore"]["local_auth"] = stale
+            path = self.tmp / "stale.json"
+            path.write_text(json.dumps(data), encoding="utf-8")
+            with self.subTest(stale=stale), self.assertRaisesRegex(bl.Blocked, "needs no password"):
+                bl.load_config(path)
+            self.assertEqual(bl.execute(path, deps=self.deps()), bl.EXIT_BLOCKED)
+        self.assertEqual(self.steps.calls, [])
+        data = json.loads(self.config().read_text(encoding="utf-8"))
+        data["restore"]["local_auth"] = {"issuer": "urn:nexolab:local", "audience": "nexolab-api"}
+        path = self.tmp / "issuer.json"
+        path.write_text(json.dumps(data), encoding="utf-8")
+        bl.Runner(bl.load_config(path), self.deps()).validate_restore_config()  # the restore tool accepts it
+        self.assertEqual(self.run_once(), bl.EXIT_OK)
+        restore_config = self.steps.restore_configs[-1]
+        self.assertEqual(restore_config["mode"], "local")
+        self.assertNotIn("local_auth", restore_config)
+
 
 class RetentionTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -797,6 +817,7 @@ class OwnerPackageTests(unittest.TestCase):
             self.assertTrue((ROOT / path).is_file(), path)
         needed = {f"scripts/{name}" for name in (*bl.TOOLS.values(), *bl.RESTORE_SUPPORT_FILES)}
         needed |= {"scripts/nexolab-backup-lite.py", "security/disaster-recovery-assets.json",
+                   "docs/operations/backup-lite/install-backup-lite.py",
                    "infrastructure/systemd/nexolab-backup-lite.service",
                    "infrastructure/systemd/nexolab-backup-lite.timer",
                    "infrastructure/systemd/nexolab-backup-lite.example.json"}

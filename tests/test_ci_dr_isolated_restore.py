@@ -7,10 +7,13 @@ without touching any container, network or host. unittest style so the Core CI
 """
 from __future__ import annotations
 
+import base64
+import contextlib
 import hashlib
 import importlib.util
 import io
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -561,6 +564,7 @@ class ReceiptTests(unittest.TestCase):
 MiB = 1024**2
 GiB = 1024**3
 LOCAL_PREFIX = "nx-dr-lite-unit-test"
+ACCOUNT_ID = "5d0c3a52-6f5e-4c1b-9a43-0d1c2b3a4f50"
 
 
 def backup_receipt_for(bundle: Path, *, key: bytes = KEY) -> dict:
@@ -574,8 +578,7 @@ def backup_receipt_for(bundle: Path, *, key: bytes = KEY) -> dict:
 
 
 def local_config(tmp: Path, bundle: Path, receipt: Path, key_path: Path, **overrides) -> Path:
-    password = tmp / "password"
-    password.write_text("pw", encoding="utf-8")
+    """#2376: no local_auth (no restore-check password) in local mode."""
     config = {
         "schema_version": 1, "kind": "nexolab-dr-isolated-restore", "mode": "local",
         "media": {"bundle": str(bundle), "backup_receipt": str(receipt)},
@@ -584,7 +587,6 @@ def local_config(tmp: Path, bundle: Path, receipt: Path, key_path: Path, **overr
         "images": {"telemetry": "t:1", "postgres": "p:1", "object_storage": "o:1", "mqtt": "m:1"},
         "approved_image_ids": ["sha256:" + "1" * 64],
         "production_hosts": ["192.0.2.10"],
-        "local_auth": {"username": "admin", "password_file": str(password), "organization_id": ORG},
         "local_resources": {"watch_interval_seconds": 60},
     }
     for key, value in overrides.items():
@@ -734,8 +736,11 @@ class StubbedLocalRestore(ir.Restore):
         self.checks.add("isolation.container_egress_blocked", True)
         return {"reachable": []}
 
+    def select_check_account(self):
+        return {"account_id": ACCOUNT_ID, "subject": ACCOUNT_ID, "organization_id": ORG}
+
     def probe_application(self, dashboards):
-        self.checks.add("local_auth.login_with_restored_keys", True, {"token_signature": {"verified": True}})
+        self.checks.add(ir.LOCAL_TOKEN_CHECK, True, {"token_signature": {"verified": True}})
         return {"dashboards": []}
 
     def _domains(self):
@@ -992,8 +997,10 @@ class LocalModeRunTests(LocalFixture):
         self.assertIsNone(receipt["inputs"]["destination_identity_sha256"])
         names = {i["name"] for i in receipt["checks"]}
         self.assertTrue({"local.backup_receipt_verified", "stream.matches_backup_receipt", "resources.preflight",
-                         "resources.container_limits", "resources.memory_watch"} <= names)
-        self.assertTrue(names.isdisjoint({"custody.verified", "stream.matches_custody_manifest"}))
+                         "resources.container_limits", "resources.memory_watch", ir.LOCAL_TOKEN_CHECK} <= names)
+        self.assertTrue(names.isdisjoint({"custody.verified", "stream.matches_custody_manifest",
+                                          "local_auth.login_with_restored_keys"}))
+        self.assertIn("token", receipt["stores"]["local-auth-private-key"]["verification"])
         self.assertFalse((self.tmp / "work" / "plaintext").exists())
         self.assertFalse((self.tmp / "work" / "runtime-secrets").exists())
         for call in (c for c in docker.calls if c[0] == "run"):
@@ -1086,6 +1093,306 @@ class LocalModeRunTests(LocalFixture):
         self.assertEqual(ir.evaluate_status(site, rehearsal=False), "FAIL")
         self.assertEqual(ir.evaluate_status(site, rehearsal=True), "FAIL")
         self.assertIn("same-host check; not off-device DR evidence (#1632)", ir.LOCAL_STATEMENT)
+
+
+# ----------------------------------------------------------------- #2376 mode=local: no restore-check password
+
+
+def rsa_pair() -> tuple[bytes, bytes]:
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    private = key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                serialization.NoEncryption())
+    public = key.public_key().public_bytes(serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo)
+    return private, public
+
+
+def jwt_parts(token: str) -> tuple[dict, dict]:
+    def decode(part: str) -> dict:
+        return json.loads(base64.urlsafe_b64decode(part + "=" * (-len(part) % 4)))
+    header, payload, _signature = token.split(".")
+    return decode(header), decode(payload)
+
+
+def _load_service_authentication():
+    """The Telemetry Service's own JWT verifier (imports only PyJWT and the standard library)."""
+    path = ROOT / "services/telemetry-service/app/security/authentication.py"
+    spec = importlib.util.spec_from_file_location("nexolab_telemetry_authentication_2376", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class TokenFakeDocker(LocalFakeDocker):
+    """The restored stack. psql answers the account query and keeps the session rows; the probe accepts a token the
+    way the Telemetry Service does (signature with the restored public key, typ, an unrevoked session of the subject)."""
+
+    def __init__(self, public_pem: bytes, *, account: dict | None, forged_status: int = 401, **kwargs) -> None:
+        super().__init__(**kwargs)
+        self.public_pem = public_pem
+        self.account = account
+        self.forged_status = forged_status
+        self.sql: list[str] = []
+        self.sessions: dict[str, dict] = {}
+        self.tokens: list[str] = []
+        self.probe_images: list[list[dict]] = []
+
+    def __call__(self, *args, input_bytes=None, stdin=None, check=True, timeout=600):
+        if args[0] == "exec" and "psql" in args:
+            self.calls.append(list(args))
+            sql = (input_bytes or b"").decode()
+            self.sql.append(sql)
+            out = b""
+            if sql == ir.CHECK_ACCOUNT_SQL:
+                out = json.dumps(self.account).encode() if self.account else b""
+            elif sql.startswith("INSERT INTO security_local_sessions"):
+                match = re.search(r"VALUES \('([0-9a-f-]{36})', '([^']+)', '([0-9a-f]{64})'", sql)
+                self.sessions[match.group(1)] = {"account_id": match.group(2), "revoked": False}
+                out = match.group(1).encode()
+            elif sql.startswith("UPDATE security_local_sessions SET revoked_at = now()"):
+                self.sessions[re.search(r"id = '([0-9a-f-]{36})'", sql).group(1)]["revoked"] = True
+            return subprocess.CompletedProcess(list(args), 0, out, b"")
+        if args[0] == "exec" and ir.TOKEN_PROBE in args:
+            self.calls.append(list(args))
+            cfg = json.loads(input_bytes)
+            self.tokens.append(cfg["token"])
+            self.probe_images.append(cfg.get("images", []))
+            _header, claims = jwt_parts(cfg["token"])
+            session = self.sessions.get(claims["sid"])
+            accepted = (ir.verify_rs256(cfg["token"], self.public_pem)["verified"] and claims["typ"] == "access"
+                        and session is not None and not session["revoked"]
+                        and session["account_id"] == self.account["account_id"]
+                        and claims["sub"] == self.account["subject"])
+            forged = ir.verify_rs256(cfg["forged_token"], self.public_pem)["verified"]
+            out = {"ready": {"status_code": 200, "body": {"status": "ready"}},
+                   "forged_status": 200 if forged else self.forged_status,
+                   "session_status": 200 if accepted else 401,
+                   "session_provider": "nexolab-local" if accepted else None,
+                   "session_subject_matches": accepted and cfg["subject"] == self.account["subject"],
+                   "session_member_of_organization": accepted and cfg["organization_id"] == self.account["organization_id"],
+                   "authorized_status": 200 if accepted else 401, "dashboards": [], "image_content": []}
+            return subprocess.CompletedProcess(list(args), 0, json.dumps(out).encode(), b"")
+        return super().__call__(*args, input_bytes=input_bytes, stdin=stdin, check=check, timeout=timeout)
+
+
+class LocalTokenAuthTests(LocalFixture):
+    ACCOUNT = {"account_id": ACCOUNT_ID, "subject": ACCOUNT_ID, "organization_id": ORG}
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.private_pem, self.public_pem = rsa_pair()
+        self.plaintext = self.tmp / "plaintext-fixture"
+        (self.plaintext / "local-auth").mkdir(parents=True)
+        (self.plaintext / "local-auth" / "private.pem").write_bytes(self.private_pem)
+        (self.plaintext / "local-auth" / "public.pem").write_bytes(self.public_pem)
+        self.entries = {"local-auth-private-key": {"path": "local-auth/private.pem"},
+                        "local-auth-public-key": {"path": "local-auth/public.pem"}}
+
+    def token_restore(self, account=ACCOUNT, **kwargs):
+        docker = TokenFakeDocker(self.public_pem, account=account, **kwargs)
+        return self.local_restore(docker), docker
+
+    def probe(self, restore):
+        restore.restore_local_auth(self.plaintext, self.entries)
+        restore.check_account = restore.select_check_account()
+        printed = io.StringIO()
+        with contextlib.redirect_stdout(printed), contextlib.redirect_stderr(printed):
+            data = restore.probe_application([])
+        return data, printed.getvalue()
+
+    def token_check(self, restore) -> dict:
+        return next(i for i in restore.checks.items if i["name"] == ir.LOCAL_TOKEN_CHECK)
+
+    def test_local_mode_takes_no_password_and_site_and_rehearsal_keep_it(self) -> None:
+        config = ir.load_config(local_config(self.tmp, self.bundle, self.receipt_path, self.key))
+        self.assertEqual(config.local_auth, {"issuer": "urn:nexolab:local", "audience": "nexolab-api"})
+        for stale in ({"username": "admin"}, {"password_file": str(self.tmp / "pw")}, {"organization_id": ORG}):
+            with self.subTest(stale=stale), self.assertRaisesRegex(ir.Refused, "uses no restore-check password"):
+                ir.load_config(local_config(self.tmp, self.bundle, self.receipt_path, self.key, local_auth=stale))
+        with self.assertRaisesRegex(ir.Refused, "only local_auth.issuer and local_auth.audience"):
+            ir.load_config(local_config(self.tmp, self.bundle, self.receipt_path, self.key,
+                                        local_auth={"provider": "x"}))
+        with self.assertRaisesRegex(ir.Refused, "printable"):
+            ir.load_config(local_config(self.tmp, self.bundle, self.receipt_path, self.key,
+                                        local_auth={"issuer": "urn:site\nAUTH_MODE=disabled"}))
+        custom = ir.load_config(local_config(self.tmp, self.bundle, self.receipt_path, self.key,
+                                             local_auth={"issuer": "urn:site", "audience": "site-api"}))
+        self.assertEqual(custom.local_auth, {"issuer": "urn:site", "audience": "site-api"})
+        with self.assertRaisesRegex(ir.Refused, r"local_auth \(username, password_file, organization_id\) is required"):
+            ir.load_config(base_config(self.tmp, self.bundle, self.custody_path, self.key, local_auth=None))
+        for mode in ("site", "rehearsal"):
+            with self.subTest(mode=mode), self.assertRaisesRegex(ir.Refused, "local_auth.username is required"):
+                ir.load_config(base_config(self.tmp, self.bundle, self.custody_path, self.key, mode=mode,
+                                           local_auth={"password_file": str(self.tmp / "pw"), "organization_id": ORG}))
+        self.assertIn("local_auth.login_with_restored_keys", ir.REQUIRED_CHECKS)
+        self.assertNotIn(ir.LOCAL_TOKEN_CHECK, ir.REQUIRED_CHECKS)
+        self.assertIn(ir.LOCAL_TOKEN_CHECK, ir.LOCAL_REQUIRED_CHECKS)
+        self.assertNotIn("local_auth.login_with_restored_keys", ir.LOCAL_REQUIRED_CHECKS)
+
+    def test_only_the_chosen_organizations_images_are_fetched(self) -> None:
+        """#2384 review: the image API is scoped to the caller's organization; other organizations' images would 404."""
+        restore, docker = self.token_restore()
+        other = "00000000-0000-4000-8000-0000000000bb"
+        restore.image_rows = [
+            {"id": "img-a1", "equipment_id": "eq-a", "sha256": "1" * 64, "organization_id": ORG},
+            {"id": "img-b1", "equipment_id": "eq-b", "sha256": "2" * 64, "organization_id": other},
+            {"id": "img-a2", "equipment_id": "eq-a", "sha256": "3" * 64, "organization_id": ORG},
+        ]
+        self.probe(restore)
+        self.assertEqual([i["id"] for i in docker.probe_images[0]], ["img-a1", "img-a2"])
+        self.assertTrue(any("1 equipment image(s) belong to another organization" in w for w in restore.warnings))
+
+    def test_the_token_is_signed_with_the_restored_key_and_never_written(self) -> None:
+        restore, docker = self.token_restore()
+        data, printed = self.probe(restore)
+        check = self.token_check(restore)
+        self.assertTrue(check["passed"], check)
+        self.assertEqual(len(docker.tokens), 1)
+        token = docker.tokens[0]
+        header, claims = jwt_parts(token)
+        self.assertEqual(header, {"alg": "RS256", "typ": "JWT"})
+        self.assertEqual(tuple(claims), ir.LOCAL_TOKEN_CLAIMS)  # exactly the claims the service issues and checks
+        self.assertEqual((claims["iss"], claims["aud"], claims["sub"], claims["typ"]),
+                         ("urn:nexolab:local", "nexolab-api", ACCOUNT_ID, "access"))
+        self.assertEqual(claims["nbf"], claims["iat"])
+        self.assertEqual(claims["exp"] - claims["iat"], ir.LOCAL_TOKEN_SECONDS)
+        self.assertLessEqual(abs(claims["iat"] - ir.utc_now().timestamp()), 60)
+        self.assertRegex(claims["jti"], ir.UUID)
+        self.assertTrue(ir.verify_rs256(token, self.public_pem)["verified"])  # the restored key signed it
+        # the session it names was added to the restored database for the chosen account, and revoked afterwards
+        self.assertEqual(list(docker.sessions), [claims["sid"]])
+        self.assertEqual(docker.sessions[claims["sid"]], {"account_id": ACCOUNT_ID, "revoked": True})
+        self.assertTrue(all(call[call.index("psql") - 1] == f"{LOCAL_PREFIX}-postgres"
+                            for call in docker.calls if "psql" in call))
+        insert = next(sql for sql in docker.sql if sql.startswith("INSERT"))
+        self.assertIn(f"interval '{ir.LOCAL_SESSION_SECONDS} seconds'", insert)
+        self.assertIn(ir.LOCAL_SESSION_USER_AGENT, insert)
+        self.assertIsNone(restore._signing_key)  # the key object is dropped after signing
+        # the token reaches the restored API on stdin only: never argv, SQL, the receipt, stdout or a file
+        self.assertEqual(sum(ir.TOKEN_PROBE in call for call in docker.calls), 1)
+        self.assertFalse(any(token in part for call in docker.calls for part in call))
+        self.assertFalse(any(token in sql for sql in docker.sql))
+        self.assertNotIn(token, printed)
+        recorded = json.dumps({"checks": restore.checks.items, "application": data, "warnings": restore.warnings})
+        self.assertNotIn(token, recorded)
+        self.assertNotIn(claims["sid"], recorded)
+        private_line = self.private_pem.decode().splitlines()[1]
+        for path in self.tmp.rglob("*"):
+            if path.is_file() and self.plaintext not in path.parents:
+                content = path.read_bytes()
+                self.assertNotIn(token.encode(), content, path)
+                self.assertNotIn(private_line.encode(), content, path)
+        # the receipt records that it passed and the claim names; no account, organization or claim value
+        detail = check["detail"]
+        self.assertEqual(detail["claims_checked"], list(ir.LOCAL_TOKEN_CLAIMS))
+        self.assertEqual(detail["token_signature"], {"verified": True})
+        self.assertEqual((detail["forged_token_status"], detail["session_status"], detail["authorized_request_status"]),
+                         (401, 200, 200))
+        for value in (ACCOUNT_ID, ORG, "urn:nexolab:local", "nexolab-api"):
+            self.assertNotIn(value, json.dumps(detail))
+        self.assertEqual(data["token_signature"], {"verified": True})
+
+    @unittest.skipUnless(importlib.util.find_spec("jwt"), "PyJWT is not installed (the Telemetry Service venv has it)")
+    def test_the_telemetry_service_verifier_accepts_the_token_and_rejects_another_key(self) -> None:
+        authentication = _load_service_authentication()
+        restore, docker = self.token_restore()
+        self.probe(restore)
+        token = docker.tokens[0]
+        verifier = authentication.JwtAuthenticator(public_key=self.public_pem.decode(), algorithm="RS256",
+                                                   issuer="urn:nexolab:local", audience="nexolab-api",
+                                                   provider="nexolab-local")
+        claims = verifier.verify("Bearer " + token)
+        self.assertEqual((claims.subject, claims.token_type, claims.provider), (ACCOUNT_ID, "access", "nexolab-local"))
+        self.assertEqual(claims.session_id, next(iter(docker.sessions)))
+        _other_private, other_public = rsa_pair()
+        other = authentication.JwtAuthenticator(public_key=other_public.decode(), algorithm="RS256",
+                                                issuer="urn:nexolab:local", audience="nexolab-api",
+                                                provider="nexolab-local")
+        with self.assertRaises(authentication.InvalidBearerTokenError):
+            other.verify("Bearer " + token)
+
+    def test_no_eligible_account_fails_the_check_without_a_session_or_token(self) -> None:
+        restore, docker = self.token_restore(account=None)
+        data, _printed = self.probe(restore)
+        check = self.token_check(restore)
+        self.assertFalse(check["passed"])
+        self.assertIn("no active local account", check["detail"]["reason"])
+        self.assertEqual(data["dashboards"], [])
+        self.assertFalse(any(sql.startswith(("INSERT", "UPDATE")) for sql in docker.sql))
+        self.assertFalse(any(ir.TOKEN_PROBE in call for call in docker.calls))
+        self.assertIsNone(restore._signing_key)
+
+    def test_a_forged_signature_accepted_by_the_api_fails_the_check(self) -> None:
+        restore, _docker = self.token_restore(forged_status=200)
+        self.probe(restore)
+        check = self.token_check(restore)
+        self.assertFalse(check["passed"])
+        self.assertEqual(check["detail"]["forged_token_status"], 200)
+
+    def test_the_account_and_organization_are_read_from_the_restored_database(self) -> None:
+        restore, docker = self.token_restore()
+        self.assertEqual(restore.select_check_account(), self.ACCOUNT)
+        select = docker.sql[-1]
+        self.assertEqual(select, ir.CHECK_ACCOUNT_SQL)
+        self.assertTrue(select.startswith("SELECT"))
+        for verb in ("INSERT", "UPDATE", "DELETE"):
+            self.assertNotIn(verb, select)
+        for rule in ("a.is_active", "i.is_active", "i.provider = 'nexolab-local'", "m.is_active", "o.is_active",
+                     "'administrator'", "'telemetry.read'", "'dashboard.read'"):
+            self.assertIn(rule, select)
+        self.assertEqual(docker.calls[-1][:3], ["exec", "-i", "-e"])
+        self.assertIn(f"{LOCAL_PREFIX}-postgres", docker.calls[-1])  # the restored container, never production
+        restore.pg_password, restore.os_access, restore.os_secret = "x", "y", "z"
+        for account, organization in ((self.ACCOUNT, ORG), (None, ir.DEFAULT_ORGANIZATION_ID)):
+            restore.check_account = account
+            restore.start_telemetry()
+            env = (restore.secrets_dir / "telemetry.env").read_text(encoding="utf-8")
+            (restore.secrets_dir / "telemetry.env").unlink()
+            self.assertIn(f"AUTH_DEFAULT_ORGANIZATION_ID={organization}\n", env)
+            self.assertNotIn("password", env.lower())
+        docker.account = {"account_id": "x'; DROP TABLE security_local_accounts; --", "subject": "s",
+                          "organization_id": ORG}
+        with self.assertRaisesRegex(ir.RestoreFailed, "unexpected restore-check account row"):
+            restore.select_check_account()
+        with self.assertRaisesRegex(ir.RestoreFailed, "not safe identifiers"):
+            ir.session_insert_sql(str(ir.uuid.uuid4()), "x'; --", "0" * 64)
+
+    def test_site_and_rehearsal_still_log_in_with_the_password(self) -> None:
+        signing = ir.load_signing_key(self.private_pem)
+        token = ir.sign_rs256({"iss": "urn:nexolab:local", "aud": "nexolab-api", "sub": "s", "iat": 1, "exp": 2},
+                              signing)
+
+        class LoginDocker(FakeDocker):
+            inputs: list[dict] = []
+
+            def __call__(self, *args, input_bytes=None, **kwargs):
+                if args[0] == "exec" and ir.PROBE in args:
+                    self.calls.append(list(args))
+                    self.inputs.append(json.loads(input_bytes))
+                    return subprocess.CompletedProcess(list(args), 0, json.dumps({
+                        "ready": {}, "login_status": 200, "access_token": token, "session_status": 200,
+                        "dashboards": [], "image_content": []}).encode(), b"")
+                if args[0] == "run":
+                    self.calls.append(list(args))
+                    return subprocess.CompletedProcess(list(args), 0, b'{"ok": true}', b"")
+                return super().__call__(*args, input_bytes=input_bytes, **kwargs)
+
+        docker = LoginDocker()
+        restore = self.restore(docker)  # rehearsal
+        restore.restore_local_auth(self.plaintext, self.entries)
+        self.assertIsNone(restore._signing_key)  # the key is never kept outside mode=local
+        restore.probe_application([])
+        login = next(i for i in restore.checks.items if i["name"] == "local_auth.login_with_restored_keys")
+        self.assertTrue(login["passed"], login)
+        self.assertEqual((docker.inputs[0]["username"], docker.inputs[0]["password"]), ("admin", "pw"))
+        self.assertFalse(any(ir.TOKEN_PROBE in call for call in docker.calls))
+        self.assertFalse(any("psql" in call for call in docker.calls))
+        self.assertFalse(any(i["name"] == ir.LOCAL_TOKEN_CHECK for i in restore.checks.items))
+        self.assertIn('"/api/v1/auth/local/login"', ir.PROBE)
 
 
 if __name__ == "__main__":
