@@ -107,6 +107,16 @@ Further handlers (Stage 3 backend recreation) come as separate reviewed releases
 
 `docker.container` failed for containers with a bind mount (for example the Telemetry Service): the template read `.Name`, which a bind mount does not have. The mounts line now uses `index . "Name"`, which is empty for a bind mount. Read-only; nothing else changes. Installed by the owner together with the next broker change.
 
+## HTTPS release tool: the OAuth gate on a protected path (2026-12-13)
+
+#2380 made the public root `/` the gateway's own sign-in entry page. It answers an anonymous request with 200 by design.
+
+The pinned HTTPS tool still required a 302 on `/`. On 2026-12-13, `deploy.https-frontend execute` of the owner-approved `f896f8b2` therefore failed and rolled back to `42cb3a3a` by itself (receipt 1154, `ROLLED_BACK_VERIFIED`). The gate was intact: every dashboard path answered 302 to `/oauth2/start`.
+
+The tool now proves the gate on `GATE_PROBE_PATH = "/api/runtime-identity"`, a path the dashboard itself answers. An anonymous public request there must get 302, 401 or 403. Its identity must never reach the request. Nothing else changes.
+
+To install, the owner runs the installer's `upgrade` with the payload of this commit. This also brings broker 1.20.1 (#2374), which is not yet installed.
+
 ## Standing grants for frontend releases (v1.8, #1881)
 
 The owner can let the agent release the **frontend** without a per-run approval. A grant does not add a privilege: every grantable op already exists and keeps all its run-time checks. It only replaces the single-use approval for a fixed set of ops.

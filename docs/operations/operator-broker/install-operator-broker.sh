@@ -31,7 +31,7 @@ declare -A PIN=(
   [nexolab-storage-inventory.sh]=a8f4b9c96f1f98b6fafa72c1782cdfc6590d0640f0dcc04ee43c43ef93d1703b
   [wp2c-stage3-backend.py]=b3176baff391b104dd71c876d9b2aef97bf871954aa3fbf4bb082f45fe5acac4
   [wp2c-stage2-frontend.py]=bcbb9788a36ba717e43d8717ea790714f147b87bb77af995cc64a29acd3086cb
-  [nexolab-https-frontend-release.py]=b2310ef0660d830399f9b67bbbf1c4f2c1b38e36c6561d815a077f82e18c50fe
+  [nexolab-https-frontend-release.py]=3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856
 )
 LIB=/usr/local/lib/nexolab-operator
 UNIT_DIR=/etc/systemd/system
