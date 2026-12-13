@@ -4,7 +4,7 @@ set -Eeuo pipefail
 usage() {
   cat <<'EOF'
 Usage: build-frontend-release-artifact.sh --platform linux/arm64|linux/amd64 \
-  --api-base-url URL|same-origin --websocket-url URL|same-origin --auth-provider PROVIDER \
+  --api-base-url URL|same-origin --websocket-url URL|same-origin --auth-provider PROVIDER [--assistant on|off] \
   --organization-id UUID --output DIR [--external-https]
 
 Builds a self-contained production Dashboard runtime artifact for a target Linux
@@ -24,6 +24,10 @@ AUTH_PROVIDER=""
 ORGANIZATION_ID=""
 OUTPUT=""
 EXTERNAL_HTTPS_STAGE=false
+# AI-11 (#2288): the «AI Асистент» is off unless the release turns it on (an owner-approved build). It is a build
+# input only: the artifact's files and runtime contract keep their exact set, which the installed deploy tools require
+# (#2424 review); the workflow run records the choice in its name.
+ASSISTANT=off
 
 while (($#)); do
   case "$1" in
@@ -34,6 +38,7 @@ while (($#)); do
     --organization-id) ORGANIZATION_ID="${2:?}"; shift 2 ;;
     --output) OUTPUT="${2:?}"; shift 2 ;;
     --external-https) EXTERNAL_HTTPS_STAGE=true; shift ;;
+    --assistant) ASSISTANT="${2:?}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) echo "ERROR: unknown argument: $1" >&2; usage >&2; exit 64 ;;
   esac
@@ -43,6 +48,7 @@ done
   echo "ERROR: --platform must be linux/arm64 or linux/amd64" >&2
   exit 64
 }
+[[ "$ASSISTANT" == on || "$ASSISTANT" == off ]] || { echo "ERROR: --assistant must be on or off" >&2; exit 64; }
 if [[ "$API_BASE_URL" == same-origin || "$WEBSOCKET_URL" == same-origin ]]; then
   # LOCAL_LAN same-origin profile (#1734 WP2c Stage 2): the browser uses the origin that
   # served the page (the LAN gateway), so no host IP is compiled in. Both endpoints
@@ -133,6 +139,7 @@ docker buildx build \
   --build-arg "NEXT_PUBLIC_NEXOLAB_AUTH_PROVIDER=$AUTH_PROVIDER" \
   --build-arg "NEXT_PUBLIC_NEXOLAB_EXTERNAL_HTTPS_STAGE=$EXTERNAL_HTTPS_STAGE" \
   --build-arg "NEXT_PUBLIC_NEXOLAB_ORGANIZATION_ID=$ORGANIZATION_ID" \
+  --build-arg "NEXT_PUBLIC_NEXOLAB_ASSISTANT=$ASSISTANT" \
   --build-arg "NEXOLAB_SOURCE_COMMIT=$SOURCE_SHA" \
   .
 

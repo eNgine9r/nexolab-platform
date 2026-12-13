@@ -1,4 +1,6 @@
 name: Frontend Release Artifact
+# AI-11 (#2288): the assistant switch is visible on every run (the artifact format stays unchanged)
+run-name: "Frontend Release Artifact ${{ inputs.source_ref }} assistant=${{ inputs.assistant }}"
 
 on:
   workflow_dispatch:
@@ -20,6 +22,12 @@ on:
       organization_id:
         description: Default organization UUID
         required: true
+      assistant:
+        description: "AI-11 (#2288): build with the «AI Асистент» on (owner-approved release) or off"
+        required: true
+        type: choice
+        options: ["off", "on"]
+        default: "off"
       external_origin:
         description: Optional existing Google-protected HTTPS origin; builds a second artifact at the same SHA
         required: false
@@ -56,6 +64,7 @@ jobs:
           WEBSOCKET_URL: ${{ inputs.websocket_url }}
           AUTH_PROVIDER: ${{ inputs.auth_provider }}
           ORGANIZATION_ID: ${{ inputs.organization_id }}
+          ASSISTANT: ${{ inputs.assistant }}
         run: |
           set -euo pipefail
           scripts/build-frontend-release-artifact.sh \
@@ -64,6 +73,7 @@ jobs:
             --websocket-url "$WEBSOCKET_URL" \
             --auth-provider "$AUTH_PROVIDER" \
             --organization-id "$ORGANIZATION_ID" \
+            --assistant "$ASSISTANT" \
             --output "${{ runner.temp }}/nexolab-frontend-release"
 
       - name: Upload verified frontend release
@@ -82,6 +92,7 @@ jobs:
           EXTERNAL_ORIGIN: ${{ inputs.external_origin }}
           AUTH_PROVIDER: ${{ inputs.auth_provider }}
           ORGANIZATION_ID: ${{ inputs.organization_id }}
+          ASSISTANT: ${{ inputs.assistant }}
         run: |
           set -euo pipefail
           external_websocket="${EXTERNAL_ORIGIN/#https:/wss:}"
@@ -91,6 +102,7 @@ jobs:
             --websocket-url "${external_websocket%/}/api/v1/telemetry/live" \
             --auth-provider "$AUTH_PROVIDER" \
             --organization-id "$ORGANIZATION_ID" \
+            --assistant "$ASSISTANT" \
             --external-https \
             --output "${{ runner.temp }}/nexolab-external-frontend-release"
 
