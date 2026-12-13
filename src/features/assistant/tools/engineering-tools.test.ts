@@ -437,6 +437,65 @@ describe("engineering tools (#2278)", () => {
     expect(aggregate.url.searchParams.get("statistics")).toBe("true");
   });
 
+  it("computes the same statistics from raw readings on a server without aggregated history (#2283)", async () => {
+    // the deployed backend 75ceb465 predates #1811: /history/aggregate answers 404
+    const readings = (url: URL) => {
+      const from = Date.parse(url.searchParams.get("from") as string);
+      const to = Date.parse(url.searchParams.get("to") as string);
+      const items = [];
+      for (let t = Math.ceil(from / 60_000) * 60_000; t < to; t += 60_000) {
+        const value = 2 + ((t / 60_000) % 5); // 2, 3, 4, 5, 6 repeating
+        for (const channel of ["rs485-sdm120:1-S01", "rs485-sdm120:1-S02"]) {
+          items.push({
+            ...sample(channel, "XJP60D-S:rs485-sdm120:1"),
+            event_id: `${channel}-${t}`,
+            captured_at: new Date(t).toISOString(),
+            value: channel.endsWith("S02") ? value + 100 : value,
+          });
+        }
+      }
+      items.reverse();
+      const limit = Number(url.searchParams.get("limit") ?? 1000);
+      const page = items.slice(0, limit);
+      return new Response(
+        JSON.stringify({
+          items: page,
+          count: page.length,
+          limit,
+          offset: 0,
+          next_offset: null,
+          snapshot_at: null,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    };
+    const { context, calls } = fakeApi({
+      "/api/v1/telemetry/history/aggregate": () =>
+        new Response(JSON.stringify({ detail: "Not Found" }), { status: 404 }),
+      "/api/v1/telemetry/history": readings,
+    });
+    const result = (await runAssistantTool("get_temperature_statistics", context, {
+      equipmentId,
+      channelIds: ["rs485-sdm120:1-S01"],
+      timeRange: { type: "relative", hours: 24 },
+    })) as Awaited<ReturnType<(typeof ASSISTANT_TOOLS)["get_temperature_statistics"]>>;
+    expect(result.status).toBe("available");
+    const item = result.items.find((entry) => entry.channelId === "rs485-sdm120:1-S01")!;
+    // only this channel's readings, although the raw read names the device and metric only
+    expect(item).toMatchObject({ minimum: 2, maximum: 6, invalidCount: 0 });
+    expect(item.average).toBeCloseTo(4, 1);
+    expect(item.validCount).toBeGreaterThan(1400);
+    expect(item.provenance.source).toContain("raw readings; this server has no aggregated history");
+    expect(item.series.length).toBeGreaterThan(0);
+    const raw = calls.filter((call) => call.url.pathname === "/api/v1/telemetry/history");
+    expect(raw.length).toBeGreaterThan(0);
+    for (const call of raw) {
+      expect(call.url.searchParams.get("metric")).toBe("temperature");
+      expect(call.url.searchParams.get("equipment_id")).toBe("XJP60D-S:rs485-sdm120:1");
+      expect(call.url.searchParams.has("channel_id")).toBe(false);
+    }
+  });
+
   it("reads the whole latest-series catalog, page by page (#2278 review)", async () => {
     const json = (body: unknown) =>
       new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });

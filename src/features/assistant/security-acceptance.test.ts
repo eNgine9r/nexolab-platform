@@ -6,7 +6,12 @@ import { describe, expect, it } from "vitest";
 import type { ToolRunner } from "./fast-mode/fast-answer";
 import type { ParseContext } from "./fast-mode/parse-query";
 import { answerQuestion, type Explainer } from "./orchestration/orchestrate";
-import { AssistantToolError, createReadOnlyFetch, isAllowedAssistantPath } from "./tools/read-only-fetch";
+import {
+  AssistantToolError,
+  createReadOnlyFetch,
+  isAllowedAssistantPath,
+  isAllowedRawHistoryRequest,
+} from "./tools/read-only-fetch";
 
 /**
  * #2286 (AI-09): acceptance that the assistant never gives access beyond the normal interface and never performs a
@@ -357,7 +362,8 @@ describe("read-only transport (#2286, AI-09)", () => {
       `${API}/api/v1/telemetry/history`,
       variant((params) => params.delete("equipment_id")),
       variant((params) => params.delete("node_id")),
-      variant((params) => params.set("metric", "temperature")),
+      // a metric no engineering calculation reads raw; a second metric in one request
+      variant((params) => params.set("metric", "electrical.power.active")),
       variant((params) => params.append("metric", "temperature")),
       variant((params) => params.set("channel_id", "rs485:1-S01")),
       variant((params) => params.set("quality", "valid")),
@@ -405,6 +411,23 @@ describe("no stored dialogue (#2286, AI-09)", () => {
       expect(readFileSync(file, "utf8"), file).not.toMatch(
         /localStorage|sessionStorage|indexedDB|document\.cookie/u,
       );
+    }
+  });
+});
+
+describe("raw statistics on a server without aggregated history (#2283, AI-06)", () => {
+  it("allows raw temperatures and pressures of one device under the same bounds, and nothing else", () => {
+    const url = (metric: string) =>
+      new URL(
+        "http://telemetry.local:8082/api/v1/telemetry/history?node_id=edge-01&equipment_id=dev-1" +
+          `&metric=${encodeURIComponent(metric)}&from=2026-12-10T12%3A00%3A00.000Z&to=2026-12-11T12%3A00%3A00.000Z` +
+          "&limit=1000&offset=0",
+      );
+    for (const metric of ["temperature", "temperature.probe", "pressure", "pressure.process"]) {
+      expect(isAllowedRawHistoryRequest(url(metric))).toBe(true);
+    }
+    for (const metric of ["temperatures", "pressure_alarm", "electrical.power.active", "humidity"]) {
+      expect(isAllowedRawHistoryRequest(url(metric))).toBe(false);
     }
   });
 });

@@ -1170,10 +1170,22 @@ export async function answerPlan(
     return answer("answer", plan, [header, ...lines].join("\n"), evidence);
   }
   if (statistics.status !== "available") {
+    // the tool's reasons in the operator's words (#2283: a server without aggregated history reads raw readings,
+    // and a period too long for one answer is said as such)
+    const reasonsUk: Record<string, string> = {
+      "no stored readings in the period": "немає записів",
+      "too many readings in the period for one answer; choose a shorter period":
+        "забагато показів для однієї відповіді — оберіть коротший період",
+      "the sensors were bound to this equipment after the period":
+        "датчики прив’язано до обладнання вже після цього періоду",
+      "no bound sensor of this kind": "немає прив’язаного датчика цього виду",
+      "no stored telemetry series for these sensors": "для цих датчиків немає збережених рядів",
+    };
+    const reason = statistics.reason ?? "";
     const text =
       lang === "uk"
-        ? `${header}\nДаних за цей період немає (${statistics.reason ?? "немає записів"}). Значення не вигадується.`
-        : `${header}\nNo data for this period (${statistics.reason ?? "no records"}). No value is made up.`;
+        ? `${header}\nДаних за цей період немає (${reasonsUk[reason] ?? (reason || "немає записів")}). Значення не вигадується.`
+        : `${header}\nNo data for this period (${reason || "no records"}). No value is made up.`;
     return answer("unavailable", plan, text, evidence);
   }
   let items = statistics.items.filter((item) => item.validCount > 0);
