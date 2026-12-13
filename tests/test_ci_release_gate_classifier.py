@@ -128,7 +128,9 @@ class RevisionTests(unittest.TestCase):
                           'match build():\n    case [*SQL]:\n        pass\n',
                           'match build():\n    case {**SQL}:\n        pass\n',
                           'match build():\n    case str() as SQL:\n        pass\n',
-                          "from legacy_sql import *\n"):
+                          "from legacy_sql import *\n",
+                          "if True:\n    from legacy_sql import *\n",
+                          "try:\n    from legacy_sql import *\nexcept ImportError:\n    pass\n"):
             with self.subTest(statement=statement):
                 found = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")',
                                                        prelude + statement))

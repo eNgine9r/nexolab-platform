@@ -695,8 +695,10 @@ def revision_findings(source: str) -> list[str]:
     # One pass over the module in execution order (#2361 review): every rebinding is applied before any later
     # statement is evaluated, so a value rendered into SQL is always the one in force at that point.
     for node in tree.body:
-        if isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names):
-            forget(list(constants))  # a star import can rebind any name (#2361 review)
+        if any(isinstance(inner, ast.ImportFrom) and any(alias.name == "*" for alias in inner.names)
+               for inner in ast.walk(node)):
+            # a star import can rebind any name, also inside a module-level if/try/with (#2361 review)
+            forget(list(constants))
             continue
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             forget([node.name])
