@@ -228,9 +228,10 @@ class RevisionTests(unittest.TestCase):
         deferred = crg.revision_findings(revision(
             rename, '    reversals = (op.rename_table("readings_v2", "readings") for _ in (1,))'))
         self.assertIn("downgrade() does nothing", deferred)
+        # only straight-line operations count as rollback work, so a comprehension does not, even a consumed one
         consumed = crg.revision_findings(revision(
             rename, '    [op.rename_table("readings_v2", "readings") for _ in (1,)]'))
-        self.assertEqual(consumed, [])
+        self.assertIn("downgrade() does nothing", consumed)
 
     def test_a_migration_needs_a_reviewer_confirmation(self) -> None:
         report = crg.classify([("A", REVISION)], lambda _p: REVERSIBLE)
@@ -309,7 +310,15 @@ class RevisionTests(unittest.TestCase):
                      '    return True or op.rename_table("readings_v2", "readings")',
                      '    return op.rename_table("readings_v2", "readings") if False else None',
                      '    return [op.rename_table("readings_v2", "readings") for _ in ()]',
-                     '    return [op.rename_table("readings_v2", "readings") for _ in "ab" if False]'):
+                     '    return [op.rename_table("readings_v2", "readings") for _ in "ab" if False]',
+                     '    for _ in (1,):\n        break\n    else:\n        op.rename_table("readings_v2", "readings")',
+                     '    for table in TABLES:\n        op.rename_table("readings_v2", "readings")',
+                     '    while True:\n        op.rename_table("readings_v2", "readings")\n        break',
+                     '    if flag:\n        op.rename_table("readings_v2", "readings")',
+                     # positive evidence only: short-circuits and conditional expressions never count
+                     '    return flag and op.rename_table("readings_v2", "readings")',
+                     '    return True and op.rename_table("readings_v2", "readings")',
+                     '    return op.rename_table("readings_v2", "readings") if True else None'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
         returned = crg.revision_findings(revision(rename, '    return op.rename_table("readings_v2", "readings")'))
@@ -329,9 +338,13 @@ class RevisionTests(unittest.TestCase):
             '    op.execute("CREATE UNIQUE INDEX ix ON readings (lower(name), id) INCLUDE (value)")',
             '    op.drop_index("ix")'))
         self.assertEqual(clean_sql, [])
-        for body in ('    return flag and op.rename_table("readings_v2", "readings")',
-                     '    return True and op.rename_table("readings_v2", "readings")',
-                     '    return op.rename_table("readings_v2", "readings") if True else None'):
+        for body in ('    if flag:\n        op.rename_table("readings_v2", "readings")\n    else:\n        op.execute("SELECT 1")',
+                     '    if op.get_bind().dialect.name == "postgresql":\n        op.rename_table("readings_v2", "readings")',
+                     '    dialect = op.get_bind().dialect.name\n    if dialect != "postgresql":\n        pass\n'
+                     '    else:\n        op.rename_table("readings_v2", "readings")',
+                     '    for table in reversed(("readings_v2",)):\n        op.rename_table(table, "readings")',
+                     '    with op.batch_alter_table("readings_v2") as batch:\n        batch.drop_column("c")',
+                     '    try:\n        op.rename_table("readings_v2", "readings")\n    except Exception:\n        raise'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
         loop = crg.revision_findings(revision(rename, '    for table in ("readings_v2",):\n'

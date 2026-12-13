@@ -952,6 +952,122 @@ def _constant_truth(node) -> bool | None:
         return None
 
 
+def _module_sequences(tree: ast.Module) -> dict[str, ast.AST]:
+    """Module constants bound exactly once, at module level, to a tuple or list literal, and never mutated."""
+    counts: dict[str, int] = {}
+    for node in ast.walk(tree):
+        for target in (node.targets if isinstance(node, ast.Assign) else
+                       [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.For)) else []):
+            for name in ast.walk(target):
+                if isinstance(name, ast.Name):
+                    counts[name.id] = counts.get(name.id, 0) + 1
+    mutated = _mutated_roots(tree)
+    return {node.targets[0].id: node.value for node in tree.body
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, (ast.Tuple, ast.List)) and counts.get(node.targets[0].id) == 1
+            and node.targets[0].id not in mutated}
+
+
+def _non_empty_iterable(node, sequences: dict[str, ast.AST]) -> bool:
+    """A literal (or a once-bound module tuple/list) with at least one element, possibly through reversed(),
+    sorted(), list(), tuple() or enumerate()."""
+    if isinstance(node, ast.Name) and node.id in sequences:
+        node = sequences[node.id]
+    if isinstance(node, (ast.Tuple, ast.List, ast.Set)):
+        return bool(node.elts) and not any(isinstance(element, ast.Starred) for element in node.elts)
+    if isinstance(node, ast.Constant):
+        return isinstance(node.value, (str, bytes)) and bool(node.value)
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and len(node.args) == 1 and \
+            not node.keywords and node.func.id in ("reversed", "sorted", "list", "tuple", "enumerate"):
+        return _non_empty_iterable(node.args[0], sequences)
+    return False
+
+
+def _dialect_names(function) -> set[str]:
+    """Local names bound once, to `<bind>.dialect.name`."""
+    bound: dict[str, list] = {}
+    for node in ast.walk(function):
+        targets = node.targets if isinstance(node, ast.Assign) else \
+            [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.For, ast.NamedExpr)) else []
+        for target in targets:
+            for name in ast.walk(target):
+                if isinstance(name, ast.Name):
+                    bound.setdefault(name.id, []).append(node)
+    return {name for name, nodes in bound.items() if len(nodes) == 1 and isinstance(nodes[0], ast.Assign)
+            and _is_dialect_name(nodes[0].value)}
+
+
+def _is_dialect_name(node) -> bool:
+    return isinstance(node, ast.Attribute) and node.attr == "name" and \
+        isinstance(node.value, ast.Attribute) and node.value.attr == "dialect"
+
+
+def _branch_truth(test, dialects: set[str]) -> bool | None:
+    """A constant test, or a comparison of the dialect name with a string: production runs PostgreSQL."""
+    known = _constant_truth(test)
+    if known is not None:
+        return known
+    if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.comparators[0], ast.Constant) and \
+            isinstance(test.ops[0], (ast.Eq, ast.NotEq)) and \
+            (_is_dialect_name(test.left) or isinstance(test.left, ast.Name) and test.left.id in dialects):
+        equal = test.comparators[0].value == "postgresql"
+        return equal if isinstance(test.ops[0], ast.Eq) else not equal
+    return None
+
+
+def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
+                    callables: dict[str, set[str]] | None = None, seen: frozenset = frozenset()) -> bool:
+    """Positive evidence that the function runs an Alembic operation or SQL every time it completes (#2361 review).
+
+    Only straight-line code counts: an operation called as a statement (or returned or assigned), inside `with` or
+    `try`, in a branch whose test is constant or compares the dialect with "postgresql" (or in both branches of
+    any other test), or in a loop over a non-empty literal. Operations behind anything else — a loop over an
+    unknown or empty iterable, a loop's else, a short-circuit, a conditional expression, a comprehension, a lambda
+    — do not count, and nothing after a statement that always leaves the block counts."""
+    if id(function) in seen or _is_lazy(function):
+        return False
+    scope = {**helpers, **{node.name: node for node in function.body
+                           if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
+    dialects = _dialect_names(function)
+    inner = seen | {id(function)}
+
+    def operation(call) -> bool:
+        if not isinstance(call, ast.Call):
+            return False
+        if isinstance(call.func, ast.Attribute):
+            return call.func.attr in ALEMBIC_OPERATIONS or _executes(call.func.attr)
+        if isinstance(call.func, ast.Name):
+            if call.func.id in scope:
+                return _runs_operation(scope[call.func.id], helpers, sequences, callables, inner)
+            return any(name in ALEMBIC_OPERATIONS or _executes(name)
+                       for name in {call.func.id} | (callables or {}).get(call.func.id, set()))
+        return False
+
+    def block(statements) -> bool:
+        for statement in statements:
+            if isinstance(statement, (ast.Expr, ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign)) and \
+                    operation(statement.value):
+                return True
+            if isinstance(statement, (ast.With, ast.AsyncWith)) and block(statement.body):
+                return True
+            if (isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar") and \
+                    (block(statement.body) or block(statement.finalbody)):
+                return True
+            if isinstance(statement, ast.If):
+                truth = _branch_truth(statement.test, dialects)
+                if truth is True and block(statement.body) or truth is False and block(statement.orelse) or \
+                        truth is None and block(statement.body) and block(statement.orelse):
+                    return True
+            if isinstance(statement, (ast.For, ast.AsyncFor)) and _non_empty_iterable(statement.iter, sequences) \
+                    and block(statement.body):
+                return True
+            if _must_end(statement):
+                return False
+        return False
+
+    return block(function.body)
+
+
 def _empty_iterable(node) -> bool:
     """A literal that iterates over nothing: (), [], {}, set(), "", b"", range(0) or range with constant bounds that
     give no values."""
@@ -1196,7 +1312,7 @@ def revision_findings(source: str) -> list[str]:
         findings.append("no downgrade()")
     elif _always_raises(downgrade, helpers):
         findings.append("downgrade() raises")
-    elif _does_nothing(downgrade, helpers, callables=callable_names) and not (
+    elif not _runs_operation(downgrade, helpers, _module_sequences(tree), callable_names) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     if upgrade is None:
