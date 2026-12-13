@@ -63,6 +63,10 @@ SERVICE_USER = "nexolab"
 LIVE_PORT = 3105
 PREVIEW_PORT = 3127
 PUBLIC_URL = "https://nexolab-edge-01.tail7f9b04.ts.net"
+# #2380 made the public root the gateway's own sign-in entry page, which answers an anonymous request with 200 by
+# design. The OAuth gate is proven on a path the dashboard itself answers: its identity must never reach an anonymous
+# public request (302 to the sign-in, or 401/403).
+GATE_PROBE_PATH = "/api/runtime-identity"
 MIN_FREE_BYTES = 20 * 1024**3
 # Sorts after every existing "99-..." release drop-in, so this one decides ExecStart/WorkingDirectory.
 DROPIN_PREFIX = "999-https-release-"
@@ -777,9 +781,9 @@ def verify_live(host: Host, target: dict, require_gate: bool = True) -> None:
     failures = routes_ok(host, LIVE_PORT)
     if failures:
         raise ReleaseError(f"routes failed after the switch: {', '.join(failures)}")
-    status, _ = host.http_get(f"{PUBLIC_URL}/", 15.0)
+    status, _ = host.http_get(f"{PUBLIC_URL}{GATE_PROBE_PATH}", 15.0)
     if status not in (302, 401, 403):
-        message = f"anonymous public request answered {status}, expected the OAuth gate (302)"
+        message = f"anonymous public request to {GATE_PROBE_PATH} answered {status}, expected the OAuth gate (302)"
         if require_gate:
             raise ReleaseError(message)
         # Restoring the predecessor cannot repair an OAuth outage outside the frontend; it is named,

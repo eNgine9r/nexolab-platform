@@ -123,11 +123,14 @@ class FakeHost:
         return mock.Mock(returncode=0, stdout=out, stderr="")
 
     def http_get(self, url, timeout):
+        self.requested = getattr(self, "requested", [])
+        self.requested.append(url)
+        if url.startswith("https://"):
+            # #2380: the public root is the gateway's entry page (200); the gate guards everything the dashboard answers
+            return (200, "<title>Вхід до NEXOLAB</title>") if url.endswith(".ts.net/") else (self.public_status, "")
         if url.endswith("/api/runtime-identity"):
             source, build = self.live
             return (200, json.dumps({"source_commit": source, "build_id": build})) if source else (502, "")
-        if url.startswith("https://"):
-            return self.public_status, ""
         return 200, ""
 
     def as_host(self):
@@ -327,11 +330,14 @@ class FakeSystemd:
         return mock.Mock(returncode=0, stdout=out, stderr="")
 
     def http_get(self, url, timeout):
+        self.requested = getattr(self, "requested", [])
+        self.requested.append(url)
+        if url.startswith("https://"):
+            # #2380: the public root is the gateway's entry page (200); the gate guards everything the dashboard answers
+            return (200, "<title>Вхід до NEXOLAB</title>") if url.endswith(".ts.net/") else (self.public_status, "")
         if url.endswith("/api/runtime-identity"):
             source, build = self.live
             return (200, json.dumps({"source_commit": source, "build_id": build})) if source else (502, "")
-        if url.startswith("https://"):
-            return self.public_status, ""
         return 200, ""
 
     def host(self, free=40 * 1024**3):
@@ -461,6 +467,15 @@ class ConsecutiveReleases(unittest.TestCase):
         self.assertEqual(self.state(), before_state)
         self.assertFalse(self.module.transition_file().exists())
         self.assertTrue(any("ROLLED_BACK_VERIFIED" in line for line in self.systemd.log_lines))
+
+    def test_the_gate_is_proven_on_a_protected_path_not_on_the_public_entry_page(self):
+        """#2380: the public root is the gateway's sign-in entry page and answers 200 by design; the switch checks that
+        the dashboard's own identity never reaches an anonymous public request."""
+        self.execute(self.b, OLD)
+        public = [url for url in self.systemd.requested if url.startswith("https://")]
+        self.assertTrue(public)
+        self.assertTrue(all(url == self.module.PUBLIC_URL + "/api/runtime-identity" for url in public), public)
+        self.assertEqual(self.module.GATE_PROBE_PATH, "/api/runtime-identity")
 
     def test_open_public_gate_and_failed_state_write_restore_the_predecessor(self):
         self.execute(self.b, OLD)
