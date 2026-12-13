@@ -96,7 +96,9 @@ PROCEDURE_CALL = re.compile(r"\bCALL\s+" + _QUALIFIED + r"\s*\(", re.IGNORECASE)
 # #2361 review: an anonymous DO block runs procedural code (CALL, PERFORM, dynamic SQL …) that cannot be inspected
 ANONYMOUS_BLOCK = re.compile(r"\bDO\s+(?:LANGUAGE\s+\w+\s+)?(?:\$|')", re.IGNORECASE)
 OVERWRITE_SQL = re.compile(
-    r"\bUPDATE\s+(?:ONLY\s+)?" + _QUALIFIED + r"\s*\*?(?:\s+(?:AS\s+)?" + _IDENT + r")?\s+SET\b"
+    # the target may be parenthesized after ONLY (`UPDATE ONLY (readings) SET`, PostgreSQL grammar, #2361 review)
+    r"\bUPDATE\s+(?:ONLY\s*)?(?:\(\s*" + _QUALIFIED + r"\s*\)|" + _QUALIFIED + r")\s*\*?(?:\s+(?:AS\s+)?" + _IDENT
+    + r")?\s+SET\b"
     r"|\bDO\s+UPDATE\s+SET\b|\bMERGE\s+INTO\b"
     # ALTER [COLUMN] c [SET DATA] TYPE … inside an ALTER TABLE statement, COLUMN optional and any column name,
     # `type` included (#2361 review); a standalone ALTER TYPE (enums) is not a column conversion

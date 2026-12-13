@@ -575,6 +575,11 @@ class RevisionTests(unittest.TestCase):
         loop = crg.revision_findings(revision(rename, '    for table in ("readings_v2",):\n'
                                                       '        op.rename_table(table, "readings")'))
         self.assertEqual(loop, [])
+        for statement in ("UPDATE ONLY (readings) SET value = 0", "UPDATE ONLY(readings) * SET value = 0",
+                          "UPDATE ONLY ( public.readings ) AS r SET value = 0"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+                self.assertIn("destructive SQL outside downgrade(): UPDATE/MERGE overwrites stored values", found)
         for statement in ("DROP TYPE reading_value CASCADE", "DROP DOMAIN celsius CASCADE",
                           "DROP FUNCTION IF EXISTS stamp(integer) CASCADE", "ALTER TYPE reading DROP ATTRIBUTE value"):
             with self.subTest(statement=statement):
