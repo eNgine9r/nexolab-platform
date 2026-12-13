@@ -1423,12 +1423,37 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
             all(_block_ends(handler.body, raises, **rest) for handler in statement.handlers)
     if isinstance(statement, ast.While):
         return truth(statement.test) is True and not _breaks(statement.body)
+    if type(statement).__name__ == "Match":
+        # #2361 review: a match ends when a case is certainly taken (an irrefutable pattern, or a literal equal to a
+        # constant subject, with no guard) and every case up to it ends: an earlier case may be the one taken
+        for case in statement.cases:
+            if not _block_ends(case.body, raises, **rest):
+                return False
+            if case.guard is None and _certain_match(case.pattern, statement.subject):
+                return True
+        return False
     if isinstance(statement, (ast.For, ast.AsyncFor)):
         # a loop that runs at least once and whose body returns or raises on every path leaves the function
         # (#2361 review: `for _ in (1,): return`)
         return _non_empty_iterable(statement.iter, sequences or {}) and \
             _block_ends(statement.body, raises, truth=truth, sequences=sequences, loops=False, returns=returns,
                         ends_call=ends_call)
+    return False
+
+
+def _certain_match(pattern, subject) -> bool:
+    """The pattern matches whatever the subject is (`case _`, `case x`), or the subject is a constant the pattern
+    names exactly (`match 1: case 1`)."""
+    name = type(pattern).__name__
+    if name == "MatchAs":
+        return pattern.pattern is None or _certain_match(pattern.pattern, subject)
+    if name == "MatchOr":
+        return any(_certain_match(option, subject) for option in pattern.patterns)
+    if isinstance(subject, ast.Constant):
+        if name == "MatchValue" and isinstance(pattern.value, ast.Constant):
+            return type(pattern.value.value) is type(subject.value) and pattern.value.value == subject.value
+        if name == "MatchSingleton":
+            return pattern.value is subject.value
     return False
 
 
