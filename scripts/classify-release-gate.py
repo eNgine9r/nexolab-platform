@@ -703,7 +703,8 @@ ALEMBIC_OPERATIONS = {
     "execute", "rename_table", "create_sequence", "drop_sequence", "invoke"}
 
 
-def _does_nothing(function, helpers: dict, seen: frozenset = frozenset()) -> bool:
+def _does_nothing(function, helpers: dict, seen: frozenset = frozenset(),
+                  callables: dict[str, set[str]] | None = None) -> bool:
     """No Alembic operation or SQL execution anywhere in the function or in the local helpers it calls (#2361 review: a
     downgrade that only prints or logs a message reverses nothing)."""
     if id(function) in seen or _is_lazy(function):
@@ -717,8 +718,13 @@ def _does_nothing(function, helpers: dict, seen: frozenset = frozenset()) -> boo
             continue
         if isinstance(node.func, ast.Attribute) and (node.func.attr in ALEMBIC_OPERATIONS or _executes(node.func.attr)):
             return False
+        # a directly imported or aliased operation (`from alembic.op import rename_table`) counts too (#2361 review)
+        if isinstance(node.func, ast.Name) and node.func.id not in scope and any(
+                name in ALEMBIC_OPERATIONS or _executes(name)
+                for name in {node.func.id} | (callables or {}).get(node.func.id, set())):
+            return False
         if isinstance(node.func, ast.Name) and node.func.id in scope and \
-                not _does_nothing(scope[node.func.id], scope, seen | {id(function)}):
+                not _does_nothing(scope[node.func.id], scope, seen | {id(function)}, callables):
             return False
     return True
 
@@ -895,7 +901,8 @@ def revision_findings(source: str) -> list[str]:
         findings.append("no downgrade()")
     elif _always_raises(downgrade, helpers):
         findings.append("downgrade() raises")
-    elif _does_nothing(downgrade, helpers) and not (upgrade is not None and _does_nothing(upgrade, helpers)):
+    elif _does_nothing(downgrade, helpers, callables=callable_names) and not (
+            upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     if upgrade is None:
         findings.append("no upgrade()")

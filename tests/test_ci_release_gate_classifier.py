@@ -335,6 +335,18 @@ class RevisionTests(unittest.TestCase):
         lam = '    undo = lambda: op.rename_table("readings_v2", "readings")\n    print("not run")'
         self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, lam)))
 
+    def test_directly_imported_operations_count_as_work(self) -> None:
+        """#2361 review: `from alembic.op import rename_table` in upgrade() with `downgrade(): pass` is not a merge."""
+        prelude = "from alembic.op import rename_table\n"
+        empty = crg.revision_findings(revision('    rename_table("readings", "readings_v2")', "    pass", prelude))
+        self.assertIn("downgrade() does nothing", empty)
+        working = crg.revision_findings(revision('    rename_table("readings", "readings_v2")',
+                                                 '    rename_table("readings_v2", "readings")', prelude))
+        self.assertEqual(working, [])
+        aliased = crg.revision_findings(revision('    op.rename_table("a", "b")', '    undo("b", "a")',
+                                                 "from alembic.op import rename_table as undo\n"))
+        self.assertEqual(aliased, [])
+
     def test_a_merge_revision_that_does_nothing_both_ways_is_reversible(self) -> None:
         self.assertEqual(crg.revision_findings(revision("    pass", "    pass")), [])
 
