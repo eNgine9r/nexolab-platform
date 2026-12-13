@@ -134,6 +134,26 @@ It switches to Backup Lite (`--backup-gate backup-lite`) when all of these hold:
 
 Neither is claimed by this ADR.
 
+#### Transition recorded on 2026-12-13
+
+The owner recorded the transition on 2026-12-13 and accepted the alternative to nightly runs:
+
+| Criterion                          | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. Installed from a pinned package | Package #2393 (with #2389 and #2392).                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 2. Two consecutive verified runs   | Two **manual** runs instead of nightly ones, accepted by the owner as the alternative for local acceptance: `20261213T070408Z-e5406c` and `20261213T083655Z-27926f`. Both `VERIFIED`, exit 0, through capture, authenticate, restore, mark_verified and retention. Retention kept the two new verified sets, removed two older unverified ones and kept the initial A2 backup. Every production container kept its uptime and stayed healthy (Operator Broker `docker.containers`, 2026-12-13 08:39 UTC). |
+| 3. Key custody (B)                 | The owner confirmed that the key and the passphrase are stored separately from the backups.                                                                                                                                                                                                                                                                                                                                                                                                               |
+
+**What this changes:**
+
+- `--backup-gate backup-lite` is now the classifier's default.
+- A `backend-compatible` or `postgres-migration` release needs a Backup Lite set that reached `LOCAL_RESTORE_VERIFIED` no more than 26 hours before the window. The timer stays off by the owner's decision, so the set comes from a manual run.
+
+**What it does not change:**
+
+- `critical-infra` still requires the off-device copy (C), the recorded key custody and controlled acceptance.
+- A same-host restore is not independent recovery. #1428 stays open until an independent restore (D).
+
 ## Consequences
 
 - Frontend releases are no longer held by DR. They still need CI, the verified artifact, rollback, the owner's production approval, and compatibility with the deployed backend.

@@ -366,7 +366,8 @@ BACKUP_GATE = {
     "dr-1428": "until ADR 0014's transition criteria are met on the Pi, a «verified backup» means the DR #1428 "
                "gate: a fresh capture, the key custody (B), the off-device copy (C) and the isolated restore (D)",
     "backup-lite": "a Backup Lite set no older than 26 hours whose stream was authenticated and whose same-host "
-                   "isolated restore check returned LOCAL_RESTORE_VERIFIED",
+                   "isolated restore check returned LOCAL_RESTORE_VERIFIED (ADR 0014 transition recorded 2026-12-13; "
+                   "a same-host restore is not independent recovery: critical-infra keeps the off-device copy (C))",
 }
 
 
@@ -2296,8 +2297,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--component", choices=COMPONENTS, default="all",
                         help="the artifact this release deploys; «all» counts host tools and units too")
     parser.add_argument("--backend-deployed", help="frontend releases: the backend source running on the Pi")
-    parser.add_argument("--backup-gate", choices=sorted(BACKUP_GATE), default="dr-1428",
-                        help="dr-1428 until ADR 0014's transition criteria are met on the Pi")
+    parser.add_argument("--backup-gate", choices=sorted(BACKUP_GATE), default="backup-lite",
+                        help="backup-lite since the ADR 0014 transition was recorded on 2026-12-13; dr-1428 for the "
+                             "previous gate")
     args = parser.parse_args(argv)
     if args.paths and (args.base or args.head):
         parser.error("use either --paths or --from/--to")
