@@ -919,7 +919,10 @@ class Runner:
         restored = self.step("restore", lambda: self.local_restore(bundle))
         self.step("mark_verified", lambda: self.write_verified(bundle, authenticated, restored))
         self.write_run_record("VERIFIED")
-        if config.offdevice_destination is not None:
+        if config.offdevice_destination is not None and self.release_rehearsal is not None:
+            # #2405 review: the rehearsal unit has no access to the enrolled medium; the nightly unit copies
+            self.log("offdevice_copy_skipped", reason="release rehearsal run; the nightly unit makes the copy")
+        elif config.offdevice_destination is not None:
             self.copy_ok = False
             self.step("offdevice_copy", lambda: self.offdevice_copy(bundle))
             self.copy_ok = True

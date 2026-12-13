@@ -1738,6 +1738,8 @@ class Restore:
         # #2405: the release rehearsal probes the candidate and the previous image with the same restored key
         self._keep_signing_key = False
         self._migrate_env: Path | None = None
+        self._rehearsal_ran = False
+        self._watch_before_rehearsal: str | None = None
         # #2405: session rows the restored-key probes added to the restored copy (revoked, never deleted)
         self._probe_sessions: list[str] = []
         self.check_account: dict[str, str] | None = None
@@ -2655,7 +2657,14 @@ class Restore:
             if self.watch is not None:
                 self.watch.stop()
                 if self.watch.armed:
-                    self.checks.add("resources.memory_watch", self.watch.tripped is None, self.watch.summary())
+                    # #2405 review: a trip during the release rehearsal belongs to the rehearsal (its own check);
+                    # the backup's verification keeps the result of the restore it verified
+                    summary = self.watch.summary()
+                    tripped = self._watch_before_rehearsal if self._rehearsal_ran else self.watch.tripped
+                    if self._rehearsal_ran:
+                        summary = {**summary, "tripped": tripped,
+                                   "tripped_during_release_rehearsal": self.watch.tripped if tripped is None else None}
+                    self.checks.add("resources.memory_watch", tripped is None, summary)
             remove_tree(self.secrets_dir)
             # The S3 and API checks run after the initial archive comparison.
             if config.local and "object-storage" in receipt["stores"] and not self._passed("object_storage."):
@@ -2740,6 +2749,8 @@ class Restore:
             return block
         rehearsal = Checks()
         self.checks = rehearsal
+        self._rehearsal_ran = True
+        self._watch_before_rehearsal = self.watch.tripped if self.watch is not None else None
         try:
             tables = sorted(self.archive["table_counts"])
             baseline = self.restored_state(tables)
@@ -2793,6 +2804,9 @@ class Restore:
             self.checks = verification
             self._keep_signing_key = False
             self._signing_key = None
+        if self.watch is not None and self._watch_before_rehearsal is None and self.watch.tripped is not None:
+            # its own containers were already removed by the watch; the backup's verification is unaffected
+            rehearsal.add("release.resources.memory_watch", False, self.watch.summary())
         block["checks"] = rehearsal.items
         block["failed_checks"] = rehearsal.failed()
         block["status"] = "PASS" if rehearsal.passed else "FAIL"

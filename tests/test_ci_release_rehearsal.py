@@ -262,6 +262,22 @@ class StageTests(Fixture):
         self.assertEqual(sorted(block["failed_checks"]), ["release.candidate.dashboards_served_like_baseline",
                                                           "release.previous.dashboards_identical_to_baseline"])
 
+    def test_a_memory_trip_during_the_rehearsal_never_unverifies_the_backup(self) -> None:
+        """#2405 review: the watch trips while the candidate migrates; the restore it verified stays verified."""
+        class Tripping(RehearsingRestore):
+            def _timed_alembic(self, image, *args):
+                self.watch.tripped = "MemAvailable 100 MiB below the reserve"
+                raise ir.ResourceAbort("resource watch stopped the restore")
+
+        receipt = self.rehearsal(cls=Tripping).run()
+        self.assertEqual(receipt["status"], "LOCAL_RESTORE_VERIFIED", receipt["failed_checks"])
+        watch = next(item for item in receipt["checks"] if item["name"] == "resources.memory_watch")
+        self.assertTrue(watch["passed"])
+        self.assertIsNone(watch["detail"]["tripped"])
+        self.assertIn("below the reserve", watch["detail"]["tripped_during_release_rehearsal"])
+        block = receipt["release_rehearsal"]
+        self.assertEqual(sorted(block["failed_checks"]), ["release.completed", "release.resources.memory_watch"])
+
     def test_a_failing_upgrade_is_contained_and_reported(self) -> None:
         cls = type("FailingUpgrade", (RehearsingRestore,), {"upgrade_fails": True})
         restore = self.rehearsal(cls=cls)
@@ -375,6 +391,20 @@ class RunnerTests(lite_tests.Fixture):
                 self.steps.calls.clear()
                 self.assertEqual(self.run_with(rehearsal_block("PASS"), content), self.bl.EXIT_BLOCKED)
                 self.assertEqual(self.steps.calls, [])
+
+    def test_a_rehearsal_run_leaves_the_off_device_copy_to_the_nightly_unit(self) -> None:
+        """#2405 review: the rehearsal unit has no access to the enrolled medium."""
+        original = lite_tests.local_receipt
+
+        def receipt(bundle_sha256, *, status=None):
+            return {**original(bundle_sha256, status=status), "release_rehearsal": rehearsal_block("PASS")}
+        with mock.patch.object(lite_tests, "local_receipt", receipt):
+            code = self.bl.execute(self.config(offdevice_copy={"destination": str(self.tmp / "custody")}),
+                                   deps=self.deps(), release_rehearsal=self.rehearsal_file(SPEC))
+        self.assertEqual(code, self.bl.EXIT_OK)
+        self.assertNotIn("offdevice_copy", self.steps.steps())
+        skipped = next(e for e in self.events if e.get("event") == "offdevice_copy_skipped")
+        self.assertIn("release rehearsal", skipped["reason"])
 
     def test_a_normal_run_passes_no_rehearsal(self) -> None:
         self.assertEqual(self.run_once(), self.bl.EXIT_OK)

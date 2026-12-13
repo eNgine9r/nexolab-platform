@@ -246,7 +246,7 @@ sudo systemctl start nexolab-backup-lite-rehearsal.service    # returns when the
 sudo journalctl -u nexolab-backup-lite-rehearsal.service -o cat --no-pager | grep -E '"release_rehearsal"|"run_end"'
 ```
 
-Expected: a `"event": "release_rehearsal"` line with `"status": "PASS"` and the upgrade and downgrade times, then `run_end` with `"status": "VERIFIED"`, exit 0. Exit 3 means the set is verified but the rehearsal did not pass. The failed check names are in the same line. The unit has no timer and is never enabled. The off-device copy drop-in applies only to the nightly unit.
+Expected: a `"event": "release_rehearsal"` line with `"status": "PASS"` and the upgrade and downgrade times, then `run_end` with `"status": "VERIFIED"`, exit 0. Exit 3 means the set is verified but the rehearsal did not pass. The failed check names are in the same line. The unit has no timer and is never enabled. A rehearsal run skips the off-device copy (the nightly unit makes it), and a memory-watch trip during the rehearsal fails only the rehearsal.
 
 CI runs the same round trip with real Docker on every migration change (`release-rehearsal.yml`). There, the database of the deployed backend is upgraded by the candidate, served, downgraded and served by the deployed backend.
 
