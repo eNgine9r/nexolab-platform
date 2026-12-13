@@ -386,6 +386,17 @@ class RevisionTests(unittest.TestCase):
         helper = crg.revision_findings(revision(
             rename, '    _undo()', 'def _undo():\n    op.rename_table("readings_v2", "readings")\n'))
         self.assertEqual(helper, [])
+        failing = 'def _fail():\n    if True:\n        raise NotImplementedError("one way")\n\n\n'
+        for body in ('    _fail()\n    op.rename_table("readings_v2", "readings")',
+                     '    _check()\n    op.rename_table("readings_v2", "readings")'):
+            with self.subTest(body=body):
+                found = crg.revision_findings(revision(
+                    rename, body, failing + 'def _check():\n    _fail()\n    return 1\n'))
+                self.assertTrue({"downgrade() does nothing", "downgrade() raises"} & set(found), found)
+        returning = crg.revision_findings(revision(
+            rename, '    _note()\n    op.rename_table("readings_v2", "readings")',
+            'def _note():\n    if True:\n        return\n'))
+        self.assertEqual(returning, [])
         loop_body = '    for table in TABLES:\n        op.rename_table(table, "readings")'
         for prelude in ('TABLES = ("readings_v2",)\nif (TABLES := ()):\n    pass\n',
                         'TABLES = ("readings_v2",)\nglobals()["TABLES"] = ()\n',

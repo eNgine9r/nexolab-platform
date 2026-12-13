@@ -1103,6 +1103,16 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                        for name in {call.func.id} | (callables or {}).get(call.func.id, set()))
         return False
 
+    def ends_call(call, stack: frozenset = frozenset()) -> bool:
+        """A call to a local helper that raises or exits on every path, directly or through another such helper."""
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
+            return False
+        helper = scope.get(call.func.id)
+        if helper is None or id(helper) in stack or _is_lazy(helper):
+            return False
+        return _block_ends(helper.body, returns=False,
+                           ends_call=lambda inner_call: ends_call(inner_call, stack | {id(helper)}))
+
     def block(statements) -> bool:
         for statement in statements:
             if isinstance(statement, (ast.Expr, ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign)) and \
@@ -1123,7 +1133,8 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                 return True
             # a branch the production dialect takes ends the block too (#2361 review: `if dialect == "postgresql":
             # return` before the reverse rename)
-            if _must_end(statement, truth=lambda test: _branch_truth(test, dialects), sequences=visible):
+            if _must_end(statement, truth=lambda test: _branch_truth(test, dialects), sequences=visible,
+                         ends_call=ends_call):
                 return False
         return False
 
@@ -1164,12 +1175,16 @@ def _breaks(statements: list) -> bool:
 
 
 def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: dict | None = None,
-              loops: bool = True) -> bool:
+              loops: bool = True, returns: bool = True, ends_call=None) -> bool:
     """Nothing after this statement in its block ever runs: it returns, raises, breaks or continues on every path,
     or loops forever. Inside `with` a raise may be suppressed by the context manager, so it does not count there.
-    `truth` decides branch tests (constants by default; the rollback check also knows the production dialect)."""
+    `truth` decides branch tests (constants by default; the rollback check also knows the production dialect).
+    `returns=False` asks whether the code leaves its caller too (a helper's return does not); `ends_call` says
+    whether a call never returns (a helper that raises on every path, #2361 review)."""
     if isinstance(statement, ast.Return):
-        return True
+        if ends_call is not None and isinstance(statement.value, ast.Call) and ends_call(statement.value):
+            return raises
+        return returns
     if isinstance(statement, (ast.Break, ast.Continue)):
         return loops  # inside a loop body being checked for leaving the function, they only end the iteration
     if isinstance(statement, ast.Raise):
@@ -1187,7 +1202,10 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
             return True
         if name in ("sys.exit", "exit", "quit"):
             return raises
-    rest = dict(truth=truth, sequences=sequences, loops=loops)
+    if isinstance(statement, (ast.Expr, ast.Assign, ast.AnnAssign, ast.AugAssign)) and ends_call is not None and \
+            isinstance(statement.value, ast.Call) and ends_call(statement.value):
+        return raises
+    rest = dict(truth=truth, sequences=sequences, loops=loops, returns=returns, ends_call=ends_call)
     if isinstance(statement, ast.If):
         known = truth(statement.test)
         if known is not None:
@@ -1208,13 +1226,14 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
         # a loop that runs at least once and whose body returns or raises on every path leaves the function
         # (#2361 review: `for _ in (1,): return`)
         return _non_empty_iterable(statement.iter, sequences or {}) and \
-            _block_ends(statement.body, raises, truth=truth, sequences=sequences, loops=False)
+            _block_ends(statement.body, raises, truth=truth, sequences=sequences, loops=False, returns=returns,
+                        ends_call=ends_call)
     return False
 
 
 def _block_ends(statements: list, raises: bool = True, truth=_constant_truth, sequences: dict | None = None,
-                loops: bool = True) -> bool:
-    return any(_must_end(statement, raises, truth, sequences, loops) for statement in statements)
+                loops: bool = True, returns: bool = True, ends_call=None) -> bool:
+    return any(_must_end(statement, raises, truth, sequences, loops, returns, ends_call) for statement in statements)
 
 
 def _is_lazy(function) -> bool:
