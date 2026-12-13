@@ -1019,10 +1019,16 @@ describe("energy consumption from linked meters (#2283, AI-06)", () => {
   });
 
   it("says why when the server has no meter links yet or none is linked", async () => {
-    const older = await getEnergyConsumption(energyApi(null).context, { equipmentId });
+    const older = await getEnergyConsumption(energyApi(null).context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
     expect(older.status).toBe("unavailable");
     expect(older.reason).toContain("does not offer cabinet energy meters");
-    const none = await getEnergyConsumption(energyApi([]).context, { equipmentId });
+    const none = await getEnergyConsumption(energyApi([]).context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+    });
     expect(none.reason).toBe("no energy meter is linked to this equipment");
   });
 
