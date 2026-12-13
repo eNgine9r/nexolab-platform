@@ -596,26 +596,28 @@ def _rendered_expression(expression: ast.AST, values: dict[str, list[str]], loop
 
 def _expression_arguments(call: ast.Call, callables: dict[str, set[str]] | None = None) -> list[ast.AST]:
     """Arguments holding SQL expressions the database evaluates (defaults, check conditions, computed columns,
-    partial-index predicates). An aliased constructor (`CheckConstraint as CC`) is resolved to its originals."""
+    partial-index predicates, index expressions). An aliased constructor (`CheckConstraint as CC`) is resolved to its
+    originals, and a literal ** dict is expanded into keywords first, so every rule applies to both forms (#2361
+    review); any other ** unpacking on a constructor that takes expressions is opaque."""
     name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", None)
     names = {name} | ((callables or {}).get(name, set()) if isinstance(call.func, ast.Name) else set())
-    found = [keyword.value for keyword in call.keywords if keyword.arg in EXPRESSION_KEYWORDS]
-    # **{"server_default": …}: a literal dict is read key by key; any other unpacking is opaque on a constructor that
-    # takes database expressions (#2361 review)
-    bearing = bool(names & EXPRESSION_BEARING)
+    bearing = bool(names & (EXPRESSION_BEARING | set(EXPRESSION_CALLS) | INDEX_CALLS))
+    keywords: list[tuple[str | None, ast.AST]] = []
+    found: list[ast.AST] = []
     for keyword in call.keywords:
-        if keyword.arg is not None or not bearing:
-            continue
-        if isinstance(keyword.value, ast.Dict) and all(isinstance(k, ast.Constant) for k in keyword.value.keys):
-            found += [v for k, v in zip(keyword.value.keys, keyword.value.values) if k.value in EXPRESSION_KEYWORDS]
-        else:
+        if keyword.arg is not None:
+            keywords.append((keyword.arg, keyword.value))
+        elif isinstance(keyword.value, ast.Dict) and all(isinstance(k, ast.Constant) and isinstance(k.value, str)
+                                                         for k in keyword.value.keys):
+            keywords += [(k.value, v) for k, v in zip(keyword.value.keys, keyword.value.values)]
+        elif bearing:
             found.append(ast.Call(func=ast.Name(id="__opaque_keywords__", ctx=ast.Load()), args=[], keywords=[]))
+    specific = set().union(*(EXPRESSION_CALL_KEYWORDS.get(n, set()) for n in names))
+    found += [value for key, value in keywords if key in EXPRESSION_KEYWORDS or key in specific]
     for original in sorted(n for n in names if n in EXPRESSION_CALLS):
         position = EXPRESSION_CALLS[original]
         if len(call.args) > position and call.args[position] not in found:
             found.append(call.args[position])
-        found += [keyword.value for keyword in call.keywords
-                  if keyword.arg in EXPRESSION_CALL_KEYWORDS[original] and keyword.value not in found]
     if names & INDEX_CALLS:
         elements = [element for arg in call.args
                     for element in (arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg])]
