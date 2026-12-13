@@ -178,7 +178,7 @@ KNOWN_SQL_FUNCTIONS = {
     "lead", "first_value", "last_value", "exists", "in", "any", "all", "some", "values", "row", "array",
     "string_to_array", "array_to_string", "regexp_replace", "regexp_matches", "regexp_match", "bool_and", "bool_or",
     "every", "current_setting", "pg_advisory_xact_lock", "pg_advisory_lock", "pg_try_advisory_xact_lock",
-    "set_config", "format", "quote_ident", "quote_literal", "query_to_xml", "xpath", "count_if", "filter", "over",
+    "set_config", "format", "quote_ident", "quote_literal", "xpath", "count_if", "filter", "over",
     "partition", "case", "when", "then", "else", "end", "and", "or", "not", "is", "from", "where", "on", "using",
     "as", "select", "distinct", "group", "order", "by", "having", "limit", "offset", "join", "lateral", "with",
     "union", "intersect", "except", "into", "insert", "update", "delete", "set", "returning", "conflict", "do",
@@ -219,6 +219,13 @@ def _unknown_select_function(text: str) -> str | None:
     return None
 
 
+# built-ins that run SQL given to them as text: their argument is never inspected, so they are not exempt (#2361
+# review: query_to_xml('SELECT reset_readings()', …) runs reset_readings)
+SQL_RUNNING_FUNCTIONS = {"query_to_xml", "query_to_xmlschema", "query_to_xml_and_xmlschema", "cursor_to_xml",
+                         "cursor_to_xmlschema", "ts_stat", "ts_rewrite", "dblink", "dblink_exec", "dblink_open",
+                         "dblink_send_query", "xmlexists", "xmlquery"}
+
+
 def _known_function(qualified: str) -> bool:
     """A built-in by name, either unqualified or in pg_catalog; `maintenance.lower` is not the built-in lower
     (#2361 review)."""
@@ -229,7 +236,7 @@ def _known_function(qualified: str) -> bool:
         return False
     if len(parts) > 1 and parts[:-1] != ["pg_catalog"]:
         return False
-    return parts[-1] in KNOWN_SQL_FUNCTIONS
+    return parts[-1] in KNOWN_SQL_FUNCTIONS and parts[-1] not in SQL_RUNNING_FUNCTIONS
 
 
 DDL_EXPRESSION = re.compile(r"\b(?:DEFAULT|CHECK|GENERATED\s+ALWAYS\s+AS|USING|WHERE)\b", re.IGNORECASE)
@@ -915,14 +922,76 @@ def _does_nothing(function, helpers: dict, seen: frozenset = frozenset(),
 
 
 def _live(statements: list) -> list:
-    """The statements of a block up to and including the first return, raise, break or continue: what follows
-    never runs (#2361 review)."""
+    """The statements of a block up to and including the first one that always leaves it: a return, raise, break
+    or continue, a nested block that does so on every path (`if True: return`, #2361 review), or an endless loop.
+    What follows never runs. A statement that only may leave the block (`if flag: return`) does not end it."""
     live = []
     for statement in statements:
         live.append(statement)
-        if isinstance(statement, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+        if _must_end(statement):
             break
     return live
+
+
+def _constant_truth(node) -> bool | None:
+    """The truth of a test built only from constants, not, and, or; None when it depends on anything else."""
+    def value(item):
+        if isinstance(item, ast.Constant):
+            return bool(item.value)
+        if isinstance(item, ast.UnaryOp) and isinstance(item.op, ast.Not):
+            return not value(item.operand)
+        if isinstance(item, ast.BoolOp):
+            values = [value(v) for v in item.values]
+            return all(values) if isinstance(item.op, ast.And) else any(values)
+        raise ValueError
+    try:
+        return value(node)
+    except ValueError:
+        return None
+
+
+def _breaks(statements: list) -> bool:
+    """A break that leaves this loop: one outside every inner loop, function and class."""
+    stack = list(statements)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Break):
+            return True
+        if isinstance(node, (ast.For, ast.AsyncFor, ast.While)):
+            stack.extend(node.orelse)  # a break in an inner loop's else leaves this loop
+            continue
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            stack.extend(ast.iter_child_nodes(node))
+    return False
+
+
+def _must_end(statement, raises: bool = True) -> bool:
+    """Nothing after this statement in its block ever runs: it returns, raises, breaks or continues on every path,
+    or loops forever. Inside `with` a raise may be suppressed by the context manager, so it does not count there."""
+    if isinstance(statement, (ast.Return, ast.Break, ast.Continue)):
+        return True
+    if isinstance(statement, ast.Raise):
+        return raises
+    if isinstance(statement, ast.If):
+        known = _constant_truth(statement.test)
+        if known is not None:
+            return _block_ends(statement.body if known else statement.orelse, raises)
+        return _block_ends(statement.body, raises) and _block_ends(statement.orelse, raises)
+    if isinstance(statement, (ast.With, ast.AsyncWith)):
+        return _block_ends(statement.body, False)
+    if isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
+        if _block_ends(statement.finalbody, raises):
+            return True
+        # an exception the body raises either propagates (ends) or reaches a handler, which must end as well
+        return _block_ends(statement.body, raises) and \
+            all(_block_ends(handler.body, raises) for handler in statement.handlers)
+    if isinstance(statement, ast.While):
+        return _constant_truth(statement.test) is True and not _breaks(statement.body)
+    return False
+
+
+def _block_ends(statements: list, raises: bool = True) -> bool:
+    return any(_must_end(statement, raises) for statement in statements)
 
 
 def _is_lazy(function) -> bool:
@@ -953,7 +1022,11 @@ def _own_nodes(function):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.GeneratorExp)):
             continue
         children: list = []
-        for _field, value in ast.iter_fields(node):
+        # a branch behind a constant test never runs: `if False: op.rename_table(…)` reverses nothing
+        known = _constant_truth(node.test) if isinstance(node, (ast.If, ast.While)) else None
+        for field, value in ast.iter_fields(node):
+            if known is not None and (field == "body" and not known or field == "orelse" and known):
+                continue
             if isinstance(value, list):
                 if value and all(isinstance(item, ast.stmt) for item in value):
                     children.extend(_live(value))

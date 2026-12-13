@@ -297,7 +297,12 @@ class RevisionTests(unittest.TestCase):
         """#2361 review: `return` before op.rename_table() means the rollback never runs."""
         rename = '    op.rename_table("readings", "readings_v2")'
         for body in ('    return\n    op.rename_table("readings_v2", "readings")',
-                     '    if True:\n        return\n        op.rename_table("readings_v2", "readings")'):
+                     '    if True:\n        return\n        op.rename_table("readings_v2", "readings")',
+                     '    if True:\n        return\n    op.rename_table("readings_v2", "readings")',
+                     '    if flag:\n        return\n    else:\n        raise RuntimeError()\n    op.rename_table("readings_v2", "readings")',
+                     '    while True:\n        pass\n    op.rename_table("readings_v2", "readings")',
+                     '    try:\n        return\n    finally:\n        pass\n    op.rename_table("readings_v2", "readings")',
+                     '    if False:\n        op.rename_table("readings_v2", "readings")'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
         returned = crg.revision_findings(revision(rename, '    return op.rename_table("readings_v2", "readings")'))
@@ -305,6 +310,15 @@ class RevisionTests(unittest.TestCase):
         conditional = crg.revision_findings(revision(
             rename, '    if flag:\n        return\n    op.rename_table("readings_v2", "readings")'))
         self.assertEqual(conditional, [])
+        for body in ('    with suppress(Exception):\n        raise RuntimeError()\n    op.rename_table("readings_v2", "readings")',
+                     '    try:\n        raise RuntimeError()\n    except RuntimeError:\n        pass\n    op.rename_table("readings_v2", "readings")',
+                     '    while flag:\n        return\n    op.rename_table("readings_v2", "readings")'):
+            with self.subTest(body=body):
+                self.assertEqual(crg.revision_findings(revision(rename, body)), [])
+        sql_running = crg.revision_findings(revision(
+            "    op.execute(\"SELECT query_to_xml('SELECT reset_readings()', false, false, '')\")",
+            '    op.execute("SELECT 1")'))
+        self.assertTrue(any("cannot be inspected: query_to_xml" in f for f in sql_running), sql_running)
 
     def test_a_called_nested_helper_that_raises_is_found(self) -> None:
         """#2361 review: downgrade() defines reverse() that raises, calls it, then an unreachable operation."""
