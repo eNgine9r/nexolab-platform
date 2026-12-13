@@ -165,3 +165,22 @@ def test_live_inventory_uses_name_without_rewriting_telemetry_identity(tmp_path:
     with Session(db.engine) as session:
         sample = session.scalar(select(TelemetryLatest).where(TelemetryLatest.channel_id == channel_id))
         assert sample is not None and sample.value == 3.5
+
+
+def test_the_full_application_routes_the_channel_list_to_the_channel_names_router(tmp_path: Path) -> None:
+    """#2407: the channel list was answered by GET /api/v1/equipment/{equipment_id} (404) in the full application."""
+    from app.config import Settings
+    from app.main import create_app
+
+    app = create_app(Settings(
+        database_url=f"sqlite:///{tmp_path / 'app.db'}", auto_create_schema=True, mqtt_enabled=False,
+        retention_enabled=False,
+    ))
+    with TestClient(app) as client:
+        channels = client.get("/api/v1/equipment/commissioned-channels", headers={"X-Organization-ID": ORG})
+        equipment = client.get("/api/v1/equipment/cab-unknown", headers={"X-Organization-ID": ORG})
+    # the channel list answers itself (with or without a commissioned inventory), never «equipment not found»
+    assert channels.status_code in (200, 503), channels.text
+    assert "items" in channels.json() or channels.status_code == 503, channels.text
+    # an equipment id is still served by the equipment router
+    assert equipment.status_code == 404, equipment.text
