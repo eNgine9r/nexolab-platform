@@ -202,6 +202,77 @@ class GateSemanticsTests(ReceiptCase):
         self.assertBlocked(path, "inconsistent with the receipt timestamps")
 
 
+class MqttReceiptTests(ReceiptCase):
+    @staticmethod
+    def persistence(receipt):
+        summary = {"persistence_file": "mosquitto.db", "persistence_file_present": True,
+                   "persistence_file_size": 1024, "persistence_header_valid": True,
+                   "dynamic_security_present": False}
+        receipt["mqtt_broker"] = "persistence"
+        receipt["stores"]["mqtt-dynamic-security"] = ir.store_verification_block(
+            "mqtt-dynamic-security", {"broker": "persistence", "files": 1, "tree_equals_archive": True,
+                                      "persistence": summary}, True)
+        for check in receipt["checks"]:
+            if check["name"] == "mqtt.dynamic_security_present":
+                check.update(name="mqtt.persistence_restored", detail={**summary, "reasons": []})
+            elif check["name"] == "mqtt.broker_started":
+                check["detail"] = {"running": True, "exit_code": 0}
+        receipt["status"] = ir.evaluate_status(ir.Checks(receipt["checks"]), mode="site", mqtt_broker="persistence")
+
+    def test_site_persistence_matches_producer_and_stays_read_only(self):
+        receipt, path, _ = self.build(mutate=self.persistence)
+        self.assertEqual(receipt["status"], "PASS")
+        self.assertTrue(ir.verify_receipt_file(path)["status_consistent"])
+        result = self.gate(path)
+        self.assertEqual(result["gates"]["isolated_restore"]["status"], "REPORTED_OK")
+        self.assertEqual(result["status"], "BLOCKED")
+
+    def test_explicit_dynamic_security_and_invalid_broker_fields(self):
+        _, path, _ = self.build(mutate=lambda r: r.update(mqtt_broker="dynamic-security"))
+        self.assertEqual(self.gate(path)["gates"]["isolated_restore"]["status"], "REPORTED_OK")
+        for value in (None, False, [], {}, "", "unknown", "persistence"):
+            with self.subTest(value=value):
+                _, path, _ = self.build(mutate=lambda r: r.update(mqtt_broker=value))
+                self.assertBlocked(path, "mqtt|MQTT")
+
+    def test_persistence_requires_consistent_store_and_checks(self):
+        def check(receipt, name):
+            return next(item for item in receipt["checks"] if item["name"] == "mqtt." + name)
+
+        def store(receipt):
+            return receipt["stores"]["mqtt-dynamic-security"]["verification"]
+
+        cases = {
+            "no declaration": lambda r: r.pop("mqtt_broker"),
+            "conflicting declaration": lambda r: r.update(mqtt_broker="dynamic-security"),
+            "mixed checks": lambda r: r["checks"].append({"name": "mqtt.dynamic_security_present", "passed": True}),
+            "no proof": lambda r: r["checks"].remove(check(r, "persistence_restored")),
+            "no startup": lambda r: r["checks"].remove(check(r, "broker_started")),
+            "failed proof": lambda r: check(r, "persistence_restored").update(passed=False),
+            "stopped": lambda r: check(r, "broker_started")["detail"].update(running=False),
+            "wrong broker": lambda r: store(r).update(broker="dynamic-security"),
+            "tree mismatch": lambda r: store(r).update(tree_equals_archive=False),
+            "bad header": lambda r: store(r)["persistence"].update(persistence_header_valid=False),
+            "bad filename": lambda r: store(r)["persistence"].update(persistence_file="../bad"),
+            "bad length": lambda r: store(r)["persistence"].update(persistence_file_size=True),
+            "failed startup": lambda r: check(r, "broker_started").update(passed=False),
+            "nonempty reasons": lambda r: check(r, "persistence_restored")["detail"].update(reasons=["error"]),
+            "contradictory archive": lambda r: store(r)["persistence"].update(dynamic_security_present=True),
+            "changed detail": lambda r: check(r, "persistence_restored")["detail"].update(persistence_file_size=51),
+            "missing store": lambda r: r["stores"].pop("mqtt-dynamic-security"),
+        }
+        for label, change in cases.items():
+            def mutate(receipt):
+                self.persistence(receipt)
+                change(receipt)
+                if "mqtt-dynamic-security" in receipt["stores"]:
+                    receipt["stores"]["mqtt-dynamic-security"] = ir.store_verification_block(
+                        "mqtt-dynamic-security", store(receipt), True)
+            with self.subTest(label=label):
+                _, path, _ = self.build(mutate=mutate)
+                self.assertBlocked(path, "mqtt|MQTT|eight stores")
+
+
 class SiteModeTests(ReceiptCase):
     def test_rehearsal_receipt_is_blocked(self) -> None:
         _, path, _ = self.build(rehearsal=True)

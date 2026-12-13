@@ -1,3 +1,7 @@
+## 2026-12-13 — Independent recovery preparation (#2401, #1428, #2398)
+
+The MQTT receipt correction has synthetic coverage. Independent recovery still needs a verified off-device copy, a source observation, matching native images and an isolated host. Backup Lite stays manual. The live Google association and protected release remain pending.
+
 ## 2026-12-13 — Site activation remains pending (#1428, #2387)
 
 #2393 resolved the manual local restore failure. The owner chose manual runs only. Do not count the manual run as nightly evidence or an independent recovery. The encrypted key copy is owner-confirmed. An off-device archive and independent restore remain unverified. See #2394 for live image reads.

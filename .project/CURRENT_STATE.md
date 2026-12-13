@@ -1,3 +1,7 @@
+## 2026-12-13 — Independent restore receipt verification (#2401, #1428)
+
+The read-only verifier now checks the broker mode recorded by the restore tool. Synthetic site receipts reproduced a false refusal for persistence-only MQTT before the change. The updated tests cover consistency with the restored store, startup, conflicting evidence and the legacy dynamic-security default. The overall health report remains blocked pending independent site evidence. No live restore or service change was performed.
+
 ## 2026-12-13 — ADR 0014 release-gate classifier merged (#2361); Backup Lite fixes consolidated (#2389, #2392)
 
 - **ADR 0014 merged (#2361).** It adds `scripts/classify-release-gate.py` with the conservative static revision analysis behind it:
