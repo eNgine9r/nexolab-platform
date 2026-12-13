@@ -121,6 +121,19 @@ class RevisionTests(unittest.TestCase):
                                                '    with op.batch_alter_table("t") as b:\n        b.drop_column("c")'))
         self.assertEqual(batch, [])
 
+    def test_operations_after_a_return_are_unreachable(self) -> None:
+        """#2361 review: `return` before op.rename_table() means the rollback never runs."""
+        rename = '    op.rename_table("readings", "readings_v2")'
+        for body in ('    return\n    op.rename_table("readings_v2", "readings")',
+                     '    if True:\n        return\n        op.rename_table("readings_v2", "readings")'):
+            with self.subTest(body=body):
+                self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
+        returned = crg.revision_findings(revision(rename, '    return op.rename_table("readings_v2", "readings")'))
+        self.assertEqual(returned, [])
+        conditional = crg.revision_findings(revision(
+            rename, '    if flag:\n        return\n    op.rename_table("readings_v2", "readings")'))
+        self.assertEqual(conditional, [])
+
     def test_a_called_nested_helper_that_raises_is_found(self) -> None:
         """#2361 review: downgrade() defines reverse() that raises, calls it, then an unreachable operation."""
         body = ('    def reverse():\n        raise NotImplementedError("one way")\n'

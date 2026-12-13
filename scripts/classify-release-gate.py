@@ -602,16 +602,37 @@ def _does_nothing(function, helpers: dict, seen: frozenset = frozenset()) -> boo
     return True
 
 
+def _live(statements: list) -> list:
+    """The statements of a block up to and including the first return, raise, break or continue: what follows
+    never runs (#2361 review)."""
+    live = []
+    for statement in statements:
+        live.append(statement)
+        if isinstance(statement, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+            break
+    return live
+
+
 def _own_nodes(function):
-    """The nodes of a function's own body: nested function, lambda and class bodies are not entered (their
-    definitions are yielded, so callers can resolve calls to them)."""
-    stack = list(reversed(function.body))
+    """The reachable nodes of a function's own body: every block stops at its first return/raise/break/continue,
+    and nested function, lambda and class bodies are not entered (their definitions are yielded, so callers can
+    resolve calls to them)."""
+    stack = list(reversed(_live(function.body)))
     while stack:
         node = stack.pop()
         yield node
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
             continue
-        stack.extend(reversed(list(ast.iter_child_nodes(node))))
+        children: list = []
+        for _field, value in ast.iter_fields(node):
+            if isinstance(value, list):
+                if value and all(isinstance(item, ast.stmt) for item in value):
+                    children.extend(_live(value))
+                else:
+                    children.extend(item for item in value if isinstance(item, ast.AST))
+            elif isinstance(value, ast.AST):
+                children.append(value)
+        stack.extend(reversed(children))
 
 
 def _always_raises(function, helpers: dict, seen: frozenset = frozenset()) -> bool:
