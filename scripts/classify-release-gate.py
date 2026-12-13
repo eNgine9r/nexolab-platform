@@ -1868,6 +1868,22 @@ def revision_findings(source: str) -> list[str]:
                              classes=_opaque_module_names(tree, callable_names)) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
+    # #2361 review: downgrade() code that calls a module-level object (a class, an instance, an alias) or an untrusted
+    # imported module runs code this check does not read; it may raise after the rollback work, which the failing
+    # transaction then undoes. Its reversibility cannot be established.
+    if downgrade is not None and "downgrade" not in replaced:
+        opaque = _opaque_module_names(tree, callable_names)
+        imported = _imported_modules(tree)
+        uninspected = set()
+        for function in _reachable(downgrade, helpers):
+            for node in ast.walk(function):
+                if not isinstance(node, ast.Call):
+                    continue
+                root = _root_name(node.func) if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
+                if root in opaque or (root in imported and not imported[root] <= SAFE_MODULES):
+                    uninspected.add(root)
+        for name in sorted(uninspected):
+            findings.append(f"downgrade() calls code that cannot be inspected: {name}")
     # a helper registered by a decorator (`@event.listens_for(…)`) or by module code (`sa.event.listen(metadata,
     # "after_create", _rewrite)` at module scope, a class attribute) runs when the framework fires the event during
     # the upgrade: it is inspected with upgrade(), even when downgrade() refers to it too (unregistering it there

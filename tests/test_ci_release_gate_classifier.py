@@ -418,6 +418,12 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertIn("downgrade() does nothing",
                               crg.revision_findings(revision(rename, body, rollback_class + extra)))
+        after = crg.revision_findings(revision(
+            rename, '    op.rename_table("readings_v2", "readings")\n    Rollback.unsupported()', rollback_class))
+        self.assertIn("downgrade() calls code that cannot be inspected: Rollback", after)
+        external = crg.revision_findings(revision(
+            rename, '    op.rename_table("readings_v2", "readings")\n    legacy.finish()', "import legacy\n"))
+        self.assertIn("downgrade() calls code that cannot be inspected: legacy", external)
         rebound_alias = crg.revision_findings(revision(
             rename, '    undo("readings_v2", "readings")', 'undo = op.rename_table\nundo = print\n'))
         self.assertIn("downgrade() does nothing", rebound_alias)
