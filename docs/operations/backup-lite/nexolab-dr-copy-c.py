@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from datetime import datetime
@@ -48,6 +49,15 @@ class Refused(Exception):
 
 class StepFailed(Exception):
     """A step failed after a change began; the medium is unmounted in every case."""
+
+
+class Interrupted(StepFailed):
+    """SIGTERM/SIGHUP/SIGINT: raised inside the wait, so subprocess.run kills and reaps the active child and every
+    finally block (the unmount) runs before the exit."""
+
+
+def _terminate(signum, _frame) -> None:
+    raise Interrupted(f"stopped by signal {signum}; the active step was stopped and the medium unmounted")
 
 
 def run(argv: list[str], timeout: int = 600, check: bool = True) -> subprocess.CompletedProcess:
@@ -187,6 +197,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("copy", help="copy the newest verified set to the attached medium")
     sub.add_parser("status", help="read-only")
     args = parser.parse_args(argv)
+    for signum in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(signum, _terminate)
     try:
         if args.command == "status":
             result = status()

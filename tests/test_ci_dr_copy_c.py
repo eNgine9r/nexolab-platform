@@ -160,6 +160,26 @@ class CopyTests(Fixture):
         self.assertFalse(host.mounted)
         self.assertEqual(host.tool_commands(), ["copy"])
 
+    def test_a_termination_signal_still_unmounts(self) -> None:
+        """#2419 review: SIGTERM during the copy unwinds through the unmount instead of leaving the medium mounted."""
+        self.set_("nexolab-dr-20261213T165441Z-b", "2026-12-13T17:10:00Z")
+        (self.labels / "nexolab-dr-c").write_text("", encoding="utf-8")
+        host = FakeHost()
+
+        def signalled(argv, timeout=600, check=True):
+            if len(argv) > 4 and argv[3] == str(cc.COPY_TOOL) and argv[4] == "copy":
+                host.calls.append(list(argv))
+                cc._terminate(cc.signal.SIGTERM, None)  # what the installed handler does when the signal arrives
+            return host(argv, timeout=timeout, check=check)
+        handlers = {sig: cc.signal.getsignal(sig) for sig in (cc.signal.SIGTERM, cc.signal.SIGHUP, cc.signal.SIGINT)}
+        self.addCleanup(lambda: [cc.signal.signal(sig, handler) for sig, handler in handlers.items()])
+        with mock.patch.object(cc, "run", signalled), mock.patch.object(cc.os, "geteuid", return_value=0), \
+                mock.patch("builtins.print") as printed:
+            self.assertEqual(cc.main(["copy"]), 1)
+        self.assertIn("stopped by signal", printed.call_args.args[0])
+        self.assertFalse(host.mounted)
+        self.assertIs(cc.signal.getsignal(cc.signal.SIGTERM), cc._terminate)
+
     def test_without_the_medium_or_as_non_root_nothing_happens(self) -> None:
         host = FakeHost()
         with mock.patch.object(cc, "run", host), mock.patch.object(cc.os, "geteuid", return_value=0), \
