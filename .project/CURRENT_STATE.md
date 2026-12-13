@@ -11,6 +11,7 @@
   - Staged. `main` CI 49157719557 GREEN.
   - It supersedes `41f3377e`.
 - **Redesign:** the same release carries the redesign of `main` for the site acceptance sheet (A3–A6, A8–A11). #1923 and #1963 have no remaining software scope; only site evidence and owner decisions remain.
+- **Bench on the release code** (`main` `b0aa2f30` = code of `f896f8b2`), all GREEN: dashboard 49159733557 (50 passed, A9 included), refrigeration 49159744820 (12), offline auth 49159742134 (10 + 1), alerts 49159736653 (1), security 49159739326 (1).
 - **Next:** the owner's approval in words, then `deploy.https-frontend` prepare/execute and the post-checks.
 
 ## 2026-12-13 (night) — AI Assistant activation package ready (owner approval pending)
