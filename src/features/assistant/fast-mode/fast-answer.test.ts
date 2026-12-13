@@ -752,6 +752,107 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(lines[1]).toContain("115-2");
   });
 
+  it("answers defrost cycles only from the controller state, or says why there are none (#2283, AI-06)", async () => {
+    const cycles = {
+      status: "available",
+      equipmentId: "cab-1",
+      runCount: 3,
+      confirmedStarts: 2,
+      unconfirmedRuns: 1,
+      defrostSeconds: 3_600,
+      measuredRuns: 3,
+      longestRunSeconds: 1_500,
+      averageRunSeconds: 1_200,
+      endState: "not_defrost",
+      coveragePercent: 98.04,
+      knownSeconds: 84_700,
+      provenance: { boundToEquipmentSince: null },
+    };
+    const { run, calls } = fakeTools({ get_defrost_cycles: () => cycles });
+    const result = await answerFastQuery("Скільки було розморожувань вітрини?", run, OPTIONS);
+    expect(result.mode).toBe("answer");
+    expect(result.text).toBe(
+      [
+        "CoolesSlim VCC L1250 · останні 24 години",
+        "Відтайок за станом контролера: 3; у відтайці 1 год 0 хв.",
+        "Найдовша 25 хв 0 с, середня 20 хв 0 с.",
+        "1 з них почалися до періоду чи під час розриву даних: їхній початок не видно.",
+        "Покриття даних станом контролера 98.0 %.",
+      ].join("\n"),
+    );
+    expect(calls.map((call) => call.name)).toEqual([
+      "list_equipment",
+      "get_current_readings",
+      "get_defrost_cycles",
+    ]);
+    expect(calls[2].params).toEqual({ equipmentId: "cab-1", timeRange: { type: "relative", hours: 24 } });
+    expect(result.evidence.at(-1)?.tool).toBe("get_defrost_cycles");
+
+    const english = await answerFastQuery("how many defrosts of CoolesSlim yesterday", run, OPTIONS);
+    expect(english.text).toContain("Defrosts by the controller state: 3");
+
+    // #2283 review: a run seen only at its first poll has no measured duration and is never shown as «0 s»
+    const unmeasured = fakeTools({
+      get_defrost_cycles: () => ({
+        ...cycles,
+        runCount: 1,
+        confirmedStarts: 1,
+        unconfirmedRuns: 0,
+        defrostSeconds: 0,
+        measuredRuns: 0,
+        longestRunSeconds: null,
+        averageRunSeconds: null,
+      }),
+    });
+    const single = await answerFastQuery("Скільки було розморожувань вітрини?", unmeasured.run, OPTIONS);
+    expect(single.text).not.toContain("Найдовша");
+    expect(single.text).toContain("Тривалість 1 з них не виміряна");
+    const singleEnglish = await answerFastQuery(
+      "how many defrosts of CoolesSlim yesterday",
+      unmeasured.run,
+      OPTIONS,
+    );
+    expect(singleEnglish.text).not.toMatch(/Longest|average 0/);
+    expect(singleEnglish.text).toContain("The duration of 1 of them is not measured");
+
+    // no controller state: said, never estimated from temperatures
+    const none = fakeTools({
+      get_defrost_cycles: () => ({
+        ...cycles,
+        status: "unavailable",
+        reason: "no valid controller state in the period",
+        runCount: null,
+      }),
+    });
+    const missing = await answerFastQuery("Скільки було розморожувань вітрини?", none.run, OPTIONS);
+    expect(missing.mode).toBe("unavailable");
+    expect(missing.text).toContain("не оцінюються з температур");
+    // #2283 review: a comparison of periods or an operating-state restriction is not answered with one period's count
+    const limited = fakeTools({ get_defrost_cycles: () => cycles });
+    for (const question of [
+      // #2283 review: a temperature statistic restricted to defrost is not a count of defrosts
+      "Average temperature of CoolesSlim during defrost yesterday",
+      "Energy consumed by CoolesSlim during defrost yesterday",
+      "Minimum defrost duration of CoolesSlim yesterday",
+      "Найкоротша відтайка вітрини за добу",
+      "Середня температура вітрини під час відтайки вчора",
+      "Compare defrosts of CoolesSlim yesterday and today",
+      "How many defrosts of CoolesSlim yesterday while the door is open?",
+      "Скільки відтайок вітрини за добу при відкритих дверях?",
+    ]) {
+      const reply = await answerFastQuery(question, limited.run, OPTIONS);
+      expect(reply.mode).not.toBe("answer");
+    }
+    expect(limited.calls.map((call) => call.name)).not.toContain("get_defrost_cycles");
+    // nor with the whole period's temperatures: the restriction is refused, never dropped
+    expect(limited.calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+    // a command to start a defrost stays refused: the tool only reads
+    const command = fakeTools({ get_defrost_cycles: () => cycles });
+    const refused = await answerFastQuery("Запусти відтайку вітрини", command.run, OPTIONS);
+    expect(refused.mode).not.toBe("answer");
+    expect(command.calls.map((call) => call.name)).not.toContain("get_defrost_cycles");
+  });
+
   it("answers the compressor duty with its coverage, or says why there is none (#2283, AI-06)", async () => {
     const runtime = {
       status: "available",
