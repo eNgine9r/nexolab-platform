@@ -237,6 +237,7 @@ class Fixture(unittest.TestCase):
         restore["approved_image_ids"] = ["sha256:" + "1" * 64]
         restore["production_hosts"] = ["192.0.2.10"]
         restore["objectives_file"] = str(ROOT / "security" / "disaster-recovery-assets.json")
+        restore["mqtt"] = {"broker": "persistence", "persistence_file": "mosquitto.db"}  # #2388: the Pi's broker
         for key, value in overrides.items():
             if value is None:
                 raw.pop(key, None)

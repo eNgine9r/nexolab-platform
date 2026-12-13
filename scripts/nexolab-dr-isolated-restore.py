@@ -86,6 +86,14 @@ DIGEST_REF = re.compile(r"@sha256:[0-9a-f]{64}$")
 # Connection strings/endpoints are never accepted anywhere in the configuration.
 ENDPOINT_VALUE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
 FORBIDDEN_CONFIG_KEYS = re.compile(r"(url|dsn|endpoint|connection|host_port)$", re.IGNORECASE)
+# #2388: how the site's central MQTT broker keeps its state, which decides what the restore check verifies.
+# "dynamic-security": the dynamic-security plugin file (clients, roles) in the data volume (reference architecture);
+# "persistence": an anonymous broker with only Mosquitto persistence (the Pi's mosquitto.central.conf).
+MQTT_BROKERS = ("dynamic-security", "persistence")
+MQTT_CONFIG_KEYS = {"broker", "persistence_file"}
+PERSISTENCE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+# the first 15 bytes of every Mosquitto persistence file (src/persist.h, MOSQ_DB magic)
+MOSQUITTO_DB_MAGIC = b"\x00\xb5\x00mosquitto db"
 FORBIDDEN_ENV_EXACT = frozenset({
     "DATABASE_URL", "PGHOST", "PGHOSTADDR", "PGPORT", "PGSERVICE", "PGPASSWORD", "PGPASSFILE",
     "MQTT_HOST", "MQTT_PORT", "OBJECT_STORAGE_ENDPOINT_URL", "OBJECT_STORAGE_PUBLIC_ENDPOINT_URL",
@@ -242,6 +250,7 @@ class Config:
     approved_image_ids: frozenset[str] = field(default_factory=frozenset)
     waivers: frozenset[str] = field(default_factory=frozenset)
     local_resources: dict[str, Any] = field(default_factory=dict)
+    mqtt: dict[str, str] = field(default_factory=lambda: {"broker": "dynamic-security"})
 
     @property
     def rehearsal(self) -> bool:
@@ -273,6 +282,36 @@ def _abs(value: Any, label: str) -> Path:
     if not path.is_absolute():
         raise Refused(f"{label} must be absolute")
     return path
+
+
+def parse_mqtt(raw: Any) -> dict[str, str]:
+    """The site's MQTT broker mode (#2388). Never inferred from the archive: a config that names the wrong mode fails
+    the restore check instead of adapting to whatever was captured."""
+    if raw is None:
+        return {"broker": "dynamic-security"}
+    if not isinstance(raw, dict) or set(raw) - MQTT_CONFIG_KEYS:
+        raise Refused(f"mqtt accepts only {sorted(MQTT_CONFIG_KEYS)}")
+    broker = raw.get("broker")
+    if broker not in MQTT_BROKERS:
+        raise Refused(f"mqtt.broker must be one of {list(MQTT_BROKERS)}")
+    if broker == "dynamic-security":
+        if "persistence_file" in raw:
+            raise Refused("mqtt.persistence_file applies only to mqtt.broker=persistence")
+        return {"broker": broker}
+    name = raw.get("persistence_file", "mosquitto.db")
+    if not isinstance(name, str) or not PERSISTENCE_FILE.fullmatch(name) or name == "dynamic-security.json":
+        raise Refused("mqtt.persistence_file must be a plain file name in the data volume")
+    return {"broker": broker, "persistence_file": name}
+
+
+def mqtt_restore_config(persistence_file: str) -> str:
+    """The broker config of the restore check for mqtt.broker=persistence (#2388): the site's persistence settings
+    (mosquitto.central.conf) and no listener, so Mosquitto runs in local-only mode inside its container."""
+    return ("# NEXOLAB isolated restore check (#2388): the site's persistence settings, no network listener\n"
+            "persistence true\n"
+            "persistence_location /mosquitto/data/\n"
+            f"persistence_file {persistence_file}\n"
+            "log_dest stdout\n")
 
 
 def load_config(path: Path) -> Config:
@@ -374,6 +413,7 @@ def load_config(path: Path) -> Config:
     if waivers and mode != "rehearsal":
         raise Refused(f"waivers are forbidden in {mode} mode")
     local_resources = parse_local_resources(raw.get("local_resources"), mode)
+    mqtt = parse_mqtt(raw.get("mqtt"))
     approved = raw.get("approved_image_ids", [])
     if not isinstance(approved, list) or not all(isinstance(i, str) and i.startswith("sha256:") for i in approved):
         raise Refused("approved_image_ids must list sha256: image ids")
@@ -414,6 +454,7 @@ def load_config(path: Path) -> Config:
         approved_image_ids=frozenset(approved),
         waivers=frozenset(waivers),
         local_resources=local_resources,
+        mqtt=mqtt,
     )
     inputs = tuple(p for p in (config.bundle, config.custody_receipt, config.backup_receipt, config.key_file) if p)
     for output in (config.work_dir, config.evidence_dir):
@@ -1024,10 +1065,15 @@ LOCAL_REQUIRED_CHECKS = tuple(
      "resources.memory_watch")
 
 
-def evaluate_status(checks: Checks, *, rehearsal: bool = False, mode: str | None = None) -> str:
+def evaluate_status(checks: Checks, *, rehearsal: bool = False, mode: str | None = None,
+                    mqtt_broker: str = "dynamic-security") -> str:
     mode = mode or ("rehearsal" if rehearsal else "site")
     rehearsal = mode == "rehearsal"
     required = LOCAL_REQUIRED_CHECKS if mode == "local" else REQUIRED_CHECKS
+    if mqtt_broker == "persistence":
+        # #2388: a persistence-only broker has no dynamic-security file; its restored persistence is required instead
+        required = tuple("mqtt.persistence_restored" if name == "mqtt.dynamic_security_present" else name
+                         for name in required)
     names = {item["name"] for item in checks.items}
     missing = [name for name in required if name not in names]
     if missing or not checks.passed:
@@ -1106,7 +1152,8 @@ def verify_receipt_file(path: Path) -> dict[str, Any]:
     evidence_class = receipt.get("evidence_class")
     mode = ("local" if evidence_class == LOCAL_EVIDENCE_CLASS else
             "site" if evidence_class == "SITE_ISOLATED_RESTORE" else "rehearsal")
-    expected_status = evaluate_status(checks, mode=mode)
+    expected_status = evaluate_status(checks, mode=mode,
+                                      mqtt_broker=str(receipt.get("mqtt_broker") or "dynamic-security"))
     return {"sha256": digest, "sidecar_matches": recorded == digest, "status": receipt.get("status"),
             "status_consistent": receipt.get("status") == expected_status}
 
@@ -1223,8 +1270,27 @@ elif kind == "sqlite":
     counts = {t: con.execute('SELECT count(*) FROM "' + t.replace('"', '""') + '"').fetchone()[0] for t in tables}
     con.close()
     print(json.dumps({"integrity": integrity, "table_counts": counts, "sha256": sha(path)}))
+elif kind == "mqtt_persistence":
+    db = os.path.join(target, op["file"])
+    present = os.path.isfile(db) and not os.path.islink(db)
+    head = b""
+    if present:
+        with open(db, "rb") as f:
+            head = f.read(15)
+    print(json.dumps({
+        "persistence_file": op["file"],
+        "persistence_file_present": present,
+        "persistence_file_size": os.path.getsize(db) if present else 0,
+        "persistence_header_valid": head == b"\x00\xb5\x00mosquitto db",
+        "dynamic_security_present": os.path.lexists(os.path.join(target, "dynamic-security.json")),
+    }))
 elif kind == "dynsec":
-    with open(os.path.join(target, "dynamic-security.json"), encoding="utf-8") as f:
+    path = os.path.join(target, "dynamic-security.json")
+    if not os.path.isfile(path):
+        # #2388: a missing file is a failed check with a reason, never a crash of the restore
+        print(json.dumps({"present": False, "clients": 0, "roles": 0}))
+        sys.exit(0)
+    with open(path, encoding="utf-8") as f:
         data = json.load(f)
     clients = data.get("clients", [])
     roles = data.get("roles", [])
@@ -1735,6 +1801,16 @@ class Restore:
                 handle.write(f"{key}={value}\n")
         return path
 
+    def _config_file(self, name: str, text: str) -> Path:
+        """A non-secret, read-only service configuration next to the env files (removed with them)."""
+        self.secrets_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path = self.secrets_dir / name
+        descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            os.fchmod(handle.fileno(), 0o644)  # not secret; readable whatever the umask, never writable
+            handle.write(text)
+        return path
+
     def _run_service(self, name: str, image: str, args: list[str], command: list[str]) -> None:
         self.docker("run", "-d", "--pull", "never", "--name", self.containers[name], "--network", self.network,
                     "--restart", "no", "--security-opt", "no-new-privileges:true", *self._label(),
@@ -2009,10 +2085,34 @@ class Restore:
         expected = tar_listing(plaintext / entry["path"])
         tree = self.helper(volume, {"op": "tree"})
         restored = {path: (size, digest) for path, size, digest in tree["files"]}
-        summary = self.helper(volume, {"op": "dynsec"})
-        present = restored == expected and summary["clients"] > 0 and summary["roles"] > 0
-        self.checks.add("mqtt.dynamic_security_present", present, summary)
-        self._run_service("mqtt", self.config.images["mqtt"], ["-v", f"{volume}:/mosquitto/data"], [])
+        broker = self.config.mqtt["broker"]
+        if broker == "persistence":
+            # #2388: the site's anonymous broker keeps only Mosquitto persistence. The restored file must be a
+            # Mosquitto persistence file, and the broker must start on it with persistence on (Mosquitto refuses to
+            # start on a file it cannot load). A dynamic-security file in the archive means the site's MQTT is no
+            # longer what the config says: it fails, so the config is derived again instead of a check being skipped.
+            summary = self.helper(volume, {"op": "mqtt_persistence", "file": self.config.mqtt["persistence_file"]})
+            reasons = [reason for failed, reason in (
+                (restored != expected, "restored tree differs from the archive"),
+                (not summary["persistence_file_present"], "the persistence file is not in the archive"),
+                (summary["persistence_file_present"] and not summary["persistence_header_valid"],
+                 "the persistence file has no Mosquitto persistence header"),
+                (summary["dynamic_security_present"],
+                 "the archive holds dynamic-security.json: the site's MQTT broker is not persistence-only"),
+            ) if failed]
+            self.checks.add("mqtt.persistence_restored", not reasons, {**summary, "reasons": reasons})
+            conf = self._config_file("mosquitto.conf", mqtt_restore_config(self.config.mqtt["persistence_file"]))
+            self._run_service("mqtt", self.config.images["mqtt"],
+                              ["-v", f"{volume}:/mosquitto/data", "-v", f"{conf}:/mosquitto/config/mosquitto.conf:ro"],
+                              [])
+        else:
+            summary = self.helper(volume, {"op": "dynsec"})
+            present = (restored == expected and summary.get("present", True) is not False
+                       and summary["clients"] > 0 and summary["roles"] > 0)
+            if summary.get("present") is False:
+                summary = {**summary, "reason": "dynamic-security.json is not in the archive"}
+            self.checks.add("mqtt.dynamic_security_present", present, summary)
+            self._run_service("mqtt", self.config.images["mqtt"], ["-v", f"{volume}:/mosquitto/data"], [])
 
         def running() -> bool:
             state = self.docker.json("inspect", self.containers["mqtt"])[0]["State"]
@@ -2027,7 +2127,8 @@ class Restore:
         state = self.docker.json("inspect", self.containers["mqtt"])[0]["State"]
         self.checks.add("mqtt.broker_started", started and state.get("Running") is True,
                         {"running": state.get("Running"), "exit_code": state.get("ExitCode")})
-        return {"files": len(restored), "tree_equals_archive": restored == expected, "dynamic_security": summary}
+        return {"files": len(restored), "tree_equals_archive": restored == expected, "broker": broker,
+                ("persistence" if broker == "persistence" else "dynamic_security"): summary}
 
     def restore_tree_store(self, store: str, plaintext: Path, entry: dict[str, Any]) -> dict[str, Any]:
         volume = self.volumes[store]
@@ -2265,6 +2366,8 @@ class Restore:
                           REHEARSAL_STATEMENT if config.rehearsal else SITE_STATEMENT),
             "status": "FAIL", "tool": {"script_sha256": sha256_file(Path(__file__))[0]},
             "started_at": iso(started_at), "stores": {}, "warnings": self.warnings,
+            # #2388: which MQTT checks are required; verify_receipt_file() reads it back
+            "mqtt_broker": config.mqtt["broker"],
         })
         plaintext_dir = config.work_dir / "plaintext"
         try:
@@ -2373,7 +2476,8 @@ class Restore:
             remove_tree(self.secrets_dir)
             receipt["checks"] = self.checks.items
             receipt["completed_at"] = iso(self.clock())
-            receipt["status"] = evaluate_status(self.checks, rehearsal=config.rehearsal, mode=config.mode)
+            receipt["status"] = evaluate_status(self.checks, rehearsal=config.rehearsal, mode=config.mode,
+                                                mqtt_broker=config.mqtt["broker"])
             receipt["failed_checks"] = self.checks.failed()
             receipt["waived_checks"] = self.checks.waived()
             receipt["acceptance_basis"] = ("pg_restore into a fresh PostgreSQL with exact per-table row counts versus "

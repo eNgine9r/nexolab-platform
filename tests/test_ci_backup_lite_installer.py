@@ -67,6 +67,9 @@ def stage_package(directory: Path, commit: str = COMMIT) -> str:
     return hashlib.sha256(sums).hexdigest()
 
 
+MQTT_CONFIG_SOURCE = "/var/lib/nexolab/version-management/catalog/recovery-test/deploy/compose/mosquitto.central.conf"
+
+
 class FakeSystem:
     """Docker, systemd and ip as the running production host answers them. Unknown commands fail the test."""
 
@@ -99,6 +102,10 @@ class FakeSystem:
         self.verify_returncode = 0
         self.plan = {"event": "plan", "status": "PLAN_OK", "free_bytes": 64 * 1024**3, "keep_verified": 2}
         self.plan_returncode = 0
+        # #2388: the central broker's config bind mount, as on the Pi (catalog release directory)
+        self.mqtt_sources = [MQTT_CONFIG_SOURCE]
+        self.mqtt_image = {"entrypoint": ["docker-entrypoint.sh"], "cmd": ["/usr/sbin/mosquitto", "-c",
+                                                                           "/mosquitto/config/mosquitto.conf"]}
 
     def __call__(self, argv: list[str], timeout: int):
         self.calls.append(list(argv))
@@ -115,6 +122,10 @@ class FakeSystem:
                 return result(0, "".join(json.dumps(row) + "\n" for row in rows), "")
             if template == inst.BUCKET_FORMAT:
                 return result(0, "".join(entry + "\n" for entry in self.bucket_env), "")
+            if template == inst.MQTT_CONFIG_FORMAT and targets == ["nexolab-central-mqtt-1"]:
+                return result(0, "".join(json.dumps(source) + "\n" for source in self.mqtt_sources), "")
+            if template == inst.MQTT_IMAGE_FORMAT and targets == ["nexolab-central-mqtt-1"]:
+                return result(0, json.dumps(self.mqtt_image) + "\n", "")
         if argv[:3] == ["docker", "image", "inspect"]:
             reference = argv[-1]
             if reference in self.tags:
@@ -156,6 +167,9 @@ class Fixture(unittest.TestCase):
         self.dr = json.loads(DR_TEMPLATE.read_text(encoding="utf-8"))
         self.write_dr(self.etc / "dr-backup.json")
         (self.etc / "dr-backup.key").write_bytes(b"k" * 32)
+        self.mqtt_conf = self.root / MQTT_CONFIG_SOURCE.lstrip("/")
+        self.mqtt_conf.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT / "infrastructure/compose/mosquitto.central.conf", self.mqtt_conf)  # the Pi's broker
         self.package = base / "package"
         self.sums = stage_package(self.package)
         self.system = FakeSystem()
@@ -211,6 +225,53 @@ class Fixture(unittest.TestCase):
                     self.assertIn(argv[1], ("ps", "inspect", "image"))
                     if argv[1] == "image":
                         self.assertEqual(argv[2], "inspect")
+
+
+class MqttBrokerTests(Fixture):
+    """#2388: the broker mode comes from the running central broker's mounted config."""
+
+    def test_the_pi_broker_is_persistence_only(self) -> None:
+        self.assertEqual(self.install(), inst.EXIT_OK, self.lines)
+        self.assertIn("MQTT_BROKER broker=persistence persistence_file=mosquitto.db", self.lines)
+        self.assertEqual(self.config()["restore"]["mqtt"], {"broker": "persistence", "persistence_file": "mosquitto.db"})
+        self.assertNotIn("CONFIRM-", json.dumps(self.config()))
+
+    def test_the_dynamic_security_reference_broker_is_recognised(self) -> None:
+        text = (ROOT / "infrastructure/mqtt/dynamic-security/mosquitto.conf").read_text(encoding="utf-8")
+        self.assertEqual(inst.parse_mosquitto_config(text), {"broker": "dynamic-security"})
+
+    def test_a_topology_the_restore_check_does_not_cover_refuses(self) -> None:
+        pi = (ROOT / "infrastructure/compose/mosquitto.central.conf").read_text(encoding="utf-8")
+        cases = {
+            "persistence is off": pi.replace("persistence true", "persistence false"),
+            "persistence_location": pi.replace("/mosquitto/data/", "/var/lib/mosquitto/"),
+            "include_dir": pi + "include_dir /mosquitto/config/conf.d\n",
+            "acl_file": pi + "acl_file /mosquitto/config/acl\n",
+            "a plugin other than dynamic security": pi + "plugin /usr/lib/other_auth.so\n",
+        }
+        for reason, text in cases.items():
+            with self.subTest(reason=reason):
+                with self.assertRaisesRegex(inst.Refused, reason):
+                    inst.parse_mosquitto_config(text)
+
+    def test_the_image_baked_dynamic_security_broker_is_recognised(self) -> None:
+        """compose.central-mqtt-security.yaml mounts no config: the NEXOLAB image bakes it in (#2388 review)."""
+        dockerfile = (ROOT / "infrastructure/mqtt/dynamic-security/Dockerfile").read_text(encoding="utf-8")
+        self.assertIn(f"ENTRYPOINT {json.dumps(inst.DYNSEC_IMAGE_ENTRYPOINT)}", dockerfile)
+        self.assertIn(f"CMD {json.dumps(inst.DYNSEC_IMAGE_CMD)}", dockerfile)
+        self.assertIn("COPY mosquitto.conf /mosquitto/config/mosquitto.conf", dockerfile)
+        self.system.mqtt_sources = []
+        self.system.mqtt_image = {"entrypoint": inst.DYNSEC_IMAGE_ENTRYPOINT, "cmd": inst.DYNSEC_IMAGE_CMD}
+        self.assertEqual(self.install(), inst.EXIT_OK, self.lines)
+        self.assertEqual(self.config()["restore"]["mqtt"], {"broker": "dynamic-security"})
+
+    def test_no_single_config_mount_refuses_and_changes_nothing(self) -> None:
+        for sources in ([], [MQTT_CONFIG_SOURCE, MQTT_CONFIG_SOURCE]):
+            with self.subTest(sources=len(sources)):
+                self.system.mqtt_sources = sources
+                before = self.snapshot()
+                self.assertEqual(self.install(), inst.EXIT_REFUSED, self.lines)
+                self.assert_refused("MQTT_CONFIG_UNKNOWN", before)
 
 
 class InstallTests(Fixture):
