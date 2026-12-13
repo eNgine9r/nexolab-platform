@@ -1464,6 +1464,35 @@ def _reachable(start: ast.AST, helpers: dict, extra: tuple = (), classes: dict |
     return list(seen.values())
 
 
+def _import_time_code(statements: list) -> list:
+    """The statements that run when the module is imported: top-level code, class bodies (#2361 review: a
+    registration inside `class Hooks:`), and the decorators, default values, annotations and class bases evaluated
+    when a function or class is defined. Docstrings and imports are inert."""
+    code: list = []
+    for statement in statements:
+        if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            arguments = statement.args
+            evaluated = list(statement.decorator_list) + list(arguments.defaults) + \
+                [default for default in arguments.kw_defaults if default is not None]
+            evaluated += [arg.annotation for arg in arguments.posonlyargs + arguments.args + arguments.kwonlyargs +
+                          [arguments.vararg, arguments.kwarg] if arg is not None and arg.annotation is not None]
+            if statement.returns is not None:
+                evaluated.append(statement.returns)
+            code += [ast.Expr(value=expression) for expression in evaluated]
+        elif isinstance(statement, ast.ClassDef):
+            evaluated = list(statement.decorator_list) + list(statement.bases) + \
+                [keyword.value for keyword in statement.keywords]
+            code += [ast.Expr(value=expression) for expression in evaluated]
+            code += _import_time_code(statement.body)
+        elif isinstance(statement, (ast.Import, ast.ImportFrom)):
+            continue
+        elif isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant):
+            continue
+        else:
+            code.append(statement)
+    return code
+
+
 def _class_methods(tree: ast.Module) -> dict[str, list]:
     """Every module-level class and the functions defined anywhere in its body."""
     return {node.name: [item for item in ast.walk(node) if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef))]
@@ -1583,13 +1612,7 @@ def revision_findings(source: str) -> list[str]:
     # module code runs when Alembic imports the revision, right before upgrade(): it is inspected as upgrade-side
     # code (#2361 review: `sa.event.listen(metadata, "after_create", rewrite)` at module scope with an imported
     # rewrite); docstrings and imports are inert
-    module_body = [statement for statement in tree.body
-                   if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Import,
-                                                 ast.ImportFrom))
-                   and not (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant))]
-    module_body += [ast.Expr(value=decorator) for statement in tree.body
-                    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-                    for decorator in statement.decorator_list]
+    module_body = _import_time_code(tree.body)
     if module_body:
         module_function = ast.FunctionDef(
             name="<module>", args=ast.arguments(posonlyargs=[], args=[], vararg=None, kwonlyargs=[], kw_defaults=[],

@@ -441,6 +441,14 @@ class RevisionTests(unittest.TestCase):
             'from legacy_migrations import rewrite\n\nsa.event.listen(metadata, "after_create", rewrite)\n'))
         self.assertTrue(any(f.startswith("upgrade() passes an imported callable") for f in module_registration),
                         module_registration)
+        for prelude in ('from legacy_migrations import rewrite\n\n\nclass Hooks:\n'
+                        '    sa.event.listen(metadata, "after_create", rewrite)\n',
+                        'from legacy_migrations import rewrite\n\n\ndef _noop(hook=sa.event.listen(metadata, '
+                        '"after_create", rewrite)):\n    pass\n'):
+            with self.subTest(prelude=prelude):
+                found = crg.revision_findings(revision('    metadata.create_all(op.get_bind())',
+                                                       '    op.drop_table("audit")', prelude))
+                self.assertTrue(any(f.startswith("upgrade() passes an imported callable") for f in found), found)
         unregistered = crg.revision_findings(revision(
             '    metadata.create_all(op.get_bind())', '    sa.event.remove(metadata, "after_create", _rewrite)\n'
             '    op.drop_table("audit")', callback + '\n\nsa.event.listen(metadata, "after_create", _rewrite)\n'))
