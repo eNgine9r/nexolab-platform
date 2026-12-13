@@ -142,10 +142,12 @@ Expected: `BACKEND_WINDOW_PLAN` with:
 
 M7: report PDFs now need approval by a second user; at least two approver accounts are needed for PDF reports.
 
-B1. **Off-device copy (C)** of the newest verified set, by the owner, with the two-command wrapper of #2419 (`nexolab-dr-copy-c.py`):
+B1. **Off-device copy (C)** of the newest verified set, by the owner. Either path gives the custody receipt the gate needs:
 
-- once per new medium: `prepare --partition /dev/sdX1 --confirm-serial <SERIAL>`;
-- each time: `copy`, which prints `C_COPY_OK` and writes a custody receipt.
+- the procedure of [`dr-offdevice-copy-1631.md`](dr-offdevice-copy-1631.md) «Offline-capable copy procedure», with the installed tool `/usr/local/lib/nexolab-dr/nexolab-dr-offdevice-copy.py`;
+- or, once #2419 has merged and its checksum-pinned copy is in `~/owner-outbox`, the two-command wrapper `nexolab-dr-copy-c.py`:
+  - once per new medium: `prepare --partition /dev/sdX1 --confirm-serial <SERIAL>`;
+  - each time: `copy`, which prints `C_COPY_OK`.
 
 B2. **Backup ≤ 26 h**: the newest `.verified.json` from Stage A or a manual run, copied for the operator account:
 
