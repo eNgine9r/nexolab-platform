@@ -898,6 +898,11 @@ class RevisionTests(unittest.TestCase):
                      '    op.bulk_insert(audit, [{}])',
                      'op.create_table("audit", sa.Column("v", sa.Integer(), onupdate=sa.text("reset_readings()")))',
                      'op.create_table("audit", sa.Column("v", sa.Integer(), sa.ColumnDefault(sa.func.reset_readings())))',
+                     "op.create_exclude_constraint('ex', 'readings', ('value', '='), where=sa.text('reset_readings(value)'))",
+                     "op.create_table('audit', sa.Column('v', sa.Integer()), "
+                     "ExcludeConstraint(('v', '='), **{'where': sa.text('reset_readings(v)')}))",
+                     "op.create_table('audit', sa.Column('v', sa.Integer()), "
+                     "sa.UniqueConstraint('v', postgresql_where=sa.func.reset_readings()))",
                      'op.create_table("audit", sa.Column("v", sa.Integer()), sa.CheckConstraint(sqltext="audit(v) > 0"))',
                      'op.create_table("audit", sa.Column("v", sa.Integer(), sa.DefaultClause(**{"arg": sa.text("reset_readings()")})))',
                      'op.create_table("audit", sa.Column("v", sa.Integer()), sa.CheckConstraint(**{"sqltext": "audit(v) > 0"}))',

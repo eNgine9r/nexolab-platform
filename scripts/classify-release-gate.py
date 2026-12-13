@@ -578,7 +578,8 @@ EXPRESSION_CALL_KEYWORDS = {"CheckConstraint": {"sqltext"}, "Computed": {"sqltex
                             "ColumnDefault": {"arg"},
                             # client-side defaults: SQLAlchemy runs them on inserts such as op.bulk_insert(), so a
                             # SQL function or Python callable there runs during the upgrade (#2361 review)
-                            "Column": {"default", "onupdate", "insert_default"}}
+                            "Column": {"default", "onupdate", "insert_default"},
+                            "ExcludeConstraint": {"where"}, "create_exclude_constraint": {"where"}}
 # index expressions are evaluated for every existing row when the index is built (#2361 review)
 INDEX_CALLS = {"Index", "create_index"}
 # index keywords that name things or set options, never an evaluated expression (postgresql_where is inspected as an
@@ -589,7 +590,9 @@ INDEX_PLAIN_KEYWORDS = {"index_name", "table_name", "name", "schema", "unique", 
                         "postgresql_where", "_table"}
 EXPRESSION_BEARING = {"Column", "Index", "create_index", "CheckConstraint", "Computed", "create_check_constraint",
                       "alter_column", "add_column", "UniqueConstraint", "create_unique_constraint", "ExcludeConstraint",
-                      "create_exclude_constraint", "Identity", "Sequence"}
+                      "create_exclude_constraint", "Identity", "Sequence", "create_table", "Table",
+                      "DefaultClause", "ColumnDefault", "batch_alter_table"}
+# foreign and primary keys take column names and referential actions only, never an evaluated expression
 
 
 def _plain_expression(expression: ast.AST) -> bool:
@@ -650,6 +653,26 @@ def _expression_arguments(call: ast.Call, callables: dict[str, set[str]] | None 
         position = EXPRESSION_CALLS[original]
         if len(call.args) > position and call.args[position] not in found:
             found.append(call.args[position])
+    if names & EXPRESSION_BEARING:
+        # #2361 review: whatever argument of a schema construct a SQL expression is given to (where=, elements,
+        # options), it ends up in DDL the database evaluates. A lowercase call (text(), func.x(), literal_column(),
+        # cast(), select(), and_() …) builds SQL; capitalised calls are types and nested constructs, checked on
+        # their own.
+        values = list(call.args) + [value for _key, value in keywords]
+        stack = list(values)
+        while stack:
+            value = stack.pop()
+            if isinstance(value, (ast.List, ast.Tuple, ast.Set)):
+                stack.extend(value.elts)
+            elif isinstance(value, ast.Dict):
+                stack.extend(v for v in value.values if v is not None)
+            elif isinstance(value, ast.Starred):
+                stack.append(value.value)
+            elif isinstance(value, ast.Call) and value not in found:
+                callee = value.func.attr if isinstance(value.func, ast.Attribute) else \
+                    getattr(value.func, "id", "")
+                if callee[:1].islower():
+                    found.append(value)
     if names & INDEX_CALLS:
         # positional or keyword (columns=, expressions=, a literal ** dict): every element that is not a plain
         # column name is an expression (#2361 review)
