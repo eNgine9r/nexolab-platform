@@ -1891,7 +1891,8 @@ class Restore:
                         {"archive_files": len(expected), "restored_files": len(restored)})
         rows = json.loads(self.psql(
             "SELECT COALESCE(json_agg(json_build_object('id', id, 'equipment_id', equipment_id, 'storage_key', "
-            "storage_key, 'sha256', checksum_sha256, 'size', size_bytes) ORDER BY id), '[]')::text "
+            "storage_key, 'sha256', checksum_sha256, 'size', size_bytes, 'organization_id', organization_id) "
+            "ORDER BY id), '[]')::text "
             "FROM equipment_images;") or "[]") if self._table_exists("equipment_images") else []
         bucket = self.config.bucket
         missing, mismatched = [], []
@@ -2207,8 +2208,11 @@ class Restore:
             payload = {"token": sign_rs256(claims, key), "forged_token": sign_rs256(claims, control_signing_key()),
                        "subject": account["subject"], "organization_id": account["organization_id"],
                        "dashboards": dashboards,
+                       # #2384 review: the image API is scoped to the caller's organization, so only that
+                       # organization's images are probed with this account's token
                        "images": [{"id": r["id"], "equipment_id": r["equipment_id"]}
-                                  for r in getattr(self, "image_rows", [])[:16]]}
+                                  for r in getattr(self, "image_rows", [])
+                                  if str(r.get("organization_id")) == str(account["organization_id"])][:16]}
             del key, claims
             signature = verify_rs256(payload["token"], self.public_pem)
             stdin = json.dumps(payload).encode()
@@ -2233,6 +2237,12 @@ class Restore:
                   and detail["session_subject_matches"] and detail["session_member_of_organization"]
                   and data.get("authorized_status") == 200)
         self.checks.add(LOCAL_TOKEN_CHECK, passed, detail)
+        other_organizations = sum(1 for r in getattr(self, "image_rows", [])
+                                  if str(r.get("organization_id")) != str(account["organization_id"]))
+        if other_organizations:
+            # their bytes are still checked against the database by object_storage.reference_integrity
+            self.warnings.append(f"{other_organizations} equipment image(s) belong to another organization and were "
+                                 "not fetched through the API with the restore-check account")
         images = data.get("image_content", [])
         expected = {r["id"]: r["sha256"] for r in getattr(self, "image_rows", [])}
         if images:

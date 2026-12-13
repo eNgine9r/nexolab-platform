@@ -1139,6 +1139,7 @@ class TokenFakeDocker(LocalFakeDocker):
         self.sql: list[str] = []
         self.sessions: dict[str, dict] = {}
         self.tokens: list[str] = []
+        self.probe_images: list[list[dict]] = []
 
     def __call__(self, *args, input_bytes=None, stdin=None, check=True, timeout=600):
         if args[0] == "exec" and "psql" in args:
@@ -1159,6 +1160,7 @@ class TokenFakeDocker(LocalFakeDocker):
             self.calls.append(list(args))
             cfg = json.loads(input_bytes)
             self.tokens.append(cfg["token"])
+            self.probe_images.append(cfg.get("images", []))
             _header, claims = jwt_parts(cfg["token"])
             session = self.sessions.get(claims["sid"])
             accepted = (ir.verify_rs256(cfg["token"], self.public_pem)["verified"] and claims["typ"] == "access"
@@ -1230,6 +1232,19 @@ class LocalTokenAuthTests(LocalFixture):
         self.assertNotIn(ir.LOCAL_TOKEN_CHECK, ir.REQUIRED_CHECKS)
         self.assertIn(ir.LOCAL_TOKEN_CHECK, ir.LOCAL_REQUIRED_CHECKS)
         self.assertNotIn("local_auth.login_with_restored_keys", ir.LOCAL_REQUIRED_CHECKS)
+
+    def test_only_the_chosen_organizations_images_are_fetched(self) -> None:
+        """#2384 review: the image API is scoped to the caller's organization; other organizations' images would 404."""
+        restore, docker = self.token_restore()
+        other = "00000000-0000-4000-8000-0000000000bb"
+        restore.image_rows = [
+            {"id": "img-a1", "equipment_id": "eq-a", "sha256": "1" * 64, "organization_id": ORG},
+            {"id": "img-b1", "equipment_id": "eq-b", "sha256": "2" * 64, "organization_id": other},
+            {"id": "img-a2", "equipment_id": "eq-a", "sha256": "3" * 64, "organization_id": ORG},
+        ]
+        self.probe(restore)
+        self.assertEqual([i["id"] for i in docker.probe_images[0]], ["img-a1", "img-a2"])
+        self.assertTrue(any("1 equipment image(s) belong to another organization" in w for w in restore.warnings))
 
     def test_the_token_is_signed_with_the_restored_key_and_never_written(self) -> None:
         restore, docker = self.token_restore()
