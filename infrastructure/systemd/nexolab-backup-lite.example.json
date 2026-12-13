@@ -37,6 +37,9 @@
     "object_storage": {
       "bucket": "nexolab-equipment-images"
     },
+    "mqtt": {
+      "broker": "CONFIRM-derived-from-the-running-mqtt-config"
+    },
     "objectives_file": "/usr/local/lib/nexolab-dr/disaster-recovery-assets.json",
     "ready_timeout_seconds": 900,
     "local_resources": {
