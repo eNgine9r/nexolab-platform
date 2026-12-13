@@ -45,19 +45,28 @@ export function intervalStatistics(rows: readonly HistoryAggregateRawRow[]): His
   const tolerance =
     median === null ? MINIMUM_SOURCE_GAP_MS : Math.max(MINIMUM_SOURCE_GAP_MS, median * SOURCE_GAP_MULTIPLIER);
   const gaps = spacings.filter((delta) => delta > tolerance);
-  const values = [...valid.values()];
+  // #2423 review: no spread into Math.min/max: a series of 100 000 readings exceeds the argument limit
+  let minimum: number | null = null;
+  let maximum: number | null = null;
+  let validSum = 0;
+  for (const value of valid.values()) {
+    if (minimum === null || value < minimum) minimum = value;
+    if (maximum === null || value > maximum) maximum = value;
+    validSum += value;
+  }
+  const longestGap = gaps.length ? gaps[gaps.length - 1] : 0; // the spacings are sorted
   return {
     valid_count: stamps.length,
     invalid_count: invalid.size,
-    minimum: values.length ? Math.min(...values) : null,
-    maximum: values.length ? Math.max(...values) : null,
-    valid_sum: values.reduce((sum, value) => sum + value, 0),
+    minimum,
+    maximum,
+    valid_sum: validSum,
     first_valid_ms: stamps.length ? stamps[0] : null,
     last_valid_ms: stamps.length ? stamps[stamps.length - 1] : null,
     median_spacing_ms: median,
     gap_count: gaps.length,
     gap_total_ms: gaps.reduce((sum, gap) => sum + gap, 0),
-    gap_longest_ms: gaps.length ? Math.max(...gaps) : 0,
+    gap_longest_ms: longestGap,
     recent_valid_ms: stamps.slice(-RECENT_VALID_SAMPLES),
   };
 }

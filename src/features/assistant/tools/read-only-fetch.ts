@@ -83,6 +83,8 @@ export const RAW_HISTORY_MAX_PAGE = 1000;
 const RAW_HISTORY_KEYS: ReadonlySet<string> = new Set([
   "node_id",
   "equipment_id",
+  // #2283 (AI-06): optional; it only narrows the read to one series (statistics without aggregated history)
+  "channel_id",
   "metric",
   "from",
   "to",
@@ -96,8 +98,9 @@ export function isAllowedRawHistoryRequest(url: URL): boolean {
   if (url.pathname !== RAW_HISTORY_PATH) return false;
   const params = url.searchParams;
   const keys = [...params.keys()];
-  // one value per key and nothing outside the list: no channel, quality or alarm filters, no second metric
+  // one value per key and nothing outside the list: no quality or alarm filters, no second metric or channel
   if (keys.some((key) => !RAW_HISTORY_KEYS.has(key) || params.getAll(key).length !== 1)) return false;
+  if (params.has("channel_id") && !params.get("channel_id")) return false;
   if (RAW_HISTORY_REQUIRED.some((key) => !params.get(key))) return false;
   if (!isRawHistoryMetric(params.get("metric") as string)) return false;
   const from = Date.parse(params.get("from") as string);

@@ -365,7 +365,12 @@ describe("read-only transport (#2286, AI-09)", () => {
       // a metric no engineering calculation reads raw; a second metric in one request
       variant((params) => params.set("metric", "electrical.power.active")),
       variant((params) => params.append("metric", "temperature")),
-      variant((params) => params.set("channel_id", "rs485:1-S01")),
+      // a channel may narrow the read to one series (#2283), but never empty or twice
+      variant((params) => params.set("channel_id", "")),
+      variant((params) => {
+        params.set("channel_id", "rs485:1-S01");
+        params.append("channel_id", "rs485:1-S02");
+      }),
       variant((params) => params.set("quality", "valid")),
       variant((params) => params.set("from", "2026-11-09T12:00:00.000Z")), // 32 days
       variant((params) => params.set("from", "2026-12-12T12:00:00.000Z")), // after `to`
@@ -426,6 +431,9 @@ describe("raw statistics on a server without aggregated history (#2283, AI-06)",
     for (const metric of ["temperature", "temperature.probe", "pressure", "pressure.process"]) {
       expect(isAllowedRawHistoryRequest(url(metric))).toBe(true);
     }
+    const oneSeries = url("temperature");
+    oneSeries.searchParams.set("channel_id", "rs485:1-S01");
+    expect(isAllowedRawHistoryRequest(oneSeries)).toBe(true);
     for (const metric of ["temperatures", "pressure_alarm", "electrical.power.active", "humidity"]) {
       expect(isAllowedRawHistoryRequest(url(metric))).toBe(false);
     }

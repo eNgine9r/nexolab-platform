@@ -326,8 +326,9 @@ async function sensorsOf(
 /** `history/aggregate` accepts at most this many series in one request. */
 const AGGREGATE_SERIES_LIMIT = 24;
 /**
- * #2283 (AI-06): raw readings read for statistics on a backend without the aggregated history (one answer, every
- * series together): a week of a cabinet's probes at the usual 30 s cadence fits, a longer period is refused.
+ * #2283 (AI-06): raw readings read for statistics on a backend without the aggregated history, every series of one
+ * answer together (a quarter of the raw-history page's own bound); a larger read is refused with «choose a shorter
+ * period», never truncated.
  */
 export const RAW_STATISTICS_MAX_ROWS = 125_000;
 
@@ -476,21 +477,20 @@ export async function getStatistics(context: ToolContext, params: Record<string,
     let rawTooLarge = false;
     const notReadRaw: string[] = [];
     const readRaw = async (group: HistorySeriesKey[], seriesRange: ResolvedTimeRange) => {
-      const readable = group.filter((key) => isRawHistoryMetric(key.metric));
       notReadRaw.push(...group.filter((key) => !isRawHistoryMetric(key.metric)).map((key) => key.channel_id));
-      // one raw read per device and metric; its rows are split by channel
-      const devices = new Map<string, HistorySeriesKey[]>();
-      for (const key of readable) {
-        const device = [key.node_id, key.equipment_id, key.metric].join("\u0000");
-        devices.set(device, [...(devices.get(device) ?? []), key]);
-      }
-      for (const keys of devices.values()) {
+      // #2283: one series per raw read (the server filters by channel), so only the asked series' rows travel
+      for (const key of group.filter((entry) => isRawHistoryMetric(entry.metric))) {
         if (rawTooLarge) return;
         const samples: TelemetrySample[] = [];
         try {
           await loadTelemetryHistorySlices(
             api.telemetry as unknown as Parameters<typeof loadTelemetryHistorySlices>[0],
-            { node_id: keys[0].node_id, equipment_id: keys[0].equipment_id, metric: keys[0].metric },
+            {
+              node_id: key.node_id,
+              equipment_id: key.equipment_id,
+              channel_id: key.channel_id,
+              metric: key.metric,
+            },
             { from: seriesRange.from, to: seriesRange.to },
             { signal: context.signal, maxRows: Math.max(1, RAW_STATISTICS_MAX_ROWS - rawRows) },
             (rows) => {
@@ -503,17 +503,15 @@ export async function getStatistics(context: ToolContext, params: Record<string,
           return;
         }
         rawRows += samples.length;
-        for (const key of keys) {
-          answered.push({
-            item: rawStatisticsSeries(key, samples),
-            range: seriesRange,
-            boundedSince:
-              seriesRange.from.getTime() > range.from.getTime() ? seriesRange.from.toISOString() : null,
-            fromMs: seriesRange.from.getTime(),
-            bucketMs: 0,
-            toMs: seriesRange.to.getTime(),
-          });
-        }
+        answered.push({
+          item: rawStatisticsSeries(key, samples),
+          range: seriesRange,
+          boundedSince:
+            seriesRange.from.getTime() > range.from.getTime() ? seriesRange.from.toISOString() : null,
+          fromMs: seriesRange.from.getTime(),
+          bucketMs: 0,
+          toMs: seriesRange.to.getTime(),
+        });
       }
     };
     for (const [fromMs, group] of [...groups.entries()].sort(([a], [b]) => a - b)) {

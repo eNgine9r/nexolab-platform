@@ -40,6 +40,12 @@ describe("statistics from raw readings, as the server computes them (#2283, AI-0
     expect(statistics.recent_valid_ms).toEqual([0, 30_000, 90_000, 120_000, 600_000]);
   });
 
+  it("handles a series near the answer's row budget (#2423 review: no argument-limit overflow)", () => {
+    const rows = Array.from({ length: 124_000 }, (_, index) => row(index * 30_000, (index % 1000) / 10));
+    const statistics = intervalStatistics(rows);
+    expect(statistics).toMatchObject({ valid_count: 124_000, minimum: 0, maximum: 99.9, gap_count: 0 });
+  });
+
   it("has no statistics without valid readings", () => {
     expect(intervalStatistics([row(0, null, "sensor_error")])).toMatchObject({
       valid_count: 0,
