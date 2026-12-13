@@ -1114,9 +1114,11 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> boo
     def may_return(statements) -> bool:
         """A return is reachable in this block: before anything that raises on every path."""
         for statement in statements:
+            # `return _unsupported()`, `if _unsupported():` raise before anything else of the statement runs
+            if any(ends_call(call) for call in _header_calls(statement)):
+                return False
             if isinstance(statement, ast.Return):
-                # `return _unsupported()` raises before it returns when the helper never returns (#2361 review)
-                return not any(ends_call(call) for call in _evaluated_calls(statement.value))
+                return True
             if isinstance(statement, ast.If):
                 known = truth(statement.test)
                 branches = [statement.body] if known else [statement.orelse] if known is False else \
@@ -1204,6 +1206,9 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
 
     def block(statements) -> bool:
         for statement in statements:
+            # a statement whose test, iterable or value calls a helper that never returns runs nothing more
+            if any(ends_call(call) for call in _header_calls(statement)):
+                return False
             if isinstance(statement, (ast.Expr, ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign)) and \
                     operation(statement.value):
                 return True
@@ -1282,6 +1287,25 @@ def _evaluated_calls(expression) -> list:
     return calls
 
 
+def _header_calls(statement) -> list:
+    """The calls a statement always makes before anything else of it runs: its test, iterable, context managers,
+    subject or value (#2361 review: `if _unsupported(): pass`)."""
+    expressions: list = []
+    if isinstance(statement, (ast.If, ast.While, ast.Assert)):
+        expressions = [statement.test]
+    elif isinstance(statement, (ast.For, ast.AsyncFor)):
+        expressions = [statement.iter]
+    elif isinstance(statement, (ast.With, ast.AsyncWith)):
+        expressions = [item.context_expr for item in statement.items]
+    elif type(statement).__name__ == "Match":
+        expressions = [statement.subject]
+    elif isinstance(statement, (ast.Expr, ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign)):
+        expressions = [statement.value]
+    elif isinstance(statement, ast.Raise):
+        expressions = [statement.exc]
+    return [call for expression in expressions for call in _evaluated_calls(expression)]
+
+
 def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: dict | None = None,
               loops: bool = True, returns: bool = True, ends_call=None) -> bool:
     """Nothing after this statement in its block ever runs: it returns, raises, breaks or continues on every path,
@@ -1289,9 +1313,10 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
     `truth` decides branch tests (constants by default; the rollback check also knows the production dialect).
     `returns=False` asks whether the code leaves its caller too (a helper's return does not); `ends_call` says
     whether a call never returns (a helper that raises on every path, #2361 review)."""
+    # a call the statement always makes first that never returns ends it, whatever the statement is
+    if ends_call is not None and any(ends_call(call) for call in _header_calls(statement)):
+        return raises
     if isinstance(statement, ast.Return):
-        if ends_call is not None and any(ends_call(call) for call in _evaluated_calls(statement.value)):
-            return raises
         return returns
     if isinstance(statement, (ast.Break, ast.Continue)):
         return loops  # inside a loop body being checked for leaving the function, they only end the iteration
@@ -1310,9 +1335,6 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
             return True
         if name in ("sys.exit", "exit", "quit"):
             return raises
-    if isinstance(statement, (ast.Expr, ast.Assign, ast.AnnAssign, ast.AugAssign)) and ends_call is not None and \
-            any(ends_call(call) for call in _evaluated_calls(statement.value)):
-        return raises
     rest = dict(truth=truth, sequences=sequences, loops=loops, returns=returns, ends_call=ends_call)
     if isinstance(statement, ast.If):
         known = truth(statement.test)

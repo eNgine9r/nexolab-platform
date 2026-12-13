@@ -390,6 +390,9 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(helper, [])
         failing = 'def _fail():\n    if True:\n        raise NotImplementedError("one way")\n\n\n'
         for body in ('    _fail()\n    op.rename_table("readings_v2", "readings")',
+                     '    if _fail():\n        pass\n    op.rename_table("readings_v2", "readings")',
+                     '    for _ in _fail():\n        pass\n    op.rename_table("readings_v2", "readings")',
+                     '    op.execute(_fail())',
                      '    _check()\n    op.rename_table("readings_v2", "readings")'):
             with self.subTest(body=body):
                 found = crg.revision_findings(revision(
