@@ -1565,6 +1565,10 @@ def session_insert_sql(session_id: str, account_id: str, refresh_hash: str) -> s
             f"'{LOCAL_SESSION_USER_AGENT}') RETURNING id;")
 
 
+# #2405: the table the restored-key probe adds its short-lived (then revoked) session row to
+PROBE_SESSION_TABLE = "public.security_local_sessions"
+
+
 def session_revoke_sql(session_id: str) -> str:
     if not UUID.fullmatch(session_id):
         raise RestoreFailed("restore-check session id is not a UUID")
@@ -1734,6 +1738,8 @@ class Restore:
         # #2405: the release rehearsal probes the candidate and the previous image with the same restored key
         self._keep_signing_key = False
         self._migrate_env: Path | None = None
+        # #2405: session rows the restored-key probes added to the restored copy (revoked, never deleted)
+        self._probe_sessions: list[str] = []
         self.check_account: dict[str, str] | None = None
 
     # -- isolation ---------------------------------------------------------
@@ -2483,6 +2489,7 @@ class Restore:
         try:
             if inserted.strip() != session_id:
                 raise RestoreFailed("the restore-check session row was not added to the restored database")
+            self._probe_sessions.append(session_id)
             claims = local_access_claims(issuer=self.config.local_auth["issuer"],
                                          audience=self.config.local_auth["audience"], subject=account["subject"],
                                          session_id=session_id, now=int(self.clock().timestamp()))
@@ -2718,6 +2725,7 @@ class Restore:
         try:
             tables = sorted(self.archive["table_counts"])
             baseline = self.restored_state(tables)
+            sessions_at_baseline = len(self._probe_sessions)
             revision = self._revision()
             if not rehearsal.add("release.baseline_at_rollback_revision", revision == spec["rollback_to"],
                                  {"revision": revision, "expected": spec["rollback_to"]}):
@@ -2743,11 +2751,17 @@ class Restore:
             rehearsal.add("release.downgrade_at_rollback_revision", downgraded_to == spec["rollback_to"],
                           {"revision": downgraded_to, "expected": spec["rollback_to"]})
             after = self.restored_state(tables)
-            rows = compare_counts(baseline["table_counts"], after["table_counts"])
+            # the candidate's probe added (and revoked) its own session row; that row is expected, nothing else is
+            probe_sessions = len(self._probe_sessions) - sessions_at_baseline
+            expected = dict(baseline["table_counts"])
+            if probe_sessions and PROBE_SESSION_TABLE in expected:
+                expected[PROBE_SESSION_TABLE] += probe_sessions
+            rows = compare_counts(expected, after["table_counts"])
             latest = compare_latest(baseline["latest_captured_at"], after["latest_captured_at"])
             rehearsal.add("release.downgrade_restores_row_counts", not rows, rows[:20])
             rehearsal.add("release.downgrade_keeps_latest_readings", not latest, latest[:20])
-            block["downgrade"] = {"seconds": downgrade_seconds, "revision_after": downgraded_to}
+            block["downgrade"] = {"seconds": downgrade_seconds, "revision_after": downgraded_to,
+                                  "probe_session_rows_expected": probe_sessions}
             self._keep_signing_key = False  # the last probe consumes the restored key
             self.start_telemetry(self.config.images["telemetry"])
             _, ready = self.wait_ready()

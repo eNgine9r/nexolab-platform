@@ -106,6 +106,19 @@ class RehearsingRestore(restore_tests.StubbedLocalRestore):
         return {"dashboards": []}
 
 
+class WithProbeSessions(RehearsingRestore):
+    """As the real restored-key probe: one session row added (and revoked, never deleted) per probe."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.counts = {"public.telemetry_samples": 2, ir.PROBE_SESSION_TABLE: 5}
+
+    def probe_application(self, dashboards):
+        self._probe_sessions.append(str(ir.uuid.uuid4()))
+        self.counts[ir.PROBE_SESSION_TABLE] += 1
+        return super().probe_application(dashboards)
+
+
 class Fixture(restore_tests.LocalFixture):
     def rehearsal(self, docker=None, cls=RehearsingRestore, spec=SPEC, **overrides):
         config = ir.load_config(restore_tests.local_config(self.tmp, self.bundle, self.receipt_path, self.key,
@@ -169,7 +182,8 @@ class StageTests(Fixture):
         self.assertEqual(block["upgrade"]["revision_before"], ROLLBACK_TO)
         self.assertEqual(block["upgrade"]["revision_after"], HEAD)
         self.assertEqual(block["upgrade"]["seconds"], 1.25)
-        self.assertEqual(block["downgrade"], {"seconds": 1.25, "revision_after": ROLLBACK_TO})
+        self.assertEqual(block["downgrade"], {"seconds": 1.25, "revision_after": ROLLBACK_TO,
+                                              "probe_session_rows_expected": 0})
         names = [item["name"] for item in block["checks"]]
         self.assertIn("release.candidate." + ir.LOCAL_TOKEN_CHECK, names)
         self.assertIn("release.previous." + ir.LOCAL_TOKEN_CHECK, names)
@@ -192,6 +206,18 @@ class StageTests(Fixture):
         self.assertEqual(receipt["status"], "LOCAL_RESTORE_VERIFIED")
         block = receipt["release_rehearsal"]
         self.assertEqual(block["status"], "FAIL")
+        self.assertEqual(block["failed_checks"], ["release.downgrade_restores_row_counts"])
+
+    def test_the_probe_session_rows_are_expected(self) -> None:
+        """#2405 review: each restored-key probe adds one (revoked) session row; that row is not a migration change."""
+        block = self.rehearsal(cls=WithProbeSessions).run()["release_rehearsal"]
+        self.assertEqual(block["status"], "PASS", block["failed_checks"])
+        self.assertEqual(block["downgrade"]["probe_session_rows_expected"], 1)
+
+    def test_a_downgrade_that_loses_session_rows_still_fails(self) -> None:
+        cls = type("LosingSessions", (WithProbeSessions,),
+                   {"downgrade_counts": {"public.telemetry_samples": 2, ir.PROBE_SESSION_TABLE: 5}})
+        block = self.rehearsal(cls=cls).run()["release_rehearsal"]
         self.assertEqual(block["failed_checks"], ["release.downgrade_restores_row_counts"])
 
     def test_a_failing_upgrade_is_contained_and_reported(self) -> None:
