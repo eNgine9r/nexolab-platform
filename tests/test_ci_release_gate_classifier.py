@@ -436,6 +436,11 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(body=body):
                 found = crg.revision_findings(revision(body, '    op.drop_table("audit")', prelude))
                 self.assertTrue(any(f.startswith("upgrade() passes an imported callable") for f in found), found)
+        module_registration = crg.revision_findings(revision(
+            '    metadata.create_all(op.get_bind())', '    op.drop_table("audit")',
+            'from legacy_migrations import rewrite\n\nsa.event.listen(metadata, "after_create", rewrite)\n'))
+        self.assertTrue(any(f.startswith("upgrade() passes an imported callable") for f in module_registration),
+                        module_registration)
         unregistered = crg.revision_findings(revision(
             '    metadata.create_all(op.get_bind())', '    sa.event.remove(metadata, "after_create", _rewrite)\n'
             '    op.drop_table("audit")', callback + '\n\nsa.event.listen(metadata, "after_create", _rewrite)\n'))

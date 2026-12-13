@@ -1580,6 +1580,24 @@ def revision_findings(source: str) -> list[str]:
     classes = _class_methods(tree)
     registered += tuple(method for node in tree.body if isinstance(node, ast.ClassDef)
                         and (node.decorator_list or node.name in referenced) for method in classes[node.name])
+    # module code runs when Alembic imports the revision, right before upgrade(): it is inspected as upgrade-side
+    # code (#2361 review: `sa.event.listen(metadata, "after_create", rewrite)` at module scope with an imported
+    # rewrite); docstrings and imports are inert
+    module_body = [statement for statement in tree.body
+                   if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Import,
+                                                 ast.ImportFrom))
+                   and not (isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Constant))]
+    module_body += [ast.Expr(value=decorator) for statement in tree.body
+                    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+                    for decorator in statement.decorator_list]
+    if module_body:
+        module_function = ast.FunctionDef(
+            name="<module>", args=ast.arguments(posonlyargs=[], args=[], vararg=None, kwonlyargs=[], kw_defaults=[],
+                                                kwarg=None, defaults=[]),
+            body=module_body, decorator_list=[], returns=None)
+        if "type_params" in ast.FunctionDef._fields:  # Python 3.12+
+            module_function.type_params = []
+        registered += (module_function,)
     if upgrade is None:
         findings.append("no upgrade()")
     else:
