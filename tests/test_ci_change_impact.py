@@ -207,6 +207,24 @@ class ChangeImpactClassifierTests(unittest.TestCase):
         self.assertEqual(result["unknown_files"], [])
         self.assertIn("deployment_runtime", result["classes"])
 
+    def test_backup_lite_runner_is_dr_routed_without_unknown_paths(self) -> None:
+        paths = [
+            "scripts/nexolab-backup-lite.py",
+            "tests/test_ci_backup_lite.py",
+            "scripts/nexolab-dr-isolated-restore.py",
+            "tests/test_ci_dr_isolated_restore.py",
+            "infrastructure/systemd/nexolab-backup-lite.service",
+            "infrastructure/systemd/nexolab-backup-lite.timer",
+            "infrastructure/systemd/nexolab-backup-lite.example.json",
+            "docs/operations/backup-lite.md",
+            "docs/operations/backup-lite/package-files.txt",
+            "docs/operations/backup-lite/20-offdevice-copy.conf",
+        ]
+        result = classify(paths)
+        self.assertFalse(result["fail_closed"])
+        self.assertEqual(result["unknown_files"], [])
+        self.assertIn("deployment_runtime", result["classes"])
+
     def test_dr_object_metadata_xattr_fix_is_dr_routed_without_unknown_paths(self) -> None:
         paths = [
             "scripts/nexolab-volume-archive.py",

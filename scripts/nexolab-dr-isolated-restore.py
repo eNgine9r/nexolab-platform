@@ -19,7 +19,14 @@ Safety contract (enforced in code, covered by tests):
   authenticated (``nexolab-dr-stream.py verify``) before anything is decrypted;
 * decrypted plaintext exists only in one private staging directory that is removed
   on success AND on failure (the receipt records the removal);
-* a receipt from ``mode=rehearsal`` says plainly that it is NOT site evidence.
+* a receipt from ``mode=rehearsal`` says plainly that it is NOT site evidence;
+* ``mode=local`` (#2360 Backup Lite) is a same-host check ON the production host. The
+  production-unreachable and internet-disconnected proofs are recorded as "not applicable: same
+  host" (never waived); production-named Docker resources are expected and never touched. Every
+  other rule above stays. In addition every container gets memory (no swap), CPU and PID limits,
+  a resource guard refuses to start without memory, load and disk headroom, and a memory watch
+  aborts and cleans up when MemAvailable falls below the reserve. The status is
+  LOCAL_RESTORE_VERIFIED, never PASS, and the receipt says it is not off-device DR evidence.
 
 Exit codes: 0 verified, 1 restore/verification failed, 78 refused (isolation,
 custody, configuration).
@@ -38,10 +45,12 @@ import platform
 import re
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
 import tarfile
+import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -92,6 +101,33 @@ SITE_STATEMENT = (
     "Isolated restore of the off-device copy on a target host without a network path to production. "
     "Valid as site evidence only together with the owner's record of the physical setup (#1632)."
 )
+# #2360 mode=local: a same-host check on the production host itself (Backup Lite).
+SAME_HOST = "not applicable: same host"
+LOCAL_STATUS = "LOCAL_RESTORE_VERIFIED"
+LOCAL_EVIDENCE_CLASS = "LOCAL_SAME_HOST_CHECK_NOT_DR_EVIDENCE"
+LOCAL_STATEMENT = (
+    "same-host check; not off-device DR evidence (#1632). The bundle was restored on the production host itself "
+    "into new nx-dr- resources on an internal network. It shows that this bundle authenticates, restores and "
+    "starts; it does not show recovery after the loss of this host and must not be used to set "
+    "isolated_restore_verified."
+)
+# Production is this host: these two proofs cannot be meaningful. Recorded as not applicable, never waived.
+LOCAL_NOT_APPLICABLE = frozenset({"isolation.production_unreachable", "isolation.internet_disconnected"})
+MiB = 1024**2
+GiB = 1024**3
+DISK_RESERVE_BYTES = 20 * GiB
+RESTORE_OVERHEAD_BYTES = 512 * MiB
+MIN_MEMORY_RESERVE_MIB = 512
+MAX_LOAD_PER_CPU = 0.75
+# At most the four services plus one transient helper run at the same time; the guard sums all five.
+LOCAL_RESOURCE_DEFAULTS: dict[str, Any] = {
+    "container_memory_mib": {"postgres": 256, "telemetry": 320, "object_storage": 96, "mqtt": 48, "helper": 192},
+    "cpus": 1.0,
+    "pids_limit": 256,
+    "memory_reserve_mib": MIN_MEMORY_RESERVE_MIB,
+    "restore_size_factor": 8,
+    "watch_interval_seconds": 2,
+}
 
 
 class Refused(Exception):
@@ -100,6 +136,10 @@ class Refused(Exception):
 
 class RestoreFailed(Exception):
     """A restore or verification step failed (exit 1)."""
+
+
+class ResourceAbort(RestoreFailed):
+    """mode=local: the memory watch stopped the run; this run's own resources are removed."""
 
 
 def _load_module(name: str, filename: str):
@@ -160,7 +200,7 @@ def sha256_file(path: Path) -> tuple[str, int]:
 class Config:
     mode: str
     bundle: Path
-    custody_receipt: Path
+    custody_receipt: Path | None
     backup_receipt: Path | None
     key_file: Path
     work_dir: Path
@@ -181,10 +221,15 @@ class Config:
     ready_timeout_seconds: int
     approved_image_ids: frozenset[str] = field(default_factory=frozenset)
     waivers: frozenset[str] = field(default_factory=frozenset)
+    local_resources: dict[str, Any] = field(default_factory=dict)
 
     @property
     def rehearsal(self) -> bool:
         return self.mode == "rehearsal"
+
+    @property
+    def local(self) -> bool:
+        return self.mode == "local"
 
 
 def _reject_endpoints(value: Any, path: str = "config") -> None:
@@ -219,11 +264,16 @@ def load_config(path: Path) -> Config:
         raise Refused("restore configuration schema is unsupported")
     _reject_endpoints(raw)
     mode = raw.get("mode")
-    if mode not in ("site", "rehearsal"):
-        raise Refused("mode must be 'site' or 'rehearsal'")
+    if mode not in ("site", "rehearsal", "local"):
+        raise Refused("mode must be 'site', 'rehearsal' or 'local'")
     media = raw.get("media")
     if not isinstance(media, dict):
         raise Refused("media must name the off-device bundle and its custody receipt (backup_receipt optional)")
+    if mode == "local" and (media.get("custody_receipt") is not None or media.get("backup_receipt") is None):
+        raise Refused("local mode restores this host's own bundle: media names the bundle and its leaf-A "
+                      "backup_receipt, never a custody receipt")
+    if mode == "local" and "require_internet_disconnected" in raw:
+        raise Refused("local mode records the offline proof as not applicable (same host); do not configure it")
     prefix = raw.get("resource_prefix")
     if not isinstance(prefix, str) or not PREFIX.fullmatch(prefix) or PRODUCTION_RESOURCE.match(prefix):
         raise Refused("resource_prefix must match nx-dr-<name> (never a production resource name)")
@@ -284,14 +334,15 @@ def load_config(path: Path) -> Config:
     if not isinstance(waivers, list) or not set(waivers) <= WAIVABLE:
         raise Refused(f"rehearsal_waivers may only contain {sorted(WAIVABLE)}")
     if waivers and mode != "rehearsal":
-        raise Refused("waivers are forbidden in site mode")
+        raise Refused(f"waivers are forbidden in {mode} mode")
+    local_resources = parse_local_resources(raw.get("local_resources"), mode)
     approved = raw.get("approved_image_ids", [])
     if not isinstance(approved, list) or not all(isinstance(i, str) and i.startswith("sha256:") for i in approved):
         raise Refused("approved_image_ids must list sha256: image ids")
     config = Config(
         mode=mode,
         bundle=_abs(media.get("bundle"), "media.bundle"),
-        custody_receipt=_abs(media.get("custody_receipt"), "media.custody_receipt"),
+        custody_receipt=(_abs(media.get("custody_receipt"), "media.custody_receipt") if mode != "local" else None),
         backup_receipt=(_abs(media["backup_receipt"], "media.backup_receipt")
                         if media.get("backup_receipt") is not None else None),
         key_file=_abs(raw.get("key_file"), "key_file"),
@@ -321,6 +372,7 @@ def load_config(path: Path) -> Config:
         ready_timeout_seconds=timeout,
         approved_image_ids=frozenset(approved),
         waivers=frozenset(waivers),
+        local_resources=local_resources,
     )
     inputs = tuple(p for p in (config.bundle, config.custody_receipt, config.backup_receipt, config.key_file) if p)
     for output in (config.work_dir, config.evidence_dir):
@@ -328,6 +380,161 @@ def load_config(path: Path) -> Config:
             if output == item or output in item.parents:
                 raise Refused("work_dir/evidence_dir must not contain the read-only inputs")
     return config
+
+
+def parse_local_resources(value: Any, mode: str) -> dict[str, Any]:
+    """#2360: per-container limits and guard settings. Only mode=local accepts them (site/rehearsal unchanged)."""
+    if mode != "local":
+        if value is not None:
+            raise Refused("local_resources is accepted only in local mode")
+        return {}
+    value = {} if value is None else value
+    if not isinstance(value, dict) or not set(value) <= set(LOCAL_RESOURCE_DEFAULTS):
+        raise Refused(f"local_resources may only contain {sorted(LOCAL_RESOURCE_DEFAULTS)}")
+    memory = dict(LOCAL_RESOURCE_DEFAULTS["container_memory_mib"])
+    given = value.get("container_memory_mib", {})
+    if not isinstance(given, dict) or not set(given) <= set(memory):
+        raise Refused(f"local_resources.container_memory_mib keys are {sorted(memory)}")
+    memory.update(given)
+    if not all(type(v) is int and 32 <= v <= 4096 for v in memory.values()):
+        raise Refused("container memory limits must be integers between 32 and 4096 MiB")
+    cpus = value.get("cpus", LOCAL_RESOURCE_DEFAULTS["cpus"])
+    if type(cpus) not in (int, float) or not 0.1 <= cpus <= 4:
+        raise Refused("local_resources.cpus must be a number between 0.1 and 4")
+    pids = value.get("pids_limit", LOCAL_RESOURCE_DEFAULTS["pids_limit"])
+    if type(pids) is not int or not 32 <= pids <= 4096:
+        raise Refused("local_resources.pids_limit must be an integer between 32 and 4096")
+    reserve = value.get("memory_reserve_mib", LOCAL_RESOURCE_DEFAULTS["memory_reserve_mib"])
+    if type(reserve) is not int or not MIN_MEMORY_RESERVE_MIB <= reserve <= 4096:
+        raise Refused(f"local_resources.memory_reserve_mib must be an integer >= {MIN_MEMORY_RESERVE_MIB}")
+    factor = value.get("restore_size_factor", LOCAL_RESOURCE_DEFAULTS["restore_size_factor"])
+    if type(factor) is not int or not 2 <= factor <= 64:
+        raise Refused("local_resources.restore_size_factor must be an integer between 2 and 64")
+    interval = value.get("watch_interval_seconds", LOCAL_RESOURCE_DEFAULTS["watch_interval_seconds"])
+    if type(interval) is not int or not 1 <= interval <= 60:
+        raise Refused("local_resources.watch_interval_seconds must be an integer between 1 and 60")
+    return {"container_memory_mib": memory, "cpus": float(cpus), "pids_limit": pids, "memory_reserve_mib": reserve,
+            "restore_size_factor": factor, "watch_interval_seconds": interval}
+
+
+def resource_limit_flags(resources: dict[str, Any], role: str) -> list[str]:
+    """``docker run`` limits for one container: memory with no swap (``--memory-swap`` = ``--memory``)."""
+    memory = resources["container_memory_mib"][role.replace("-", "_")]
+    return ["--memory", f"{memory}m", "--memory-swap", f"{memory}m", "--cpus", f"{resources['cpus']:g}",
+            "--pids-limit", str(resources["pids_limit"])]
+
+
+def expected_limits(resources: dict[str, Any], role: str) -> dict[str, int]:
+    """The same limits as Docker reports them in ``HostConfig``."""
+    memory = resources["container_memory_mib"][role.replace("-", "_")] * MiB
+    return {"memory": memory, "memory_swap": memory, "nano_cpus": int(round(resources["cpus"] * 1e9)),
+            "pids_limit": resources["pids_limit"]}
+
+
+def read_mem_available(path: Path = Path("/proc/meminfo")) -> int:
+    for line in path.read_text(encoding="ascii").splitlines():
+        if line.startswith("MemAvailable:"):
+            return int(line.split()[1]) * 1024
+    raise OSError("MemAvailable is not reported")
+
+
+def nearest_free_bytes(path: Path) -> int:
+    probe = path
+    while not probe.exists() and probe != probe.parent:
+        probe = probe.parent
+    return shutil.disk_usage(probe).free
+
+
+def local_resource_preflight(resources: dict[str, Any], *, mem_available: int, load1: float, cpus: int,
+                             free: dict[str, int], bundle_bytes: int) -> dict[str, Any]:
+    """MemAvailable >= sum of the container limits + reserve; 1-min load <= 0.75 x CPUs;
+    free space >= 20 GiB + the estimated restore size on the staging and Docker file systems."""
+    limits_mib = sum(resources["container_memory_mib"].values())
+    reserve_mib = resources["memory_reserve_mib"]
+    memory_required = (limits_mib + reserve_mib) * MiB
+    max_load = MAX_LOAD_PER_CPU * cpus
+    estimate = RESTORE_OVERHEAD_BYTES + resources["restore_size_factor"] * bundle_bytes
+    free_required = DISK_RESERVE_BYTES + estimate
+    findings: list[str] = []
+    if mem_available < memory_required:
+        findings.append(f"MemAvailable {mem_available // MiB} MiB < container limits {limits_mib} MiB "
+                        f"+ reserve {reserve_mib} MiB")
+    if load1 > max_load:
+        findings.append(f"1-minute load {load1:.2f} > {MAX_LOAD_PER_CPU} x {cpus} CPUs")
+    for location, available in sorted(free.items()):
+        if available < free_required:
+            findings.append(f"free space on {location} {available} < 20 GiB reserve + estimated restore {estimate}")
+    return {"passed": not findings, "findings": findings, "mem_available_bytes": mem_available,
+            "memory_required_bytes": memory_required, "container_memory_mib": dict(resources["container_memory_mib"]),
+            "memory_reserve_mib": reserve_mib, "load_1m": round(load1, 2), "max_load_1m": max_load, "cpus": cpus,
+            "free_bytes": dict(free), "free_required_bytes": free_required, "estimated_restore_bytes": estimate}
+
+
+class ResourceWatch:
+    """mode=local: samples MemAvailable around every Docker call and every few seconds in the background.
+
+    Below the reserve it trips once: ``on_trip`` removes this run's own labelled containers at once and
+    the next Docker call raises ResourceAbort, so the restore unwinds (plaintext removed) and the
+    caller tears down the remaining labelled resources."""
+
+    def __init__(self, reserve_bytes: int, meminfo: Callable[[], int], interval: float,
+                 on_trip: Callable[[], Any]) -> None:
+        self.reserve_bytes = reserve_bytes
+        self.meminfo = meminfo
+        self.interval = interval
+        self.on_trip = on_trip
+        self.armed = False
+        self.tripped: str | None = None
+        self.samples = 0
+        self.lowest: int | None = None
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def sample(self) -> None:
+        if not self.armed:
+            return
+        try:
+            available: int | None = self.meminfo()
+        except (OSError, ValueError):
+            available = None
+        trip = False
+        with self._lock:
+            self.samples += 1
+            if available is not None:
+                self.lowest = available if self.lowest is None else min(self.lowest, available)
+            if self.tripped is None and (available is None or available < self.reserve_bytes):
+                self.tripped = ("MemAvailable could not be read" if available is None else
+                                f"MemAvailable {available // MiB} MiB fell below the reserve "
+                                f"{self.reserve_bytes // MiB} MiB")
+                trip = True
+        if trip:
+            with contextlib.suppress(Exception):
+                self.on_trip()
+
+    def check(self) -> None:
+        self.sample()
+        if self.tripped is not None:
+            raise ResourceAbort(f"resource watch stopped the restore: {self.tripped}")
+
+    def start(self) -> None:
+        self.armed = True
+        self.sample()
+        self._thread = threading.Thread(target=self._loop, name="nx-dr-memory-watch", daemon=True)
+        self._thread.start()
+
+    def _loop(self) -> None:
+        while not self._stop.wait(self.interval):
+            self.sample()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=self.interval + 5)
+
+    def summary(self) -> dict[str, Any]:
+        return {"reserve_bytes": self.reserve_bytes, "lowest_mem_available_bytes": self.lowest,
+                "samples": self.samples, "interval_seconds": self.interval, "tripped": self.tripped}
 
 
 # ----------------------------------------------------------------- isolation
@@ -735,12 +942,21 @@ class Checks:
         self.items.append(item)
         return bool(passed) or bool(item.get("waived"))
 
+    def not_applicable(self, name: str, reason: str) -> None:
+        """mode=local only: a proof that cannot be meaningful on the same host. Not a pass, not a waiver."""
+        self.items.append({"name": name, "passed": None, "not_applicable": True, "detail": reason})
+
     @property
     def passed(self) -> bool:
-        return bool(self.items) and all(item["passed"] or item.get("waived") for item in self.items)
+        return bool(self.items) and all(item["passed"] or item.get("waived") or item.get("not_applicable")
+                                        for item in self.items)
 
     def failed(self) -> list[str]:
-        return [item["name"] for item in self.items if not item["passed"] and not item.get("waived")]
+        return [item["name"] for item in self.items
+                if not item["passed"] and not item.get("waived") and not item.get("not_applicable")]
+
+    def not_applicable_names(self) -> list[str]:
+        return [item["name"] for item in self.items if item.get("not_applicable")]
 
     def waived(self) -> list[str]:
         return [item["name"] for item in self.items if item.get("waived")]
@@ -756,12 +972,31 @@ REQUIRED_CHECKS = (
     "local_auth.keypair_matches", "application.ready_database", "local_auth.login_with_restored_keys",
     "plaintext.removed",
 )
+# mode=local: the leaf-A receipt replaces the custody receipt; the resource guard, the applied
+# container limits and the memory watch are required; the two same-host proofs are not applicable.
+LOCAL_REQUIRED_CHECKS = tuple(
+    {"custody.verified": "local.backup_receipt_verified",
+     "stream.matches_custody_manifest": "stream.matches_backup_receipt"}.get(name, name)
+    for name in REQUIRED_CHECKS
+) + ("isolation.internet_disconnected", "resources.preflight", "resources.container_limits",
+     "resources.memory_watch")
 
 
-def evaluate_status(checks: Checks, *, rehearsal: bool) -> str:
+def evaluate_status(checks: Checks, *, rehearsal: bool = False, mode: str | None = None) -> str:
+    mode = mode or ("rehearsal" if rehearsal else "site")
+    rehearsal = mode == "rehearsal"
+    required = LOCAL_REQUIRED_CHECKS if mode == "local" else REQUIRED_CHECKS
     names = {item["name"] for item in checks.items}
-    missing = [name for name in REQUIRED_CHECKS if name not in names]
+    missing = [name for name in required if name not in names]
     if missing or not checks.passed:
+        return "FAIL"
+    not_applicable = set(checks.not_applicable_names())
+    if mode == "local":
+        # Same-host check: exactly the two production proofs are not applicable; nothing is ever waived.
+        if checks.waived() or not_applicable != LOCAL_NOT_APPLICABLE:
+            return "FAIL"
+        return LOCAL_STATUS
+    if not_applicable:
         return "FAIL"
     if checks.waived():
         return "REHEARSAL_PASS_WITH_WAIVERS" if rehearsal else "FAIL"
@@ -826,7 +1061,10 @@ def verify_receipt_file(path: Path) -> dict[str, Any]:
     if receipt.get("kind") != RECEIPT_KIND:
         raise Refused("not an isolated restore receipt")
     checks = Checks(list(receipt.get("checks", [])))
-    expected_status = evaluate_status(checks, rehearsal=receipt.get("evidence_class") != "SITE_ISOLATED_RESTORE")
+    evidence_class = receipt.get("evidence_class")
+    mode = ("local" if evidence_class == LOCAL_EVIDENCE_CLASS else
+            "site" if evidence_class == "SITE_ISOLATED_RESTORE" else "rehearsal")
+    expected_status = evaluate_status(checks, mode=mode)
     return {"sha256": digest, "sidecar_matches": recorded == digest, "status": receipt.get("status"),
             "status_consistent": receipt.get("status") == expected_status}
 
@@ -854,6 +1092,42 @@ class Docker:
             tail = " | ".join(line.strip() for line in lines[-4:]) or "no diagnostics"
             raise RestoreFailed(f"docker {args[0]} {args[1] if len(args) > 1 else ''} exited "
                                 f"{result.returncode}: {tail[:500]}")
+        return result
+
+    def json(self, *args: str) -> Any:
+        return json.loads(self(*args).stdout.decode("utf-8"))
+
+
+def name_transient_run(args: list[str] | tuple[str, ...], name: str) -> list[str]:
+    """`docker run --rm` without a name gets this run-prefixed one (#2373 review): teardown removes only
+    `<prefix>-*` names, so an unnamed helper would keep running on the host after the memory watch trips."""
+    args = list(args)
+    if not args or args[0] != "run" or "--rm" not in args or "--name" in args:
+        return args
+    return [args[0], "--name", name, *args[1:]]
+
+
+class GuardedDocker:
+    """mode=local: every Docker call is bracketed by the memory watch (ResourceAbort once it tripped), and every
+    transient `run --rm` container gets a unique run-prefixed name, so the watch's teardown can stop it."""
+
+    def __init__(self, inner: Any, guard: Callable[[], None], prefix: str = "") -> None:
+        self.inner = inner
+        self.guard = guard
+        self.binary = inner.binary
+        self.prefix = prefix
+        self.transient = 0
+
+    def transient_name(self) -> str:
+        self.transient += 1
+        return f"{self.prefix}-tmp-{self.transient}"
+
+    def __call__(self, *args: str, **kwargs: Any) -> subprocess.CompletedProcess:
+        self.guard()
+        if self.prefix and args and args[0] == "run" and "--rm" in args and "--name" not in args:
+            args = tuple(name_transient_run(args, self.transient_name()))
+        result = self.inner(*args, **kwargs)
+        self.guard()
         return result
 
     def json(self, *args: str) -> Any:
@@ -1069,9 +1343,25 @@ class Restore:
     def __init__(self, config: Config, docker: Docker | None = None, environ: dict[str, str] | None = None,
                  resolve: Callable[[str], list[str]] = _default_resolve,
                  connect: Callable[[str, int, float], bool] = _default_connect,
-                 clock: Callable[[], datetime] = utc_now) -> None:
+                 clock: Callable[[], datetime] = utc_now,
+                 meminfo: Callable[[], int] = read_mem_available,
+                 loadavg: Callable[[], float] = lambda: os.getloadavg()[0],
+                 cpu_count: Callable[[], int] = lambda: os.cpu_count() or 1,
+                 disk_free: Callable[[Path], int] = nearest_free_bytes) -> None:
         self.config = config
-        self.docker = docker or Docker()
+        self.raw_docker = docker or Docker()
+        self.docker = self.raw_docker
+        self.meminfo = meminfo
+        self.loadavg = loadavg
+        self.cpu_count = cpu_count
+        self.disk_free = disk_free
+        self.watch: ResourceWatch | None = None
+        self.applied_limits: dict[str, dict[str, int]] = {}
+        if config.local:
+            resources = config.local_resources
+            self.watch = ResourceWatch(resources["memory_reserve_mib"] * MiB, meminfo,
+                                       resources["watch_interval_seconds"], self._on_memory_trip)
+            self.docker = GuardedDocker(self.raw_docker, self.watch.check, config.prefix)
         self.environ = dict(os.environ if environ is None else environ)
         self.resolve = resolve
         self.connect = connect
@@ -1099,6 +1389,37 @@ class Restore:
         forbidden = check_environment(self.environ)
         if not self.checks.add("isolation.environment", not forbidden, {"forbidden_variables": forbidden}):
             raise Refused(f"production endpoint variables are set: {', '.join(forbidden)}")
+        isolation, internet = self._local_isolation() if config.local else self._target_isolation()
+        info = self.docker.json("info", "--format", "{{json .}}")
+        names = self.docker("ps", "-a", "--format", "{{.Names}}").stdout.decode().split()
+        volumes = self.docker("volume", "ls", "--format", "{{.Name}}").stdout.decode().split()
+        production_like = sorted(n for n in [*names, *volumes] if PRODUCTION_RESOURCE.match(n))
+        if production_like:
+            message = f"production-named Docker resources exist on the target: {len(production_like)}"
+            if not (config.rehearsal or config.local):
+                raise Refused(message + " (the isolated target must be clean)")
+            host = "production host (same-host check)" if config.local else "rehearsal host"
+            self.warnings.append(message + f" ({host}; they are never touched)")
+        planned = [self.network, *self.volumes.values(), *self.containers.values()]
+        networks = self.docker("network", "ls", "--format", "{{.Name}}").stdout.decode().split()
+        existing = sorted(set(planned) & set([*names, *volumes, *networks]))
+        if existing:
+            raise Refused(f"planned restore resources already exist (not fresh): {', '.join(existing)}")
+        if config.work_dir.exists():
+            raise Refused("work_dir must not exist (fresh restore staging)")
+        guard = self._local_resource_guard(info) if config.local else None
+        facts = collect_target_facts(info)
+        isolation = {k: v for k, v in isolation.items() if k != "addresses"}
+        target = {"identity_sha256": target_fingerprint(facts), "facts_sha256": {k: sha256_bytes(v.encode())
+                  for k, v in facts.items()}, "host_architecture": facts["host_architecture"],
+                  "docker_architecture": facts["docker_architecture"], "isolation": isolation, "internet": internet}
+        if guard is not None:
+            target["resource_guard"] = guard
+        return target
+
+    def _target_isolation(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """site/rehearsal: the target is not production and cannot reach it."""
+        config = self.config
         if socket.gethostname().lower() in {h.lower() for h in config.production_hosts}:
             raise Refused("this host is a production host; restore only on an isolated target")
         isolation = check_production_isolation(config.production_hosts, config.probe_ports,
@@ -1116,27 +1437,71 @@ class Restore:
                 raise Refused("internet is reachable; disconnect the uplink for the offline proof")
         elif not offline_ok:
             self.warnings.append("internet reachable on the rehearsal host (offline proof NOT demonstrated)")
-        info = self.docker.json("info", "--format", "{{json .}}")
-        names = self.docker("ps", "-a", "--format", "{{.Names}}").stdout.decode().split()
-        volumes = self.docker("volume", "ls", "--format", "{{.Name}}").stdout.decode().split()
-        production_like = sorted(n for n in [*names, *volumes] if PRODUCTION_RESOURCE.match(n))
-        if production_like:
-            message = f"production-named Docker resources exist on the target: {len(production_like)}"
-            if not config.rehearsal:
-                raise Refused(message + " (the isolated target must be clean)")
-            self.warnings.append(message + " (rehearsal host; they are never touched)")
-        planned = [self.network, *self.volumes.values(), *self.containers.values()]
-        networks = self.docker("network", "ls", "--format", "{{.Name}}").stdout.decode().split()
-        existing = sorted(set(planned) & set([*names, *volumes, *networks]))
-        if existing:
-            raise Refused(f"planned restore resources already exist (not fresh): {', '.join(existing)}")
-        if config.work_dir.exists():
-            raise Refused("work_dir must not exist (fresh restore staging)")
-        facts = collect_target_facts(info)
-        isolation = {k: v for k, v in isolation.items() if k != "addresses"}
-        return {"identity_sha256": target_fingerprint(facts), "facts_sha256": {k: sha256_bytes(v.encode())
-                for k, v in facts.items()}, "host_architecture": facts["host_architecture"],
-                "docker_architecture": facts["docker_architecture"], "isolation": isolation, "internet": internet}
+        return isolation, internet
+
+    def _local_isolation(self) -> tuple[dict[str, Any], dict[str, Any]]:
+        """mode=local: production is this host, so the reachability and offline proofs are not applicable
+        (recorded, never waived). Non-loopback production addresses still feed the stack's egress check."""
+        for name in sorted(LOCAL_NOT_APPLICABLE):
+            self.checks.not_applicable(name, SAME_HOST)
+        addresses: set[str] = set()
+        for host in self.config.production_hosts:
+            candidates = [host] if _is_ip(host) else self.resolve(host)
+            addresses.update(a for a in candidates if _is_ip(a) and not ipaddress.ip_address(a).is_loopback)
+        self.production_addresses = sorted(addresses)
+        return ({"checked": [], "findings": [], "isolated": None, "not_applicable": SAME_HOST,
+                 "addresses": sorted(addresses)},
+                {"internet_reachable": None, "not_applicable": SAME_HOST})
+
+    def _local_resource_guard(self, info: dict[str, Any]) -> dict[str, Any]:
+        """mode=local: refuses to start without memory, load and disk headroom or without limit support."""
+        config = self.config
+        try:
+            bundle_bytes = config.bundle.stat().st_size
+            mem_available = self.meminfo()
+        except (OSError, ValueError) as exc:
+            raise Refused(f"resource guard: cannot read the bundle size or MemAvailable ({type(exc).__name__})") from exc
+        locations = [config.work_dir]
+        root = info.get("DockerRootDir")
+        if isinstance(root, str) and root.startswith("/"):
+            locations.append(Path(root))
+        free = {str(location): self.disk_free(location) for location in locations}
+        result = local_resource_preflight(config.local_resources, mem_available=mem_available,
+                                          load1=self.loadavg(), cpus=self.cpu_count(), free=free,
+                                          bundle_bytes=bundle_bytes)
+        unsupported = [name for name in ("MemoryLimit", "CpuCfsQuota", "PidsLimit") if info.get(name) is not True]
+        if unsupported:
+            result["findings"].append(f"Docker does not enforce: {', '.join(unsupported)}")
+            result["passed"] = False
+        if info.get("SwapLimit") is not True:
+            self.warnings.append("Docker reports no swap limit support: --memory-swap may not be enforced")
+        result["docker_limit_support"] = {name: info.get(name) for name in
+                                          ("MemoryLimit", "SwapLimit", "CpuCfsQuota", "PidsLimit")}
+        if not self.checks.add("resources.preflight", result["passed"], result):
+            raise Refused("resource guard: " + "; ".join(result["findings"]))
+        return result
+
+    def _on_memory_trip(self) -> None:
+        teardown(self.raw_docker, self.config.prefix, kinds=("containers",))
+
+    def _guard(self) -> None:
+        if self.watch is not None:
+            self.watch.check()
+
+    def _limits(self, role: str) -> list[str]:
+        """mode=local: memory (no swap), CPU and PID limits on every container; empty otherwise (unchanged)."""
+        if not self.config.local:
+            return []
+        return resource_limit_flags(self.config.local_resources, role)
+
+    def _verify_limits(self, name: str, host_config: dict[str, Any]) -> None:
+        expected = expected_limits(self.config.local_resources, name)
+        actual = {"memory": host_config.get("Memory"), "memory_swap": host_config.get("MemorySwap"),
+                  "nano_cpus": host_config.get("NanoCpus"), "pids_limit": host_config.get("PidsLimit")}
+        if actual != expected:
+            self.checks.add("resources.container_limits", False, {name: {"expected": expected, "actual": actual}})
+            raise RestoreFailed(f"{name}: Docker did not apply the requested resource limits")
+        self.applied_limits[name] = expected
 
     def inspect_images(self, docker_arch: str) -> dict[str, Any]:
         result = {}
@@ -1170,7 +1535,7 @@ class Restore:
 
     def helper(self, volume: str, op: dict[str, Any], plaintext: Path | None = None) -> dict[str, Any]:
         args = ["run", "--rm", "--pull", "never", "--network", "none", "--user", "0:0", *self._label(),
-                "-v", f"{volume}:/target", "-v", f"{SCRIPTS}:/opt/nexolab/scripts:ro"]
+                *self._limits("helper"), "-v", f"{volume}:/target", "-v", f"{SCRIPTS}:/opt/nexolab/scripts:ro"]
         if plaintext is not None:
             args += ["-v", f"{plaintext}:/restore:ro"]
         args += ["--entrypoint", "python", self.config.images["telemetry"], "-c", HELPER, json.dumps(op)]
@@ -1188,12 +1553,15 @@ class Restore:
 
     def _run_service(self, name: str, image: str, args: list[str], command: list[str]) -> None:
         self.docker("run", "-d", "--pull", "never", "--name", self.containers[name], "--network", self.network,
-                    "--restart", "no", "--security-opt", "no-new-privileges:true", *self._label(), *args, image,
-                    *command)
-        ports = self.docker.json("inspect", self.containers[name])[0]["HostConfig"].get("PortBindings") or {}
+                    "--restart", "no", "--security-opt", "no-new-privileges:true", *self._label(),
+                    *self._limits(name), *args, image, *command)
+        host_config = self.docker.json("inspect", self.containers[name])[0]["HostConfig"]
+        ports = host_config.get("PortBindings") or {}
         if ports:
             self.checks.add("isolation.no_published_ports", False, {name: list(ports)})
             raise RestoreFailed(f"{name} has published ports")
+        if self.config.local:
+            self._verify_limits(name, host_config)
 
     def _wait(self, description: str, probe: Callable[[], bool], timeout: float, interval: float = 1.0) -> float:
         started = time.monotonic()
@@ -1246,7 +1614,11 @@ class Restore:
     def archive_data(self, dump: Path) -> dict[str, Any]:
         """Independent row counts straight from the archive (pg_restore --data-only to stdout)."""
         argv = [self.docker.binary, "run", "--rm", "-i", "--pull", "never", "--network", "none", *self._label(),
-                "--entrypoint", "pg_restore", self.config.images["postgres"], "--data-only", "-f", "-"]
+                *self._limits("helper"), "--entrypoint", "pg_restore", self.config.images["postgres"], "--data-only",
+                "-f", "-"]
+        if isinstance(self.docker, GuardedDocker):  # mode=local: a name the memory watch's teardown can stop
+            argv = [argv[0], *name_transient_run(argv[1:], self.docker.transient_name())]
+        self._guard()
         with dump.open("rb") as handle:
             process = subprocess.Popen(argv, stdin=handle, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             assert process.stdout is not None
@@ -1256,6 +1628,7 @@ class Restore:
                 process.stdout.close()
                 stderr = process.stderr.read() if process.stderr else b""
                 code = process.wait()
+        self._guard()
         if code != 0:
             raise RestoreFailed(f"pg_restore --data-only failed: {stderr.decode('utf-8', 'replace')[-200:]}")
         return parsed
@@ -1293,8 +1666,8 @@ class Restore:
         env = self._env_file("migrate.env", {"DATABASE_URL": self._database_url(), "MQTT_ENABLED": "false",
                                              "OBJECT_STORAGE_BACKEND": "disabled", "RETENTION_ENABLED": "false"})
         before = self.psql("SELECT string_agg(version_num, ',' ORDER BY version_num) FROM alembic_version;")
-        base = ["run", "--rm", "--pull", "never", "--network", self.network, *self._label(), "--env-file", str(env),
-                self.config.images["telemetry"]]
+        base = ["run", "--rm", "--pull", "never", "--network", self.network, *self._label(), *self._limits("helper"),
+                "--env-file", str(env), self.config.images["telemetry"]]
         self.docker(*base, "alembic", "upgrade", "head", timeout=3600)
         heads = self.docker(*base, "alembic", "heads").stdout.decode().split()
         after = self.psql("SELECT string_agg(version_num, ',' ORDER BY version_num) FROM alembic_version;")
@@ -1375,8 +1748,9 @@ class Restore:
         env = self._env_file("s3-client.env", {"OBJECT_STORAGE_ACCESS_KEY_ID": self.os_access,
                                                "OBJECT_STORAGE_SECRET_ACCESS_KEY": self.os_secret,
                                                "OBJECT_STORAGE_REGION": "us-east-1"})
-        base = ["run", "--rm", "-i", "--pull", "never", "--network", self.network, *self._label(), "--env-file",
-                str(env), "-v", f"{SCRIPTS}:/opt/nexolab/scripts:ro", "--entrypoint", "python",
+        base = ["run", "--rm", "-i", "--pull", "never", "--network", self.network, *self._label(),
+                *self._limits("helper"), "--env-file", str(env), "-v", f"{SCRIPTS}:/opt/nexolab/scripts:ro",
+                "--entrypoint", "python",
                 self.config.images["telemetry"], "/opt/nexolab/scripts/object-storage-s3.py", "--endpoint",
                 f"http://{self.containers['object-storage']}:9000"]
         self.docker(*base, "wait", timeout=180)
@@ -1391,8 +1765,9 @@ class Restore:
             meta = json.loads(self.psql(
                 "SELECT COALESCE(json_object_agg(storage_key, json_build_object('etag', object_etag, 'media_type', "
                 "media_type)), '{}')::text FROM equipment_images;"))
-            head = ["run", "--rm", "-i", "--pull", "never", "--network", self.network, *self._label(), "--env-file",
-                    str(env), "--entrypoint", "python", self.config.images["telemetry"], "-c", S3_HEAD_PROBE,
+            head = ["run", "--rm", "-i", "--pull", "never", "--network", self.network, *self._label(),
+                    *self._limits("helper"), "--env-file", str(env), "--entrypoint", "python",
+                    self.config.images["telemetry"], "-c", S3_HEAD_PROBE,
                     f"http://{self.containers['object-storage']}:9000", self.config.bucket]
             probe = self.docker(*head, input_bytes=json.dumps(sorted(meta)).encode(), check=False)
             stats = json.loads(probe.stdout.decode().strip().splitlines()[-1]) if probe.returncode == 0 else []
@@ -1402,7 +1777,7 @@ class Restore:
                 "objects": len(present), "expected": len(meta), "exit": probe.returncode,
                 "stderr_tail": probe.stderr.decode("utf-8", "replace").strip().splitlines()[-3:]})
             observed = observation_objects(self._load_observation())
-            fidelity = evaluate_object_metadata(meta, stats, observed)
+            fidelity = evaluate_object_metadata(meta, stats, observed, local=self.config.local)
             # The repository's own S3 helper must work on the restored store (it requires ETag).
             stat_keys = self.docker(*base, "stat-keys", "--bucket", self.config.bucket, "--keys-file", "/dev/stdin",
                                     input_bytes="".join(f"{key}\n" for key in sorted(meta)).encode(), check=False)
@@ -1415,7 +1790,9 @@ class Restore:
                 "exit": stat_keys.returncode, "objects": len(stat_lines), "expected": len(meta),
                 "stderr_tail": [line[-160:] for line in
                                 stat_keys.stderr.decode("utf-8", "replace").strip().splitlines()[-2:]]})
-            self.checks.add("object_storage.metadata_fidelity", fidelity["metadata_fidelity"] == METADATA_OK,
+            accepted = fidelity["metadata_fidelity"] == METADATA_OK or (
+                self.config.local and fidelity["metadata_fidelity"] == METADATA_LOCAL_OK)
+            self.checks.add("object_storage.metadata_fidelity", accepted,
                             {k: fidelity[k] for k in ("metadata_fidelity", "metadata_basis", "degraded_objects",
                                                       "etag_mismatches", "content_type_mismatches",
                                                       "source_observation_mismatches")})
@@ -1433,6 +1810,9 @@ class Restore:
                     f"{fidelity['degraded_objects']} object(s): {cause}. VersityGW keeps object metadata in user.* "
                     "extended attributes. Object bytes and SHA-256 may still be intact, but S3 clients that require "
                     "ETag (e.g. object-storage-s3.py stat-keys) fail on the restored store")
+            elif fidelity["metadata_fidelity"] == METADATA_LOCAL_OK:
+                self.warnings.append("object metadata matches the restored database (same-host check; no source "
+                                     "observation, so this is not fidelity against production)")
             elif fidelity["metadata_fidelity"] == METADATA_UNVERIFIED:
                 self.warnings.append("object metadata matches the database, but the source observation has no "
                                      "'objects' (stat-keys) list, so fidelity against production is UNVERIFIED")
@@ -1545,12 +1925,26 @@ class Restore:
         targets = {"connect": [list(p) for p in self.config.internet_probes] +
                    [[address, port] for address in production for port in self.config.probe_ports],
                    "resolve": [h for h in self.config.production_hosts if not _is_ip(h)] + ["example.com"]}
+        gateways = self._network_gateways() if self.config.local else []
+        targets["connect"] += [[gateway, port] for gateway in gateways for port in self.config.probe_ports]
         result = self.docker("exec", self.containers["telemetry"], "python", "-c", EGRESS_PROBE, json.dumps(targets))
         data = json.loads(result.stdout.decode().strip().splitlines()[-1])
+        if self.config.local:
+            # Same host: the internal network's gateway is this host. Reported, not part of the strict check.
+            hits = [t for t in data["reachable"] if t.rsplit(":", 1)[0] in gateways]
+            data["reachable"] = [t for t in data["reachable"] if t not in hits]
+            data["host_gateway_reachable"] = hits
+            if hits:
+                self.warnings.append(f"the restored stack can reach this host through its internal network gateway "
+                                     f"({len(hits)} port(s)); services listening on all addresses are reachable")
         blocked = not data["reachable"] and not [n for n in data["resolved"] if n != "example.com"]
         data["internet_name_resolution_from_stack"] = "example.com" in data["resolved"]
         self.checks.add("isolation.container_egress_blocked", blocked and not data["reachable"], data)
         return data
+
+    def _network_gateways(self) -> list[str]:
+        configs = (self.docker.json("network", "inspect", self.network)[0].get("IPAM") or {}).get("Config") or []
+        return sorted({str(c["Gateway"]) for c in configs if isinstance(c, dict) and _is_ip(str(c.get("Gateway", "")))})
 
     def probe_application(self, dashboards: list[dict[str, str]]) -> dict[str, Any]:
         password = self.config.local_auth["password_file"].read_text(encoding="utf-8").strip()
@@ -1584,8 +1978,10 @@ class Restore:
         receipt: dict[str, Any] = self.receipt
         receipt.update({
             "schema_version": 1, "kind": RECEIPT_KIND, "issue": 1632,
-            "evidence_class": "LOCAL_REHEARSAL_NOT_SITE_EVIDENCE" if config.rehearsal else "SITE_ISOLATED_RESTORE",
-            "statement": REHEARSAL_STATEMENT if config.rehearsal else SITE_STATEMENT,
+            "evidence_class": (LOCAL_EVIDENCE_CLASS if config.local else
+                               "LOCAL_REHEARSAL_NOT_SITE_EVIDENCE" if config.rehearsal else "SITE_ISOLATED_RESTORE"),
+            "statement": (LOCAL_STATEMENT if config.local else
+                          REHEARSAL_STATEMENT if config.rehearsal else SITE_STATEMENT),
             "status": "FAIL", "tool": {"script_sha256": sha256_file(Path(__file__))[0]},
             "started_at": iso(started_at), "stores": {}, "warnings": self.warnings,
         })
@@ -1596,38 +1992,12 @@ class Restore:
             restore_started = self.clock()
             receipt["restore_started_at"] = iso(restore_started)
             key = drs.load_key(config.key_file)
-            custody, _ = read_json_file(config.custody_receipt, "custody receipt")
-            inputs = verify_custody(bundle_path=config.bundle, custody=custody, key=key)
-            if receipt["target"]["identity_sha256"] == custody["destination_identity_sha256"]:
-                raise Refused("restore target identity equals the custody destination identity")
-            same_device = _same_device(config.bundle, config.work_dir)
-            if same_device:
-                message = "bundle is on the same filesystem as the restore work_dir (expected: mounted off-device media)"
-                if not config.rehearsal:
-                    raise Refused(message)
-                self.warnings.append(message)
-            self.checks.add("custody.verified", True, {"destination_kind": custody["destination_kind"]})
-            verified = drs.verify_file(config.bundle, key)
-            self.checks.add("stream.authenticated", True, {"entries": len(verified.entries)})
-            manifest = verified.manifest
-            entries = compare_stream_with_manifest(verified.entries, manifest)
-            binding = bind_source_manifest(custody, manifest)
-            leaf_a = "not_available_on_media"
-            if config.backup_receipt is not None:
-                backup, backup_bytes = read_json_file(config.backup_receipt, "backup receipt")
-                cross_check_backup_receipt(backup, bundle_name=config.bundle.name, key=key, manifest=manifest,
-                                           bundle_sha256=inputs["bundle_sha256"], bundle_bytes=inputs["bundle_bytes"])
-                leaf_a = sha256_bytes(backup_bytes)
-            self.checks.add("stream.matches_custody_manifest", True,
-                            {"source_manifest_binding": binding, "leaf_a_receipt": leaf_a})
-            receipt["inputs"] = {
-                **inputs, "bundle_name": custody["bundle_name"], "custody_receipt_sha256":
-                sha256_file(config.custody_receipt)[0], "destination_kind": custody["destination_kind"],
-                "destination_identity_sha256": custody["destination_identity_sha256"],
-                "custody_copied_at": custody["copied_at"], "key_fingerprint": drs.key_fingerprint(key),
-                "source_manifest_binding": binding, "backup_created_at": manifest["created_at"],
-                "backup_commit": manifest.get("commit"), "leaf_a_receipt_sha256": leaf_a,
-            }
+            if config.local:
+                manifest, entries = self._local_inputs(key, receipt)
+            else:
+                manifest, entries = self._custody_inputs(key, receipt)
+            if self.watch is not None:
+                self.watch.start()
             receipt["resources"] = self.create_resources()
             config.work_dir.mkdir(mode=0o700, parents=True)
             with plaintext_session(config.bundle, key, plaintext_dir) as (plaintext, _):
@@ -1672,6 +2042,9 @@ class Restore:
             receipt["ready_at"] = iso(ready_at)
             self.checks.add("application.ready_database", ready.get("database") == "ready", ready)
             self.checks.add("isolation.no_published_ports", True, {"containers": sorted(self.containers.values())})
+            if config.local:
+                self.checks.add("resources.container_limits", set(self.applied_limits) == set(self.containers),
+                                {"applied": self.applied_limits})
             receipt["egress"] = self.egress_blocked()
             observation = self._load_observation()
             dashboards = list(config.dashboards) or [
@@ -1708,16 +2081,89 @@ class Restore:
             receipt["plaintext_removed_after_failure"] = not plaintext_dir.exists()
             raise
         finally:
+            if self.watch is not None:
+                self.watch.stop()
+                if self.watch.armed:
+                    self.checks.add("resources.memory_watch", self.watch.tripped is None, self.watch.summary())
             remove_tree(self.secrets_dir)
             receipt["checks"] = self.checks.items
             receipt["completed_at"] = iso(self.clock())
-            receipt["status"] = evaluate_status(self.checks, rehearsal=config.rehearsal)
+            receipt["status"] = evaluate_status(self.checks, rehearsal=config.rehearsal, mode=config.mode)
             receipt["failed_checks"] = self.checks.failed()
             receipt["waived_checks"] = self.checks.waived()
             receipt["acceptance_basis"] = ("pg_restore into a fresh PostgreSQL with exact per-table row counts versus "
                                            "the archive data, application readiness, login and API rendering; never "
                                            "pg_restore --list alone")
         return receipt
+
+    def _custody_inputs(self, key: bytes, receipt: dict[str, Any]) -> tuple[dict[str, Any], dict[str, dict]]:
+        """site/rehearsal: the off-device copy is bound by its #1631 custody receipt (unchanged)."""
+        config = self.config
+        assert config.custody_receipt is not None
+        custody, _ = read_json_file(config.custody_receipt, "custody receipt")
+        inputs = verify_custody(bundle_path=config.bundle, custody=custody, key=key)
+        if receipt["target"]["identity_sha256"] == custody["destination_identity_sha256"]:
+            raise Refused("restore target identity equals the custody destination identity")
+        same_device = _same_device(config.bundle, config.work_dir)
+        if same_device:
+            message = "bundle is on the same filesystem as the restore work_dir (expected: mounted off-device media)"
+            if not config.rehearsal:
+                raise Refused(message)
+            self.warnings.append(message)
+        self.checks.add("custody.verified", True, {"destination_kind": custody["destination_kind"]})
+        verified = drs.verify_file(config.bundle, key)
+        self.checks.add("stream.authenticated", True, {"entries": len(verified.entries)})
+        manifest = verified.manifest
+        entries = compare_stream_with_manifest(verified.entries, manifest)
+        binding = bind_source_manifest(custody, manifest)
+        leaf_a = "not_available_on_media"
+        if config.backup_receipt is not None:
+            backup, backup_bytes = read_json_file(config.backup_receipt, "backup receipt")
+            cross_check_backup_receipt(backup, bundle_name=config.bundle.name, key=key, manifest=manifest,
+                                       bundle_sha256=inputs["bundle_sha256"], bundle_bytes=inputs["bundle_bytes"])
+            leaf_a = sha256_bytes(backup_bytes)
+        self.checks.add("stream.matches_custody_manifest", True,
+                        {"source_manifest_binding": binding, "leaf_a_receipt": leaf_a})
+        receipt["inputs"] = {
+            **inputs, "bundle_name": custody["bundle_name"], "custody_receipt_sha256":
+            sha256_file(config.custody_receipt)[0], "destination_kind": custody["destination_kind"],
+            "destination_identity_sha256": custody["destination_identity_sha256"],
+            "custody_copied_at": custody["copied_at"], "key_fingerprint": drs.key_fingerprint(key),
+            "source_manifest_binding": binding, "backup_created_at": manifest["created_at"],
+            "backup_commit": manifest.get("commit"), "leaf_a_receipt_sha256": leaf_a,
+        }
+        return manifest, entries
+
+    def _local_inputs(self, key: bytes, receipt: dict[str, Any]) -> tuple[dict[str, Any], dict[str, dict]]:
+        """mode=local: the leaf-A receipt next to the bundle binds its name, size, SHA-256 and key, then the
+        whole stream is authenticated. There is no custody receipt on the same host (that is #1631)."""
+        config = self.config
+        assert config.backup_receipt is not None
+        backup, backup_bytes = read_json_file(config.backup_receipt, "backup receipt")
+        bundle = config.bundle
+        if bundle.is_symlink() or not bundle.is_file():
+            raise Refused("bundle must be a regular non-symlink file")
+        digest, size = sha256_file(bundle)
+        if backup.get("bundle") != {"file": bundle.name, "size": size, "sha256": digest}:
+            raise Refused("bundle hash/size/name does not match the leaf-A backup receipt")
+        if backup.get("key_fingerprint") != drs.key_fingerprint(key):
+            raise Refused("key file does not match the backup receipt key fingerprint")
+        self.checks.add("local.backup_receipt_verified", True, {"backup_receipt_sha256": sha256_bytes(backup_bytes)})
+        verified = drs.verify_file(bundle, key)
+        self.checks.add("stream.authenticated", True, {"entries": len(verified.entries)})
+        manifest = verified.manifest
+        entries = compare_stream_with_manifest(verified.entries, manifest)
+        cross_check_backup_receipt(backup, bundle_name=bundle.name, bundle_sha256=digest, bundle_bytes=size,
+                                   key=key, manifest=manifest)
+        self.checks.add("stream.matches_backup_receipt", True, {"stores": len(manifest["stores"])})
+        receipt["inputs"] = {
+            "bundle_sha256": digest, "bundle_bytes": size, "bundle_name": bundle.name,
+            "destination_kind": "same_host_local", "destination_identity_sha256": None,
+            "key_fingerprint": drs.key_fingerprint(key), "backup_created_at": manifest["created_at"],
+            "backup_commit": manifest.get("commit"), "leaf_a_receipt_sha256": sha256_bytes(backup_bytes),
+            "same_device": SAME_HOST,
+        }
+        return manifest, entries
 
     def _passed(self, prefix: str) -> bool:
         relevant = [i for i in self.checks.items if i["name"].startswith(prefix)]
@@ -1760,12 +2206,15 @@ class Restore:
         return {"compared": results}
 
     def teardown(self) -> dict[str, Any]:
-        return teardown(self.docker, self.config.prefix)
+        return teardown(self.raw_docker, self.config.prefix)
 
 
 METADATA_OK = "OK"
 METADATA_DEGRADED = "DEGRADED"
 METADATA_UNVERIFIED = "UNVERIFIED_NO_SOURCE_OBSERVATION"
+# mode=local only (#2373 review): every object matches the restored database and no source observation exists. The
+# bundle's own object store and database agree; it is never reported as fidelity against production.
+METADATA_LOCAL_OK = "OK_AGAINST_RESTORED_DATABASE"
 
 
 def _etag(value: Any) -> str:
@@ -1784,7 +2233,7 @@ def observation_objects(observation: dict[str, Any] | None) -> dict[str, dict[st
 
 
 def evaluate_object_metadata(database: dict[str, dict[str, Any]], restored: list[dict[str, Any]],
-                             observed: dict[str, dict[str, Any]] | None) -> dict[str, Any]:
+                             observed: dict[str, dict[str, Any]] | None, *, local: bool = False) -> dict[str, Any]:
     """S3 metadata fidelity of the restored gateway (counts only, no keys or values).
 
     OK only when every object referenced by ``equipment_images`` answers HEAD with the ETag and
@@ -1811,7 +2260,7 @@ def evaluate_object_metadata(database: dict[str, dict[str, Any]], restored: list
     if degraded:
         fidelity = METADATA_DEGRADED
     elif observed is None:
-        fidelity = METADATA_UNVERIFIED
+        fidelity = METADATA_LOCAL_OK if local else METADATA_UNVERIFIED
     else:
         fidelity = METADATA_OK
     return {
@@ -1864,7 +2313,8 @@ def _normal_arch(value: str) -> str:
     return {"x86_64": "amd64", "aarch64": "arm64", "arm64/v8": "arm64"}.get(value, value)
 
 
-def teardown(docker: Docker, prefix: str) -> dict[str, Any]:
+def teardown(docker: Docker, prefix: str,
+             kinds: tuple[str, ...] = ("containers", "volumes", "networks")) -> dict[str, Any]:
     """Removes ONLY resources that carry this run's label AND the nx-dr- prefix."""
     if not PREFIX.fullmatch(prefix):
         raise Refused("invalid prefix")
@@ -1875,6 +2325,8 @@ def teardown(docker: Docker, prefix: str) -> dict[str, Any]:
         ("volumes", ["volume", "ls", "--filter", label, "--format", "{{.Name}}"], ["volume", "rm", "-f"]),
         ("networks", ["network", "ls", "--filter", label, "--format", "{{.Name}}"], ["network", "rm"]),
     ):
+        if kind not in kinds:
+            continue
         names = [n for n in docker(*list_args).stdout.decode().split() if n.startswith(prefix + "-")]
         for name in names:
             docker(*rm_args, name, check=False)
@@ -1900,6 +2352,21 @@ SELECT json_build_object(
 )::text;
 COMMIT;
 """
+
+
+def _terminate(signum, _frame):  # SIGTERM -> normal unwinding: plaintext and nx-dr- resources are removed
+    raise SystemExit(128 + signum)
+
+
+def write_outputs(receipt: dict[str, Any], config: Config) -> tuple[Path, str]:
+    """Writes the hashed receipt; the inventory v2 restore fields only for an off-device (site/rehearsal) run."""
+    path, digest = write_receipt(receipt, config.evidence_dir)
+    fields = (v2_fields(receipt, digest)
+              if receipt.get("target") and receipt.get("inputs") and not config.local else None)
+    if fields is not None:
+        (config.evidence_dir / "inventory-v2-restore-fields.json").write_text(
+            json.dumps(fields, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return path, digest
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1937,6 +2404,9 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps({"status": "REFUSED", "reason": str(exc)}), file=sys.stderr)
         return EXIT_REFUSED
     restore = Restore(config)
+    if config.local:
+        # Backup Lite runs under systemd: a stop unwinds normally, so plaintext and resources are removed.
+        signal.signal(signal.SIGTERM, _terminate)
     if args.command == "preflight":
         try:
             target = restore.preflight()
@@ -1949,7 +2419,8 @@ def main(argv: list[str] | None = None) -> int:
     code = EXIT_FAILED
     try:
         receipt = restore.run()
-        code = EXIT_OK if receipt["status"] in ("PASS", "REHEARSAL_PASS", "REHEARSAL_PASS_WITH_WAIVERS")             else EXIT_FAILED
+        code = EXIT_OK if receipt["status"] in ("PASS", "REHEARSAL_PASS", "REHEARSAL_PASS_WITH_WAIVERS",
+                                                LOCAL_STATUS) else EXIT_FAILED
     except Refused as exc:
         restore.receipt["refused"] = str(exc)
         code = EXIT_REFUSED
@@ -1960,11 +2431,7 @@ def main(argv: list[str] | None = None) -> int:
         receipt = restore.receipt
         if getattr(restore, "created_resources", False) and (code != EXIT_OK or args.teardown_after):
             receipt["teardown"] = restore.teardown()
-    path, digest = write_receipt(receipt, config.evidence_dir)
-    fields = v2_fields(receipt, digest) if receipt.get("target") and receipt.get("inputs") else None
-    if fields is not None:
-        (config.evidence_dir / "inventory-v2-restore-fields.json").write_text(
-            json.dumps(fields, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    path, digest = write_outputs(receipt, config)
     print(json.dumps({"status": receipt.get("status"), "receipt": str(path), "receipt_sha256": digest,
                       "failed_checks": receipt.get("failed_checks"), "evidence_class": receipt.get("evidence_class"),
                       "waived_checks": receipt.get("waived_checks"),

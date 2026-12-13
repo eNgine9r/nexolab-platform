@@ -77,8 +77,16 @@ x-telemetry-environment: &telemetry-environment
   DAILY_REPORTS_SCHEDULER_ENABLED: ${DAILY_REPORTS_SCHEDULER_ENABLED:-false}
   DAILY_REPORTS_SCHEDULER_INTERVAL_SECONDS: ${DAILY_REPORTS_SCHEDULER_INTERVAL_SECONDS:-60}
 
+# #2368: bounded container logs (json-file, at most 5 x 10 MiB per container); applies when a container is recreated
+x-nexolab-logging: &nexolab-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
 services:
   mqtt:
+    logging: *nexolab-logging
     image: eclipse-mosquitto:2.0.22
     restart: unless-stopped
     init: true
@@ -97,6 +105,7 @@ services:
       - central
 
   postgres:
+    logging: *nexolab-logging
     image: postgres:16-alpine
     restart: unless-stopped
     init: true
@@ -119,6 +128,7 @@ services:
   # Compatibility service key retained so existing deployment automation and named
   # container identities remain stable. This service runs VersityGW, not MinIO.
   minio:
+    logging: *nexolab-logging
     image: ${OBJECT_STORAGE_IMAGE:-nexolab/object-storage:versitygw-v1.8.0}
     build:
       context: ../object-storage
@@ -146,6 +156,7 @@ services:
   # Compatibility service key retained; bootstrap uses the repository-owned S3
   # helper from the Telemetry image and has no MinIO/mc dependency.
   minio-init:
+    logging: *nexolab-logging
     <<: *telemetry-image
     restart: "no"
     depends_on:
@@ -168,6 +179,7 @@ services:
       - central
 
   telemetry-migrate:
+    logging: *nexolab-logging
     <<: *telemetry-image
     restart: "no"
     environment: *telemetry-environment
@@ -184,6 +196,7 @@ services:
       - central
 
   telemetry-service:
+    logging: *nexolab-logging
     <<: *telemetry-image
     restart: unless-stopped
     init: true

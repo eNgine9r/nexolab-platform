@@ -14365,6 +14365,39 @@
       ]
     },
     {
+      "issue": 2380,
+      "title": "Activate the animated entrance on the existing Raspberry Pi gateway",
+      "lifecycle": "needs_validation",
+      "scope": "Owner-approved presentation change only. Keep existing session enforcement and LAN. Record installation or rollback evidence on #2380.",
+      "branch": "feat/2380-raspberry-entry",
+      "depends_on": [
+        2378
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/legacy-entry.mjs",
+        "infrastructure/external-access/legacy-entry.test.mjs",
+        "docs/operations/google-single-sign-on.md",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2382,
+      "title": "Verify the first owner binding before external activation",
+      "lifecycle": "needs_validation",
+      "scope": "Private operator procedure and isolated first-association rehearsal. No site binding, live adapter, service changes or credential handling.",
+      "branch": "ops/google-owner-enrollment",
+      "depends_on": [
+        2365,
+        2380
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/owner-enrollment.mjs",
+        "infrastructure/external-access/owner-enrollment.test.mjs",
+        "docs/operations/google-single-sign-on.md",
+        ".project/"
+      ]
+    },
+    {
       "issue": 2359,
       "title": "ADR 0014: Backup Lite and release-gate categories, with an automated release-gate classifier",
       "lifecycle": "review",

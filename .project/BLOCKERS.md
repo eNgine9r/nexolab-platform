@@ -5,6 +5,16 @@
 - **AI Lite.** No model fits the Pi. A LAN inference node for Qwen3-1.7B Q3_K_M is the owner's hardware decision.
 - **#2357.** Remote access (Desktop Commander) on demand, and the desktop session: owner decisions.
 
+## 2026-12-13 — first association still offline (#2382)
+
+The real enrollment requires a trusted private adapter, owner confirmation in person, a compatible dashboard and telemetry route, protected material and a separate site decision. The deployed presentation update in #2380 passed HTTPS checks. The historical post-login 403 remains unverified.
+
+The owner completed the stream check in #1428. Separate key custody is unconfirmed. No independent copy or isolated restore was established by the stream check.
+
+## 2026-12-13 — separate the entry screen from the account exchange (#2380)
+
+The approved user gateway update requires an isolated rehearsal, reviewed source, a pinned rollback and HTTPS verification. It keeps the old account flow. The full #2365 switch still needs #1428, the matching dashboard and telemetry, protected operator binding and real Google acceptance. A successful button redirect cannot establish that the intermittent 403 is fixed.
+
 ## 2026-12-13 — entry motion validation (#2378)
 
 No new release dependency. The existing external activation checks in #2365 still apply. The rendering rate depends on the client browser, display and system load. Confirm smoothness on the intended display during that acceptance.
