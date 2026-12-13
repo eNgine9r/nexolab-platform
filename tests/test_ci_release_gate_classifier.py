@@ -315,6 +315,8 @@ class RevisionTests(unittest.TestCase):
                      '    for table in TABLES:\n        op.rename_table("readings_v2", "readings")',
                      '    while True:\n        op.rename_table("readings_v2", "readings")\n        break',
                      '    if flag:\n        op.rename_table("readings_v2", "readings")',
+                     '    if op.get_bind().dialect.name == "postgresql":\n        return\n    op.rename_table("readings_v2", "readings")',
+                     '    dialect = op.get_bind().dialect.name\n    if dialect != "sqlite":\n        return\n    op.rename_table("readings_v2", "readings")',
                      # positive evidence only: short-circuits and conditional expressions never count
                      '    return flag and op.rename_table("readings_v2", "readings")',
                      '    return True and op.rename_table("readings_v2", "readings")',
@@ -347,6 +349,15 @@ class RevisionTests(unittest.TestCase):
                      '    try:\n        op.rename_table("readings_v2", "readings")\n    except Exception:\n        raise'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
+        cleared = crg.revision_findings(revision(rename, '    for table in TABLES:\n        op.rename_table(table, "readings")',
+                                                 'TABLES = ["readings_v2"]\nTABLES.clear()\n'))
+        self.assertIn("downgrade() does nothing", cleared)
+        constant = crg.revision_findings(revision(rename, '    for table in TABLES:\n        op.rename_table(table, "readings")',
+                                                  'TABLES = ("readings_v2",)\n'))
+        self.assertEqual(constant, [])
+        sqlite_only = crg.revision_findings(revision(
+            rename, '    if op.get_bind().dialect.name == "sqlite":\n        return\n    op.rename_table("readings_v2", "readings")'))
+        self.assertEqual(sqlite_only, [])
         loop = crg.revision_findings(revision(rename, '    for table in ("readings_v2",):\n'
                                                       '        op.rename_table(table, "readings")'))
         self.assertEqual(loop, [])

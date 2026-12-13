@@ -953,7 +953,8 @@ def _constant_truth(node) -> bool | None:
 
 
 def _module_sequences(tree: ast.Module) -> dict[str, ast.AST]:
-    """Module constants bound exactly once, at module level, to a tuple or list literal, and never mutated."""
+    """Module constants bound exactly once, at module level, to a tuple literal (immutable: a list could be emptied by
+    `.clear()`, #2361 review)."""
     counts: dict[str, int] = {}
     for node in ast.walk(tree):
         for target in (node.targets if isinstance(node, ast.Assign) else
@@ -964,7 +965,7 @@ def _module_sequences(tree: ast.Module) -> dict[str, ast.AST]:
     mutated = _mutated_roots(tree)
     return {node.targets[0].id: node.value for node in tree.body
             if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-            and isinstance(node.value, (ast.Tuple, ast.List)) and counts.get(node.targets[0].id) == 1
+            and isinstance(node.value, ast.Tuple) and counts.get(node.targets[0].id) == 1
             and node.targets[0].id not in mutated}
 
 
@@ -1061,7 +1062,9 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
             if isinstance(statement, (ast.For, ast.AsyncFor)) and _non_empty_iterable(statement.iter, sequences) \
                     and block(statement.body):
                 return True
-            if _must_end(statement):
+            # a branch the production dialect takes ends the block too (#2361 review: `if dialect == "postgresql":
+            # return` before the reverse rename)
+            if _must_end(statement, truth=lambda test: _branch_truth(test, dialects)):
                 return False
         return False
 
@@ -1101,33 +1104,34 @@ def _breaks(statements: list) -> bool:
     return False
 
 
-def _must_end(statement, raises: bool = True) -> bool:
+def _must_end(statement, raises: bool = True, truth=_constant_truth) -> bool:
     """Nothing after this statement in its block ever runs: it returns, raises, breaks or continues on every path,
-    or loops forever. Inside `with` a raise may be suppressed by the context manager, so it does not count there."""
+    or loops forever. Inside `with` a raise may be suppressed by the context manager, so it does not count there.
+    `truth` decides branch tests (constants by default; the rollback check also knows the production dialect)."""
     if isinstance(statement, (ast.Return, ast.Break, ast.Continue)):
         return True
     if isinstance(statement, ast.Raise):
         return raises
     if isinstance(statement, ast.If):
-        known = _constant_truth(statement.test)
+        known = truth(statement.test)
         if known is not None:
-            return _block_ends(statement.body if known else statement.orelse, raises)
-        return _block_ends(statement.body, raises) and _block_ends(statement.orelse, raises)
+            return _block_ends(statement.body if known else statement.orelse, raises, truth)
+        return _block_ends(statement.body, raises, truth) and _block_ends(statement.orelse, raises, truth)
     if isinstance(statement, (ast.With, ast.AsyncWith)):
-        return _block_ends(statement.body, False)
+        return _block_ends(statement.body, False, truth)
     if isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
-        if _block_ends(statement.finalbody, raises):
+        if _block_ends(statement.finalbody, raises, truth):
             return True
         # an exception the body raises either propagates (ends) or reaches a handler, which must end as well
-        return _block_ends(statement.body, raises) and \
-            all(_block_ends(handler.body, raises) for handler in statement.handlers)
+        return _block_ends(statement.body, raises, truth) and \
+            all(_block_ends(handler.body, raises, truth) for handler in statement.handlers)
     if isinstance(statement, ast.While):
-        return _constant_truth(statement.test) is True and not _breaks(statement.body)
+        return truth(statement.test) is True and not _breaks(statement.body)
     return False
 
 
-def _block_ends(statements: list, raises: bool = True) -> bool:
-    return any(_must_end(statement, raises) for statement in statements)
+def _block_ends(statements: list, raises: bool = True, truth=_constant_truth) -> bool:
+    return any(_must_end(statement, raises, truth) for statement in statements)
 
 
 def _is_lazy(function) -> bool:
