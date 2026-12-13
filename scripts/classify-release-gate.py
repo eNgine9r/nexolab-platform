@@ -509,6 +509,13 @@ def _bindings(scope) -> dict[str, list]:
                 opaque(_target_names(target))
         elif isinstance(node, (ast.Global, ast.Nonlocal)):
             opaque(node.names)
+        # #2361 review: match captures (case x, *x, **x) and `type X = …` bind names too
+        elif isinstance(node, (ast.MatchAs, ast.MatchStar)) and node.name:
+            opaque([node.name])
+        elif isinstance(node, ast.MatchMapping) and node.rest:
+            opaque([node.rest])
+        elif type(node).__name__ == "TypeAlias" and isinstance(getattr(node, "name", None), ast.Name):
+            opaque([node.name.id])
         elif node is not scope and isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             opaque([node.name])
     return bound
@@ -688,6 +695,9 @@ def revision_findings(source: str) -> list[str]:
     # One pass over the module in execution order (#2361 review): every rebinding is applied before any later
     # statement is evaluated, so a value rendered into SQL is always the one in force at that point.
     for node in tree.body:
+        if isinstance(node, ast.ImportFrom) and any(alias.name == "*" for alias in node.names):
+            forget(list(constants))  # a star import can rebind any name (#2361 review)
+            continue
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             forget([node.name])
             continue

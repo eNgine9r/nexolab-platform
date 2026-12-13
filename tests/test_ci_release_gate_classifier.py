@@ -121,6 +121,22 @@ class RevisionTests(unittest.TestCase):
                                                '    with op.batch_alter_table("t") as b:\n        b.drop_column("c")'))
         self.assertEqual(batch, [])
 
+    def test_match_captures_and_star_imports_rebind_names(self) -> None:
+        """#2361 review: `case SQL:` rebinds SQL; `from x import *` can rebind anything."""
+        prelude = 'SQL = "SELECT 1"\n'
+        for statement in ('match ("DROP" + " TABLE old_data"):\n    case SQL:\n        pass\n',
+                          'match build():\n    case [*SQL]:\n        pass\n',
+                          'match build():\n    case {**SQL}:\n        pass\n',
+                          'match build():\n    case str() as SQL:\n        pass\n',
+                          "from legacy_sql import *\n"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")',
+                                                       prelude + statement))
+                self.assertIn("upgrade() executes an expression that cannot be inspected", found)
+        local = crg.revision_findings(revision(
+            '    match build():\n        case SQL:\n            op.execute(SQL)', "    pass", prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", local)
+
     def test_operations_after_a_return_are_unreachable(self) -> None:
         """#2361 review: `return` before op.rename_table() means the rollback never runs."""
         rename = '    op.rename_table("readings", "readings_v2")'
