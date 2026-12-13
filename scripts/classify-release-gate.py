@@ -1317,9 +1317,17 @@ def _evaluated_calls(expression) -> list:
         if isinstance(node, ast.Call):
             calls.append(node)
         if isinstance(node, ast.BoolOp):
-            stack.append(node.values[0])  # only the first operand always runs
+            # the first operand always runs; a later one runs when every operand before it is a constant that
+            # does not decide the result (`True and _fail()`, #2361 review)
+            for value in node.values:
+                stack.append(value)
+                if _constant_truth(value) is not isinstance(node.op, ast.And):
+                    break
         elif isinstance(node, ast.IfExp):
             stack.append(node.test)
+            known = _constant_truth(node.test)
+            if known is not None:
+                stack.append(node.body if known else node.orelse)
         elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
             stack.append(node.generators[0].iter)
         elif not isinstance(node, ast.Lambda):
