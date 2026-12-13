@@ -1031,7 +1031,8 @@ def _bound_once(helpers: dict, tree: ast.Module) -> dict:
     counts = _binding_counts(tree)
     if counts is None:
         return {}
-    return {name: helper for name, helper in helpers.items() if counts.get(name) == 1}
+    # a decorated helper may be replaced by its decorator's wrapper: its body is not known to be what runs (#2361)
+    return {name: helper for name, helper in helpers.items() if counts.get(name) == 1 and not helper.decorator_list}
 
 
 def _module_sequences(tree: ast.Module) -> dict[str, ast.AST]:
@@ -1143,7 +1144,7 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
         return _branch_truth(test, dialects)  # production runs PostgreSQL (#2361 review)
 
     local = {**scope, **{node.name: node for node in function.body
-                         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
+                         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.decorator_list}}
     # module tuples prove a loop runs (`for _ in STEPS: raise …`, #2361 review), unless a local name shadows them
     shadowing = _bound_names(function)
     visible = {name: value for name, value in (sequences or {}).items() if name not in shadowing}
@@ -1233,7 +1234,8 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
     visible = {name: value for name, value in sequences.items() if name not in local}
     scope = {**{name: helper for name, helper in helpers.items() if name not in local},
              **{node.name: node for node in function.body
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in local}}
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in local
+                and not node.decorator_list}}
 
     def operation(call) -> bool:
         if not isinstance(call, ast.Call):

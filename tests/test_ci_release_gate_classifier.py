@@ -479,6 +479,13 @@ class RevisionTests(unittest.TestCase):
             'def _skip(function):\n    def wrapped():\n        return None\n    return wrapped\n'
         ).replace("def downgrade()", "@_skip\ndef downgrade()"))
         self.assertIn("downgrade() is decorated or rebound: the code that runs cannot be inspected", decorated)
+        skip = 'def _skip(function):\n    def wrapped():\n        return None\n    return wrapped\n\n\n'
+        for prelude, body in ((skip + '@_skip\ndef _undo():\n    op.rename_table("readings_v2", "readings")\n', '    _undo()'),
+                              (skip, '    @_skip\n    def _undo():\n        op.rename_table("readings_v2", "readings")\n'
+                                     '    _undo()')):
+            with self.subTest(body=body):
+                found = crg.revision_findings(revision('    op.rename_table("readings", "readings_v2")', body, prelude))
+                self.assertIn("downgrade() does nothing", found)
         rebound = crg.revision_findings(revision(
             '    op.rename_table("readings", "readings_v2")', '    op.rename_table("readings_v2", "readings")')
             + "\n\ndowngrade = print\n")
