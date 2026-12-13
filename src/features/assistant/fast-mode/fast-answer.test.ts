@@ -802,6 +802,17 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     const missing = await answerFastQuery("Скільки було розморожувань вітрини?", none.run, OPTIONS);
     expect(missing.mode).toBe("unavailable");
     expect(missing.text).toContain("не оцінюються з температур");
+    // #2283 review: a comparison of periods or an operating-state restriction is not answered with one period's count
+    const limited = fakeTools({ get_defrost_cycles: () => cycles });
+    for (const question of [
+      "Compare defrosts of CoolesSlim yesterday and today",
+      "How many defrosts of CoolesSlim yesterday while the door is open?",
+      "Скільки відтайок вітрини за добу при відкритих дверях?",
+    ]) {
+      const reply = await answerFastQuery(question, limited.run, OPTIONS);
+      expect(reply.mode).not.toBe("answer");
+    }
+    expect(limited.calls.map((call) => call.name)).not.toContain("get_defrost_cycles");
     // a command to start a defrost stays refused: the tool only reads
     const command = fakeTools({ get_defrost_cycles: () => cycles });
     const refused = await answerFastQuery("Запусти відтайку вітрини", command.run, OPTIONS);
