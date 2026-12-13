@@ -1092,6 +1092,24 @@ def _branch_truth(test, dialects: set[str]) -> bool | None:
     return None
 
 
+def _bound_names(function) -> set[str]:
+    """Every name the function binds: parameters, assignment/loop/with/comprehension targets, imports,
+    global/nonlocal declarations and lambda or nested-function arguments."""
+    arguments = function.args
+    names = {arg.arg for arg in arguments.posonlyargs + arguments.args + arguments.kwonlyargs}
+    names |= {arg.arg for arg in (arguments.vararg, arguments.kwarg) if arg is not None}
+    for node in ast.walk(function):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names.add(node.id)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            names.update(node.names)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names.update((alias.asname or alias.name).split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.arg):
+            names.add(node.arg)
+    return names
+
+
 def _local_aliases(function) -> dict[str, str]:
     """Names bound exactly once in the function, by `name = other_name`."""
     stores: dict[str, int] = {}
@@ -1112,7 +1130,7 @@ def _resolve_alias(name: str, aliases: dict[str, str]) -> str:
 
 
 def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
-                   callables: dict[str, set[str]] | None = None) -> bool:
+                   callables: dict[str, set[str]] | None = None, sequences: dict | None = None) -> bool:
     """The function raises or exits on every path: no reachable return, and its body never falls off its end, also
     through helpers that never return (#2361 review: an operation followed by `if True: raise …` is rolled back with
     the failing transaction)."""
@@ -1126,6 +1144,9 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
 
     local = {**scope, **{node.name: node for node in function.body
                          if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
+    # module tuples prove a loop runs (`for _ in STEPS: raise …`, #2361 review), unless a local name shadows them
+    shadowing = _bound_names(function)
+    visible = {name: value for name, value in (sequences or {}).items() if name not in shadowing}
 
     aliases = _local_aliases(function)
 
@@ -1134,9 +1155,9 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
             return False
         name = _resolve_alias(call.func.id, aliases)  # `fail = _unsupported; fail()` (#2361 review)
         if name in local:
-            return _never_returns(local[name], local, inner, callables)
+            return _never_returns(local[name], local, inner, callables, sequences)
         # a module-level alias (`fail = _unsupported` at module scope) stands for its originals (#2361 review)
-        return any(original in local and _never_returns(local[original], local, inner, callables)
+        return any(original in local and _never_returns(local[original], local, inner, callables, sequences)
                    for original in (callables or {}).get(call.func.id, set()))
 
     def may_return(statements) -> bool:
@@ -1161,8 +1182,8 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
             elif isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
                 # a finally that raises on every path overrides any return in the body, handlers or else (#2361
                 # review: `try: return` / `finally: raise …`)
-                if _block_ends(statement.finalbody, truth=truth, returns=False, ends_call=ends_call) and \
-                        not may_return(statement.finalbody):
+                if _block_ends(statement.finalbody, truth=truth, sequences=visible, returns=False,
+                               ends_call=ends_call) and not may_return(statement.finalbody):
                     branches = [statement.finalbody]
                 else:
                     branches = [statement.body, statement.orelse, statement.finalbody] + \
@@ -1173,12 +1194,12 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
                 branches = []
             if any(may_return(branch) for branch in branches):
                 return True
-            if _must_end(statement, truth=truth, returns=False, ends_call=ends_call):
+            if _must_end(statement, truth=truth, sequences=visible, returns=False, ends_call=ends_call):
                 return False
         return False
 
     return not may_return(function.body) and \
-        _block_ends(function.body, truth=truth, returns=False, ends_call=ends_call)
+        _block_ends(function.body, truth=truth, sequences=visible, returns=False, ends_call=ends_call)
 
 
 def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
@@ -1237,9 +1258,9 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
             return False
         resolved = _resolve_alias(call.func.id, aliases)
         if resolved in scope:
-            return _never_returns(scope[resolved], scope, callables=callables)
+            return _never_returns(scope[resolved], scope, callables=callables, sequences=sequences)
         originals = (callables or {}).get(call.func.id, set())
-        if any(original in scope and _never_returns(scope[original], scope, callables=callables)
+        if any(original in scope and _never_returns(scope[original], scope, callables=callables, sequences=sequences)
                for original in originals):
             return True
         return call.func.id in local
@@ -1638,7 +1659,8 @@ def revision_findings(source: str) -> list[str]:
     if downgrade is None:
         findings.append("no downgrade()")
     elif _always_raises(downgrade, helpers) or _never_returns(downgrade, _bound_once(helpers, tree),
-                                                              callables=callable_names):
+                                                              callables=callable_names,
+                                                              sequences=_module_sequences(tree)):
         findings.append("downgrade() raises")
     elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):

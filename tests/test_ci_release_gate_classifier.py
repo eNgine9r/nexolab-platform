@@ -424,6 +424,14 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    if flag:\n        _fail()'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
+        steps = crg.revision_findings(revision(
+            rename, '    op.rename_table("readings_v2", "readings")\n    for _ in STEPS:\n        raise RuntimeError("x")',
+            'STEPS = (1,)\n'))
+        self.assertIn("downgrade() raises", steps)
+        shadowed_steps = crg.revision_findings(revision(
+            rename, '    STEPS = ()\n    op.rename_table("readings_v2", "readings")\n    for _ in STEPS:\n'
+                    '        raise RuntimeError("x")', 'STEPS = (1,)\n'))
+        self.assertEqual(shadowed_steps, [])
         module_alias = crg.revision_findings(revision(
             rename, '    op.rename_table("readings_v2", "readings")\n    fail()', failing + 'fail = _fail\n'))
         self.assertIn("downgrade() raises", module_alias)
