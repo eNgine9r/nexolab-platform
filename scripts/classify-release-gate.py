@@ -593,8 +593,9 @@ def _local_bindings(function, constants: set[str], values: dict[str, list[str]],
     # never interpolated, so no shadowed or reordered value can be rendered wrongly.
     shadowed = {name for name in bound if name not in loops}
     local_values = {name: options for name, options in values.items() if name not in shadowed}
-    local_constants = set(constants) - shadowed - _mutated_roots(function)
-    for name in shadowed:
+    mutated = _mutated_roots(function)
+    local_constants = set(constants) - shadowed - mutated
+    for name in shadowed - mutated:  # a local SQL object changed after creation is never re-trusted (#2361 review)
         # only literal text is trusted locally: an alias (`statement = SQL`), a subscript or a tuple is not
         if all(value is not None and _literal_sql(value) and _inspectable(value, local_constants, loops, local_values,
                                                                             sink)

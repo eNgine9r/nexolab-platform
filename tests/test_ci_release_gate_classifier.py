@@ -134,6 +134,10 @@ class RevisionTests(unittest.TestCase):
         in_function = crg.revision_findings(revision(
             '    SQL.text = "DROP" + " TABLE old_data"\n    op.execute(SQL)', '    op.create_table("old_data")', prelude))
         self.assertIn("upgrade() executes an expression that cannot be inspected", in_function)
+        local = crg.revision_findings(revision(
+            '    SQL = sa.text("SELECT 1")\n    SQL.text = "DROP" + " TABLE old_data"\n    op.execute(SQL)',
+            '    op.create_table("old_data")'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", local)
         untouched = crg.revision_findings(revision("    op.execute(SQL)", '    op.execute("SELECT 2")', prelude))
         self.assertEqual(untouched, [])
 
