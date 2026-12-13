@@ -96,9 +96,21 @@ def parent_disk(device: str) -> str:
     return "/dev/" + name[0].strip()
 
 
-def disk_of_path(path: Path) -> str:
-    source = run(["findmnt", "-n", "-o", "SOURCE", "--target", str(path)]).stdout.strip()
-    return parent_disk(source) if PARTITION.match(source) else source
+def disks_of(device: str) -> set[str]:
+    """Every physical disk under a block device (partition, LVM, dm-crypt, RAID): lsblk's inverse tree."""
+    listed = run(["lsblk", "-nslo", "NAME,TYPE", device]).stdout.split("\n")
+    disks = {"/dev/" + parts[0] for parts in (line.split() for line in listed) if len(parts) == 2 and parts[1] == "disk"}
+    if not disks:
+        raise Refused(f"cannot resolve the physical disk under {device}; nothing was formatted")
+    return disks
+
+
+def disks_of_path(path: Path) -> set[str]:
+    """#2419 review: --nofsroot drops the [/subvolume] or bind-mount suffix; any non-device source refuses."""
+    source = run(["findmnt", "-n", "-o", "SOURCE", "--nofsroot", "--target", str(path)]).stdout.strip()
+    if not source.startswith("/dev/"):
+        raise Refused(f"{path} is on {source or 'an unknown source'}, not a block device; nothing was formatted")
+    return disks_of(source)
 
 
 def mounted(device: str) -> bool:
@@ -155,8 +167,8 @@ def prepare(partition: str, serial: str) -> dict:
     if not SERIAL.match(serial):
         raise Refused("--confirm-serial must be the disk serial printed by lsblk -dno NAME,MODEL,SERIAL")
     disk = parent_disk(partition)
-    protected = {disk_of_path(Path("/")), disk_of_path(BACKUP_DIR), disk_of_path(KEY_FILE)}
-    if disk in protected:
+    protected = disks_of_path(Path("/")) | disks_of_path(BACKUP_DIR) | disks_of_path(KEY_FILE)
+    if disk in protected or disks_of(partition) & protected:
         raise Refused(f"{disk} holds the root file system, the backups or the key; choose a separate medium")
     actual = run(["lsblk", "-dno", "SERIAL", disk]).stdout.strip()
     if actual != serial:

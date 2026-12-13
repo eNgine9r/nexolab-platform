@@ -28,7 +28,8 @@ cc = _load()
 class FakeHost:
     """lsblk/findmnt/mount/mkfs and the #1631 tool, recorded; /dev/sda holds /, the backups and the key."""
 
-    def __init__(self, serial: str = "USB123", fail: str | None = None) -> None:
+    def __init__(self, serial: str = "USB123", fail: str | None = None, root_source: str = "/dev/sda2") -> None:
+        self.root_source = root_source
         self.calls: list[list[str]] = []
         self.serial = serial
         self.fail = fail
@@ -39,9 +40,14 @@ class FakeHost:
         self.calls.append(list(argv))
         out, code = "", 0
         if argv[:3] == ["lsblk", "-no", "PKNAME"]:
-            out = {"/dev/sdb1": "sdb", "/dev/sda2": "sda"}.get(argv[3], "")
+            out = {"/dev/sdb1": "sdb", "/dev/sda2": "sda", "/dev/sda3": "sda"}.get(argv[3], "")
+        elif argv[:3] == ["lsblk", "-nslo", "NAME,TYPE"]:
+            name = argv[3].rsplit("/", 1)[-1]
+            out = {"sda2": "sda2 part\nsda disk", "sda3": "sda3 part\nsda disk", "sdb1": "sdb1 part\nsdb disk",
+                   "root": "root crypt\nsda2 part\nsda disk"}.get(name, "")
         elif argv[:3] == ["findmnt", "-n", "-o"]:
-            out = "/dev/sda2"
+            assert "--nofsroot" in argv
+            out = self.root_source
         elif argv[:3] == ["lsblk", "-dno", "SERIAL"]:
             out = self.serial
         elif argv[:3] == ["lsblk", "-no", "MOUNTPOINTS"]:
@@ -147,6 +153,21 @@ class PrepareTests(Fixture):
                 cc.prepare("/dev/sdb1", "OTHER")
             host.partition_mounted = True
             with self.assertRaisesRegex(cc.Refused, "is mounted"):
+                cc.prepare("/dev/sdb1", "USB123")
+        self.assertFalse(any(c[0] == "mkfs.ext4" for c in host.calls))
+
+    def test_a_sibling_partition_of_the_system_disk_is_refused_whatever_the_mount_layout(self) -> None:
+        """#2419 review: a btrfs subvolume, a bind mount or an encrypted root still resolves to the physical disk."""
+        for source in ("/dev/sda2", "/dev/mapper/root"):
+            with self.subTest(source=source):
+                host = FakeHost(root_source=source)
+                with mock.patch.object(cc, "run", host):
+                    with self.assertRaisesRegex(cc.Refused, "holds the root file system"):
+                        cc.prepare("/dev/sda3", "USB123")
+                self.assertFalse(any(c[0] == "mkfs.ext4" for c in host.calls))
+        host = FakeHost(root_source="overlay")
+        with mock.patch.object(cc, "run", host):
+            with self.assertRaisesRegex(cc.Refused, "not a block device"):
                 cc.prepare("/dev/sdb1", "USB123")
         self.assertFalse(any(c[0] == "mkfs.ext4" for c in host.calls))
 
