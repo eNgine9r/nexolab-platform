@@ -1378,6 +1378,16 @@ def _header_calls(statement) -> list:
         expressions = [statement.value]
     elif isinstance(statement, ast.Raise):
         expressions = [statement.exc]
+    elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        # #2361 review: decorators, default values and annotations are evaluated when the def runs
+        arguments = statement.args
+        expressions = [*statement.decorator_list, *arguments.defaults,
+                       *(d for d in arguments.kw_defaults if d is not None),
+                       *(a.annotation for a in arguments.posonlyargs + arguments.args + arguments.kwonlyargs
+                         + [arguments.vararg, arguments.kwarg] if a is not None and a.annotation is not None),
+                       *([statement.returns] if statement.returns is not None else [])]
+    elif isinstance(statement, ast.ClassDef):
+        expressions = [*statement.decorator_list, *statement.bases, *(k.value for k in statement.keywords)]
     return [call for expression in expressions for call in _evaluated_calls(expression)]
 
 
@@ -1429,6 +1439,8 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
         # an endless loop, or one whose else (run whenever the loop finishes without break) ends (#2361 review)
         return not _breaks(statement.body) and (
             truth(statement.test) is True or _block_ends(statement.orelse, raises, **rest))
+    if isinstance(statement, ast.ClassDef):
+        return _block_ends(statement.body, raises, **rest)  # a class body runs when the class statement does
     if type(statement).__name__ == "Match":
         # #2361 review: a match ends when a case is certainly taken (an irrefutable pattern, or a literal equal to a
         # constant subject, with no guard) and every case up to it ends: an earlier case may be the one taken
