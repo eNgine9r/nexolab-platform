@@ -755,6 +755,16 @@ class RevisionTests(unittest.TestCase):
         catalog = crg.revision_findings(revision("    op.execute('SELECT \"pg_catalog\".\"lower\"(1)')",
                                                  '    op.execute("SELECT 1")'))
         self.assertEqual(catalog, [])
+        for call in ('op.create_table("audit", sa.Column("v", sa.Integer(), sa.DefaultClause(sa.text("reset_readings()"))))',
+                     'op.create_index("ix", "readings", [sa.text("reset_readings()")])',
+                     'sa.Index("ix", sa.text("stamp(v)"))'):
+            with self.subTest(call=call):
+                found = crg.revision_findings(revision(f"    {call}", '    op.drop_table("audit")'))
+                self.assertTrue(any("cannot be inspected" in f for f in found), found)
+        plain_index = crg.revision_findings(revision('    op.create_index("ix", "t", ["a", "b"])\n'
+                                                     '    op.create_index("ix2", "t", [sa.text("lower(name)")])',
+                                                     '    op.drop_index("ix")'))
+        self.assertEqual(plain_index, [])
         raw = crg.revision_findings(revision(
             '    op.add_column("r", sa.Column("t", sa.Integer(), server_default=sa.literal_column("now()")))',
             '    op.drop_column("r", "t")'))

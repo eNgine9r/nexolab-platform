@@ -549,7 +549,9 @@ def _as_text(value: str | bytes) -> str:
 
 EXPRESSION_KEYWORDS = {"server_default", "server_onupdate", "postgresql_where", "sqlite_where", "postgresql_using",
                        "sqltext", "condition"}
-EXPRESSION_CALLS = {"CheckConstraint": 0, "Computed": 0, "create_check_constraint": 2}
+EXPRESSION_CALLS = {"CheckConstraint": 0, "Computed": 0, "create_check_constraint": 2, "DefaultClause": 0}
+# index expressions are evaluated for every existing row when the index is built (#2361 review)
+INDEX_CALLS = {"Index", "create_index"}
 EXPRESSION_BEARING = {"Column", "Index", "create_index", "CheckConstraint", "Computed", "create_check_constraint",
                       "alter_column", "add_column", "UniqueConstraint", "create_unique_constraint", "ExcludeConstraint",
                       "create_exclude_constraint", "Identity", "Sequence"}
@@ -609,6 +611,12 @@ def _expression_arguments(call: ast.Call, callables: dict[str, set[str]] | None 
         position = EXPRESSION_CALLS[original]
         if len(call.args) > position and call.args[position] not in found:
             found.append(call.args[position])
+    if names & INDEX_CALLS:
+        elements = [element for arg in call.args
+                    for element in (arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg])]
+        # column names are plain strings; any expression element (text(), func.x(), literal_column()) is evaluated
+        found += [element for element in elements if not isinstance(element, ast.Constant)
+                  and element not in found]
     return found
 
 
