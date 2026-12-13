@@ -373,6 +373,13 @@ class RevisionTests(unittest.TestCase):
                                                             '        for _ in (1,):\n            break\n'
                                                             '        op.rename_table(table, "readings")'))
         self.assertEqual(inner_loop, [])
+        caught = crg.revision_findings(revision(
+            rename, '    _undo(True)', 'def _undo(skip):\n    try:\n        if skip:\n            raise RuntimeError("skip")\n'
+            '        op.rename_table("readings_v2", "readings")\n    except RuntimeError:\n        pass\n'))
+        self.assertIn("downgrade() does nothing", caught)
+        reraised = crg.revision_findings(revision(
+            rename, '    try:\n        op.rename_table("readings_v2", "readings")\n    except Exception:\n        raise'))
+        self.assertEqual(reraised, [])
         helper_skip = crg.revision_findings(revision(
             rename, '    _undo(True)', 'def _undo(skip):\n    if skip:\n        return\n'
                                       '    op.rename_table("readings_v2", "readings")\n'))

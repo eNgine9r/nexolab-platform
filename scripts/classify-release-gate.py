@@ -1335,9 +1335,17 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
             # (#2361 review)
             if isinstance(statement, (ast.With, ast.AsyncWith)) and block(statement.body, loop):
                 return True
-            if (isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar") and \
-                    (block(statement.body, loop) or block(statement.finalbody, loop)):
-                return True
+            if isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
+                # #2361 review: an exception caught before the body's operation completes through its handler, so
+                # every handler must do rollback work itself or always raise again
+                def handler_ok(handler) -> bool:
+                    truth = lambda test: _branch_truth(test, dialects)  # noqa: E731
+                    raises_again = _block_ends(handler.body, truth=truth, returns=False, ends_call=ends_call) and \
+                        not any(_returns_within(inner, truth, loop_exits=loop) for inner in handler.body)
+                    return raises_again or block(handler.body, loop)
+                if block(statement.finalbody, loop) or (
+                        block(statement.body, loop) and all(handler_ok(h) for h in statement.handlers)):
+                    return True
             if isinstance(statement, ast.If):
                 truth = _branch_truth(statement.test, dialects)
                 if truth is True and block(statement.body, loop) or truth is False and block(statement.orelse, loop) \
