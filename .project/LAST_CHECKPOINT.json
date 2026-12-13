@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T08:45:00Z",
+  "timestamp": "2026-12-13T11:40:00Z",
   "actor": "claude",
-  "event": "ADR 0014 transition recorded: two manual Backup Lite runs VERIFIED, accepted by the owner in place of nightly runs; Backup Lite is the default backup gate; critical-infra keeps the off-device copy; #1428 D stays open.",
+  "event": "Consolidated backend release package prepared: candidate main 0c784d156c0a, arm64 bundle run 49098978837 GREEN, rehearsal (#2406) and backend window tool (#2414) merged, review fixes #2408/#2410/#2412 merged; owner packages staged; nothing installed or changed on the Pi.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Agent: ARM64 Offline Bundle, backend/compose review, migration rehearsal 0040-0046 on a restored copy, compatibility checks, verified rollback, one consolidated update package. Owner: off-device copy (C) for the critical-infra window; window approval.",
+  "next_action": "Owner: Stage A of docs/operations/backend-release-2026-12-package.md (install Backup Lite update, load the candidate image, run the rehearsal unit) and the off-device copy (C); then approve Stage B. Agent: read the rehearsal result, continue independent Work Packages.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6867,5 +6867,15 @@
     "status": "completed",
     "evidence": "Runs 20261213T070408Z-e5406c and 20261213T083655Z-27926f VERIFIED (owner); containers unchanged (broker 08:39 UTC); key custody confirmed by the owner.",
     "next": "Consolidated backend update package: bundle, review, migration rehearsal, compatibility, rollback; off-device copy (C) for critical-infra."
+  },
+  "backend_release_package": {
+    "candidate_sha": "0c784d156c0a9c98bd91bb5a8024db058826194c",
+    "bundle_run": 49098978837,
+    "bundle_archive_sha256": "d886ef9b21be07401e358902b64cc955de0edf360e52a222cc946c7bacaa3de6",
+    "telemetry_image": "nexolab/telemetry-service:recovery-0c784d156c0a-tooling-0c784d156c0a-arm64",
+    "backup_lite_package_sums_sha256": "3f1bec1314bc7f5475e844c7d4a9efd4ff04ef7484fbaef5642fbd6055de462f",
+    "backend_window_package_sums_sha256": "0ccb7770ca1ad3457623c90b18e67b6efa9c220c0e7a46a1cab20cb65dbb7078",
+    "doc": "docs/operations/backend-release-2026-12-package.md",
+    "status": "awaiting owner: Stage A rehearsal (A1-A4), off-device copy C, then Stage B approval"
   }
 }
