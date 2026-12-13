@@ -1113,6 +1113,34 @@ def _bound_names(function) -> set[str]:
     return names
 
 
+def _local_callable_aliases(function) -> dict[str, ast.expr]:
+    """Names bound exactly once in the function to a dotted name (`stop = sys.exit`, #2361 review)."""
+    stores: dict[str, int] = {}
+    for node in ast.walk(function):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            stores[node.id] = stores.get(node.id, 0) + 1
+    return {node.targets[0].id: node.value for node in ast.walk(function)
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, (ast.Name, ast.Attribute)) and stores.get(node.targets[0].id) == 1}
+
+
+EXIT_NAMES = {"exit", "quit", "_exit", "abort"}
+
+
+def _exits_through(call, local: dict[str, ast.expr], callables: dict[str, set[str]] | None) -> bool:
+    """A process exit, also through a local alias (`stop = sys.exit; stop()`) or a module-level alias whose
+    originals are exits."""
+    if _process_exit(call):
+        return True
+    if isinstance(call.func, ast.Name):
+        target = local.get(call.func.id)
+        if target is not None and _process_exit(ast.Call(func=target, args=[], keywords=[])):
+            return True
+        originals = (callables or {}).get(call.func.id) or set()
+        return bool(originals) and originals <= EXIT_NAMES
+    return False
+
+
 def _local_aliases(function) -> dict[str, str]:
     """Names bound exactly once in the function, by `name = other_name`."""
     stores: dict[str, int] = {}
@@ -1153,8 +1181,10 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
 
     aliases = _local_aliases(function)
 
+    exit_aliases = _local_callable_aliases(function)
+
     def ends_call(call) -> bool:
-        if isinstance(call, ast.Call) and _process_exit(call):
+        if isinstance(call, ast.Call) and _exits_through(call, exit_aliases, callables):
             return True
         if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
             return False
@@ -1191,8 +1221,15 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
                                ends_call=ends_call) and not may_return(statement.finalbody):
                     branches = [statement.finalbody]
                 else:
-                    branches = [statement.body, statement.orelse, statement.finalbody] + \
-                        [handler.body for handler in statement.handlers]
+                    raised = _only_raise(statement.body)
+                    if raised is not None:
+                        # #2361 review: the body raises exactly this builtin exception, so the else never runs and
+                        # only handlers that can catch it count
+                        branches = [statement.body, statement.finalbody] + \
+                            [h.body for h in statement.handlers if _handler_may_catch(h, raised)]
+                    else:
+                        branches = [statement.body, statement.orelse, statement.finalbody] + \
+                            [handler.body for handler in statement.handlers]
             elif type(statement).__name__ == "Match":
                 branches = [case.body for case in _reachable_cases(statement)]
             else:
@@ -1222,6 +1259,7 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
     dialects = _dialect_names(function)
     inner = seen | {id(function)}
     aliases = _local_aliases(function)
+    exit_aliases = _local_callable_aliases(function)
     # a parameter or any name bound in the function shadows the module tuple or helper of the same name (#2361
     # review: `_undo(tables)` called as `_undo(())`; `_undo = lambda: None; _undo()`)
     arguments = function.args
@@ -1265,7 +1303,7 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         """A call to a local helper that raises or exits on every path, directly or through another such helper,
         also through an alias (`fail = _unsupported; fail()`, #2361 review). A call to any other locally bound name
         (a parameter, a computed callable) may never return either, so no later rollback work counts after it."""
-        if isinstance(call, ast.Call) and _process_exit(call):
+        if isinstance(call, ast.Call) and _exits_through(call, exit_aliases, callables):
             return True  # op.execute(sys.exit()) never reaches the operation
         # #2361 review: a module-level class or any other module-level object (instantiated, called, or a method
         # called through it, also through an alias such as `rollback = Rollback`) runs code this check does not
@@ -1486,6 +1524,44 @@ def _header_calls(statement) -> list:
     return calls
 
 
+def _only_raise(body: list) -> type | None:
+    """The builtin exception class a try body certainly raises and nothing else: `raise RuntimeError(...)` after
+    statements that cannot raise (pass, constant assignments). None when that cannot be shown."""
+    import builtins
+    for statement in body:
+        if isinstance(statement, ast.Raise):
+            exc = statement.exc.func if isinstance(statement.exc, ast.Call) else statement.exc
+            if isinstance(exc, ast.Name) and isinstance(getattr(builtins, exc.id, None), type) \
+                    and issubclass(getattr(builtins, exc.id), BaseException) and \
+                    (not isinstance(statement.exc, ast.Call) or all(isinstance(a, ast.Constant)
+                                                                    for a in statement.exc.args)):
+                return getattr(builtins, exc.id)
+            return None
+        if isinstance(statement, ast.Pass):
+            continue
+        if isinstance(statement, ast.Assign) and isinstance(statement.value, ast.Constant) and \
+                all(isinstance(t, ast.Name) for t in statement.targets):
+            continue
+        return None
+    return None
+
+
+def _handler_may_catch(handler, raised: type) -> bool:
+    """The handler may catch ``raised``: a bare except, or a type that is not a builtin exception it is certainly
+    unrelated to."""
+    import builtins
+    if handler.type is None:
+        return True
+    types = handler.type.elts if isinstance(handler.type, ast.Tuple) else [handler.type]
+    for item in types:
+        candidate = getattr(builtins, item.id, None) if isinstance(item, ast.Name) else None
+        if not (isinstance(candidate, type) and issubclass(candidate, BaseException)):
+            return True  # unknown type: it may catch anything
+        if issubclass(raised, candidate):
+            return True
+    return False
+
+
 def _process_exit(call) -> str | None:
     """'hard' for os._exit()/os.abort() (the process ends, nothing can catch it), 'raise' for sys.exit()/exit()/quit()
     (SystemExit), None for any other call."""
@@ -1535,8 +1611,11 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
             return True
         # normal completion runs the else block, so the body or the else must end; an exception the body raises
         # either propagates (ends) or reaches a handler, which must end as well (#2361 review)
+        # a handler that cannot catch the only builtin exception the body raises never runs (#2361 review)
+        raised = _only_raise(statement.body)
+        handlers = [h for h in statement.handlers if raised is None or _handler_may_catch(h, raised)]
         return (_block_ends(statement.body, raises, **rest) or _block_ends(statement.orelse, raises, **rest)) and \
-            all(_block_ends(handler.body, raises, **rest) for handler in statement.handlers)
+            all(_block_ends(handler.body, raises, **rest) for handler in handlers)
     if isinstance(statement, ast.While):
         # an endless loop, or one whose else (run whenever the loop finishes without break) ends (#2361 review)
         return not _breaks(statement.body) and (

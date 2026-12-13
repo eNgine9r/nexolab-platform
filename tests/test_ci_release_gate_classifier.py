@@ -479,6 +479,9 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    return False or _fail()',
                      '    op.rename_table("readings_v2", "readings")\n    return _fail() if True else None',
                      '    op.rename_table("readings_v2", "readings")\n    return sys.exit("unsupported")',
+                     '    op.rename_table("readings_v2", "readings")\n    stop = sys.exit\n    stop("unsupported")',
+                     '    op.rename_table("readings_v2", "readings")\n    try:\n        raise RuntimeError("unsupported")\n'
+                     '    except ValueError:\n        return',
                      '    op.rename_table("readings_v2", "readings")\n    result = os._exit(1)',
                      '    op.rename_table("readings_v2", "readings")\n    match 1:\n        case 0:\n            return\n'
                      '        case _:\n            raise RuntimeError("unsupported")',
