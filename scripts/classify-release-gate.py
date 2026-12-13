@@ -163,6 +163,49 @@ def _without_comments(text: str) -> str | None:
     return "".join(out)
 
 
+# Built-in PostgreSQL functions and SQL constructs that read or compute and change no stored data
+KNOWN_SQL_FUNCTIONS = {
+    "count", "sum", "min", "max", "avg", "coalesce", "nullif", "greatest", "least", "now", "lower", "upper", "length",
+    "char_length", "substring", "substr", "trim", "btrim", "ltrim", "rtrim", "concat", "concat_ws", "replace",
+    "split_part", "position", "strpos", "left", "right", "lpad", "rpad", "md5", "encode", "decode", "abs", "round",
+    "floor", "ceil", "ceiling", "trunc", "mod", "power", "sqrt", "random", "cast", "to_char", "to_timestamp",
+    "to_date", "to_number", "date_trunc", "date_part", "extract", "age", "make_interval", "timezone",
+    "json_build_object", "json_build_array", "json_agg", "json_object_agg", "jsonb_build_object",
+    "jsonb_build_array", "jsonb_agg", "jsonb_object_agg", "to_json", "to_jsonb", "row_to_json", "jsonb_set",
+    "json_extract_path_text", "jsonb_extract_path_text", "jsonb_typeof", "json_typeof", "jsonb_array_elements",
+    "json_array_elements", "jsonb_each", "json_each", "jsonb_each_text", "array_agg", "string_agg", "array_length",
+    "unnest", "generate_series", "gen_random_uuid", "uuid_generate_v4", "row_number", "rank", "dense_rank", "lag",
+    "lead", "first_value", "last_value", "exists", "in", "any", "all", "some", "values", "row", "array",
+    "string_to_array", "array_to_string", "regexp_replace", "regexp_matches", "regexp_match", "bool_and", "bool_or",
+    "every", "current_setting", "pg_advisory_xact_lock", "pg_advisory_lock", "pg_try_advisory_xact_lock",
+    "set_config", "format", "quote_ident", "quote_literal", "query_to_xml", "xpath", "count_if", "filter", "over",
+    "partition", "case", "when", "then", "else", "end", "and", "or", "not", "is", "from", "where", "on", "using",
+    "as", "select", "distinct", "group", "order", "by", "having", "limit", "offset", "join", "lateral", "with",
+    "union", "intersect", "except", "into", "insert", "update", "delete", "set", "returning", "conflict", "do",
+    "nothing", "default", "primary", "key", "references", "foreign", "unique", "check", "constraint", "index",
+    "table", "create", "alter", "add", "column", "type", "varchar", "numeric", "decimal", "timestamp",
+    "timestamptz", "interval", "char", "character", "bit", "time", "double", "precision", "float", "integer",
+    "bigint", "smallint", "boolean", "text", "uuid", "jsonb", "json", "within", "tablesample", "nextval", "currval",
+    "setval", "lastval", "raise", "json_type", "tstzrange", "tsrange", "daterange", "int4range", "int8range",
+    "numrange", "json_array_elements_text", "jsonb_array_elements_text", "isfinite", "lower_inf", "upper_inf",
+    "isempty", "upper", "lower", "range_merge", "json_extract", "json_object", "json_array", "datetime", "julianday",
+    "strftime", "ifnull", "iif", "typeof", "instr", "printf", "hex", "quote", "zeroblob", "changes"}
+SQL_CALL = re.compile(r'("?)([^\W\d][\w$.]*)\1\s*\(', re.UNICODE)
+SELECT_STATEMENT = re.compile(r"\b(?:SELECT|PERFORM)\b[^;]*", re.IGNORECASE | re.DOTALL)
+
+
+def _unknown_select_function(text: str) -> str | None:
+    """A function called inside a SELECT/PERFORM that is no known built-in (#2361 review: `SELECT reset_readings()`
+    runs a stored function whose effects cannot be read from the migration). Quoted strings are ignored."""
+    unquoted = re.sub(r"'(?:[^']|'')*'", "''", text)
+    for statement in SELECT_STATEMENT.finditer(unquoted):
+        for match in SQL_CALL.finditer(statement.group(0)):
+            name = match.group(2).split(".")[-1].lower()
+            if name not in KNOWN_SQL_FUNCTIONS:
+                return match.group(2)
+    return None
+
+
 def _regex_without_comments(text: str) -> str:
     """Comment removal without a lexer, for fragments that are not complete SQL (docstrings, f-string parts)."""
     previous = None
@@ -187,6 +230,9 @@ def _destructive(text: str, complete: bool = False) -> str | None:
             return "CALL of a stored procedure"
         if ANONYMOUS_BLOCK.search(candidate):
             return "anonymous DO block"
+        unknown = _unknown_select_function(candidate)
+        if unknown:
+            return f"SELECT calls a function that cannot be inspected: {unknown}"
         hit = DESTRUCTIVE_SQL.search(candidate)
         if hit:
             return " ".join(hit.group(1).upper().split())

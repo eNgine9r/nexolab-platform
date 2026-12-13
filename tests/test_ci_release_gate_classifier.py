@@ -693,6 +693,20 @@ class RevisionTests(unittest.TestCase):
                                                   'SQL = "SELECT 1"\n'))
         self.assertIn("upgrade() executes an expression that cannot be inspected", computed)
 
+    def test_unknown_functions_in_select_are_opaque(self) -> None:
+        """#2361 review: SELECT reset_readings() runs a stored function whose effects cannot be read."""
+        for statement in ("SELECT reset_readings()", "SELECT maintenance.purge(1)", "select 1 where purge() > 0",
+                          'SELECT \\"Reset\\"()'):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+                self.assertTrue(any("SELECT calls a function that cannot be inspected" in f for f in found), found)
+        for statement in ("SELECT count(*) FROM t", "SELECT coalesce(max(id), 0) FROM t",
+                          "SELECT pg_advisory_xact_lock(42)", "SELECT 'reset_readings()' AS note",
+                          "CREATE TABLE t (id integer PRIMARY KEY)"):
+            with self.subTest(statement=statement):
+                self.assertEqual(crg.revision_findings(revision(f'    op.execute("{statement}")',
+                                                                '    op.execute("SELECT 1")')), [])
+
     def test_byte_string_sql_is_scanned(self) -> None:
         """#2361 review: cursor().execute(b"DROP TABLE old_data") is SQL too."""
         found = crg.revision_findings(revision(
