@@ -317,6 +317,8 @@ class RevisionTests(unittest.TestCase):
                      '    if flag:\n        op.rename_table("readings_v2", "readings")',
                      '    for _ in (1,):\n        return\n    op.rename_table("readings_v2", "readings")',
                      '    match 1:\n        case 1:\n            return\n    op.rename_table("readings_v2", "readings")',
+                     '    for name in ():\n        pass\n    else:\n        return\n    op.rename_table("readings_v2", "readings")',
+                     '    while flag:\n        pass\n    else:\n        return\n    op.rename_table("readings_v2", "readings")',
                      '    match flag:\n        case 2:\n            return\n        case _:\n            return\n'
                      '    op.rename_table("readings_v2", "readings")',
                      '    assert False, "rollback is unsupported"\n    op.rename_table("readings_v2", "readings")',
@@ -365,6 +367,8 @@ class RevisionTests(unittest.TestCase):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
         for body in ('    for _ in (1,):\n        break\n    op.rename_table("readings_v2", "readings")',
                      '    assert flag\n    op.rename_table("readings_v2", "readings")',
+                     '    for name in names:\n        if name:\n            break\n    else:\n        return\n'
+                     '    op.rename_table("readings_v2", "readings")',
                      '    match flag:\n        case 1:\n            return\n    op.rename_table("readings_v2", "readings")',
                      '    match 1:\n        case 1 if flag:\n            return\n    op.rename_table("readings_v2", "readings")',
                      '    match flag:\n        case 1:\n            pass\n        case _:\n            return\n'

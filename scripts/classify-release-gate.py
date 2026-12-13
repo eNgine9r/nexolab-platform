@@ -1426,7 +1426,9 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
         return (_block_ends(statement.body, raises, **rest) or _block_ends(statement.orelse, raises, **rest)) and \
             all(_block_ends(handler.body, raises, **rest) for handler in statement.handlers)
     if isinstance(statement, ast.While):
-        return truth(statement.test) is True and not _breaks(statement.body)
+        # an endless loop, or one whose else (run whenever the loop finishes without break) ends (#2361 review)
+        return not _breaks(statement.body) and (
+            truth(statement.test) is True or _block_ends(statement.orelse, raises, **rest))
     if type(statement).__name__ == "Match":
         # #2361 review: a match ends when a case is certainly taken (an irrefutable pattern, or a literal equal to a
         # constant subject, with no guard) and every case up to it ends: an earlier case may be the one taken
@@ -1440,9 +1442,13 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
     if isinstance(statement, (ast.For, ast.AsyncFor)):
         # a loop that runs at least once and whose body returns or raises on every path leaves the function
         # (#2361 review: `for _ in (1,): return`)
-        return _non_empty_iterable(statement.iter, sequences or {}) and \
-            _block_ends(statement.body, raises, truth=truth, sequences=sequences, loops=False, returns=returns,
-                        ends_call=ends_call)
+        if _non_empty_iterable(statement.iter, sequences or {}) and \
+                _block_ends(statement.body, raises, truth=truth, sequences=sequences, loops=False, returns=returns,
+                            ends_call=ends_call):
+            return True
+        # #2361 review: without a break the else runs whenever the loop finishes (`for _ in (): pass` /
+        # `else: return`), so an ending else ends the loop
+        return not _breaks(statement.body) and _block_ends(statement.orelse, raises, **rest)
     return False
 
 
