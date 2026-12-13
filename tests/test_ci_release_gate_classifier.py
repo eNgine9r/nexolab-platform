@@ -304,7 +304,12 @@ class RevisionTests(unittest.TestCase):
                      '    try:\n        return\n    finally:\n        pass\n    op.rename_table("readings_v2", "readings")',
                      '    if False:\n        op.rename_table("readings_v2", "readings")',
                      '    for table in ():\n        op.rename_table("readings_v2", "readings")',
-                     '    for table in range(0):\n        op.rename_table("readings_v2", "readings")'):
+                     '    for table in range(0):\n        op.rename_table("readings_v2", "readings")',
+                     '    return False and op.rename_table("readings_v2", "readings")',
+                     '    return True or op.rename_table("readings_v2", "readings")',
+                     '    return op.rename_table("readings_v2", "readings") if False else None',
+                     '    return [op.rename_table("readings_v2", "readings") for _ in ()]',
+                     '    return [op.rename_table("readings_v2", "readings") for _ in "ab" if False]'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
         returned = crg.revision_findings(revision(rename, '    return op.rename_table("readings_v2", "readings")'))
@@ -324,6 +329,11 @@ class RevisionTests(unittest.TestCase):
             '    op.execute("CREATE UNIQUE INDEX ix ON readings (lower(name), id) INCLUDE (value)")',
             '    op.drop_index("ix")'))
         self.assertEqual(clean_sql, [])
+        for body in ('    return flag and op.rename_table("readings_v2", "readings")',
+                     '    return True and op.rename_table("readings_v2", "readings")',
+                     '    return op.rename_table("readings_v2", "readings") if True else None'):
+            with self.subTest(body=body):
+                self.assertEqual(crg.revision_findings(revision(rename, body)), [])
         loop = crg.revision_findings(revision(rename, '    for table in ("readings_v2",):\n'
                                                       '        op.rename_table(table, "readings")'))
         self.assertEqual(loop, [])

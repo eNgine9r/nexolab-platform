@@ -1044,9 +1044,23 @@ def _own_nodes(function):
         children: list = []
         # a branch behind a constant test never runs: `if False: op.rename_table(…)` reverses nothing; nor does the
         # body of a loop over a literal empty iterable (`for t in (): …`, #2361 review)
-        known = _constant_truth(node.test) if isinstance(node, (ast.If, ast.While)) else None
+        known = _constant_truth(node.test) if isinstance(node, (ast.If, ast.While, ast.IfExp)) else None
         if isinstance(node, (ast.For, ast.AsyncFor)) and _empty_iterable(node.iter):
             known = False
+        # expressions short-circuit too (#2361 review): `False and op.x()` and `op.x() if False else None` never call
+        # op.x, and a comprehension over nothing (or with a constant false filter) never builds its element
+        if isinstance(node, ast.BoolOp):
+            for value in node.values:
+                children.append(value)
+                if _constant_truth(value) is isinstance(node.op, ast.Or):
+                    break
+            stack.extend(reversed(children))
+            continue
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp)) and any(
+                _empty_iterable(generator.iter) or any(_constant_truth(test) is False for test in generator.ifs)
+                for generator in node.generators):
+            stack.extend(reversed(node.generators))
+            continue
         for field, value in ast.iter_fields(node):
             if known is not None and (field == "body" and not known or field == "orelse" and known):
                 continue
