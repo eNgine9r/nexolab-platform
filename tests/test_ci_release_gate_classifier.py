@@ -191,6 +191,15 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(call=call):
                 found = crg.revision_findings(revision(f"    {call}", '    op.create_table("old_data")', prelude))
                 self.assertIn(finding, found)
+        for prelude, body, finding in (
+                ("from alembic.op import drop_table as discard\n", '    discard("readings")', "upgrade() calls drop_table"),
+                ("", '    discard = op.drop_table\n    discard("readings")', "upgrade() calls drop_table"),
+                ("from alembic.op import execute as run\n", '    run("DROP" + " TABLE x")',
+                 "upgrade() executes an expression that cannot be inspected"),
+                ("from alembic import op\nd1 = op.drop_table\nd2 = d1\n", '    d2("readings")', "upgrade() calls drop_table")):
+            with self.subTest(body=body):
+                found = crg.revision_findings(revision(body, '    op.create_table("readings")', prelude))
+                self.assertIn(finding, found)
         for name in ("alter_column", "bulk_insert", "execute"):
             with self.subTest(name=name):
                 named = crg.revision_findings(revision(f"    legacy_migrations.{name}(op.get_bind())",

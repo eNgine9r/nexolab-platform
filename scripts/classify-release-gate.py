@@ -592,6 +592,36 @@ def _imported_modules(tree: ast.Module) -> dict[str, set[str]]:
     return names
 
 
+def _callable_names(tree: ast.Module) -> dict[str, set[str]]:
+    """Local name → every original callable name it may stand for (#2361 review): `from m import f as g` makes g
+    stand for f; `g = op.f` or `g = m.f` too, and aliases of aliases. The sets only grow, so the loop ends."""
+    names: dict[str, set[str]] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                if alias.asname and alias.name != "*":
+                    names.setdefault(alias.asname, set()).add(alias.name)
+    changed = True
+    while changed:
+        changed = False
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign):
+                continue
+            if isinstance(node.value, ast.Attribute):
+                originals = {node.value.attr}
+            elif isinstance(node.value, ast.Name):
+                originals = {node.value.id} | names.get(node.value.id, set())
+            else:
+                continue
+            for target in node.targets:
+                for name in _target_names(target):
+                    known = names.setdefault(name, set())
+                    if not originals <= known:
+                        known |= originals
+                        changed = True
+    return names
+
+
 def _root_name(node: ast.AST) -> str | None:
     """The variable at the root of an attribute/subscript chain: `SQL` for `SQL.text` or `SQL[0].x`."""
     while isinstance(node, (ast.Attribute, ast.Subscript, ast.Starred)):
@@ -838,6 +868,7 @@ def revision_findings(source: str) -> list[str]:
     # every module a name may stand for; `worker = legacy_migrations` (anywhere, aliases of aliases too) adds to it.
     # The sets only grow over a finite set of modules, so the loop always ends (#2361 review).
     imported_modules: dict[str, set[str]] = _imported_modules(tree)
+    callable_names = _callable_names(tree)
     changed = True
     while changed:
         changed = False
@@ -892,20 +923,26 @@ def revision_findings(source: str) -> list[str]:
                 # `from alembic.op import drop_table` (#2361 review): every operation check applies to both
                 callee = (node.func.attr if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                           else node.func.id if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None)
-                if (callee == "alter_column"
+                # an alias stands for every original it may name: `from alembic.op import drop_table as discard`,
+                # `discard = op.drop_table` (#2361 review)
+                callees = {callee} | callable_names.get(callee, set()) if isinstance(node, ast.Call) and \
+                    isinstance(node.func, ast.Name) else ({callee} if callee else set())
+                if ("alter_column" in callees
                         and any(k.arg in ("type_", "postgresql_using") or k.arg is None for k in node.keywords)):
                     findings.append("upgrade() changes a column type (values may be rewritten)")
                 if isinstance(node, ast.Attribute) and (node.attr in DESTRUCTIVE_OPS or (
                         DESTRUCTIVE_VERB.search(_snake(node.attr)) and _snake(node.attr) not in SCHEMA_ONLY_DROPS)):
                     findings.append(f"upgrade() calls {node.attr}")
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and (callee in DESTRUCTIVE_OPS or (
-                        DESTRUCTIVE_VERB.search(_snake(callee)) and _snake(callee) not in SCHEMA_ONLY_DROPS)):
-                    findings.append(f"upgrade() calls {callee}")
-                if (callee is not None and _executes(callee)
-                        and not all(_inspectable(sql, local_constants, loops, local_values, rendered)
-                                    for sql in _sql_arguments(node))):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+                    for name in sorted(callees):
+                        if name in DESTRUCTIVE_OPS or (DESTRUCTIVE_VERB.search(_snake(name))
+                                                       and _snake(name) not in SCHEMA_ONLY_DROPS):
+                            findings.append(f"upgrade() calls {name}")
+                executes = any(_executes(name) for name in callees)
+                if (executes and not all(_inspectable(sql, local_constants, loops, local_values, rendered)
+                                         for sql in _sql_arguments(node))):
                     findings.append("upgrade() executes an expression that cannot be inspected")
-                if callee is not None and _executes(callee):
+                if executes:
                     rendered.extend(_complete_literals(_sql_arguments(node)))
                 # #2361 review: an imported name is judged by where it comes from, before any safe-name exemption
                 # (`from legacy import backfill as text` is not sqlalchemy's text)
