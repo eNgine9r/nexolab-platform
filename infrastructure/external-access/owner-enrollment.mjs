@@ -15,6 +15,13 @@ function requireProof(condition) {
 async function eligible(readLocal, accountId, organizationId) {
   const snapshot = await readLocal(accountId, organizationId);
   requireProof(snapshot.gatewayAbsent === true && snapshot.telemetryAbsent === true);
+  checkSelectedAccount(snapshot, accountId, organizationId, true);
+}
+
+export function checkSelectedAccount(snapshot, accountId, organizationId, administrator) {
+  requireProof(typeof accountId === "string" && uuid.test(accountId));
+  requireProof(typeof organizationId === "string" && uuid.test(organizationId));
+  requireProof(typeof administrator === "boolean");
   requireProof(Array.isArray(snapshot.rows) && snapshot.rows.length === 1);
   const row = snapshot.rows[0];
   requireProof(
@@ -27,7 +34,8 @@ async function eligible(readLocal, accountId, organizationId) {
       row.unlocked === true &&
       row.organizationActive === true &&
       row.membershipActive === true &&
-      row.administrator === true,
+      row.administrator === administrator &&
+      (administrator || row.hasRoles === true),
   );
 }
 
@@ -40,6 +48,25 @@ async function observe(response, verify, allowedEmail, started) {
   const { email, iat, exp } = JSON.parse(Buffer.from(token.split(".")[1], "base64url").toString("utf8"));
   requireProof(email === allowedEmail && iat >= started);
   return { subject, iat, exp };
+}
+
+// Shared between the initial owner and the append-only colleague procedure.
+// Each caller checks its own local policy before and after these observations.
+export async function observePair(clientId, privateAuth, allowedEmail) {
+  const verify = createGoogleVerifier({ clientId });
+  const started = seconds();
+  // The private host must establish interactive login and renewal of that
+  // same session. Signed claims alone cannot establish these events.
+  const first = await observe(await privateAuth("fresh"), verify, allowedEmail, started);
+  const next = await observe(await privateAuth("renewed"), verify, allowedEmail, started);
+  requireProof(next.subject === first.subject && next.iat > first.iat && seconds() < first.exp);
+  return {
+    subject: first.subject,
+    checkTime() {
+      const now = seconds();
+      requireProof(now >= started && now < first.exp && now < next.exp);
+    },
+  };
 }
 
 // Only a trusted private host may supply callbacks. The operator must supervise
@@ -66,21 +93,14 @@ export async function prepareOwnerBinding(options) {
     );
     requireProof(typeof allowedEmail === "string" && /^[^@\s]+@[^@\s]+$/.test(allowedEmail));
     await eligible(readLocal, accountId, organizationId);
-    const verify = createGoogleVerifier({ clientId });
-    const started = seconds();
-    // The private host must establish interactive login and renewal of that
-    // same session. Signed claims alone cannot establish these events.
-    const first = await observe(await privateAuth("fresh"), verify, allowedEmail, started);
-    const next = await observe(await privateAuth("renewed"), verify, allowedEmail, started);
-    requireProof(next.subject === first.subject && next.iat > first.iat && seconds() < first.exp);
+    const proof = await observePair(clientId, privateAuth, allowedEmail);
     requireProof((await confirmOwner()) === true);
     await eligible(readLocal, accountId, organizationId);
-    const now = seconds();
-    requireProof(now >= started && now < first.exp && now < next.exp);
+    proof.checkTime();
     // A proposal for independent review. Never print or install this object.
     return Object.freeze({
       public_key: publicKey.export({ format: "pem", type: "spki" }),
-      bindings: Object.freeze({ [first.subject]: accountId }),
+      bindings: Object.freeze({ [proof.subject]: accountId }),
     });
   } catch {
     // Even operator adapter errors can include sensitive context.
