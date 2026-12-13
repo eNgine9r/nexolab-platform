@@ -254,6 +254,7 @@ type DefrostCycles = {
   confirmedStarts: number | null;
   unconfirmedRuns: number | null;
   defrostSeconds: number | null;
+  measuredRuns?: number | null;
   longestRunSeconds: number | null;
   averageRunSeconds: number | null;
   endState: "defrost" | "not_defrost" | "unknown" | null;
@@ -303,11 +304,20 @@ function defrostCyclesText(
   }
   const total = duration(result.defrostSeconds ?? 0, lang);
   const coverage = formatNumber(result.coveragePercent ?? 0);
+  // #2283 review: a run without a measured duration is never shown as a zero-length cycle
+  const measured = result.measuredRuns ?? (result.longestRunSeconds === null ? 0 : (result.runCount ?? 0));
+  const unmeasured = Math.max(0, (result.runCount ?? 0) - measured);
   if (lang === "uk") {
     lines.push(`Відтайок за станом контролера: ${result.runCount}; у відтайці ${total}.`);
-    if (result.runCount > 0) {
+    if (result.runCount > 0 && result.longestRunSeconds !== null && result.averageRunSeconds !== null) {
+      const partly = measured < result.runCount ? ` (з ${measured} виміряних)` : "";
       lines.push(
-        `Найдовша ${duration(result.longestRunSeconds ?? 0, lang)}, середня ${duration(result.averageRunSeconds ?? 0, lang)}.`,
+        `Найдовша ${duration(result.longestRunSeconds, lang)}, середня ${duration(result.averageRunSeconds, lang)}${partly}.`,
+      );
+    }
+    if (unmeasured > 0) {
+      lines.push(
+        `Тривалість ${unmeasured} з них не виміряна: після початку немає наступного достовірного опитування.`,
       );
     }
     if ((result.unconfirmedRuns ?? 0) > 0) {
@@ -324,9 +334,15 @@ function defrostCyclesText(
     lines.push(`Покриття даних станом контролера ${coverage} %.`);
   } else {
     lines.push(`Defrosts by the controller state: ${result.runCount}; in defrost ${total}.`);
-    if (result.runCount > 0) {
+    if (result.runCount > 0 && result.longestRunSeconds !== null && result.averageRunSeconds !== null) {
+      const partly = measured < result.runCount ? ` (of ${measured} measured)` : "";
       lines.push(
-        `Longest ${duration(result.longestRunSeconds ?? 0, lang)}, average ${duration(result.averageRunSeconds ?? 0, lang)}.`,
+        `Longest ${duration(result.longestRunSeconds, lang)}, average ${duration(result.averageRunSeconds, lang)}${partly}.`,
+      );
+    }
+    if (unmeasured > 0) {
+      lines.push(
+        `The duration of ${unmeasured} of them is not measured: no next valid poll after the start.`,
       );
     }
     if ((result.unconfirmedRuns ?? 0) > 0) {

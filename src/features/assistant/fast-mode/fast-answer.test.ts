@@ -760,6 +760,7 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       confirmedStarts: 2,
       unconfirmedRuns: 1,
       defrostSeconds: 3_600,
+      measuredRuns: 3,
       longestRunSeconds: 1_500,
       averageRunSeconds: 1_200,
       endState: "not_defrost",
@@ -789,6 +790,30 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
 
     const english = await answerFastQuery("how many defrosts of CoolesSlim yesterday", run, OPTIONS);
     expect(english.text).toContain("Defrosts by the controller state: 3");
+
+    // #2283 review: a run seen only at its first poll has no measured duration and is never shown as «0 s»
+    const unmeasured = fakeTools({
+      get_defrost_cycles: () => ({
+        ...cycles,
+        runCount: 1,
+        confirmedStarts: 1,
+        unconfirmedRuns: 0,
+        defrostSeconds: 0,
+        measuredRuns: 0,
+        longestRunSeconds: null,
+        averageRunSeconds: null,
+      }),
+    });
+    const single = await answerFastQuery("Скільки було розморожувань вітрини?", unmeasured.run, OPTIONS);
+    expect(single.text).not.toContain("Найдовша");
+    expect(single.text).toContain("Тривалість 1 з них не виміряна");
+    const singleEnglish = await answerFastQuery(
+      "how many defrosts of CoolesSlim yesterday",
+      unmeasured.run,
+      OPTIONS,
+    );
+    expect(singleEnglish.text).not.toMatch(/Longest|average 0/);
+    expect(singleEnglish.text).toContain("The duration of 1 of them is not measured");
 
     // no controller state: said, never estimated from temperatures
     const none = fakeTools({

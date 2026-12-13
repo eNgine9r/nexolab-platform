@@ -79,6 +79,7 @@ type DefrostCycles = {
   confirmedStarts?: number | null;
   unconfirmedRuns?: number | null;
   defrostSeconds?: number | null;
+  measuredRuns?: number | null;
   longestRunSeconds?: number | null;
   averageRunSeconds?: number | null;
   coveragePercent?: number | null;
@@ -231,6 +232,7 @@ export function evidenceTables(
           ["Початок підтверджено", count(defrost.confirmedStarts)],
           ["Початок не видно (на межі періоду чи після розриву)", count(defrost.unconfirmedRuns)],
           ["Час у відтайці, с", count(defrost.defrostSeconds)],
+          ["З виміряною тривалістю", count(defrost.measuredRuns)],
           ["Найдовша, с", count(defrost.longestRunSeconds)],
           ["Середня, с", count(defrost.averageRunSeconds)],
           ["Покриття станом, %", number(defrost.coveragePercent)],

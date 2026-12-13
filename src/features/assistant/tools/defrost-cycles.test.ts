@@ -38,6 +38,7 @@ describe("summarizeDefrost (#2283, AI-06)", () => {
       runCount: 2,
       confirmedStarts: 2,
       unconfirmedRuns: 0,
+      measuredRuns: 2,
       defrostMs: 2.5 * MIN,
       knownMs: 4 * MIN,
       longestRunMs: 1.5 * MIN,
@@ -64,7 +65,13 @@ describe("summarizeDefrost (#2283, AI-06)", () => {
   it("keeps an observed start followed by an invalid poll, without a duration for the missing data (#2283 review)", () => {
     // cooling -> defrost -> communication error -> cooling -> cooling
     const result = summary([COOLING, DEFROST, null, COOLING, COOLING]);
-    expect(result).toMatchObject({ runCount: 1, confirmedStarts: 1, defrostMs: 0, longestRunMs: null });
+    expect(result).toMatchObject({
+      runCount: 1,
+      confirmedStarts: 1,
+      defrostMs: 0,
+      measuredRuns: 0,
+      longestRunMs: null,
+    });
   });
 
   it("counts a defrost that begins at the newest poll as a confirmed start (#2283 review)", () => {

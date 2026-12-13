@@ -51,6 +51,8 @@ export type DefrostSummary = {
   confirmedStarts: number;
   /** Runs at the start of the period or after a gap or an invalid poll: their beginning was not seen. */
   unconfirmedRuns: number;
+  /** Runs with a measured duration; a run seen at one poll only, or cut by a gap right after it, has none. */
+  measuredRuns: number;
   longestRunMs: number | null;
   averageRunMs: number | null;
 };
@@ -93,6 +95,7 @@ export function summarizeDefrost(
     runCount: runs.length,
     confirmedStarts: runs.filter((run) => run.confirmed).length,
     unconfirmedRuns: runs.filter((run) => !run.confirmed).length,
+    measuredRuns: durations.length,
     longestRunMs: durations.length ? Math.max(...durations) : null,
     averageRunMs: durations.length
       ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)

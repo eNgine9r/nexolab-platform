@@ -708,6 +708,8 @@ export type DefrostCyclesResult = {
   /** Runs at the start of the period or after a data gap: their beginning was not seen. */
   unconfirmedRuns: number | null;
   defrostSeconds: number | null;
+  /** Runs with a measured duration; the longest and average are over these only. */
+  measuredRuns: number | null;
   longestRunSeconds: number | null;
   averageRunSeconds: number | null;
   /** The state at the end of the period from the newest valid observation near it; «unknown» when there is none. */
@@ -740,6 +742,7 @@ export async function getDefrostCycles(
     confirmedStarts: null,
     unconfirmedRuns: null,
     defrostSeconds: null,
+    measuredRuns: null,
     longestRunSeconds: null,
     averageRunSeconds: null,
     endState: null,
@@ -796,6 +799,7 @@ export async function getDefrostCycles(
       confirmedStarts: summary.confirmedStarts,
       unconfirmedRuns: summary.unconfirmedRuns,
       defrostSeconds: seconds(summary.defrostMs),
+      measuredRuns: summary.measuredRuns,
       longestRunSeconds: seconds(summary.longestRunMs),
       averageRunSeconds: seconds(summary.averageRunMs),
       endState: defrostEndState(samples, analysed.to.getTime()),
