@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import copy
 import fnmatch
 import json
 import re
@@ -1113,6 +1114,57 @@ def _bound_names(function) -> set[str]:
     return names
 
 
+def _identity(function) -> int:
+    """The identity of a function for recursion guards: a specialized copy keeps its original's."""
+    return getattr(function, "_nexolab_original", id(function))
+
+
+class _ParameterValues(ast.NodeTransformer):
+    def __init__(self, values: dict[str, ast.Constant]) -> None:
+        self.values = values
+
+    def visit_Name(self, node: ast.Name) -> ast.AST:
+        if isinstance(node.ctx, ast.Load) and node.id in self.values:
+            return ast.copy_location(ast.Constant(value=self.values[node.id].value), node)
+        return node
+
+    def visit_FunctionDef(self, node):  # nested scopes keep their own names
+        return node if node is not self.root else self.generic_visit(node)
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_Lambda(self, node):
+        return node
+
+
+def _specialize(function, call):
+    """#2361 review: a helper called with literal arguments (`_undo(True)`) is analysed with those values in place of
+    its parameters, so `if skip: raise` / `if skip: return` resolve. Parameters the helper rebinds keep their names."""
+    if not isinstance(call, ast.Call) or not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        return function
+    arguments = function.args
+    positional = [a.arg for a in arguments.posonlyargs + arguments.args]
+    values: dict[str, ast.Constant] = {}
+    for name, value in zip(positional, call.args):
+        if isinstance(value, ast.Starred):
+            break
+        if _literal(value) is not None:
+            values[name] = _literal(value)
+    for keyword in call.keywords:
+        if keyword.arg and _literal(keyword.value) is not None:
+            values[keyword.arg] = _literal(keyword.value)
+    stored = {n.id for n in ast.walk(function) if isinstance(n, ast.Name) and isinstance(n.ctx, (ast.Store, ast.Del))}
+    values = {k: v for k, v in values.items() if k not in stored}
+    if not values:
+        return function
+    clone = copy.deepcopy(function)
+    transformer = _ParameterValues(values)
+    transformer.root = clone
+    transformer.visit(clone)
+    clone._nexolab_original = _identity(function)
+    return clone
+
+
 def _local_callable_aliases(function) -> dict[str, ast.expr]:
     """Names bound exactly once in the function to a dotted name (`stop = sys.exit`, #2361 review)."""
     stores: dict[str, int] = {}
@@ -1165,9 +1217,9 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
     """The function raises or exits on every path: no reachable return, and its body never falls off its end, also
     through helpers that never return (#2361 review: an operation followed by `if True: raise …` is rolled back with
     the failing transaction)."""
-    if id(function) in stack or _is_lazy(function):
+    if _identity(function) in stack or _is_lazy(function):
         return False
-    inner = stack | {id(function)}
+    inner = stack | {_identity(function)}
     dialects = _dialect_names(function)
 
     def truth(test):
@@ -1190,7 +1242,7 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
             return False
         name = _resolve_alias(call.func.id, aliases)  # `fail = _unsupported; fail()` (#2361 review)
         if name in local:
-            return _never_returns(local[name], local, inner, callables, sequences)
+            return _never_returns(_specialize(local[name], call), local, inner, callables, sequences)
         # a module-level alias (`fail = _unsupported` at module scope) stands for its originals (#2361 review)
         return any(original in local and _never_returns(local[original], local, inner, callables, sequences)
                    for original in (callables or {}).get(call.func.id, set()))
@@ -1254,10 +1306,10 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
     any other test), or in a loop over a non-empty literal. Operations behind anything else — a loop over an
     unknown or empty iterable, a loop's else, a short-circuit, a conditional expression, a comprehension, a lambda
     — do not count, and nothing after a statement that always leaves the block counts."""
-    if id(function) in seen or _is_lazy(function):
+    if _identity(function) in seen or _is_lazy(function):
         return False
     dialects = _dialect_names(function)
-    inner = seen | {id(function)}
+    inner = seen | {_identity(function)}
     aliases = _local_aliases(function)
     exit_aliases = _local_callable_aliases(function)
     # a parameter or any name bound in the function shadows the module tuple or helper of the same name (#2361
@@ -1288,7 +1340,8 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         if isinstance(call.func, ast.Name):
             resolved = _resolve_alias(call.func.id, aliases)
             if resolved in scope:
-                return _runs_operation(scope[resolved], helpers, sequences, callables, inner, bound, classes)
+                return _runs_operation(_specialize(scope[resolved], call), helpers, sequences, callables, inner, bound,
+                                       classes)
             if call.func.id in local:
                 return False  # rebound here: whatever it was imported or defined as no longer applies
             # #2361 review: a module-level name is evidence only when it is bound exactly once and everything it may
@@ -1316,7 +1369,7 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
             return False
         resolved = _resolve_alias(call.func.id, aliases)
         if resolved in scope:
-            return _never_returns(scope[resolved], scope, callables=callables, sequences=sequences)
+            return _never_returns(_specialize(scope[resolved], call), scope, callables=callables, sequences=sequences)
         originals = (callables or {}).get(call.func.id, set())
         if any(original in scope and _never_returns(scope[original], scope, callables=callables, sequences=sequences)
                for original in originals):
