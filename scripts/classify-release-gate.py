@@ -406,7 +406,8 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
     loops = loops or {}
     values = values or {}
     if isinstance(argument, ast.Constant):
-        return True
+        # str and bytes are SQL text (bytes are decoded where scanned, #2361 review); a number, None or … is not SQL
+        return isinstance(argument.value, (str, bytes))
     if isinstance(argument, ast.JoinedStr):
         rendered = _render(argument, values, loops)
         if rendered is None:
@@ -447,6 +448,11 @@ def _executes(name: str) -> bool:
     return name in EXECUTE_CALLS or name.lower().startswith("exec")
 
 
+def _as_text(value: str | bytes) -> str:
+    """SQL text from a str or bytes constant: psycopg and sqlite accept byte strings as queries (#2361 review)."""
+    return value.decode("utf-8", "replace") if isinstance(value, bytes) else value
+
+
 def _complete_literals(arguments: list[ast.AST]) -> list[str]:
     """Literal SQL handed to an execute call (directly or through text(...)/.bindparams()): complete statements."""
     texts: list[str] = []
@@ -456,8 +462,8 @@ def _complete_literals(arguments: list[ast.AST]) -> list[str]:
             node = node.func.value
         if isinstance(node, ast.Call):
             node = (_text_arguments(node) or [None])[0]
-        if isinstance(node, ast.Constant) and isinstance(node.value, str):
-            texts.append(node.value)
+        if isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes)):
+            texts.append(_as_text(node.value))
     return texts
 
 
@@ -962,9 +968,9 @@ def revision_findings(source: str) -> list[str]:
                       if id(function) not in upgrade_side]
     skip = {id(node) for function in downgrade_only for node in ast.walk(function)}
     for node in ast.walk(tree):
-        if id(node) in skip or not (isinstance(node, ast.Constant) and isinstance(node.value, str)):
+        if id(node) in skip or not (isinstance(node, ast.Constant) and isinstance(node.value, (str, bytes))):
             continue
-        hit = _destructive(node.value)
+        hit = _destructive(_as_text(node.value))
         if hit:
             findings.append(f"destructive SQL outside downgrade(): {hit}")
     for text in rendered:  # complete SQL: rendered f-strings and literal execute() arguments

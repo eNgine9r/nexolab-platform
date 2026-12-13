@@ -681,6 +681,17 @@ class RevisionTests(unittest.TestCase):
                                                   'SQL = "SELECT 1"\n'))
         self.assertIn("upgrade() executes an expression that cannot be inspected", computed)
 
+    def test_byte_string_sql_is_scanned(self) -> None:
+        """#2361 review: cursor().execute(b"DROP TABLE old_data") is SQL too."""
+        found = crg.revision_findings(revision(
+            '    op.get_bind().connection.cursor().execute(b"DROP TABLE old_data")', '    op.create_table("old_data")'))
+        self.assertIn("destructive SQL outside downgrade(): DROP TABLE", found)
+        module = crg.revision_findings(revision("    op.execute(SQL)", '    op.create_table("old_data")',
+                                                'SQL = b"DELETE FROM readings"\n'))
+        self.assertIn("destructive SQL outside downgrade(): DELETE FROM", module)
+        number = crg.revision_findings(revision("    op.execute(42)", '    op.execute("SELECT 1")'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", number)
+
     def test_aliases_and_return_wrapped_helpers_are_followed(self) -> None:
         """#2361 review: `statement = SQL` after shadowing; `return _unsupported()` in downgrade()."""
         prelude = 'SQL = "SELECT 1"\n'
