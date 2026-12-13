@@ -1,3 +1,20 @@
+## 2026-12-13 (23:00) — approved activation of `f896f8b2` rolled back by the tool's outdated gate check
+
+- **Approval.** The owner approved the frontend-only release of `f896f8b2` through the Operator Broker. Package contents confirmed: only `.next`, `node_modules`, `public` and metadata.
+- **Pre-check:** 44 GiB free, 1519 MiB available, OAuth gate `/ping` 200, live `42cb3a3a`.
+- **`prepare`:** `HTTPS_FRONTEND_PREPARE_PASS` (receipt 1153).
+- **`execute` (receipt 1154):**
+  - `HTTPS_FRONTEND_FAILED anonymous public request answered 200, expected the OAuth gate (302)`;
+  - then `ROLLED_BACK_VERIFIED` to `42cb3a3a` / `YHcuSbhGBQwkBfBFAvrcn`.
+- **Cause.** #2380 made the public `/` the gateway's sign-in entry page (anonymous 200 by design). Every dashboard path still answers 302 to `/oauth2/start`, so the gate is intact.
+- **After the rollback:**
+  - LAN and `:3105` serve `42cb3a3a`;
+  - all core containers healthy;
+  - 43 GiB free, 1496 MiB available, load 0.9.
+- **Fix #2429 (`097af75a`).** The tool proves the gate on `/api/runtime-identity`.
+- **Owner package.** Broker upgrade `~/owner-outbox/broker-1.20.1-gate-097af75a` (`SHA256SUMS` `3ff0c62c…`). It also brings 1.20.1 (#2374).
+- **Next:** the owner runs `upgrade`; the agent then repeats `prepare` and `execute` of the approved `f896f8b2`.
+
 ## 2026-12-13 (late night) — engineering conclusion merged; activation candidate `f896f8b2`
 
 - **#2426 (AI-06):** without a model, an analysis or a conclusion ends with a rule-based engineering conclusion.
