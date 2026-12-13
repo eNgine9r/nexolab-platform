@@ -1,3 +1,19 @@
+## 2026-12-13 (34) — Backup Lite and its one-command installer merged; owner package staged
+
+- **Merged:**
+  - Backup Lite runner #2373;
+  - one-command installer #2384, with no restore-check password: local mode signs a short-lived token with the restored key;
+  - Docker log limits #2370;
+  - backend activation plan under ADR 0014 #2377;
+  - broker 1.20.1 source #2375 (`docker.container` with bind mounts; not installed);
+  - AI-03b results #2369.
+- **Owner package:** `~/owner-outbox/backup-lite-3a1027fd6287` (`SHA256SUMS` `cae42717…`).
+  - The installer's own `verify_package()` passed with 15 files.
+  - The DR-A tools on the Pi are byte-identical to the package copies.
+  - One owner command installs and runs the first verified backup; the timer stays a separate decision (#2376).
+- **ADR 0014 (#2361)** is still in review. Codex keeps finding static-analysis edge cases. As a backstop, every migration release now needs a reviewer to confirm that no data is lost.
+- **Unified frontend:** in observation until 2026-12-19.
+
 ## 2026-12-12 (33) — one frontend on HTTPS and LAN: `main` `42cb3a3a` (owner-approved)
 
 - **HTTPS (`:3105`).** The agent deployed with the owner's approval in words, through the Operator Broker.
@@ -60,6 +76,14 @@
 - Grafana's plugin backends are about 12 MiB.
 
 **Owner next step:** approve the same-origin `:3105` deploy, then the LAN switch.
+
+## 2026-12-13 — team sign-in rehearsal (#2385)
+
+The private helper extends an approved owner proposal one colleague at a time. It checks both accounts in a single query, independently checks for administrator roles elsewhere, compares the protected views and named roster, and preserves existing bindings. A six-person synthetic exercise reached the isolated service with separate permissions. Foreign sessions and replay were refused. Local sessions worked with the gateway stopped. The production entrance still requires separate local authentication.
+
+## 2026-12-13 — reconcile Google admission with the site (#1523)
+
+The owner previously reported the successful named-list rollout. A read-only inspection matched the installed launcher to the bounded multi-user source in #1524. The running gateway still uses Google as an admission check only. This integration preserves the newer handoff checks and does not repeat the old site migration.
 
 ## 2026-12-13 — first Google association rehearsal (#2382)
 

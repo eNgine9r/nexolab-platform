@@ -3,9 +3,53 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-12T22:20:00Z",
+  "timestamp": "2026-12-13T01:30:00Z",
   "actor": "codex",
-  "event": "Checkpoint (33). One frontend: :3105 runs same-origin main 42cb3a3a (broker receipts 1113/1114, HTTPS_FRONTEND_GREEN) and the owner switched the LAN gateway to it (SWITCHED_VERIFIED). Docker dashboard kept as the instant rollback; seven days of observation until 2026-12-19, then retirement (#2366). ADR 0014 #2361 and Backup Lite #2373 in review.",
+  "event": "Checkpoint (34). Backup Lite (#2373) and its one-command installer (#2384) merged; owner package ~/owner-outbox/backup-lite-3a1027fd6287 (SHA256SUMS cae42717) verified; log limits #2370, activation plan #2377, broker 1.20.1 source #2375, AI-03b results #2369 merged. One frontend on HTTPS and LAN (42cb3a3a) in observation until 2026-12-19. ADR 0014 #2361 in review.",
+  "team_association_2385": {
+    "date": "2026-12-13",
+    "branch": "feat/2385-google-team-enrollment",
+    "status": "needs_validation",
+    "evidence": "Synthetic provider only. Six-user Node and FastAPI rehearsals passed with SQLite and PostgreSQL 16.2 at revision 0046. Chromium confirmed one exchange and return to the dashboard. A separate disposable proxy verified account selection and the callback destination. No real identity, service configuration or account change.",
+    "next": "Check the inert candidate on the target. Keep existing services until private enrollment, matching dashboard and telemetry, independent recovery, release review and site acceptance."
+  },
+  "named_admission_1523": {
+    "date": "2026-12-13",
+    "branch": "fix/1523-google-gateway-multiuser",
+    "status": "needs_validation",
+    "evidence": "The installed launcher matches the named-list candidate. The existing browser gate still has no local session exchange. No protected list read or changed.",
+    "next": "Keep the active launcher and list. Verify individually approved associations with actual users before a separate site switch."
+  },
+  "owner_preflight_2382": {
+    "date": "2026-12-13",
+    "branch": "ops/google-owner-enrollment",
+    "status": "needs_validation",
+    "evidence": "Owner step 7 VERIFIED on the A2 capture (#1428). A second key copy is unconfirmed. #2380 is live and still uses the existing session checks. The first association was rehearsed with synthetic identities only.",
+    "next": "Keep the presentation gateway. Obtain separate key custody and recovery evidence. Review the private site adapter and verify supervised Google login and renewal before a separate activation decision."
+  },
+  "raspberry_entry_2380": {
+    "date": "2026-12-13",
+    "branch": "feat/2380-raspberry-entry",
+    "status": "needs_validation",
+    "evidence": "The preflight found the immediate Google redirect and missing new dashboard route. All 23 external-access tests passed. Local HTTPS Chromium exercised the pause control and explicit POST at 390 and 1440 px with a simulated provider redirect.",
+    "next": "Verify the old and new gateway scripts on the Pi, confirm CI and source, install only the entry with rollback and record the HTTPS result on #2380. Keep full SSO gated separately."
+  },
+  "google_motion_2378": {
+    "date": "2026-12-13",
+    "branch": "feat/2378-login-waves",
+    "status": "needs_validation",
+    "evidence": "Offline Chromium checked four entry states at six viewport sizes, keyboard pause and resume, a static reduced-motion view, and identical frames at the 12 s loop boundary. Five-second requestAnimationFrame samples reached 59.8 to 60 Hz at 1440x900 and 390x844. A separate concurrent rendering run on the 320px preview was slower.",
+    "next": "Check perceived motion on actual client hardware with the external gateway acceptance for #2365.",
+    "site_changed": false
+  },
+  "google_entry_2365": {
+    "date": "2026-12-12",
+    "branch": "feat/google-sso-entry",
+    "status": "needs_validation",
+    "evidence": "Chromium verified the production build through a loopback HTTPS gateway, local sign-in form, explicit start, callback, named viewer session, reload, one automatic exchange after storage loss and logout. Isolated API checks covered refresh, revocation and WebSocket identity. Google and OAuth Proxy replies were synthetic.",
+    "next": "Verify real proxy ID-token response, private routing, owner mapping, offline LAN and rollback before a separate site decision.",
+    "site_changed": false
+  },
   "inventory_event": "Remote access upgraded (#2346). Obsolete inventory retired and the removed controller unbound (#1963). Settings guard built (#2349). The wizard lacks eligible current channels (#2350).",
   "previous_storage_checkpoint": "SSD blocker closed: 55.05 GiB free after the owner's one-time telemetry removal (#2342, executed by another session). Re-verified: services healthy, rollback images present, Broker 1.19.0. DR #1428 A2 fits on the root SSD and waits for the owner's approval; B/C/D physical. Nothing changed by the agent.",
   "remote_admin_2346": {

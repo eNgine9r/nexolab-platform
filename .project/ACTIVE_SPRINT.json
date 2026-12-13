@@ -14398,6 +14398,46 @@
       ]
     },
     {
+      "issue": 1523,
+      "title": "Reconcile the named Google admission policy with the installed launcher",
+      "lifecycle": "needs_validation",
+      "scope": "Preserve the existing access list and local RBAC. Do not reapply the historical rollout.",
+      "branch": "fix/1523-google-gateway-multiuser",
+      "depends_on": [],
+      "permitted_paths": [
+        "scripts/inspection/nexolab_google_oauth_gate.py",
+        "scripts/operations/nexolab_google_oauth_*.py",
+        "tests/test_nexolab_google_oauth_*.py",
+        "tests/test_ci_risk_aware_verification.py",
+        "infrastructure/external-access/oauth2-proxy-google.example.cfg",
+        "docs/operations/nexolab-external-https-staging.md",
+        ".github/workflows/authenticated-dashboard-acceptance.yml",
+        ".github/workflows/offline-bundle.yml",
+        ".github/workflows/refrigeration-browser-acceptance.yml",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2385,
+      "title": "Private Google association for individually approved colleagues",
+      "lifecycle": "needs_validation",
+      "scope": "Preserve named admission, existing roles and offline local access. No service switch or live enrollment.",
+      "branch": "feat/2385-google-team-enrollment",
+      "depends_on": [
+        2382,
+        1523
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/owner-enrollment.mjs",
+        "infrastructure/external-access/team-enrollment.mjs",
+        "infrastructure/external-access/team-enrollment.test.mjs",
+        "infrastructure/external-access/team-rehearsal.mjs",
+        "infrastructure/external-access/oauth2-proxy-google.example.cfg",
+        "docs/operations/google-single-sign-on.md",
+        ".project/"
+      ]
+    },
+    {
       "issue": 2359,
       "title": "ADR 0014: Backup Lite and release-gate categories, with an automated release-gate classifier",
       "lifecycle": "review",
@@ -14417,8 +14457,8 @@
     {
       "issue": 2360,
       "title": "Backup Lite runner: authenticated capture, same-host isolated restore check, verified retention",
-      "lifecycle": "review",
-      "scope": "Owner directive 2026-12-12 priority 1. Local restore mode, orchestrator, units, owner package and tests; source only, installation by the owner. PR #2373.",
+      "lifecycle": "needs_validation",
+      "scope": "Owner directive 2026-12-12 priority 1. Local restore mode, orchestrator, units, owner package and tests; source only, installation by the owner. PR #2373. Merged #2373 and installer #2384; owner package staged; Pi evidence pending.",
       "branch": "feat/2360-backup-lite-runner",
       "depends_on": [
         2359
@@ -14433,7 +14473,7 @@
     {
       "issue": 2362,
       "title": "AI-03b: extended local model comparison beyond Qwen3, with measured server peak memory",
-      "lifecycle": "review",
+      "lifecycle": "completed",
       "scope": "Seven new pinned candidates and measured peak memory merged in #2363 (5c997059); explain-mode runs 49026714565-49026753339: only Qwen3-1.7B keeps every number (about 1.5 GiB peak); no model fits the Pi; results PR #2369.",
       "branch": "docs/2362-ai-lite-extended-results",
       "depends_on": [
@@ -14449,7 +14489,7 @@
     {
       "issue": 2366,
       "title": "Unified frontend: ordered retirement plan for :3104, the Docker dashboard and old frontend builds",
-      "lifecycle": "review",
+      "lifecycle": "completed",
       "scope": "Owner-run plan (preconditions, five ordered steps with verification and rollback, code changes listed as separate WPs). PR #2367.",
       "branch": "docs/2366-frontend-retirement-plan",
       "depends_on": [
@@ -14463,8 +14503,8 @@
     {
       "issue": 2368,
       "title": "Bound Docker container logs in the production compose files",
-      "lifecycle": "review",
-      "scope": "daemon.json has no log options and no service set logging; json-file 10m x 5 anchor in the production compose files, contract test. Applies when containers are recreated. PR #2370.",
+      "lifecycle": "needs_validation",
+      "scope": "daemon.json has no log options and no service set logging; json-file 10m x 5 anchor in the production compose files, contract test. Applies when containers are recreated. PR #2370. Merged #2370; applies when containers are recreated.",
       "branch": "fix/2368-docker-log-limits",
       "depends_on": [],
       "permitted_paths": [

@@ -5,6 +5,14 @@
 - **AI Lite.** No model fits the Pi. A LAN inference node for Qwen3-1.7B Q3_K_M is the owner's hardware decision.
 - **#2357.** Remote access (Desktop Commander) on demand, and the desktop session: owner decisions.
 
+## 2026-12-13 — team sign-in needs private site evidence (#2385)
+
+The controlled checks used synthetic identities. No real association was installed. Supervised proof of identity and same-session renewal, active admission evidence, protected keys and matching service views remain outstanding. A compatible dashboard, telemetry release, recovery acceptance under #1428 and approval for a site switch are required. Do not retry the historic admission migration.
+
+## 2026-12-13 — independent team identities (#1523)
+
+The current launcher supports named users. Its installed hash does not establish the contents of the active list or identify a local account. Keep the existing list, LAN access and per-user roles. The verified Google association, site acceptance and recovery gates remain separate.
+
 ## 2026-12-13 — first association still offline (#2382)
 
 The real enrollment requires a trusted private adapter, owner confirmation in person, a compatible dashboard and telemetry route, protected material and a separate site decision. The deployed presentation update in #2380 passed HTTPS checks. The historical post-login 403 remains unverified.
