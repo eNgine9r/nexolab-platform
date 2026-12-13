@@ -19,5 +19,6 @@ scripts/nexolab-volume-archive.py
 # optional off-device copy drop-in (kept in the package for a later owner step):
 infrastructure/systemd/nexolab-backup-lite.service
 infrastructure/systemd/nexolab-backup-lite.timer
+infrastructure/systemd/nexolab-backup-lite-rehearsal.service
 infrastructure/systemd/nexolab-backup-lite.example.json
 docs/operations/backup-lite/20-offdevice-copy.conf

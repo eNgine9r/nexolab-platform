@@ -94,6 +94,15 @@ MQTT_BROKERS = ("dynamic-security", "persistence")
 # non-secret keys are copied (the Backup Lite installer reads them from the running container); each is validated.
 TELEMETRY_SETTINGS = {"EQUIPMENT_IMAGE_MAX_BYTES": (1024, 50 * 1024 * 1024)}
 MQTT_CONFIG_KEYS = {"broker", "persistence_file"}
+# #2405: the release rehearsal stage (mode=local only)
+RELEASE_REHEARSAL_KEYS = {"candidate_image", "candidate_image_id", "rollback_to"}
+IMAGE_ID = re.compile(r"sha256:[0-9a-f]{64}")
+ALEMBIC_REVISION = re.compile(r"[0-9A-Za-z_]{1,64}")
+RELEASE_REHEARSAL_STATEMENT = (
+    "release rehearsal on the disposable restored copy only: the candidate image's migrations, its API, the downgrade "
+    "and the previous image; it neither changes nor replaces this backup's own verification, and it is not a "
+    "production change"
+)
 PERSISTENCE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 # the first 15 bytes of every Mosquitto persistence file (src/persist.h, MOSQ_DB magic)
 MOSQUITTO_DB_MAGIC = b"\x00\xb5\x00mosquitto db"
@@ -258,6 +267,7 @@ class Config:
     local_resources: dict[str, Any] = field(default_factory=dict)
     mqtt: dict[str, str] = field(default_factory=lambda: {"broker": "dynamic-security"})
     telemetry_settings: dict[str, str] = field(default_factory=dict)
+    release_rehearsal: dict[str, str] | None = None
 
     @property
     def rehearsal(self) -> bool:
@@ -324,6 +334,25 @@ def parse_telemetry_settings(raw: Any) -> dict[str, str]:
             raise Refused(f"telemetry_settings.{key} must be an integer between {low} and {high}")
         settings[key] = str(value)
     return settings
+
+
+def parse_release_rehearsal(raw: Any, mode: str) -> dict[str, str] | None:
+    """#2405: the candidate Telemetry Service image, pinned by its exact image id, and the revision to roll back to.
+    Only mode=local takes it: the stage runs on the same disposable restored copy after the restore check passed."""
+    if raw is None:
+        return None
+    if mode != "local":
+        raise Refused("release_rehearsal is accepted only in local mode")
+    if not isinstance(raw, dict) or set(raw) != RELEASE_REHEARSAL_KEYS:
+        raise Refused(f"release_rehearsal must define exactly {sorted(RELEASE_REHEARSAL_KEYS)}")
+    image, image_id, revision = raw["candidate_image"], raw["candidate_image_id"], raw["rollback_to"]
+    if not isinstance(image, str) or not image or image.startswith("-") or any(c.isspace() for c in image):
+        raise Refused("release_rehearsal.candidate_image must be an image reference")
+    if not isinstance(image_id, str) or not IMAGE_ID.fullmatch(image_id):
+        raise Refused("release_rehearsal.candidate_image_id must be the exact sha256: image id")
+    if not isinstance(revision, str) or not ALEMBIC_REVISION.fullmatch(revision):
+        raise Refused("release_rehearsal.rollback_to must be an Alembic revision id")
+    return {"candidate_image": image, "candidate_image_id": image_id, "rollback_to": revision}
 
 
 def restored_telemetry_env(*, database_url: str, bucket: str, object_storage_host: str, access_key: str,
@@ -460,6 +489,7 @@ def load_config(path: Path) -> Config:
     local_resources = parse_local_resources(raw.get("local_resources"), mode)
     mqtt = parse_mqtt(raw.get("mqtt"))
     telemetry_settings = parse_telemetry_settings(raw.get("telemetry_settings"))
+    release_rehearsal = parse_release_rehearsal(raw.get("release_rehearsal"), mode)
     approved = raw.get("approved_image_ids", [])
     if not isinstance(approved, list) or not all(isinstance(i, str) and i.startswith("sha256:") for i in approved):
         raise Refused("approved_image_ids must list sha256: image ids")
@@ -502,6 +532,7 @@ def load_config(path: Path) -> Config:
         local_resources=local_resources,
         mqtt=mqtt,
         telemetry_settings=telemetry_settings,
+        release_rehearsal=release_rehearsal,
     )
     inputs = tuple(p for p in (config.bundle, config.custody_receipt, config.backup_receipt, config.key_file) if p)
     for output in (config.work_dir, config.evidence_dir):
@@ -1534,6 +1565,10 @@ def session_insert_sql(session_id: str, account_id: str, refresh_hash: str) -> s
             f"'{LOCAL_SESSION_USER_AGENT}') RETURNING id;")
 
 
+# #2405: the table the restored-key probe adds its short-lived (then revoked) session row to
+PROBE_SESSION_TABLE = "public.security_local_sessions"
+
+
 def session_revoke_sql(session_id: str) -> str:
     if not UUID.fullmatch(session_id):
         raise RestoreFailed("restore-check session id is not a UUID")
@@ -1700,6 +1735,14 @@ class Restore:
         self.secrets_dir = config.work_dir / "runtime-secrets"
         # mode=local (#2376): the restored signing key (memory only) and the restore-check account.
         self._signing_key: Any = None
+        # #2405: the release rehearsal probes the candidate and the previous image with the same restored key
+        self._keep_signing_key = False
+        self._migrate_env: Path | None = None
+        self._rehearsal_ran = False
+        self._image_env: dict[str, str] | None = None
+        self._watch_before_rehearsal: str | None = None
+        # #2405: session rows the restored-key probes added to the restored copy (revoked, never deleted)
+        self._probe_sessions: list[str] = []
         self.check_account: dict[str, str] | None = None
 
     # -- isolation ---------------------------------------------------------
@@ -1836,6 +1879,19 @@ class Restore:
             if docker_arch and arch and _normal_arch(arch) != _normal_arch(docker_arch):
                 self.warnings.append(f"image {role} architecture {arch} differs from the target {docker_arch} "
                                      "(emulated; architecture fidelity NOT demonstrated)")
+        spec = self.config.release_rehearsal
+        if spec is not None:
+            # #2405: the candidate is pinned by the exact image id the owner approved, never by its tag alone
+            data = self.docker.json("image", "inspect", spec["candidate_image"])[0]
+            if data["Id"] != spec["candidate_image_id"]:
+                raise Refused("release_rehearsal.candidate_image is not the approved candidate_image_id")
+            arch = data.get("Architecture")
+            if docker_arch and arch and _normal_arch(arch) != _normal_arch(docker_arch):
+                raise Refused(f"release_rehearsal.candidate_image architecture {arch} differs from the target "
+                              f"{docker_arch}")
+            result["telemetry_candidate"] = {"reference": spec["candidate_image"], "id": data["Id"],
+                                             "architecture": arch, "pinned_or_approved": True,
+                                             "repo_digests": data.get("RepoDigests", [])}
         return result
 
     # -- docker resources ---------------------------------------------------
@@ -1991,16 +2047,28 @@ class Restore:
             latest = {k: normalize_timestamp(v) for k, v in json.loads(rows).items()}
         return {"table_counts": counts, "latest_captured_at": latest}
 
+    def _alembic_base(self, image: str) -> list[str]:
+        if self._migrate_env is None:  # written once; every Alembic run of this restore reuses it
+            self._migrate_env = self._env_file("migrate.env", {
+                "DATABASE_URL": self._database_url(), "MQTT_ENABLED": "false", "OBJECT_STORAGE_BACKEND": "disabled",
+                "RETENTION_ENABLED": "false"})
+        env = self._migrate_env
+        return ["run", "--rm", "--pull", "never", "--network", self.network, *self._label(), *self._limits("helper"),
+                "--env-file", str(env), image]
+
+    def _revision(self) -> str:
+        return self.psql("SELECT string_agg(version_num, ',' ORDER BY version_num) FROM alembic_version;")
+
+    def _heads(self, image: str) -> list[str]:
+        heads = self.docker(*self._alembic_base(image), "alembic", "heads").stdout.decode().split()
+        return sorted(token for token in heads if re.fullmatch(r"[0-9a-zA-Z_]+", token) and token != "head")
+
     def migrate(self) -> dict[str, Any]:
-        env = self._env_file("migrate.env", {"DATABASE_URL": self._database_url(), "MQTT_ENABLED": "false",
-                                             "OBJECT_STORAGE_BACKEND": "disabled", "RETENTION_ENABLED": "false"})
-        before = self.psql("SELECT string_agg(version_num, ',' ORDER BY version_num) FROM alembic_version;")
-        base = ["run", "--rm", "--pull", "never", "--network", self.network, *self._label(), *self._limits("helper"),
-                "--env-file", str(env), self.config.images["telemetry"]]
+        before = self._revision()
+        base = self._alembic_base(self.config.images["telemetry"])
         self.docker(*base, "alembic", "upgrade", "head", timeout=3600)
-        heads = self.docker(*base, "alembic", "heads").stdout.decode().split()
-        after = self.psql("SELECT string_agg(version_num, ',' ORDER BY version_num) FROM alembic_version;")
-        head_ids = sorted(token for token in heads if re.fullmatch(r"[0-9a-zA-Z_]+", token) and token != "head")
+        head_ids = self._heads(self.config.images["telemetry"])
+        after = self._revision()
         at_head = bool(head_ids) and sorted(after.split(",")) == head_ids
         self.checks.add("postgresql.migrations_at_head", at_head, {"before": before, "after": after, "heads": head_ids})
         post = self.restored_state(sorted(self.archive["table_counts"]))
@@ -2305,16 +2373,27 @@ class Restore:
                    "http": statuses}
         self.checks.add(IMAGE_API_CHECK, passed, summary)
 
-    def start_telemetry(self) -> None:
+    def _image_allowance(self) -> dict[str, str]:
+        """#2405 review: the image read allowance is granted once, by the verified restore's own checks; the release
+        rehearsal's later starts reuse it (their checks are kept apart from the restore's)."""
+        if self._image_env is None:
+            self._image_env = self._local_image_env()
+        return self._image_env
+
+    def start_telemetry(self, image: str | None = None) -> None:
         auth = self.config.local_auth
         organization = ((self.check_account or {}).get("organization_id", DEFAULT_ORGANIZATION_ID)
                         if self.config.local else auth["organization_id"])
+        # #2405: the release rehearsal starts the service again; the previous container is gone and Docker read its
+        # env file at `docker run`, so the file is replaced (still created O_EXCL in the private secrets directory)
+        with contextlib.suppress(FileNotFoundError):
+            (self.secrets_dir / "telemetry.env").unlink()
         env = self._env_file("telemetry.env", restored_telemetry_env(
             database_url=self._database_url(), bucket=self.config.bucket,
             object_storage_host=self.containers["object-storage"], access_key=self.os_access,
             secret_key=self.os_secret, organization_id=organization, issuer=auth["issuer"],
-            audience=auth["audience"], settings={**self.config.telemetry_settings, **self._local_image_env()}))
-        self._run_service("telemetry", self.config.images["telemetry"], [
+            audience=auth["audience"], settings={**self.config.telemetry_settings, **self._image_allowance()}))
+        self._run_service("telemetry", image or self.config.images["telemetry"], [
             "--env-file", str(env), "-v", f"{self.volumes['local-auth']}:/run/secrets/local-auth:ro",
             "-v", f"{self.volumes['central-ingestion-spool']}:/app/data/telemetry-ingestion"], [])
 
@@ -2397,7 +2476,9 @@ class Restore:
         access token signed with the RESTORED private key, and the restored API must accept it (session, an
         organization-scoped read) and refuse the same claims signed with a throwaway key. The token and the key stay
         in memory: the token reaches the probe on stdin only, and the receipt records names, statuses and booleans."""
-        key, self._signing_key = self._signing_key, None
+        key = self._signing_key
+        if not self._keep_signing_key:
+            self._signing_key = None
         account = self.check_account
         detail: dict[str, Any] = {
             "method": "access token signed with the restored local-auth private key (no password)",
@@ -2418,6 +2499,7 @@ class Restore:
         try:
             if inserted.strip() != session_id:
                 raise RestoreFailed("the restore-check session row was not added to the restored database")
+            self._probe_sessions.append(session_id)
             claims = local_access_claims(issuer=self.config.local_auth["issuer"],
                                          audience=self.config.local_auth["audience"], subject=account["subject"],
                                          session_id=session_id, now=int(self.clock().timestamp()))
@@ -2542,6 +2624,8 @@ class Restore:
             observation = self._load_observation()
             dashboards = list(config.dashboards) or [
                 {k: d[k] for k in ("id", "from", "to", "timezone")} for d in (observation or {}).get("dashboards", [])]
+            # #2405: the release rehearsal signs its probes with the same restored key
+            self._keep_signing_key = config.release_rehearsal is not None
             app = self.probe_application(dashboards)
             receipt["application"] = app
             receipt["dashboards"] = self._compare_dashboards(app.get("dashboards", []), observation)
@@ -2570,6 +2654,8 @@ class Restore:
             objectives = json.loads(config.objectives_file.read_text(encoding="utf-8")).get("objectives", {})
             receipt["rpo_rto"] = compute_rpo_rto(backup_created_at=backup_created, restore_started_at=restore_started,
                                                  ready_at=ready_at, newest_data_at=newest, objectives=objectives)
+            if config.release_rehearsal is not None:
+                receipt["release_rehearsal"] = self.rehearse_release(dashboards, app.get("dashboards", []))
         except BaseException as exc:
             receipt["error"] = {"type": type(exc).__name__, "message": str(exc)[:500]}
             receipt["plaintext_removed_after_failure"] = not plaintext_dir.exists()
@@ -2579,7 +2665,14 @@ class Restore:
             if self.watch is not None:
                 self.watch.stop()
                 if self.watch.armed:
-                    self.checks.add("resources.memory_watch", self.watch.tripped is None, self.watch.summary())
+                    # #2405 review: a trip during the release rehearsal belongs to the rehearsal (its own check);
+                    # the backup's verification keeps the result of the restore it verified
+                    summary = self.watch.summary()
+                    tripped = self._watch_before_rehearsal if self._rehearsal_ran else self.watch.tripped
+                    if self._rehearsal_ran:
+                        summary = {**summary, "tripped": tripped,
+                                   "tripped_during_release_rehearsal": self.watch.tripped if tripped is None else None}
+                    self.checks.add("resources.memory_watch", tripped is None, summary)
             remove_tree(self.secrets_dir)
             # The S3 and API checks run after the initial archive comparison.
             if config.local and "object-storage" in receipt["stores"] and not self._passed("object_storage."):
@@ -2594,6 +2687,138 @@ class Restore:
                                            "the archive data, application readiness, login and API rendering; never "
                                            "pg_restore --list alone")
         return receipt
+
+    # -- release rehearsal (#2405) -------------------------------------------
+    def _stop_telemetry(self) -> None:
+        self.docker("rm", "-f", self.containers["telemetry"])
+
+    def _timed_alembic(self, image: str, *args: str) -> float:
+        started = time.monotonic()
+        self.docker(*self._alembic_base(image), "alembic", *args, timeout=3600)
+        return round(time.monotonic() - started, 3)
+
+    def _staged_probe(self, prefix: str, dashboards: list[dict[str, str]], into: Checks,
+                      baseline: list[dict[str, Any]], exact: bool) -> dict[str, Any]:
+        """The backup check's own API probes, recorded under ``prefix`` in the rehearsal's checks only.
+
+        #2405 review: every dashboard the verified restore served must be served again. The candidate must answer
+        each read and CSV export with 200 and the same number of rows (its CSV format may differ); the previous image
+        on the downgraded copy must return byte-identical CSV and view settings."""
+        stage = Checks()
+        self.checks = stage
+        try:
+            data = self.probe_application(dashboards)
+        finally:
+            self.checks = into
+        for item in stage.items:
+            into.items.append({**item, "name": prefix + item["name"]})
+        if not stage.items:
+            into.add(prefix + "probes_recorded", False, "the API probes recorded no result")
+        fields = ("get_status", "csv_status", "csv_rows", "csv_sha256", "view_settings_sha256")
+        served = {d.get("id"): {k: d.get(k) for k in fields} for d in data.get("dashboards", []) if isinstance(d, dict)}
+        compared = []
+        for reference in baseline:
+            got = served.get(reference.get("id")) or {}
+            same = (got.get("csv_sha256") == reference.get("csv_sha256")
+                    and got.get("view_settings_sha256") == reference.get("view_settings_sha256")) if exact else \
+                got.get("csv_rows") == reference.get("csv_rows")
+            compared.append({"id": reference.get("id"), **got, "baseline_csv_rows": reference.get("csv_rows"),
+                             "passed": got.get("get_status") == 200 and got.get("csv_status") == 200 and same})
+        if baseline:
+            into.add(prefix + ("dashboards_identical_to_baseline" if exact else "dashboards_served_like_baseline"),
+                     all(item["passed"] for item in compared), compared)
+        return {"dashboards": compared, "checks": [prefix + item["name"] for item in stage.items]}
+
+    def rehearse_release(self, dashboards: list[dict[str, str]],
+                         baseline_dashboards: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+        """#2405: on the same disposable restored copy, after the restore check passed:
+
+        1. the candidate image's ``alembic upgrade head``, timed; row-count changes are recorded;
+        2. the candidate API must reach ready and pass the backup check's own probes;
+        3. the candidate image's ``alembic downgrade <rollback_to>``, timed; every table of the archive must have
+           its baseline row count again, and the newest reading per channel must be unchanged;
+        4. the previous (production) image must reach ready on the downgraded copy and pass the same probes.
+
+        Its checks and status are its own: the backup's verification is decided before it and never changed by it.
+        """
+        spec = self.config.release_rehearsal
+        assert spec is not None
+        baseline_dashboards = [d for d in (baseline_dashboards or []) if isinstance(d, dict)]
+        block: dict[str, Any] = {
+            "issue": 2405, "statement": RELEASE_REHEARSAL_STATEMENT, "status": "FAIL",
+            "candidate_image": spec["candidate_image"], "candidate_image_id": spec["candidate_image_id"],
+            "previous_image": self.config.images["telemetry"], "rollback_to": spec["rollback_to"],
+        }
+        verification = self.checks
+        if not verification.passed:
+            self._signing_key = None
+            block.update(status="NOT_RUN", checks=[], failed_checks=[],
+                         reason="the restore check did not pass; a release is never rehearsed on an unverified copy")
+            return block
+        rehearsal = Checks()
+        self.checks = rehearsal
+        self._rehearsal_ran = True
+        self._watch_before_rehearsal = self.watch.tripped if self.watch is not None else None
+        try:
+            tables = sorted(self.archive["table_counts"])
+            baseline = self.restored_state(tables)
+            sessions_at_baseline = len(self._probe_sessions)
+            revision = self._revision()
+            if not rehearsal.add("release.baseline_at_rollback_revision", revision == spec["rollback_to"],
+                                 {"revision": revision, "expected": spec["rollback_to"]}):
+                raise RestoreFailed("the restored copy is not at the rollback revision")
+            self._stop_telemetry()
+            upgrade_seconds = self._timed_alembic(spec["candidate_image"], "upgrade", "head")
+            heads, upgraded_to = self._heads(spec["candidate_image"]), self._revision()
+            rehearsal.add("release.upgrade_at_candidate_head",
+                          bool(heads) and sorted(upgraded_to.split(",")) == heads,
+                          {"revision": upgraded_to, "heads": heads})
+            upgraded = self.restored_state(tables)
+            block["upgrade"] = {"seconds": upgrade_seconds, "revision_before": revision, "revision_after": upgraded_to,
+                                "candidate_heads": heads,
+                                "row_counts_changed": compare_counts(baseline["table_counts"],
+                                                                     upgraded["table_counts"])}
+            self.start_telemetry(spec["candidate_image"])
+            _, ready = self.wait_ready()
+            rehearsal.add("release.candidate_ready", ready.get("database") == "ready", ready)
+            block["candidate_application"] = self._staged_probe("release.candidate.", dashboards, rehearsal,
+                                                                baseline_dashboards, exact=False)
+            self._stop_telemetry()
+            downgrade_seconds = self._timed_alembic(spec["candidate_image"], "downgrade", spec["rollback_to"])
+            downgraded_to = self._revision()
+            rehearsal.add("release.downgrade_at_rollback_revision", downgraded_to == spec["rollback_to"],
+                          {"revision": downgraded_to, "expected": spec["rollback_to"]})
+            after = self.restored_state(tables)
+            # the candidate's probe added (and revoked) its own session row; that row is expected, nothing else is
+            probe_sessions = len(self._probe_sessions) - sessions_at_baseline
+            expected = dict(baseline["table_counts"])
+            if probe_sessions and PROBE_SESSION_TABLE in expected:
+                expected[PROBE_SESSION_TABLE] += probe_sessions
+            rows = compare_counts(expected, after["table_counts"])
+            latest = compare_latest(baseline["latest_captured_at"], after["latest_captured_at"])
+            rehearsal.add("release.downgrade_restores_row_counts", not rows, rows[:20])
+            rehearsal.add("release.downgrade_keeps_latest_readings", not latest, latest[:20])
+            block["downgrade"] = {"seconds": downgrade_seconds, "revision_after": downgraded_to,
+                                  "probe_session_rows_expected": probe_sessions}
+            self._keep_signing_key = False  # the last probe consumes the restored key
+            self.start_telemetry(self.config.images["telemetry"])
+            _, ready = self.wait_ready()
+            rehearsal.add("release.previous_image_ready", ready.get("database") == "ready", ready)
+            block["previous_application"] = self._staged_probe("release.previous.", dashboards, rehearsal,
+                                                               baseline_dashboards, exact=True)
+        except (RestoreFailed, Refused, OSError, ValueError, KeyError, IndexError) as exc:
+            rehearsal.add("release.completed", False, {"error": type(exc).__name__, "message": str(exc)[:400]})
+        finally:
+            self.checks = verification
+            self._keep_signing_key = False
+            self._signing_key = None
+        if self.watch is not None and self._watch_before_rehearsal is None and self.watch.tripped is not None:
+            # its own containers were already removed by the watch; the backup's verification is unaffected
+            rehearsal.add("release.resources.memory_watch", False, self.watch.summary())
+        block["checks"] = rehearsal.items
+        block["failed_checks"] = rehearsal.failed()
+        block["status"] = "PASS" if rehearsal.passed else "FAIL"
+        return block
 
     def _custody_inputs(self, key: bytes, receipt: dict[str, Any]) -> tuple[dict[str, Any], dict[str, dict]]:
         """site/rehearsal: the off-device copy is bound by its #1631 custody receipt (unchanged)."""
