@@ -65,9 +65,14 @@ CRITICAL_PREFIXES = ("infrastructure/", "scripts/", "security/", "tools/")
 
 # SQL that loses rows or columns when a revision is applied
 # #2361 review: schemas, databases and owned objects take their tables and rows with them
+# #2361 review: any DROP … CASCADE takes dependent objects with it — DROP TYPE/DOMAIN/EXTENSION … CASCADE drops the
+# columns of that type, DROP FUNCTION … CASCADE drops generated columns built on it; ALTER TYPE … DROP ATTRIBUTE
+# loses the stored attribute values
 DESTRUCTIVE_SQL = re.compile(
-    r"\b(DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|DROP\s+COLUMN|DROP\s+SCHEMA|DROP\s+DATABASE|DROP\s+OWNED)\b",
+    r"\b(DELETE\s+FROM|TRUNCATE|DROP\s+TABLE|DROP\s+COLUMN|DROP\s+SCHEMA|DROP\s+DATABASE|DROP\s+OWNED"
+    r"|ALTER\s+TYPE\b[^;]*?\bDROP\s+ATTRIBUTE)\b",
     re.IGNORECASE)
+CASCADE_DROP = re.compile(r"\bDROP\b[^;]*?\bCASCADE\b", re.IGNORECASE)
 # #2361 review: `ALTER TABLE t DROP c` drops a column without the optional COLUMN keyword, also as one of several
 # comma-separated actions; DROP CONSTRAINT/DEFAULT/NOT NULL/EXPRESSION/IDENTITY lose no rows or values
 ALTER_DROP = re.compile(
@@ -297,6 +302,8 @@ def _destructive(text: str, complete: bool = False) -> str | None:
             return " ".join(hit.group(1).upper().split())
         if ALTER_DROP.search(candidate):
             return "ALTER TABLE ... DROP"
+        if CASCADE_DROP.search(candidate):
+            return "DROP ... CASCADE"
         if OVERWRITE_SQL.search(FK_ACTION.sub(" ", candidate)):
             return "UPDATE/MERGE overwrites stored values"
     return None
