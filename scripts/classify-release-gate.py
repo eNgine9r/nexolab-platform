@@ -189,15 +189,24 @@ KNOWN_SQL_FUNCTIONS = {
     "setval", "lastval", "raise", "json_type", "tstzrange", "tsrange", "daterange", "int4range", "int8range",
     "numrange", "json_array_elements_text", "jsonb_array_elements_text", "isfinite", "lower_inf", "upper_inf",
     "isempty", "upper", "lower", "range_merge", "json_extract", "json_object", "json_array", "datetime", "julianday",
-    "strftime", "ifnull", "iif", "typeof", "instr", "printf", "hex", "quote", "zeroblob", "changes"}
+    "strftime", "ifnull", "iif", "typeof", "instr", "printf", "hex", "quote", "zeroblob", "changes", "function",
+    "procedure"}
 SQL_CALL = re.compile(r'("?)([^\W\d][\w$.]*)\1\s*\(', re.UNICODE)
-SELECT_STATEMENT = re.compile(r"\b(?:SELECT|PERFORM)\b[^;]*", re.IGNORECASE | re.DOTALL)
+# every data statement runs the functions it names (#2361 review: VALUES (reset_readings()) inside an INSERT too)
+SELECT_STATEMENT = re.compile(r"\b(?:SELECT|PERFORM|INSERT|UPDATE|DELETE|MERGE|VALUES|RETURNING)\b[^;]*",
+                              re.IGNORECASE | re.DOTALL)
 
 
 def _unknown_select_function(text: str) -> str | None:
     """A function called inside a SELECT/PERFORM that is no known built-in (#2361 review: `SELECT reset_readings()`
     runs a stored function whose effects cannot be read from the migration). Quoted strings are ignored."""
     unquoted = re.sub(r"'(?:[^']|'')*'", "''", text)
+    # the target table of INSERT INTO t (a, b) / MERGE INTO t is a name followed by a column list, not a call
+    unquoted = re.sub(r"\bINTO\s+" + _QUALIFIED, "INTO ", unquoted, flags=re.IGNORECASE)
+    # a trigger binding (EXECUTE FUNCTION f()) or a definition (CREATE FUNCTION f(…)) names a function without
+    # running it now; a definition's own body is scanned by the destructive patterns
+    unquoted = re.sub(r"\b(?:FUNCTION|PROCEDURE)\s+" + _QUALIFIED + r"\s*\(", "FUNCTION (", unquoted,
+                      flags=re.IGNORECASE)
     for statement in SELECT_STATEMENT.finditer(unquoted):
         for match in SQL_CALL.finditer(statement.group(0)):
             name = match.group(2).split(".")[-1].lower()

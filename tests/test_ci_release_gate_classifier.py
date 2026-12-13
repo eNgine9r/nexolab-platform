@@ -700,7 +700,14 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(statement=statement):
                 found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
                 self.assertTrue(any("SELECT calls a function that cannot be inspected" in f for f in found), found)
-        for statement in ("SELECT count(*) FROM t", "SELECT coalesce(max(id), 0) FROM t",
+        for statement in ("INSERT INTO audit (affected) VALUES (reset_readings())",
+                          "UPDATE t SET v = recompute(v)", "DELETE FROM t WHERE purge_id(id) > 0"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+                self.assertTrue(any("cannot be inspected: " in f for f in found), found)
+        for statement in ("INSERT INTO t (a, b) VALUES (1, now())",
+                          "CREATE TRIGGER x BEFORE UPDATE OR DELETE ON t FOR EACH ROW EXECUTE FUNCTION guard_t()",
+                          "SELECT count(*) FROM t", "SELECT coalesce(max(id), 0) FROM t",
                           "SELECT pg_advisory_xact_lock(42)", "SELECT 'reset_readings()' AS note",
                           "CREATE TABLE t (id integer PRIMARY KEY)"):
             with self.subTest(statement=statement):
