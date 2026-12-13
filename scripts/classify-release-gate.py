@@ -1452,13 +1452,21 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
     return False
 
 
+def _pattern_equal(value, subject) -> bool:
+    """A value pattern matches by equality, as Python does (`match 1: case 1.0` is taken, #2361 review)."""
+    try:
+        return bool(value == subject)
+    except Exception:  # pragma: no cover - constants compare without raising
+        return False
+
+
 def _certain_mismatch(pattern, subject) -> bool:
     """The subject is a constant the pattern can never match (`match 1: case 0`)."""
     if not isinstance(subject, ast.Constant):
         return False
     name = type(pattern).__name__
     if name == "MatchValue" and isinstance(pattern.value, ast.Constant):
-        return not (type(pattern.value.value) is type(subject.value) and pattern.value.value == subject.value)
+        return not _pattern_equal(pattern.value.value, subject.value)
     if name == "MatchSingleton":
         return pattern.value is not subject.value
     if name == "MatchOr":
@@ -1492,7 +1500,7 @@ def _certain_match(pattern, subject) -> bool:
         return any(_certain_match(option, subject) for option in pattern.patterns)
     if isinstance(subject, ast.Constant):
         if name == "MatchValue" and isinstance(pattern.value, ast.Constant):
-            return type(pattern.value.value) is type(subject.value) and pattern.value.value == subject.value
+            return _pattern_equal(pattern.value.value, subject.value)
         if name == "MatchSingleton":
             return pattern.value is subject.value
     return False

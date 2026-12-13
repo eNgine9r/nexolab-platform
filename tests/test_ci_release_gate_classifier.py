@@ -317,6 +317,7 @@ class RevisionTests(unittest.TestCase):
                      '    if flag:\n        op.rename_table("readings_v2", "readings")',
                      '    for _ in (1,):\n        return\n    op.rename_table("readings_v2", "readings")',
                      '    match 1:\n        case 1:\n            return\n    op.rename_table("readings_v2", "readings")',
+                     '    match 1:\n        case 1.0:\n            return\n    op.rename_table("readings_v2", "readings")',
                      '    for name in ():\n        pass\n    else:\n        return\n    op.rename_table("readings_v2", "readings")',
                      '    while flag:\n        pass\n    else:\n        return\n    op.rename_table("readings_v2", "readings")',
                      '    match flag:\n        case 2:\n            return\n        case _:\n            return\n'
