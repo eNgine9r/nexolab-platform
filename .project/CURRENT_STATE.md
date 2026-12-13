@@ -1,3 +1,26 @@
+## 2026-12-13 (night) — AI Assistant activation package ready (owner approval pending)
+
+**Owner priority change.** AI Assistant activation comes first: Fast Engineering Mode as the first release, with no model, read-only and no invented numbers.
+
+- **#2423 (AI-06):** on the deployed backend `75ceb465` (no aggregated history), the assistant's statistics come from raw history:
+  - covered: minimum, maximum, average, spread, comparisons, charts and data quality;
+  - the server's `interval_statistics` is ported: inclusive period end, microsecond rounding half up, first reading per millisecond;
+  - reads go per series, at most 125 000 rows per answer, refused beyond that;
+  - unread sensors and refused families are named, never dropped.
+- **#2424 (AI-11):** the Frontend Release Artifact workflow has an `assistant` input (off by default), recorded in the run name. The artifact format stays unchanged for the installed deploy tools.
+- **Compatibility of `main` against `75ceb465`.** Since `42cb3a3a` only the assistant and sign-in code changed. The one new path, `/api/v1/auth/google/session`, answers 404 = «disabled» on the handoff page only.
+  - Works now: current readings, historical statistics, comparisons, charts, data quality (temperatures and pressures), compressor duty and starts, pressures, superheat, subcooling and saturation (now), defrosts.
+  - Energy waits for the backend window (`0044`).
+- **Artifact.** `41f3377e`, run 49153753440 (`assistant=on`), ZIP `afc2d400…` (equals the GitHub digest), build `r_AR-CcWRBWsv4LfvZXzv`.
+  - Verified: all checksums, `linux/arm64`, same-origin/local contract, and `assistantEnabled(e="on")` in the compiled chunks.
+  - Staged in the broker inbox. `main` CI 49153651267 GREEN.
+- **Release gate.** The classifier reports `critical-infra` only because of five Compose files and `offline-bundle.yml` (#2370). They are not part of this artifact. Recorded for the owner's decision; the classifier is unchanged.
+- **Next:**
+  - the owner's approval in words;
+  - the agent then runs `deploy.https-frontend` prepare/execute (LAN and `:443` together);
+  - rollback to `42cb3a3a` / `YHcuSbhGBQwkBfBFAvrcn`;
+  - acceptance with the eight questions in `docs/operations/ai-lite-activation-package.md`.
+
 ## 2026-12-13 (evening) — release prerequisites tooling merged; AI-06 energy merged; waiting for B0 and C
 
 - **#2418:** the Backup Lite installer names running images by their immutable ids. A tag moved by a bundle load no longer blocks it.
