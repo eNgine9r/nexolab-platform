@@ -326,17 +326,14 @@ class RS485BusTopology:
                     raise ValueError(
                         f"Modbus Unit ID {device.unit_id} has no configured physical bus"
                     )
-            elif device.bus_id in configured_bus_ids and device.bus_id in candidate_buses:
-                bus_id = device.bus_id
-            elif device.bus_id in configured_bus_ids and any(
-                other.device_id != device.device_id
-                and other.unit_id == device.unit_id
-                and other.bus_id in candidate_buses
-                for other in registry.document.devices
-            ):
-                # A commissioned endpoint may reuse an address on a distinct
-                # adapter. Static legacy ownership must not move it onto an
-                # already occupied bus during restart.
+            elif device.bus_id in configured_bus_ids:
+                # A device persisted on a configured physical bus stays there.
+                # Unit addresses are local to their bus: activation on bus A is
+                # allowed while the static unit list names the same address on
+                # bus B (#1496). Moving it to B on restart would poll another
+                # address owner under this identity and could show another
+                # controller's values as this device's live data. A device
+                # that was really re-wired is re-commissioned explicitly.
                 bus_id = device.bus_id
             elif len(candidate_buses) == 1:
                 bus_id = candidate_buses[0]

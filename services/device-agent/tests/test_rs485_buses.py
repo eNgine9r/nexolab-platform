@@ -153,6 +153,27 @@ class RS485BusTopologyTests(unittest.TestCase):
             len(rebound.document.targets),
         )
 
+    def test_a_device_persisted_on_a_configured_bus_is_never_moved_on_restart(self) -> None:
+        """Pre-release review of 75ceb465..main: activation may place a unit on bus A while the static unit list
+        names it on bus B (addresses are local to a bus). A restart must not silently re-poll it on B."""
+        topology = self.topology(explicit_payload())
+        first = topology.bind_registry(self.registry)
+        devices = {item.device_id: item for item in first.document.devices}
+        self.assertEqual(devices["xjp60d-106"].bus_id, "rs485-kk2")
+        self.assertNotIn("rs485-kk1", topology.buses_for_unit(106))
+        activated_on_kk1 = AcquisitionRegistry(replace(
+            first.document,
+            devices=tuple(
+                replace(item, bus_id="rs485-kk1") if item.device_id == "xjp60d-106" else item
+                for item in first.document.devices
+            ),
+        ))
+        restarted = topology.bind_registry(activated_on_kk1)
+        devices = {item.device_id: item for item in restarted.document.devices}
+        self.assertEqual(devices["xjp60d-106"].bus_id, "rs485-kk1")
+        # a device on the legacy single bus is still bound to its static owner
+        self.assertEqual(devices["xjp60d-126"].bus_id, "rs485-kk1")
+
     def test_sdm120_unit_one_binds_to_its_dedicated_stable_bus(self) -> None:
         configured = replace(self.settings, sdm120_unit_ids=(1,))
         sdm_registry = AcquisitionRegistry(
