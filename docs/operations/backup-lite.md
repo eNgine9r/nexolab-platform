@@ -259,7 +259,37 @@ systemctl list-timers nexolab-backup-lite.timer --no-pager
 
 The timer runs nightly at 03:15 (plus up to 20 min). `Persistent=true` catches up a missed run after boot.
 
-## Off-device copy (optional)
+## Off-device copy C in two commands
+
+[`backup-lite/nexolab-dr-copy-c.py`](backup-lite/nexolab-dr-copy-c.py) wraps the #1631 tool for a USB disk or stick plugged into the Pi. Run it as root. The key never leaves the Pi; only the encrypted bundle is copied.
+
+```bash
+# once per new medium; formats that partition only. First read its disk serial:
+lsblk -dno NAME,MODEL,SERIAL
+sudo python3 -I -B nexolab-dr-copy-c.py prepare --partition /dev/sdX1 --confirm-serial <SERIAL>
+
+# each copy: the newest set that reached LOCAL_RESTORE_VERIFIED; then store the medium apart from the Pi
+sudo python3 -I -B nexolab-dr-copy-c.py copy
+```
+
+`prepare` refuses:
+
+- the disk that holds `/`, the backups or the key;
+- a mounted partition;
+- a serial that differs from the one you read.
+
+`copy` works as follows:
+
+1. It mounts the medium by its label `nexolab-dr-c` (`nodev,nosuid,noexec`).
+2. It runs the #1631 `copy`, which authenticates the bundle with the key before copying, reads it back and writes the custody receipt into `/var/backups/nexolab/dr-custody`.
+3. It runs `verify-destination` and reports the retention. Nothing is deleted.
+4. It unmounts, in every case.
+
+It prints `C_COPY_OK` with the bundle name and the custody receipt. Read-only status: `… nexolab-dr-copy-c.py status`.
+
+A PC as the destination works through the same #1631 tool with `--kind independent_host` on a share mounted on the Pi. That path is not simplified here.
+
+## Off-device copy (optional, automatic with every run)
 
 1. Enrol the medium as in `dr-offdevice-copy-1631.md`.
 2. Add `"offdevice_copy": {"destination": "<directory>"}` to `/etc/nexolab/backup-lite.json`. The installer keeps it when it is re-run.
