@@ -1207,7 +1207,7 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
 
 def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                     callables: dict[str, set[str]] | None = None, seen: frozenset = frozenset(),
-                    bound: dict[str, int] | None = None) -> bool:
+                    bound: dict[str, int] | None = None, classes: frozenset = frozenset()) -> bool:
     """Positive evidence that the function runs an Alembic operation or SQL every time it completes (#2361 review).
 
     Only straight-line code counts: an operation called as a statement (or returned or assigned), inside `with` or
@@ -1248,7 +1248,7 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         if isinstance(call.func, ast.Name):
             resolved = _resolve_alias(call.func.id, aliases)
             if resolved in scope:
-                return _runs_operation(scope[resolved], helpers, sequences, callables, inner, bound)
+                return _runs_operation(scope[resolved], helpers, sequences, callables, inner, bound, classes)
             if call.func.id in local:
                 return False  # rebound here: whatever it was imported or defined as no longer applies
             # #2361 review: a module-level name is evidence only when it is bound exactly once and everything it may
@@ -1265,6 +1265,11 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         (a parameter, a computed callable) may never return either, so no later rollback work counts after it."""
         if isinstance(call, ast.Call) and _process_exit(call):
             return True  # op.execute(sys.exit()) never reaches the operation
+        # #2361 review: a module-level class (instantiated, or a method called through it) runs code this check does
+        # not follow, which may never return: no later rollback work counts after it
+        if isinstance(call, ast.Call) and (_root_name(call.func) if isinstance(call.func, ast.Attribute)
+                                           else getattr(call.func, "id", None)) in classes:
+            return True
         if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
             return False
         resolved = _resolve_alias(call.func.id, aliases)
@@ -1782,7 +1787,8 @@ def revision_findings(source: str) -> list[str]:
                                                               sequences=_module_sequences(tree)):
         findings.append("downgrade() raises")
     elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names,
-                             bound=_binding_counts(tree)) and not (
+                             bound=_binding_counts(tree),
+                             classes=frozenset(n.name for n in tree.body if isinstance(n, ast.ClassDef))) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     # a helper registered by a decorator (`@event.listens_for(…)`) or by module code (`sa.event.listen(metadata,
