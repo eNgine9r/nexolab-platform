@@ -102,14 +102,14 @@ Two safety rules:
 
 The revision analysis is a conservative static check, not a proof. It follows local helpers and local bindings, renders f-strings with known values, and flags any SQL it cannot read as `irreversible-data`. A reviewer still reads every migration in the release.
 
-| Category             | Needs (in addition to the categories above it)                                                                                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `no-runtime`         | CI GREEN on the exact head                                                                                                                                                           |
-| `frontend`           | the verified artifact (checksum, runtime identity after the deploy) and a recorded rollback artifact; «frontend follows backend» when the backend changed after the deployed backend |
-| `backend-compatible` | compatibility tests (Device Agent: started on a copy of the production `edge.db`); a fresh verified backup; rollback images and steps                                                |
-| `postgres-migration` | a migration rehearsal on a restored copy: upgrade and downgrade, both timed                                                                                                          |
-| `critical-infra`     | the full recovery plan (off-device copy, key custody) and controlled acceptance                                                                                                      |
-| `irreversible-data`  | a separate owner approval naming the data a downgrade cannot restore                                                                                                                 |
+| Category             | Needs (in addition to the categories above it)                                                                                                                                                                  |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-runtime`         | CI GREEN on the exact head                                                                                                                                                                                      |
+| `frontend`           | the verified artifact (checksum, runtime identity after the deploy) and a recorded rollback artifact; «frontend follows backend» when the backend changed after the deployed backend                            |
+| `backend-compatible` | compatibility tests (Device Agent: started on a copy of the production `edge.db`); a fresh verified backup; rollback images and steps                                                                           |
+| `postgres-migration` | a migration rehearsal on a restored copy: upgrade and downgrade, both timed; a reviewer reads every revision and confirms no row or value is lost or rewritten (any doubt takes the irreversible-data approval) |
+| `critical-infra`     | the full recovery plan (off-device copy, key custody) and controlled acceptance                                                                                                                                 |
+| `irreversible-data`  | a separate owner approval naming the data a downgrade cannot restore                                                                                                                                            |
 
 A frontend release counts only the paths that ship in the frontend artifact, including its build recipes (the dashboard Dockerfile, the artifact build script and workflow); compose files count for every component. Host tools and units ship in owner packages, which carry their own approval. A frontend release therefore needs no backup gate.
 

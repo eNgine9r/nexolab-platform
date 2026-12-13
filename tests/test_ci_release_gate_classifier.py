@@ -150,6 +150,22 @@ class RevisionTests(unittest.TestCase):
         inline = crg.revision_findings(revision('    op.execute(sa.text("SELECT 1"))', '    op.execute("SELECT 2")'))
         self.assertEqual(inline, [])
 
+    def test_module_aliases_and_hidden_generators(self) -> None:
+        """#2361 review: `worker = legacy` then worker.backfill(); `return op.x()` followed by an unreachable yield."""
+        aliased = crg.revision_findings(revision("    worker.backfill(op.get_bind())", '    op.execute("SELECT 1")',
+                                                 "import legacy_migrations\nworker = legacy_migrations\n"))
+        self.assertTrue(any(f.startswith("upgrade() calls an imported helper") for f in aliased), aliased)
+        local = crg.revision_findings(revision("    w = legacy_migrations\n    w2 = w\n    w2.backfill()",
+                                               '    op.execute("SELECT 1")', "import legacy_migrations\n"))
+        self.assertTrue(any(f.startswith("upgrade() calls an imported helper") for f in local), local)
+        hidden = crg.revision_findings(revision('    op.rename_table("readings", "readings_v2")',
+                                                '    return op.rename_table("readings_v2", "readings")\n    yield'))
+        self.assertIn("downgrade() does nothing", hidden)
+
+    def test_a_migration_needs_a_reviewer_confirmation(self) -> None:
+        report = crg.classify([("A", REVISION)], lambda _p: REVERSIBLE)
+        self.assertTrue(any(g.startswith("a reviewer reads every revision") for g in gates(report)))
+
     def test_imported_module_helpers_are_opaque(self) -> None:
         """#2361 review: `legacy_migrations.backfill(op.get_bind())` runs code the scan cannot read."""
         for prelude, call in (("import legacy_migrations\n", "legacy_migrations.backfill(op.get_bind())"),

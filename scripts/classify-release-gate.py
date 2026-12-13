@@ -227,6 +227,9 @@ GATES = {
     ],
     "postgres-migration": [
         "migration rehearsal on a restored copy of the production database: upgrade and downgrade, both timed",
+        "a reviewer reads every revision in the release and confirms that no stored row or value is lost or "
+        "rewritten; any doubt takes the irreversible-data approval (the revision analysis is a static aid, not a "
+        "proof)",
     ],
     "critical-infra": [
         "full recovery plan: an off-device copy of the latest verified backup and the key custody recorded",
@@ -694,7 +697,15 @@ def _is_lazy(function) -> bool:
     consumes what downgrade() or a helper returns (#2361 review)."""
     if isinstance(function, ast.AsyncFunctionDef):
         return True
-    return any(isinstance(node, (ast.Yield, ast.YieldFrom, ast.Await)) for node in _own_nodes(function))
+    # every statement counts here, unreachable ones too: one `yield` anywhere makes the whole function a generator
+    stack = list(function.body)
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.Yield, ast.YieldFrom, ast.Await)):
+            return True
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+            stack.extend(ast.iter_child_nodes(node))
+    return False
 
 
 def _own_nodes(function):
@@ -818,6 +829,20 @@ def revision_findings(source: str) -> list[str]:
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
     imported_modules = _imported_modules(tree)
+    # #2361 review: `worker = legacy_migrations` (anywhere) makes `worker` the same module; aliases of aliases too
+    changed = True
+    while changed:
+        changed = False
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Name, ast.Attribute)):
+                root = _root_name(node.value)
+                if root in imported_modules:
+                    module = imported_modules[root] if isinstance(node.value, ast.Name) else f"{imported_modules[root]}.*"
+                    for target in node.targets:
+                        for name in _target_names(target):
+                            if imported_modules.get(name) != module:
+                                imported_modules[name] = module
+                                changed = True
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
     if downgrade is None:
         findings.append("no downgrade()")
