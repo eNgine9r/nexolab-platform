@@ -1285,7 +1285,7 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
             return True
         return call.func.id in local
 
-    def block(statements) -> bool:
+    def block(statements, loop: bool = False) -> bool:
         for statement in statements:
             # a statement whose test, iterable or value calls a helper that never returns runs nothing more
             if any(ends_call(call) for call in _header_calls(statement)):
@@ -1304,11 +1304,11 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                         truth is None and block(statement.body) and block(statement.orelse):
                     return True
             if isinstance(statement, (ast.For, ast.AsyncFor)) and _non_empty_iterable(statement.iter, visible) \
-                    and block(statement.body):
+                    and block(statement.body, loop=True):
                 return True
             # #2361 review: the evidence is for every completion, so a return reachable before any operation (`if skip:
             # return` in a helper called with skip=True) is a completion without rollback work
-            if _returns_within(statement, lambda test: _branch_truth(test, dialects)):
+            if _returns_within(statement, lambda test: _branch_truth(test, dialects), loop_exits=loop):
                 return False
             # a branch the production dialect takes ends the block too (#2361 review: `if dialect == "postgresql":
             # return` before the reverse rename)
@@ -1320,19 +1320,25 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
     return block(function.body)
 
 
-def _returns_within(statement, truth=_constant_truth) -> bool:
+def _returns_within(statement, truth=_constant_truth, loop_exits: bool = False) -> bool:
     """A return statement can run inside this statement: in a branch that may be taken, before anything that ends
-    that branch (nested functions, lambdas and classes return to someone else)."""
+    that branch (nested functions, lambdas and classes return to someone else). With ``loop_exits`` a break or
+    continue of the enclosing loop counts too: it skips the rest of that loop's body (#2361 review)."""
     if isinstance(statement, ast.Return):
+        return True
+    if loop_exits and isinstance(statement, (ast.Break, ast.Continue)):
         return True
     if isinstance(statement, ast.If):
         known = truth(statement.test)
         branches = [statement.body] if known else [statement.orelse] if known is False else \
             [statement.body, statement.orelse]
-    elif isinstance(statement, (ast.For, ast.AsyncFor)):
-        branches = [statement.orelse] if _empty_iterable(statement.iter) else [statement.body, statement.orelse]
-    elif isinstance(statement, ast.While):
-        branches = [statement.orelse] if truth(statement.test) is False else [statement.body, statement.orelse]
+    elif isinstance(statement, (ast.For, ast.AsyncFor, ast.While)):
+        # a nested loop's own break/continue stay inside it; its returns still leave the function
+        empty = _empty_iterable(statement.iter) if isinstance(statement, (ast.For, ast.AsyncFor)) \
+            else truth(statement.test) is False
+        loops = [] if empty else [statement.body]
+        return any(_branch_returns(branch, truth, False) for branch in loops) or \
+            _branch_returns(statement.orelse, truth, loop_exits)
     elif isinstance(statement, (ast.With, ast.AsyncWith)):
         branches = [statement.body]
     elif isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
@@ -1341,12 +1347,15 @@ def _returns_within(statement, truth=_constant_truth) -> bool:
         branches = [case.body for case in _reachable_cases(statement)]
     else:
         return False
-    for branch in branches:
-        for inner in branch:
-            if _returns_within(inner, truth):
-                return True
-            if _must_end(inner, truth=truth):
-                break
+    return any(_branch_returns(branch, truth, loop_exits) for branch in branches)
+
+
+def _branch_returns(branch: list, truth, loop_exits: bool) -> bool:
+    for inner in branch:
+        if _returns_within(inner, truth, loop_exits):
+            return True
+        if _must_end(inner, truth=truth):
+            return False
     return False
 
 
