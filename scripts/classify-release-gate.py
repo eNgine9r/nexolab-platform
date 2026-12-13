@@ -544,7 +544,10 @@ def _inspectable(argument: ast.AST, constants: set[str], loops: dict | None = No
     return False
 
 
-EXECUTE_CALLS = {"execute", "exec_driver_sql", "executescript", "executemany"}
+# scalar()/scalars()/stream() execute a statement like execute() does; psycopg's copy_from/copy_expert write rows
+# (#2361 review)
+EXECUTE_CALLS = {"execute", "exec_driver_sql", "executescript", "executemany", "scalar", "scalars", "stream",
+                 "stream_scalars", "copy_from", "copy_expert"}
 
 
 def _executes(name: str) -> bool:
@@ -1064,7 +1067,7 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                 return True
             # a branch the production dialect takes ends the block too (#2361 review: `if dialect == "postgresql":
             # return` before the reverse rename)
-            if _must_end(statement, truth=lambda test: _branch_truth(test, dialects)):
+            if _must_end(statement, truth=lambda test: _branch_truth(test, dialects), sequences=sequences):
                 return False
         return False
 
@@ -1104,34 +1107,44 @@ def _breaks(statements: list) -> bool:
     return False
 
 
-def _must_end(statement, raises: bool = True, truth=_constant_truth) -> bool:
+def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: dict | None = None,
+              loops: bool = True) -> bool:
     """Nothing after this statement in its block ever runs: it returns, raises, breaks or continues on every path,
     or loops forever. Inside `with` a raise may be suppressed by the context manager, so it does not count there.
     `truth` decides branch tests (constants by default; the rollback check also knows the production dialect)."""
-    if isinstance(statement, (ast.Return, ast.Break, ast.Continue)):
+    if isinstance(statement, ast.Return):
         return True
+    if isinstance(statement, (ast.Break, ast.Continue)):
+        return loops  # inside a loop body being checked for leaving the function, they only end the iteration
     if isinstance(statement, ast.Raise):
         return raises
+    rest = dict(truth=truth, sequences=sequences, loops=loops)
     if isinstance(statement, ast.If):
         known = truth(statement.test)
         if known is not None:
-            return _block_ends(statement.body if known else statement.orelse, raises, truth)
-        return _block_ends(statement.body, raises, truth) and _block_ends(statement.orelse, raises, truth)
+            return _block_ends(statement.body if known else statement.orelse, raises, **rest)
+        return _block_ends(statement.body, raises, **rest) and _block_ends(statement.orelse, raises, **rest)
     if isinstance(statement, (ast.With, ast.AsyncWith)):
-        return _block_ends(statement.body, False, truth)
+        return _block_ends(statement.body, False, **rest)
     if isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
-        if _block_ends(statement.finalbody, raises, truth):
+        if _block_ends(statement.finalbody, raises, **rest):
             return True
         # an exception the body raises either propagates (ends) or reaches a handler, which must end as well
-        return _block_ends(statement.body, raises, truth) and \
-            all(_block_ends(handler.body, raises, truth) for handler in statement.handlers)
+        return _block_ends(statement.body, raises, **rest) and \
+            all(_block_ends(handler.body, raises, **rest) for handler in statement.handlers)
     if isinstance(statement, ast.While):
         return truth(statement.test) is True and not _breaks(statement.body)
+    if isinstance(statement, (ast.For, ast.AsyncFor)):
+        # a loop that runs at least once and whose body returns or raises on every path leaves the function
+        # (#2361 review: `for _ in (1,): return`)
+        return _non_empty_iterable(statement.iter, sequences or {}) and \
+            _block_ends(statement.body, raises, truth=truth, sequences=sequences, loops=False)
     return False
 
 
-def _block_ends(statements: list, raises: bool = True, truth=_constant_truth) -> bool:
-    return any(_must_end(statement, raises, truth) for statement in statements)
+def _block_ends(statements: list, raises: bool = True, truth=_constant_truth, sequences: dict | None = None,
+                loops: bool = True) -> bool:
+    return any(_must_end(statement, raises, truth, sequences, loops) for statement in statements)
 
 
 def _is_lazy(function) -> bool:

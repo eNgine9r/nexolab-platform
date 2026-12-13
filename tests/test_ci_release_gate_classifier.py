@@ -315,6 +315,9 @@ class RevisionTests(unittest.TestCase):
                      '    for table in TABLES:\n        op.rename_table("readings_v2", "readings")',
                      '    while True:\n        op.rename_table("readings_v2", "readings")\n        break',
                      '    if flag:\n        op.rename_table("readings_v2", "readings")',
+                     '    for _ in (1,):\n        return\n    op.rename_table("readings_v2", "readings")',
+                     '    for _ in (1,):\n        if flag:\n            return\n        else:\n            raise RuntimeError()\n'
+                     '    op.rename_table("readings_v2", "readings")',
                      '    if op.get_bind().dialect.name == "postgresql":\n        return\n    op.rename_table("readings_v2", "readings")',
                      '    dialect = op.get_bind().dialect.name\n    if dialect != "sqlite":\n        return\n    op.rename_table("readings_v2", "readings")',
                      # positive evidence only: short-circuits and conditional expressions never count
@@ -349,6 +352,14 @@ class RevisionTests(unittest.TestCase):
                      '    try:\n        op.rename_table("readings_v2", "readings")\n    except Exception:\n        raise'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
+        for body in ('    for _ in (1,):\n        break\n    op.rename_table("readings_v2", "readings")',
+                     '    for _ in TABLES:\n        return\n    op.rename_table("readings_v2", "readings")',
+                     '    for _ in (1,):\n        continue\n    op.rename_table("readings_v2", "readings")'):
+            with self.subTest(body=body):
+                self.assertEqual(crg.revision_findings(revision(rename, body)), [])
+        scalar = crg.revision_findings(revision('    op.get_bind().scalar(sa.select(sa.func.reset_readings()))',
+                                                '    op.execute("UPDATE readings SET value = NULL")'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", scalar)
         cleared = crg.revision_findings(revision(rename, '    for table in TABLES:\n        op.rename_table(table, "readings")',
                                                  'TABLES = ["readings_v2"]\nTABLES.clear()\n'))
         self.assertIn("downgrade() does nothing", cleared)
