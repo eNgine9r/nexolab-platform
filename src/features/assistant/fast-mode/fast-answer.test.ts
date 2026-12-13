@@ -889,6 +889,27 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(empty.text).toContain("ці датчики не читаються напряму");
     expect(empty.text).not.toContain("немає записів");
     expect(empty.text).toContain("115-H");
+
+    // a comparison refused for its size says so, not «no data» (#2423 review)
+    const tooLong = fakeTools({
+      compare_periods: () => ({
+        status: "unavailable",
+        first: {
+          status: "unavailable",
+          reason: "too many readings in the period for one answer; choose a shorter period",
+          items: [],
+        },
+        second: { status: "available", items: [probe] },
+      }),
+    });
+    const compared = await answerFastQuery(
+      "Порівняй температуру CoolesSlim сьогодні і вчора",
+      tooLong.run,
+      OPTIONS,
+    );
+    expect(compared.mode).toBe("unavailable");
+    expect(compared.text).toContain("оберіть коротший період");
+    expect(compared.text).not.toContain("Даних");
   });
 
   it("answers defrost cycles only from the controller state, or says why there are none (#2283, AI-06)", async () => {
