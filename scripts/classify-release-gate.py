@@ -1034,6 +1034,21 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
     dialects = _dialect_names(function)
     inner = seen | {id(function)}
+    # a parameter or any name bound in the function shadows the module tuple of the same name (#2361 review:
+    # `_undo(tables)` called as `_undo(())`)
+    arguments = function.args
+    local = {arg.arg for arg in arguments.posonlyargs + arguments.args + arguments.kwonlyargs}
+    local |= {arg.arg for arg in (arguments.vararg, arguments.kwarg) if arg is not None}
+    for node in ast.walk(function):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            local.add(node.id)
+        elif isinstance(node, (ast.Global, ast.Nonlocal)):
+            local.update(node.names)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            local.update((alias.asname or alias.name).split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.arg):
+            local.add(node.arg)
+    visible = {name: value for name, value in sequences.items() if name not in local}
 
     def operation(call) -> bool:
         if not isinstance(call, ast.Call):
@@ -1062,12 +1077,12 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
                 if truth is True and block(statement.body) or truth is False and block(statement.orelse) or \
                         truth is None and block(statement.body) and block(statement.orelse):
                     return True
-            if isinstance(statement, (ast.For, ast.AsyncFor)) and _non_empty_iterable(statement.iter, sequences) \
+            if isinstance(statement, (ast.For, ast.AsyncFor)) and _non_empty_iterable(statement.iter, visible) \
                     and block(statement.body):
                 return True
             # a branch the production dialect takes ends the block too (#2361 review: `if dialect == "postgresql":
             # return` before the reverse rename)
-            if _must_end(statement, truth=lambda test: _branch_truth(test, dialects), sequences=sequences):
+            if _must_end(statement, truth=lambda test: _branch_truth(test, dialects), sequences=visible):
                 return False
         return False
 

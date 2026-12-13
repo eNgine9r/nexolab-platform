@@ -363,6 +363,10 @@ class RevisionTests(unittest.TestCase):
         cleared = crg.revision_findings(revision(rename, '    for table in TABLES:\n        op.rename_table(table, "readings")',
                                                  'TABLES = ["readings_v2"]\nTABLES.clear()\n'))
         self.assertIn("downgrade() does nothing", cleared)
+        shadowed = crg.revision_findings(revision(
+            rename, '    _undo(())', 'tables = ("readings_v2",)\n\n\ndef _undo(tables):\n'
+                                    '    for table in tables:\n        op.rename_table(table, "readings")\n'))
+        self.assertIn("downgrade() does nothing", shadowed)
         constant = crg.revision_findings(revision(rename, '    for table in TABLES:\n        op.rename_table(table, "readings")',
                                                   'TABLES = ("readings_v2",)\n'))
         self.assertEqual(constant, [])
