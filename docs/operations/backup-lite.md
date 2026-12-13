@@ -8,7 +8,7 @@ Backup Lite automates the daily part of DR #1428 (ADR 0014, WP-BL1). It does not
 
 1. **Capture** with the existing #1630 tool and `/etc/nexolab/dr-backup.json`. Only the lock file moves into `/run/nexolab-backup-lite`, because the sandbox keeps `/run` read-only. No container is stopped or restarted.
 2. **Authenticate** the whole encrypted stream with the key (`nexolab-dr-stream.py verify`).
-3. **Same-host restore check**: `nexolab-dr-isolated-restore.py` in `mode=local` restores the bundle into new, empty `nx-dr-lite-<run>` containers and volumes on this host.
+3. **Same-host restore check**: `nexolab-dr-isolated-restore.py` in `mode=local` restores the bundle into new, empty `nx-dr-lite-<run>` containers and volumes on this host. It needs no password (see [Restore-check sign-in](#restore-check-sign-in-no-password)).
 4. **Mark the set verified**: `<bundle-stem>.verified.json` with hashes and timestamps. The key is never written.
 5. **Off-device copy** with the #1631 tool, only when the config names an enrolled destination. Off by default.
 6. **Retention** of this runner's own sets (rules below).
@@ -18,11 +18,11 @@ Any failed step keeps every existing set and ends the run with a non-zero exit c
 
 ## What is and is not DR evidence
 
-| Result                                | Shows                                                                                                                                                                                                             | Does not show                                                                                             |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `CAPTURED_RESTORE_UNVERIFIED` (#1630) | a complete encrypted bundle was written                                                                                                                                                                           | that it decrypts or restores                                                                              |
-| `LOCAL_RESTORE_VERIFIED` (this run)   | the bundle authenticates with the key; PostgreSQL restores into a fresh server with the same row count per table; objects, MQTT and SQLite stores match; the application gets ready; login with the restored keys | recovery after the loss of this host, key custody, an off-device copy, an offline restore on another host |
-| `PASS` (#1632 site mode)              | an isolated restore of the off-device copy on another host                                                                                                                                                        | —                                                                                                         |
+| Result                                | Shows                                                                                                                                                                                                                                                                                  | Does not show                                                                                             |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `CAPTURED_RESTORE_UNVERIFIED` (#1630) | a complete encrypted bundle was written                                                                                                                                                                                                                                                | that it decrypts or restores                                                                              |
+| `LOCAL_RESTORE_VERIFIED` (this run)   | the bundle authenticates with the key; PostgreSQL restores into a fresh server with the same row count per table; objects, MQTT and SQLite stores match; the application gets ready; the restored API accepts a token signed with the restored key for an account of the restored data | recovery after the loss of this host, key custody, an off-device copy, an offline restore on another host |
+| `PASS` (#1632 site mode)              | an isolated restore of the off-device copy on another host                                                                                                                                                                                                                             | —                                                                                                         |
 
 A `LOCAL_RESTORE_VERIFIED` receipt is a **same-host check; not off-device DR evidence (#1632)**. It never sets `isolated_restore_verified`, and the #1428 gate stays as it is.
 
@@ -56,6 +56,24 @@ Added for the same host:
 
 A guard refusal ends the run with exit 78 (`BLOCKED_RESTORE`). The bundle is kept as an unverified set.
 
+## Restore-check sign-in (no password)
+
+In `mode=local` the restore check needs no account, no password and no password file (#2376). After the restored Telemetry Service is ready, it:
+
+1. reads one account and its organization from the **restored** database: an active local account with an active membership in an active organization that may read telemetry and dashboards (the administrator role, or explicit `telemetry.read` and `dashboard.read` grants). The least-privileged account comes first, then the oldest organization, then the username. That organization is also the restored service's default organization;
+2. adds a session row for that account to the **restored** database, valid for 10 minutes, with a random refresh-token hash whose token is never known;
+3. signs an access token with the **restored** local-auth private key, kept in memory since the restore decrypted it. The token carries exactly the claims the Telemetry Service issues for a local login and checks: `iss`, `aud`, `sub`, `iat`, `nbf`, `exp` (5 minutes), `jti`, `sid` (the new session) and `typ` = `access`;
+4. calls the restored API with it. `/api/v1/auth/session` must name the account and its organization, and an organization-scoped telemetry read must succeed. The same claims signed with a throwaway key must be refused (401);
+5. revokes the session row.
+
+The check `local_auth.restored_key_token_accepted` passes only if all of that holds. Together with `local_auth.keypair_matches`, it shows that the restored key pair, the account data and the API authorization work together.
+
+The token reaches the restored API on stdin only. The token and the key are never written to a file, a log, the receipt or stdout. The receipt records that the check passed, the claim names, HTTP status codes and yes/no results. It records no account, organization or claim value.
+
+Production accounts, keys and the production API are never used: everything above happens in the `nx-dr-lite-<run>` copy, which teardown removes.
+
+The configuration accepts no `restore.local_auth.username`, `password_file` or `organization_id` any more. A config that still has them is refused with a message; re-run the installer. Only `restore.local_auth.issuer` and `audience` may be set; the defaults are `urn:nexolab:local` and `nexolab-api`, the same values for the token and the restored service. The #1632 `site` and `rehearsal` modes keep their password login unchanged.
+
 ## Retention
 
 Retention only looks at top-level files in `/var/backups/nexolab/dr` that are named like a #1630 bundle set (`nexolab-dr-<UTC>-<hex>.*`) **and** have this runner's run record (`<stem>.backup-lite.json`).
@@ -72,9 +90,8 @@ When free space would fall below the 20 GiB reserve, the run reports `BLOCKED_CA
 ## Before installing (owner)
 
 - DR-A is installed (`dr-site-activation-1428.md`): `/etc/nexolab/dr-backup.json`, the key, `/usr/local/lib/nexolab-dr/`.
-- A local account for the restore check, and its password in a root-only file. The restore logs in with it on the restored copy only.
-- The image references and IDs of the running release:
-  `docker image inspect --format '{{.Id}} {{.RepoTags}}' <image>`. After each release that changes an image, update `images` and `approved_image_ids`.
+- The production stack is running: `nexolab-central` telemetry-service, postgres, minio (object storage) and mqtt.
+- No restore-check account or password is needed.
 
 ## Package (agent; no host change)
 
@@ -86,27 +103,60 @@ mkdir "$D" && grep -v '^#' docs/operations/backup-lite/package-files.txt | while
 echo "$C" > "$D/SOURCE_COMMIT" && (cd "$D" && sha256sum -- * > SHA256SUMS && chmod 0444 -- * && sha256sum SHA256SUMS)
 ```
 
-The owner gets the directory and the hash of `SHA256SUMS`.
+The owner gets the install command below with the package directory `P` and the hash `H` of `SHA256SUMS` filled in.
 
-## Install (owner, sudo; no data or service change)
+## Install (owner; one command; no data or service change)
 
 ```bash
-P=<package-dir>; T=$(mktemp -d)
-sudo cp -a "$P"/. "$T"/ && cd "$T"
-echo "<sha256-of-SHA256SUMS>  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
-# DR-A tools must already be identical; each cmp prints nothing. If one differs, stop.
-for f in nexolab-dr-scheduled-backup.py nexolab-dr-stream.py nexolab-volume-archive.py; do sudo cmp "$f" "/usr/local/lib/nexolab-dr/$f"; done
-sudo install -o root -g root -m 0755 nexolab-backup-lite.py nexolab-dr-isolated-restore.py nexolab-dr-offdevice-copy.py object-storage-s3.py /usr/local/lib/nexolab-dr/
-sudo install -o root -g root -m 0644 disaster-recovery-domain-counts.sql disaster-recovery-assets.json /usr/local/lib/nexolab-dr/
-sudo install -o root -g root -m 0600 nexolab-backup-lite.example.json /etc/nexolab/backup-lite.json
-sudoedit /etc/nexolab/backup-lite.json                        # replace every CONFIRM- value
-sudo install -o root -g root -m 0600 /dev/null /etc/nexolab/backup-lite-restore-check.password
-sudoedit /etc/nexolab/backup-lite-restore-check.password      # the restore-check account's password
-sudo install -o root -g root -m 0644 nexolab-backup-lite.service nexolab-backup-lite.timer /etc/systemd/system/
-sudo systemctl daemon-reload
+P=/home/nexolab-dev/owner-outbox/backup-lite-<commit12>; H=<sha256-of-SHA256SUMS>; T=$(mktemp -d)
+sudo cp -a "$P"/. "$T"/ && cd "$T" && echo "$H  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS && sudo python3 -I -B install-backup-lite.py --sums-sha256 "$H"
 ```
 
-## Check (owner; reads only)
+The copy into a private temporary directory keeps the files from changing after the check. `install-backup-lite.py` (standard library only) then:
+
+1. checks `SHA256SUMS` against `H` again, and every package file against `SHA256SUMS`. A file that is not listed, or a symlink, refuses. The bytes it verifies are the bytes it installs;
+2. checks that the DR-A tools in `/usr/local/lib/nexolab-dr/` (`nexolab-dr-scheduled-backup.py`, `nexolab-dr-stream.py`, `nexolab-volume-archive.py`) are byte-identical to the package copies;
+3. checks that Backup Lite is not running;
+4. derives `/etc/nexolab/backup-lite.json` from the running host, with no `CONFIRM-` value left:
+   - `images` and `approved_image_ids`: the image reference and ID of the one running `nexolab-central` container of each of telemetry-service, postgres, minio and mqtt. The reference must still name the running image;
+   - `production_hosts`: this host's name and its global addresses (`ip -j address`), without Docker bridges, loopback, link-local or temporary addresses;
+   - `dr_config`: the `--config` of the installed `nexolab-dr-backup.service` (default `/etc/nexolab/dr-backup.json`). Its `output_dir` must be `/var/backups/nexolab/dr` and its key file must exist; the key is never opened. The PostgreSQL user and database come from its `pg_dump` command;
+   - the object storage bucket: only the `OBJECT_STORAGE_BUCKET` entry is read from the telemetry container;
+   - the template defaults for everything else.
+
+   Docker is used with `ps` and `inspect` only, through format templates that return the named fields and no secret. Steps 1 to 4 only read; a refusal there changes nothing;
+
+5. installs the scripts into `/usr/local/lib/nexolab-dr/` (root, `0755`; the SQL and JSON `0644`) and the service and timer into `/etc/systemd/system/` (root, `0644`). It writes the config (root, `0600`), then runs `systemctl daemon-reload` when a unit changed. It does not install the optional off-device drop-in;
+6. runs `systemd-analyze verify` on both units and the runner `--plan`;
+7. prints one verdict line and the next commands.
+
+It never enables or starts the timer or the service.
+
+Expected last lines:
+
+```text
+BACKUP_LITE_INSTALLED_OK source_commit=<commit> config=/etc/nexolab/backup-lite.json files_changed=9 service=not-started timer=not-enabled
+NEXT first manual run (owner, once; minutes): sudo systemctl start nexolab-backup-lite.service
+THEN confirm it ended with "status": "VERIFIED": sudo journalctl -u nexolab-backup-lite.service -o cat --no-pager | tail -n 40
+LATER a separate owner decision, only after a VERIFIED first run: sudo systemctl enable --now nexolab-backup-lite.timer
+```
+
+Otherwise the verdict is `BACKUP_LITE_INSTALL_REFUSED <reason> <detail>`, followed by what was changed, if anything. Nothing is enabled or started either way.
+
+| Reason                                                          | Meaning and next step                                                                                             |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `SUMS_MISMATCH`, `CHECKSUM_MISMATCH`, `PACKAGE_*`               | the package is not the one delivered; ask the agent for a new package                                             |
+| `DR_A_NOT_INSTALLED`, `DR_A_TOOL_DIFFERS`                       | DR-A is missing or from another commit; install DR-A, or use the package built from the DR-A commit               |
+| `DR_CONFIG_*`, `DR_OUTPUT_DIR_MISMATCH`, `DR_KEY_MISSING`       | the DR-A config is missing or differs from the documented one                                                     |
+| `CONTAINER_MISSING`, `CONTAINER_AMBIGUOUS`                      | not exactly one running container of a production service; re-run when the stack is healthy                       |
+| `IMAGE_REFERENCE_MOVED`                                         | an image tag now names another image than the running container; finish or roll back the release, then re-run     |
+| `HOST_ADDRESS_MISSING`, `BUCKET_AMBIGUOUS`                      | a value cannot be derived safely; share the line                                                                  |
+| `BACKUP_LITE_RUNNING`                                           | a run is in progress; re-run after it has ended                                                                   |
+| `SYSTEMD_VERIFY_FAILED`, `PLAN_BLOCKED`, `DAEMON_RELOAD_FAILED` | the files are installed but the check failed (for example `BLOCKED_CAPACITY`); nothing is enabled; share the line |
+
+Re-running is safe. Identical files are left as they are; the timer and the service are not touched. A config that differs is first kept as `/etc/nexolab/backup-lite.json.<UTC>.bak`, then replaced. An `offdevice_copy` the owner set is carried over. **Re-run the same command with a new package after a release that changes an image**; until then the restore check refuses the new image.
+
+## Check (owner; reads only; the installer already ran both)
 
 ```bash
 sudo systemd-analyze verify /etc/systemd/system/nexolab-backup-lite.service /etc/systemd/system/nexolab-backup-lite.timer
@@ -147,7 +197,7 @@ The timer runs nightly at 03:15 (plus up to 20 min). `Persistent=true` catches u
 ## Off-device copy (optional)
 
 1. Enrol the medium as in `dr-offdevice-copy-1631.md`.
-2. Add `"offdevice_copy": {"destination": "<directory>"}` to `/etc/nexolab/backup-lite.json`.
+2. Add `"offdevice_copy": {"destination": "<directory>"}` to `/etc/nexolab/backup-lite.json`. The installer keeps it when it is re-run.
 3. Install [`backup-lite/20-offdevice-copy.conf`](backup-lite/20-offdevice-copy.conf) into `/etc/systemd/system/nexolab-backup-lite.service.d/`, with the same directory, then `sudo systemctl daemon-reload`. The drop-in also sets `PrivateDevices=no` with `DevicePolicy=closed`: the copy tool binds the destination to its enrolled volume through `/dev/disk/by-uuid`, while opening any device node stays refused.
 
 The copy runs after the set is verified. A failed copy fails the run and keeps every set.
@@ -177,4 +227,4 @@ sudo rm -f /etc/systemd/system/nexolab-backup-lite.service.d/20-offdevice-copy.c
 sudo systemctl daemon-reload
 ```
 
-The rollback deletes no bundle, marker, receipt, key, config or production data. `nexolab-dr-backup.service` and the Operator Broker's `backup.start` are not affected. The installed scripts are inert without the units.
+The rollback deletes no bundle, marker, receipt, key, config, config backup or production data. `nexolab-dr-backup.service` and the Operator Broker's `backup.start` are not affected. The installed scripts are inert without the units.

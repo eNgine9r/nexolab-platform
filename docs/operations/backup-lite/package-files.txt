@@ -1,6 +1,9 @@
-# NEXOLAB #2360 Backup Lite owner package: repository paths staged from one merged main commit.
-# The agent copies each file (git show <commit>:<path>) into a new directory, writes SHA256SUMS and
-# gives the owner the directory and the hash of SHA256SUMS. See docs/operations/backup-lite.md.
+# NEXOLAB #2360/#2376 Backup Lite owner package: repository paths staged from one merged main commit.
+# The agent copies each file (git show <commit>:<path>) into a new directory, adds SOURCE_COMMIT, writes
+# SHA256SUMS and gives the owner the one install command with the hash of SHA256SUMS.
+# See docs/operations/backup-lite.md.
+# The installer (run once by the owner with sudo; installs, derives the config, verifies, enables nothing):
+docs/operations/backup-lite/install-backup-lite.py
 # New on the Pi (installed into /usr/local/lib/nexolab-dr):
 scripts/nexolab-backup-lite.py
 scripts/nexolab-dr-isolated-restore.py
@@ -8,11 +11,12 @@ scripts/nexolab-dr-offdevice-copy.py
 scripts/object-storage-s3.py
 scripts/disaster-recovery-domain-counts.sql
 security/disaster-recovery-assets.json
-# Already installed by DR-A (#1786); the install only checks that they are identical:
+# Already installed by DR-A (#1786); the installer only checks that they are byte-identical:
 scripts/nexolab-dr-scheduled-backup.py
 scripts/nexolab-dr-stream.py
 scripts/nexolab-volume-archive.py
-# Units, config template and the optional off-device copy drop-in:
+# Units (installed), the config template (the installer derives /etc/nexolab/backup-lite.json from it) and the
+# optional off-device copy drop-in (kept in the package for a later owner step):
 infrastructure/systemd/nexolab-backup-lite.service
 infrastructure/systemd/nexolab-backup-lite.timer
 infrastructure/systemd/nexolab-backup-lite.example.json

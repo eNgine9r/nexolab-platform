@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "kind": "nexolab-backup-lite",
-  "_comment": "#2360 TEMPLATE ONLY. Do not install until the owner approves (docs/operations/backup-lite.md). Replace every CONFIRM value on the site; the runner refuses to start while one is left. Install as /etc/nexolab/backup-lite.json mode 0600 root:root.",
+  "_comment": "#2360/#2376 TEMPLATE. Do not install until the owner approves (docs/operations/backup-lite.md). install-backup-lite.py derives every placeholder from the running host (docker inspect of the production containers, this host's addresses, the DR-A config) and writes /etc/nexolab/backup-lite.json mode 0600 root:root; the runner refuses to start while one is left. The restore check needs no password: it signs a short-lived token with the restored key.",
   "dr_config": "/etc/nexolab/dr-backup.json",
   "backup_dir": "/var/backups/nexolab/dr",
   "lock_file": "/run/nexolab-backup-lite/backup-lite.lock",
@@ -36,11 +36,6 @@
     },
     "object_storage": {
       "bucket": "nexolab-equipment-images"
-    },
-    "local_auth": {
-      "username": "CONFIRM-restore-check-account",
-      "password_file": "/etc/nexolab/backup-lite-restore-check.password",
-      "organization_id": "CONFIRM-organization-uuid"
     },
     "objectives_file": "/usr/local/lib/nexolab-dr/disaster-recovery-assets.json",
     "ready_timeout_seconds": 900,
