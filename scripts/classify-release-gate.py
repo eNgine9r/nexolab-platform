@@ -1429,7 +1429,8 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
         for case in _reachable_cases(statement):
             if not _block_ends(case.body, raises, **rest):
                 return False
-            if case.guard is None and _certain_match(case.pattern, statement.subject):
+            if (case.guard is None or _constant_truth(case.guard) is True) and \
+                    _certain_match(case.pattern, statement.subject):
                 return True
         return False
     if isinstance(statement, (ast.For, ast.AsyncFor)):
@@ -1462,10 +1463,11 @@ def _reachable_cases(statement) -> list:
     after a case that is certainly taken."""
     cases = []
     for case in statement.cases:
-        if _certain_mismatch(case.pattern, statement.subject):
-            continue
+        guard = True if case.guard is None else _constant_truth(case.guard)
+        if guard is False or _certain_mismatch(case.pattern, statement.subject):
+            continue  # a constant false guard never lets the case run (#2361 review)
         cases.append(case)
-        if case.guard is None and _certain_match(case.pattern, statement.subject):
+        if guard is True and _certain_match(case.pattern, statement.subject):
             break
     return cases
 
