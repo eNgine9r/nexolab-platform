@@ -377,6 +377,13 @@ class RevisionTests(unittest.TestCase):
         helper = crg.revision_findings(revision(
             rename, '    _undo()', 'def _undo():\n    op.rename_table("readings_v2", "readings")\n'))
         self.assertEqual(helper, [])
+        loop_body = '    for table in TABLES:\n        op.rename_table(table, "readings")'
+        for prelude in ('TABLES = ("readings_v2",)\nif (TABLES := ()):\n    pass\n',
+                        'TABLES = ("readings_v2",)\nglobals()["TABLES"] = ()\n',
+                        'import sys\nTABLES = ("readings_v2",)\nsetattr(sys.modules[__name__], "TABLES", ())\n',
+                        'TABLES = ("readings_v2",)\ntry:\n    pass\nexcept Exception as TABLES:\n    pass\n'):
+            with self.subTest(prelude=prelude):
+                self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, loop_body, prelude)))
         constant = crg.revision_findings(revision(rename, '    for table in TABLES:\n        op.rename_table(table, "readings")',
                                                   'TABLES = ("readings_v2",)\n'))
         self.assertEqual(constant, [])

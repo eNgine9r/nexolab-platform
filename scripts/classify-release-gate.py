@@ -955,38 +955,59 @@ def _constant_truth(node) -> bool | None:
         return None
 
 
-def _bound_once(helpers: dict, tree: ast.Module) -> dict:
-    """The module helpers whose name is bound nowhere else in the module: a helper rebound by an assignment, an
-    import, another definition or a `global` write is not known to be the code that runs (#2361 review)."""
+DYNAMIC_BINDING = {"globals", "vars", "locals", "exec", "eval", "setattr", "delattr", "__import__", "compile"}
+
+
+def _binding_counts(tree: ast.Module) -> dict[str, int] | None:
+    """How often each name is bound anywhere in the module: assignment, walrus, loop/with/except/match targets,
+    del, definitions and imports. None when the module can rebind names dynamically (globals(), vars(), exec,
+    setattr, sys.modules, …): then no module binding is trusted (#2361 review)."""
     counts: dict[str, int] = {}
     for node in ast.walk(tree):
         names: list[str] = []
-        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
-            names = [node.id]
+        if isinstance(node, ast.Name):
+            if node.id in DYNAMIC_BINDING:
+                return None
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                names = [node.id]
+        elif isinstance(node, ast.Attribute) and node.attr in ("modules", "__dict__") or \
+                isinstance(node, ast.Attribute) and node.attr in DYNAMIC_BINDING:
+            return None
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             names = [node.name]
         elif isinstance(node, (ast.Import, ast.ImportFrom)):
             names = [(alias.asname or alias.name).split(".")[0] for alias in node.names]
+            if any(alias.name == "*" for alias in node.names):
+                return None
+        elif isinstance(node, ast.ExceptHandler) and node.name:
+            names = [node.name]
+        elif type(node).__name__ in ("MatchAs", "MatchStar") and getattr(node, "name", None):
+            names = [node.name]
+        elif type(node).__name__ == "MatchMapping" and getattr(node, "rest", None):
+            names = [node.rest]
         for name in names:
             counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def _bound_once(helpers: dict, tree: ast.Module) -> dict:
+    """The module helpers whose name is bound nowhere else in the module: a helper rebound by an assignment, an
+    import, another definition or a `global` write is not known to be the code that runs (#2361 review)."""
+    counts = _binding_counts(tree)
+    if counts is None:
+        return {}
     return {name: helper for name, helper in helpers.items() if counts.get(name) == 1}
 
 
 def _module_sequences(tree: ast.Module) -> dict[str, ast.AST]:
     """Module constants bound exactly once, at module level, to a tuple literal (immutable: a list could be emptied by
-    `.clear()`, #2361 review)."""
-    counts: dict[str, int] = {}
-    for node in ast.walk(tree):
-        for target in (node.targets if isinstance(node, ast.Assign) else
-                       [node.target] if isinstance(node, (ast.AugAssign, ast.AnnAssign, ast.For)) else []):
-            for name in ast.walk(target):
-                if isinstance(name, ast.Name):
-                    counts[name.id] = counts.get(name.id, 0) + 1
-    mutated = _mutated_roots(tree)
+    `.clear()`, #2361 review), counting every form of binding (a walrus too)."""
+    counts = _binding_counts(tree)
+    if counts is None:
+        return {}
     return {node.targets[0].id: node.value for node in tree.body
             if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
-            and isinstance(node.value, ast.Tuple) and counts.get(node.targets[0].id) == 1
-            and node.targets[0].id not in mutated}
+            and isinstance(node.value, ast.Tuple) and counts.get(node.targets[0].id) == 1}
 
 
 def _non_empty_iterable(node, sequences: dict[str, ast.AST]) -> bool:
