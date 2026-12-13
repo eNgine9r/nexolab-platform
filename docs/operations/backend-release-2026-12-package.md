@@ -56,7 +56,21 @@ The AI-06 defrost answers (#2403) are frontend code and arrive with the next fro
 
 After the window, removing `~/nexolab-bundle-0c784d156c0a` (2.3 GiB) is a separate owner decision. The images stay until #1428 closes (release retention policy).
 
-## 3. Stage A — rehearsal (no production change)
+## 3. Stage A — rehearsal (no production change) — **DONE 2026-12-13, PASS**
+
+> **Result reported by the owner:**
+>
+> - Run `20261213T165441Z-f29274`, candidate `0c784d156c0a`.
+> - `release_rehearsal` `PASS`, no failed checks: upgrade `20261116_0039` → `20261211_0046` in **4.232 s**, downgrade back to `0039` in **3.341 s**.
+> - `run_end` `VERIFIED`, exit 0.
+> - The owner's checks afterwards: all 13 main containers running, restore containers removed, the production backend unchanged, 45 GiB free, 1807 MiB RAM available.
+>
+> During A1 the installer refused `IMAGE_REFERENCE_MOVED`: the A2 `docker load` had re-pointed `postgres:16-alpine` and `eclipse-mosquitto:2.0.22`. The owner bound those two images in `/etc/nexolab/backup-lite.json` to their immutable ids, without widening `approved_image_ids`. #2418 makes the installer do this itself.
+>
+> Read through the Operator Broker afterwards:
+>
+> - the candidate image is loaded as `sha256:5027cc4460ab…`, one of the manifest's two ids;
+> - the Telemetry Service still runs `recovery-75ceb4654afb` and is healthy.
 
 A1. **Install the Backup Lite update** (adds `nexolab-backup-lite-rehearsal.service`; the timer stays off):
 
@@ -128,7 +142,10 @@ Expected: `BACKEND_WINDOW_PLAN` with:
 
 M7: report PDFs now need approval by a second user; at least two approver accounts are needed for PDF reports.
 
-B1. **Off-device copy (C)** of the newest verified set, by the owner (#1631 procedure).
+B1. **Off-device copy (C)** of the newest verified set, by the owner, with the two-command wrapper of #2419 (`nexolab-dr-copy-c.py`):
+
+- once per new medium: `prepare --partition /dev/sdX1 --confirm-serial <SERIAL>`;
+- each time: `copy`, which prints `C_COPY_OK` and writes a custody receipt.
 
 B2. **Backup ≤ 26 h**: the newest `.verified.json` from Stage A or a manual run, copied for the operator account:
 
