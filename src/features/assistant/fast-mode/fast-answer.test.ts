@@ -762,7 +762,7 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
       defrostSeconds: 3_600,
       longestRunSeconds: 1_500,
       averageRunSeconds: 1_200,
-      ongoingAtEnd: false,
+      endState: "not_defrost",
       coveragePercent: 98.04,
       knownSeconds: 84_700,
       provenance: { boundToEquipmentSince: null },

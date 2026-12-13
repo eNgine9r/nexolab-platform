@@ -33,7 +33,7 @@ import type { HistoryAggregateSeries, HistorySeriesKey } from "@/lib/telemetry/h
 import { TelemetryRestClient } from "@/lib/telemetry/rest-client";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-import { summarizeDefrost } from "./defrost-cycles";
+import { defrostEndState, summarizeDefrost } from "./defrost-cycles";
 import { AssistantToolError, createReadOnlyFetch, type AssistantCredentials } from "./read-only-fetch";
 import { resolveTimeRange, type ResolvedTimeRange } from "./time-range";
 import { seriesPoints, type SeriesPoint } from "./series-points";
@@ -711,7 +711,8 @@ export type DefrostCyclesResult = {
   defrostSeconds: number | null;
   longestRunSeconds: number | null;
   averageRunSeconds: number | null;
-  ongoingAtEnd: boolean | null;
+  /** The state at the end of the period from the newest valid observation near it; «unknown» when there is none. */
+  endState: "defrost" | "not_defrost" | "unknown" | null;
   /** Time with a known controller state, as a share of the analysed period. */
   coveragePercent: number | null;
   knownSeconds: number | null;
@@ -742,7 +743,7 @@ export async function getDefrostCycles(
     defrostSeconds: null,
     longestRunSeconds: null,
     averageRunSeconds: null,
-    ongoingAtEnd: null,
+    endState: null,
     coveragePercent: null,
     knownSeconds: null,
     provenance: {
@@ -798,7 +799,7 @@ export async function getDefrostCycles(
       defrostSeconds: seconds(summary.defrostMs),
       longestRunSeconds: seconds(summary.longestRunMs),
       averageRunSeconds: seconds(summary.averageRunMs),
-      ongoingAtEnd: summary.ongoingAtEnd,
+      endState: defrostEndState(samples, analysed.to.getTime()),
       coveragePercent: coverage,
       knownSeconds: seconds(summary.knownMs),
       provenance: {

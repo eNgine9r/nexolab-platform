@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { TimelineInterval } from "@/features/refrigeration/controller-timeline";
 
-import { summarizeDefrost } from "./defrost-cycles";
+import { defrostEndState, summarizeDefrost } from "./defrost-cycles";
 
 const MIN = 60_000;
 
@@ -26,7 +26,6 @@ describe("summarizeDefrost (#2283, AI-06)", () => {
       knownMs: 90 * MIN,
       longestRunMs: 20 * MIN,
       averageRunMs: 20 * MIN,
-      ongoingAtEnd: false,
     });
   });
 
@@ -42,7 +41,6 @@ describe("summarizeDefrost (#2283, AI-06)", () => {
     expect(summary.runCount).toBe(2);
     expect(summary.confirmedStarts).toBe(0);
     expect(summary.unconfirmedRuns).toBe(2);
-    expect(summary.ongoingAtEnd).toBe(true);
   });
 
   it("splits a defrost interrupted by a gap and does not count unknown time", () => {
@@ -61,5 +59,20 @@ describe("summarizeDefrost (#2283, AI-06)", () => {
 
   it("is unavailable without any reported state", () => {
     expect(summarizeDefrost([])).toMatchObject({ status: "unavailable", runCount: 0, longestRunMs: null });
+  });
+
+  it("tells the end state only from the newest valid poll near the end (#2283 review)", () => {
+    const end = Date.parse("2026-12-13T12:00:00Z");
+    const poll = (offsetMs: number, value: number | null, quality = "valid") =>
+      ({ captured_at: new Date(end - offsetMs).toISOString(), value, quality }) as never;
+    // a defrost reading two hours before the end, then nothing: unknown, never «still running»
+    expect(defrostEndState([poll(2 * 3600_000, 3)], end)).toBe("unknown");
+    // defrost then cooling: the newest reading decides
+    expect(defrostEndState([poll(90_000, 3), poll(30_000, 0)], end)).toBe("not_defrost");
+    expect(defrostEndState([poll(30_000, 3)], end)).toBe("defrost");
+    // an invalid newest poll does not count
+    expect(defrostEndState([poll(30_000, null, "communication_error"), poll(500_000, 3)], end)).toBe(
+      "unknown",
+    );
   });
 });

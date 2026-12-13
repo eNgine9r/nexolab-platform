@@ -256,7 +256,7 @@ type DefrostCycles = {
   defrostSeconds: number | null;
   longestRunSeconds: number | null;
   averageRunSeconds: number | null;
-  ongoingAtEnd: boolean | null;
+  endState: "defrost" | "not_defrost" | "unknown" | null;
   coveragePercent: number | null;
   provenance: { boundToEquipmentSince?: string | null };
 };
@@ -315,7 +315,12 @@ function defrostCyclesText(
         `${result.unconfirmedRuns} з них почалися до періоду чи під час розриву даних: їхній початок не видно.`,
       );
     }
-    if (result.ongoingAtEnd) lines.push("Наприкінці періоду відтайка ще триває.");
+    if (result.endState === "defrost") lines.push("Наприкінці періоду контролер повідомляв відтайку.");
+    if (result.endState === "unknown") {
+      lines.push(
+        "Стан наприкінці періоду невідомий: останнього достовірного опитування поблизу кінця немає.",
+      );
+    }
     lines.push(`Покриття даних станом контролера ${coverage} %.`);
   } else {
     lines.push(`Defrosts by the controller state: ${result.runCount}; in defrost ${total}.`);
@@ -329,7 +334,11 @@ function defrostCyclesText(
         `${result.unconfirmedRuns} of them began before the period or during a data gap: their start is not seen.`,
       );
     }
-    if (result.ongoingAtEnd) lines.push("A defrost is still running at the end of the period.");
+    if (result.endState === "defrost")
+      lines.push("At the end of the period the controller reported a defrost.");
+    if (result.endState === "unknown") {
+      lines.push("The state at the end of the period is unknown: no valid poll close to the end.");
+    }
     lines.push(`Data coverage by the controller state ${coverage} %.`);
   }
   return { mode: "answer", text: lines.join("\n") };

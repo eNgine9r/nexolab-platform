@@ -1,4 +1,30 @@
 import type { TimelineInterval } from "@/features/refrigeration/controller-timeline";
+import type { TelemetrySample } from "@/lib/telemetry/types";
+
+/** The controller's reported defrost state code (`refrigeration.control_state`), as the controller screen reads it. */
+export const DEFROST_STATE_CODE = 3;
+/** The newest valid observation must be at most this old at the end of the period to tell the state there. */
+export const END_STATE_FRESHNESS_MS = 120_000;
+
+/**
+ * #2283 review: the state at the end of the period comes from the newest valid controller observation, and only when
+ * it is close to the end; otherwise it is unknown. An old defrost reading is never presented as still running.
+ */
+export function defrostEndState(
+  samples: readonly TelemetrySample[],
+  endMs: number,
+  freshnessMs: number = END_STATE_FRESHNESS_MS,
+): "defrost" | "not_defrost" | "unknown" {
+  let newest: { atMs: number; value: number } | null = null;
+  for (const sample of samples) {
+    const atMs = Date.parse(sample.captured_at);
+    if (sample.quality !== "valid" || sample.value === null || !Number.isFinite(sample.value)) continue;
+    if (!Number.isFinite(atMs) || atMs > endMs) continue;
+    if (!newest || atMs > newest.atMs) newest = { atMs, value: sample.value };
+  }
+  if (!newest || endMs - newest.atMs > freshnessMs) return "unknown";
+  return Math.trunc(newest.value) === DEFROST_STATE_CODE ? "defrost" : "not_defrost";
+}
 
 /**
  * #2283 (AI-06): defrost cycles of a controller, only from its confirmed control state (`refrigeration.control_state`,
@@ -25,8 +51,6 @@ export type DefrostSummary = {
   unconfirmedRuns: number;
   longestRunMs: number | null;
   averageRunMs: number | null;
-  /** A defrost run still on at the end of the known data. */
-  ongoingAtEnd: boolean;
 };
 
 export function summarizeDefrost(timeline: readonly TimelineInterval[]): DefrostSummary {
@@ -55,7 +79,6 @@ export function summarizeDefrost(timeline: readonly TimelineInterval[]): Defrost
   }
   const defrostMs = runs.reduce((total, run) => total + (run.toMs - run.fromMs), 0);
   const durations = runs.map((run) => run.toMs - run.fromMs);
-  const lastKnown = known.at(-1);
   return {
     status: knownMs > 0 ? "available" : "unavailable",
     knownMs,
@@ -67,6 +90,5 @@ export function summarizeDefrost(timeline: readonly TimelineInterval[]): Defrost
     averageRunMs: durations.length
       ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)
       : null,
-    ongoingAtEnd: Boolean(lastKnown?.active),
   };
 }
