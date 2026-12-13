@@ -1,3 +1,7 @@
+## 2026-12-13 — Backup Lite and release readiness (#1428, #2390)
+
+The last owner run failed the image API check. Require a fresh verified local run after #2390 before considering the timer. A local restore does not establish off-device recovery or live rendering of historical images. Production image reads require separate review. Keep the current sign-in route until its release gates pass.
+
 ## 2026-12-12 (23:40 EET) — owner decisions open after the autonomous-mode directive
 
 - **Unified frontend:** done on 2026-12-12 (HTTPS deploy and LAN switch). The retirement of `:3104` and of the Docker dashboard waits for seven days of observation, until 2026-12-19, and the owner's approval per step (#2366).
