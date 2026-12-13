@@ -214,6 +214,35 @@ class StageTests(Fixture):
         self.assertEqual(receipt["release_rehearsal"]["status"], "NOT_RUN")
         self.assertFalse(any(event[0] == "alembic" for event in restore.events))
 
+    def test_the_real_service_start_runs_again_for_the_candidate_and_the_previous_image(self) -> None:
+        """#2405 review: each start writes its own env file; a second start never collides with the first."""
+        class RealStart(RehearsingRestore):
+            def start_telemetry(self, image=None):
+                self.events.append(("start", image or self.config.images["telemetry"]))
+                self.os_access, self.os_secret = getattr(self, "os_access", "a"), getattr(self, "os_secret", "s")
+                self.pg_password = getattr(self, "pg_password", "p")
+                ir.Restore.start_telemetry(self, image)
+
+        restore = self.rehearsal(cls=RealStart)
+        receipt = restore.run()
+        self.assertEqual(receipt["status"], "LOCAL_RESTORE_VERIFIED", receipt.get("failed_checks"))
+        self.assertEqual(receipt["release_rehearsal"]["status"], "PASS", receipt["release_rehearsal"]["failed_checks"])
+        runs = [call for call in restore.raw_docker.calls if call[:2] == ["run", "-d"] and "--env-file" in call
+                and any(part.endswith(".env") and "telemetry" in part for part in call)]
+        env_files = [call[call.index("--env-file") + 1] for call in runs]
+        self.assertEqual([Path(f).name for f in env_files], ["telemetry.env", "telemetry-2.env", "telemetry-3.env"])
+        self.assertEqual([call[-1] for call in runs],
+                         [restore.config.images["telemetry"], SPEC["candidate_image"], restore.config.images["telemetry"]])
+
+    def test_an_os_error_in_the_rehearsal_is_contained(self) -> None:
+        class Broken(RehearsingRestore):
+            def _timed_alembic(self, image, *args):
+                raise FileExistsError("env file")
+
+        receipt = self.rehearsal(cls=Broken).run()
+        self.assertEqual(receipt["status"], "LOCAL_RESTORE_VERIFIED")
+        self.assertEqual(receipt["release_rehearsal"]["failed_checks"], ["release.completed"])
+
     def test_a_restore_without_the_option_has_no_rehearsal(self) -> None:
         config = ir.load_config(restore_tests.local_config(self.tmp, self.bundle, self.receipt_path, self.key))
         restore = RehearsingRestore(config, docker=CandidateDocker(), environ={}, resolve=lambda _h: [],

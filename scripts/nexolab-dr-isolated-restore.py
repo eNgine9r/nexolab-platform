@@ -1734,6 +1734,7 @@ class Restore:
         # #2405: the release rehearsal probes the candidate and the previous image with the same restored key
         self._keep_signing_key = False
         self._migrate_env: Path | None = None
+        self._telemetry_starts = 0
         self.check_account: dict[str, str] | None = None
 
     # -- isolation ---------------------------------------------------------
@@ -2368,7 +2369,10 @@ class Restore:
         auth = self.config.local_auth
         organization = ((self.check_account or {}).get("organization_id", DEFAULT_ORGANIZATION_ID)
                         if self.config.local else auth["organization_id"])
-        env = self._env_file("telemetry.env", restored_telemetry_env(
+        # #2405: each start gets its own env file (they are created O_EXCL); the release rehearsal starts it again
+        self._telemetry_starts += 1
+        name = "telemetry.env" if self._telemetry_starts == 1 else f"telemetry-{self._telemetry_starts}.env"
+        env = self._env_file(name, restored_telemetry_env(
             database_url=self._database_url(), bucket=self.config.bucket,
             object_storage_host=self.containers["object-storage"], access_key=self.os_access,
             secret_key=self.os_secret, organization_id=organization, issuer=auth["issuer"],
@@ -2749,7 +2753,7 @@ class Restore:
             _, ready = self.wait_ready()
             rehearsal.add("release.previous_image_ready", ready.get("database") == "ready", ready)
             block["previous_application"] = self._staged_probe("release.previous.", dashboards, rehearsal)
-        except (RestoreFailed, Refused, ValueError, KeyError, IndexError) as exc:
+        except (RestoreFailed, Refused, OSError, ValueError, KeyError, IndexError) as exc:
             rehearsal.add("release.completed", False, {"error": type(exc).__name__, "message": str(exc)[:400]})
         finally:
             self.checks = verification

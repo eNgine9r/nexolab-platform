@@ -100,8 +100,12 @@ class ReleaseRoundTripTests(unittest.TestCase):
         return [name for name in names.split(",") if name]
 
     def counts(self, tables: list[str]) -> dict[str, int]:
-        parts = ", ".join(f"'{name}', (SELECT count(*) FROM ONLY public.\"{name}\")" for name in tables)
-        return json.loads(self.psql(f"SELECT json_build_object({parts})::text;"))
+        counts: dict[str, int] = {}
+        for start in range(0, len(tables), 40):  # json_build_object takes at most 100 arguments
+            parts = ", ".join(f"'{name}', (SELECT count(*) FROM ONLY public.\"{name}\")"
+                              for name in tables[start:start + 40])
+            counts.update(json.loads(self.psql(f"SELECT json_build_object({parts})::text;")))
+        return counts
 
     def alembic(self, image: str, *args: str) -> tuple[float, str]:
         started = time.monotonic()
