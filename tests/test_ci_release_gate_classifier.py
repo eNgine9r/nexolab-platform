@@ -62,6 +62,10 @@ class PathCategoryTests(unittest.TestCase):
             "infrastructure/systemd/nexolab-dr-backup.service": "critical-infra",
             "scripts/nexolab-dr-scheduled-backup.py": "critical-infra",
             "security/disaster-recovery-assets.json": "critical-infra",
+            # #2361 review: a service's host deployment files are infrastructure
+            "services/nexolab-mcp/deploy/nexolab-mcp.service": "critical-infra",
+            "services/nexolab-mcp/deploy/compose.mcp.yaml": "critical-infra",
+            "services/telemetry-service/Dockerfile": "backend-compatible",
             # #2361 review: development validators are named one by one; recovery validators stay critical
             "scripts/validate-project-state.py": "no-runtime",
             "scripts/classify-release-gate.py": "no-runtime",
@@ -145,6 +149,14 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(string, [])
         inline = crg.revision_findings(revision('    op.execute(sa.text("SELECT 1"))', '    op.execute("SELECT 2")'))
         self.assertEqual(inline, [])
+
+    def test_anonymous_blocks_are_opaque(self) -> None:
+        """#2361 review: DO $$ BEGIN CALL purge_readings(); END $$ runs code that cannot be read."""
+        for statement in ("DO $$ BEGIN CALL purge_readings(); END $$;", "DO $$ BEGIN PERFORM purge(); END $$",
+                          "do language plpgsql $body$ begin perform purge(); end $body$"):
+            with self.subTest(statement=statement):
+                found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
+                self.assertTrue(any("anonymous DO block" in f or "CALL of a stored procedure" in f for f in found), found)
 
     def test_aliases_indirect_calls_and_operation_objects(self) -> None:
         """#2361 review: mutation through an alias; getattr(op, "execute")(…); op.invoke(DropTableOp(…))."""
@@ -339,7 +351,8 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(statement=statement):
                 found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
                 self.assertIn("destructive SQL outside downgrade(): UPDATE/MERGE overwrites stored values", found)
-        for statement in ("CALL purge_readings()", "call maintenance.purge(1); SELECT 1", "SELECT 1; CALL p()"):
+        for statement in ("CALL purge_readings()", "call maintenance.purge(1); SELECT 1", "SELECT 1; CALL p()",
+                          "CREATE PROCEDURE x() LANGUAGE sql AS $p$ CALL y() $p$"):
             with self.subTest(statement=statement):
                 found = crg.revision_findings(revision(f'    op.execute("{statement}")', '    op.execute("SELECT 1")'))
                 self.assertIn("destructive SQL outside downgrade(): CALL of a stored procedure", found)
@@ -583,9 +596,11 @@ class RevisionTests(unittest.TestCase):
         versions = ROOT / "services" / "telemetry-service" / "migrations" / "versions"
         flagged = sorted(path.name for path in versions.glob("2*.py") if crg.revision_findings(path.read_text()))
         # 0024 builds its INSERT text with a join, which the scan cannot read: flagged conservatively.
-        # 0008, 0009, 0021 and 0023 overwrite stored values (backfills, a normalisation, an upsert).
+        # 0008, 0009, 0021 and 0023 overwrite stored values (backfills, a normalisation, an upsert); 0018 runs an
+        # anonymous DO block.
         self.assertEqual(flagged, ["20260725_0008_add_security_rbac_audit.py",
                                    "20260726_0009_scope_test_sessions_to_organizations.py",
+                                   "20260729_0018_backfill_refrigeration_equipment_from_layouts.py",
                                    "20260731_0021_normalize_refrigeration_sensor_capacity.py",
                                    "20260807_0023_add_telemetry_latest_projection.py",
                                    "20260807_0024_add_local_membership_permissions.py",

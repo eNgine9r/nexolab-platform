@@ -35,7 +35,7 @@ import json
 import re
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 ORDER = ("no-runtime", "frontend", "backend-compatible", "postgres-migration", "critical-infra", "irreversible-data")
 
@@ -87,7 +87,9 @@ LINE_COMMENT = re.compile(r"--[^\n]*")
 _IDENT = r'(?:"(?:[^"]|"")+"|[^\W\d][\w$]*)'
 _QUALIFIED = _IDENT + r"(?:\s*\.\s*" + _IDENT + r")*"
 # #2361 review: CALL runs a stored procedure whose effects cannot be read from the migration
-PROCEDURE_CALL = re.compile(r"(?:^|;)\s*CALL\s+" + _QUALIFIED + r"\s*\(", re.IGNORECASE)
+PROCEDURE_CALL = re.compile(r"\bCALL\s+" + _QUALIFIED + r"\s*\(", re.IGNORECASE)
+# #2361 review: an anonymous DO block runs procedural code (CALL, PERFORM, dynamic SQL …) that cannot be inspected
+ANONYMOUS_BLOCK = re.compile(r"\bDO\s+(?:LANGUAGE\s+\w+\s+)?(?:\$|')", re.IGNORECASE)
 OVERWRITE_SQL = re.compile(
     r"\bUPDATE\s+(?:ONLY\s+)?" + _QUALIFIED + r"\s*\*?(?:\s+(?:AS\s+)?" + _IDENT + r")?\s+SET\b"
     r"|\bDO\s+UPDATE\s+SET\b|\bMERGE\s+INTO\b"
@@ -183,6 +185,8 @@ def _destructive(text: str, complete: bool = False) -> str | None:
             return "dynamic EXECUTE"
         if PROCEDURE_CALL.search(candidate):
             return "CALL of a stored procedure"
+        if ANONYMOUS_BLOCK.search(candidate):
+            return "anonymous DO block"
         hit = DESTRUCTIVE_SQL.search(candidate)
         if hit:
             return " ".join(hit.group(1).upper().split())
@@ -291,6 +295,11 @@ def path_rule(path: str) -> tuple[str | None, frozenset[str] | None]:
         # owner tools and units shipped under docs/operations are installed on the host by the owner
         if path.endswith(".md") or not path.startswith("docs/operations/"):
             return "no-runtime", None
+        return "critical-infra", frozenset({"host"})
+    # #2361 review: a service's host deployment files (systemd units, its own Compose file, a deploy/ folder) are
+    # installed on the host, not built into its image
+    if path.startswith("services/") and ("/deploy/" in path or path.endswith((".service", ".timer", ".socket"))
+                                         or PurePosixPath(path).name.startswith("compose")):
         return "critical-infra", frozenset({"host"})
     if path in FRONTEND_FILES or path.startswith(FRONTEND_PREFIXES):
         return "frontend", frozenset({"frontend"})
