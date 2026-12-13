@@ -138,8 +138,29 @@ class RevisionTests(unittest.TestCase):
             '    SQL = sa.text("SELECT 1")\n    SQL.text = "DROP" + " TABLE old_data"\n    op.execute(SQL)',
             '    op.create_table("old_data")'))
         self.assertIn("upgrade() executes an expression that cannot be inspected", local)
-        untouched = crg.revision_findings(revision("    op.execute(SQL)", '    op.execute("SELECT 2")', prelude))
-        self.assertEqual(untouched, [])
+        # a name holding a text() object is never trusted (mutable, also through aliases); a string constant is
+        by_name = crg.revision_findings(revision("    op.execute(SQL)", '    op.execute("SELECT 2")', prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", by_name)
+        string = crg.revision_findings(revision("    op.execute(SQL)", '    op.execute("SELECT 2")', 'SQL = "SELECT 1"\n'))
+        self.assertEqual(string, [])
+        inline = crg.revision_findings(revision('    op.execute(sa.text("SELECT 1"))', '    op.execute("SELECT 2")'))
+        self.assertEqual(inline, [])
+
+    def test_aliases_indirect_calls_and_operation_objects(self) -> None:
+        """#2361 review: mutation through an alias; getattr(op, "execute")(…); op.invoke(DropTableOp(…))."""
+        aliased = crg.revision_findings(revision(
+            '    alias = SQL\n    alias.text = "DROP" + " TABLE old_data"\n    op.execute(SQL)',
+            '    op.create_table("old_data")', 'SQL = sa.text("SELECT 1")\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", aliased)
+        for call in ('getattr(op, "execute")("DROP" + " TABLE old_data")', 'OPS["execute"]("x")',
+                     '(lambda: op.drop_table("t"))()'):
+            with self.subTest(call=call):
+                found = crg.revision_findings(revision(f"    {call}", '    op.create_table("old_data")'))
+                self.assertIn("upgrade() makes an indirect call that cannot be inspected", found)
+        operation = crg.revision_findings(revision('    op.invoke(ops.DropTableOp("old_data"))', '    op.create_table("old_data")'))
+        self.assertIn("upgrade() calls DropTableOp", operation)
+        schema_only = crg.revision_findings(revision('    op.invoke(ops.DropIndexOp("ix"))', '    op.create_index("ix", "t", ["c"])'))
+        self.assertEqual(schema_only, [])
 
     def test_match_captures_and_star_imports_rebind_names(self) -> None:
         """#2361 review: `case SQL:` rebinds SQL; `from x import *` can rebind anything."""

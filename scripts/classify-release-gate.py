@@ -196,7 +196,12 @@ DESTRUCTIVE_OPS = {"drop_table", "drop_column", "delete"}  # `delete`: t.delete(
 # (Alembic, SQLAlchemy Table.drop(), metadata.drop_all(), query.delete(), batch_op.drop_column, …). Index and
 # constraint drops change the schema only and lose no rows or values.
 DESTRUCTIVE_VERB = re.compile(r"(?:^|_)(?:drop|delete|truncate|purge|clear|remove)(?:_|$)", re.IGNORECASE)
-SCHEMA_ONLY_DROPS = {"drop_index", "drop_constraint"}
+SCHEMA_ONLY_DROPS = {"drop_index", "drop_constraint", "drop_index_op", "drop_constraint_op"}
+
+
+def _snake(name: str) -> str:
+    """CamelCase to snake_case, so `DropTableOp` reads as drop_table_op (#2361 review)."""
+    return re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "_", name).lower()
 # #2361 review: an ORM session writes without any SQL text or execute() call (query().update(), merge(), flush(),
 # bulk_*_mappings, …); any session use in upgrade-reachable code is uninspectable
 ORM_NAMES = {"Session", "sessionmaker", "scoped_session"}
@@ -535,15 +540,13 @@ def _loop_bindings(function) -> dict[str, ast.AST]:
 
 
 def _literal_sql(value: ast.AST) -> bool:
-    """A string, an f-string, or text(...)/.bindparams() of one; never a name, subscript or collection."""
+    """An immutable SQL value a name may be trusted with: a string, an f-string, or a tuple of those. A text(...)
+    object is mutable (`.text` can be reassigned, also through an alias), so a name holding one is never trusted;
+    text(...) is inspected only where it is passed straight to an execute call (#2361 review)."""
     if isinstance(value, (ast.Constant, ast.JoinedStr)):
         return True
-    if isinstance(value, ast.Call):
-        if isinstance(value.func, ast.Attribute) and value.func.attr == "bindparams":
-            return _literal_sql(value.func.value)
-        name = value.func.id if isinstance(value.func, ast.Name) else getattr(value.func, "attr", "")
-        sql = _text_arguments(value) if name == "text" else None
-        return sql is not None and all(_literal_sql(arg) for arg in sql)
+    if isinstance(value, ast.Tuple):
+        return all(_literal_sql(element) for element in value.elts)
     return False
 
 
@@ -743,7 +746,8 @@ def revision_findings(source: str) -> list[str]:
             targets = ([t for t in node.targets] if isinstance(node, ast.Assign) else [node.target])
             names = [t.id for t in targets if isinstance(t, ast.Name)]
             forget(name for t in targets if not isinstance(t, ast.Name) for name in _target_names(t))
-            if names and _inspectable(node.value, constants, values=values, sink=rendered):
+            if names and _literal_sql(node.value) and _inspectable(node.value, constants, values=values,
+                                                                   sink=rendered):
                 options = _strings(node.value, values, {})
                 constants.update(names)
                 for name in names:
@@ -788,6 +792,10 @@ def revision_findings(source: str) -> list[str]:
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
+                # #2361 review: a call whose target is computed (getattr(op, "execute")(…), ops["x"](…), a lambda or a
+                # call's result) cannot be resolved, so its effect cannot be inspected
+                if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):
+                    findings.append("upgrade() makes an indirect call that cannot be inspected")
                 if isinstance(node, ast.Attribute) and node.attr == "callproc":
                     findings.append("upgrade() calls a stored procedure that cannot be inspected")
                 if ((isinstance(node, ast.Name) and node.id in ORM_NAMES)
@@ -799,7 +807,7 @@ def revision_findings(source: str) -> list[str]:
                         and any(k.arg in ("type_", "postgresql_using") or k.arg is None for k in node.keywords)):
                     findings.append("upgrade() changes a column type (values may be rewritten)")
                 if isinstance(node, ast.Attribute) and (node.attr in DESTRUCTIVE_OPS or (
-                        DESTRUCTIVE_VERB.search(node.attr) and node.attr not in SCHEMA_ONLY_DROPS)):
+                        DESTRUCTIVE_VERB.search(_snake(node.attr)) and _snake(node.attr) not in SCHEMA_ONLY_DROPS)):
                     findings.append(f"upgrade() calls {node.attr}")
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                         and _executes(node.func.attr)
