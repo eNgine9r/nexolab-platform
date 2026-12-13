@@ -1092,6 +1092,25 @@ def _branch_truth(test, dialects: set[str]) -> bool | None:
     return None
 
 
+def _local_aliases(function) -> dict[str, str]:
+    """Names bound exactly once in the function, by `name = other_name`."""
+    stores: dict[str, int] = {}
+    for node in ast.walk(function):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            stores[node.id] = stores.get(node.id, 0) + 1
+    return {node.targets[0].id: node.value.id for node in ast.walk(function)
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)
+            and isinstance(node.value, ast.Name) and stores.get(node.targets[0].id) == 1}
+
+
+def _resolve_alias(name: str, aliases: dict[str, str]) -> str:
+    seen = {name}
+    while name in aliases and aliases[name] not in seen:
+        name = aliases[name]
+        seen.add(name)
+    return name
+
+
 def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> bool:
     """The function raises or exits on every path: no reachable return, and its body never falls off its end, also
     through helpers that never return (#2361 review: an operation followed by `if True: raise …` is rolled back with
@@ -1107,9 +1126,13 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> boo
     local = {**scope, **{node.name: node for node in function.body
                          if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
 
+    aliases = _local_aliases(function)
+
     def ends_call(call) -> bool:
-        return isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in local and \
-            _never_returns(local[call.func.id], local, inner)
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
+            return False
+        name = _resolve_alias(call.func.id, aliases)  # `fail = _unsupported; fail()` (#2361 review)
+        return name in local and _never_returns(local[name], local, inner)
 
     def may_return(statements) -> bool:
         """A return is reachable in this block: before anything that raises on every path."""
@@ -1166,6 +1189,7 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         return False
     dialects = _dialect_names(function)
     inner = seen | {id(function)}
+    aliases = _local_aliases(function)
     # a parameter or any name bound in the function shadows the module tuple or helper of the same name (#2361
     # review: `_undo(tables)` called as `_undo(())`; `_undo = lambda: None; _undo()`)
     arguments = function.args
@@ -1191,8 +1215,9 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         if isinstance(call.func, ast.Attribute):
             return call.func.attr in ALEMBIC_OPERATIONS or _executes(call.func.attr)
         if isinstance(call.func, ast.Name):
-            if call.func.id in scope:
-                return _runs_operation(scope[call.func.id], helpers, sequences, callables, inner)
+            resolved = _resolve_alias(call.func.id, aliases)
+            if resolved in scope:
+                return _runs_operation(scope[resolved], helpers, sequences, callables, inner)
             if call.func.id in local:
                 return False  # rebound here: whatever it was imported or defined as no longer applies
             return any(name in ALEMBIC_OPERATIONS or _executes(name)
@@ -1200,9 +1225,18 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         return False
 
     def ends_call(call) -> bool:
-        """A call to a local helper that raises or exits on every path, directly or through another such helper."""
-        return isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id in scope and \
-            _never_returns(scope[call.func.id], scope)
+        """A call to a local helper that raises or exits on every path, directly or through another such helper,
+        also through an alias (`fail = _unsupported; fail()`, #2361 review). A call to any other locally bound name
+        (a parameter, a computed callable) may never return either, so no later rollback work counts after it."""
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
+            return False
+        resolved = _resolve_alias(call.func.id, aliases)
+        if resolved in scope:
+            return _never_returns(scope[resolved], scope)
+        originals = (callables or {}).get(call.func.id, set())
+        if any(original in scope and _never_returns(scope[original], scope) for original in originals):
+            return True
+        return call.func.id in local
 
     def block(statements) -> bool:
         for statement in statements:
