@@ -92,6 +92,36 @@ class Fixture(unittest.TestCase):
             {"status": status, "verified_at": verified_at, "bundle": {"file": f"{stem}.nxs"}}), encoding="utf-8")
 
 
+class ChildCleanupTests(unittest.TestCase):
+    def test_an_interrupted_child_gets_sigterm_and_cleans_up_before_any_kill(self) -> None:
+        """#2419 review: the #1631 copy must remove its .partial file, so it gets a catchable SIGTERM first."""
+        import os
+        import threading
+        import time
+
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / "cleaned"
+            ready = Path(directory) / "ready"
+            child = ("import pathlib, signal, sys, time\n"
+                     f"def done(*_):\n pathlib.Path({str(marker)!r}).write_text('ok'); sys.exit(0)\n"
+                     "signal.signal(signal.SIGTERM, done)\n"
+                     f"pathlib.Path({str(ready)!r}).write_text('1')\n"
+                     "time.sleep(30)\n")
+            previous = cc.signal.signal(cc.signal.SIGTERM, cc._terminate)
+            self.addCleanup(cc.signal.signal, cc.signal.SIGTERM, previous)
+            self.addCleanup(setattr, cc, "_INTERRUPTED", False)
+
+            def send() -> None:
+                deadline = time.monotonic() + 10
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                os.kill(os.getpid(), cc.signal.SIGTERM)
+            threading.Thread(target=send, daemon=True).start()
+            with self.assertRaises(cc.Interrupted):
+                cc.run([sys.executable, "-c", child], timeout=20)
+            self.assertEqual(marker.read_text(encoding="utf-8"), "ok")
+
+
 class SelectionTests(Fixture):
     def test_the_newest_verified_set_with_its_files_is_chosen(self) -> None:
         self.set_("nexolab-dr-20261212T070408Z-a", "2026-12-12T07:20:00Z")
@@ -173,6 +203,7 @@ class CopyTests(Fixture):
             return host(argv, timeout=timeout, check=check)
         handlers = {sig: cc.signal.getsignal(sig) for sig in (cc.signal.SIGTERM, cc.signal.SIGHUP, cc.signal.SIGINT)}
         self.addCleanup(lambda: [cc.signal.signal(sig, handler) for sig, handler in handlers.items()])
+        self.addCleanup(setattr, cc, "_INTERRUPTED", False)
         with mock.patch.object(cc, "run", signalled), mock.patch.object(cc.os, "geteuid", return_value=0), \
                 mock.patch("builtins.print") as printed:
             self.assertEqual(cc.main(["copy"]), 1)

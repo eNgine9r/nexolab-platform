@@ -52,16 +52,38 @@ class StepFailed(Exception):
 
 
 class Interrupted(StepFailed):
-    """SIGTERM/SIGHUP/SIGINT: raised inside the wait, so subprocess.run kills and reaps the active child and every
-    finally block (the unmount) runs before the exit."""
+    """SIGTERM/SIGHUP/SIGINT: raised inside the wait; the active child gets SIGTERM first (the #1631 tool removes its
+    partial file), and every finally block (the unmount) runs before the exit."""
+
+
+CHILD_GRACE_SECONDS = 60
+_INTERRUPTED = False
 
 
 def _terminate(signum, _frame) -> None:
+    global _INTERRUPTED
+    if _INTERRUPTED:  # already unwinding: let the cleanup finish
+        return
+    _INTERRUPTED = True
     raise Interrupted(f"stopped by signal {signum}; the active step was stopped and the medium unmounted")
 
 
 def run(argv: list[str], timeout: int = 600, check: bool = True) -> subprocess.CompletedProcess:
-    result = subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False)
+    """#2419 review: on an interruption or a timeout the child first gets SIGTERM and up to CHILD_GRACE_SECONDS to
+    clean up (the #1631 copy removes its .partial file); only then SIGKILL. Never SIGKILL first."""
+    process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        out, err = process.communicate(timeout=timeout)
+    except BaseException:
+        if process.poll() is None:
+            process.send_signal(signal.SIGTERM)
+            try:
+                process.communicate(timeout=CHILD_GRACE_SECONDS)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.communicate()
+        raise
+    result = subprocess.CompletedProcess(argv, process.returncode, out, err)
     if check and result.returncode != 0:
         raise StepFailed(f"{' '.join(argv[:4])} exited {result.returncode}: {(result.stderr or result.stdout)[-400:]}")
     return result
