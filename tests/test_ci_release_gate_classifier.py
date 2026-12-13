@@ -421,6 +421,9 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    if flag:\n        _fail()'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
+        module_alias = crg.revision_findings(revision(
+            rename, '    op.rename_table("readings_v2", "readings")\n    fail()', failing + 'fail = _fail\n'))
+        self.assertIn("downgrade() raises", module_alias)
         short_circuit = crg.revision_findings(revision(
             rename, '    op.rename_table("readings_v2", "readings")\n    return flag and _fail()', failing))
         self.assertEqual(short_circuit, [])

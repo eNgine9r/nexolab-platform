@@ -1111,7 +1111,8 @@ def _resolve_alias(name: str, aliases: dict[str, str]) -> str:
     return name
 
 
-def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> bool:
+def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
+                   callables: dict[str, set[str]] | None = None) -> bool:
     """The function raises or exits on every path: no reachable return, and its body never falls off its end, also
     through helpers that never return (#2361 review: an operation followed by `if True: raise …` is rolled back with
     the failing transaction)."""
@@ -1132,7 +1133,11 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> boo
         if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
             return False
         name = _resolve_alias(call.func.id, aliases)  # `fail = _unsupported; fail()` (#2361 review)
-        return name in local and _never_returns(local[name], local, inner)
+        if name in local:
+            return _never_returns(local[name], local, inner, callables)
+        # a module-level alias (`fail = _unsupported` at module scope) stands for its originals (#2361 review)
+        return any(original in local and _never_returns(local[original], local, inner, callables)
+                   for original in (callables or {}).get(call.func.id, set()))
 
     def may_return(statements) -> bool:
         """A return is reachable in this block: before anything that raises on every path."""
@@ -1232,9 +1237,10 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
             return False
         resolved = _resolve_alias(call.func.id, aliases)
         if resolved in scope:
-            return _never_returns(scope[resolved], scope)
+            return _never_returns(scope[resolved], scope, callables=callables)
         originals = (callables or {}).get(call.func.id, set())
-        if any(original in scope and _never_returns(scope[original], scope) for original in originals):
+        if any(original in scope and _never_returns(scope[original], scope, callables=callables)
+               for original in originals):
             return True
         return call.func.id in local
 
@@ -1623,7 +1629,8 @@ def revision_findings(source: str) -> list[str]:
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
     if downgrade is None:
         findings.append("no downgrade()")
-    elif _always_raises(downgrade, helpers) or _never_returns(downgrade, _bound_once(helpers, tree)):
+    elif _always_raises(downgrade, helpers) or _never_returns(downgrade, _bound_once(helpers, tree),
+                                                              callables=callable_names):
         findings.append("downgrade() raises")
     elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
