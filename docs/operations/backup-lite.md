@@ -151,7 +151,7 @@ The copy into a private temporary directory keeps the files from changing after 
 2. checks that the DR-A tools in `/usr/local/lib/nexolab-dr/` (`nexolab-dr-scheduled-backup.py`, `nexolab-dr-stream.py`, `nexolab-volume-archive.py`) are byte-identical to the package copies;
 3. checks that Backup Lite is not running;
 4. derives `/etc/nexolab/backup-lite.json` from the running host, with no `CONFIRM-` value left:
-   - `images` and `approved_image_ids`: the image reference and ID of the one running `nexolab-central` container of each of telemetry-service, postgres, minio and mqtt. The reference must still name the running image;
+   - `images` and `approved_image_ids`: the immutable image ID of the one running `nexolab-central` container of each of telemetry-service, postgres, minio and mqtt. The restore check names each image by that ID, never by its tag. Loading a release bundle may re-point a tag such as `postgres:16-alpine` to another image, which blocked the first install on 2026-12-13; a moved tag now changes nothing;
    - `production_hosts`: this host's name and its global addresses (`ip -j address`), without Docker bridges, loopback, link-local or temporary addresses;
    - `dr_config`: the `--config` of the installed `nexolab-dr-backup.service` (default `/etc/nexolab/dr-backup.json`). Its `output_dir` must be `/var/backups/nexolab/dr` and its key file must exist; the key is never opened. The PostgreSQL user and database come from its `pg_dump` command;
    - the object storage bucket: only the `OBJECT_STORAGE_BUCKET` entry is read from the telemetry container;

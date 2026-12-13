@@ -11,9 +11,10 @@ Steps. Steps 1 to 4 only read; any refusal there changes nothing on the host:
 2. the DR-A tools in /usr/local/lib/nexolab-dr must be byte-identical to the package copies;
 3. Backup Lite must not be running (systemctl is-active);
 4. derive /etc/nexolab/backup-lite.json from the running host, with no CONFIRM- value left:
-   * image references and IDs of the running production containers (docker ps/inspect, compose project
+   * the immutable image IDs of the running production containers (docker ps/inspect, compose project
      nexolab-central: telemetry-service, postgres, minio (VersityGW object storage), mqtt). Each must have exactly
-     one running container whose image reference still names the running image;
+     one running container. The restore check names each image by that ID, never by its tag: loading a release
+     bundle re-points tags such as postgres:16-alpine to other images, and a tag must not change what is restored;
    * this host's name and global addresses (ip -j address) for production_hosts;
    * the DR config path from the installed nexolab-dr-backup.service (default /etc/nexolab/dr-backup.json), and the
      PostgreSQL user and database from its pg_dump command;
@@ -417,16 +418,17 @@ def running_images(host: Host) -> dict[str, dict[str, str]]:
                                                f"(expected {COMPOSE_PROJECT}-{service}-1)")
         if len(matches) > 1:
             raise Refused("CONTAINER_AMBIGUOUS", f"{len(matches)} running '{service}' containers: {', '.join(names)}")
-        reference, image_id = matches[0].get("image_ref"), matches[0].get("image_id")
-        if not isinstance(reference, str) or not IMAGE_REF.fullmatch(reference):
-            raise Refused("IMAGE_REFERENCE_INVALID", f"{names[0]} has no usable image reference")
+        tag, image_id = matches[0].get("image_ref"), matches[0].get("image_id")
         if not isinstance(image_id, str) or not IMAGE_ID.fullmatch(image_id):
             raise Refused("IMAGE_ID_INVALID", f"{names[0]} has no sha256 image id")
-        resolved = host.run(["docker", "image", "inspect", "--format", "{{.Id}}", "--", reference], 60)
+        resolved = host.run(["docker", "image", "inspect", "--format", "{{.Id}}", "--", image_id], 60)
         if resolved.returncode != 0 or resolved.stdout.strip() != image_id:
-            raise Refused("IMAGE_REFERENCE_MOVED", f"{reference} no longer names the image {names[0]} runs "
-                                                   f"({image_id[:19]}...); finish or roll back the release, re-run")
-        images[role] = {"container": names[0], "reference": reference, "id": image_id}
+            raise Refused("IMAGE_ID_UNAVAILABLE", f"the image {names[0]} runs ({image_id[:19]}...) is not in the "
+                                                  "local image store")
+        # The running image itself, by its immutable id. A tag (here only for the record) may already name another
+        # image, for example after `docker load` of a release bundle re-pointed postgres:16-alpine (2026-12-13).
+        images[role] = {"container": names[0], "reference": image_id, "id": image_id,
+                        "tag": tag if isinstance(tag, str) and IMAGE_REF.fullmatch(tag) else ""}
     return images
 
 
@@ -684,7 +686,7 @@ def install(package: Path, sums_sha256: str, host: Host) -> int:
         images = running_images(host)
         for role in IMAGE_ROLES:
             item = images[role]
-            host.out(f"IMAGE {role} {item['reference']} {item['id']} ({item['container']})")
+            host.out(f"IMAGE {role} {item['id']} tag={item['tag'] or '-'} ({item['container']})")
         default_bucket = str((template["restore"].get("object_storage") or {}).get("bucket", ""))
         bucket = object_storage_bucket(host, images["telemetry"]["container"], default_bucket)
         hosts = production_hosts(host)
