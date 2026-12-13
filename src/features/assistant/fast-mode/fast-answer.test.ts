@@ -752,6 +752,63 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(lines[1]).toContain("115-2");
   });
 
+  it("answers defrost cycles only from the controller state, or says why there are none (#2283, AI-06)", async () => {
+    const cycles = {
+      status: "available",
+      equipmentId: "cab-1",
+      runCount: 3,
+      confirmedStarts: 2,
+      unconfirmedRuns: 1,
+      defrostSeconds: 3_600,
+      longestRunSeconds: 1_500,
+      averageRunSeconds: 1_200,
+      ongoingAtEnd: false,
+      coveragePercent: 98.04,
+      knownSeconds: 84_700,
+      provenance: { boundToEquipmentSince: null },
+    };
+    const { run, calls } = fakeTools({ get_defrost_cycles: () => cycles });
+    const result = await answerFastQuery("Скільки було розморожувань вітрини?", run, OPTIONS);
+    expect(result.mode).toBe("answer");
+    expect(result.text).toBe(
+      [
+        "CoolesSlim VCC L1250 · останні 24 години",
+        "Відтайок за станом контролера: 3; у відтайці 1 год 0 хв.",
+        "Найдовша 25 хв 0 с, середня 20 хв 0 с.",
+        "1 з них почалися до періоду чи під час розриву даних: їхній початок не видно.",
+        "Покриття даних станом контролера 98.0 %.",
+      ].join("\n"),
+    );
+    expect(calls.map((call) => call.name)).toEqual([
+      "list_equipment",
+      "get_current_readings",
+      "get_defrost_cycles",
+    ]);
+    expect(calls[2].params).toEqual({ equipmentId: "cab-1", timeRange: { type: "relative", hours: 24 } });
+    expect(result.evidence.at(-1)?.tool).toBe("get_defrost_cycles");
+
+    const english = await answerFastQuery("how many defrosts of CoolesSlim yesterday", run, OPTIONS);
+    expect(english.text).toContain("Defrosts by the controller state: 3");
+
+    // no controller state: said, never estimated from temperatures
+    const none = fakeTools({
+      get_defrost_cycles: () => ({
+        ...cycles,
+        status: "unavailable",
+        reason: "no valid controller state in the period",
+        runCount: null,
+      }),
+    });
+    const missing = await answerFastQuery("Скільки було розморожувань вітрини?", none.run, OPTIONS);
+    expect(missing.mode).toBe("unavailable");
+    expect(missing.text).toContain("не оцінюються з температур");
+    // a command to start a defrost stays refused: the tool only reads
+    const command = fakeTools({ get_defrost_cycles: () => cycles });
+    const refused = await answerFastQuery("Запусти відтайку вітрини", command.run, OPTIONS);
+    expect(refused.mode).not.toBe("answer");
+    expect(command.calls.map((call) => call.name)).not.toContain("get_defrost_cycles");
+  });
+
   it("answers the compressor duty with its coverage, or says why there is none (#2283, AI-06)", async () => {
     const runtime = {
       status: "available",

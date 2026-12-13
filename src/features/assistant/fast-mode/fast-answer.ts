@@ -56,7 +56,8 @@ type Statistics = {
 
 type ToolList<T> = { status: "available" | "unavailable"; reason?: string; items: T[] };
 
-const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set(["energy_statistics", "defrost_events"]);
+// #2283 (AI-06): defrost cycles are answered from the controller's confirmed state (`get_defrost_cycles`)
+const NOT_IN_FAST_MODE: ReadonlySet<FastIntent> = new Set(["energy_statistics"]);
 
 const UNIT_TEXT: Record<string, string> = {
   degC: "°C",
@@ -242,6 +243,94 @@ function compressorRuntimeText(
     lines.push(`Kwork (compressor duty): ${formatNumber(result.dutyPercent)} % of the time with valid data.`);
     lines.push(`Running ${running} of ${observed} observed; data coverage ${coverage} %.`);
     lines.push(`Starts: ${result.startCount ?? 0}; data breaks: ${result.continuityBreaks ?? 0}.`);
+  }
+  return { mode: "answer", text: lines.join("\n") };
+}
+
+type DefrostCycles = {
+  status: "available" | "unavailable";
+  reason?: string;
+  runCount: number | null;
+  confirmedStarts: number | null;
+  unconfirmedRuns: number | null;
+  defrostSeconds: number | null;
+  longestRunSeconds: number | null;
+  averageRunSeconds: number | null;
+  ongoingAtEnd: boolean | null;
+  coveragePercent: number | null;
+  provenance: { boundToEquipmentSince?: string | null };
+};
+
+/**
+ * #2283 (AI-06): defrost cycles only from the state the controller reported; a run whose beginning was not seen is
+ * said, and nothing is estimated from temperatures.
+ */
+function defrostCyclesText(
+  result: DefrostCycles,
+  equipmentName: string,
+  period: string,
+  timeZone: string,
+  lang: "uk" | "en",
+): { mode: FastAnswer["mode"]; text: string } {
+  if (result.status !== "available" || result.runCount === null) {
+    const reason = result.reason ?? "";
+    const uk: Record<string, string> = {
+      "no controller is bound to this equipment": `До «${equipmentName}» не прив’язано контролер, який повідомляє стан відтайки. Значення не вигадується.`,
+      "the controller was bound to this equipment after the period": `Контролер прив’язано до «${equipmentName}» після цього періоду.`,
+      "too many readings in the period for one answer; choose a shorter period":
+        "За цей період забагато вимірювань для однієї відповіді. Оберіть коротший період.",
+    };
+    const en: Record<string, string> = {
+      "no controller is bound to this equipment": `No controller reporting the defrost state is bound to «${equipmentName}». No value is made up.`,
+      "the controller was bound to this equipment after the period": `The controller was bound to «${equipmentName}» after this period.`,
+      "too many readings in the period for one answer; choose a shorter period":
+        "Too many readings in this period for one answer. Choose a shorter period.",
+    };
+    const fallback =
+      lang === "uk"
+        ? `За ${period} немає достовірного стану контролера. Відтайки не оцінюються з температур.`
+        : `No valid controller state for ${period}. Defrosts are not estimated from temperatures.`;
+    return { mode: "unavailable", text: (lang === "uk" ? uk : en)[reason] ?? fallback };
+  }
+  const lines = [`${equipmentName} · ${period}`];
+  const since = result.provenance.boundToEquipmentSince ?? null;
+  if (since) {
+    lines.push(
+      lang === "uk"
+        ? `Контролер прив’язано до обладнання ${clock(since, timeZone)}; рахується з цього часу.`
+        : `The controller was bound to the equipment at ${clock(since, timeZone)}; counted from then.`,
+    );
+  }
+  const total = duration(result.defrostSeconds ?? 0, lang);
+  const coverage = formatNumber(result.coveragePercent ?? 0);
+  if (lang === "uk") {
+    lines.push(`Відтайок за станом контролера: ${result.runCount}; у відтайці ${total}.`);
+    if (result.runCount > 0) {
+      lines.push(
+        `Найдовша ${duration(result.longestRunSeconds ?? 0, lang)}, середня ${duration(result.averageRunSeconds ?? 0, lang)}.`,
+      );
+    }
+    if ((result.unconfirmedRuns ?? 0) > 0) {
+      lines.push(
+        `${result.unconfirmedRuns} з них почалися до періоду чи під час розриву даних: їхній початок не видно.`,
+      );
+    }
+    if (result.ongoingAtEnd) lines.push("Наприкінці періоду відтайка ще триває.");
+    lines.push(`Покриття даних станом контролера ${coverage} %.`);
+  } else {
+    lines.push(`Defrosts by the controller state: ${result.runCount}; in defrost ${total}.`);
+    if (result.runCount > 0) {
+      lines.push(
+        `Longest ${duration(result.longestRunSeconds ?? 0, lang)}, average ${duration(result.averageRunSeconds ?? 0, lang)}.`,
+      );
+    }
+    if ((result.unconfirmedRuns ?? 0) > 0) {
+      lines.push(
+        `${result.unconfirmedRuns} of them began before the period or during a data gap: their start is not seen.`,
+      );
+    }
+    if (result.ongoingAtEnd) lines.push("A defrost is still running at the end of the period.");
+    lines.push(`Data coverage by the controller state ${coverage} %.`);
   }
   return { mode: "answer", text: lines.join("\n") };
 }
@@ -690,6 +779,16 @@ export async function answerPlan(
       timeZone,
       lang,
     );
+    return answer(reply.mode, plan, reply.text, evidence);
+  }
+
+  if (plan.intent === "defrost_events") {
+    // #2283 (AI-06): one cabinet's controller, over the named period (the last 24 hours otherwise)
+    const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
+    const params = { equipmentId: target.equipment.id, timeRange: range };
+    const result = (await run("get_defrost_cycles", params)) as DefrostCycles;
+    evidence.push({ tool: "get_defrost_cycles", params, result });
+    const reply = defrostCyclesText(result, target.equipment.name, periodText(range, lang), timeZone, lang);
     return answer(reply.mode, plan, reply.text, evidence);
   }
 

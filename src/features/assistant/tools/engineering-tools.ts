@@ -10,6 +10,7 @@ import { cabinetSeriesBounds, cabinetSeriesKeys } from "@/features/refrigeration
 import { calculateCompressorRuntimeDuty } from "@/features/refrigeration/compressor-runtime";
 import { HttpRefrigerationControllerBindingRepository } from "@/features/refrigeration/controller-binding-repository";
 import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
+import { buildDefrostTimeline } from "@/features/refrigeration/controller-timeline";
 import {
   HttpRefrigerationThermodynamicsRepository,
   type DerivedThermodynamicMetric,
@@ -32,6 +33,7 @@ import type { HistoryAggregateSeries, HistorySeriesKey } from "@/lib/telemetry/h
 import { TelemetryRestClient } from "@/lib/telemetry/rest-client";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
+import { summarizeDefrost } from "./defrost-cycles";
 import { AssistantToolError, createReadOnlyFetch, type AssistantCredentials } from "./read-only-fetch";
 import { resolveTimeRange, type ResolvedTimeRange } from "./time-range";
 import { seriesPoints, type SeriesPoint } from "./series-points";
@@ -696,6 +698,122 @@ export async function getCompressorRuntime(
   });
 }
 
+export type DefrostCyclesResult = {
+  status: ToolStatus;
+  reason?: string;
+  equipmentId: string;
+  /** Maximal contiguous defrost runs reported by the controller in the period. */
+  runCount: number | null;
+  /** Runs seen to begin after a reported non-defrost state. */
+  confirmedStarts: number | null;
+  /** Runs at the start of the period or after a data gap: their beginning was not seen. */
+  unconfirmedRuns: number | null;
+  defrostSeconds: number | null;
+  longestRunSeconds: number | null;
+  averageRunSeconds: number | null;
+  ongoingAtEnd: boolean | null;
+  /** Time with a known controller state, as a share of the analysed period. */
+  coveragePercent: number | null;
+  knownSeconds: number | null;
+  provenance: Provenance;
+};
+
+/**
+ * `get_defrost_cycles` (#2283, AI-06): the defrost cycles of the cabinet's bound controller, only from the state the
+ * controller reported (`refrigeration.control_state`, code 3 = defrost, as the controller screen's timeline). Nothing
+ * is inferred from temperatures: without a valid state the answer is unavailable. The raw states are read through the
+ * guarded transport for this one metric of this one controller, since its binding and within 31 days, under the same
+ * row budget as the compressor duty; they never leave this function.
+ */
+export async function getDefrostCycles(
+  context: ToolContext,
+  params: Record<string, unknown>,
+): Promise<DefrostCyclesResult> {
+  const equipmentId = requireEquipmentId(params);
+  const range = resolveTimeRange(params.timeRange, context.now?.() ?? new Date());
+  const period = { from: range.from.toISOString(), to: range.to.toISOString(), label: range.label };
+  const empty = (reason: string, boundToEquipmentSince: string | null = null): DefrostCyclesResult => ({
+    status: "unavailable",
+    reason,
+    equipmentId,
+    runCount: null,
+    confirmedStarts: null,
+    unconfirmedRuns: null,
+    defrostSeconds: null,
+    longestRunSeconds: null,
+    averageRunSeconds: null,
+    ongoingAtEnd: null,
+    coveragePercent: null,
+    knownSeconds: null,
+    provenance: {
+      source: "GET /api/v1/equipment/{id}/controller-binding",
+      period,
+      boundToEquipmentSince,
+      algorithm: TOOL_ALGORITHM_VERSION,
+      kind: "measured",
+    },
+  });
+  return withClients(context, async (api) => {
+    const binding = await api.controllers.get(equipmentId, context.signal);
+    if (!binding) return empty("no controller is bound to this equipment");
+    const boundAtMs = Date.parse(binding.boundAt);
+    if (!Number.isFinite(boundAtMs)) return empty("the controller binding has no valid time");
+    const fromMs = Math.max(range.from.getTime(), boundAtMs);
+    const since = fromMs > range.from.getTime() ? new Date(fromMs).toISOString() : null;
+    if (fromMs >= range.to.getTime())
+      return empty("the controller was bound to this equipment after the period");
+    const analysed = { from: new Date(fromMs), to: range.to };
+    const samples: TelemetrySample[] = [];
+    try {
+      await loadTelemetryHistorySlices(
+        api.telemetry as unknown as Parameters<typeof loadTelemetryHistorySlices>[0],
+        {
+          node_id: binding.nodeId,
+          equipment_id: binding.controllerEquipmentId,
+          metric: EMBRACO_METRICS.controlState,
+        },
+        analysed,
+        { signal: context.signal, maxRows: COMPRESSOR_RUNTIME_MAX_ROWS },
+        (rows) => {
+          for (const row of rows) samples.push(row as unknown as TelemetrySample);
+        },
+      );
+    } catch (error) {
+      if (error instanceof TelemetryHistoryVolumeError) {
+        return empty("too many readings in the period for one answer; choose a shorter period", since);
+      }
+      throw error;
+    }
+    const summary = summarizeDefrost(buildDefrostTimeline(samples, analysed));
+    const requestedMs = analysed.to.getTime() - analysed.from.getTime();
+    const seconds = (ms: number | null) => (ms === null ? null : Math.round(ms / 1000));
+    const coverage = requestedMs > 0 ? Math.round((summary.knownMs / requestedMs) * 1000) / 10 : null;
+    if (summary.status !== "available") return empty("no valid controller state in the period", since);
+    return {
+      status: "available",
+      equipmentId,
+      runCount: summary.runCount,
+      confirmedStarts: summary.confirmedStarts,
+      unconfirmedRuns: summary.unconfirmedRuns,
+      defrostSeconds: seconds(summary.defrostMs),
+      longestRunSeconds: seconds(summary.longestRunMs),
+      averageRunSeconds: seconds(summary.averageRunMs),
+      ongoingAtEnd: summary.ongoingAtEnd,
+      coveragePercent: coverage,
+      knownSeconds: seconds(summary.knownMs),
+      provenance: {
+        source: "GET /api/v1/telemetry/history (refrigeration.control_state of the bound controller)",
+        period,
+        boundToEquipmentSince: since,
+        recordCount: samples.length,
+        coveragePercent: coverage,
+        algorithm: `${TOOL_ALGORITHM_VERSION}+defrost-cycles`,
+        kind: "measured",
+      },
+    };
+  });
+}
+
 /** At most this many circuits of one cabinet are read for one answer. */
 const MAX_CIRCUITS = 8;
 
@@ -791,6 +909,7 @@ export const ASSISTANT_TOOLS = {
     getAlerts(context, { ...params, state: "active" }),
   get_alert_history: getAlerts,
   get_compressor_runtime: getCompressorRuntime,
+  get_defrost_cycles: getDefrostCycles,
   get_refrigeration_metrics: getRefrigerationMetrics,
 } as const;
 

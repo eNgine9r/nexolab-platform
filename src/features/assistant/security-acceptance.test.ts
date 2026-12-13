@@ -33,6 +33,7 @@ const READ_TOOLS = new Set([
   "get_alert_history",
   "compare_periods",
   "get_compressor_runtime",
+  "get_defrost_cycles",
   "get_refrigeration_metrics",
 ]);
 
