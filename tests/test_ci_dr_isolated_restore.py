@@ -1251,7 +1251,7 @@ class LocalTokenAuthTests(LocalFixture):
         env = (restore.secrets_dir / "telemetry.env").read_text(encoding="utf-8")
         self.assertIn("EQUIPMENT_IMAGE_MAX_BYTES=1600000\n", env)
         self.assertEqual(restore.receipt["local_image_read_limit"], {
-            "scope": "disposable telemetry only", "default_bytes": 1_572_864, "limit_bytes": 1_600_000,
+            "scope": "disposable telemetry only", "baseline_bytes": 1_572_864, "limit_bytes": 1_600_000,
             "ceiling_bytes": 2 * ir.MiB, "over_default": 1})
         self.assertTrue(any("isolated telemetry image limit" in w for w in restore.warnings))
         for mode in ("site", "rehearsal"):
@@ -1261,6 +1261,26 @@ class LocalTokenAuthTests(LocalFixture):
             other.image_rows = restore.image_rows
             other.check_account = self.ACCOUNT
             self.assertEqual(other._local_image_env(), {})
+
+    def test_local_image_allowance_preserves_and_overrides_only_as_needed(self) -> None:
+        restore, _ = self.image_restore()
+        key = "EQUIPMENT_IMAGE_MAX_BYTES"
+        restore.config.telemetry_settings[key] = "1800000"
+        self.assertEqual(restore._local_image_env(), {})
+        restore.config.telemetry_settings[key] = "1572864"
+        restore.checks.add("object_storage.tree_equals_archive", True)
+        restore.checks.add("object_storage.reference_integrity", True)
+        restore.start_telemetry()
+        env = (restore.secrets_dir / "telemetry.env").read_text(encoding="utf-8")
+        self.assertEqual([line for line in env.splitlines() if line.startswith(key)], [key + "=1600000"])
+        self.assertEqual(restore.config.telemetry_settings[key], "1572864")
+        self.assertEqual(restore.receipt["local_image_read_limit"]["baseline_bytes"], 1_572_864)
+        restore._check_local_images(restore.image_rows, [
+            {"id": "img-a", "status": 503, "error_message": "private detail"}])
+        detail = ir.failed_detail({"failed_checks": restore.checks.failed(), "checks": restore.checks.items})
+        self.assertIn("503", detail[ir.IMAGE_API_CHECK])
+        self.assertNotIn("private detail", str(detail))
+        self.assertNotIn("img-a", str(detail))
 
     def test_local_images_respect_default_account_and_sample_bound(self) -> None:
         restore, _ = self.image_restore(1_572_864)
@@ -1302,7 +1322,7 @@ class LocalTokenAuthTests(LocalFixture):
             with self.subTest(results=results):
                 restore._check_local_images(sample, results)
                 self.assertFalse(restore.checks.items[-1]["passed"])
-        self.assertEqual(restore.receipt["local_image_failure"],
+        self.assertEqual(restore.checks.items[-1]["detail"],
                          {"requested": 2, "received": 2, "verified": 1, "http": {"200": 1, "503": 1}})
         restore._check_local_images(sample, [b, a])
         self.assertTrue(restore.checks.items[-1]["passed"])

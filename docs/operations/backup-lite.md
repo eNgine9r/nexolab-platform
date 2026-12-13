@@ -69,6 +69,18 @@ Nothing is created to make a check pass, and no MQTT check is waived. A `dynamic
 
 The first real run (2026-12-13, run `20261213T055151Z-1ef742`) ended `FAILED_RESTORE` because the tool assumed `dynamic-security` on this persistence-only broker. The CI workflow `backup-lite-mqtt-restore` reproduces the Pi's broker with real Docker. It publishes a retained message, archives the volume like the capture, then restores it with the tool's own helper and config. The restored broker must serve that message, and a corrupt persistence file must never pass.
 
+## Equipment photos through the restored API (#2391)
+
+The check `object_storage.images_served_by_api` fetches a sample of up to 16 photos through `GET /api/v1/equipment/{id}/images/{image}/content`. The installer derives the starting limit from the running service. The owner run after #2389 failed this check because some historical images exceed even the live limit, which equals the 1.5 MiB default. The deployed API rejects reads above that threshold with HTTP 503.
+
+The journal includes a compact summary for each failed check. For local image responses it reports aggregate counts only. The CI workflow `backup-lite-restore` repeats the whole photo path with real Docker, using the telemetry service and VersityGW built from the backend deployed on the Pi:
+
+1. upload through the API;
+2. DR-A's `capture_directory()`;
+3. the restore tool's helper;
+4. a read-only VersityGW with new credentials;
+5. `restored_telemetry_env()`.
+
 ## Restore-check sign-in (no password)
 
 In `mode=local` the restore check needs no account, no password and no password file (#2376). After the restored Telemetry Service is ready, it:
@@ -91,7 +103,7 @@ The configuration accepts no `restore.local_auth.username`, `password_file` or `
 
 The telemetry API applies its upload limit on reads too. In local mode the restore check selects up to 16 images in database order for the restored account's organization. It compares every referenced object's size and SHA-256 against the restored tree, including objects outside that sample.
 
-When a sampled image exceeds the 1.5 MiB default, only the disposable telemetry container gets an explicit `EQUIPMENT_IMAGE_MAX_BYTES`. The value is the largest sampled size, up to 2 MiB. The archive tree, object references and preceding object checks must pass first. Invalid sizes and samples above that ceiling stop verification. The private receipt records any change in `local_image_read_limit`. The probe performs reads only. Site and rehearsal modes keep their existing configuration.
+When a sampled image exceeds the configured limit (default 1.5 MiB), only the disposable telemetry container gets an increased `EQUIPMENT_IMAGE_MAX_BYTES`. The value is the largest sampled size, up to 2 MiB. The archive tree, object references and preceding object checks must pass first. Invalid sizes and samples above that ceiling stop verification. The private receipt records any change in `local_image_read_limit`. The probe performs reads only. Site and rehearsal modes keep their existing configuration.
 
 Every requested image must return HTTP 200 exactly once with its original SHA-256. The failure summary reports counts by status without identifiers or file contents. Local success with the adjusted limit leaves rendering in the live application unverified. Production limits, uploads and stored files are unchanged.
 
@@ -143,6 +155,7 @@ The copy into a private temporary directory keeps the files from changing after 
    - `production_hosts`: this host's name and its global addresses (`ip -j address`), without Docker bridges, loopback, link-local or temporary addresses;
    - `dr_config`: the `--config` of the installed `nexolab-dr-backup.service` (default `/etc/nexolab/dr-backup.json`). Its `output_dir` must be `/var/backups/nexolab/dr` and its key file must exist; the key is never opened. The PostgreSQL user and database come from its `pg_dump` command;
    - the object storage bucket: only the `OBJECT_STORAGE_BUCKET` entry is read from the telemetry container;
+   - `restore.telemetry_settings` (#2391): the production settings that change what the restored API answers. Only the `EQUIPMENT_IMAGE_MAX_BYTES` entry is read from the telemetry container. When it is unset, the application default applies on both sides;
    - `restore.mqtt` (#2388): the MQTT broker mode, read from the `mosquitto.conf` bind-mounted into the running `mqtt` container. See [MQTT store check](#mqtt-store-check-2388);
    - the template defaults for everything else.
 

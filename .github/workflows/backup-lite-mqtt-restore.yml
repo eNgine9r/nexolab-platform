@@ -1,20 +1,26 @@
-name: Backup Lite MQTT restore
+name: Backup Lite restore
 
-# #2388: the Raspberry Pi's central MQTT store (eclipse-mosquitto:2.0.22, mosquitto.central.conf: anonymous,
-# persistence-only), captured and restored with real Docker by the isolated restore tool's own helper and config.
+# Real-Docker acceptance of the isolated restore against the Raspberry Pi's actual configuration:
+# - #2388: the central MQTT store (eclipse-mosquitto:2.0.22, mosquitto.central.conf: anonymous, persistence-only);
+# - #2391: the equipment photos through the API of the backend deployed on the Pi (telemetry service and VersityGW
+#   built from DEPLOYED_BACKEND_REF), with the site's image size limit.
 
 on:
   pull_request:
     branches: [main]
     paths:
       - "scripts/nexolab-dr-isolated-restore.py"
+      - "scripts/nexolab-dr-scheduled-backup.py"
       - "scripts/nexolab-volume-archive.py"
+      - "scripts/object-storage-s3.py"
       - "scripts/nexolab-backup-lite.py"
       - "docs/operations/backup-lite/**"
       - "infrastructure/compose/mosquitto.central.conf"
       - "infrastructure/systemd/nexolab-backup-lite.example.json"
       - "tests/test_ci_backup_lite_mqtt_restore.py"
       - "tests/test_ci_mqtt_persistence_restore_docker.py"
+      - "tests/test_ci_backup_lite_object_storage_restore.py"
+      - "tests/test_ci_object_storage_restore_docker.py"
       - ".github/workflows/backup-lite-mqtt-restore.yml"
   push:
     branches: [main]
@@ -22,14 +28,19 @@ on:
       - "scripts/nexolab-dr-isolated-restore.py"
       - "infrastructure/compose/mosquitto.central.conf"
       - "tests/test_ci_mqtt_persistence_restore_docker.py"
+      - "tests/test_ci_object_storage_restore_docker.py"
       - ".github/workflows/backup-lite-mqtt-restore.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: backup-lite-mqtt-restore-${{ github.ref }}
+  group: backup-lite-restore-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # the backend running on nexolab-edge-01 (nexolab-central telemetry-service and minio images)
+  DEPLOYED_BACKEND_REF: 75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045
 
 jobs:
   mqtt-restore:
@@ -50,10 +61,48 @@ jobs:
       - name: Install test dependencies
         run: python -m pip install cryptography==48.0.1
 
-      - name: Unit tests (helper, config, required checks)
-        run: python -m unittest -v tests.test_ci_backup_lite_mqtt_restore
+      - name: Unit tests (helper, config, required checks, settings, diagnostics)
+        run: python -m unittest -v tests.test_ci_backup_lite_mqtt_restore tests.test_ci_backup_lite_object_storage_restore
 
       - name: Real Docker restore of the Pi's MQTT store
         env:
           NEXOLAB_DOCKER_MQTT_TEST: "1"
         run: python -m unittest -v tests.test_ci_mqtt_persistence_restore_docker
+
+  object-storage-restore:
+    name: Pi equipment photos through the deployed API (real Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Checkout the deployed backend
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.DEPLOYED_BACKEND_REF }}
+          path: deployed
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies
+        run: python -m pip install cryptography==48.0.1
+
+      - name: Build the deployed telemetry service and object storage images
+        run: |
+          docker build --quiet -t nexolab-ci/telemetry-service:deployed deployed/services/telemetry-service
+          docker build --quiet -t nexolab-ci/object-storage:deployed deployed/infrastructure/object-storage
+          docker pull --quiet postgres:16-alpine
+
+      - name: Restore the Pi's equipment photos and fetch them through the restored API
+        env:
+          NEXOLAB_DOCKER_RESTORE_TEST: "1"
+          NEXOLAB_TELEMETRY_IMAGE: nexolab-ci/telemetry-service:deployed
+          NEXOLAB_OBJECT_STORAGE_IMAGE: nexolab-ci/object-storage:deployed
+        run: python -m unittest -v tests.test_ci_object_storage_restore_docker

@@ -90,6 +90,9 @@ FORBIDDEN_CONFIG_KEYS = re.compile(r"(url|dsn|endpoint|connection|host_port)$", 
 # "dynamic-security": the dynamic-security plugin file (clients, roles) in the data volume (reference architecture);
 # "persistence": an anonymous broker with only Mosquitto persistence (the Pi's mosquitto.central.conf).
 MQTT_BROKERS = ("dynamic-security", "persistence")
+# #2391: production settings of the telemetry service that change what the restored API answers. Only these
+# non-secret keys are copied (the Backup Lite installer reads them from the running container); each is validated.
+TELEMETRY_SETTINGS = {"EQUIPMENT_IMAGE_MAX_BYTES": (1024, 50 * 1024 * 1024)}
 MQTT_CONFIG_KEYS = {"broker", "persistence_file"}
 PERSISTENCE_FILE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 # the first 15 bytes of every Mosquitto persistence file (src/persist.h, MOSQ_DB magic)
@@ -254,6 +257,7 @@ class Config:
     waivers: frozenset[str] = field(default_factory=frozenset)
     local_resources: dict[str, Any] = field(default_factory=dict)
     mqtt: dict[str, str] = field(default_factory=lambda: {"broker": "dynamic-security"})
+    telemetry_settings: dict[str, str] = field(default_factory=dict)
 
     @property
     def rehearsal(self) -> bool:
@@ -305,6 +309,44 @@ def parse_mqtt(raw: Any) -> dict[str, str]:
     if not isinstance(name, str) or not PERSISTENCE_FILE.fullmatch(name) or name == "dynamic-security.json":
         raise Refused("mqtt.persistence_file must be a plain file name in the data volume")
     return {"broker": broker, "persistence_file": name}
+
+
+def parse_telemetry_settings(raw: Any) -> dict[str, str]:
+    """#2391: allow-listed production settings for the restored telemetry service, as integers in their bounds."""
+    if raw is None:
+        return {}
+    if not isinstance(raw, dict) or set(raw) - set(TELEMETRY_SETTINGS):
+        raise Refused(f"telemetry_settings accepts only {sorted(TELEMETRY_SETTINGS)}")
+    settings: dict[str, str] = {}
+    for key, value in raw.items():
+        low, high = TELEMETRY_SETTINGS[key]
+        if type(value) is not int or not low <= value <= high:
+            raise Refused(f"telemetry_settings.{key} must be an integer between {low} and {high}")
+        settings[key] = str(value)
+    return settings
+
+
+def restored_telemetry_env(*, database_url: str, bucket: str, object_storage_host: str, access_key: str,
+                           secret_key: str, organization_id: str, issuer: str, audience: str,
+                           settings: dict[str, str]) -> dict[str, str]:
+    """The restored telemetry service's environment: the restored stores, the restored local-auth key, no MQTT,
+    broker control or retention, and the site's allow-listed production settings (#2391)."""
+    return {
+        "DATABASE_URL": database_url, "DATABASE_CONNECT_TIMEOUT_SECONDS": "3",
+        "MQTT_ENABLED": "false", "BROKER_CONTROL_ENABLED": "false", "RETENTION_ENABLED": "false",
+        "OBJECT_STORAGE_BACKEND": "s3", "OBJECT_STORAGE_BUCKET": bucket,
+        "OBJECT_STORAGE_ENDPOINT_URL": f"http://{object_storage_host}:9000",
+        "OBJECT_STORAGE_PUBLIC_ENDPOINT_URL": f"http://{object_storage_host}:9000",
+        "OBJECT_STORAGE_REGION": "us-east-1", "OBJECT_STORAGE_ACCESS_KEY_ID": access_key,
+        "OBJECT_STORAGE_SECRET_ACCESS_KEY": secret_key, "OBJECT_STORAGE_FORCE_PATH_STYLE": "true",
+        "AUTH_MODE": "jwt", "AUTH_DEFAULT_ORGANIZATION_ID": organization_id, "AUTH_LOCAL_ENABLED": "true",
+        "AUTH_LOCAL_PRIVATE_KEY_FILE": "/run/secrets/local-auth/private.pem",
+        "AUTH_LOCAL_PUBLIC_KEY_FILE": "/run/secrets/local-auth/public.pem",
+        "AUTH_LOCAL_ISSUER": issuer, "AUTH_LOCAL_AUDIENCE": audience,
+        "AUTH_LOCAL_PROVIDER": "nexolab-local", "CORS_ALLOWED_ORIGINS": "",
+        "INGESTION_SPOOL_PATH": "/app/data/telemetry-ingestion/spool.db",
+        **settings,
+    }
 
 
 def mqtt_restore_config(persistence_file: str) -> str:
@@ -417,6 +459,7 @@ def load_config(path: Path) -> Config:
         raise Refused(f"waivers are forbidden in {mode} mode")
     local_resources = parse_local_resources(raw.get("local_resources"), mode)
     mqtt = parse_mqtt(raw.get("mqtt"))
+    telemetry_settings = parse_telemetry_settings(raw.get("telemetry_settings"))
     approved = raw.get("approved_image_ids", [])
     if not isinstance(approved, list) or not all(isinstance(i, str) and i.startswith("sha256:") for i in approved):
         raise Refused("approved_image_ids must list sha256: image ids")
@@ -458,6 +501,7 @@ def load_config(path: Path) -> Config:
         waivers=frozenset(waivers),
         local_resources=local_resources,
         mqtt=mqtt,
+        telemetry_settings=telemetry_settings,
     )
     inputs = tuple(p for p in (config.bundle, config.custody_receipt, config.backup_receipt, config.key_file) if p)
     for output in (config.work_dir, config.evidence_dir):
@@ -1143,6 +1187,14 @@ def v2_fields(receipt: dict[str, Any], receipt_sha256: str) -> dict[str, Any]:
     }
 
 
+def failed_detail(receipt: dict[str, Any], limit: int = 400) -> dict[str, str]:
+    """Each failed check's detail as compact JSON, at most ``limit`` characters (#2391). Receipt details hold
+    statuses, counts, hashes and identifiers, never a key, token or password."""
+    failed = set(receipt.get("failed_checks") or [])
+    return {item["name"]: json.dumps(item.get("detail"), sort_keys=True, default=str)[:limit]
+            for item in receipt.get("checks", []) if item.get("name") in failed}
+
+
 def verify_receipt_file(path: Path) -> dict[str, Any]:
     data = path.read_bytes()
     receipt = json.loads(data.decode("utf-8"))
@@ -1329,6 +1381,12 @@ def call(path, token=None, payload=None, raw=False):
             return response.status, body
     except urllib.error.HTTPError as error:
         return error.code, error.read()
+def parse(body):
+    try:
+        value = json.loads(body or b"{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
 out = {}
 status, body = call("/health/ready")
 out["ready"] = {"status_code": status, "body": json.loads(body or b"{}")}
@@ -1365,7 +1423,11 @@ if status == 200:
     images = []
     for image in cfg.get("images", []):
         status, body = call("/api/v1/equipment/" + urllib.parse.quote(image["equipment_id"], safe="") + "/images/" + image["id"] + "/content", token=token)
-        images.append({"id": image["id"], "status": status, "sha256": hashlib.sha256(body).hexdigest() if status == 200 else None})
+        error = {} if status == 200 else parse(body)
+        detail = error.get("detail") if isinstance(error.get("detail"), dict) else {}
+        images.append({"id": image["id"], "status": status, "sha256": hashlib.sha256(body).hexdigest() if status == 200 else None,
+                       "error_code": None if status == 200 else (error.get("code") or detail.get("code")),
+                       "error_message": None if status == 200 else str(error.get("message") or detail.get("message") or error.get("detail") or "")[:200]})
     out["image_content"] = images
     if refresh:
         status, _ = call("/api/v1/auth/local/logout", payload={"refresh_token": refresh})
@@ -1431,7 +1493,11 @@ out["dashboards"] = dashboards
 images = []
 for image in cfg.get("images", []):
     status, body = call("/api/v1/equipment/" + urllib.parse.quote(image["equipment_id"], safe="") + "/images/" + image["id"] + "/content", token)
-    images.append({"id": image["id"], "status": status, "sha256": hashlib.sha256(body).hexdigest() if status == 200 else None})
+    error = {} if status == 200 else parse(body)
+    detail = error.get("detail") if isinstance(error.get("detail"), dict) else {}
+    images.append({"id": image["id"], "status": status, "sha256": hashlib.sha256(body).hexdigest() if status == 200 else None,
+                   "error_code": None if status == 200 else (error.get("code") or detail.get("code")),
+                   "error_message": None if status == 200 else str(error.get("message") or detail.get("message") or error.get("detail") or "")[:200]})
 out["image_content"] = images
 del token, forged
 print(json.dumps(out))
@@ -2202,7 +2268,8 @@ class Restore:
                             {"ceiling_bytes": LOCAL_IMAGE_CEILING, "requested": len(sample)})
             raise RestoreFailed("invalid image size or local restore image ceiling exceeded")
         largest = max(sizes)
-        if largest <= DEFAULT_IMAGE_LIMIT:
+        baseline = int(self.config.telemetry_settings.get("EQUIPMENT_IMAGE_MAX_BYTES", DEFAULT_IMAGE_LIMIT))
+        if largest <= baseline:
             return {}
         required = {"object_storage.tree_equals_archive", "object_storage.reference_integrity"}
         verified = {item["name"] for item in self.checks.items if item["passed"] is True}
@@ -2211,7 +2278,7 @@ class Restore:
         # The deployed API applies its upload limit to reads too. Only the disposable
         # telemetry container gets the exact allowance needed for this verified sample.
         self.receipt["local_image_read_limit"] = {
-            "scope": "disposable telemetry only", "default_bytes": DEFAULT_IMAGE_LIMIT,
+            "scope": "disposable telemetry only", "baseline_bytes": baseline,
             "limit_bytes": largest, "ceiling_bytes": LOCAL_IMAGE_CEILING,
             "over_default": sum(size > DEFAULT_IMAGE_LIMIT for size in sizes)}
         self.warnings.append("isolated telemetry image limit adjusted for existing images; "
@@ -2237,29 +2304,16 @@ class Restore:
         summary = {"requested": len(sample), "received": len(results), "verified": len(expected) - len(remaining),
                    "http": statuses}
         self.checks.add(IMAGE_API_CHECK, passed, summary)
-        if not passed:
-            self.receipt["local_image_failure"] = summary
 
     def start_telemetry(self) -> None:
         auth = self.config.local_auth
         organization = ((self.check_account or {}).get("organization_id", DEFAULT_ORGANIZATION_ID)
                         if self.config.local else auth["organization_id"])
-        env = self._env_file("telemetry.env", {
-            **self._local_image_env(),
-            "DATABASE_URL": self._database_url(), "DATABASE_CONNECT_TIMEOUT_SECONDS": "3",
-            "MQTT_ENABLED": "false", "BROKER_CONTROL_ENABLED": "false", "RETENTION_ENABLED": "false",
-            "OBJECT_STORAGE_BACKEND": "s3", "OBJECT_STORAGE_BUCKET": self.config.bucket,
-            "OBJECT_STORAGE_ENDPOINT_URL": f"http://{self.containers['object-storage']}:9000",
-            "OBJECT_STORAGE_PUBLIC_ENDPOINT_URL": f"http://{self.containers['object-storage']}:9000",
-            "OBJECT_STORAGE_REGION": "us-east-1", "OBJECT_STORAGE_ACCESS_KEY_ID": self.os_access,
-            "OBJECT_STORAGE_SECRET_ACCESS_KEY": self.os_secret, "OBJECT_STORAGE_FORCE_PATH_STYLE": "true",
-            "AUTH_MODE": "jwt", "AUTH_DEFAULT_ORGANIZATION_ID": organization, "AUTH_LOCAL_ENABLED": "true",
-            "AUTH_LOCAL_PRIVATE_KEY_FILE": "/run/secrets/local-auth/private.pem",
-            "AUTH_LOCAL_PUBLIC_KEY_FILE": "/run/secrets/local-auth/public.pem",
-            "AUTH_LOCAL_ISSUER": auth["issuer"], "AUTH_LOCAL_AUDIENCE": auth["audience"],
-            "AUTH_LOCAL_PROVIDER": "nexolab-local", "CORS_ALLOWED_ORIGINS": "",
-            "INGESTION_SPOOL_PATH": "/app/data/telemetry-ingestion/spool.db",
-        })
+        env = self._env_file("telemetry.env", restored_telemetry_env(
+            database_url=self._database_url(), bucket=self.config.bucket,
+            object_storage_host=self.containers["object-storage"], access_key=self.os_access,
+            secret_key=self.os_secret, organization_id=organization, issuer=auth["issuer"],
+            audience=auth["audience"], settings={**self.config.telemetry_settings, **self._local_image_env()}))
         self._run_service("telemetry", self.config.images["telemetry"], [
             "--env-file", str(env), "-v", f"{self.volumes['local-auth']}:/run/secrets/local-auth:ro",
             "-v", f"{self.volumes['central-ingestion-spool']}:/app/data/telemetry-ingestion"], [])
@@ -2877,13 +2931,12 @@ def main(argv: list[str] | None = None) -> int:
         if getattr(restore, "created_resources", False) and (code != EXIT_OK or args.teardown_after):
             receipt["teardown"] = restore.teardown()
     path, digest = write_outputs(receipt, config)
-    reason = receipt.get("refused") or receipt.get("error")
-    if not reason and receipt.get("local_image_failure"):
-        reason = {"failed_checks": receipt["failed_checks"], "images": receipt["local_image_failure"]}
     print(json.dumps({"status": receipt.get("status"), "receipt": str(path), "receipt_sha256": digest,
-                      "failed_checks": receipt.get("failed_checks"), "evidence_class": receipt.get("evidence_class"),
+                      "failed_checks": receipt.get("failed_checks"),
+                      # #2391: what failed, compactly, so a run can be diagnosed from the journal alone
+                      "failed_detail": failed_detail(receipt), "evidence_class": receipt.get("evidence_class"),
                       "waived_checks": receipt.get("waived_checks"),
-                      "reason": reason,
+                      "reason": receipt.get("refused") or receipt.get("error"),
                       "rpo_rto": {k: receipt.get("rpo_rto", {}).get(k) for k in ("rpo_seconds", "rto_seconds")}},
                      sort_keys=True))
     return code

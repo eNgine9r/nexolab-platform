@@ -104,6 +104,8 @@ class FakeSystem:
         self.plan_returncode = 0
         # #2388: the central broker's config bind mount, as on the Pi (catalog release directory)
         self.mqtt_sources = [MQTT_CONFIG_SOURCE]
+        # #2391: a production image size limit above the 1.5 MiB application default
+        self.telemetry_env = ["EQUIPMENT_IMAGE_MAX_BYTES=8388608"]
         self.mqtt_image = {"entrypoint": ["docker-entrypoint.sh"], "cmd": ["/usr/sbin/mosquitto", "-c",
                                                                            "/mosquitto/config/mosquitto.conf"]}
 
@@ -122,6 +124,9 @@ class FakeSystem:
                 return result(0, "".join(json.dumps(row) + "\n" for row in rows), "")
             if template == inst.BUCKET_FORMAT:
                 return result(0, "".join(entry + "\n" for entry in self.bucket_env), "")
+            for key in inst.TELEMETRY_SETTINGS:
+                if template == inst.SETTING_FORMAT % key and targets == ["nexolab-central-telemetry-service-1"]:
+                    return result(0, "".join(e + "\n" for e in self.telemetry_env if e.startswith(key + "=")), "")
             if template == inst.MQTT_CONFIG_FORMAT and targets == ["nexolab-central-mqtt-1"]:
                 return result(0, "".join(json.dumps(source) + "\n" for source in self.mqtt_sources), "")
             if template == inst.MQTT_IMAGE_FORMAT and targets == ["nexolab-central-mqtt-1"]:
@@ -225,6 +230,36 @@ class Fixture(unittest.TestCase):
                     self.assertIn(argv[1], ("ps", "inspect", "image"))
                     if argv[1] == "image":
                         self.assertEqual(argv[2], "inspect")
+
+
+class TelemetrySettingsTests(Fixture):
+    """#2391: the restored API gets the production settings that change its answers."""
+
+    def test_the_production_image_limit_is_derived(self) -> None:
+        self.assertEqual(self.install(), inst.EXIT_OK, self.lines)
+        self.assertIn("TELEMETRY_SETTINGS EQUIPMENT_IMAGE_MAX_BYTES=8388608", self.lines)
+        self.assertEqual(self.config()["restore"]["telemetry_settings"], {"EQUIPMENT_IMAGE_MAX_BYTES": 8388608})
+
+    def test_an_unset_limit_keeps_the_application_default(self) -> None:
+        self.system.telemetry_env = []
+        self.assertEqual(self.install(), inst.EXIT_OK, self.lines)
+        self.assertIn("TELEMETRY_SETTINGS application defaults", self.lines)
+        self.assertEqual(self.config()["restore"]["telemetry_settings"], {})
+
+    def test_an_invalid_limit_refuses_and_changes_nothing(self) -> None:
+        for env in (["EQUIPMENT_IMAGE_MAX_BYTES=big"], ["EQUIPMENT_IMAGE_MAX_BYTES=10"],
+                    ["EQUIPMENT_IMAGE_MAX_BYTES=1024", "EQUIPMENT_IMAGE_MAX_BYTES=2048"]):
+            with self.subTest(env=env):
+                self.system.telemetry_env = env
+                before = self.snapshot()
+                self.assertEqual(self.install(), inst.EXIT_REFUSED, self.lines)
+                self.assert_refused("TELEMETRY_SETTING_INVALID", before)
+
+    def test_only_the_named_entry_is_read(self) -> None:
+        for key in inst.TELEMETRY_SETTINGS:
+            template = inst.SETTING_FORMAT % key
+            self.assertEqual(template.count('"'), 4)  # the key literal and the split separator only
+            self.assertIn(f'"{key}"', template)
 
 
 class MqttBrokerTests(Fixture):
