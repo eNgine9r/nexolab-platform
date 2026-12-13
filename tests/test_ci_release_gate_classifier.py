@@ -227,6 +227,17 @@ class RevisionTests(unittest.TestCase):
         found = crg.revision_findings(revision('    op.rename_table("readings", "readings_v2")', body))
         self.assertIn("downgrade() raises", found)
 
+    def test_generator_and_coroutine_rollbacks_do_nothing(self) -> None:
+        """#2361 review: `yield op.rename_table(...)` in downgrade() is never consumed by Alembic."""
+        rename = '    op.rename_table("readings", "readings_v2")'
+        generator = crg.revision_findings(revision(rename, '    yield op.rename_table("readings_v2", "readings")'))
+        self.assertIn("downgrade() does nothing", generator)
+        helper = ('def _reverse():\n    yield op.rename_table("readings_v2", "readings")\n\n\n')
+        called = crg.revision_findings(revision(rename, "    _reverse()", helper))
+        self.assertIn("downgrade() does nothing", called)
+        coroutine = ('async def _reverse():\n    op.rename_table("readings_v2", "readings")\n\n\n')
+        self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, "    _reverse()", coroutine)))
+
     def test_an_uncalled_nested_rollback_does_nothing(self) -> None:
         """#2361 review: defining reverse() inside downgrade() without calling it reverses nothing."""
         rename = '    op.rename_table("readings", "readings_v2")'

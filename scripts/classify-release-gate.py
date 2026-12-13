@@ -661,7 +661,7 @@ ALEMBIC_OPERATIONS = {
 def _does_nothing(function, helpers: dict, seen: frozenset = frozenset()) -> bool:
     """No Alembic operation or SQL execution anywhere in the function or in the local helpers it calls (#2361 review: a
     downgrade that only prints or logs a message reverses nothing)."""
-    if id(function) in seen:
+    if id(function) in seen or _is_lazy(function):
         return True
     # #2361 review: a nested function counts only when it is called; defining rollback code is not running it
     nested = {node.name: node for node in _own_nodes(function)
@@ -689,6 +689,14 @@ def _live(statements: list) -> list:
     return live
 
 
+def _is_lazy(function) -> bool:
+    """A generator or coroutine function: calling it returns an object and runs none of its body, and Alembic never
+    consumes what downgrade() or a helper returns (#2361 review)."""
+    if isinstance(function, ast.AsyncFunctionDef):
+        return True
+    return any(isinstance(node, (ast.Yield, ast.YieldFrom, ast.Await)) for node in _own_nodes(function))
+
+
 def _own_nodes(function):
     """The reachable nodes of a function's own body: every block stops at its first return/raise/break/continue,
     and nested function, lambda and class bodies are not entered (their definitions are yielded, so callers can
@@ -713,8 +721,8 @@ def _own_nodes(function):
 
 def _always_raises(function, helpers: dict, seen: frozenset = frozenset()) -> bool:
     """A statement at the function's top level raises, directly or in a local helper that always raises."""
-    if id(function) in seen:
-        return False
+    if id(function) in seen or _is_lazy(function):
+        return False  # calling a generator or coroutine function runs none of its body
     # #2361 review: functions defined in this body are helpers too, as in _does_nothing()
     scope = {**helpers, **{node.name: node for node in function.body
                            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
