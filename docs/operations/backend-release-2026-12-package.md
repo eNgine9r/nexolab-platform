@@ -38,6 +38,24 @@ The AI-06 defrost answers (#2403) are frontend code and arrive with the next fro
 | 6   | Verified backup ≤ 26 h before the window  | Stage A's own run produces one. If the window is later, use one manual run of `nexolab-backup-lite.service`.                                                                                                                                                                                            |
 | 7   | Rollback                                  | Built into the window tool, automatic or explicit, and verified. CI proves the schema round trip; Stage A proves it on the site's data.                                                                                                                                                                 |
 
+## Space (measured 2026-12-13, Operator Broker `storage.summary` and `docker.disk`, read-only)
+
+- **Free on `/`: 51 GiB** (234 GiB SSD, 78 % used). Reserve 20 GiB.
+- **Docker:**
+  - images 26.1 GB, of which 13.3 GB is reclaimable (not touched);
+  - volumes 7.6 GB.
+
+| Stage A step                                    | Extra space                                                                  |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| A2: archive copied into the operator's home     | 0.57 GiB                                                                     |
+| A2: extracted bundle                            | 1.69 GiB                                                                     |
+| A2: `docker load` (new layers)                  | ≤ 1.5 GiB (dashboard 883 MB, telemetry 466 MB, agent 73 MB, the rest shared) |
+| A4: one Backup Lite set and its restore staging | checked by Backup Lite itself against the reserve before capture             |
+
+**About 47 GiB stays free before the new backup set, far above the reserve.** Stage B adds nothing beyond the new container.
+
+After the window, removing `~/nexolab-bundle-0c784d156c0a` (2.3 GiB) is a separate owner decision. The images stay until #1428 closes (release retention policy).
+
 ## 3. Stage A — rehearsal (no production change)
 
 A1. **Install the Backup Lite update** (adds `nexolab-backup-lite-rehearsal.service`; the timer stays off):
