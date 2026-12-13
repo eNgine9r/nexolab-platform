@@ -341,6 +341,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if local_auth_service is not None:
         app.include_router(create_local_auth_router(local_auth_service))
     app.include_router(create_security_router(security_repository, security_dependencies))
+    # #2407: before every /api/v1/equipment router, whose GET /{equipment_id} would otherwise take
+    # /api/v1/equipment/commissioned-channels and answer 404 for the channel list
+    app.include_router(create_channel_names_router(channel_name_store, security_dependencies, security_repository))
     app.include_router(
         create_instrumentation_router(
             instrumentation_repository,
@@ -499,7 +502,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             default_organization_id=resolved.auth_default_organization_id,
         )
     )
-    app.include_router(create_channel_names_router(channel_name_store, security_dependencies, security_repository))
     app.include_router(
         create_live_dashboard_router(
             live_dashboard_repository,
