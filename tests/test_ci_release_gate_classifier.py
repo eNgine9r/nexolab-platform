@@ -729,6 +729,15 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(call=call):
                 found = crg.revision_findings(revision(f"    {call}", '    op.drop_column("r", "t")'))
                 self.assertTrue(any("evaluates a function that cannot be inspected" in f for f in found), found)
+        named = crg.revision_findings(revision(
+            '    op.create_table("audit", sa.Column("t", sa.Integer(), server_default=DEFAULT))\n'
+            '    op.execute("INSERT INTO audit DEFAULT VALUES")', '    op.drop_table("audit")',
+            'DEFAULT = sa.text("reset_readings()")\n'))
+        self.assertIn("upgrade() passes a database expression that cannot be inspected", named)
+        rendered = crg.revision_findings(revision(
+            '    op.add_column("r", sa.Column("t", sa.Integer(), server_default=CAPACITY))', '    op.drop_column("r", "t")',
+            'CAPACITY = "48"\n'))
+        self.assertEqual(rendered, [])
         clean = crg.revision_findings(revision(
             '    op.add_column("r", sa.Column("t", sa.DateTime(), server_default=sa.text("now()")))\n'
             '    op.execute("CREATE INDEX ix ON t USING btree (lower(name)) WHERE deleted_at IS NULL")\n'

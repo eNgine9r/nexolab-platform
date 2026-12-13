@@ -552,7 +552,9 @@ EXPRESSION_CALLS = {"CheckConstraint": 0, "Computed": 0, "create_check_constrain
 def _plain_expression(expression: ast.AST) -> bool:
     """A default or condition that runs no stored function: a literal, a name, sa.true()/false()/null(),
     sa.literal(…), or sa.func.<known built-in>()."""
-    if isinstance(expression, (ast.Constant, ast.Name, ast.Attribute)):
+    # a name or attribute is accepted only when it renders to known text, which is then scanned; an object such as
+    # DEFAULT = sa.text("reset_readings()") does not render and is uninspectable (#2361 review)
+    if isinstance(expression, ast.Constant):
         return True
     if isinstance(expression, ast.Call) and isinstance(expression.func, ast.Attribute):
         name = expression.func.attr
