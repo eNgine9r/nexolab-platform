@@ -894,6 +894,10 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(catalog, [])
         for call in ('op.create_table("audit", sa.Column("v", sa.Integer(), sa.DefaultClause(sa.text("reset_readings()"))))',
                      'op.create_table("audit", sa.Column("v", sa.Integer(), sa.DefaultClause(arg=sa.text("reset_readings()"))))',
+                     'audit = op.create_table("audit", sa.Column("v", sa.Integer(), default=sa.func.reset_readings()))\n'
+                     '    op.bulk_insert(audit, [{}])',
+                     'op.create_table("audit", sa.Column("v", sa.Integer(), onupdate=sa.text("reset_readings()")))',
+                     'op.create_table("audit", sa.Column("v", sa.Integer(), sa.ColumnDefault(sa.func.reset_readings())))',
                      'op.create_table("audit", sa.Column("v", sa.Integer()), sa.CheckConstraint(sqltext="audit(v) > 0"))',
                      'op.create_table("audit", sa.Column("v", sa.Integer(), sa.DefaultClause(**{"arg": sa.text("reset_readings()")})))',
                      'op.create_table("audit", sa.Column("v", sa.Integer()), sa.CheckConstraint(**{"sqltext": "audit(v) > 0"}))',
@@ -910,6 +914,10 @@ class RevisionTests(unittest.TestCase):
                                                      '    op.create_index("ix2", "t", [sa.text("lower(name)")])',
                                                      '    op.drop_index("ix")'))
         self.assertEqual(plain_index, [])
+        literal_default = crg.revision_findings(revision(
+            '    op.add_column("r", sa.Column("t", sa.Integer(), default=0, onupdate=sa.func.now()))',
+            '    op.drop_column("r", "t")'))
+        self.assertEqual(literal_default, [])
         raw = crg.revision_findings(revision(
             '    op.add_column("r", sa.Column("t", sa.Integer(), server_default=sa.literal_column("now()")))',
             '    op.drop_column("r", "t")'))

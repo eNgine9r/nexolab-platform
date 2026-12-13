@@ -570,10 +570,15 @@ def _as_text(value: str | bytes) -> str:
 
 EXPRESSION_KEYWORDS = {"server_default", "server_onupdate", "postgresql_where", "sqlite_where", "postgresql_using",
                        "sqltext", "condition"}
-EXPRESSION_CALLS = {"CheckConstraint": 0, "Computed": 0, "create_check_constraint": 2, "DefaultClause": 0}
+EXPRESSION_CALLS = {"CheckConstraint": 0, "Computed": 0, "create_check_constraint": 2, "DefaultClause": 0,
+                    "ColumnDefault": 0}
 # the same argument given by keyword (#2361 review: DefaultClause(arg=sa.text(…)))
 EXPRESSION_CALL_KEYWORDS = {"CheckConstraint": {"sqltext"}, "Computed": {"sqltext"},
-                            "create_check_constraint": {"condition"}, "DefaultClause": {"arg"}}
+                            "create_check_constraint": {"condition"}, "DefaultClause": {"arg"},
+                            "ColumnDefault": {"arg"},
+                            # client-side defaults: SQLAlchemy runs them on inserts such as op.bulk_insert(), so a
+                            # SQL function or Python callable there runs during the upgrade (#2361 review)
+                            "Column": {"default", "onupdate", "insert_default"}}
 # index expressions are evaluated for every existing row when the index is built (#2361 review)
 INDEX_CALLS = {"Index", "create_index"}
 # index keywords that name things or set options, never an evaluated expression (postgresql_where is inspected as an
