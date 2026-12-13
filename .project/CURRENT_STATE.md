@@ -1,3 +1,21 @@
+## 2026-12-13 (evening) — release prerequisites tooling merged; AI-06 energy merged; waiting for B0 and C
+
+- **#2418:** the Backup Lite installer names running images by their immutable ids. A tag moved by a bundle load no longer blocks it.
+- **#2419:** the off-device copy C in two commands (`nexolab-dr-copy-c.py prepare|copy|status`), wrapping the #1631 tool.
+  - `prepare` refuses the disks behind `/`, the backups or the key, whatever the mount layout.
+  - `copy` reads the copy back, writes a custody receipt and unmounts in every case, including on a signal; the child cleans up first.
+  - Owner package `~/owner-outbox/copy-c-edfebb98f564` (`SHA256SUMS` `b939eb5b…b436`).
+- **#2421 (AI-06):** the assistant answers a cabinet's energy from the counters of the meters linked to it now.
+  - It uses the energy page's method; a reset is named, never counted.
+  - Power is refused, not answered with energy.
+  - The route arrives with the backend window.
+- **Waiting for the owner:**
+  - B0 (`nexolab-backend-window.py plan`, read-only, as `nexolab`);
+  - C (`nexolab-dr-copy-c.py copy`).
+  - Then the agent hands the single B3 command for approval.
+  - The Stage A set is fresh until about 19:00 UTC on 2026-12-14; later windows need one manual Backup Lite run.
+- **Smart Layout SL-04 and resource plan #2357:** software done; site evidence and owner decisions remain.
+
 ## 2026-12-13 — Stage A of the backend package PASS on the Pi (owner)
 
 - **Rehearsal:** run `20261213T165441Z-f29274`, candidate `0c784d156c0a`.

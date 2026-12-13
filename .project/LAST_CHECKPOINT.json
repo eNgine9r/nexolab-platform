@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T17:40:00Z",
+  "timestamp": "2026-12-13T19:30:00Z",
   "actor": "claude",
-  "event": "Stage A of the backend package PASS on the Pi (owner): rehearsal run 20261213T165441Z-f29274, upgrade 4.232 s, downgrade 3.341 s, VERIFIED; installer tag fix #2418 and copy-C wrapper #2419 in progress.",
+  "event": "Release prerequisites tooling merged (#2418 installer ids, #2419 copy C in two commands) and AI-06 energy #2421 merged; waiting for the owner's B0 plan output and the off-device copy C.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Owner: run B0 (plan) and the off-device copy C (nexolab-dr-copy-c.py); agent: hand the single B3 approval command once both are confirmed and a verified set is fresh (<= 26 h).",
+  "next_action": "Owner: B0 plan (operator) and copy C (root); agent: verify both and hand the single B3 command; the Stage A verified set is fresh until ~2026-12-14 19:00 UTC.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6876,13 +6876,17 @@
     "backup_lite_package_sums_sha256": "3f1bec1314bc7f5475e844c7d4a9efd4ff04ef7484fbaef5642fbd6055de462f",
     "backend_window_package_sums_sha256": "0ccb7770ca1ad3457623c90b18e67b6efa9c220c0e7a46a1cab20cb65dbb7078",
     "doc": "docs/operations/backend-release-2026-12-package.md",
-    "status": "Stage A PASS; awaiting B0 plan output and the off-device copy C, then owner approval of B3",
+    "status": "Stage A PASS; awaiting B0 and C from the owner, then the single B3 approval command",
     "stage_a": {
       "run_id": "20261213T165441Z-f29274",
       "status": "PASS",
       "upgrade_seconds": 4.232,
       "downgrade_seconds": 3.341,
       "run_end": "VERIFIED"
+    },
+    "copy_c_package": {
+      "dir": "copy-c-edfebb98f564",
+      "sums_sha256": "b939eb5b1cef1578416c5d1399d8bb459ad226e052762227c4cc8c752aa6b436"
     }
   }
 }
