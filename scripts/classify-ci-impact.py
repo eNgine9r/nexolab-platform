@@ -403,6 +403,8 @@ CI_GOVERNANCE_PATHS = {
     "AGENTS.md",
     "docs/AI_DEVELOPMENT_OPERATING_STANDARD.md",
     "scripts/classify-ci-impact.py",
+    # #2359 ADR 0014 release-gate classifier (read-only; release planning, no runtime surface)
+    "scripts/classify-release-gate.py",
     "scripts/validate-project-state.py",
     "scripts/project-state.py",
     "scripts/verify-pr-workflow-matrix.py",
