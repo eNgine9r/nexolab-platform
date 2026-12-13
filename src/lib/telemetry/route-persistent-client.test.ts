@@ -289,4 +289,22 @@ describe("RoutePersistentTelemetryClient", () => {
     expect(client.readCachedLatest({ node_id: "edge-02", limit: 1000 })).toBeNull();
     subscription.close();
   });
+  it("does not serve a cached snapshot once the live stream no longer refreshes it (#2006)", () => {
+    const source = new FakeTelemetryLiveSource();
+    const client = new RoutePersistentTelemetryClient(source);
+    const query = { node_id: "edge-01", limit: 1000 };
+    client.seedLatest(query, {
+      items: [firstSample],
+      count: 1,
+      limit: 1000,
+      offset: 0,
+      next_offset: null,
+      snapshot_at: "2026-08-05T14:00:00.000Z",
+    });
+    // no live subscriber: nothing keeps the snapshot current, so the caller must ask the server
+    expect(client.readCachedLatest(query)).toBeNull();
+    const subscription = client.subscribe({}, { onSample: () => undefined });
+    expect(client.readCachedLatest(query)?.items).toEqual([firstSample]);
+    subscription.close();
+  });
 });

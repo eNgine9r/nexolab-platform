@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 EquipmentHealthStatus = Literal["normal", "warning", "alarm", "offline"]
@@ -66,12 +66,6 @@ class RefrigerationEquipmentCreate(BaseModel):
     def validate_location_hierarchy(self) -> "RefrigerationEquipmentCreate":
         if self.zone is not None and self.laboratory is None:
             raise ValueError("laboratory is required when zone is selected")
-        if (
-            self.lifecycle_status != "retired"
-            and self.climate_chamber_id is None
-            and self.node_id is None
-        ):
-            raise ValueError("climate chamber is required for active equipment")
         return self
 
 
@@ -103,12 +97,27 @@ class RefrigerationEquipmentResponse(BaseModel):
     min_temperature_c: float
     max_temperature_c: float
     online_sensors: int
+    assigned_sensors: int | None = None
+    sensor_summary_valid_until: datetime | None = None
     total_sensors: int
     active_alarms: int
     last_seen_at: datetime | None
+    # #2239: UTC end of the operator-declared «Поза роботою» window; null when not declared.
+    out_of_service_until: datetime | None = None
     version: int
     created_at: datetime
     updated_at: datetime
+
+
+class EquipmentOutOfServiceUpdate(BaseModel):
+    """#2239: declare or end the «Поза роботою» window of one cabinet.
+
+    `until` is the timezone-aware end of the window; null ends the mode at once.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    until: AwareDatetime | None
 
 
 class RefrigerationEquipmentListResponse(BaseModel):
@@ -192,9 +201,64 @@ class SensorPlacementPayload(BaseModel):
         return normalized
 
 
+MARKER_SIZE_MIN = 50
+MARKER_SIZE_MAX = 150
+MARKER_SIZE_STEP = 5
+MARKER_SIZE_DEFAULT = 100
+MARKER_SIZE_OVERRIDES_MAX = 120
+
+
+def _marker_size(value: int) -> int:
+    if not MARKER_SIZE_MIN <= value <= MARKER_SIZE_MAX or value % MARKER_SIZE_STEP:
+        raise ValueError(
+            f"marker size is {MARKER_SIZE_MIN}–{MARKER_SIZE_MAX} % in steps of {MARKER_SIZE_STEP} %"
+        )
+    return value
+
+
+class LayoutDisplaySettings(BaseModel):
+    """#2274 (Smart Layout SL-02/SL-03): how a scheme draws its markers. Presentation only."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    marker_mode: Literal["compact"] = "compact"
+    marker_size_percent: int = MARKER_SIZE_DEFAULT
+    marker_size_overrides: dict[str, int] = Field(default_factory=dict)
+
+    @field_validator("marker_size_percent")
+    @classmethod
+    def validate_size(cls, value: int) -> int:
+        return _marker_size(value)
+
+    @field_validator("marker_size_overrides")
+    @classmethod
+    def validate_overrides(cls, value: dict[str, int]) -> dict[str, int]:
+        if len(value) > MARKER_SIZE_OVERRIDES_MAX:
+            raise ValueError(f"at most {MARKER_SIZE_OVERRIDES_MAX} individual marker sizes")
+        normalized: dict[str, int] = {}
+        for sensor_id, size in value.items():
+            key = sensor_id.strip()
+            if not key or len(key) > 128:
+                raise ValueError("an individual marker size needs a sensor id of 1–128 characters")
+            normalized[key] = _marker_size(size)
+        return normalized
+
+
+def display_settings_response(stored: dict[str, Any] | None) -> "LayoutDisplaySettings":
+    """Stored settings, or the defaults for a scheme saved before #2274."""
+    if not stored:
+        return LayoutDisplaySettings()
+    try:
+        return LayoutDisplaySettings.model_validate(stored)
+    except ValueError:
+        return LayoutDisplaySettings()
+
+
 class LayoutDraftWrite(BaseModel):
     image_id: str | None = Field(default=None, max_length=36)
     placements: list[SensorPlacementPayload]
+    # absent: keep the stored settings, so an older client never resets them (#2274)
+    display: LayoutDisplaySettings | None = None
 
 
 class PublishLayoutRequest(BaseModel):
@@ -238,6 +302,7 @@ class LayoutDraftResponse(BaseModel):
     version: int
     image: EquipmentImageResponse | None
     placements: list[SensorPlacementPayload]
+    display: LayoutDisplaySettings = Field(default_factory=LayoutDisplaySettings)
     created_at: datetime
     updated_at: datetime
 
@@ -249,6 +314,7 @@ class LayoutRevisionResponse(BaseModel):
     source_draft_version: int
     image: EquipmentImageResponse
     placements: list[SensorPlacementPayload]
+    display: LayoutDisplaySettings = Field(default_factory=LayoutDisplaySettings)
     published_by: str
     published_at: datetime
 
@@ -295,6 +361,8 @@ class SensorBindingConfigurationItem(SensorBindingWrite):
 class SensorConfigurationWrite(BaseModel):
     expected_draft_version: Annotated[int, Field(ge=1)]
     bindings: Annotated[list[SensorBindingConfigurationItem], Field(max_length=48)]
+    # absent: keep the stored marker display settings (#2274)
+    display: LayoutDisplaySettings | None = None
 
     @model_validator(mode="after")
     def validate_unique_bindings(self) -> "SensorConfigurationWrite":
@@ -350,6 +418,7 @@ class AvailableSensorResponse(BaseModel):
     is_bound: bool
     bound_equipment_id: str | None = None
     bound_slot_key: str | None = None
+    display_name: str | None = None
 
 
 class AvailableSensorListResponse(BaseModel):

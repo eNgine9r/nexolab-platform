@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from typing import Annotated, Callable
 
-from fastapi import APIRouter, Depends, Header, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 
-from app.security.authorization import AuthenticatedPrincipal, Permission, Role
+from app.security.authorization import (
+    AuthenticatedPrincipal, Permission, Role, effective_permissions_for_principal,
+)
 from app.security.dependencies import AuthorizedRequest, SecurityDependencies
+from app.sessions.event_time import with_server_time
 from app.sessions.api import _http_error
 from app.sessions.configuration import ConfiguredSessionRepository
 from app.sessions.configuration_schemas import (
@@ -25,6 +28,7 @@ from app.sessions.configuration_schemas import (
 from app.sessions.production_contract import (
     EXPECTED_PRODUCTION_SERIES_COUNT,
     PRODUCTION_CHANNELS,
+    ProductionChannel,
 )
 from app.sessions.schemas import SessionRead
 
@@ -42,6 +46,8 @@ IdempotencyKey = Annotated[
 def create_session_configuration_router(
     repository: ConfiguredSessionRepository,
     security_dependencies: SecurityDependencies | None = None,
+    *,
+    commissioned_options: Callable[[str], tuple[ProductionChannel, ...]] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/sessions", tags=["session configuration"])
     read_access = _access_dependency(
@@ -53,14 +59,34 @@ def create_session_configuration_router(
         Permission.MANAGE_SESSIONS,
     )
 
+    def check_observed_access(authorized: AuthorizedRequest) -> None:
+        # The configured list discloses the presence of recent readings, just
+        # like the observed dashboard inventory. Honor explicit grants here too.
+        if (
+            commissioned_options is not None
+            and Permission.READ_TELEMETRY not in effective_permissions_for_principal(
+                authorized.principal
+            )
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail={"code": "permission_denied", "message": "Telemetry read permission is required"},
+            )
+
     @router.get(
         "/binding-options/production",
         response_model=list[SessionBindingOptionRead],
+        response_model_exclude_none=True,
     )
     def list_production_binding_options(
         authorized: AuthorizedRequest = Depends(read_access),
     ) -> list[SessionBindingOptionRead]:
-        del authorized
+        check_observed_access(authorized)
+        channels = (
+            PRODUCTION_CHANNELS
+            if commissioned_options is None
+            else commissioned_options(authorized.principal.organization_id)
+        )
         return [
             SessionBindingOptionRead(
                 node_id=channel.node_id,
@@ -72,8 +98,9 @@ def create_session_configuration_router(
                 profile_version=channel.profile_version,
                 register_key=channel.register_key,
                 register_address=channel.register_address,
+                analog_mode=channel.analog_mode,
             )
-            for channel in PRODUCTION_CHANNELS
+            for channel in channels
         ]
 
     @router.post(
@@ -87,11 +114,15 @@ def create_session_configuration_router(
         idempotency_key: IdempotencyKey,
         authorized: AuthorizedRequest = Depends(manage_access),
     ) -> BindingMutationResponse:
+        check_observed_access(authorized)
         try:
             result = repository.for_organization(authorized.principal.organization_id).add_binding(
                 session_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
+                commissioned_options=commissioned_options,
             )
             return BindingMutationResponse(
                 binding=result.binding,
@@ -116,7 +147,9 @@ def create_session_configuration_router(
         try:
             result = repository.for_organization(authorized.principal.organization_id).add_production_bindings(
                 session_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return ProductionBindingsResponse(
@@ -164,7 +197,9 @@ def create_session_configuration_router(
             result = repository.for_organization(authorized.principal.organization_id).remove_binding(
                 session_id,
                 binding_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return BindingRemovalResponse(
@@ -190,7 +225,9 @@ def create_session_configuration_router(
         try:
             result = repository.for_organization(authorized.principal.organization_id).add_limit_set(
                 session_id,
-                _trusted_command(payload, authorized),
+                _trusted_command(
+                    payload, authorized, repository, session_id, idempotency_key
+                ),
                 idempotency_key=idempotency_key,
             )
             return LimitSetMutationResponse(
@@ -243,8 +280,20 @@ def create_session_configuration_router(
     return router
 
 
-def _trusted_command(payload: object, authorized: AuthorizedRequest):
-    return payload.model_copy(
+def _trusted_command(
+    payload: object,
+    authorized: AuthorizedRequest,
+    repository: object,
+    session_id: str,
+    idempotency_key: str,
+):
+    # #1930: the server clock is the recorded event time; a skewed client clock is rejected unless the command
+    # was already committed (a retry after a lost response replays it)
+    scoped = repository.for_organization(authorized.principal.organization_id)
+    return with_server_time(
+        payload,
+        is_replay=lambda: scoped.has_committed_command(session_id, idempotency_key),
+    ).model_copy(
         update={
             "actor_id": authorized.principal.subject,
             "actor_source": authorized.principal.provider,

@@ -2,7 +2,21 @@ import type { TelemetryQuality } from "@/lib/telemetry/types";
 
 export type ChartMeasurementQuality = TelemetryQuality;
 
-export type ChartFreshnessState = "live" | "stale" | "connecting" | "reconnecting" | "offline";
+/**
+ * "invalid" = the channel is reporting, but its newest sample has no valid measurement
+ * (unknown / sensor_error / communication_error). It must never be presented as "live".
+ * "historical" = the series belongs to a fixed custom period (#1683): it has no liveness at all,
+ * so it is neither "live" nor "stale".
+ */
+export type ChartFreshnessState =
+  "live" | "stale" | "invalid" | "connecting" | "reconnecting" | "offline" | "historical";
+
+/** The true newest sample of a series, including non-plottable quality (legend/inspector truth). */
+export interface ChartSeriesLatest {
+  timestampMs: number;
+  value: number | null;
+  quality: ChartMeasurementQuality;
+}
 
 export interface ChartSeriesIdentity {
   nodeId: string;
@@ -52,11 +66,20 @@ export interface ChartSeries {
   dashStyle: "solid" | "dashed" | "dotted";
   markerShape: "circle" | "diamond" | "triangle" | "rect";
   freshness: ChartFreshnessState;
+  /**
+   * While `freshness === "live"`: the instant (epoch ms) the series turns stale, so surfaces can
+   * flip a silent series on a clock tick without rebuilding the scene (see series-freshness.ts).
+   */
+  freshUntilMs?: number;
   segments: readonly ChartSegment[];
   visible: boolean;
   semanticMode: "instantaneous" | "cumulative_counter";
   areaFillOpacity?: number;
   displayPrecision?: number;
+  /** Newest sample regardless of quality; when absent the legend falls back to the last plotted point. */
+  latest?: ChartSeriesLatest;
+  /** Technical identity for tooltips only (equipment and channel IDs); never part of the visible name. */
+  technicalDetail?: string;
 }
 
 export interface ChartThreshold {
@@ -119,13 +142,20 @@ export interface ChartXDomain {
   toMs: number;
 }
 
+/**
+ * #1868: every analog measurement line is SOLID; sensors are told apart by colour, name and the
+ * interactive legend (markers only where a single isolated measurement needs one). Dashed/dotted
+ * styles stay reserved for references that are not measurements (thresholds, events, setpoints).
+ * The palette applies to every surface, including dashboards saved before this change (their
+ * style was never stored; it always came from this palette).
+ */
 export const CHART_SERIES_TOKENS = [
   { color: "#00C6E0", dashStyle: "solid", markerShape: "circle" },
-  { color: "#7ED321", dashStyle: "dashed", markerShape: "diamond" },
-  { color: "#0077FF", dashStyle: "dotted", markerShape: "triangle" },
+  { color: "#7ED321", dashStyle: "solid", markerShape: "diamond" },
+  { color: "#0077FF", dashStyle: "solid", markerShape: "triangle" },
   { color: "#A855F7", dashStyle: "solid", markerShape: "rect" },
-  { color: "#F5B301", dashStyle: "dashed", markerShape: "circle" },
-  { color: "#14B8A6", dashStyle: "dotted", markerShape: "diamond" },
+  { color: "#F5B301", dashStyle: "solid", markerShape: "circle" },
+  { color: "#14B8A6", dashStyle: "solid", markerShape: "diamond" },
   { color: "#F97316", dashStyle: "solid", markerShape: "triangle" },
-  { color: "#F43F5E", dashStyle: "dashed", markerShape: "rect" },
+  { color: "#F43F5E", dashStyle: "solid", markerShape: "rect" },
 ] as const;

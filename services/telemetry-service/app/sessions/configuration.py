@@ -60,6 +60,7 @@ class ConfiguredSessionRepository(
                         normalized_key,
                     )
                     if existing is not None:
+                        self._require_same_transition(existing, action)
                         db_session.expunge(existing)
                         db_session.expunge(record)
                         return TransitionResult(
@@ -79,7 +80,13 @@ class ConfiguredSessionRepository(
                         action,
                         command,
                     )
-                    event_payload: dict[str, Any] = {"action": action.value}
+                    self._require_ordered_event_time(
+                        db_session, session_id, request.occurred_at
+                    )
+                    event_payload: dict[str, Any] = {
+                        "action": action.value,
+                        **self._client_time_payload(request),
+                    }
 
                     if action is SessionAction.START:
                         bindings = self._bindings_for_session(
@@ -179,6 +186,7 @@ class ConfiguredSessionRepository(
                     )
                 )
                 if existing is not None and record is not None:
+                    self._require_same_transition(existing, action)
                     db_session.expunge(existing)
                     db_session.expunge(record)
                     return TransitionResult(

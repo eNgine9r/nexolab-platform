@@ -4,13 +4,15 @@ import {
   SETTINGS_PREFERENCES_STORAGE_KEY,
 } from "@/features/settings/preferences";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 
-import { chartSeriesKey } from "@/features/charts/domain";
+import { chartSeriesKey, type ChartCursorInspection } from "@/features/charts/domain";
 import { createBenchmarkScene } from "@/features/charts/fixtures";
 import { formatChartExactTimestamp } from "@/features/charts/format";
 
-import { ChartShell } from "./chart-shell";
+import { ChartShell, formatChartWindowDuration } from "./chart-shell";
+import { useChartView } from "./chart-view-context";
 
 describe("ChartShell accessibility contract", () => {
   it("reformats the same inspector sample and keeps values, period and series intact", () => {
@@ -87,8 +89,8 @@ describe("ChartShell accessibility contract", () => {
       "Range 15 min. 1 series visible. Axes 1. Units °C. State Live.",
     );
     expect(screen.getByLabelText("Chart legend")).toHaveTextContent("valid · Live");
-    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
-    fireEvent.click(screen.getByRole("button", { name: "Solo" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Hide / }));
+    fireEvent.click(screen.getByRole("button", { name: /^Solo / }));
     expect(toggle).toHaveBeenCalledTimes(1);
     expect(solo).toHaveBeenCalledTimes(1);
   });
@@ -130,7 +132,7 @@ describe("ChartShell accessibility contract", () => {
     );
 
     expect(screen.getByTestId("chart-accessible-summary")).toHaveTextContent(
-      "2 series visible. Axes 2. Units W, V.",
+      "2 series visible. Axes 2. Units Вт, В.",
     );
 
     rerender(
@@ -139,7 +141,7 @@ describe("ChartShell accessibility contract", () => {
       </ChartShell>,
     );
     expect(screen.getByTestId("chart-accessible-summary")).toHaveTextContent(
-      "3 series visible. Axes 3. Units W, A, V.",
+      "3 series visible. Axes 3. Units Вт, А, В.",
     );
   });
 
@@ -199,7 +201,7 @@ describe("ChartShell accessibility contract", () => {
     expect(within(inspector).getAllByRole("row")).toHaveLength(3);
   });
 
-  it("keeps the legend on latest telemetry while the inspector stays on the cursor snapshot", () => {
+  it("switches the shared legend to the cursor snapshot and back to latest telemetry (#1878)", () => {
     const scene = createBenchmarkScene(1);
     const sourceSeries = scene.series[0];
     const lastSegmentIndex = sourceSeries.segments.length - 1;
@@ -215,32 +217,41 @@ describe("ChartShell accessibility contract", () => {
     };
     const cursorPoint = { ...sourceSeries.segments[0].points[0], value: 25.7 };
 
-    render(
+    const view = (inspection: ChartCursorInspection | null) => (
       <ChartShell
         title="Fixture telemetry"
         context="Benchmark"
         selectedRange="15 min"
         series={[series]}
-        inspection={{
-          timestampMs: cursorPoint.timestampMs,
-          series: [
-            {
-              seriesKey: chartSeriesKey(series.identity),
-              point: cursorPoint,
-              freshness: series.freshness,
-            },
-          ],
-        }}
+        inspection={inspection}
         onToggleSeries={vi.fn()}
         onSoloSeries={vi.fn()}
         onResetZoom={vi.fn()}
       >
         <div>plot</div>
-      </ChartShell>,
+      </ChartShell>
+    );
+    const { rerender } = render(
+      view({
+        timestampMs: cursorPoint.timestampMs,
+        series: [
+          {
+            seriesKey: chartSeriesKey(series.identity),
+            point: cursorPoint,
+            freshness: series.freshness,
+          },
+        ],
+      }),
     );
 
-    expect(screen.getByText("9.88 °C", { exact: true })).toBeVisible();
+    const value = () => screen.getByTestId("chart-series-legend-value");
+    expect(screen.getByTestId("chart-series-legend-mode")).toHaveTextContent("At cursor");
+    expect(value()).toHaveTextContent("25.70 °C");
     expect(screen.getByTestId("chart-inspector")).toHaveTextContent("25.70 °C");
+
+    rerender(view(null));
+    expect(screen.getByTestId("chart-series-legend-mode")).toHaveTextContent("Latest measurements");
+    expect(value()).toHaveTextContent("9.88 °C");
   });
 
   it("renders a mutually exclusive placeholder when one series has no nearby sample", () => {
@@ -280,7 +291,7 @@ describe("ChartShell accessibility contract", () => {
     const scene = createBenchmarkScene(1);
     render(
       <ChartShell
-        title="Історія температур XJP60D · °C"
+        title="Історія температур · °C"
         context="Температура · Огляд"
         selectedRange="1г"
         series={scene.series}
@@ -295,10 +306,223 @@ describe("ChartShell accessibility contract", () => {
     );
 
     expect(screen.getByRole("button", { name: "Скинути масштаб" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Приховати" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Лише цей" })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Приховати / })).toBeVisible();
+    expect(screen.getByRole("button", { name: /^Лише / })).toBeVisible();
+    // #1878: icon controls only, no textual card buttons.
+    expect(screen.queryByRole("button", { name: "Приховати" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Лише цей" })).toBeNull();
     expect(screen.getByLabelText("Легенда графіка")).toHaveTextContent("Актуально");
     expect(screen.getByTestId("chart-inspector")).toHaveTextContent("Точні значення");
     expect(screen.getByTestId("chart-accessible-summary")).toHaveTextContent("Період 1г");
+  });
+
+  it("labels a fixed custom period as such instead of claiming it is live (#1683)", () => {
+    const scene = createBenchmarkScene(1);
+    render(
+      <ChartShell
+        title="Історія температур"
+        context="Температура · Огляд"
+        selectedRange="Власний період"
+        series={scene.series.map((series) => ({ ...series, freshness: "historical" as const }))}
+        inspection={null}
+        onToggleSeries={vi.fn()}
+        onSoloSeries={vi.fn()}
+        onResetZoom={vi.fn()}
+        locale="uk"
+      >
+        <div>plot</div>
+      </ChartShell>,
+    );
+
+    expect(screen.getByLabelText("Легенда графіка")).toHaveTextContent("Фіксований період");
+    expect(screen.getByLabelText("Легенда графіка")).not.toHaveTextContent("Актуально");
+    expect(screen.getByTestId("chart-accessible-summary")).toHaveTextContent("Стан Фіксований період");
+  });
+});
+
+describe("ChartShell truthful empty and invalid states (chart audit 2026-11-21)", () => {
+  it("explains a visible series without valid points instead of drawing silent empty axes", () => {
+    const scene = createBenchmarkScene(1);
+    const series = [
+      {
+        ...scene.series[0],
+        name: "K106 · 106-01",
+        identity: { ...scene.series[0].identity, nativeUnit: "degC" },
+        segments: [],
+        freshness: "invalid" as const,
+        latest: { timestampMs: Date.parse("2026-11-21T20:00:00Z"), value: null, quality: "unknown" as const },
+      },
+    ];
+    render(
+      <ChartShell
+        locale="uk"
+        title="Live дані · K106"
+        context="°C"
+        selectedRange="24 h"
+        series={series}
+        inspection={null}
+        onToggleSeries={vi.fn()}
+        onSoloSeries={vi.fn()}
+        onResetZoom={vi.fn()}
+      >
+        <div>plot</div>
+      </ChartShell>,
+    );
+    const notice = screen.getByTestId("chart-no-valid-points");
+    expect(notice).toHaveTextContent("Немає валідних точок");
+    expect(notice).toHaveTextContent("K106 · 106-01: невідома якість");
+    expect(screen.getAllByText("Немає валідних даних").length).toBeGreaterThan(0); // never "Актуально"
+    expect(screen.queryByText("Актуально")).toBeNull();
+    // #1878: the legend states the quality instead of a stale number.
+    expect(screen.getByTestId("chart-series-legend-value")).toHaveTextContent("невідома якість");
+    expect(screen.getByRole("button", { name: "Скинути масштаб" })).toBeInTheDocument();
+  });
+
+  it("states when stored history starts later than the requested range (#1677)", () => {
+    const scene = createBenchmarkScene(1);
+    const first = Math.min(
+      ...scene.series[0].segments.flatMap((segment) => segment.points.map((point) => point.timestampMs)),
+    );
+    const day = 24 * 3_600_000;
+    const shell = (fromMs: number) => (
+      <ChartShell
+        title="Історія"
+        context="°C"
+        selectedRange="7 днів"
+        series={scene.series}
+        inspection={null}
+        onToggleSeries={vi.fn()}
+        onSoloSeries={vi.fn()}
+        onResetZoom={vi.fn()}
+        locale="uk"
+        requestedWindow={{ fromMs, toMs: first + 7 * day }}
+      >
+        <div>plot</div>
+      </ChartShell>
+    );
+    const { rerender } = render(shell(first - 6 * day));
+    const notice = screen.getByTestId("chart-partial-history");
+    expect(notice).toHaveTextContent("Історія доступна не за весь період");
+    expect(notice).toHaveTextContent("немає даних, а не нулі");
+    rerender(shell(first));
+    expect(screen.queryByTestId("chart-partial-history")).toBeNull();
+  });
+});
+
+describe("#1843 Y scale and visible interval", () => {
+  function Probe({
+    visible,
+    full,
+  }: {
+    visible: { fromMs: number; toMs: number };
+    full: { fromMs: number; toMs: number };
+  }) {
+    const { yScale, reportVisibleDomain } = useChartView();
+    useEffect(() => reportVisibleDomain(visible, full), [full, reportVisibleDomain, visible]);
+    return <output data-testid="probe-y-scale">{JSON.stringify(yScale)}</output>;
+  }
+
+  it("defaults to Auto, switches modes, takes manual bounds and names the zoomed interval", () => {
+    const scene = createBenchmarkScene(1);
+    const full = scene.xDomain;
+    const visible = { fromMs: full.fromMs + 60_000, toMs: full.fromMs + 60_000 + 70 * 60_000 };
+    render(
+      <ChartShell
+        title="Температура"
+        context="Огляд"
+        selectedRange="7 днів"
+        series={scene.series}
+        inspection={null}
+        onToggleSeries={vi.fn()}
+        onSoloSeries={vi.fn()}
+        onResetZoom={vi.fn()}
+        locale="uk"
+      >
+        <Probe visible={visible} full={full} />
+      </ChartShell>,
+    );
+    const group = screen.getByRole("group", { name: "Шкала Y" });
+    expect(within(group).getByRole("button", { name: "Авто" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("probe-y-scale")).toHaveTextContent('"mode":"auto"');
+    expect(screen.getByTestId("chart-visible-window")).toHaveTextContent("1 год 10 хв");
+
+    fireEvent.click(within(group).getByRole("button", { name: "Весь період" }));
+    expect(screen.getByTestId("probe-y-scale")).toHaveTextContent('"mode":"full"');
+
+    fireEvent.click(within(group).getByRole("button", { name: "Вручну" }));
+    fireEvent.change(screen.getByLabelText("мін °C"), { target: { value: "20" } });
+    fireEvent.change(screen.getByLabelText("макс °C"), { target: { value: "30,5" } });
+    expect(screen.getByTestId("probe-y-scale")).toHaveTextContent('"min":20');
+    expect(screen.getByTestId("probe-y-scale")).toHaveTextContent('"max":30.5');
+  });
+
+  it("hides the interval line when the whole period is shown", () => {
+    const scene = createBenchmarkScene(1);
+    render(
+      <ChartShell
+        title="Температура"
+        context="Огляд"
+        selectedRange="1 год"
+        series={scene.series}
+        inspection={null}
+        onToggleSeries={vi.fn()}
+        onSoloSeries={vi.fn()}
+        onResetZoom={vi.fn()}
+        locale="uk"
+      >
+        <Probe visible={scene.xDomain} full={scene.xDomain} />
+      </ChartShell>,
+    );
+    expect(screen.queryByTestId("chart-visible-window")).toBeNull();
+  });
+
+  it("formats window durations compactly", () => {
+    expect(formatChartWindowDuration(70 * 60_000)).toBe("1 год 10 хв");
+    expect(formatChartWindowDuration(3 * 86_400_000 + 4 * 3_600_000)).toBe("3 дн 4 год");
+    expect(formatChartWindowDuration(45_000)).toBe("45 с");
+    expect(formatChartWindowDuration(7 * 86_400_000, "en")).toBe("7 d");
+  });
+});
+
+describe("#1868 one shared show-all control", () => {
+  it("appears only while a series is hidden and restores every series through one callback", () => {
+    const scene = createBenchmarkScene(3);
+    const onShowAllSeries = vi.fn();
+    const { rerender } = render(
+      <ChartShell
+        title="Графік"
+        context="°C"
+        selectedRange="1 год"
+        series={scene.series}
+        inspection={null}
+        onToggleSeries={vi.fn()}
+        onSoloSeries={vi.fn()}
+        onShowAllSeries={onShowAllSeries}
+        onResetZoom={vi.fn()}
+        locale="uk"
+      >
+        <div>plot</div>
+      </ChartShell>,
+    );
+    expect(screen.queryByRole("button", { name: "Повернути всі" })).toBeNull();
+    const soloed = scene.series.map((series, index) => ({ ...series, visible: index === 0 }));
+    rerender(
+      <ChartShell
+        title="Графік"
+        context="°C"
+        selectedRange="1 год"
+        series={soloed}
+        inspection={null}
+        onToggleSeries={vi.fn()}
+        onSoloSeries={vi.fn()}
+        onShowAllSeries={onShowAllSeries}
+        onResetZoom={vi.fn()}
+        locale="uk"
+      >
+        <div>plot</div>
+      </ChartShell>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Повернути всі" }));
+    expect(onShowAllSeries).toHaveBeenCalledTimes(1);
   });
 });

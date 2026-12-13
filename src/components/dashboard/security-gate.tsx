@@ -1,12 +1,12 @@
 "use client";
 
-import { AlertTriangle, LoaderCircle, LogIn, RotateCcw } from "lucide-react";
+import { LoaderCircle, LockKeyhole, LogIn, RotateCcw, WifiOff } from "lucide-react";
 
 import { LoginReturnLink } from "@/components/security/login-return-link";
 import type { SecuritySessionDiagnostics } from "@/features/security/security-session";
 import type { DashboardSecurityErrorCode } from "@/hooks/use-dashboard-security";
 
-type SecurityGateState = "loading" | "unauthenticated" | "forbidden" | "error";
+type SecurityGateState = "loading" | "unauthenticated" | "forbidden" | "error" | "signout-error";
 
 type SecurityGateProps = {
   state: SecurityGateState;
@@ -16,98 +16,86 @@ type SecurityGateProps = {
   onRetry: () => void;
 };
 
-function titleFor(state: SecurityGateState, errorCode: DashboardSecurityErrorCode | null): string {
-  if (state === "loading") return "Перевірка захищеної сесії";
-  if (state === "unauthenticated") return "Потрібен вхід до системи";
-  if (state === "forbidden") return "Доступ до dashboard відхилено";
-  if (errorCode === "SESSION_MIXED_CONTENT") return "Несумісна схема підключення";
-  if (errorCode === "SESSION_REQUEST_TIMEOUT") return "API NEXOLAB не відповідає";
-  if (errorCode === "SESSION_API_UNREACHABLE_OR_ORIGIN_BLOCKED") {
-    return "Сервіс захищеної сесії недоступний";
+function gateCopy(state: SecurityGateState, code: DashboardSecurityErrorCode | null) {
+  if (state === "signout-error")
+    return { title: "Не вдалося завершити вихід. Повторіть спробу.", detail: null };
+  if (state === "loading") return { title: "Перевіряємо доступ", detail: null };
+  if (state === "unauthenticated") {
+    return {
+      title: "Потрібен вхід до системи",
+      detail:
+        code === "GOOGLE_SIGN_IN_REQUIRED"
+          ? "Щоб відкрити моніторинг, завершіть вхід через Google."
+          : "Увійдіть, щоб відкрити моніторинг лабораторії.",
+    };
   }
-  if (errorCode === "SESSION_API_ERROR") return "Помилка API захищеної сесії";
-  return "Помилка конфігурації захищеної сесії";
+  if (state === "forbidden") {
+    return {
+      title: "Доступ обмежено",
+      detail:
+        code === "ORGANIZATION_NOT_AVAILABLE"
+          ? "Вибрана лабораторія недоступна для цього облікового запису. Зверніться до адміністратора."
+          : "Цей обліковий запис не має доступу до сторінки. Увійдіть з іншим обліковим записом або зверніться до адміністратора.",
+    };
+  }
+  if (code === "SESSION_MIXED_CONTENT" || code === "INVALID_CONFIGURATION") {
+    return {
+      title: "Не вдалося відкрити моніторинг",
+      detail: "Перевірте адресу сторінки. Якщо вона правильна, зверніться до адміністратора.",
+    };
+  }
+  return {
+    title: "Не вдалося перевірити доступ",
+    detail: "Перевірте з’єднання з мережею лабораторії або інтернетом і спробуйте ще раз.",
+  };
 }
 
-function Diagnostics({ diagnostics, errorCode }: Pick<SecurityGateProps, "diagnostics" | "errorCode">) {
-  if (!diagnostics) return null;
+const primaryAction =
+  "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300";
 
-  return (
-    <dl className="mt-5 grid gap-2 rounded-2xl border border-white/[0.07] bg-black/10 p-4 text-xs text-slate-400">
-      <div className="grid gap-1 sm:grid-cols-[112px_1fr]">
-        <dt className="text-slate-500">Код</dt>
-        <dd className="font-mono break-all text-slate-300">{errorCode ?? "UNKNOWN"}</dd>
-      </div>
-      <div className="grid gap-1 sm:grid-cols-[112px_1fr]">
-        <dt className="text-slate-500">Dashboard origin</dt>
-        <dd className="font-mono break-all text-slate-300">
-          {diagnostics.browserOrigin ?? "server-side / unavailable"}
-        </dd>
-      </div>
-      <div className="grid gap-1 sm:grid-cols-[112px_1fr]">
-        <dt className="text-slate-500">Session API</dt>
-        <dd className="font-mono break-all text-slate-300">
-          {diagnostics.apiOrigin}
-          {diagnostics.endpointPath}
-        </dd>
-      </div>
-      {diagnostics.httpStatus !== null ? (
-        <div className="grid gap-1 sm:grid-cols-[112px_1fr]">
-          <dt className="text-slate-500">HTTP status</dt>
-          <dd className="font-mono text-slate-300">{diagnostics.httpStatus}</dd>
-        </div>
-      ) : null}
-    </dl>
-  );
-}
-
-export function SecurityGate({ state, error, errorCode, diagnostics, onRetry }: SecurityGateProps) {
+// Never put server text, hostnames or technical diagnostics on the entry screen.
+export function SecurityGate({ state, errorCode, onRetry }: SecurityGateProps) {
+  const { title, detail } = gateCopy(state, errorCode);
   const loading = state === "loading";
-  const unauthenticated = state === "unauthenticated";
+  const canSignIn = state === "unauthenticated" || state === "forbidden";
+  const Icon = loading ? LoaderCircle : canSignIn ? LockKeyhole : WifiOff;
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#06142a] p-4 text-slate-100">
-      <section
-        aria-live="polite"
-        className="w-full max-w-lg rounded-3xl border border-cyan-400/15 bg-[#091a31]/95 p-6 shadow-2xl shadow-black/30"
-      >
-        <div className="flex items-start gap-3">
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10">
-            {loading ? (
-              <LoaderCircle className="h-6 w-6 animate-spin text-cyan-300" />
-            ) : (
-              <AlertTriangle className="h-6 w-6 text-amber-300" />
-            )}
-          </div>
-          <div>
-            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB Security Gate</p>
-            <h1 className="mt-1 text-xl font-semibold text-white">{titleFor(state, errorCode)}</h1>
-          </div>
+    <main className="grid min-h-dvh place-items-center bg-[#06142a] p-5 text-center text-slate-100">
+      <section aria-live="polite" className="w-full max-w-sm">
+        <p className="text-xl font-semibold tracking-[0.24em] text-white">NEXOLAB</p>
+        <div className="mx-auto mt-8 grid size-12 place-items-center rounded-2xl bg-cyan-400/10 text-cyan-200">
+          <Icon aria-hidden="true" className={loading ? "size-6 motion-safe:animate-spin" : "size-6"} />
         </div>
-        <p className="mt-5 text-sm leading-6 text-slate-400">
-          {loading
-            ? "Backend перевіряє JWT, членство в організації та дозволи dashboard/telemetry. Дані не завантажуються до завершення перевірки."
-            : (error ?? "Поточна сесія не має доступу до вибраної організації.")}
-        </p>
-        <Diagnostics diagnostics={diagnostics} errorCode={errorCode} />
-        <div className="mt-6 flex flex-wrap gap-3">
-          {unauthenticated ? (
-            <LoginReturnLink className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-400">
-              <LogIn className="h-4 w-4" />
-              Увійти
-            </LoginReturnLink>
-          ) : null}
-          {!loading ? (
+        <h1 className="mt-4 text-xl font-semibold">{title}</h1>
+        {detail && <p className="mt-2 text-sm leading-6 text-slate-300">{detail}</p>}
+        {!loading && (
+          <div className="mt-6 space-y-2">
+            {canSignIn &&
+              (errorCode === "GOOGLE_SIGN_IN_REQUIRED" ? (
+                <a href="/login/google" className={primaryAction}>
+                  Продовжити з Google
+                </a>
+              ) : (
+                <LoginReturnLink className={primaryAction}>
+                  <LogIn aria-hidden="true" className="size-4" />
+                  {state === "forbidden" ? "Змінити обліковий запис" : "Увійти"}
+                </LoginReturnLink>
+              ))}
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-200 hover:border-cyan-300/30"
+              className={
+                canSignIn
+                  ? "inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-cyan-200 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-300"
+                  : primaryAction
+              }
             >
-              <RotateCcw className="h-4 w-4" />
+              <RotateCcw aria-hidden="true" className="size-4" />
               Повторити перевірку
             </button>
-          ) : null}
-        </div>
+          </div>
+        )}
       </section>
     </main>
   );

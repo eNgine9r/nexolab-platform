@@ -14,6 +14,7 @@ from app.alerts.api import create_alert_router
 from app.alerts.processor import AlertProcessor
 from app.alerts.repository import AlertRepository
 from app.api import create_api_router
+from app.committed_receipt_runtime import build_committed_receipt_runtime
 from app.config import Settings
 from app.energy_export.api import create_energy_export_router
 from app.energy_export.jobs import ExportJobs, ExportPolicy
@@ -47,13 +48,19 @@ from app.refrigeration.circuit_repository import RefrigerationCircuitRepository
 from app.refrigeration.derived_api import create_derived_read_router
 from app.refrigeration.derived_read import HistoricalDerivedReadService
 from app.refrigeration.controller_binding_api import create_refrigeration_controller_binding_router
+from app.refrigeration.commissioned_channels import LocalCommissionedTemperatureReader
 from app.refrigeration.controller_binding_repository import PostgresRefrigerationControllerBindingRepository
+from app.refrigeration.energy_meter_binding import (
+    EnergyMeterBindingRepository,
+    create_refrigeration_energy_meter_binding_router,
+)
 from app.refrigeration.equipment_api import create_refrigeration_equipment_router
 from app.refrigeration.equipment_repository import PostgresRefrigerationEquipmentRepository
 from app.refrigeration.lifecycle_api import create_equipment_lifecycle_router
 from app.refrigeration.lifecycle_repository import PostgresEquipmentLifecycleRepository
 from app.refrigeration.repository import PostgresRefrigerationLayoutRepository
 from app.refrigeration.sensor_configuration_repository import PostgresSensorConfigurationRepository
+from app.refrigeration.channel_labels import ChannelNameStore, create_channel_names_router
 from app.refrigeration.storage import S3ObjectStorage, UnavailableObjectStorage
 from app.refrigeration.structural_api import create_refrigeration_structural_router
 from app.reports.api import create_report_router
@@ -61,7 +68,7 @@ from app.reports.output_api import create_report_output_router
 from app.reports.output_queries import ReportOutputQueryRepository
 from app.reports.output_repository import ReportOutputRepository
 from app.reports.repository import ReportRepository
-from app.retention import RetentionWorker
+from app.retention import worker_from_settings
 from app.security.api import create_security_router
 from app.security.authentication import JwtAuthenticator
 from app.security.dependencies import SecurityDependencies
@@ -74,6 +81,7 @@ from app.security.repository import SecurityRepository
 from app.sessions.api import create_session_router
 from app.sessions.audit_api import create_session_audit_router
 from app.sessions.audit_repository import AuditedSessionRepository
+from app.sessions.commissioned_options import CommissionedSessionOptions
 from app.sessions.configuration_api import create_session_configuration_router
 from app.sessions.telemetry_api import create_session_telemetry_router
 from app.sessions.telemetry_attribution import SessionAwareDatabase
@@ -125,12 +133,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     refrigeration_controller_binding_repository = (
         PostgresRefrigerationControllerBindingRepository(database)
     )
+    refrigeration_energy_meter_binding_repository = EnergyMeterBindingRepository(database)
     refrigeration_circuit_repository = RefrigerationCircuitRepository(database)
     calculation_policy_repository = CalculationPolicyRepository(database)
     equipment_lifecycle_repository = PostgresEquipmentLifecycleRepository(database)
-    sensor_configuration_repository = PostgresSensorConfigurationRepository(database)
+    commissioned_reader = (
+        LocalCommissionedTemperatureReader(resolved.commissioning_device_agent_base_url)
+        if resolved.commissioning_device_agent_base_url else None
+    )
+    sensor_configuration_repository = PostgresSensorConfigurationRepository(
+        database,
+        read_commissioned=commissioned_reader,
+        commissioned_organization_id=resolved.auth_default_organization_id,
+    )
     live_dashboard_repository = LiveDashboardRepository(database)
     security_repository = SecurityRepository(database)
+    channel_name_store = ChannelNameStore(
+        database,
+        read_commissioned=commissioned_reader,
+        commissioned_organization_id=resolved.auth_default_organization_id,
+    )
     instrumentation_repository = InstrumentationRepository(database)
     profile_acceptance_repository = AcquisitionProfileAcceptanceRepository(database)
     derived_read_service = HistoricalDerivedReadService(
@@ -168,6 +190,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if resolved.mqtt_node_registry_enforced
         else None
     )
+    # #1762: default OFF. Disabled leaves both values None so the ingestion
+    # path, readiness and metrics stay exactly as before.
+    committed_receipts = None
+    receipt_publisher_loop = None
+    if resolved.committed_receipts_enabled:
+        committed_receipts, receipt_publisher_loop = build_committed_receipt_runtime(
+            resolved,
+            database,
+            node_ingress_authorizer,
+        )
     report_repository = ReportRepository(
         database,
         security_repository=security_repository,
@@ -198,16 +230,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         dead_letter_payload_max_bytes=resolved.dead_letter_payload_max_bytes,
         database_retry_initial_seconds=resolved.database_retry_initial_seconds,
         database_retry_max_seconds=resolved.database_retry_max_seconds,
+        committed_receipts=committed_receipts,
     )
-    retention_worker = RetentionWorker(
-        database=database,
-        state=state,
-        interval_seconds=resolved.retention_interval_seconds,
-        batch_size=resolved.retention_batch_size,
-        telemetry_retention_days=resolved.telemetry_retention_days,
-        raw_payload_retention_days=resolved.raw_payload_retention_days,
-        dead_letter_retention_days=resolved.dead_letter_retention_days,
-    )
+    retention_worker = worker_from_settings(database, state, resolved)
     mqtt_consumer: MqttConsumer | None = None
 
     @asynccontextmanager
@@ -229,6 +254,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             retention_worker.start()
         if broker_control_worker is not None:
             broker_control_worker.start()
+        if receipt_publisher_loop is not None:
+            receipt_publisher_loop.start()
 
         if resolved.mqtt_enabled:
             mqtt_consumer = MqttConsumer(resolved, ingestor, state)
@@ -243,6 +270,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if mqtt_consumer is not None:
                 mqtt_consumer.stop()
             await asyncio.to_thread(ingestor.stop)
+            if receipt_publisher_loop is not None:
+                await asyncio.to_thread(receipt_publisher_loop.stop)
             if broker_control_worker is not None:
                 await asyncio.to_thread(broker_control_worker.stop)
             if resolved.retention_enabled:
@@ -287,6 +316,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.calculation_policy_repository = calculation_policy_repository
     app.state.equipment_lifecycle_repository = equipment_lifecycle_repository
     app.state.sensor_configuration_repository = sensor_configuration_repository
+    app.state.channel_name_store = channel_name_store
     app.state.live_dashboard_repository = live_dashboard_repository
     app.state.node_repository = node_repository
     app.state.node_ingress_authorizer = node_ingress_authorizer
@@ -307,6 +337,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.ingestor = ingestor
     app.state.live_hub = live_hub
     app.state.retention_worker = retention_worker
+    app.state.receipt_publisher_loop = receipt_publisher_loop
     if local_auth_service is not None:
         app.include_router(create_local_auth_router(local_auth_service))
     app.include_router(create_security_router(security_repository, security_dependencies))
@@ -365,6 +396,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         create_session_configuration_router(
             session_repository,
             security_dependencies,
+            commissioned_options=(
+                CommissionedSessionOptions(
+                    database, commissioned_reader, resolved.auth_default_organization_id
+                )
+                if commissioned_reader is not None else None
+            ),
         )
     )
     app.include_router(
@@ -413,6 +450,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         )
     )
     app.include_router(
+        create_refrigeration_energy_meter_binding_router(
+            refrigeration_energy_meter_binding_repository,
+            security_dependencies=security_dependencies,
+            security_repository=security_repository,
+            default_organization_id=resolved.auth_default_organization_id,
+        )
+    )
+    app.include_router(
         create_refrigeration_equipment_router(
             refrigeration_equipment_repository,
             security_dependencies=security_dependencies,
@@ -454,6 +499,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             default_organization_id=resolved.auth_default_organization_id,
         )
     )
+    app.include_router(create_channel_names_router(channel_name_store, security_dependencies, security_repository))
     app.include_router(
         create_live_dashboard_router(
             live_dashboard_repository,
@@ -474,6 +520,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             auth_timeout_seconds=resolved.websocket_auth_timeout_seconds,
             resume_limit=resolved.websocket_resume_limit,
             security_dependencies=security_dependencies,
+            local_auth_service=local_auth_service,
         )
     )
 
@@ -513,18 +560,27 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "database_error": snapshot["database_error"],
             "last_error": snapshot["last_error"],
         }
+        if receipt_publisher_loop is not None:
+            # Reported separately; never part of the telemetry verdict above.
+            payload["committed_receipts"] = receipt_publisher_loop.stats.snapshot()
         return JSONResponse(payload, status_code=200 if ready else 503)
 
     @app.get("/metrics", response_class=PlainTextResponse)
     def metrics() -> PlainTextResponse:
         return PlainTextResponse(
-            render_prometheus(state.snapshot()),
+            render_prometheus(_metrics_snapshot()),
             media_type=PROMETHEUS_CONTENT_TYPE,
         )
 
     @app.get("/metrics/json")
     def metrics_json() -> dict[str, object]:
-        return state.snapshot()
+        return _metrics_snapshot()
+
+    def _metrics_snapshot() -> dict[str, object]:
+        snapshot = state.snapshot()
+        if receipt_publisher_loop is not None:
+            snapshot["committed_receipts"] = receipt_publisher_loop.stats.snapshot()
+        return snapshot
 
     return app
 
@@ -599,6 +655,7 @@ def _create_security_runtime(
             refresh_token_seconds=local.auth_local_refresh_token_seconds,
             max_failed_attempts=local.auth_local_max_failed_attempts,
             lockout_seconds=local.auth_local_lockout_seconds,
+            google_bridge_file=local.auth_google_bridge_file,
         )
         return (
             SecurityDependencies(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -9,8 +9,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.db import Database, TelemetrySample
+from app.db import Database, TelemetryLatest, TelemetrySample
 from app.nodes.models import CentralNode
+from app.refrigeration.commissioned_channels import (
+    CommissionedTemperatureInventory,
+    parse_temperature_inventory,
+    section_temperature,
+)
+from app.refrigeration.lifecycle_repository import PostgresEquipmentLifecycleRepository
+from app.refrigeration.structural_api import create_refrigeration_structural_router
 from app.refrigeration.equipment_api import create_refrigeration_equipment_router
 from app.refrigeration.equipment_repository import PostgresRefrigerationEquipmentRepository
 from app.refrigeration.models import EquipmentSensorBinding
@@ -26,7 +33,7 @@ KK1 = "kk1"
 KK2 = "kk2"
 
 
-def build_client(tmp_path: Path) -> tuple[TestClient, Database, SecurityRepository]:
+def build_client(tmp_path: Path, read_commissioned=None) -> tuple[TestClient, Database, SecurityRepository]:
     database = Database(f"sqlite:///{tmp_path / 'sensor-configuration.db'}")
     database.create_schema()
     security = SecurityRepository(database)
@@ -84,7 +91,7 @@ def build_client(tmp_path: Path) -> tuple[TestClient, Database, SecurityReposito
 
     equipment = PostgresRefrigerationEquipmentRepository(database)
     layouts = PostgresRefrigerationLayoutRepository(database)
-    sensor_configuration = PostgresSensorConfigurationRepository(database)
+    sensor_configuration = PostgresSensorConfigurationRepository(database, read_commissioned=read_commissioned)
     storage = InMemoryObjectStorage()
     app = FastAPI()
     app.include_router(
@@ -100,6 +107,12 @@ def build_client(tmp_path: Path) -> tuple[TestClient, Database, SecurityReposito
             storage,
             signed_url_seconds=300,
             security_repository=security,
+        )
+    )
+    app.include_router(
+        create_refrigeration_structural_router(
+            equipment, PostgresEquipmentLifecycleRepository(database), sensor_configuration,
+            layouts, storage, signed_url_seconds=300,
         )
     )
     return TestClient(app), database, security
@@ -147,13 +160,216 @@ def configuration(
     }
 
 
-def test_active_equipment_requires_a_climate_chamber(tmp_path: Path) -> None:
+def test_renaming_a_sensor_keeps_its_binding_and_history_start(tmp_path: Path) -> None:
+    """#2089: a label-only change must not close the binding (cabinet history starts at bound_at)."""
+    channels = ("rs485:1-S01",)
+    registry = CommissionedTemperatureInventory(
+        KK2, tuple(section_temperature(channel) for channel in channels)
+    )
+    api, database, _ = build_client(tmp_path, lambda: registry)
+    created = api.post("/api/v1/equipment", json=equipment_payload(node_id=None))
+    path = f"/api/v1/equipment/{created.json()['id']}"
+    first = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": created.headers["etag"]},
+        json=configuration(("front-01", channels[0], 0.22, 0.31)),
+    )
+    assert first.status_code == 200, first.text
+    before = first.json()["bindings"][0]
+    renamed_payload = configuration(("front-01", channels[0], 0.22, 0.31), expected_draft_version=2)
+    renamed_payload["bindings"][0]["label"] = "Верхня полиця"
+    renamed = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": first.headers["etag"]},
+        json=renamed_payload,
+    )
+    assert renamed.status_code == 200, renamed.text
+    after = renamed.json()["bindings"][0]
+    assert after["label"] == "Верхня полиця"
+    assert after["id"] == before["id"]
+    # the same instant (SQLite in tests returns it without the zone suffix; PostgreSQL keeps it)
+    assert after["bound_at"].rstrip("Z") == before["bound_at"].rstrip("Z")
+    with Session(database.engine) as session:
+        rows = session.scalars(select(EquipmentSensorBinding).where(
+            EquipmentSensorBinding.channel_id == channels[0],
+        )).all()
+    assert len(rows) == 1 and rows[0].unbound_at is None
+
+
+def test_active_equipment_can_be_created_without_a_climate_chamber(tmp_path: Path) -> None:
     api, _, _ = build_client(tmp_path)
 
     response = api.post("/api/v1/equipment", json=equipment_payload(node_id=None))
 
-    assert response.status_code == 422
-    assert "climate chamber is required" in response.text
+    assert response.status_code == 201
+    assert response.json()["climate_chamber_id"] is None
+    assert response.json()["node_id"] is None
+
+
+def test_commissioned_sections_can_be_placed_without_a_chamber(tmp_path: Path) -> None:
+    channels = ("rs485:1-S01", "rs485:7-S02")
+    registry = CommissionedTemperatureInventory(
+        KK2, tuple(section_temperature(channel) for channel in channels)
+    )
+    api, database, _ = build_client(tmp_path, lambda: registry)
+    created = api.post("/api/v1/equipment", json=equipment_payload(node_id=None))
+    equipment_id = created.json()["id"]
+    path = f"/api/v1/equipment/{equipment_id}"
+    options = api.get(path + "/structural-snapshot").json()["channels"]
+    assert [item["channel_id"] for item in options] == list(channels)
+    assert all(item["selectable"] and item["latest_value"] is None for item in options)
+    assert [item["input_number"] for item in options] == [1, 2]
+
+    first = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": created.headers["etag"]},
+        json=configuration(("front-01", channels[0], 0.22, 0.31)),
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["equipment"]["node_id"] == KK2
+    assert first.json()["equipment"]["climate_chamber_id"] is None
+    reserve = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": first.headers["etag"]},
+        json=configuration(("front-01", "rs485:7-S03", 0.22, 0.31), expected_draft_version=2),
+    )
+    assert reserve.status_code == 422
+    replacement = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": first.headers["etag"]},
+        json=configuration(("front-01", channels[1], 0.22, 0.31), expected_draft_version=2),
+    )
+    assert replacement.status_code == 200, replacement.text
+    assert replacement.json()["draft"]["placements"] == [
+        {"sensor_id": channels[1], "x": 0.22, "y": 0.31}
+    ]
+    assert replacement.json()["bindings"][0]["label"] == first.json()["bindings"][0]["label"]
+    with Session(database.engine) as session, session.begin():
+        retired = session.scalar(select(EquipmentSensorBinding).where(
+            EquipmentSensorBinding.channel_id == channels[0],
+        ))
+        assert retired.unbound_at is not None
+        now = datetime.now(UTC)
+        session.add(TelemetryLatest(
+            sample_id=1, event_id=str(uuid4()), node_id=KK2, captured_at=now,
+            metric="temperature.probe", value=4.5, unit="degC", quality="valid",
+            source="dixell-xjp60d-sections", equipment_id="XJP60D-S:rs485:7",
+            channel_id=channels[1], received_at=now,
+        ))
+    reread = api.get(path + "/structural-snapshot").json()
+    option = next(item for item in reread["channels"] if item["channel_id"] == channels[1])
+    assert option["latest_value"] == 4.5
+    card = api.get("/api/v1/equipment").json()["items"][0]
+    assert (card["assigned_sensors"], card["online_sensors"], card["average_temperature_c"]) == (1, 1, 4.5)
+    assert datetime.fromisoformat(card["sensor_summary_valid_until"]) > now
+
+    registry = None
+    during_outage = api.get(path + "/structural-snapshot").json()["channels"]
+    retained = next(item for item in during_outage if item["channel_id"] == channels[1])
+    assert retained["latest_value"] == 4.5 and retained["selectable"] is False
+    assert all(item["channel_id"] != channels[0] for item in during_outage)
+    assert retained["sample_state"] == "known"
+    assert datetime.fromisoformat(retained["sample_valid_until"]) > now
+
+    with Session(database.engine) as session, session.begin():
+        sample = session.scalar(select(TelemetryLatest).where(TelemetryLatest.channel_id == channels[1]))
+        sample.captured_at = now - timedelta(hours=1)
+    aged_channels = api.get(path + "/structural-snapshot").json()["channels"]
+    aged = next(item for item in aged_channels if item["channel_id"] == channels[1])
+    assert aged["sample_state"] == "stale"
+    assert datetime.fromisoformat(aged["sample_valid_until"]) < now
+
+    with Session(database.engine) as session, session.begin():
+        node = session.scalar(select(CentralNode).where(CentralNode.node_id == KK2))
+        node.state = "revoked"
+        sample = session.scalar(select(TelemetryLatest).where(TelemetryLatest.channel_id == channels[1]))
+        sample.captured_at = now
+    card = api.get("/api/v1/equipment").json()["items"][0]
+    assert (card["assigned_sensors"], card["online_sensors"]) == (1, 0)
+    assert card["sensor_summary_valid_until"] is None
+
+
+def test_registry_channels_cannot_cross_measurement_nodes(tmp_path: Path) -> None:
+    channel_id = "rs485:7-S02"
+    registry = CommissionedTemperatureInventory(KK2, (section_temperature(channel_id),))
+    api, _, _ = build_client(tmp_path, lambda: registry)
+    created = api.post("/api/v1/equipment", json=equipment_payload(node_id=KK1))
+    equipment_id = created.json()["id"]
+    path = f"/api/v1/equipment/{equipment_id}"
+    options = api.get(path + "/structural-snapshot").json()["channels"]
+    assert channel_id not in [item["channel_id"] for item in options]
+    denied = api.put(
+        path + "/sensor-configuration", headers={"If-Match": created.headers["etag"]},
+        json=configuration(("front-01", channel_id, 0.22, 0.31)),
+    )
+    assert denied.status_code == 422
+
+
+def test_sensor_configuration_expands_an_old_passport_with_a_small_slot_count(tmp_path: Path) -> None:
+    channels = ("rs485:1-S01", "rs485:7-S02")
+    registry = CommissionedTemperatureInventory(
+        KK2, tuple(section_temperature(channel) for channel in channels)
+    )
+    api, _, _ = build_client(tmp_path, lambda: registry)
+    created = api.post("/api/v1/equipment", json={**equipment_payload(node_id=None), "total_sensors": 1})
+    assert created.status_code == 201, created.text
+    assert created.json()["total_sensors"] == 1
+    path = f"/api/v1/equipment/{created.json()['id']}"
+
+    response = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": created.headers["etag"]},
+        json=configuration(("front-01", channels[0], 0.22, 0.31), ("front-02", channels[1], 0.55, 0.48)),
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["equipment"]["total_sensors"] == 48
+    snapshot = api.get(path + "/structural-snapshot").json()
+    assert snapshot["equipment"]["total_sensors"] == 48
+    assert {binding["channel_id"] for binding in snapshot["bindings"]} == set(channels)
+
+
+def test_section_parser_requires_active_parent_and_target() -> None:
+    buses = [{"bus_id": "rs485", "protocol": "modbus_rtu", "read_only": True}]
+    devices = [{"device_id": f"xjp60d-sections:rs485:{unit}", "device_family": "xjp60d",
+                "bus_id": "rs485", "unit_id": unit,
+                "lifecycle": "active" if unit != 8 else "discovery_only"}
+               for unit in (1, 7, 8)]
+    targets = [{"target_id": f"xjp60d-sections:rs485:{unit}-S0{section}",
+                "device_id": f"xjp60d-sections:rs485:{unit}",
+                "telemetry_channel_id": f"rs485:{unit}-S0{section}",
+                "lifecycle": "reserve" if unit == 7 and section > 2 else "active",
+                "poll_eligible": True, "function": 3, "metric": "temperature.probe", "unit": "degC"}
+               for unit in (1, 7, 8) for section in range(1, 7)]
+    inventory = parse_temperature_inventory(
+        {"schema_version": 2, "revision": 46, "buses": buses, "devices": devices, "targets": targets},
+        {"node_id": KK2, "registry_revision": 46},
+    )
+    assert [item.channel_id for item in inventory.channels] == [
+        *(f"rs485:1-S0{i}" for i in range(1, 7)), "rs485:7-S01", "rs485:7-S02",
+    ]
+
+
+def test_section_inventory_keeps_moved_identity_and_distinguishes_replacement() -> None:
+    bus = {"bus_id": "rs485", "protocol": "modbus_rtu", "read_only": True}
+    devices = [
+        {"device_id": f"xjp60d-sections:rs485:{identity}", "device_family": "xjp60d",
+         "bus_id": "rs485", "unit_id": address, "lifecycle": "active"}
+        for identity, address in (("7", 31), ("7.2", 7))
+    ]
+    targets = [
+        {"target_id": f"xjp60d-sections:rs485:{identity}-S01", "device_id": device["device_id"],
+         "telemetry_channel_id": f"rs485:{identity}-S01", "lifecycle": "active",
+         "poll_eligible": True, "function": 3, "metric": "temperature.probe", "unit": "degC"}
+        for identity, device in zip(("7", "7.2"), devices, strict=True)
+    ]
+    inventory = parse_temperature_inventory(
+        {"schema_version": 2, "revision": 46, "buses": [bus], "devices": devices, "targets": targets},
+        {"node_id": KK2, "registry_revision": 46},
+    )
+    assert [(x.channel_id, x.equipment_id, x.controller_label) for x in inventory.channels] == [
+        ("rs485:7-S01", "XJP60D-S:rs485:7", "Dixell №31 · rs485"),
+        ("rs485:7.2-S01", "XJP60D-S:rs485:7.2", "Dixell №7 · rs485"),
+    ]
 
 
 def test_channels_are_scoped_to_the_selected_climate_chamber(tmp_path: Path) -> None:
@@ -309,3 +525,71 @@ def test_batch_payload_rejects_duplicate_channels_before_repository_mutation(tmp
 
     assert duplicate.status_code == 422
     assert "duplicate channel ids" in duplicate.text
+
+
+def test_section_controllers_are_listed_also_without_active_probes() -> None:
+    buses = [{"bus_id": "rs485", "protocol": "modbus_rtu", "read_only": True}]
+    profiles = {1: "v1-6", 7: "v1-2", 13: "v1-0", 19: "v1-0"}
+    devices = [{"device_id": f"xjp60d-sections:rs485:{unit}", "device_family": "xjp60d", "bus_id": "rs485",
+                "unit_id": unit, "profile_version": f"dixell-xjp60d-sections-{version}",
+                "lifecycle": "disabled" if unit == 19 else "active"}
+               for unit, version in profiles.items()]
+    devices.append({"device_id": "xjp60d-101", "device_family": "xjp60d", "bus_id": "rs485", "unit_id": 101,
+                    "profile_version": "dixell-xjp60d-fc03-v1", "lifecycle": "active"})
+    attached = {1: 6, 7: 2, 13: 0, 19: 0}
+    targets = [{"target_id": f"xjp60d-sections:rs485:{unit}-S0{section}",
+                "device_id": f"xjp60d-sections:rs485:{unit}",
+                "telemetry_channel_id": f"rs485:{unit}-S0{section}",
+                "lifecycle": "active" if section <= attached[unit] else "reserve",
+                "poll_eligible": section <= attached[unit], "function": 3,
+                "metric": "temperature.probe", "unit": "degC"}
+               for unit in profiles for section in range(1, 7)]
+    inventory = parse_temperature_inventory(
+        {"schema_version": 2, "revision": 58, "buses": buses, "devices": devices, "targets": targets},
+        {"node_id": KK2, "registry_revision": 58},
+    )
+    # eight polled inputs; the controller without probes contributes none
+    assert len(inventory.channels) == 8
+    assert [(c.first_address, c.attached_probes, c.equipment_id) for c in inventory.controllers] == [
+        (1, 6, "XJP60D-S:rs485:1"), (7, 2, "XJP60D-S:rs485:7"), (13, 0, "XJP60D-S:rs485:13"),
+    ]
+
+
+def test_sensor_configuration_saves_the_scheme_marker_size_and_keeps_it_when_absent(tmp_path: Path) -> None:
+    """#2274 (SL-02): the size travels with the production save path; an older client never resets it."""
+    channels = ("rs485:1-S01",)
+    registry = CommissionedTemperatureInventory(
+        KK2, tuple(section_temperature(channel) for channel in channels)
+    )
+    api, _, _ = build_client(tmp_path, lambda: registry)
+    created = api.post("/api/v1/equipment", json=equipment_payload(node_id=None))
+    path = f"/api/v1/equipment/{created.json()['id']}"
+    sized = configuration(("front-01", channels[0], 0.22, 0.31))
+    sized["display"] = {"marker_size_percent": 85}
+    first = api.put(path + "/sensor-configuration", headers={"If-Match": created.headers["etag"]}, json=sized)
+    assert first.status_code == 200, first.text
+    assert first.json()["draft"]["display"]["marker_size_percent"] == 85
+    version = first.json()["draft"]["version"]
+
+    unchanged = api.put(
+        path + "/sensor-configuration",
+        headers={"If-Match": first.headers["etag"]},
+        json=configuration(("front-01", channels[0], 0.22, 0.31), expected_draft_version=version),
+    )
+    assert unchanged.status_code == 200, unchanged.text
+    # nothing changed: no new draft version, and the size is kept
+    assert unchanged.json()["draft"]["version"] == version
+    assert unchanged.json()["draft"]["display"]["marker_size_percent"] == 85
+
+    resized = configuration(("front-01", channels[0], 0.22, 0.31), expected_draft_version=version)
+    resized["display"] = {"marker_size_percent": 120}
+    changed = api.put(path + "/sensor-configuration", headers={"If-Match": unchanged.headers["etag"]}, json=resized)
+    assert changed.status_code == 200, changed.text
+    # a size change alone is a new draft version
+    assert changed.json()["draft"]["version"] == version + 1
+    assert changed.json()["draft"]["display"]["marker_size_percent"] == 120
+
+    invalid = configuration(("front-01", channels[0], 0.22, 0.31), expected_draft_version=version + 1)
+    invalid["display"] = {"marker_size_percent": 160}
+    refused = api.put(path + "/sensor-configuration", headers={"If-Match": changed.headers["etag"]}, json=invalid)
+    assert refused.status_code == 422

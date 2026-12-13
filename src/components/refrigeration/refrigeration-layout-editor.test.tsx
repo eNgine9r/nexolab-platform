@@ -125,9 +125,34 @@ describe("RefrigerationLayoutEditor", () => {
     fireEvent.click(screen.getByRole("button", { name: "Повторити останню дію" }));
     expect(marker("01F")).not.toHaveAttribute("data-x", originalX);
 
+    // #1918: discarding unsaved work asks first; declining keeps the edit
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(marker("01F")).not.toHaveAttribute("data-x", originalX);
+    expect(screen.getByText("Незбережені зміни")).toBeInTheDocument();
+
+    confirm.mockReturnValueOnce(true);
     fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
     expect(marker("01F")).toHaveAttribute("data-x", originalX);
     expect(screen.getByText("Режим перегляду")).toBeInTheDocument();
+  });
+
+  it("#1918 makes «Скинути позиції» an undoable step", () => {
+    render(<EditorHarness />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Редагувати схему" }));
+    const sensorMarker = marker("01F");
+    const originalX = sensorMarker.getAttribute("data-x");
+    fireEvent.keyDown(sensorMarker, { key: "ArrowRight" });
+    const movedX = marker("01F").getAttribute("data-x");
+    expect(movedX).not.toBe(originalX);
+
+    fireEvent.click(screen.getByRole("button", { name: "Скинути позиції" }));
+    expect(screen.getByText("Позиції скинуто до типових. Цю дію можна скасувати.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Скасувати останню дію" }));
+    expect(marker("01F")).toHaveAttribute("data-x", movedX);
   });
 
   it("moves a marker with pointer drag using normalized image-canvas coordinates", () => {
@@ -287,6 +312,85 @@ describe("RefrigerationLayoutEditor", () => {
 
     const stored = await repository.getDraft(equipment.id);
     expect(stored).toMatchObject({ ok: true, value: { version: 2 } });
+  });
+
+  it("#2145 names a failed connection, keeps the moved sensor and saves it on the next attempt", async () => {
+    const equipment = referenceEquipment();
+    const repository = createRepository(equipment);
+    // the first save cannot reach the server; the next one goes through
+    const saveDraft = vi.spyOn(repository, "saveDraft").mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: "LAYOUT_VALIDATION_FAILED",
+        equipmentId: equipment.id,
+        issues: [{ code: "REQUEST_FAILED", message: "Не вдалося з’єднатися із сервером схем обладнання." }],
+      },
+    });
+    render(<EditorHarness repository={repository} />);
+    await waitForRepositoryReady();
+
+    fireEvent.click(screen.getByRole("button", { name: "Редагувати схему" }));
+    fireEvent.keyDown(marker("01F"), { key: "ArrowRight", shiftKey: true });
+    const movedX = marker("01F").getAttribute("data-x");
+    const movedY = marker("01F").getAttribute("data-y");
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+
+    // the reason is the connection, not the operator's scheme; the work is still there
+    const failure = await screen.findByText(/Схему не збережено\./);
+    expect(failure).toHaveTextContent("Не вдалося з’єднатися із сервером схем обладнання.");
+    expect(failure).toHaveTextContent("Ваші зміни залишилися на екрані — повторіть збереження.");
+    expect(screen.queryByText(/не пройшла перевірку/)).not.toBeInTheDocument();
+    expect(screen.getByText("Режим редагування")).toBeInTheDocument();
+    expect(screen.getByText("Незбережені зміни")).toBeInTheDocument();
+    expect(marker("01F")).toHaveAttribute("data-x", movedX);
+
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+
+    expect(await screen.findByText("Чернетку схеми збережено · версія 2")).toBeInTheDocument();
+    expect(screen.queryByText(/Схему не збережено/)).not.toBeInTheDocument();
+    expect(saveDraft).toHaveBeenCalledTimes(2);
+    // reopening shows exactly the saved position
+    const stored = await repository.getDraft(equipment.id);
+    if (!stored.ok) throw new Error("the saved draft must be readable");
+    const sensorId =
+      equipment.sensors.find((sensor) => sensor.label === "01F")?.id ?? equipment.sensors[0].id;
+    const saved = stored.value.placements.find((placement) => placement.sensorId === sensorId);
+    expect(saved?.x).toBeCloseTo(Number(movedX), 3);
+    expect(saved?.y).toBeCloseTo(Number(movedY), 3);
+  });
+
+  it("keeps the validation wording for a real validation failure", async () => {
+    const equipment = referenceEquipment();
+    const repository = createRepository(equipment);
+    vi.spyOn(repository, "saveDraft").mockResolvedValueOnce({
+      ok: false,
+      error: {
+        code: "LAYOUT_VALIDATION_FAILED",
+        equipmentId: equipment.id,
+        // the validator's own sentence stays in the data; the screen shows operator words (#2167)
+        issues: [
+          {
+            code: "INVALID_COORDINATE",
+            message: "Sensor 01F has coordinates outside the normalized range.",
+            sensorId: "01F",
+          },
+          { code: "PLACEMENTS_REQUIRED", message: "A layout must contain at least one sensor placement." },
+        ],
+      },
+    });
+    render(<EditorHarness repository={repository} />);
+    await waitForRepositoryReady();
+
+    fireEvent.click(screen.getByRole("button", { name: "Редагувати схему" }));
+    fireEvent.keyDown(marker("01F"), { key: "ArrowRight" });
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+
+    expect(
+      await screen.findByText(
+        "Схема не пройшла перевірку: Датчик 01F поза межами фото. Розмістіть на схемі хоча б один датчик.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/outside the normalized range|must contain/)).not.toBeInTheDocument();
   });
 
   it("preserves local changes when a stale draft save returns a version conflict", async () => {

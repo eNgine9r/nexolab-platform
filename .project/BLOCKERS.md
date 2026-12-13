@@ -1,3 +1,628 @@
+## 2026-12-13 — independent team identities (#1523)
+
+The current launcher supports named users. Its installed hash does not establish the contents of the active list or identify a local account. Keep the existing list, LAN access and per-user roles. The verified Google association, site acceptance and recovery gates remain separate.
+
+## 2026-12-13 — first association still offline (#2382)
+
+The real enrollment requires a trusted private adapter, owner confirmation in person, a compatible dashboard and telemetry route, protected material and a separate site decision. The deployed presentation update in #2380 passed HTTPS checks. The historical post-login 403 remains unverified.
+
+The owner completed the stream check in #1428. Separate key custody is unconfirmed. No independent copy or isolated restore was established by the stream check.
+
+## 2026-12-13 — separate the entry screen from the account exchange (#2380)
+
+The approved user gateway update requires an isolated rehearsal, reviewed source, a pinned rollback and HTTPS verification. It keeps the old account flow. The full #2365 switch still needs #1428, the matching dashboard and telemetry, protected operator binding and real Google acceptance. A successful button redirect cannot establish that the intermittent 403 is fixed.
+
+## 2026-12-13 — entry motion validation (#2378)
+
+No new release dependency. The existing external activation checks in #2365 still apply. The rendering rate depends on the client browser, display and system load. Confirm smoothness on the intended display during that acceptance.
+
+## 2026-12-12 — external Google activation pending (#2365)
+
+The new entrance remains opt-in. Confirm loopback routing, real OAuth ID-token delivery and renewal, the individually approved Google subject mapping, protected signing material, offline access, restore readiness and site approval before activation. See [the acceptance procedure](../docs/operations/google-single-sign-on.md). The earlier intermittent 403 is not attributed to a specific cause.
+
+## 2026-12-12 — new session wizard needs commissioned instruments (#2350)
+
+The deployed wizard has no eligible choices at the binding step. Its fixed server list allowed only two obsolete probes from the old catalog, both without readings. The current section probes continue to report and remain visible in monitoring. Reusing an old identity for a new instrument would misattribute results. The service merged in #2354. The matching wizard #2352 passed the local combined Chromium and API check. The site still needs a compatible release. The settings filter merged in #2351. All three changes remain undeployed. Keep the recovery gate in #1428 and separate site approval.
+
+## 2026-12-12 — closed inventory subset, separate UI rollout (#1963, #2349)
+
+The obsolete test channels and removed controller no longer require troubleshooting. The inventory reconciliation did not alter the Operator Broker contract. Its general inspection workflow remains a separate decision. The deployed settings screen may still show retired entries until the frontend release includes #2349. No site cutover is authorized here.
+
+## 2026-12-12 — historical inventory in the chart editor (#2355)
+
+The existing installation can still offer last-known values from a removed controller in the chart editor. The UI guard is pending release. The historical series and existing panels must stay accessible. Do not remove samples to work around a picker issue.
+
+## 2026-12-12 (21:50 EET) — DR #1428 after A2
+
+- **Resolved:** Broker 1.20.0 (owner install) and A2 (bundle `…490b5f`, `CAPTURED_RESTORE_UNVERIFIED`).
+- **Owner, physical:**
+  - step 7, `verify` with the key;
+  - B, key custody;
+  - C, an off-device copy to a dedicated medium or an independent LAN host;
+  - D, isolated restore on a separate offline host.
+
+  The backend/agent activation and the consolidated release stay gated on D.
+
+- **#2330 next site step (owner approval):** deploy the same-origin ZIP `164b3cf0…` to `:3105`. The approval is to be asked in words; the standing `frontend-release` grant alone is not used for it.
+
+## 2026-12-12 — remote administration compatibility (#2346)
+
+Resolved the missing one-time command review capability in the optional access service. Existing approval requirements remain in force. The access update does not authorize a product cutover or resolve #1428.
+
+## 2026-12-12 (late evening) — SSD blocker resolved; what remains for DR #1428 and the release
+
+- **SSD: resolved 2026-12-12.** 55.05 GiB free after the owner's one-time telemetry removal (#2342). Re-verified by the agent. The space-related entries below are historical.
+- **DR #1428 (owner):**
+  - A2: approve `backup.start`. The agent then runs it through the broker and records the metrics.
+  - B: key custody.
+  - C: an off-device copy to a second medium or an independent LAN host.
+  - D: isolated restore.
+
+  The backend/agent activation and the consolidated release stay gated on D.
+
+- **Broker 1.20.0 (owner install):** needed for the same-origin HTTPS deploy (#2330) and for DR on an external SSD. The package is `owner-outbox/broker-1.20.0-a5213307` (#1428).
+
+## 2026-12-12 (night) — owner steps after #2339
+
+- **#2330 site path (owner, each approved separately):**
+  1. Install Broker 1.20.0.
+  2. Deploy ZIP `164b3cf0…` to `:3105`.
+  3. `lan-gateway-upstream.py check`, then `switch --execute`.
+  4. Authenticated acceptance.
+- **#1710 / #1876:** run `nexolab-compat-cache-check.py` as root; its verdict decides whether a removal is proposed. `6d782e2d…` is withdrawn. `642cb75f…` waits for the owner's decision, which is not requested by the agent.
+
+## 2026-12-12 (evening) — #2339 site switch prerequisites; a correction on manifest 6d782e2d
+
+- **#2339 / #2330 site switch (owner, in order, each approved separately):**
+  1. Install Broker 1.20.0.
+  2. Deploy ZIP `164b3cf0…` to `:3105` with `deploy.https-frontend`.
+  3. `lan-gateway-upstream.py check`, then `switch --execute`.
+  4. Authenticated acceptance; A6 only with its own approval.
+
+  Until step 2 the tool refuses: `:3105` serves the protected-HTTPS build.
+
+- **Correction:** the afternoon entry called `6d782e2d…` re-verified clean. The #2337 audit found #1327 helper and deployment-summary references and an earlier refusal (receipt 235). The manifest is on hold until that is reconciled (#1876, #1710); no approval is requested for it.
+
+## 2026-12-12 — retention and transition findings (#2337)
+
+- **#2330** Retain the Docker dashboard until the approved same-origin transition, login and WebSocket verification, offline test and rollback rehearsal. Network recovery checks HTTP on port 3000 (`nexolab-network-compat-recovery.py`). Stage 3 requires the dashboard container (`wp2c-stage3-backend.py`). Reconcile the Compose startup path and the broker's Stage 2 rollback lookup before removing either component. The lab gateway and DNS services are also pulled in by the Tailscale lifecycle drop-in.
+- **#1876 / #1710** Hold manifest `6d782e2d…`. Two #1327 helpers name both artifacts and two deployment summaries name the LAN artifact. Compare with receipt 235 before asking for approval. The old `8a162f49` dashboard image is a separate candidate. Require a fresh broker reference scan and the owner's exact manifest approval. Keep recovery material and backups under #1428.
+
+## 2026-12-12 (afternoon) — owner decisions on SSD/DR, AI-06 and #1963; corrected SSD forecast
+
+Correction: the previous entry was dated 2026-12-13 and forecast the 20 GiB reserve «in about three days». Both were wrong; the date was 2026-12-12 and the 0.48 GiB/day rate compared readings taken hours apart.
+
+- **SSD (P0 watch, owner):**
+  - 22.10 GiB free after removing 28 merged, clean development worktrees (766 MiB, regenerable, item a of the cleanup approval).
+  - The broker measures PostgreSQL growth at about 0.15 GiB a day (75 h span) and forecasts about 9–10 days to the reserve.
+  - The two clean manifests `642cb75f…` and `6d782e2d…` were re-verified today (no rollback or recovery reference, no container, not protected). They still need the owner's approval IDs.
+- **DR #1428 on an external SSD (owner decision 2026-12-12):**
+  - prepared in PR #2328: runbook, unit drop-in and Operator Broker 1.20.0;
+  - owner steps: the capture SSD and the custody SSD (each ≥ 128 GB), the mount, the drop-in, the broker install, the `backup.start` approval, then B, C and D.
+- **AI-06 #2283: decision made 2026-12-12.** Controlled extension allowed. Kwork is under a bounded raw-history guard (PR #2329); no longer blocked.
+- **#1963: decision made 2026-12-12.** A limited read-only broker operation for the channel inventory is allowed. It is developed after #2328; its installation is a separate owner step.
+- **Unified frontend #2330 (owner request 2026-12-12):** ADR 0013 and the probe (PR #2331). Every production step (gateway switch, stopping services, deleting images) needs separate approval.
+
+## 2026-12-11 (evening) — release prepared; owner gates; new programme E7/E8
+
+- **#1447: resolved 2026-12-11.** The owner approved 17 exact tuples through 2026-12-24, CI and merge only. #2241, #2245, #2264 and #2266 are merged. A rebuild of the controlled images after 2026-12-24 needs a new decision or a Debian fix.
+- **SSD (P0 watch):** 22.36 GiB free. PostgreSQL grows about 0.45 GiB a day, which reaches the 20 GiB reserve around 2026-12-16. Retention (#1551) is blocked by DR #1428. Owner levers:
+  - the clean image `dashboard:wp2c-stage2-8a162f49` (1.27 GB);
+  - six images with rollback references of superseded releases;
+  - workspaces under review.
+- **DR #1428 (owner):** A2 `backup.start` needs ≥ 28 GiB free. B, C and D (key custody, off-device copy, isolated restore) are physical owner steps.
+- **Backend/agent/Dixell release:** prepared on `0f810ee5` (`docs/operations/backend-agent-activation-after-dr-1428.md`). It waits for space, DR #1428, the rehearsal and the owner's approval.
+- **New programme (E7 Smart Layout, E8 AI Lite, #2272):**
+  - Source work only.
+  - Any model file on the Pi must respect the 20 GiB reserve. Measurements on the Pi run in a limited transient cgroup and stop if monitoring degrades.
+
+## 2026-12-11 — Candidate `ce27c7ff` (replaces `5785f55d` and `284ff067`): three owner steps; backend changes wait for the exception decision
+
+- **Space for the release (owner): resolved 2026-12-11** — package 6 applied, LAN prepared (receipt 976), 23.15 GiB free. Was: 21.58 GiB free, the LAN `prepare` needs 23.88 GiB. Owner package 6 in `~nexolab-dev/owner-outbox/owner-package-release-space-6-20261211.sh` (SHA-256 `1245805c857be6c0a97101d7a0e1ec4f285d306f0a5954696c604cc4692ec855`): a report by default, `--apply` removes ten superseded build-input directories and issues the two Broker approvals. Not run yet.
+- **Approval of the candidate (owner): resolved 2026-12-11** — approved and released (receipts 980, 983/984). Was: every production activation needs the owner's approval for that candidate. Not asked for execution until the space is there.
+- **Vulnerability exception #1447 (Product Owner):** blocks the merge of #2241 («Поза роботою» backend) and #2245 (#2236). Decision request in #1447, proposal in draft PR #2244: 17 exact telemetry-service findings without a Debian fix, until 2026-12-24, CI and merging only. Not renewed by the agent.
+- **«Поза роботою» on the installation:** needs the backend of #2241 activated, which needs the decision above, DR #1428 and the owner's approval. Until then the released frontend names the mode as unavailable.
+- **Dixell cabinet work (owner):** unchanged — see the entry of 2026-12-10 below and `docs/operations/dixell-programming-checklist.md`.
+- Continue with: bench acceptance of the #2236 path; whatever the review of #2241 and #2245 finds.
+
+## 2026-12-10 — «Поза роботою» (#2239): the backend is blocked by the expired exception; the installation needs the backend
+
+- **Merge of the backend (PR #2241):** the Container Supply Chain policy fails with «exceptions[0] expired on 2026-12-08» (#1447) on every pull request that touches the backend image. Renewing or replacing the exception is a Product Owner decision; the agent does not renew it. Every other check of that PR is reported in the PR.
+- **Activation on the Raspberry Pi:** the mode stores its deadline in the Telemetry Service (migration `20261210_0045`). The production backend is at schema head `0039` and stays there until DR #1428 passes and the owner approves the activation (`docs/operations/backend-agent-activation-after-dr-1428.md`).
+- **Frontend-only release stays safe:** the frontend treats a server without the field as «unsupported», shows every flag as before and names the control as unavailable. So the scenario «Поза роботою» after sign-in cannot be confirmed on the Raspberry Pi with a frontend release alone.
+- Continue with: the frontend release candidate (the Overview power card fix #2235 and this frontend), the Dixell work package #2230.
+
+## 2026-12-10 ? Overview diagnosis separates display, threshold and RS-485
+
+- #2235 is a frontend power-tile fix; the SDM120 active-power target is read by Device Agent. Site confirmation follows a separately approved frontend release.
+- #2227: Dixell address 1 continues to return protocol errors while other inputs report. The owner confirmed nine unprogrammed controllers share the RS-485 line. A collision is a hypothesis until tested with the new controllers isolated by the owner.
+- The owner confirmed the CoolesSlim cabinet is not cooling. Its temperature-limit flags come from the controller. Establish the intended standby alert behavior before changing any threshold or alarm rule.
+
+## 2026-12-10 — Dixell К.116–К.125 (#2230): waits for the owner; two limits found
+
+- **Waiting for the owner:** programming of the nine new controllers; the table «marking → bus → first address → connected inputs»; the decision on the RS-485 line (the existing one or a separate line with its own adapter) and the polling interval for the new inputs; the confirmation that addresses 1–6 are К.115 and 7–12 are К.120.
+- **Bus capacity (soft blocker, a decision):** the Device Agent refuses an activation above 75 % of the bus budget. The Dixell bus is rated at 58.7 % with 8 inputs at 10 s; one more controller at 10 s gives about 103 %. The agent does not change polling intervals.
+- **К.120 from 2 to 6 inputs (soft blocker, a tool gap):** no in-place change of the attached-input count in the current Device Agent. Needs a Device Agent change and its activation on the Pi, which DR #1428 gates. Does not block the nine new controllers.
+- **Recovery after activation (soft blocker, a prerequisite):** the interface has no action that takes an activated controller out of polling. Before the first activation the owner agrees the recovery path: the documented registry lifecycle change to `disabled` by a user with `equipment.manage`, or a physical disconnection. No activation starts without it.
+- **Related, open:** #2227 — input 1 of К.115 has no valid reading; needs a check on the installation.
+- Continue with: other Ready Work Packages; nothing here is done on the Pi without the owner.
+
+## 2026-12-10 — SSD blocker of the redesign release cleared; site checks remain
+
+- **Cleared:** the owner's cleanup of 2026-12-10 (+2.88 GiB), five approved clones (receipt 900) and the approved regenerable cleanup (receipt 903) brought the free space to 23.90 GiB; the release of `8a162f49` ran on the LAN and `:443` (receipts 904, 910, 912, 913).
+- **Remaining, not a software blocker:** the checks that need people on the installation — a signed-in look at live readings, A6 with the WAN disconnected (a separately agreed action), a technician walk-through, two operators on one scheme, a real phone, real meters, a real instrument.
+- **Watch:** 21.74 GiB free; PostgreSQL adds about 0.45 GiB a day and the reserve is 20 GiB. The next frontend release will need space again (#1877).
+
+## 2026-12-09 (2) — SSD still 3.57 GiB below the LAN release gate after the first owner step
+
+- **Done:** the owner ran the step of 2026-12-09. The agent used both approvals through the Operator Broker and nothing beyond them: three never-activated images (receipt 888, 0.90 GiB) and the undeployed LAN ZIP of `3ac0322f` (receipt 889, 0.21 GiB). Free: 20.31 GiB.
+- **Owner step 2, prepared:** `bash ~nexolab-dev/owner-outbox/owner-package-release-space-2-20261209.sh` (SHA-256 `6aed37eb180a7106890c19a2b9488350963486e222f655789cd9d5552f8304f8`). It deletes and changes nothing: a read-only report on the two legacy HTTPS workspaces (state of the legacy chain, processes and mounts, every record that names them, sizes and SHA-256) and 24 h approvals for two manifests of clean development checkouts (W1 `2925c30a…`, W2 `3765d0c3…`, 36 checkouts, 0.70 GiB), each checkout checked first for work that exists only there.
+- **Decisions that stay with the owner:** workspace 1518 (1.99 GiB) can go through the Broker only after its one drop-in of the inactive legacy unit is taken out — a change of system configuration. Workspace 1520 (2.12 GiB) is the working directory of that unit and a historical rollback target; four exact paths in it (1.38 GiB) would be enough. Verification and arithmetic: #1877, comment «2026-12-09 (4)».
+- **Arithmetic:** 20.31 + 0.70 + 1.99 + 1.38 = 24.38 GiB against 23.88 GiB needed. Without anything from 1520 the gate is 0.88 GiB away.
+- **Observed and not explained:** before the step the free space fell from 20.13 to 19.20 GiB within minutes while a PostgreSQL autovacuum ran; the reserve of 20 GiB was below its line for about fifteen minutes. The development session wrote nothing.
+
+## 2026-12-09 — SSD below the LAN release gate; one owner step (replaces the approval request of 2026-12-04)
+
+- Run as `nexolab`: `bash ~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh` (`c4ec819671af126e6b26deba5e0e20ee8d2623de4f915d0179809367c77c6e88`).
+- Part A, read-only report into the agent inbox: free space; exact unique sizes of the three images; every directory in `/opt/nexolab-external/releases` with its size and why it is kept; the legacy HTTPS unit and the release directories its drop-ins name.
+- Part B, two approvals (24 h, single use); the script deletes nothing:
+  - `storage.remove-images`, manifest `bd1d7115…` (the same three never-activated images as on 2026-12-04; reference check of 2026-12-09: rollback 0, not protected, no container);
+  - `storage.remove-inbox-artifacts`, manifest `4ac872ed…` (the LAN ZIP of `3ac0322f` that was never deployed to the LAN; its CI copy is downloadable until 2026-12-11 13:29 UTC).
+- Why: 20.21 GiB free on 2026-12-09 (19.38 GiB before the agent removed its own merged worktrees); the LAN prepare needs 23.67 GiB; PostgreSQL grows 0.45 GiB a day. Everything the broker can remove today gives ≈ 22.17 GiB.
+- The remaining ≈ 1.5 GiB needs an owner decision after the report: the legacy HTTPS pair (workspaces 1518 and 1520, 4.10 GiB) or old release copies in `/opt`. Calculation: #1877, comment of 2026-12-09.
+- `owner-approve-images-20261204-b.sh` is superseded; do not run both.
+- Until then the LAN stays on `c3420ffc` and `:443` on `3ac0322f`. The 20 GiB reserve is unchanged. Product work continues.
+
+## 2026-12-04 — (resolved by #2111) libssl3t64 exceptions
+
+- Debian fixed CVE-2026-107494 and CVE-2026-124709 in `3.5.10-1~deb13u1` (DSA-6682-1).
+- The distroless images overlay that build and the six 3.5.9 exceptions are removed; no new exception was needed.
+- Backend #2096 merged afterwards.
+
+## 2026-12-04 — Owner package: space for the LAN release 3ac0322f (audit 2026-12-04)
+
+- Run as `nexolab`: `bash ~nexolab-dev/owner-outbox/owner-package-release-space-20261204.sh` (`2589915c70c1f22235e38473586af773fe43475f4d07359f7a1d34c38b171ee0`).
+- Steps:
+  1. HTTPS copy `206c841f`: report, then apply. It is removed only if it is not live, not in the rollback stack and not referenced.
+  2. Archived Stage 2 workspace `e3aaa362`: evidence preserved, then approval of `storage.remove-workspaces` with manifest `22c87f33…`.
+  3. Superseded image `e3aaa362`: approval of `storage.remove-images` with manifest `69e25193…` (rollback 0, not protected, no container).
+- The agent then removes the approved items through the broker and runs `deploy.lan-frontend` (prepare, execute).
+- `:443` already runs `3ac0322f`. The LAN runs `c3420ffc` until then; nothing is degraded.
+
+## 2026-12-04 — Vulnerability exceptions: libssl3t64 3.5.10 in the telemetry-service image (Product Owner decision, #1692)
+
+- Debian now ships `libssl3t64 3.5.10-1~deb13u1`, but CVE-2026-107494 and CVE-2026-124709 still list no fixed version.
+- The exceptions pin `3.5.9-1~deb13u1`, so the Container Supply Chain policy blocks the telemetry-service image: "2 unapproved HIGH vulnerabilities", run 47284364747.
+- Re-pinning the exact installed version is a new risk acceptance and is not self-approvable. No exception was changed and no check was bypassed.
+- Effect: backend-touching PRs (#2096, the rename-in-place fix) cannot pass the Merge Gate. Frontend PRs are unaffected.
+- Owner options:
+  - approve the exact `3.5.10-1~deb13u1` tuples (exposure unchanged: no QUIC, no UDP; `docs/security/cve-2026-124709-assessment.md`);
+  - or wait for a Debian fix.
+
+## 2026-12-03 — Claude Code Channels blocked by organization policy (external dependency, #2045)
+
+- The claude.ai Team organization needs the Owner setting `channelsEnabled`; the Product Owner has no organization admin access. It is not bypassed, and other work continues. Two-way work from the phone uses the official Remote Control (in use for this session); Telegram keeps the notifications and the Control Center Mini App.
+
+## 2026-12-03 — (resolved 2026-12-03 21:27 local: OWNER_PACKAGE_DONE, runtime accepted) Owner package v3: Control Center service and Telegram Mini App (#2071, #2072, #2079, #2082)
+
+- As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-v3.sh` (`b0906ec69ab83c226ee544799a075b3e6660ab04f459e31813e84465f927e5f9`, built from main `c12322f6` by `owner-package/build.py`), copy it to `~`, run without arguments (report only), then `--apply`; `--rollback` undoes only what it created. No Claude organization settings are needed.
+- v3 fixes the ChatGPT review (fail-closed Serve reads, own-route rollback, menu failure stops, owner-file backups, one lock for snapshot, change and snapshot) and the PR #2083 review: pending intent; root files handed to the owner; durable journals for units, owner files and the menu button; unique backups; package lock; service reload after rollback; incompatible 9443 stops before any change. 27 end-to-end tests with stubbed system commands, each fix mutation-checked. v1/v2 are renamed `.superseded`.
+- Until then: the Control Center runs as the tmux preview (no reboot persistence); notifications work through the Dev Supervisor hooks; private access uses the SSH tunnel; two-way work uses Remote Control.
+
+## 2026-12-02 — (resolved 2026-12-03) Broker 1.19.0 (#2033) installed and verified
+
+- PR #2034 removes the cause of the Stage 2 leftovers (space check before staging, no regenerable copy kept after a failed prepare, verified deploy copies pruned). Until the owner installs 1.19.0, the agent runs LAN prepare only with ≥ 23.5 GiB free and never retries a prepare stopped by the reserve.
+
+## 2026-12-02 — (resolved) Consolidated release ae4e57c4: deployed 13:5x UTC after Broker 1.18.0 (12 switches/24 h)
+
+- Grant `frontend-release` used 4 of 4 switches in 24 h; the agent deploys `:443` and LAN at the next window (about 2026-12-03 07:30 UTC) and does not bypass the limit.
+- LAN build space: as `nexolab`, `sha256sum ~nexolab-dev/owner-outbox/owner-approve-images-20261202-v2.sh` (`35b27e4f6f46f3cf68c611d26868da7c8ba7de316b63174ff76be69c68dd3c9e`), copy to `~`, run. Approval only (24 h, single use) for `storage.remove-images` manifest `032625df271e5733c6fcafb315ea8da7fc903fb3ac7f53f6b714af4aad4494d3`; the broker re-checks the image and refuses a protected or referenced one. Live and rollback images, recovery images, volumes and data are untouched.
+
+## 2026-12-02 — (resolved) LAN release 5165cb71 space: images removed, deployed 09:33 UTC
+
+- As `nexolab`: `sha256sum ~nexolab-dev/owner-outbox/owner-approve-images-20261202.sh` (`f47bc57dbb3cd61b65761400fa50a5ec1ec944dc0a707cdfa0323cbb5add0330`), copy to `~`, run. Approval only; the broker re-checks every image and refuses protected or rollback-referenced ones. The agent then removes the images and deploys LAN.
+
+## 2026-12-02 — (not a fault) Embraco Sync unit 2 intentionally disconnected
+
+- The Product Owner confirmed that Embraco Sync unit 2 (bus `commissioning-c4b6e68057fa4c7f`) was physically disconnected on purpose; the timeouts since 2026-12-02 07:10:58 UTC are expected. Communication diagnostics are paused until the controller is reconnected. Its commissioning configuration, the controller binding of CoolesSlim VCC L1250 and all measurement history are kept unchanged.
+
+## 2026-12-02 — (resolved) LAN release 2d423452 space (#2012): deployed 07:49 UTC
+
+- LAN prepare passes `stage` at ≥ 22 GiB but `build` stops below 20 GiB reserve + 3 GiB (reserve unchanged). Owner package v2 part A (HTTPS prune) done; its single-use approval was consumed by a refused removal (this file then named the workspace, which the broker treats as a protective reference). A new owner approval for broker `storage.remove-workspaces` with the hash-bound inbox manifest listed in #2012 is needed; the manifest contains only workspaces the broker classifies `candidate` with no protective reference, and no recovery, rollback or measurement data.
+
+## 2026-12-01 — Exception #1447 expires 2026-12-08
+
+- After 2026-12-08 the supply-chain gate fails again unless the findings get fixes or the Product Owner decides anew. The agent re-scans and reports; it does not renew.
+
+## 2026-12-01 — (resolved) Exception decision #1447: approved 7 days; PRs merged, not activated
+
+- #1969 (sensors from any location), #1972 (bytecode), #1979 (image hardening), #1992 (agent freshness), #1993 (refrigeration freshness), #1995 (energy meter link) fail only the container supply-chain policy because the exception expired 2026-11-30. Renewal or acceptance is a Product Owner decision; deployment additionally needs DR #1428.
+
+## 2026-12-01 — (done) Registry report ran 12:53 UTC (#1963)
+
+- As `nexolab`: `sha256sum /home/nexolab-dev/owner-outbox/nexolab-instrument-report-20261201.sh` (`2d7b30c193c6723d964fcc22b0d1e113aa5b59858616feef91ff0de5e635e138`), then `bash` it and copy the output directory with the printed `sudo cp` command into `/home/nexolab-dev/operator-inbox/`. SELECT only in a READ ONLY transaction; no secrets.
+- Afterwards the agent proposes the retirement list; retirement uses reversible controls and keeps history.
+
+## 2026-12-01 — Energy meter link to a cabinet needs a backend change
+
+- The backend has no cabinet association for energy meters, and the sensor-binding scope excludes meter channels. Adding it is a backend change: merge-only until DR #1428, and backend PRs currently fail the container gate until the exception decision (#1447).
+
+## 2026-12-01 — Product Owner decision: telemetry-service vulnerability exception expired 2026-11-30
+
+- `security/vulnerability-exceptions.json`: the exact-finding exceptions for the telemetry-service image (48 HIGH, no fixed version, #1447) were valid through 2026-11-30. The Container supply-chain gate now fails every PR that touches the backend image: #1969 (#1968) and #1972 (#1971).
+- The agent does not renew a security exception. Renewal (with a fresh scan revalidation) or a fix is a Product Owner decision.
+
+## 2026-12-01 — #1963 inventory reconciliation needs an authorized production read
+
+- Classifying actual vs obsolete instruments requires the production registry and latest telemetry, which the agent may not read. Options: an owner-run read-only export, or a read-only broker operation. Until then, pickers hide silent legacy channels by default (#1964) and nothing is retired.
+
+## 2026-12-01 — (resolved 2026-12-02/03: `:443` deployed in later windows, now `c3420ffc`) `:443` waits for the next switch window and ≈ 0.6 GiB of SSD headroom
+
+- LAN, `:8443`, `:8444`: pilot release `cd6b5925` live (build `Jw_9Sqy3WVvPwjYMcF0WU`); 6cf07cf3 was live 07:17–08:03 UTC. `:443` still `ade0cdab` (`RIdAJppQzsL70Fu-K7MIm`).
+- The `frontend-release` grant allows 2 switches per 24 h; both were used (6cf07cf3 LAN, then the pilot LAN). Next switch ≈ 2026-12-02 07:17 UTC.
+- The HTTPS artifact `8dd0c60e…` (build `hZVgi3RTiex5oU9vTXvmD`) is staged in `operator-inbox`. Its prepare needs ≥ 20 GiB free after the ≈ 0.58 GiB release; free is 20.26 GiB. The grant's `storage.cleanup-regenerable` already ran today (2.1 GiB). The 1.7 GiB of older release ZIPs in `operator-inbox` are left for the broker v1.17 inbox retention (#1911, owner package not yet run); they are not removed by hand.
+- Not a hard blocker: the agent retries the HTTPS prepare/execute in the next window after a regenerable cleanup; if still short, the owner can run the existing #1911 package.
+
+## 2026-11-30 — DR space package 2/2 (M1 approval, optional HTTPS release prune)
+
+- As `nexolab`: `sha256sum /home/nexolab-dev/owner-outbox/owner-package-dr-space-20261130.sh` (`d9cfd8aa…ed00`), then `cp` it to `~` and run `bash ~/owner-package-dr-space-20261130.sh`. It reports HTTPS release dirs (keep: live, stack, unit-file references) and approves M1. Re-run with `--prune-https` to remove only the reported unreferenced release copies.
+- The agent then runs M1 through the broker and, once ≥ 28 GiB are free, the first DR backup.
+
+## 2026-11-30 — DR #1428: one owner package, then an inventory-based cleanup manifest
+
+- Run as `nexolab`: `sha256sum /home/nexolab-dev/owner-outbox/owner-package-dr-20261130.sh` (`70a6d211…12bc3`), then `cp` it to `~` and `bash ~/owner-package-dr-20261130.sh 2>&1 | tee ~/owner-package-dr-20261130.log`. The key is created locally and never shared; record its key id and keep custody per `dr-offdevice-copy-1631.md`.
+- Afterwards the agent inventories the checkout and prepares the exact sub-path manifest. That manifest needs one more owner approval, because a removal approval is bound to the manifest hash, which is unknown before the inventory.
+- Space: 27.0 GiB free; DR `backup.start` needs ≥ 28 GiB, and the target is ≥ 32 GiB.
+
+## 2026-11-30 — DR #1428 not installed; ≈ 0.9 GiB short of the 28 GiB gate
+
+- `backup.health`: the DR units and config are absent and there are no bundles. Installing them (backup target, encryption key) is an owner decision with a secret, and the agent never handles the key.
+- Space: 27.07 GiB free, while `backup.start` needs ≥ 28 GiB. The remaining large items are the owner's protected `commander-workspaces/nexolab-platform` (35.3 GB) and PostgreSQL telemetry (29.8 GB; retention #1551 only after DR).
+- Optional: broker v1.15.0 upgrade (`broker-upgrade-v1.15.0.sh`, `0ef7059a…70c1`), which makes `:8444` restores verifiable (#1903).
+
+## 2026-11-30 — (done) Owner package 2026-11-30: SSD headroom (G2, W2) and `:8444` route (#1874)
+
+- **SSD:** after the release and a grant-covered regenerable cleanup (build cache 2.56 GB, journal; receipt 211), 24.35 GB (22.68 GiB) are free, about 2.7 GiB above the reserve, which is roughly 5 days at ≈ 0.53 GB/day of telemetry growth. DR #1428 `backup.start` needs ≥ 28 GiB.
+- **Broker reference checks (read):**
+  - `storage.image-references`: of four old dashboard images only `wp2c-stage2-47e9dd943484` is unreferenced except archived history. `issue-1603/1609/1625` are rollback references in older release workspaces and stay.
+  - `storage.workspace-report`: 89 candidates, 5.56 GB.
+- **One script:** `/home/nexolab-dev/owner-outbox/owner-package-20261130.sh`, SHA-256 `d1dfbb269a930721b69a7d9c42a08814614b3e301fa0ba5a3373fc7944d02369` (replaces `approve-8444.sh`).
+  - Phase A verifies and changes nothing.
+  - Phase B writes approvals to `owner-approvals-20261130.jsonl`:
+    - G2 `1f296935…` (1 image);
+    - W2 `6052a2ef…` (20 zero-reference workspaces, ≈ 3.18 GB; the 84cf45e7 Stage 2 archive is kept as the rollback target);
+    - `network.tailscale-lan-route action=apply`.
+  - It also deletes 3 superseded ZIPs: `40fa8fce…` (wrong LAN inputs, never deployed) and `ba539baa…` / `5665ccf9…` (0b07c693).
+- **Owner, as `nexolab`:** `sha256sum`, `cp` to `~`, `bash ~/owner-package-20261130.sh 2>&1 | tee ~/owner-package-20261130.log`.
+- **Still short for DR after this package:** ≈ 26 GB free expected, while DR needs 30.1 GB (28 GiB). The remaining large items are the owner's protected `commander-workspaces/nexolab-platform` checkout (35.3 GB) and the PostgreSQL telemetry (29.8 GB, retention #1551 after DR). Both need an owner decision.
+
+## 2026-11-30 — (resolved) LAN release ade0cdab waited for broker v1.14.0: upgraded by the owner, ade0cdab live
+
+- **Why:** broker 1.13.0 refuses LAN `prepare` while the Stage 2 workspace holds the live release; #1898 (v1.14.0) archives it automatically. A broker upgrade needs the installer's sudo and is not available through the broker.
+- **Owner, as `nexolab`** (Phase A only verifies; the installer restores 1.13.0 on failure; grant and approvals unchanged):
+  ```bash
+  sha256sum /home/nexolab-dev/owner-outbox/broker-upgrade-v1.14.0.sh   # efc01133…07c3
+  cp /home/nexolab-dev/owner-outbox/broker-upgrade-v1.14.0.sh ~/ && bash ~/broker-upgrade-v1.14.0.sh 2>&1 | tee ~/broker-upgrade-v1.14.0.log
+  ```
+  Payload: `/home/nexolab-dev/owner-outbox/broker-v1.14.0-df45be8b/` (8 files, pinned, from main `df45be8b`). Alternative without an upgrade: `archive-stage2.sh` (rename only).
+- **Agent after the upgrade:** `broker.list` = 1.14.0, then LAN prepare/execute for `40fa8fce…` under the grant, verification of LAN/`:8443`/`:8444`.
+
+## 2026-11-30 — Owner package invisible to `nexolab`: sandbox namespace (root cause, fixed)
+
+- **Independent check (owner, 08:21):** broker 1.7.0; free 21 325 148 160 B (19.86 GiB, **below the 20 GiB reserve**); `/var/tmp/nexolab-owner-package-20261129/pkg.sh`, `/home/nexolab/pkg.sh` and the run log absent.
+- **Root cause:** the development session runs in `nexolab-dev-session.service` with `PrivateTmp=yes`, `ProtectSystem=strict`, `ReadWritePaths=/home/nexolab-dev`. Same host (`nexolab-edge-01`), but its `/var/tmp` is a private bind mount (`/var/tmp/systemd-private-…-nexolab-dev-session.service-…/tmp`, root 0700). The 2026-11-29 "fix" copy existed only inside that private mount, so the owner never saw it. The only host-shared writable path is `/home/nexolab-dev` (0700).
+- **Fix (verified from the ACLs, no privilege change):** `/home/nexolab-dev` has a named ACL `user:nexolab:--x` (traverse only, no listing; group/other stay `---`) and `/home/nexolab-dev/owner-outbox` has `user:nexolab:r-x`. The package is `/home/nexolab-dev/owner-outbox/pkg.sh`, mode 0444, SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0` (payload unchanged on `main` since `e4b1e1c7`). The broker already reads the inbox in this directory from the host, so the path is shared.
+- **Owner, as `nexolab`:**
+  ```bash
+  sha256sum /home/nexolab-dev/owner-outbox/pkg.sh   # must be d95a2e4b…d7d0
+  cp /home/nexolab-dev/owner-outbox/pkg.sh ~/pkg.sh
+  bash ~/pkg.sh 2>&1 | tee ~/owner-package-run.log
+  ```
+  Phase A only verifies; Phase B needs sudo (broker upgrade, grant, approvals, deleting the 3 superseded ZIPs `f916352c…`, `9df9592e…`, `b26a73c7…`, ≈ 0.65 GB). The agent could not delete those ZIPs itself (blocked by its own permission policy), so they stay in the package.
+- **Agent check after the run:** `broker.list` version 1.13.0, `broker.grants`, `~/operator-inbox/owner-approvals-20261129-v1.13.0.jsonl`; nothing is trusted from a message alone.
+
+## 2026-11-29 (later) — Owner package not reachable by the owner account (superseded: the /var/tmp fix was wrong, see 2026-11-30)
+
+- **Cause:** the package and payload were staged under the development account's home, which is mode 0700. The owner account `nexolab` could not read or copy them without sudo, and the documented `sudo install` copy step was not run; `/home/nexolab/pkg.sh` and the run log were never created. The broker on the Pi is still 1.7.0.
+- **Fix (did not work — `/var/tmp` is private to the dev sandbox):** an identical copy (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`) is at `/var/tmp/nexolab-owner-package-20261129/pkg.sh` (readable by `nexolab`). Owner, as `nexolab`: `cp /var/tmp/nexolab-owner-package-20261129/pkg.sh ~/pkg.sh && sha256sum ~/pkg.sh && bash ~/pkg.sh 2>&1 | tee ~/owner-package-run.log`. Phase A reads the payload through sudo.
+- **Blocks:** broker upgrade, `frontend-release` grant, manifests G/W, release 0b07c693. Independent work continues.
+
+## 2026-11-29 — (superseded: Operator Broker 1.19.0 installed 2026-12-03) Consolidated owner package (broker v1.13.0); SSD is the critical path
+
+**One owner action unblocks the autonomous work:** `/home/nexolab-dev/operator-inbox/owner-package-20261129/nexolab-owner-package-20261129-v1.13.0.sh` (SHA-256 `d95a2e4bfa1cbcca38fc3c1721fdbdfdedd4d808d12bd7b1530dd0a20230d7d0`), payload from main `e4b1e1c7`. Phase A verifies everything without change; Phase B: broker upgrade 1.7 → 1.13.0, `frontend-release` grant (14 days, ≤ 2 switches/24 h), single-use approvals for image manifest G (`35d1e79b…`, 3 dashboard images) and workspace manifest W (`63941f56…`, 6 superseded workspaces ≤ 4.27 GiB), deletion of 3 superseded ZIPs. `--with-8444` also approves the guarded `:8444` route (#1874, network decision).
+
+- **SSD (P0):** free 21.78 GB, headroom ≈ 0.3 GB above the 20 GiB reserve, falling ≈ 0.53 GB/day. Cause measured: Docker volumes 35.92 → 36.45 GB in one day = PostgreSQL telemetry growth (#1551; deletion off until DR #1428). The reserve is reached around 2026-11-30; the disk itself would fill in ≈ 41 days.
+- **Circular gate:** DR A2 `backup.start` needs ≥ 28 GiB free; telemetry retention needs DR. Breaking it needs the owner package (workspaces/images/ZIPs ≈ 5–6 GB) and, if still short, further owner-reviewed workspace manifests from `storage.workspace-report`.
+- **Release 0b07c693:** blocked until the broker is upgraded and ≈ 2.8 GB are freed (LAN `prepare` needs 24.70 GB free).
+- **Kept by decision:** ZIPs of 84cf45e7 (live) and 47e9dd94 (rollback) and of the candidate 0b07c693.
+
+## 2026-11-27 — Reconciliation: current blockers (this section supersedes older entries where they differ)
+
+Older entries below are kept as history. Where they disagree with this section, this section is current.
+
+### Open now
+
+- **SSD headroom blocks the next LAN release.** Free 21.29 GiB (22 857 244 672 bytes) after staging the `0b07c693` candidate; Stage 2 `prepare` needs 23 GiB. Build cache is empty. Safe regenerable sources (two test venvs, superseded inbox ZIPs still downloadable from GitHub) give about 1.2 GiB. The rest needs the release-retention policy (#1876). Disk automation is #1877.
+- **#1874 — Tailscale `:8444` bypasses the LAN gateway.** Pages answer 200, but `/api` is a Next.js 404 and the WebSocket does not upgrade, so a browser on `:8444` gets no data. `:8444` proxies straight to the dashboard on the compat address; `:8443` and the LAN use the gateway `:80`. The documented retarget to `127.0.0.1:80` is a Stage 3 consumer step. Owner decision: retarget now or keep `:8444` pages-only until Stage 3. Network configuration is not changed by the agent.
+- **#1428 DR (hard gate for any backend, migration or protected cutover).** Real encrypted backup, off-device copy, independent isolated restore and key custody are unproven. Owner checklist `docs/operations/dr-1428-owner-checklist.md`.
+- **Stage 3 backend (`docs/operations/infrastructure-sprint-closeout.md`).** `prove` GREEN; `check`/`execute` wait for the #1428 A2 receipt.
+- **CVE exception expiry.** The approved CVE-2026-107494 and CVE-2026-124709 exceptions (#1743/#1744) expire on 2026-12-15 with no automatic extension; any image build after that needs fixed packages or a new decision. The "pending decision" entry of 2026-11-25 below is superseded.
+- **Backend image hold.** `nexolab/telemetry-service:issue-1615-1e5537cb-arm64` (stale ×0.1 temperature) must never be activated.
+- **Owner browser acceptance** of `84cf45e7` on LAN, `:8443` and `:443`. Viewer login at `:8443/inspection-login` from an approved workstation.
+- **Hardware and site evidence.** Embraco scale ×0.01 is provisional (not calibrated); operator-PC 60 FPS; offline boot and reboot cause (#1399, #1409).
+- **Access control (#1526, #1528, #1530).** Page-level grants are not independently enforced.
+- **Broker gap.** The broker cannot read or recover `nexolab-google-oauth-stage.service`.
+
+### Superseded or resolved (kept below as history)
+
+- **Frontend identity and activation entries** for #1532–#1537, #1544–#1550, #1558, #1560 (both), #1562, #1564, #1569, #1573, #1575 (frontend part), #1577, #1579, #1581, #1583, #1585 (both), #1588 (both), #1590, #1592 (both), #1607, #1609, #1611, #1613, #1625 and the frontend parts of #1621/#1622. Their source is merged into `main` and shipped in later frontend releases. Production now: LAN, `:8443`, `:8444` = `84cf45e7` / `hZgwiFnOtHT1zzeKaTCMl`; `:443` = `84cf45e7` / `hUzaQBG5v2tGcLVYrU3qL`. Their backend, hardware and browser gates are carried in _Open now_.
+- **#1594** workflow registration — resolved (merged).
+- **CVE-2026-124709 drift** — resolved on 2026-11-23.
+- **2026-11-27 `:443` OAuth outage** — resolved by the owner; the "still open" frontend line there (`7db6e1a8` → `210b478b`) is superseded by the identities above.
+- **2026-11-26 owner package:** item 2 (`:8443` routing) and item 5 (manifest C, 20 images removed) are done. Items 1, 3, 4 and 6 are carried in _Open now_.
+- **2026-11-10 capacity hard blocker (7.2 GiB free) and #1553** — superseded by later cleanups; the current headroom is the SSD item in _Open now_. The overlapping LAN route was replaced by the WP2c LAN gateway.
+
+## 2026-11-27 — `:443` OAuth down after reboot (resolved by the owner); `:443` frontend step pending
+
+- **Root cause:** the oauth2-proxy unit `nexolab-google-oauth-stage.service` is static (no `[Install]`). After the 00:11 reboot it was not started, and the gateway `:18790` answered `503 Authentication unavailable`.
+- **Resolution:** the owner started it and added it to `multi-user.target`. `:443` answers 302 again.
+- **Note:** the Operator Broker cannot read or start this unit. The next owner package for the broker could add `service.status` or recover access for it.
+- **Still open:**
+  - the main HTTPS `:443` frontend still serves `7db6e1a8`. The release step for `210b478b` is the owner-run tool (`docs/operations/chart-p0-release-candidate.md`).
+  - the owner's browser acceptance on all interfaces.
+
+## 2026-11-26 — Owner action package (sprint closeout; full detail in docs/operations/infrastructure-sprint-closeout.md)
+
+1. **Stage 2 browser acceptance:** at the LAN address and Tailscale `:8444`, check login, Live Data, a chart and a photo, then log out. Problem → `sudo python3 -I /usr/local/lib/nexolab-operator/nexolab-operator-broker.py approve --op deploy.lan-frontend --arg phase=rollback …`.
+2. **Tailscale `:8443`:** fixed on 2026-11-26. Remaining: a viewer login from an approved workstation at `https://<node>:8443/inspection-login`.
+3. **#1428 DR (critical path):** `docs/operations/dr-1428-owner-checklist.md` with the package `~/recovery-p0/dr-a-20261126T102935Z` (`SHA256SUMS` `aec18fc941538eb9165a2acd8ad5d806f33b1d5e96bf0ad7304ff88c12147e84`). The first backup needs `backup.start` (approval).
+4. **Stage 3:** `prove` is GREEN on the Pi (2026-11-26). Next, after #1428 A2: `check --retain-env CORS_ALLOWED_ORIGINS --backup-receipt <A2 receipt>`, then `execute` with exact approval, from `~/recovery-p0/stage3-20261126T114923Z` (`b3176baf…`). Then retarget the consumers and run `drop-compat` (approval).
+5. **Optional:** SSD manifect C (`3c928c51…`, specific authorization); Wi-Fi router check and profile decisions.
+6. **Monitoring:** reboot cause (#1399), with the heartbeat running.
+
+## 2026-11-25 — Image builds blocked by CVE-2026-107494 (Product Owner decision pending, #1743)
+
+New device-agent, telemetry-service and telegram-gateway images fail the vulnerability policy on CVE-2026-107494 (`libssl3t64 3.5.9-1~deb13u1`, OpenSSL QUIC, no fixed version).
+
+- Evidence run 45589190384 (native amd64 and arm64): no QUIC client or server API outside libssl, and no UDP.
+- CVE-2026-124851 (`libzstd1`) is fixed in PR #1744 by an exact Debian package overlay.
+- The exact exception request (expiry 2026-12-15) is in `docs/security/cve-2026-107494-assessment.md` §4 and is not applied.
+
+This blocks #1744, #1741 (WP2e) and the receipt chain #1445/#1451 from merging.
+
+## 2026-11-23 — resolved: CVE-2026-124709 exception drift
+
+The Product Owner approved the exact re-pin of the device-agent and telegram-gateway CVE-2026-124709 exceptions to `libssl3t64 3.5.9-1~deb13u1` (expiry 2026-12-15 unchanged) after the native amd64/arm64 revalidation (run 45151013470). Recorded in PR #1723; the Container Supply Chain policy passes again. Still open and separate: the 18 telemetry-service exceptions expire 2026-11-30; retire all three libssl entries when Debian ships OpenSSL 3.5.10 (#1692).
+
+## 2026-11-23 — CVE-2026-124709 exception no longer matches the Device Agent image (blocks #1699 and any Device Agent rebuild)
+
+The Container Supply Chain run on PR #1714 (head `96939f50`) blocked **HIGH CVE-2026-124709** in `libssl3t64 3.5.9-1~deb13u1` of the Device Agent image (Debian 13.8, still no fixed version). The Product Owner decision of 2026-11-22 approved exact tuples; the Device Agent and Telegram Gateway entries in `security/vulnerability-exceptions.json` pin `3.5.7-1~deb13u3`, while the Telemetry Service entry already pins `3.5.9-1~deb13u1`. Exposure is unchanged (same CVE, no QUIC server use, no UDP port; docs/security/cve-2026-124709-assessment.md), but re-pinning the installed version is a new exact risk acceptance and is **not self-approvable**. Options for the owner: approve the exact `3.5.9-1~deb13u1` tuples for device-agent (and telegram-gateway when it rebuilds) through 2026-12-15, or wait for the Debian fix (OpenSSL 3.5.10 scheduled 2026-12-01, #1692). No exception was changed and no check was bypassed. Frontend-only and CI-governance PRs are unaffected.
+
+## 2026-11-22 — update: #1428 source complete, evidence owner-only
+
+All three DR leaves and the health-gate integration are merged and rehearsed on synthetic data (latest REHEARSAL_PASS_WITH_WAIVERS on main). Still unproven and still a HARD gate for any backend/migration release: a real encrypted backup, an off-device copy with the internet disconnected, an independent isolated restore from that copy, key custody. Requires the owner's media, custodians and an isolated host. Also open: #1606, #1409/#1399. CVE-2026-124709 exceptions (to 2026-12-15) and 18 telemetry exceptions (to 2026-11-30) are Product Owner decisions already recorded.
+
+## 2026-11-22 — update: CVE-2026-124709 decision package ready
+
+Evidence and the exact proposed exception scope are in docs/security/cve-2026-124709-assessment.md (merged, PR #1686). Upstream fix release 2026-12-01; Debian trixie unfixed; no QUIC server use; unused openssl CLI removal in draft PR #1687. Still blocked pending the Product Owner's decision; 18 existing telemetry exceptions expire 2026-11-23.
+
+## 2026-11-22 — new unfixed HIGH CVE blocks every backend-classified PR (WP-L backend #1667)
+
+Container Supply Chain job on PR #1667 (run on head `4905e504`) blocked **HIGH CVE-2026-124709** in `libssl3t64 3.5.7-1~deb13u3` of the Device Agent image (Debian 13.7, **no fixed version** published; layer `sha256:2cef49ad…`; no Device Agent source was changed by the PR). `security/vulnerability-exceptions.json` entries are explicit Product Owner / platform-security risk acceptances, so this is **not** self-approvable by an implementation agent and the gate must not be bypassed. Effect: any PR that classifies as backend/migration (WP-L backend, and later WP-O/WP-R backend work) cannot pass the NEXOLAB Merge Gate until either Debian ships a fix and the images are rebuilt, the Device Agent image no longer ships the affected OpenSSL, or the risk owner records an exact, time-limited exception with exposure analysis. Frontend-only PRs are unaffected. Independent frontend work packages continue; the WP-L frontend refuses to report a view save the server did not persist, so it is safe to merge before the API. No exception was added and no check was bypassed.
+
+## 2026-11-20 — #1625 frontend temperature display live, hardware and backend DR gates still open
+
+Embraco ×0.01 frontend **LAN+HTTPS is actually installed** as a rollback-bound, source-pinned frontend-only release; previous entries saying #1621 is not installed describe historical states. Physical HMI cabin sensor identity is owner confirmed, but scale ×0.01 is still provisional and **not independently hardware-calibrated**; require a second precisely time-correlated HMI comparison or manufacturer documentation. Actual Google-authenticated user graph/CSV review not completed; anonymous OAuth 302 is not proof of signed-in acceptance. Independent offline reboot/site power-cycle not tested.
+
+Server-side Saved Dashboard CSV remains source-only on running old Telemetry Service; corrected backend source #1622 has merged but **must not** be deployed without complete encrypted off-device backup, independent restore and no-loss service cutover authorization (#1428). Previously staged backend image with stale ×0.1 MUST NEVER be deployed. Site disk free after release >20 GiB protected reserve; backend/Device Agent and all other service identities are unchanged. No Modbus/hardware write.
+
+## 2026-11-20 — #1622 provisional CSV source has NO site authority
+
+Frontend #1621 PR #1623 merged after exact-head GREEN but not installed on Pi pending physical mapping and explicit frontend release gate. New backend CSV #1622 candidate aligns its source-derived value/provenance to unverified ×0.01; **do not activate the superseded ×0.1 API image**. DR #1428 remains hard blocker to any protected Telemetry API restart: actual full-store encrypted backup, independent restore, no-loss ingestion evidence, and >20 GiB site free space are absent. Current ~19 GiB root SSD free; avoid local production builds. Owner's HMI +0.1°C does NOT independently prove cabinet/defrost probe identities or manufacture-correct raw coefficient. Modbus write prohibited. Preserve original live acquisition.
+
+## 2026-11-20 — #1621 new physical HMI contradiction blocks old Embraco Celsius scale and #1615 backend CSV site cutover
+
+New owner physical Embraco HMI **+0.1 °C** conflicts with deployed `signed raw ×0.1 °C` frontend; real signed cabinet raw −22 would display -2.2 °C, evaporator +24 would display +2.4 °C. Simultaneous condenser +3202 counts makes old 320.2 °C implausible; ×0.01 is a candidate, not an accepted calibration. Need identify HMI displayed physical probe and independently correlate both installed cabinet/evaporator probe raw words at two distinct concurrent points before hardware acceptance; do not fabricate proof or hardcode an offset. Source-only corrected frontend #1621 retains `quality=unknown`, old live release unchanged until CI/operator confirmation and guarded site activation. All hardware Modbus writes forbidden.
+
+**Hard release block:** Previous staged Telemetry API image `nexolab/telemetry-service:issue-1615-1e5537cb-arm64` has now known stale temperature candidate ×0.1; MUST NOT activate even if earlier source CI GREEN. New backend-only issue #1622 is required to correct Saved Dashboard CSV first. Global offline disaster recovery #1428 remains BLOCKED (incomplete independently verified encrypted backup and isolated restore), and SSD site has about 19 GiB free vs protected 20 GiB minimum. Do not perform full backend cutover or massive site builds. Source and targeted tests do not remove these gates.
+
+## 2026-11-19 — #1617 high-severity upstream VersityGW Go vulnerability blocks #1616 merge
+
+Container Supply Chain job 135862419900 (run 44608818848, PR #1616 source `9cfd8979...`) blocked **HIGH CVE-2026-97054** in VersityGW binary Go stdlib `1.27.3` (fixed in Go 1.27.4). Required NEXOLAB Merge Gate correctly failed. Do not whitelist, downgrade or merge #1616 while red. Focused Issue #1617 pins Go 1.27.4 and official architecture checksums, requires successful fresh image scan and exact-head CI. No storage/site cutover. Independently, #1616 had outdated CSV header expectation in E2E; corrected in its new branch head `567d431fd3e484895fd440250303b967c8b547c2`; new CI still subject to the same security gate until #1617 merges. Running Telemetry API stays unchanged.
+
+## 2026-11-19 — #1613 site UI COMPLETE; #1615 backend CSV export still requires independent rollout
+
+Original #1613 v2→v3 dashboard selection and frontend-only releases are now GREEN with localized authenticated browser evidence and full audit/rollback snapshots; old notes below are historical. **Remaining CSV blocker #1615:** production API still exports original unknown/null Celsius `value`; new source code exists only in `feature/1615-saved-embraco-csv`. Review backend-only Telemetry Service compatible image, precise deployment authority and rollback, live MQTT persistence/ack/ingest behavior and available backups before approved backend restart. CI source-only pass does not grant site authorization. Operator-confirmed scale ×0.1 is NOT independently hardware-verified. Public OAuth gate still requires actual signed-in Google HTTPS browser acceptance, and offline power-cycle/reboot #1606 and off-device backup/DR #1428 remain unverified.
+
+## 2026-11-19 — #1611 remaining gates after verified #1609 frontend releases
+
+Both LAN and OAuth-protected HTTPS frontend-only cutovers to source `27b273865a96a60e5a6c1766fc55dc29cecf72ef` succeeded, without backend restarts or gateway modification. Existing signed raw telemetry is unchanged; UI/CSV temperature in °C uses owner-provided ×0.1, **not independently verified calibration**. Public anonymous OAuth 302 and live source/build readiness are verified, but signed-in human browser chart/CSV acceptance remains pending. Offline reboot, recovery and durable version-manager adoption #1606, complete off-device DR #1428, and protected network acceptance remain unverified. Do not mistake these for a full-stack or hardware-verified release.
+
+## 2026-11-19 — #1609 Embraco operator scale 0.1 is not hardware calibration
+
+Product Owner accepts a provisional/operational `×0.1 °C` signed-FC03-register conversion for Embraco Sync Unit 2 KK1, without supplying a photographed HMI comparison. A frontend-only source candidate renders this as operator-estimated °C and exports separate source-preserving derived CSV columns. **Hardware verification remains NOT DONE**; do not mark raw telemetry `valid`, rewrite PostgreSQL or say the controller is temperature-calibrated. Outlier plausibility and historical older KK2 values were not physically correlated to the new scale. The frontend conversion must not become a required runtime API/cloud service.
+
+Pending #1609 gates: exact-head PR CI GREEN, ARM64 LAN+HTTPS builds, guarded site activation with old frontend rollback, real authenticated user browser graph/CSV review and offline restart. Global full-site DR #1428 and protected network #1409 blockers remain open.
+
+## 2026-11-19 — #1607 HTTPS Embraco UI activated; user/browser and offline gates remain
+
+The HTTPS-only frontend release to the existing OAuth-protected Funnel URL is **site-activated and rollback-bound**: source `edd04b4aabdd28c7c46ada056cc746434796bdde`, build `qe-NDhbsh-6WHXhvG0luq`, direct 3105 identity/HTTP 200 and anonymous HTTPS OAuth denial 302 verified, original gateway and five backend containers unchanged. First stale `NEXOLAB_RUNTIME_IDENTITY_FILE` candidate rolled back; corrected second activation GREEN. No further unguarded site switch is authorized.
+
+**Remaining acceptance gates:** (1) authenticated physical operator browser must verify both KK1 probe graph traces, period selection, CSV export and no UI regressions; anonymous 302 is not authenticated acceptance, (2) Embraco temperature scale and cabinet/defrost probe assignment require actual contemporaneous HMI/device evidence before any numeric °C, (3) site restart/offline recovery and protected Version Manager catalog adoption require independently reviewed narrow scope in #1606, (4) global full-site DR proof #1428 and network/CIDR blocker #1409 remain open. Do not claim full-stack release, °C hardware verification or offline-reboot acceptance.
+
+## 2026-11-19 — #1460 staged preflight source review does not resolve #1428
+
+PR #1461 read-only diagnostic source was reconciled with latest main, including its workflow filters and dedicated negative tests. The current-local source suite passed 15/15; however, protected backup capacity alone is insufficient and **no backup or restore was executed**. The existing policy is missing Edge SQLite/outbox and still uses legacy unverified object-storage authority, while encrypted off-device custody and an independently restored full-store test remain unverified. Exact-head CI/required workflows and final source review are the next software gate, not a production release authorization. #1428, #1409/#1399 and #1587 stay blocked for physical/site acceptance.
+
+## 2026-11-19 — #1598 Sequenced P0 blockers and PR review backlog
+
+Current policy and traceable issue/PR inventory are under `docs/operations/nexolab-execution-roadmap.md` and the T0–T7 matrix. Source-accepted and site-accepted must not be merged into one status.
+
+- **G1 / #1428 — HARD for protected cutover:** no verified complete encrypted off-device backup and independent isolated full-store restore. Existing PG incident dump and synthetic DR tests do not satisfy this. Owner-provided independent storage/access and explicit approval may be required for a real backup or restore. Safe read-only review of draft **#1460/PR #1461** remains independent. PR #1461 is open Draft, GitHub reports mergeable=false on 2026-11-19; inspect conflicts/base/CI before publication.
+- **G2 / #1409 and #1399 — blocked protected network operations:** after G1 restore proof, verify physical LAN vs Docker subnet, stable actual routes and rollback. No network/cutover/reboot authorized by documentation updates. #1400 requires actual object-storage runtime validation, not source-only guard pass.
+- **G3 / #1397 — unaccepted durable delivery:** #1445/#1449/#1451 staged receipt components require exact same protocol, CI, broker/SQLite/postgreSQL outage evidence. Broker-only QoS1 is not proof of committed replay.
+- **G4 / #1587 — protected unified operator release blocked:** require backup/rollback, exact ARM64/source manifest and compatible custom Device Agent, API/schema, authorized actual auth/browser/hardware acceptance on LAN + Funnel.
+- **G5 / #1528 and #1530 — unmerged permission candidates:** PR #1529/PR #1531 are open Draft and GitHub currently reports mergeable=false. No grant enforcement or site acceptance is implied; #1526 is a coordination parent, not executable Ready.
+- **Queue / #1522 — Ready for software-only investigation:** freshness thresholds must be proven against actual polling cadence; no Modbus writes and no premature deployment. Source tests do not establish real site acquisition acceptance.
+- **Older review/dependency PRs:** 46 open PRs at this audit, including 10 dependency automation. Freeze non-urgent merges pending diff/overlap/required exact-head CI; do not close on age alone.
+
+The previous ACTIVE_SPRINT dependency `#1428 -> #1399` was inappropriate at the source-preflight level. The real protected network change depends downstream on DR (#1428), not vice versa. Only an actual lack of independent storage/owner authority stops the protected site action; it does not prevent unrelated safe source work. No Modbus/hardware/site mutation performed in #1598.
+
+## 2026-11-19 — #1596 Board reconciliation: merged source is not a release
+
+Seven closed GitHub Issues (#1594, #1592, #1590, #1583, #1479, #1431, #1525) are completed _bounded source/documentation_ tasks with merged PRs. Their closure **does not** resolve these still-open acceptance blockers:
+
+- **#1428**: actual, complete encrypted off-device backup, an independent isolated restore and safe local recovery/storage capacity remain unproven.
+- **#1587**: one compatible, pinned and authorized frontend/API/Device Agent release across all operator entrypoints is not installed/accepted. #1592 contributed a read-only source parity gate; it did not perform cutover.
+- **#1409 / #1399**: protected Docker bridge/LAN network remediation and reliable full offline boot recovery require separate verified site execution.
+- **#1577 / #1567 / #1564 / #1569**: independently verify installed source behavior and real user/browser/runtime acceptance before closing the operational defects.
+- **#1526 / #1528 / #1530 / #1522**: independently enforced page grants and actual-cadence live freshness remain unfinished; older #1525 navigation filtering is not granular authorization.
+- **Hardware**: preserve the installed 6+2 commissioned Dixell evidence; other reserve/future channels and untested controllers are not hardware-verified.
+
+No hard-blocker approval was implied by administrative Issue closure. The state-only #1596 PR requires its own GREEN integrity gate. Historical blocker entries below retain their original time-specific meaning.
+
+## 2026-11-18 — #1592 released source checks are not installed site authority
+
+#1594 CI-governance repair merged with five GREEN exact-head workflows, unblocking read-only parity tool classification. #1592 still requires its own exact-head PR checks and review and a separately approved #1587 protected ARM64 site update with installed Device Agent preservation, independent backup/restore (#1428), network safety (#1409), schema/auth compatibility and rollback. Distinct LAN/HTTPS build IDs may be allowed only by independently approved manifest and verified same merged-main source; never substitute local offline with mandatory public HTTPS. No site cutover performed.
+
+## 2026-11-18 — #1592 one-version release and protected equipment enrollment
+
+Three live operator entrypoints currently report different source/build identities. Issue #1592 / PR #1593 adds read-only identity verification, not a release. Real parity is FAIL as expected. Protected site Device Agent image nexolab/quick-agent:1490 and its commissioned 6+2 Dixell channels must not be replaced by generic main. An exact merged-main release package, consistent API/schema, source provenance, independent off-device DR/rollback evidence (#1428), LAN bridge overlap mitigation (#1409), and owner-approved guarded site activation (#1587) are required before a single installed version may be claimed. CI and browser/hardware acceptance are not inferred from source tests. No live site edits or Modbus writes were performed.
+
+## 2026-11-18 — #1594 Required workflow registration mismatch blocks #1593
+
+On #1593, exact-head NEXOLAB Merge Gate failed after Telemetry Service passed because unclassified new parity tooling demanded three specialized workflows that did not trigger. #1594 narrows classification for only the two non-mutating verification files, retaining full Core and all required checks for the classifier change itself. #1593 must rebase after #1594 GREEN merge, rerun exact-head checks and preserve existing Agent. This is not authority for production deployment (#1587 remains blocked).
+
+## 2026-11-18 — #1590 Overview alert UX source acceptance pending
+
+Frontend-only source correction has local test/typecheck/lint/format evidence. Exact-head CI, browser acceptance, source review and compatibility with pending PR #1589 are required before source merge. Live #1587 protected ARM64 site deployment remains independently blocked. No source-only pass authorizes a site cutover or database migration.
+
+## 2026-11-18 — #1588 initial browser CI failed; selector correction pending new head
+
+First #1589 CI source-quality checks passed, but Authenticated Dashboard Acceptance timed out on five old English-placeholder locators. The supported UI is now Ukrainian. The focused Playwright fix and accessible label component test are ready locally; a new exact-head run and merge gate remain required. Do not merge until GREEN and do not roll out from a feature branch.
+
+## 2026-11-18 — #1588 source CI and #1587 site release boundaries
+
+#1588 passed local targeted verification; exact-head PR CI, review and installed browser acceptance are pending. No production build was run on the 4 GiB site Pi.
+
+#1585 / PR #1586 merged to source main 8ab3be4a with 20/20 exact-head CI; older notes below demanding its CI rerun are historical. The site release #1587 is blocked on protected deployment-authority reconciliation, an exact ARM64 package, backup/rollback and separate target-specific site approval. No generic implementation instruction authorizes database migration, container replacement or cutover.
+
+## 2026-11-18 — #1585 CI exact-head rerun required
+
+Prior head 50af9a4b cannot merge: Telemetry Service failed a version-pinned legacy test and NEXOLAB Merge Gate correctly blocked. Assertion fixed to compare against Alembic's actual single head. A new PR exact-head GitHub full CI is mandatory before merge. Hardware/site deployment remains separately gated.
+
+## 2026-11-18 — #1585 Exact-head verification and installed acceptance
+
+The new source has not been activated at site. Required: exact-head PR/CI/browser verification and protected ARM64 + matching Telemetry Service bundle, offline/rollback evidence, production migration evidence and separate approved site activation. Keep missing Device Agent registry state unavailable rather than incorrectly inactive. No Modbus/device write or persistent data deletion.
+
+## 2026-11-16 — #1583 Refrigeration schemes and commissioned Dixell inputs
+
+Site acceptance requires the matching Dashboard and Telemetry Service release and access to the local Device Agent registry from the existing commissioning origin. Verify the two installed Dixell groups in the browser after a separately approved rollout. Seven additional controls have not been physically verified.
+
+## 2026-11-16 — #1581 Saved Live Dashboard browser acceptance
+
+The #1579 required source and browser verification passed. #1581 needs its own exact-head GitHub gate. These read-only chart changes are source work packages. A Raspberry site activation requires a separately approved release.
+
+## 2026-11-16 — #1579 controller chart acceptance
+
+The source candidate requires exact-head checks and the existing Refrigeration Browser Acceptance workflow. Local Chromium cannot create the OS socket required to start. Production hardware and deployment remain separately unverified.
+
+## 2026-11-16 — #1577 collection restored; Overview integration candidate
+
+Owner console confirms canonical registry revision 46: replacement Dixell Unit 1 has six eligible inputs and Unit 7 has two; its other four inputs remain reserve. Old targets stay inactive. Following explicit owner approval, a frontend-only API-origin override and restart completed with `FRONTEND_API_FIXED` and unchanged build. The actual private API listens on `172.18.48.66:8082`; journal `/home/nexolab/nexolab-1577-ui-e86e61no`. Do not repeat either owner mutation.
+
+After manual Google reauthentication, Chrome showed all eight valid Dixell timestamps advancing by 10 seconds (16:11:59–16:12:03 to 16:12:09–16:12:13 Europe/Kyiv). Saved Dashboard 1h history visually rendered six Unit 1 series since about 16:01. Unit 7 persisted history and full Overview acceptance still need explicit proof. The earlier history fetch error cleared after login. No history was deleted or synthetic hardware evidence used.
+
+Remaining installed UI defects: Overview relies on legacy numeric enrollment and excludes section IDs; cadence rejects the agent's supported `waveshare_8ai` family. Source candidate reads active, read-eligible temperatures from the canonical registry for Overview, supports Waveshare cadence, and guards legacy PUT/POST against section enrollment replacement. It preserves auth, display preferences, offline runtime, section identity and the installed custom agent. 44 additional targeted tests passed across seven files. Initial source PR head d3570e94 passed all four triggered workflows; verify new exact-head CI before merge. Only the earlier environment repair was approved/deployed; this new source is not installed.
+
+Commander execution remains unavailable. Preserve the installed section-profile agent: main does not contain that implementation. Next: finish source CI/review, prepare a matching frontend-only artifact with rollback and obtain separate approval for its activation. Further seven modules remain hardware-unverified until connected and commissioned.
+
+## 2026-11-16 — #1575 Raspberry Live Dashboard activation pending
+
+PR #1576 preserves the deployed Telemetry commissioning/catalog paths and reconciles the database revision on the Pi. The earlier staged `eb6302b` Telemetry image lacks this compatibility. Paired rollout needs required exact-head CI, matching ARM64 artifacts, a local recovery point and the owner-only activation path. This scoped update uses the existing central network. The broader Edge subnet issue remains separate.
+
+## 2026-11-16 — container security #1447
+
+Container remediation PR #1448 merged in 87e3d484f0e8f0ec002cd06c56c6c0dca2f967df after all 22 exact-head GitHub workflows passed. The 18 version-bound Telemetry HIGH exceptions expire after 2026-11-23. Live data PR #1574 is based on this merge and awaits its own exact-head gate. Raspberry Pi activation is a separate step.
+
+## 2026-11-16 — #1573 connected sensors source acceptance pending
+
+The local execution environment denies Chromium and PostgreSQL Unix sockets. Isolated backend and frontend tests run locally; PostgreSQL migration and authenticated browser evidence will come from exact-head GitHub CI. A production release needs the matching frontend and Telemetry Service, a recovery plan for migration 0038 and separate site approval.
+
+## 2026-11-16 — #1564 source verified; protected HTTPS activation pending
+
+The validator correction and byte-exact rollback passed isolated verification. The required GitHub checks apply to the published source. Verify the root-owned Nginx baseline and the active and staged frontend identities on the Pi before offering an operator command. Keep #1428 and #1409 as separate full-site blockers.
+
+## 2026-11-16 — #1569 protected frontend acceptance pending
+
+PR #1570 passed nine exact-head workflows and merged. The ARM64 build is staged and passed isolated Chromium on the Pi. Its source and build differ from the original #1560 handoff pins. Reconcile the active gateway and rollback frontend, then prepare a verified handoff tied to #1569. After separate site approval, live verification requires an administrator sign-in and an owner-approved account creation.
+
+## 2026-11-16 — #1567 live private lab lifecycle acceptance pending
+
+The lifecycle change needs the Raspberry Pi root console. Run the approved procedure in `docs/operations/private-lab-tunnel-recovery.md`, then verify the affected tailnet client across a separately approved interruption or reboot. The legacy private HTTPS `8443` frontend policy and its stable upstream require separate verification. #1399 and #1409 remain independent LAN/Docker recovery work.
+
+## 2026-11-10 — #1562 Overview visual source isolated from protected site blocker
+
+Overview redesign source work is independent and browser-visible in explicit demo mode; protected site installation still requires safe Nginx/frontend transition. Owner's latest #1560 \`promote\` returned \`Command runuser failed: exit=1\` and automatic Nginx validator also failed; subsequent read-only host checks show old original Nginx config/hash, both frontend services active, telemetry and device-agent HTTP200. A frontend visual task must not bypass root-command policy or add risky unrelated Nginx operations. Follow-up site handoff remains blocked pending a separate bounded root-cause fix; #1428 complete encrypted isolated restore and #1409 physical LAN/Docker overlap remain unresolved. Do not call the new Overview installed until real authenticated operator browser confirms it.
+
+## 2026-11-10 — #1560 frontend deployment failed-closed, corrected, awaiting guarded promotion
+
+First protected user-run `execute` failed before gateway cutover; `EXTERNAL_NGINX_ROLLBACK_VERIFIED`. New `3104` service was healthy but runtime identity source rejected unsupported `identity_source`. Non-secret manifest corrected; GET `3104/api/runtime-identity` now returns exact requested source and build. Old external frontend `3100` and Nginx remain active with original configuration. Root-protected handoff journal and new unit remain; rerunning `execute` is unsafe and intentionally rejected. Dedicated resume `promote` source-only candidate requires full exact-head GitHub CI and a separate authorized root operator action, with old service kept as fallback. Complete independent off-device DR (#1428) remains unproven and Docker/LAN overlap (#1409) remains unresolved; absolutely no full site/Docker migration approved.
+
+## 2026-11-10 — #1560 main UI build READY but protected HTTPS activation unperformed
+
+Both exact-source ARM64 frontend artifacts are on nexolab-edge-01, verified and isolated smoke-tested. A new guarded frontend-only blue/green procedure and old-port automatic fallback exists as source candidate; it is NOT installed. The connected remote executor specifically disallows privileged sudo/systemd/nginx mutations; do not bypass that access boundary. Human protected console required for a scoped action, and actual full off-device encrypted multi-store backup and isolated restore are NOT proven (#1428). Existing Docker/LAN CIDR overlap #1409 must not be touched as part of UI-only release. Operator must review site risk and original nginx SHA, run bounded action separately, verify live auth/roles and rollback. Old frontend, APIs, acquisition and protected gateway remain active. No green operator update signal.
+
+## 2026-11-10 — #1558 Reports operator UI source acceptance pending
+
+Targeted 9/9 component tests pass in isolated source. Required exact-head GitHub quality/build and authenticated reports browser acceptance at 375/768/1440/1920 remain pending; production installation is not part of this Work Package. Protected Raspberry site gate remains #1428 complete isolated restore/rollback and #1409 physical LAN/Docker CIDR overlap, with source-bound offline package and explicit operator approval required.
+
+## 2026-11-10 — #1550 Sessions operator UI source review
+
+Scoped source candidate passed 7/7 focused tests, ESLint and TypeScript. GitHub exact-head CI/build and authenticated 375/768/1440/1920 browser acceptance remain required before source merge. This is not a production site deployment. Existing hard blockers #1428 protected offline restore/rollback and #1409 physical LAN/Docker CIDR overlap remain. Source update must not be interpreted as a green operator update signal.
+
+## 2026-11-10 — #1553 developer cache cleanup completed; protected storage cleanup still blocked
+
+Safe NEXOLAB ignored build/dependency removal reclaimed +8424194048 bytes of actual filesystem capacity (available 42.55 GiB, 81% used); no running site release, backup, Docker volume or history was pruned. Active host frontend path `.../quick-1490` and active standalone 1520 release were excluded. Two historical, permission-protected `nexolab-compat-1019` artifacts remain. Current storage figures supersede the historical 97%-full preflight below.
+
+Hard blocker remains #1428 independent full offline restore and rollback validation. Therefore do NOT prune the 11.93 GB nominally reclaimable Docker images, 2.58 GB nominally reclaimable Docker volumes, /var/backups, 13 GB version-management catalog, live frontend or audit records. #1551 retention remains source-only until recovery and controlled WAL/reclaim acceptance. Other protected site blockers (LAN CIDR overlap, offline package) unchanged.
+
+## 2026-11-10 — HARD BLOCKER: protected Raspberry deployment capacity and overlapping LAN route
+
+Actual read-only edge preflight: /dev/sda2 234G, 215G used, only 7.2G available (97%). Existing Docker images 21.44 GB (11.91 GB nominal reclaimable), build cache 16.99 GB (10.28 GB nominal reclaimable), 103 local volumes 27.79 GB (only 2.584 GB nominal reclaimable), workspaces 59 GB. **No cleanup/prune has been performed**: previous releases, rollback materials and persistent volumes must be inventoried before any deletion. Docker Edge 172.18.0.0/16 overlaps site LAN 172.18.48.0/21; default gateway 172.18.48.1 via eth0. Last systemd service state shows active containers but protected source still ffdefc4550d7. /opt/nexolab/current is absent. Required gates: establish a safe free-space budget and inventory retained backups/images, prove isolated recoverable backup/restore, resolve/guard CIDR conflict without moving active network, build and verify source-bound offline package/rollback, obtain explicit protected-site authorization. **No production update or green user update signal allowed.**
+
+## 2026-11-10 — #1548 Refrigeration catalog source acceptance pending
+
+Issue #1548 adds presentation-only refrigerated catalog card compression and clarifies persisted Embraco summaries. Verified 13/13 focused tests, Prettier, ESLint and TS noEmit on SHA-verified source/test/browser files; full GitHub exact-head CI/build and authenticated four-viewport browser acceptance not yet completed. No backend/Modbus/device/runtime change. Open access #1531 and onboarding #1519 may later require regression integration and .project state reconciliation.
+
+## 2026-11-09 — #1546 Energy parameters UI source acceptance pending
+
+Issue #1546 / feature branch feat/1546-energy-parameter-picker is display-only. Ten targeted Energy Vitest cases and Prettier/ESLint/TypeScript noEmit passed on exact three matched source/test/E2E blobs. Required GitHub exact-head CI, production build, authenticated Energy browser at 375/390/768/1440/1920 px, offline and permissions review, and source-merge are not yet verified. No meter integration, runtime modification or hardware proof. Draft integration #1519 and permission grants #1531 remain open; reconcile when merged. Do not deploy protected Pi without offline matching release, verified backup/rollback and explicit site boundary.
+
+## 2026-11-09 — #1544 Equipment source accepted, runtime update separate
+
+Equipment Connections PR #1545 passed exact-head CI #42600416268 and authenticated Equipment acceptance #42600416103 GREEN (6/6) before source merge 9caffc8f0a106f2b151ce12a15ee0e26a974bc53. No production installation, Modbus write or hardware acceptance followed.
+
+## 2026-11-09 — #1536 source-only merge complete, site release separate
+
+Live Data PR #1539 passed exact-head CI #42285423569 and Authenticated Dashboard Acceptance #42285423714 (42/42) and merged into main as b854590323e3213ad2ef32a8828de502324a4b98. Raspberry deployed release not updated; guarded package and rollback required.
+
+## 2026-11-06 — #1537 source-merged; ongoing production release gates
+
+#1537 / PR #1538 passed exact-head CI #42283567771 and selected authenticated browser acceptance #42283567775 (13/13) before source merge 767fa6f3b82790dba52219cc389103c6c5806797. Previously observed 41/42 intermittent test failure led to waiting for connected UI before publishing both live/retry MQTT samples; the test retains actual delivery assertions and exactly-one retry. No Raspberry protected runtime update, hardware acceptance or source-bound installer follows automatically.
+
+## 2026-11-06 — #1534 Overview source CI accepted, deployment separate
+
+#1534 / PR #1535 completed candidate 693d983cd280fbb453b588303d4048b67bc879fb CI #42238642725 and Authenticated Dashboard Acceptance #42238642310 GREEN (42/42). Newly adapted device-first E2E checks seven responsive widths and retains no acquisition writes. Await exact-head CI after final documentation-only state commits before merge. Permission PR #1531 has an overlapping E2E file at separate scenario lines and shared .project state; review integration on merge order. The protected Raspberry runtime has NOT been deployed. Exact matching offline package, backups/rollback, and explicit production release authorization remain required. No Modbus/hardware writes or protected data mutation.
+
+## 2026-11-06 — #1532 Overview release remains gated (source checks GREEN)
+
+PR #1533 source candidate dd660a49... passed exact-head CI #42233327149 and 42/42 authenticated browser cases #42233327115 (Overview responsive at 360/1440/1920; shared header at 320/375/768/1280; no acquisition writes). Captured browser evidence artifact 13510498719. No independent manual visual pixel review was recorded, but required automated browser/API and build checks have succeeded. The open stacked permission PRs #1529/#1531 share four .project state files but not the three modified dashboard UI components; reconcile state changes if their merge order changes. Runtime/offline installation and backup/rollback, exact accepted package, protected Pi release, and explicit production/site authorization remain separate blockers. No hardware or Modbus write.
+
+## 2026-11-06 — per-page access is not yet independently enforced (#1526)
+
+Existing dashboard.read and telemetry.read cover multiple pages, while cameras and planned lockers have no independently grantable page permission. #1525 filters navigation by current grants but does not create page-level authorization or secure the camera direct URL. Do not claim independent per-page or direct-URL enforcement until #1526 is implemented and verified. No production deployment of #1525 yet.
+
 ## 2026-11-05 — obsolete adapters and onboarding acceptance
 
 Owner does not need the two absent CP2104 adapters. Their 12 active instrument records and 53 active targets still require a device-by-device disposition; do not silently disable, rebind or delete them. Protect the two live XJP60D section devices on FTDI A10Q34QC and retain history. #1513 tracks reversible preparation; site cutover is separately gated. #1508 browser acceptance failed on an outdated onboarding step; #1514 / PR #1515 is under exact-head browser verification. New SDM/Waveshare source remains draft and not hardware-accepted. PR #1512 fixed the unrelated backup fixture and merged; no runtime mutation.
@@ -1115,3 +1740,23 @@ The exact cause of the earlier unplanned 2026-09-10 reboot remains unknown becau
 ## Safety boundaries
 
 No blocker may be bypassed by Modbus/controller write, hardware write, production/site cutover without approval, persistent-data deletion, named-volume deletion, secret exposure or mandatory cloud dependency.
+
+## Issue #1601 — HARD BLOCKER: Embraco Unit 2 legacy identity conflict and implementation capacity (2026-11-19)
+
+Live read-only evidence confirms new Embraco `A10Q2SIF` / Unit `2` is physically responsive but cannot be safely activated and linked to **CoolesSlim VCC L1250 / KK1**. The same legacy `EMBRACO-2` identity is actively bound to **CoolJet / KK2**, and the existing binding uniqueness/telemetry ID excludes physical `bus_id`. Three activation attempts returned HTTP 422 / `recovery_required`. Never bypass the error by direct SQL or repurposing a legacy registry identity, hiding the KK2 binding, or weakening the unique index. Preserve historical telemetry.
+
+A separate feature worktree for GitHub Issue #1601 was created, but the Codex implementation request failed with `You've hit your usage limit` (2026-11-19); NEXUS providers returned internal errors. No code was modified. Hard gates: working implementation capacity, reviewed bus-scoped persistence/migration and targeted verification; protected site deployment is not authorized. A fresh read-only FC03 preflight passed with zero hardware writes, but ongoing acquisition and KK1 association remain **not verified/not activated**.
+
+The Project Owner may clarify whether the KK2 record is a distinct historical controller or physically relocated; until then preserve KK2 as a separate identity (the safe default). New site cutover requires the already established release gate and its explicit approval.
+
+## Issue #1601 — cleared for confirmed same-controller relocation (2026-11-19)
+
+Product Owner confirmed the Embraco at `A10Q2SIF` / Unit 2 was **physically moved from KK2 to KK1**, not a different device with a colliding Unit ID. The earlier distinct-device identity hard blocker and Codex implementation limit were not applicable to this specific relocation. The original `EMBRACO-2` history and old KK2 binding record are retained; the old binding is soft-unbound, KK1 is actively bound and read-only polling is verified (13 targets, 26/26 cycles, 0 communication failures). No source implementation or new bus-scoped controller ID was introduced.
+
+**Residual (separate follow-up):** 9 Embraco metrics including temperature have quality `unknown` and must not be shown as valid live measurements; one FTDI USB disconnect and intermittent FC03 preflight timeout was observed; post-activation restart/offline persistence and authenticated browser acceptance remain unverified. Docker/physical-LAN CIDR overlap (#1399/#1409) is unchanged. No further site-cutover authorization is implied.
+
+## Issue #1603 — temperature °C hardware-calibration/release gate (2026-11-19T13:55:59Z)
+
+The Raspberry Pi currently receives read-only FC03 raw cabinet/evaporator registers from `EMBRACO-2` bound to KK1, but `EMBRACO_TEMPERATURE_SCALE` is unset. Sensor values in `telemetry_latest` are `unknown` / `NULL`; the scale (possible x0.01) has **NOT** been correlated against contemporaneous controller display or independent temperature evidence. Do not apply guessed coefficient, falsify quality or show raw register counts as °C. The source-only probe graphs intentionally mark raw counts as `not °C`; CSV retains raw and semantic quality. Confirm both probe HMI values and sensor assignment before authorizing protected offline/site release of calibrated Celsius.
+
+Software feature branch `feature/1603-embraco-probes-chart-export` for Issue #1603 is _not deployed_; GitHub CI and source review remain outstanding. No existing runtime services were changed for this issue. Unrelated Docker/LAN overlapping CIDR risk (#1399/#1409) persists. Historical KK2 samples must remain preserved and excluded from KK1 post-bind graphs.

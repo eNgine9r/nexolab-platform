@@ -80,7 +80,7 @@ describe("AcquisitionCadencePanel", () => {
     render(<AcquisitionCadencePanel controller={value} canManage />);
 
     expect(screen.getByRole("heading", { name: "Фізичний інтервал опитування" })).toBeVisible();
-    expect(screen.getByText(/Refresh графіків.*не змінюють фізичне опитування/)).toBeVisible();
+    expect(screen.getByText(/Оновлення графіків.*на опитування не впливають/)).toBeVisible();
     expect(screen.getByText("Registry revision: 7")).toBeVisible();
 
     const xjpCard = screen.getByText("Dixell XJP60D", { exact: true }).closest("article");
@@ -132,6 +132,44 @@ describe("AcquisitionCadencePanel", () => {
     fireEvent.click(within(deviceCard as HTMLElement).getByRole("button", { name: "Успадкувати 10 с" }));
 
     expect(value.setDeviceOverride).toHaveBeenCalledWith("xjp60d-106", null);
+  });
+
+  it("hides retired devices but keeps disabled Dixells and the same unit on another bus editable", () => {
+    const value = controller();
+    const configuration = value.configuration!;
+    const [dixell, meter, embraco] = configuration.effectiveDevices;
+    configuration.familyDefaults.push({ busId: "rs485-kk1", deviceFamily: "xjp60d", intervalSeconds: 30 });
+    configuration.effectiveDevices = [
+      { ...dixell, lifecycle: "retired" },
+      { ...embraco, lifecycle: "retired" },
+      {
+        ...dixell,
+        deviceId: "xjp60d-107",
+        lifecycle: "disabled",
+        cadenceSource: "family_default",
+        effectiveIntervalSeconds: 10,
+      },
+      {
+        ...dixell,
+        deviceId: "kk1-xjp60d-106",
+        busId: "rs485-kk1",
+        cadenceSource: "family_default",
+        effectiveIntervalSeconds: 30,
+      },
+      meter,
+    ];
+    render(<AcquisitionCadencePanel controller={value} canManage />);
+
+    expect(screen.queryByText("xjp60d-106")).not.toBeInTheDocument();
+    expect(screen.queryByText("embraco-2")).not.toBeInTheDocument();
+    expect(screen.getByText("Embraco Sync Controller")).toBeVisible();
+    expect(screen.getByText("xjp60d-107")).toBeVisible();
+    expect(screen.getByText("le01mp-200")).toBeVisible();
+
+    const current = within(screen.getByText("kk1-xjp60d-106").closest("article")!);
+    fireEvent.click(current.getByRole("button", { name: "60 с" }));
+    fireEvent.click(current.getByRole("button", { name: "Застосувати" }));
+    expect(value.setDeviceOverride).toHaveBeenCalledWith("kk1-xjp60d-106", 60);
   });
 
   it("shows server-authoritative capacity rejection without a bypass", () => {

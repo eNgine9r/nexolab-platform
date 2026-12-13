@@ -1,14 +1,17 @@
 "use client";
 
+import { chartProfile } from "@/features/charts/chart-profile";
+import { fromZonedInputValue, toZonedInputValue } from "@/features/display-time/zoned-input";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
 import {
   Activity,
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
   Clock3,
   FilterX,
   Pause,
@@ -17,18 +20,39 @@ import {
   RefreshCw,
   Search,
   Signal,
+  SlidersHorizontal,
   WifiOff,
 } from "lucide-react";
 
+import { ChartDensityControl } from "@/components/charts/chart-density-control";
+import { CustomHistoryRangeForm } from "@/components/charts/custom-history-range-form";
+import type { ChartDensityMode } from "@/features/charts/density";
+import { DashboardAlertEvents } from "@/components/live-dashboards/dashboard-alert-events";
+import { annotateChartGroups } from "@/features/charts/alert-events";
+import { useDashboardAlertEvents } from "@/features/live-dashboards/use-dashboard-alert-events";
+import { LiveChannelPicker } from "@/components/live/live-channel-picker";
 import { LiveChartPanel } from "@/components/live/live-chart-panel";
+import {
+  autoDeviceName,
+  metricLabel,
+  operatorDisplayNames,
+  seriesOperatorName,
+  uniqueDeviceNames,
+  unitLabel,
+} from "@/features/charts/operator-names";
+import { useOperatorNameSources } from "@/features/charts/use-operator-names";
+import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
+import { buildLiveStatisticsRows } from "@/features/live/live-interval-statistics";
 import {
   CANONICAL_CHART_TIME_RANGES,
   chartSeriesKey,
   type CanonicalChartTimeRangeId,
   type ChartXDomain,
 } from "@/features/charts";
+import { formatFreshnessBasis, liveFreshnessFor } from "@/features/live/freshness";
 import { buildLiveChartGroups, liveSampleChartIdentity } from "@/features/live/live-chart";
 import {
+  LIVE_SELECTION_LIMIT,
   defaultLiveTelemetryFilters,
   filterLiveTelemetry,
   liveChannelKey,
@@ -42,8 +66,22 @@ import {
 } from "@/features/live/live-telemetry";
 import type { LiveHistoryRange, LiveTelemetryModel, LiveTelemetryStatus } from "@/hooks/use-live-telemetry";
 import type { TelemetryQuality, TelemetrySample } from "@/lib/telemetry/types";
+import { describeHistoryLoadError } from "@/lib/telemetry/history";
+import { mergeViewportDetail } from "@/features/live/live-aggregate-history";
 
 const QUALITY_VALUES: TelemetryQuality[] = ["valid", "sensor_error", "communication_error", "unknown"];
+const QUALITY_FILTER_LABELS: Readonly<Record<string, string>> = {
+  valid: "Норма",
+  sensor_error: "Помилка датчика",
+  communication_error: "Помилка зв’язку",
+  unknown: "Невідомо",
+};
+const ALARM_FILTER_LABELS: Readonly<Record<string, string>> = {
+  active: "Є тривога",
+  none: "Без тривоги",
+  low: "Нижче межі",
+  high: "Вище межі",
+};
 const ALARM_VALUES: LiveAlarmFilter[] = ["all", "active", "none", "low", "high"];
 const CUSTOM_MAX_MS = 7 * 24 * 60 * 60_000;
 
@@ -65,12 +103,21 @@ function filtersFromParams(searchParams: URLSearchParams): LiveTelemetryFilters 
   };
 }
 
-function canonicalRangeFromParams(searchParams: URLSearchParams): CanonicalChartTimeRangeId {
+function hostSearchParams(
+  current: { getAll(name: string): string[] },
+  preserved: readonly string[] | undefined,
+): URLSearchParams {
+  const params = new URLSearchParams();
+  for (const name of preserved ?? []) for (const value of current.getAll(name)) params.append(name, value);
+  return params;
+}
+
+export function canonicalRangeFromParams(searchParams: URLSearchParams): CanonicalChartTimeRangeId {
   const value = searchParams.get("range") as CanonicalChartTimeRangeId | null;
   return CANONICAL_CHART_TIME_RANGES.some((range) => range.id === value) ? value! : "live";
 }
 
-function baseHistoryRange(range: CanonicalChartTimeRangeId): LiveHistoryRange {
+export function baseHistoryRange(range: CanonicalChartTimeRangeId): LiveHistoryRange {
   if (range === "6h") return "6h";
   if (range === "24h") return "24h";
   if (range === "7d" || range === "custom") return "7d";
@@ -82,7 +129,7 @@ function rangeDuration(range: CanonicalChartTimeRangeId): number | null {
 }
 
 function stateCopy(state: LiveTelemetryState): string {
-  if (state === "live") return "Live";
+  if (state === "live") return "Актуально";
   if (state === "stale") return "Застарілі дані";
   if (state === "sensor_error") return "Помилка датчика";
   if (state === "communication_error") return "Помилка зв’язку";
@@ -99,10 +146,23 @@ function stateClasses(state: LiveTelemetryState): string {
 }
 
 function formatValue(sample: TelemetrySample): string {
+  // #2097: a reading flagged as a sensor or communication error is not a measurement
+  if (sample.quality === "sensor_error" || sample.quality === "communication_error") return "—";
   if (sample.value === null || !Number.isFinite(sample.value)) return "—";
+  if (sample.source === "waveshare-analog-input-8ch-b-v3" && ["uA", "mV"].includes(sample.unit)) {
+    const unit = sample.unit === "uA" ? "мА" : "В";
+    return `${new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 3 }).format(sample.value / 1000)} ${unit}`;
+  }
   const absolute = Math.abs(sample.value);
   const digits = absolute >= 100 ? 0 : absolute >= 10 ? 1 : 2;
-  return `${new Intl.NumberFormat("uk-UA", { maximumFractionDigits: digits }).format(sample.value)} ${sample.unit}`;
+  return `${new Intl.NumberFormat("uk-UA", { maximumFractionDigits: digits }).format(sample.value)} ${unitLabel(sample.unit)}`;
+}
+
+function analogInputMode(sample: TelemetrySample): string | null {
+  if (sample.source !== "waveshare-analog-input-8ch-b-v3" || sample.quality === "communication_error")
+    return null;
+  const modes: Record<number, string> = { 0: "0–10 В", 1: "2–10 В", 2: "0–20 мА", 3: "4–20 мА", 4: "ADC" };
+  return typeof sample.raw_status === "number" ? (modes[sample.raw_status] ?? null) : null;
 }
 
 function formatTimestamp(value: string, displayTimeZone: string): string {
@@ -117,15 +177,12 @@ function formatTimestamp(value: string, displayTimeZone: string): string {
   });
 }
 
-function toLocalInput(timestampMs: number): string {
-  const date = new Date(timestampMs);
-  const offsetMs = date.getTimezoneOffset() * 60_000;
-  return new Date(timestampMs - offsetMs).toISOString().slice(0, 16);
+function toLocalInput(timestampMs: number, displayTimeZone: string): string {
+  return toZonedInputValue(timestampMs, displayTimeZone);
 }
 
-function fromLocalInput(value: string): number | null {
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : null;
+function fromLocalInput(value: string, displayTimeZone: string): number | null {
+  return fromZonedInputValue(value, displayTimeZone);
 }
 
 function statusMessage(status: LiveTelemetryStatus): {
@@ -137,7 +194,7 @@ function statusMessage(status: LiveTelemetryStatus): {
   if (status === "live") {
     return {
       title: "Живий потік підключено",
-      detail: "Latest inventory і WebSocket updates синхронізовані.",
+      detail: "Поточні значення оновлюються в реальному часі.",
       tone: "border-emerald-300/15 bg-emerald-400/[0.06] text-emerald-100",
       icon: Radio,
     };
@@ -145,14 +202,14 @@ function statusMessage(status: LiveTelemetryStatus): {
   if (status === "connecting") {
     return {
       title: "Підключення до телеметрії",
-      detail: "Спочатку встановлюється authenticated WebSocket coverage, потім REST snapshot.",
+      detail: "Встановлюється захищене з’єднання, потім завантажуються поточні значення.",
       tone: "border-cyan-300/15 bg-cyan-400/[0.06] text-cyan-100",
       icon: Signal,
     };
   }
   if (status === "reconnecting") {
     return {
-      title: "Відновлення live-з’єднання",
+      title: "Відновлення з’єднання",
       detail: "Останні значення збережено; нові події тимчасово не надходять.",
       tone: "border-amber-300/15 bg-amber-400/[0.06] text-amber-100",
       icon: RefreshCw,
@@ -161,22 +218,23 @@ function statusMessage(status: LiveTelemetryStatus): {
   if (status === "stale") {
     return {
       title: "Телеметрія застаріла",
-      detail: "Останні значення залишаються видимими, але не позначаються як live.",
+      detail: "Останні значення видно, але вони не позначаються як актуальні.",
       tone: "border-amber-300/15 bg-amber-400/[0.06] text-amber-100",
       icon: Clock3,
     };
   }
   if (status === "offline") {
     return {
-      title: "Live-потік офлайн",
-      detail: "Перевірте локальний Telemetry Service, MQTT і мережевий шлях.",
+      title: "Немає зв’язку з потоком даних",
+      detail: "Значення не оновлюються, доки зв’язок не відновиться.",
       tone: "border-slate-300/15 bg-slate-400/[0.06] text-slate-200",
       icon: WifiOff,
     };
   }
   return {
     title: status === "forbidden" ? "Доступ заборонено" : "Помилка телеметрії",
-    detail: "Перевірте локальну конфігурацію, авторизацію та журнали Telemetry Service.",
+    detail:
+      "Значення не оновлюються. Зверніться до адміністратора: потрібно перевірити доступ і службу збору даних.",
     tone: "border-red-300/15 bg-red-400/[0.06] text-red-100",
     icon: AlertTriangle,
   };
@@ -187,11 +245,14 @@ function FilterSelect({
   value,
   values,
   onChange,
+  labelFor,
 }: {
   label: string;
   value: string;
   values: readonly string[];
   onChange: (value: string) => void;
+  /** #1852: operator wording for an option; the value (identity) stays the technical one. */
+  labelFor?: (value: string) => string;
 }) {
   return (
     <label className="grid gap-1.5 text-xs font-medium text-slate-400">
@@ -204,7 +265,7 @@ function FilterSelect({
         <option value="all">Усі</option>
         {values.map((item) => (
           <option key={item} value={item}>
-            {item}
+            {labelFor ? labelFor(item) : item}
           </option>
         ))}
       </select>
@@ -225,23 +286,81 @@ function deriveResetDomain(
   return { fromMs: historyToMs - durationMs, toMs: historyToMs };
 }
 
-export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryModel }) {
+const COMBINED_CHART_GROUP = "combined";
+
+/**
+ * The conditions of the explorer live in the address, but changing one is not a navigation: the page and its
+ * data stay the same. A router navigation per change asked the server for the same page again, and several of
+ * them at once (the address is normalised while the operator already types) made the router fall back to a full
+ * page load, which dropped what was typed. The History API keeps `useSearchParams` in step without that.
+ */
+function writeConditionsToAddress(url: string): void {
+  window.history.replaceState(null, "", url);
+}
+
+export function LiveTelemetryExplorer({
+  telemetry,
+  organizationId,
+  density,
+  onDensityChange,
+  preserveSearchParams,
+  onVisibleDomainChange,
+  seriesDisplayNames,
+  combinedChartTitle,
+  embedded = false,
+  selectableKeys,
+}: {
+  telemetry: LiveTelemetryModel;
+  organizationId?: string;
+  /** Chart detail control (#1620); rendered only when both props are supplied. */
+  density?: ChartDensityMode;
+  onDensityChange?: (mode: ChartDensityMode) => void;
+  /** #1955: query parameters of a host page that embeds the explorer and must survive its URL updates. */
+  preserveSearchParams?: readonly string[];
+  /** #1965: the interval the operator is looking at (selected period or zoom), for exports of a host page. */
+  onVisibleDomainChange?: (domain: ChartXDomain) => void;
+  /** #1950: series names of a host page (e.g. «Вітрина · датчик»), keyed `node/channel`; they win over defaults. */
+  seriesDisplayNames?: Readonly<Record<string, string>>;
+  /** #1982: draw series of different equipment on one chart with this title (e.g. a cabinet comparison). */
+  combinedChartTitle?: string;
+  /**
+   * #2023: inside a cabinet or the cabinet comparison only the chart, periods, statistics and connection status are
+   * shown — no global counters, filters, all-device picker or table of every channel of every cabinet.
+   */
+  embedded?: boolean;
+  /**
+   * #2025 review: in embedded mode, the series the operator may put on the chart (e.g. every sensor of the cabinet).
+   * A compact picker limited to them replaces the global one, so a cabinet with more sensors than the selection limit
+   * can still chart, compare and export any of them.
+   */
+  selectableKeys?: readonly string[];
+}) {
   const displayTimeZone = useDisplayTimeZone();
-  const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [filters, setFilters] = useState<LiveTelemetryFilters>(() =>
     filtersFromParams(new URLSearchParams(searchParams.toString())),
+  );
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(() =>
+    [
+      filters.nodeId,
+      filters.equipmentId,
+      filters.channelId,
+      filters.metric,
+      filters.quality,
+      filters.alarm,
+    ].some((value) => value !== "all"),
   );
   const [range, setRange] = useState<CanonicalChartTimeRangeId>(() =>
     canonicalRangeFromParams(new URLSearchParams(searchParams.toString())),
   );
   const [initialTo] = useState(() => Date.now());
   const [customFrom, setCustomFrom] = useState(
-    () => searchParams.get("from") ?? toLocalInput(initialTo - 60 * 60_000),
+    () => searchParams.get("from") ?? toLocalInput(initialTo - 60 * 60_000, displayTimeZone),
   );
-  const [customTo, setCustomTo] = useState(() => searchParams.get("to") ?? toLocalInput(initialTo));
-  const [customError, setCustomError] = useState<string | null>(null);
+  const [customTo, setCustomTo] = useState(
+    () => searchParams.get("to") ?? toLocalInput(initialTo, displayTimeZone),
+  );
   const [selectionMessage, setSelectionMessage] = useState<string | null>(null);
   const [hiddenSeriesKeys, setHiddenSeriesKeys] = useState<Set<string>>(() => new Set());
   const [soloSeriesKey, setSoloSeriesKey] = useState<string | null>(null);
@@ -250,12 +369,54 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
   const [liveFollow, setLiveFollow] = useState(range === "live");
   const lastUrlRef = useRef("");
   const channelSearchRef = useRef<HTMLInputElement>(null);
+  const periodRowRef = useRef<HTMLDivElement>(null);
+  // #1852: one naming system — the user's cabinet names, commissioned names, then short automatic names
+  const nameSources = useOperatorNameSources(organizationId);
+  const commissionedNames = useMemo(() => {
+    const names = operatorDisplayNames(telemetry.samples, nameSources);
+    return seriesDisplayNames ? { ...names, ...seriesDisplayNames } : names;
+  }, [nameSources, seriesDisplayNames, telemetry.samples]);
+  const deviceName = useCallback(
+    (equipmentId: string) => nameSources.equipmentNames?.[equipmentId]?.trim() || autoDeviceName(equipmentId),
+    [nameSources.equipmentNames],
+  );
+  const channelOptionNames = useMemo(() => {
+    const names = new Map<string, string>();
+    for (const sample of telemetry.samples) {
+      if (!names.has(sample.channel_id)) {
+        names.set(
+          sample.channel_id,
+          commissionedNames[sample.node_id + "/" + sample.channel_id] ?? sample.channel_id,
+        );
+      }
+    }
+    return names;
+  }, [commissionedNames, telemetry.samples]);
 
   const filtered = useMemo(
-    () => filterLiveTelemetry(telemetry.samples, filters),
-    [filters, telemetry.samples],
+    () => filterLiveTelemetry(telemetry.samples, filters, commissionedNames, nameSources.equipmentNames),
+    [commissionedNames, filters, nameSources.equipmentNames, telemetry.samples],
   );
   const options = useMemo(() => liveTelemetryFilterOptions(telemetry.samples), [telemetry.samples]);
+  // #2099 review: equal device names in the filter are told apart by address
+  const deviceOptionNames = useMemo(
+    () => uniqueDeviceNames(options.equipmentIds, nameSources),
+    [nameSources, options.equipmentIds],
+  );
+  const scope = useMemo(() => (selectableKeys ? new Set(selectableKeys) : null), [selectableKeys]);
+  const scopedSamples = useMemo(
+    () => (scope ? telemetry.samples.filter((sample) => scope.has(liveChannelKey(sample))) : []),
+    [scope, telemetry.samples],
+  );
+  const activeAdvancedFilterCount = [
+    filters.nodeId,
+    filters.equipmentId,
+    filters.channelId,
+    filters.metric,
+    filters.quality,
+    filters.alarm,
+  ].filter((value) => value !== "all").length;
+  const activeConditionCount = activeAdvancedFilterCount + (filters.search.trim() ? 1 : 0);
   const selected = useMemo(
     () => selectedLiveSamples(telemetry.selectedKeys, telemetry.samples),
     [telemetry.samples, telemetry.selectedKeys],
@@ -264,25 +425,138 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
   const status = statusMessage(telemetry.status);
   const StatusIcon = status.icon;
   const historyToMs = telemetry.historyWindow?.to.getTime() ?? initialTo;
-  const customFromMs = fromLocalInput(customFrom);
-  const customToMs = fromLocalInput(customTo);
+  const customFromMs = fromLocalInput(customFrom, displayTimeZone);
+  const customToMs = fromLocalInput(customTo, displayTimeZone);
   const resetDomain = useMemo(
     () => deriveResetDomain(range, historyToMs, customFromMs, customToMs),
     [customFromMs, customToMs, historyToMs, range],
   );
   const effectiveDomain = liveFollow && range === "live" ? resetDomain : (viewportDomain ?? resetDomain);
+  useEffect(() => {
+    onVisibleDomainChange?.({ fromMs: effectiveDomain.fromMs, toMs: effectiveDomain.toMs });
+  }, [effectiveDomain.fromMs, effectiveDomain.toMs, onVisibleDomainChange]);
+  // #1813: once a zoom/pan is committed, load detailed measurements for the visible window (raw
+  // columns: instant; aggregated backend: one cancellable request). Full range: coarse points.
+  // #1824: detail and statistics wait for the complete window (raw columns are filled at the end).
+  const historyComplete = telemetry.historyStatus === "ready";
+  const historyProgress = telemetry.historyStatus === "loading" ? (telemetry.historyProgress ?? null) : null;
+  const detailDomain = !historyComplete || (liveFollow && range === "live") ? null : viewportDomain;
+  const setDetailViewport = telemetry.setDetailViewport;
+  useEffect(() => {
+    setDetailViewport?.(detailDomain);
+  }, [detailDomain, setDetailViewport, telemetry.historySnapshotAt]);
+  const displayHistory = useMemo(
+    () => mergeViewportDetail(telemetry.historySamples, telemetry.viewportDetail ?? null),
+    [telemetry.historySamples, telemetry.viewportDetail],
+  );
+  const latestByKey = useMemo(
+    () => Object.fromEntries(telemetry.samples.map((sample) => [liveChannelKey(sample), sample])),
+    [telemetry.samples],
+  );
+  // #1867: groups depend on the data, not on the visible window; a zoom only swaps the window
+  // into the existing scenes instead of rebuilding every series.
+  const baseGroups = useMemo(
+    () =>
+      chartProfile("live.buildGroups", () =>
+        buildLiveChartGroups({
+          selectedIdentities: selected,
+          historySamples: displayHistory,
+          status: telemetry.status,
+          xDomain: resetDomain,
+          hiddenSeriesKeys,
+          soloSeriesKey,
+          displayNames: commissionedNames,
+          latestSamples: latestByKey,
+          cadenceObservations: telemetry.cadenceObservations,
+          now: telemetry.clock,
+          combineEquipmentAs: combinedChartTitle ? COMBINED_CHART_GROUP : undefined,
+        }),
+      ),
+    [
+      combinedChartTitle,
+      commissionedNames,
+      hiddenSeriesKeys,
+      latestByKey,
+      resetDomain,
+      selected,
+      soloSeriesKey,
+      telemetry.cadenceObservations,
+      telemetry.clock,
+      displayHistory,
+      telemetry.status,
+    ],
+  );
   const groups = useMemo(
     () =>
-      buildLiveChartGroups({
-        selectedIdentities: selected,
-        historySamples: telemetry.historySamples,
-        status: telemetry.status,
-        xDomain: effectiveDomain,
-        hiddenSeriesKeys,
-        soloSeriesKey,
-      }),
-    [effectiveDomain, hiddenSeriesKeys, selected, soloSeriesKey, telemetry.historySamples, telemetry.status],
+      effectiveDomain === resetDomain
+        ? baseGroups
+        : baseGroups.map((group) => ({ ...group, scene: { ...group.scene, xDomain: effectiveDomain } })),
+    [baseGroups, effectiveDomain, resetDomain],
   );
+  const alertEvents = useDashboardAlertEvents({
+    enabled: selected.length > 0,
+    rangeKey: `live:${range}:${customFrom}:${customTo}`,
+  });
+  const annotatedGroups = useMemo(
+    () => annotateChartGroups(groups, alertEvents.alerts, telemetry.clock ?? 0),
+    [alertEvents.alerts, groups, telemetry.clock],
+  );
+  const statisticsRows = useMemo(
+    () =>
+      historyComplete
+        ? chartProfile("live.statisticsRows", () =>
+            buildLiveStatisticsRows(groups, selected, effectiveDomain, telemetry.intervalStatistics),
+          )
+        : [],
+    // historySamples changes whenever raw history or live tail is recorded, so stats stay current.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      effectiveDomain,
+      groups,
+      historyComplete,
+      selected,
+      telemetry.intervalStatistics,
+      telemetry.historySamples,
+    ],
+  );
+  // Exact statistics always state the exact range they were computed for (#1813: a sliding live
+  // window in aggregate mode is refreshed at most every 30 s).
+  const statisticsRange = useMemo(() => {
+    const computed = statisticsRows.find((row) => row.statistics !== null)?.statistics;
+    return computed ? { fromMs: computed.fromMs, toMs: computed.toMs } : effectiveDomain;
+  }, [effectiveDomain, statisticsRows]);
+  const densityCounts = useMemo(() => {
+    if (!historyComplete) return { displayed: null, available: null };
+    const fullRows = buildLiveStatisticsRows(groups, selected, resetDomain, telemetry.intervalStatistics);
+    if (fullRows.length === 0 || fullRows.some((row) => row.statistics === null)) {
+      return { displayed: null, available: null };
+    }
+    const displayed = groups.reduce(
+      (total, group) =>
+        total +
+        group.scene.series
+          .filter((entry) => entry.visible)
+          .reduce(
+            (sum, entry) =>
+              sum + entry.segments.reduce((points, segment) => points + segment.points.length, 0),
+            0,
+          ),
+      0,
+    );
+    return {
+      displayed,
+      available: fullRows.reduce((total, row) => total + (row.statistics?.validCount ?? 0), 0),
+    };
+    // historySamples changes whenever raw history or live tail is recorded.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    groups,
+    historyComplete,
+    resetDomain,
+    selected,
+    telemetry.intervalStatistics,
+    telemetry.historySamples,
+  ]);
   const rangeLabel = CANONICAL_CHART_TIME_RANGES.find((item) => item.id === range)?.label ?? range;
 
   const syncUrl = (
@@ -292,7 +566,7 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
     nextCustomFrom = customFrom,
     nextCustomTo = customTo,
   ) => {
-    const params = new URLSearchParams();
+    const params = hostSearchParams(searchParams, preserveSearchParams);
     params.set("workspace", "explorer");
     if (nextFilters.search.trim()) params.set("search", nextFilters.search.trim());
     if (nextFilters.nodeId !== "all") params.set("node", nextFilters.nodeId);
@@ -309,7 +583,7 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
     }
     const nextUrl = `${pathname}?${params.toString()}`;
     lastUrlRef.current = nextUrl;
-    router.replace(nextUrl, { scroll: false });
+    writeConditionsToAddress(nextUrl);
   };
 
   const updateFilters = (patch: Partial<LiveTelemetryFilters>) => {
@@ -317,6 +591,19 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
     setFilters(next);
     syncUrl(next, telemetry.selectedKeys, range);
   };
+
+  // #2159: on a phone the periods are one row that scrolls sideways; the chosen one is brought into view inside
+  // that row. Only the row moves — the page stays where the operator left it.
+  useEffect(() => {
+    const row = periodRowRef.current;
+    const chosen = row?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!row || !chosen) return;
+    const rowBox = row.getBoundingClientRect();
+    const chosenBox = chosen.getBoundingClientRect();
+    if (chosenBox.left >= rowBox.left && chosenBox.right <= rowBox.right) return;
+    const left = chosenBox.left - rowBox.left + row.scrollLeft - (rowBox.width - chosenBox.width) / 2;
+    row.scrollTo?.({ left: Math.max(0, left) });
+  }, [range]);
 
   const selectRange = (nextRange: CanonicalChartTimeRangeId) => {
     if (nextRange === "custom") {
@@ -327,7 +614,6 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
       syncUrl(filters, telemetry.selectedKeys, nextRange);
       return;
     }
-    setCustomError(null);
     setRange(nextRange);
     telemetry.setHistoryRange(baseHistoryRange(nextRange));
     setViewportDomain(null);
@@ -335,28 +621,27 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
     syncUrl(filters, telemetry.selectedKeys, nextRange);
   };
 
-  const applyCustomRange = () => {
-    const fromMs = fromLocalInput(customFrom);
-    const toMs = fromLocalInput(customTo);
+  // #2054: the same «Власний період» form as on Огляд and Енергія; an invalid period throws the operator message
+  const applyCustomRange = (fromMs: number | null, toMs: number | null) => {
     if (fromMs === null || toMs === null || fromMs >= toMs) {
-      setCustomError("Вкажіть коректний початок і кінець інтервалу.");
-      return;
+      throw new Error("Вкажіть коректний початок і кінець інтервалу.");
     }
     if (toMs - fromMs > CUSTOM_MAX_MS) {
-      setCustomError("Custom interval у цьому Live Data workspace обмежений 7 днями.");
-      return;
+      throw new Error("Власний період не може бути довшим за 7 днів.");
     }
     const historyNowMs = telemetry.historyWindow?.to.getTime() ?? initialTo;
     if (toMs > historyNowMs + 30_000 || fromMs < historyNowMs - CUSTOM_MAX_MS - 60_000) {
-      setCustomError("Custom interval має бути в межах доступного локального 7-денного history window.");
-      return;
+      throw new Error("Власний період має бути в межах останніх 7 днів.");
     }
-    setCustomError(null);
+    const nextFrom = toLocalInput(fromMs, displayTimeZone);
+    const nextTo = toLocalInput(toMs, displayTimeZone);
+    setCustomFrom(nextFrom);
+    setCustomTo(nextTo);
     setRange("custom");
     telemetry.setHistoryRange("7d");
     setLiveFollow(false);
     setViewportDomain({ fromMs, toMs });
-    syncUrl(filters, telemetry.selectedKeys, "custom", customFrom, customTo);
+    syncUrl(filters, telemetry.selectedKeys, "custom", nextFrom, nextTo);
   };
 
   useEffect(() => {
@@ -369,7 +654,7 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
   }, [selected, soloSeriesKey]);
 
   useEffect(() => {
-    const params = new URLSearchParams();
+    const params = hostSearchParams(searchParams, preserveSearchParams);
     params.set("workspace", "explorer");
     if (filters.search.trim()) params.set("search", filters.search.trim());
     if (filters.nodeId !== "all") params.set("node", filters.nodeId);
@@ -387,48 +672,80 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
     const expected = `${pathname}?${params.toString()}`;
     if (expected === lastUrlRef.current) return;
     lastUrlRef.current = expected;
-    router.replace(expected, { scroll: false });
-  }, [customFrom, customTo, filters, pathname, range, router, telemetry.selectedKeys]);
+    writeConditionsToAddress(expected);
+  }, [
+    customFrom,
+    customTo,
+    filters,
+    pathname,
+    preserveSearchParams,
+    range,
+    searchParams,
+    telemetry.selectedKeys,
+  ]);
+
+  const compactStatus = embedded && telemetry.status === "live";
+  const densityControl =
+    historyComplete && density !== undefined && onDensityChange && telemetry.densityResolution ? (
+      <ChartDensityControl
+        mode={density}
+        resolution={telemetry.densityResolution}
+        onChange={onDensityChange}
+        displayedPoints={densityCounts.displayed}
+        availableMeasurements={densityCounts.available}
+      />
+    ) : null;
 
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-5">
-      <section className="overflow-hidden rounded-3xl border border-cyan-300/10 bg-[#091a31]/95 p-4 shadow-2xl shadow-black/20 sm:p-5 xl:p-6">
-        <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
-          <div className="max-w-3xl">
-            <div className="flex items-center gap-2 text-xs tracking-[0.2em] text-cyan-300 uppercase">
-              <Activity className="h-4 w-4" aria-hidden="true" />
-              Canonical realtime telemetry explorer
+    <div className={embedded ? "min-w-0 space-y-2" : "min-w-0 space-y-4 sm:space-y-5"}>
+      {embedded ? null : (
+        <section className="overflow-hidden rounded-3xl border border-cyan-300/10 bg-[#091a31]/95 p-4 shadow-2xl shadow-black/20 sm:p-5 xl:p-6">
+          <div className="flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
+            <div className="max-w-3xl">
+              <h1 className="flex items-center gap-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                <Activity className="h-6 w-6 text-cyan-300" aria-hidden="true" />
+                Графіки
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+                Поточні значення та історія датчиків. Перегляд графіків не впливає на опитування приладів.
+              </p>
             </div>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-white sm:text-3xl">Live дані</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-              Реальний inventory, ECharts comparison і локальна persisted history. Графік не керує acquisition
-              або Modbus polling.
-            </p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:min-w-[520px]">
+              {[
+                ["Доступно каналів", telemetry.samples.length],
+                ["Знайдено", filtered.length],
+                ["Обрано", `${telemetry.selectedKeys.length} / ${LIVE_SELECTION_LIMIT}`],
+                ["Графіків", groups.length],
+              ].map(([label, value]) => (
+                <div key={label} className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3">
+                  <p className="text-xs text-slate-500">{label}</p>
+                  <p className="mt-1 text-xl font-semibold text-white">{value}</p>
+                </div>
+              ))}
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:min-w-[520px]">
-            {[
-              ["Каналів", telemetry.samples.length],
-              ["Результатів", filtered.length],
-              ["Обрано", `${telemetry.selectedKeys.length} / 8`],
-              ["Груп", groups.length],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-2xl border border-white/[0.08] bg-white/[0.025] p-3">
-                <p className="text-xs text-slate-500">{label}</p>
-                <p className="mt-1 text-xl font-semibold text-white">{value}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
+      {/* #2119: in a cabinet (embedded) a healthy stream is one line, so the curve stays in the first window */}
       <section
-        className={`flex flex-col gap-3 rounded-2xl border p-4 sm:flex-row sm:items-center sm:justify-between ${status.tone}`}
+        data-testid="live-stream-status"
+        className={`flex border ${status.tone} ${
+          compactStatus
+            ? "items-center gap-2 rounded-xl px-3 py-1.5"
+            : "flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between"
+        }`}
       >
-        <div className="flex items-start gap-3">
-          <StatusIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+        <div className={`flex gap-3 ${compactStatus ? "items-center" : "items-start"}`}>
+          <StatusIcon
+            className={compactStatus ? "h-4 w-4 shrink-0" : "mt-0.5 h-5 w-5 shrink-0"}
+            aria-hidden="true"
+          />
           <div>
-            <p className="text-sm font-semibold">{status.title}</p>
-            <p className="mt-0.5 text-xs opacity-75">{status.detail}</p>
+            <p className={compactStatus ? "text-xs font-semibold" : "text-sm font-semibold"}>
+              {status.title}
+            </p>
+            {compactStatus ? null : <p className="mt-0.5 text-xs opacity-75">{status.detail}</p>}
           </div>
         </div>
         {telemetry.status !== "live" ? (
@@ -446,26 +763,47 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
       <section
         data-testid="live-primary-chart"
         aria-labelledby="live-primary-chart-title"
-        className="min-w-0 rounded-3xl border border-cyan-300/15 bg-[#091a31]/95 p-4 shadow-xl shadow-black/10 sm:p-5"
+        className={`min-w-0 rounded-3xl border border-cyan-300/15 bg-[#091a31]/95 shadow-xl shadow-black/10 ${
+          embedded ? "p-3" : "p-4 sm:p-5"
+        }`}
       >
-        <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div
+          className={
+            embedded
+              ? "flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+              : "flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between"
+          }
+        >
           <div>
-            <p className="text-xs tracking-[0.18em] text-cyan-300 uppercase">Canonical Chart System</p>
-            <h2 id="live-primary-chart-title" className="mt-1 text-lg font-semibold text-white">
-              Синхронізована історія
+            <h2
+              id="live-primary-chart-title"
+              className={embedded ? "text-sm font-semibold text-white" : "text-lg font-semibold text-white"}
+            >
+              Історія вимірювань
             </h2>
-            <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
-              До 8 каналів. Несумісні одиниці мають окремі синхронізовані шкали. Zoom/pan — display-only і не
-              змінює acquisition.
-            </p>
+            {embedded ? null : (
+              <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-500">
+                Порівнюйте до {LIVE_SELECTION_LIMIT} датчиків. Різні одиниці показуються на окремих шкалах.
+              </p>
+            )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          {/* text-xs on the group: the global `button { font: inherit }` rule makes buttons take the parent's size.
+              #2159: below 640 px the periods are one row that scrolls sideways, so the plot keeps the height. */}
+          <div
+            ref={periodRowRef}
+            role="group"
+            aria-label="Період графіка"
+            data-testid="live-period-row"
+            className={`flex items-center text-xs max-sm:w-full max-sm:overflow-x-auto max-sm:p-0.5 sm:flex-wrap ${embedded ? "gap-1" : "gap-2"}`}
+          >
             {CANONICAL_CHART_TIME_RANGES.map((item) => (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => selectRange(item.id)}
-                className={`min-h-10 rounded-xl border px-3 text-xs font-medium transition focus-visible:ring-2 focus-visible:ring-cyan-300 ${range === item.id ? "border-cyan-300/40 bg-cyan-400/10 text-cyan-100" : "border-white/10 text-slate-400 hover:text-white"}`}
+                // #2113: the chosen period is announced, not only coloured
+                aria-pressed={range === item.id}
+                className={`min-h-10 shrink-0 rounded-xl border px-3 text-xs font-medium whitespace-nowrap transition focus-visible:ring-2 focus-visible:ring-cyan-300 ${range === item.id ? "border-cyan-300/40 bg-cyan-400/10 text-cyan-100" : "border-white/10 text-slate-400 hover:text-white"}`}
               >
                 {item.label}
               </button>
@@ -473,77 +811,76 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
           </div>
         </div>
 
-        <div
-          data-testid="live-selected-context"
-          aria-live="polite"
-          className="mt-4 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.035] p-3"
-        >
-          <span className="mr-1 text-xs font-semibold tracking-wide text-cyan-200 uppercase">
-            Selected context
-          </span>
-          {selected.length === 0 ? (
-            <span className="text-xs text-slate-400">Жодного каналу не обрано</span>
-          ) : (
-            <>
-              {selected.slice(0, 6).map((sample) => (
-                <span
-                  key={liveChannelKey(sample)}
-                  className="max-w-full rounded-lg border border-white/[0.08] bg-[#06142a]/70 px-2.5 py-1 text-xs text-slate-300"
-                >
-                  {sample.equipment_id} · {sample.channel_id} · {sample.metric} · {sample.unit}
-                </span>
-              ))}
-              {selected.length > 6 ? (
-                <span className="text-xs text-slate-500">+{selected.length - 6} channels</span>
-              ) : null}
-            </>
-          )}
-          <button
-            type="button"
-            onClick={() => channelSearchRef.current?.focus()}
-            className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3 text-xs font-medium text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-300"
+        {embedded ? null : (
+          <div
+            data-testid="live-selected-context"
+            aria-live="polite"
+            className="mt-4 flex min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.035] p-3"
           >
-            <Search className="h-4 w-4" aria-hidden="true" />
-            {selected.length === 0 ? "Обрати датчики" : "Змінити датчики"}
-          </button>
-        </div>
-
-        {range === "custom" ? (
-          <div className="mt-4 flex flex-wrap items-end gap-3 rounded-2xl border border-white/[0.07] bg-[#081a32]/60 p-3">
-            <label className="grid gap-1 text-xs text-slate-400">
-              Від
-              <input
-                type="datetime-local"
-                value={customFrom}
-                onChange={(event) => setCustomFrom(event.target.value)}
-                className="h-10 rounded-xl border border-white/10 bg-[#06142A] px-3 text-sm text-white"
-              />
-            </label>
-            <label className="grid gap-1 text-xs text-slate-400">
-              До
-              <input
-                type="datetime-local"
-                value={customTo}
-                onChange={(event) => setCustomTo(event.target.value)}
-                className="h-10 rounded-xl border border-white/10 bg-[#06142A] px-3 text-sm text-white"
-              />
-            </label>
+            <span className="mr-1 text-xs font-semibold tracking-wide text-cyan-200 uppercase">
+              Обрані датчики
+            </span>
+            {selected.length === 0 ? (
+              <span className="text-xs text-slate-400">Жодного каналу не обрано</span>
+            ) : (
+              <>
+                {selected.slice(0, 6).map((sample) => {
+                  const name =
+                    commissionedNames[sample.node_id + "/" + sample.channel_id] ??
+                    seriesOperatorName({
+                      nodeId: sample.node_id,
+                      equipmentId: sample.equipment_id,
+                      channelId: sample.channel_id,
+                      metric: sample.metric,
+                    }).name;
+                  return (
+                    <span
+                      key={liveChannelKey(sample)}
+                      className="max-w-full rounded-lg border border-white/[0.08] bg-[#06142a]/70 px-2.5 py-1 text-xs text-slate-300"
+                      title={`${deviceName(sample.equipment_id)} · ${sample.equipment_id} · ${sample.channel_id} · ${sample.metric}`}
+                    >
+                      {name} · {unitLabel(sample.unit)}
+                    </span>
+                  );
+                })}
+                {selected.length > 6 ? (
+                  <span className="text-xs text-slate-500">+{selected.length - 6} каналів</span>
+                ) : null}
+              </>
+            )}
             <button
               type="button"
-              onClick={applyCustomRange}
-              className="min-h-10 rounded-xl bg-cyan-400/15 px-4 text-xs font-medium text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-300"
+              onClick={() => channelSearchRef.current?.focus()}
+              className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-xl border border-cyan-300/25 bg-cyan-400/10 px-3 text-xs font-medium text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-300"
             >
-              Застосувати
+              <Search className="h-4 w-4" aria-hidden="true" />
+              {selected.length === 0 ? "Обрати датчики" : "Змінити датчики"}
             </button>
-            {customError ? (
-              <p className="basis-full text-xs text-red-200" role="alert">
-                {customError}
-              </p>
-            ) : null}
           </div>
+        )}
+
+        {range === "custom" ? (
+          <CustomHistoryRangeForm
+            key={`${customFrom}|${customTo}`}
+            testId="live-custom-range"
+            initialWindow={
+              customFromMs !== null && customToMs !== null
+                ? { from: new Date(customFromMs).toISOString(), to: new Date(customToMs).toISOString() }
+                : null
+            }
+            onApply={applyCustomRange}
+            onCancel={() => selectRange("1h")}
+          />
         ) : null}
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#081a32]/50 p-3">
+        <div
+          data-testid="live-follow-state"
+          className={
+            embedded
+              ? "mt-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+              : "mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-[#081a32]/50 p-3"
+          }
+        >
           <div className="flex items-center gap-2 text-xs text-slate-300">
             {liveFollow && range === "live" ? (
               <Play className="h-4 w-4 text-emerald-300" aria-hidden="true" />
@@ -554,10 +891,10 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
             )}
             <span>
               {liveFollow && range === "live"
-                ? "Live Follow"
+                ? "Стеження наживо"
                 : range !== "live" && viewportDomain === null
-                  ? "Rolling range"
-                  : "Paused view"}
+                  ? "Ковзний період"
+                  : "Призупинений перегляд"}
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -570,7 +907,7 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
                 }}
                 className="min-h-10 rounded-xl border border-white/10 px-3 text-xs text-slate-200 focus-visible:ring-2 focus-visible:ring-cyan-300"
               >
-                Pause View
+                Призупинити перегляд
               </button>
             ) : (
               <button
@@ -584,7 +921,7 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
                 }}
                 className="min-h-10 rounded-xl border border-cyan-300/30 bg-cyan-400/10 px-3 text-xs font-medium text-cyan-100 focus-visible:ring-2 focus-visible:ring-cyan-300"
               >
-                Return to Live
+                Повернутися до поточних даних
               </button>
             )}
           </div>
@@ -596,36 +933,75 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
               <Activity className="mx-auto h-8 w-8 text-slate-600" aria-hidden="true" />
               <p className="mt-3 text-sm font-medium text-slate-200">Оберіть датчики для графіка</p>
               <p className="mt-1 text-xs text-slate-500">
-                Натисніть «Обрати датчики», знайдіть потрібні канали та позначте їх для порівняння. Історію
-                завантажимо після вибору.
+                {embedded
+                  ? scope && scopedSamples.length > 0
+                    ? "Позначте датчики в списку «Датчики на графіку» вище."
+                    : "Для обраних вітрин ще немає даних для цього графіка."
+                  : "Натисніть «Обрати датчики», знайдіть потрібні канали та позначте їх для порівняння. Історію завантажимо після вибору."}
               </p>
             </div>
           </div>
-        ) : telemetry.historyStatus === "loading" ? (
-          <div className="mt-5 grid min-h-44 place-items-center rounded-2xl border border-white/[0.07] bg-[#081a32]/50 p-8 text-sm text-slate-400">
-            Завантаження history window за одним ingestion watermark…
+        ) : telemetry.historyStatus === "loading" &&
+          // #1824: stay on the placeholder until a loaded channel has drawable points; an empty first
+          // channel must not report the whole selection as empty while others still load.
+          !(historyProgress && historyProgress.loaded > 0 && telemetry.historySamples.length > 0) ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="mt-5 grid min-h-44 place-items-center rounded-2xl border border-white/[0.07] bg-[#081a32]/50 p-8 text-sm text-slate-400"
+          >
+            <span>
+              Завантаження історії…
+              {historyProgress
+                ? ` Завантажено каналів: ${historyProgress.loaded} з ${historyProgress.total}.`
+                : null}
+            </span>
           </div>
         ) : telemetry.historyStatus === "error" ? (
           <div className="mt-5 flex min-h-44 flex-col items-center justify-center rounded-2xl border border-red-300/15 bg-red-400/[0.04] p-8 text-center">
             <AlertTriangle className="h-8 w-8 text-red-300" aria-hidden="true" />
             <p className="mt-3 text-sm font-medium text-red-100">Не вдалося завантажити історію</p>
             <p className="mt-1 max-w-xl text-xs text-red-200/60">
-              {telemetry.historyError?.message ?? "Unknown history error"}
+              {describeHistoryLoadError(telemetry.historyError)}
             </p>
             <button
               type="button"
               onClick={telemetry.retryHistory}
               className="mt-4 inline-flex h-9 items-center gap-2 rounded-xl border border-red-200/20 px-3 text-xs text-red-100 hover:bg-red-400/10 focus-visible:ring-2 focus-visible:ring-red-300"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Повторити history
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" /> Повторити завантаження історії
             </button>
           </div>
         ) : telemetry.historyWindow && telemetry.historySamples.length > 0 && groups.length > 0 ? (
-          <div className="mt-5 min-w-0 space-y-4">
-            {groups.map((group) => (
+          <div
+            className="mt-5 min-w-0 space-y-4"
+            data-testid="live-chart-workspace"
+            data-history-source={telemetry.historySource ?? "raw"}
+            data-history-progress={
+              historyProgress ? `${historyProgress.loaded}/${historyProgress.total}` : "complete"
+            }
+            data-viewport-detail={
+              telemetry.viewportDetail ? `${telemetry.viewportDetail.samples.length}` : "none"
+            }
+          >
+            {historyProgress ? (
+              <p
+                role="status"
+                aria-live="polite"
+                data-testid="live-history-progress"
+                className="rounded-xl border border-cyan-300/20 bg-cyan-400/[0.06] px-3 py-2 text-xs text-cyan-100"
+              >
+                Завантаження історії… Завантажено каналів: {historyProgress.loaded} з {historyProgress.total}.
+                Статистика з&apos;явиться після завантаження всіх каналів.
+              </p>
+            ) : null}
+            {embedded ? null : densityControl}
+            {annotatedGroups.map((group) => (
               <LiveChartPanel
                 key={group.id}
                 group={group}
+                equipmentName={combinedChartTitle ?? deviceName(group.equipmentId)}
+                compact={embedded}
                 rangeLabel={rangeLabel}
                 sharedCursorMs={sharedCursorMs}
                 resetDomain={resetDomain}
@@ -633,6 +1009,9 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
                 onXDomainChange={(domain) => {
                   setViewportDomain(domain);
                   setLiveFollow(false);
+                  // #1867: detail for the new window in the same React update as the window, so a
+                  // zoom step costs one chart render instead of a window render plus a rebuild.
+                  if (historyComplete) telemetry.setDetailViewport?.(domain);
                 }}
                 onResetView={() => {
                   setViewportDomain(null);
@@ -647,308 +1026,461 @@ export function LiveTelemetryExplorer({ telemetry }: { telemetry: LiveTelemetryM
                     return next;
                   });
                 }}
+                onShowAllSeries={() => {
+                  setHiddenSeriesKeys(new Set());
+                  setSoloSeriesKey(null);
+                }}
                 onSoloSeries={(seriesKey) => {
                   setSoloSeriesKey((current) => (current === seriesKey ? null : seriesKey));
                 }}
               />
             ))}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-              <span>Snapshot watermark: {telemetry.historySnapshotAt ?? "—"}</span>
-              <span>Future samples rejected: {telemetry.rejectedFutureSamples}</span>
-            </div>
+            {/* #2119: in a cabinet the detail control follows the plot instead of pushing it down */}
+            {embedded ? densityControl : null}
+            <DashboardAlertEvents
+              events={annotatedGroups.flatMap((group) => group.scene.events ?? [])}
+              status={alertEvents.status}
+              message={alertEvents.message}
+              displayTimeZone={displayTimeZone}
+            />
+            {historyComplete ? (
+              <DashboardIntervalStatistics
+                rows={statisticsRows}
+                fromMs={statisticsRange.fromMs}
+                toMs={statisticsRange.toMs}
+                isViewport={viewportDomain !== null && !(liveFollow && range === "live")}
+                displayTimeZone={displayTimeZone}
+              />
+            ) : null}
+            {telemetry.rejectedFutureSamples > 0 ? (
+              // A data-quality problem stays visible to the operator, in plain words.
+              <p
+                role="status"
+                data-testid="live-rejected-future-samples"
+                className="rounded-xl border border-amber-300/30 bg-amber-300/[0.06] px-3 py-2 text-xs text-amber-100"
+              >
+                Відхилено вимірювань з часом у майбутньому: {telemetry.rejectedFutureSamples}. Перевірте
+                годинник приладу або вузла.
+              </p>
+            ) : null}
+            <details className="text-xs text-slate-500" data-testid="live-technical-details">
+              <summary className="cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-cyan-300">
+                Технічні дані
+              </summary>
+              <dl className="mt-2 grid gap-1 sm:grid-cols-2">
+                <div>
+                  <dt className="inline">Час знімка історії: </dt>
+                  <dd className="inline">{telemetry.historySnapshotAt ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt className="inline">Відхилено майбутніх вимірювань: </dt>
+                  <dd className="inline">{telemetry.rejectedFutureSamples}</dd>
+                </div>
+              </dl>
+            </details>
           </div>
         ) : (
           <div className="mt-5 grid min-h-44 place-items-center rounded-2xl border border-dashed border-white/10 bg-[#081a32]/50 p-8 text-center text-sm text-slate-400">
-            У вибраному інтервалі немає persisted telemetry.
+            У вибраному інтервалі немає збережених вимірювань.
           </div>
         )}
       </section>
 
-      <section
-        data-testid="live-filter-panel"
-        aria-labelledby="live-filter-panel-title"
-        className="min-w-0 rounded-3xl border border-white/[0.08] bg-[#091a31]/90 p-4 sm:p-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 id="live-filter-panel-title" className="text-base font-semibold text-white">
-              Пошук і фільтри
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Усі умови застосовуються одночасно та зберігаються в URL.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              const next = defaultLiveTelemetryFilters();
-              setFilters(next);
-              syncUrl(next, telemetry.selectedKeys, range);
-            }}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border border-white/10 px-3 text-xs text-slate-300 hover:border-cyan-300/30 hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300"
-          >
-            <FilterX className="h-4 w-4" aria-hidden="true" />
-            Очистити
-          </button>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-7">
-          <label className="grid gap-1.5 text-xs font-medium text-slate-400 sm:col-span-2 xl:col-span-2">
-            Пошук
-            <span className="relative">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500"
-                aria-hidden="true"
-              />
-              <input
-                ref={channelSearchRef}
-                value={filters.search}
-                onChange={(event) => updateFilters({ search: event.target.value })}
-                placeholder="node, equipment, channel, metric, source..."
-                className="h-10 w-full rounded-xl border border-white/10 bg-[#081a32] pr-3 pl-10 text-sm text-white outline-none placeholder:text-slate-600 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-400/10"
-              />
-            </span>
-          </label>
-          <FilterSelect
-            label="Node"
-            value={filters.nodeId}
-            values={options.nodeIds}
-            onChange={(nodeId) => updateFilters({ nodeId })}
-          />
-          <FilterSelect
-            label="Equipment"
-            value={filters.equipmentId}
-            values={options.equipmentIds}
-            onChange={(equipmentId) => updateFilters({ equipmentId })}
-          />
-          <FilterSelect
-            label="Channel"
-            value={filters.channelId}
-            values={options.channelIds}
-            onChange={(channelId) => updateFilters({ channelId })}
-          />
-          <FilterSelect
-            label="Metric"
-            value={filters.metric}
-            values={options.metrics}
-            onChange={(metric) => updateFilters({ metric })}
-          />
-          <FilterSelect
-            label="Quality"
-            value={filters.quality}
-            values={QUALITY_VALUES}
-            onChange={(quality) => updateFilters({ quality: quality as "all" | TelemetryQuality })}
-          />
-          <FilterSelect
-            label="Alarm"
-            value={filters.alarm}
-            values={["active", "none", "low", "high"]}
-            onChange={(alarm) => updateFilters({ alarm: alarm as LiveAlarmFilter })}
-          />
-        </div>
-      </section>
-
-      <section
-        data-testid="live-inventory-panel"
-        aria-labelledby="live-inventory-panel-title"
-        className="min-w-0 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#091a31]/90"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-4 sm:px-5">
-          <div>
-            <h2 id="live-inventory-panel-title" className="text-base font-semibold text-white">
-              Останні показники
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              {filtered.length} каналів відповідають поточному запиту
-            </p>
-          </div>
-          {selectionMessage ? (
-            <p className="text-xs font-medium text-amber-200" role="status">
-              {selectionMessage}
-            </p>
-          ) : null}
-        </div>
-        {telemetry.status === "connecting" && telemetry.samples.length === 0 ? (
-          <div
-            data-testid="live-inventory-loading"
-            className="grid min-h-48 place-items-center p-8 text-center text-sm text-slate-400"
-          >
-            Завантаження каналів…
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="grid min-h-48 place-items-center p-8 text-center">
+      {embedded ? null : (
+        <section
+          data-testid="live-filter-panel"
+          aria-labelledby="live-filter-panel-title"
+          className="min-w-0 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 p-3 sm:p-4"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <Signal className="mx-auto h-8 w-8 text-slate-600" aria-hidden="true" />
-              <p className="mt-3 text-sm font-medium text-slate-200">Каналів не знайдено</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Змініть фільтри або перевірте надходження телеметрії.
+              <h2 id="live-filter-panel-title" className="text-base font-semibold text-white">
+                Пошук і фільтри
+              </h2>
+              <p className="mt-1 text-xs leading-5 text-slate-400">
+                Знайдіть канал за назвою або ID. Усі умови зберігаються в URL.
+              </p>
+              <p role="status" aria-live="polite" className="mt-1 text-xs text-cyan-200">
+                Активних умов: {activeConditionCount} · Обрано для графіка: {telemetry.selectedKeys.length} /{" "}
+                {LIVE_SELECTION_LIMIT}
               </p>
             </div>
-          </div>
-        ) : (
-          <div className="max-w-full lg:overflow-x-auto">
-            <table
-              role="table"
-              aria-label="Останні показники каналів"
-              className="block w-full text-left text-sm lg:table lg:min-w-[1080px]"
+            <button
+              type="button"
+              onClick={() => {
+                const next = defaultLiveTelemetryFilters();
+                setFilters(next);
+                syncUrl(next, telemetry.selectedKeys, range);
+              }}
+              className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/10 px-3 text-xs font-medium text-slate-200 hover:border-cyan-300/30 hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300"
             >
-              <thead
-                role="rowgroup"
-                className="sr-only bg-white/[0.025] text-xs tracking-wide text-slate-500 uppercase lg:not-sr-only lg:table-header-group"
-              >
-                <tr>
-                  <th scope="col" className="w-16 px-4 py-3">
-                    Порівняти
-                  </th>
-                  <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                    Вузол
-                  </th>
-                  <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                    Обладнання
-                  </th>
-                  <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                    Канал
-                  </th>
-                  <th scope="col" className="hidden px-3 py-3 lg:table-cell">
-                    Показник
-                  </th>
-                  <th scope="col" className="px-3 py-3">
-                    Значення
-                  </th>
-                  <th scope="col" className="px-3 py-3">
-                    Стан
-                  </th>
-                  <th scope="col" className="px-3 py-3">
-                    Тривога
-                  </th>
-                  <th scope="col" className="px-3 py-3">
-                    Час вимірювання
-                  </th>
-                  <th scope="col" className="lg:hidden">
-                    Деталі каналу
-                  </th>
-                </tr>
-              </thead>
-              <tbody role="rowgroup" className="block divide-y divide-white/[0.055] lg:table-row-group">
-                {filtered.map((sample) => {
-                  const key = liveChannelKey(sample);
-                  const selectedNow = telemetry.selectedKeys.includes(key);
-                  const state = liveTelemetryState(sample);
-                  return (
-                    <tr
-                      role="row"
-                      key={key}
-                      data-testid="live-channel-row"
-                      className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-y-2 px-3 py-4 text-slate-300 hover:bg-white/[0.02] lg:table-row lg:p-0"
-                    >
-                      <td
-                        role="cell"
-                        className="row-span-5 flex items-start justify-center pt-1 lg:table-cell lg:px-4 lg:py-3"
-                      >
-                        <label className="flex min-h-11 w-11 cursor-pointer justify-center lg:min-h-0 lg:w-auto">
-                          <input
-                            type="checkbox"
-                            checked={selectedNow}
-                            aria-label={`Порівнювати ${sample.equipment_id} ${sample.channel_id} ${sample.metric}`}
-                            onChange={() => {
-                              const result = toggleLiveSelection(telemetry.selectedKeys, key, availableKeys);
-                              if (!result.changed) {
-                                setSelectionMessage(
-                                  result.reason === "limit"
-                                    ? "Можна порівнювати не більше 8 каналів."
-                                    : "Канал більше недоступний.",
-                                );
-                                return;
-                              }
-                              setSelectionMessage(null);
-                              telemetry.setSelectedKeys(result.selected);
-                              syncUrl(filters, result.selected, range);
-                            }}
-                            className="h-5 w-5 accent-cyan-400 lg:h-4 lg:w-4"
-                          />
-                        </label>
-                      </td>
-                      <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                        {sample.node_id}
-                      </td>
-                      <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                        {sample.equipment_id}
-                      </td>
-                      <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                        {sample.channel_id}
-                      </td>
-                      <td role="cell" className="hidden px-3 py-3 text-xs lg:table-cell">
-                        {sample.metric}
-                      </td>
-                      <td
-                        role="cell"
-                        className="col-start-2 row-start-1 min-w-0 font-medium text-white lg:px-3 lg:py-3"
-                      >
-                        <span className="mb-1 block text-xs [overflow-wrap:anywhere] text-slate-300 lg:hidden">
-                          {sample.equipment_id} · {sample.channel_id} · {sample.metric}
-                        </span>
-                        <span className="[overflow-wrap:anywhere]">{formatValue(sample)}</span>
-                      </td>
-                      <td role="cell" className="col-start-2 row-start-2 min-w-0 lg:px-3 lg:py-3">
-                        <span
-                          className={`inline-flex rounded-lg border px-2 py-1 text-xs ${stateClasses(state)}`}
-                        >
-                          {stateCopy(state)}
-                        </span>
-                      </td>
-                      <td role="cell" className="col-start-2 row-start-3 min-w-0 lg:px-3 lg:py-3">
-                        {sample.alarm ? (
-                          <span className="inline-flex items-center gap-1 rounded-lg border border-red-300/20 bg-red-400/10 px-2 py-1 text-xs text-red-200">
-                            <AlertTriangle className="h-3 w-3" aria-hidden="true" />{" "}
-                            {sample.alarm === "high" ? "Вище межі" : "Нижче межі"}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
-                            <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Без тривог
-                          </span>
-                        )}
-                      </td>
-                      <td
-                        role="cell"
-                        className="col-start-2 row-start-4 min-w-0 text-xs text-slate-400 lg:px-3 lg:py-3"
-                      >
-                        <span className="lg:hidden">Виміряно: </span>
-                        <time dateTime={sample.captured_at}>
-                          {formatTimestamp(sample.captured_at, displayTimeZone)}
-                        </time>
-                      </td>
-                      <td role="cell" className="col-start-2 row-start-5 min-w-0 text-xs lg:hidden">
-                        <details className="[overflow-wrap:anywhere]">
-                          <summary className="min-h-11 w-fit cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-300">
-                            Деталі каналу
-                          </summary>
-                          <dl className="grid gap-1 py-2 text-slate-400">
-                            <div>
-                              <dt className="inline">Вузол: </dt>
-                              <dd className="inline">{sample.node_id}</dd>
-                            </div>
-                            <div>
-                              <dt className="inline">Обладнання: </dt>
-                              <dd className="inline">{sample.equipment_id}</dd>
-                            </div>
-                            <div>
-                              <dt className="inline">Канал: </dt>
-                              <dd className="inline">{sample.channel_id}</dd>
-                            </div>
-                            <div>
-                              <dt className="inline">Показник: </dt>
-                              <dd className="inline">{sample.metric}</dd>
-                            </div>
-                          </dl>
-                        </details>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+              <FilterX className="h-4 w-4" aria-hidden="true" />
+              Очистити
+            </button>
           </div>
-        )}
-      </section>
+          <div className="mt-3 flex min-w-0 flex-col gap-3 sm:flex-row sm:items-end">
+            <label className="min-w-0 flex-1 text-xs font-medium text-slate-300">
+              Пошук
+              <span className="relative mt-1.5 block">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-500"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={channelSearchRef}
+                  value={filters.search}
+                  onChange={(event) => updateFilters({ search: event.target.value })}
+                  placeholder="Назва датчика, прилад або технічний ID"
+                  className="h-10 w-full rounded-xl border border-white/10 bg-[#081a32] pr-3 pl-10 text-sm text-white outline-none placeholder:text-slate-500 focus:border-cyan-300/50 focus:ring-2 focus:ring-cyan-400/10"
+                />
+              </span>
+            </label>
+            <button
+              type="button"
+              aria-expanded={advancedFiltersOpen}
+              aria-controls="live-advanced-filter-fields"
+              onClick={() => setAdvancedFiltersOpen((open) => !open)}
+              className="inline-flex min-h-10 shrink-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.025] px-3 text-xs font-medium text-slate-200 hover:border-cyan-300/30 hover:text-white focus-visible:ring-2 focus-visible:ring-cyan-300"
+            >
+              <SlidersHorizontal className="h-4 w-4 text-cyan-300" aria-hidden="true" />
+              Додаткові фільтри
+              {activeAdvancedFilterCount > 0 ? (
+                <span className="rounded-full bg-cyan-400/15 px-1.5 py-0.5 text-[11px] text-cyan-100">
+                  {activeAdvancedFilterCount}
+                </span>
+              ) : null}
+              <ChevronDown
+                className={advancedFiltersOpen ? "h-4 w-4 rotate-180" : "h-4 w-4"}
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+          <div
+            id="live-advanced-filter-fields"
+            hidden={!advancedFiltersOpen}
+            className={
+              advancedFiltersOpen
+                ? "mt-3 grid gap-3 border-t border-white/[0.06] pt-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6"
+                : "hidden"
+            }
+          >
+            <FilterSelect
+              label="Вузол"
+              value={filters.nodeId}
+              values={options.nodeIds}
+              onChange={(nodeId) => updateFilters({ nodeId })}
+            />
+            <FilterSelect
+              label="Прилад"
+              value={filters.equipmentId}
+              values={options.equipmentIds}
+              onChange={(equipmentId) => updateFilters({ equipmentId })}
+              labelFor={(equipmentId) => deviceOptionNames.get(equipmentId) ?? deviceName(equipmentId)}
+            />
+            <FilterSelect
+              label="Датчик"
+              value={filters.channelId}
+              values={options.channelIds}
+              onChange={(channelId) => updateFilters({ channelId })}
+              labelFor={(channelId) => channelOptionNames.get(channelId) ?? channelId}
+            />
+            <FilterSelect
+              label="Показник"
+              value={filters.metric}
+              values={options.metrics}
+              onChange={(metric) => updateFilters({ metric })}
+              labelFor={metricLabel}
+            />
+            <FilterSelect
+              label="Якість"
+              value={filters.quality}
+              values={QUALITY_VALUES}
+              onChange={(quality) => updateFilters({ quality: quality as "all" | TelemetryQuality })}
+              labelFor={(quality) => QUALITY_FILTER_LABELS[quality] ?? quality}
+            />
+            <FilterSelect
+              label="Тривога"
+              value={filters.alarm}
+              values={["active", "none", "low", "high"]}
+              onChange={(alarm) => updateFilters({ alarm: alarm as LiveAlarmFilter })}
+              labelFor={(alarm) => ALARM_FILTER_LABELS[alarm] ?? alarm}
+            />
+          </div>
+        </section>
+      )}
+
+      {embedded && scope && scopedSamples.length > 0 ? (
+        <details
+          data-testid="embedded-sensor-selection"
+          className="min-w-0 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 px-4 py-3"
+        >
+          <summary className="cursor-pointer text-sm font-medium text-slate-200">
+            Датчики на графіку: {telemetry.selectedKeys.filter((key) => scope.has(key)).length} із{" "}
+            {scopedSamples.length}
+          </summary>
+          <div className="mt-3">
+            <LiveChannelPicker
+              samples={scopedSamples}
+              now={telemetry.clock}
+              selectedKeys={telemetry.selectedKeys}
+              names={commissionedNames}
+              onChange={(keys) => {
+                setSelectionMessage(null);
+                telemetry.setSelectedKeys(keys);
+                syncUrl(filters, keys, range);
+              }}
+            />
+          </div>
+        </details>
+      ) : null}
+
+      {embedded ? null : (
+        <LiveChannelPicker
+          samples={filtered}
+          now={telemetry.clock}
+          selectedKeys={telemetry.selectedKeys}
+          names={commissionedNames}
+          onChange={(keys) => {
+            setSelectionMessage(null);
+            telemetry.setSelectedKeys(keys);
+            syncUrl(filters, keys, range);
+          }}
+        />
+      )}
+
+      {embedded ? null : (
+        <section
+          data-testid="live-inventory-panel"
+          aria-labelledby="live-inventory-panel-title"
+          className="min-w-0 overflow-hidden rounded-3xl border border-white/[0.08] bg-[#091a31]/90"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-4 sm:px-5">
+            <div>
+              <h2 id="live-inventory-panel-title" className="text-base font-semibold text-white">
+                Останні показники
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {filtered.length} каналів відповідають поточному запиту
+              </p>
+            </div>
+            {selectionMessage ? (
+              <p className="text-xs font-medium text-amber-200" role="status">
+                {selectionMessage}
+              </p>
+            ) : null}
+          </div>
+          {telemetry.status === "connecting" && telemetry.samples.length === 0 ? (
+            <div
+              data-testid="live-inventory-loading"
+              className="grid min-h-48 place-items-center p-8 text-center text-sm text-slate-400"
+            >
+              Завантаження каналів…
+            </div>
+          ) : filtered.length === 0 ? (
+            <div className="grid min-h-48 place-items-center p-8 text-center">
+              <div>
+                <Signal className="mx-auto h-8 w-8 text-slate-600" aria-hidden="true" />
+                <p className="mt-3 text-sm font-medium text-slate-200">Каналів не знайдено</p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Змініть фільтри або перевірте надходження телеметрії.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="max-w-full lg:overflow-x-auto">
+              <table
+                role="table"
+                aria-label="Останні показники каналів"
+                className="block w-full text-left text-sm lg:table xl:min-w-[960px]"
+              >
+                <thead
+                  role="rowgroup"
+                  className="sr-only bg-white/[0.025] text-xs tracking-wide text-slate-500 uppercase lg:not-sr-only lg:table-header-group"
+                >
+                  <tr>
+                    <th scope="col" className="w-16 px-4 py-3">
+                      Порівняти
+                    </th>
+                    <th scope="col" className="hidden px-3 py-3 lg:table-cell">
+                      Обладнання
+                    </th>
+                    <th scope="col" className="hidden px-3 py-3 lg:table-cell">
+                      Канал
+                    </th>
+                    <th scope="col" className="hidden px-3 py-3 lg:table-cell">
+                      Показник
+                    </th>
+                    <th scope="col" className="px-3 py-3">
+                      Значення
+                    </th>
+                    <th scope="col" className="px-3 py-3">
+                      Стан
+                    </th>
+                    <th scope="col" className="px-3 py-3">
+                      Тривога
+                    </th>
+                    <th scope="col" className="px-3 py-3">
+                      Час вимірювання
+                    </th>
+                    <th scope="col" className="lg:hidden">
+                      Деталі каналу
+                    </th>
+                  </tr>
+                </thead>
+                <tbody role="rowgroup" className="block divide-y divide-white/[0.055] lg:table-row-group">
+                  {filtered.map((sample) => {
+                    const key = liveChannelKey(sample);
+                    const sensorName =
+                      commissionedNames[sample.node_id + "/" + sample.channel_id] ??
+                      seriesOperatorName({
+                        nodeId: sample.node_id,
+                        equipmentId: sample.equipment_id,
+                        channelId: sample.channel_id,
+                        metric: sample.metric,
+                      }).name;
+                    const device = deviceName(sample.equipment_id);
+                    const selectedNow = telemetry.selectedKeys.includes(key);
+                    const freshness = liveFreshnessFor(sample, key, telemetry.cadenceObservations);
+                    const state = liveTelemetryState(sample, undefined, freshness.staleAfterMs);
+                    return (
+                      <tr
+                        role="row"
+                        key={key}
+                        data-testid="live-channel-row"
+                        className="grid grid-cols-[2.75rem_minmax(0,1fr)] gap-y-2 px-3 py-4 text-slate-300 hover:bg-white/[0.02] lg:table-row lg:p-0"
+                      >
+                        <td
+                          role="cell"
+                          className="row-span-5 flex items-start justify-center pt-1 lg:table-cell lg:px-4 lg:py-3"
+                        >
+                          <label className="flex min-h-11 w-11 cursor-pointer justify-center lg:min-h-0 lg:w-auto">
+                            <input
+                              type="checkbox"
+                              checked={selectedNow}
+                              aria-label={`Порівнювати ${sensorName} · ${device}`}
+                              onChange={() => {
+                                const result = toggleLiveSelection(
+                                  telemetry.selectedKeys,
+                                  key,
+                                  availableKeys,
+                                );
+                                if (!result.changed) {
+                                  setSelectionMessage(
+                                    result.reason === "limit"
+                                      ? `Можна порівнювати не більше ${LIVE_SELECTION_LIMIT} каналів.`
+                                      : "Канал більше недоступний.",
+                                  );
+                                  return;
+                                }
+                                setSelectionMessage(null);
+                                telemetry.setSelectedKeys(result.selected);
+                                syncUrl(filters, result.selected, range);
+                              }}
+                              className="h-5 w-5 accent-cyan-400 lg:h-4 lg:w-4"
+                            />
+                          </label>
+                        </td>
+                        <td
+                          role="cell"
+                          className="hidden px-3 py-3 text-xs lg:table-cell"
+                          title={`${sample.node_id} · ${sample.equipment_id}`}
+                        >
+                          {device}
+                        </td>
+                        <td
+                          role="cell"
+                          className="hidden px-3 py-3 text-xs lg:table-cell"
+                          title={sample.channel_id}
+                        >
+                          {sensorName}
+                        </td>
+                        <td
+                          role="cell"
+                          className="hidden px-3 py-3 text-xs lg:table-cell"
+                          title={sample.metric}
+                        >
+                          {metricLabel(sample.metric)}
+                        </td>
+                        <td
+                          role="cell"
+                          className="col-start-2 row-start-1 min-w-0 font-medium text-white lg:px-3 lg:py-3"
+                        >
+                          <span className="mb-1 block text-xs [overflow-wrap:anywhere] text-slate-300 lg:hidden">
+                            {sensorName} · {device}
+                          </span>
+                          <span className="[overflow-wrap:anywhere]">{formatValue(sample)}</span>
+                          {analogInputMode(sample) ? (
+                            <span className="mt-1 block text-xs text-slate-400">
+                              Останній режим: {analogInputMode(sample)}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td role="cell" className="col-start-2 row-start-2 min-w-0 lg:px-3 lg:py-3">
+                          <span
+                            data-testid="live-channel-state"
+                            data-freshness-basis={freshness.basis}
+                            title={formatFreshnessBasis(freshness)}
+                            className={`inline-flex rounded-lg border px-2 py-1 text-xs ${stateClasses(state)}`}
+                          >
+                            {stateCopy(state)}
+                            <span className="sr-only"> · {formatFreshnessBasis(freshness)}</span>
+                          </span>
+                        </td>
+                        <td role="cell" className="col-start-2 row-start-3 min-w-0 lg:px-3 lg:py-3">
+                          {sample.alarm ? (
+                            <span className="inline-flex items-center gap-1 rounded-lg border border-red-300/20 bg-red-400/10 px-2 py-1 text-xs text-red-200">
+                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />{" "}
+                              {sample.alarm === "high" ? "Вище межі" : "Нижче межі"}
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                              <CheckCircle2 className="h-3 w-3" aria-hidden="true" /> Без тривог
+                            </span>
+                          )}
+                        </td>
+                        <td
+                          role="cell"
+                          className="col-start-2 row-start-4 min-w-0 text-xs text-slate-400 lg:px-3 lg:py-3"
+                        >
+                          <span className="lg:hidden">Виміряно: </span>
+                          <time dateTime={sample.captured_at}>
+                            {formatTimestamp(sample.captured_at, displayTimeZone)}
+                          </time>
+                        </td>
+                        <td role="cell" className="col-start-2 row-start-5 min-w-0 text-xs lg:hidden">
+                          <details className="[overflow-wrap:anywhere]">
+                            <summary className="min-h-11 w-fit cursor-pointer rounded py-3 text-cyan-200 focus-visible:outline-2 focus-visible:outline-cyan-300">
+                              Деталі каналу
+                            </summary>
+                            <dl className="grid gap-1 py-2 text-slate-400">
+                              <div>
+                                <dt className="inline">Вузол: </dt>
+                                <dd className="inline">{sample.node_id}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline">Обладнання: </dt>
+                                <dd className="inline">{sample.equipment_id}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline">Канал: </dt>
+                                <dd className="inline">{sample.channel_id}</dd>
+                              </div>
+                              <div>
+                                <dt className="inline">Показник: </dt>
+                                <dd className="inline">{sample.metric}</dd>
+                              </div>
+                            </dl>
+                          </details>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
     </div>
   );
 }

@@ -8,6 +8,7 @@ from fastapi import FastAPI
 from app.climate_catalog.api import create_climate_catalog_router
 from app.climate_catalog.repository import PostgresClimateCatalogRepository
 from app.commissioning.api import create_commissioning_router
+from app.refrigeration.commissioned_channels import LocalCommissionedTemperatureReader
 from app.commissioning.activation_client import DeviceAgentActivationClient
 from app.commissioning.activation_repository import CommissioningActivationRepository
 from app.commissioning.activation_service import CommissioningActivationService
@@ -32,9 +33,6 @@ from app.refrigeration.controller_binding_repository import (
 from app.refrigeration.sensor_configuration_api import (
     create_sensor_configuration_router,
 )
-from app.refrigeration.sensor_configuration_repository import (
-    PostgresSensorConfigurationRepository,
-)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -44,10 +42,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.database,
         security_repository=app.state.security_repository,
     )
-    sensor_configuration_repository = PostgresSensorConfigurationRepository(
-        app.state.database,
-        climate_catalog_repository=climate_catalog_repository,
-    )
+    sensor_configuration_repository = app.state.sensor_configuration_repository
     discovery_repository = EquipmentDiscoveryRepository(
         app.state.database,
         security_repository=app.state.security_repository,
@@ -69,7 +64,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     commissioning_preflight_service = None
     commissioning_activation_service = None
+    agent_registry_reader = None
     if resolved.commissioning_device_agent_base_url:
+        agent_registry_reader = LocalCommissionedTemperatureReader(
+            resolved.commissioning_device_agent_base_url
+        ).registry
         commissioning_preflight_service = CommissioningPreflightService(
             repository=commissioning_preflight_repository,
             client=DeviceAgentPreflightClient(
@@ -161,6 +160,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             activation_repository=commissioning_activation_repository,
             activation_service=commissioning_activation_service,
             activation_freshness_seconds=resolved.commissioning_preflight_freshness_seconds,
+            agent_registry_reader=agent_registry_reader,
         )
     )
     _install_equipment_discovery_lifespan(app)

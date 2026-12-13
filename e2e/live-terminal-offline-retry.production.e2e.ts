@@ -98,18 +98,19 @@ test("Live Data Retry restarts one terminal shared WebSocket transport", async (
   });
 
   const page = await context.newPage();
-  const inventoryChannel = page.getByTestId("live-inventory-panel").getByRole("cell", {
-    name: "106-03",
-    exact: true,
-  });
+  // #1852: the cell shows the sensor name; the technical channel ID is its tooltip
+  const inventoryChannel = page.getByTestId("live-inventory-panel").locator('td[title="106-03"]');
   const retryButton = page.getByRole("button", { name: "Повторити", exact: true });
 
   try {
     await page.goto("/live?workspace=explorer", { waitUntil: "domcontentloaded" });
     await expect.poll(() => routedSocketCount).toBe(1);
-    publishFreshTelemetry(6.2);
+    // A routed WebSocket exists before it is authenticated and subscribed.
+    // Publish only after the UI confirms the live transport is connected.
     await expect(page.getByText("Живий потік підключено", { exact: true })).toBeVisible();
     await expect(inventoryChannel).toBeVisible();
+    publishFreshTelemetry(6.2);
+    await expect(page.getByText("6,2 °C", { exact: true })).toBeVisible();
 
     const baselineClient = routedSocketState.healthyClient;
     const baselineServer = routedSocketState.healthyServer;
@@ -123,7 +124,9 @@ test("Live Data Retry restarts one terminal shared WebSocket transport", async (
       baselineClient.close({ code: 1012, reason: "issue-493-terminal-outage" }),
     ]);
 
-    await expect(page.getByText("Live-потік офлайн", { exact: true })).toBeVisible({ timeout: 35_000 });
+    await expect(page.getByText("Немає зв’язку з потоком даних", { exact: true })).toBeVisible({
+      timeout: 35_000,
+    });
     await expect(inventoryChannel).toBeVisible();
     await expect(retryButton).toBeVisible();
 
@@ -133,16 +136,17 @@ test("Live Data Retry restarts one terminal shared WebSocket transport", async (
     outage = false;
     await page.waitForTimeout(2_000);
     expect(routedSocketCount).toBe(attemptsAtOffline);
-    await expect(page.getByText("Live-потік офлайн", { exact: true })).toBeVisible();
+    await expect(page.getByText("Немає зв’язку з потоком даних", { exact: true })).toBeVisible();
 
     await retryButton.click();
 
     await expect.poll(() => routedSocketCount).toBe(attemptsAtOffline + 1);
-    publishFreshTelemetry(6.4);
-
+    // Route creation alone does not mean MQTT messages can reach the subscriber.
+    // Preserve the sample-delivery assertion; only remove the handshake race.
     await expect(page.getByText("Живий потік підключено", { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(inventoryChannel).toBeVisible();
-    await expect(page.getByText("6,4 degC", { exact: true })).toBeVisible();
+    publishFreshTelemetry(6.4);
+    await expect(page.getByText("6,4 °C", { exact: true })).toBeVisible({ timeout: 20_000 });
     await page.waitForTimeout(1_000);
     expect(routedSocketCount).toBe(attemptsAtOffline + 1);
   } finally {

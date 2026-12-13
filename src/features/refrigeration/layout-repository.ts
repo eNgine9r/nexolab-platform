@@ -1,6 +1,7 @@
 import type { EquipmentImageMetadata } from "@/data/refrigeration";
 
 import type { LayoutPlacement } from "./layout-editor";
+import type { LayoutDisplaySettings } from "./marker-size";
 
 export type RefrigerationLayoutDraft = {
   id: string;
@@ -10,6 +11,8 @@ export type RefrigerationLayoutDraft = {
   imageId: string | null;
   image: EquipmentImageMetadata | null;
   placements: LayoutPlacement[];
+  /** #2274: how the scheme draws its markers; absent on a client or fixture older than SL-02 (= defaults). */
+  display?: LayoutDisplaySettings;
   createdAt: string;
   updatedAt: string;
 };
@@ -22,6 +25,7 @@ export type PublishedLayoutRevision = {
   imageId: string;
   image: EquipmentImageMetadata;
   placements: LayoutPlacement[];
+  display?: LayoutDisplaySettings;
   publishedBy: string;
   publishedAt: string;
 };
@@ -89,8 +93,17 @@ export type UploadEquipmentImageInput = {
   actorId: string;
 };
 
+/**
+ * #2173: `fresh` asks for the server's current state past every client cache. It is for the moment another
+ * operator is known to have saved (a version conflict); ordinary screens keep the cached read.
+ */
+export type CurrentStateReadOptions = { fresh?: boolean };
+
 export interface RefrigerationLayoutRepository {
-  getDraft(equipmentId: string): Promise<RepositoryResult<RefrigerationLayoutDraft>>;
+  getDraft(
+    equipmentId: string,
+    options?: CurrentStateReadOptions,
+  ): Promise<RepositoryResult<RefrigerationLayoutDraft>>;
   getPublished(equipmentId: string): Promise<RepositoryResult<PublishedLayoutRevision | null>>;
   saveDraft(input: SaveLayoutDraftInput): Promise<RepositoryResult<RefrigerationLayoutDraft>>;
   publishDraft(input: PublishLayoutDraftInput): Promise<
@@ -315,6 +328,38 @@ export class InMemoryRefrigerationLayoutRepository implements RefrigerationLayou
     this.images.set(image.id, cloneImage(image));
     return success(cloneImage(image));
   }
+}
+
+/**
+ * #2167 (#1918): a validation issue in operator words. `issue.message` is the validator's own English sentence
+ * and stays in the data for logs; the screen shows this text. A reason the server wrote (`SERVER_VALIDATION`,
+ * `REQUEST_FAILED`) is kept as it is.
+ */
+export function layoutIssueText(issue: { code?: string; message: string; sensorId?: string }): string {
+  const sensor = issue.sensorId ? `Датчик ${issue.sensorId}` : "Датчик";
+  switch (issue.code) {
+    case "IMAGE_REQUIRED":
+      return "Додайте фото обладнання: без фото схему не можна опублікувати.";
+    case "PLACEMENTS_REQUIRED":
+      return "Розмістіть на схемі хоча б один датчик.";
+    case "INVALID_SENSOR_ID":
+      return "Одна з позначок не прив’язана до датчика.";
+    case "DUPLICATE_SENSOR":
+      return `${sensor} розміщено більше одного разу.`;
+    case "INVALID_COORDINATE":
+      return `${sensor} поза межами фото.`;
+    case "INVALID_RESPONSE":
+      return "Сервер схем відповів у неочікуваному форматі.";
+    default:
+      return issue.message;
+  }
+}
+
+/** All issues of one failed check as one sentence run for the screen. */
+export function layoutIssuesText(
+  issues: readonly { code?: string; message: string; sensorId?: string }[],
+): string {
+  return issues.map(layoutIssueText).join(" ");
 }
 
 export function validatePlacements(

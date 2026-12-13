@@ -53,6 +53,26 @@ class Settings(BaseSettings):
     mqtt_tls_cert_file: str | None = None
     mqtt_tls_key_file: str | None = None
 
+    # #1762 slice 1: central PostgreSQL-committed receipt runtime wiring.
+    # Default OFF; when disabled the ingestion path is unchanged. When enabled
+    # the receipt publisher uses its OWN broker identity (never the ingestion
+    # subscriber's) read from a mounted password file.
+    nexolab_committed_receipts: Literal["disabled", "enabled"] = "disabled"
+    nexolab_receipt_publisher_username: str | None = None
+    nexolab_receipt_publisher_password_file: str | None = None
+    nexolab_receipt_publisher_client_id: str = "nexolab-receipt-publisher"
+    nexolab_receipt_publisher_retry_initial_seconds: float = Field(
+        default=2.0, ge=0.1, le=60.0
+    )
+    nexolab_receipt_publisher_retry_max_seconds: float = Field(
+        default=300.0, ge=1.0, le=3600.0
+    )
+    nexolab_receipt_publisher_idle_seconds: float = Field(
+        default=1.0, ge=0.05, le=60.0
+    )
+    # #1762 slice 4: receipts published per batch (QoS1 PUBACK per message).
+    nexolab_receipt_publisher_batch_size: int = Field(default=50, ge=1, le=500)
+
     broker_control_enabled: bool = False
     broker_control_encryption_key_file: str | None = None
     broker_control_encryption_key_id: str | None = None
@@ -193,11 +213,23 @@ class Settings(BaseSettings):
     websocket_resume_limit: int = Field(default=1000, ge=1, le=10_000)
 
     retention_enabled: bool = True
-    telemetry_retention_days: int = Field(default=365, ge=1, le=3650)
+    # Product Owner policy (#1551): ordinary monitoring telemetry is kept 30 days.
+    telemetry_retention_days: int = Field(default=30, ge=1, le=3650)
+    # Deleting telemetry samples is irreversible, so it stays OFF until the owner
+    # enables it after a verified backup and restore (#1428). Raw payload
+    # redaction and dead-letter cleanup run regardless.
+    retention_telemetry_delete_enabled: bool = False
     raw_payload_retention_days: int = Field(default=30, ge=1, le=3650)
     dead_letter_retention_days: int = Field(default=30, ge=1, le=3650)
     retention_interval_seconds: int = Field(default=3600, ge=60, le=86_400)
-    retention_batch_size: int = Field(default=1000, ge=1, le=100_000)
+    retention_batch_size: int = Field(default=2000, ge=1, le=100_000)
+    # Backlog draining: each cycle runs short batches (one transaction each) until
+    # nothing is left, the batch limit or the time budget is reached; a cycle that
+    # stops with work left is followed after the shorter backlog interval.
+    retention_max_batches_per_cycle: int = Field(default=60, ge=1, le=10_000)
+    retention_cycle_budget_seconds: float = Field(default=60.0, ge=1.0, le=3600.0)
+    retention_batch_pause_seconds: float = Field(default=0.25, ge=0.0, le=60.0)
+    retention_backlog_interval_seconds: int = Field(default=300, ge=60, le=86_400)
 
     # Local deterministic refrigeration morning reports. Scheduling is
     # acceptance-gated and therefore fail-closed unless explicitly enabled.
@@ -307,7 +339,54 @@ class Settings(BaseSettings):
                     "broker control is enabled but required settings are missing: "
                     + ", ".join(sorted(missing))
                 )
+        if self.committed_receipts_enabled:
+            problems = self._committed_receipt_problems()
+            if problems:
+                # Names only: never echo credential paths or values.
+                raise ValueError(
+                    "NEXOLAB_COMMITTED_RECEIPTS=enabled is misconfigured: "
+                    + "; ".join(problems)
+                )
         return self
+
+    @property
+    def committed_receipts_enabled(self) -> bool:
+        return self.nexolab_committed_receipts == "enabled"
+
+    def _committed_receipt_problems(self) -> list[str]:
+        problems: list[str] = []
+        if not self.mqtt_enabled:
+            problems.append("MQTT_ENABLED=true is required")
+        if not self.mqtt_node_registry_enforced:
+            problems.append("MQTT_NODE_REGISTRY_ENFORCED=true is required")
+        if not self.database_url.strip().lower().startswith("postgresql"):
+            problems.append("a PostgreSQL DATABASE_URL is required")
+        username = (self.nexolab_receipt_publisher_username or "").strip()
+        password_file = (self.nexolab_receipt_publisher_password_file or "").strip()
+        client_id = self.nexolab_receipt_publisher_client_id.strip()
+        if not username:
+            problems.append("NEXOLAB_RECEIPT_PUBLISHER_USERNAME is required")
+        if not password_file:
+            problems.append("NEXOLAB_RECEIPT_PUBLISHER_PASSWORD_FILE is required")
+        if not client_id:
+            problems.append("NEXOLAB_RECEIPT_PUBLISHER_CLIENT_ID must not be empty")
+        if username and username == (self.mqtt_username or "").strip():
+            problems.append(
+                "NEXOLAB_RECEIPT_PUBLISHER_USERNAME must differ from MQTT_USERNAME"
+            )
+        if client_id and client_id == self.mqtt_client_id.strip():
+            problems.append(
+                "NEXOLAB_RECEIPT_PUBLISHER_CLIENT_ID must differ from MQTT_CLIENT_ID"
+            )
+        if (
+            self.nexolab_receipt_publisher_retry_max_seconds
+            < self.nexolab_receipt_publisher_retry_initial_seconds
+        ):
+            problems.append(
+                "NEXOLAB_RECEIPT_PUBLISHER_RETRY_MAX_SECONDS must be greater than "
+                "or equal to NEXOLAB_RECEIPT_PUBLISHER_RETRY_INITIAL_SECONDS"
+            )
+        return problems
 
     @property
     def parsed_cors_allowed_origins(self) -> list[str]:

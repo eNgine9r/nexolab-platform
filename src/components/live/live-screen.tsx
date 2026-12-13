@@ -29,7 +29,7 @@ function LiveModeGate({ title, message, retry }: { title: string; message: strin
             <Activity className="h-6 w-6 text-cyan-300" aria-hidden="true" />
           </div>
           <div>
-            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB Live Gate</p>
+            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB</p>
             <h1 className="mt-1 text-xl font-semibold text-white">{title}</h1>
           </div>
         </div>
@@ -124,8 +124,8 @@ export function LiveScreen() {
   if (security.mode === "demo") {
     return (
       <LiveModeGate
-        title="Live workspace доступний лише в live mode"
-        message="Сторінка навмисно не підміняє локальні dashboard definitions або телеметрію демонстраційними даними. Налаштуйте Telemetry Service і NEXT_PUBLIC_NEXOLAB_DATA_MODE=live."
+        title="Дані наживо доступні лише в робочому режимі"
+        message="Сторінка навмисно не підміняє реальні вимірювання демонстраційними даними. Для адміністратора: налаштуйте Telemetry Service і NEXT_PUBLIC_NEXOLAB_DATA_MODE=live."
       />
     );
   }
@@ -154,13 +154,14 @@ export function LiveScreen() {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-1 h-6 w-6 shrink-0 text-red-300" aria-hidden="true" />
             <div>
-              <p className="text-xs tracking-[0.2em] text-red-300 uppercase">Permission denied</p>
-              <h1 className="mt-1 text-xl font-semibold text-white">Немає доступу до Live Data</h1>
+              <p className="text-xs tracking-[0.2em] text-red-300 uppercase">Доступ заборонено</p>
+              <h1 className="mt-1 text-xl font-semibold text-white">Немає доступу до графіків</h1>
             </div>
           </div>
           <p className="mt-5 text-sm leading-6 text-slate-400">
-            Потрібен permission `telemetry.read`. REST telemetry та WebSocket subscriptions не виконувалися.
-            Для Saved Dashboards додатково потрібен `dashboard.read`.
+            У вас немає права переглядати покази, тому запити до сервера не надсилалися. Збережені панелі
+            потребують ще одного права. Зверніться до адміністратора (права `telemetry.read` і
+            `dashboard.read`).
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
@@ -182,14 +183,15 @@ export function LiveScreen() {
   return (
     <div className="min-h-screen bg-[#06142a] text-slate-100">
       <Sidebar
+        security={security}
         open={sidebarOpen}
-        activeItem="Live дані"
+        activeItem="Графіки"
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
       <div className="min-h-screen lg:pl-[264px]">
         <Topbar
-          title={effectiveWorkspace === "explorer" ? "Live Data" : "Live Dashboards"}
+          title="Графіки"
           onMenuOpen={() => setSidebarOpen(true)}
           showCreateSession={false}
           securitySession={security.session}
@@ -205,7 +207,7 @@ export function LiveScreen() {
           <div className="relative mx-auto max-w-[1800px] min-w-0">
             <nav
               className="mb-4 flex max-w-full flex-wrap gap-2 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 p-2"
-              aria-label="Live workspace"
+              aria-label="Режими графіків"
             >
               <button
                 type="button"
@@ -214,7 +216,7 @@ export function LiveScreen() {
                 className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${effectiveWorkspace === "explorer" ? "bg-cyan-400/12 text-cyan-100" : "text-slate-400 hover:bg-white/[0.04] hover:text-white"}`}
               >
                 <BarChart3 className="h-4 w-4" aria-hidden="true" />
-                Live Data
+                Швидке порівняння
               </button>
               {canReadDashboards ? (
                 <button
@@ -224,34 +226,32 @@ export function LiveScreen() {
                   className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-4 text-sm font-medium transition outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${effectiveWorkspace === "dashboards" ? "bg-cyan-400/12 text-cyan-100" : "text-slate-400 hover:bg-white/[0.04] hover:text-white"}`}
                 >
                   <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
-                  Saved Dashboards
+                  Збережені панелі
                 </button>
               ) : null}
             </nav>
 
-            <aside
-              className="mb-4 space-y-2 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 p-3 text-sm text-slate-400"
-              aria-label="Формати моніторингу"
-              data-testid="live-workspace-guidance"
-            >
-              {effectiveWorkspace === "explorer" ? (
+            {effectiveWorkspace === "explorer" ? (
+              <aside
+                className="mb-4 space-y-2 rounded-2xl border border-white/[0.08] bg-[#091a31]/90 p-3 text-sm text-slate-400"
+                aria-label="Формати моніторингу"
+                data-testid="live-workspace-guidance"
+              >
                 <p>{comparisonLimitLabel} Для разової перевірки поточних вимірювань.</p>
-              ) : (
-                <p>{savedLimitLabel} Збережений набір зручно відкривати для повторних перевірок.</p>
-              )}
-              {effectiveWorkspace === "explorer" && canReadDashboards ? (
-                <div className="space-y-2">
-                  <p>{savedLimitLabel} Для регулярного моніторингу того самого набору.</p>
-                  <button
-                    type="button"
-                    onClick={() => switchWorkspace("dashboards")}
-                    className="inline-flex min-h-11 items-center rounded-xl border border-white/10 px-3 text-sm text-cyan-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
-                  >
-                    Відкрити збережені панелі
-                  </button>
-                </div>
-              ) : null}
-            </aside>
+                {canReadDashboards ? (
+                  <div className="space-y-2">
+                    <p>{savedLimitLabel} Для регулярного моніторингу того самого набору.</p>
+                    <button
+                      type="button"
+                      onClick={() => switchWorkspace("dashboards")}
+                      className="inline-flex min-h-11 items-center rounded-xl border border-white/10 px-3 text-sm text-cyan-200 outline-none focus-visible:ring-2 focus-visible:ring-cyan-300"
+                    >
+                      Відкрити збережені панелі
+                    </button>
+                  </div>
+                ) : null}
+              </aside>
+            ) : null}
 
             {effectiveWorkspace === "explorer" ? (
               <LiveDataWorkspace

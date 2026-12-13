@@ -2,7 +2,16 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -20,6 +29,8 @@ import {
 
 import { SecurityGate } from "@/components/dashboard/security-gate";
 import { Rs485AdapterFinder } from "@/components/equipment/rs485-adapter-finder";
+import { Rs485AddressSearch } from "@/components/equipment/rs485-address-search";
+import { QuickDeviceSetup } from "@/components/equipment/quick-device-setup";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import type { RefrigerationEquipment } from "@/data/refrigeration";
@@ -36,7 +47,24 @@ import {
   type CommissioningSessionWrite,
   type SupportedDeviceProfile,
 } from "@/features/equipment/commissioning-repository";
+import { activationStateText, bindingKindText } from "@/features/equipment/commissioning-operator-copy";
+import {
+  rememberWizardStep,
+  takeRememberedWizardStep,
+} from "@/features/equipment/commissioning-wizard-memory";
+import { factoryUnitId } from "@/features/equipment/factory-unit-id";
 import { createEquipmentRegistryRuntime } from "@/features/equipment/runtime";
+import {
+  CONNECTION_FAILURE_POLLS,
+  reconcileLiveConnection,
+  reconcileLiveConnectionTolerant,
+  useLiveConnections,
+} from "@/features/equipment/use-live-connections";
+import {
+  confirmLeaveIfUnsaved,
+  isLeaveConfirmed,
+  useUnsavedChanges,
+} from "@/features/navigation/unsaved-changes";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 
 const steps = [
@@ -66,6 +94,9 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
   const security = useDashboardSecurity();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [step, setStep] = useState(0);
+  const [advanced, setAdvanced] = useState(
+    Boolean(commissioningId) || Boolean(searchParams.get("target")) || searchParams.get("advanced") === "1",
+  );
   const [unsupportedChoice, setUnsupportedChoice] = useState(false);
   const [profiles, setProfiles] = useState<SupportedDeviceProfile[]>([]);
   const [connections, setConnections] = useState<CommissioningConnectionInventory | null>(null);
@@ -75,8 +106,22 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
   const [session, setSession] = useState<CommissioningSession | null>(null);
   const [loadedRepository, setLoadedRepository] = useState<CommissioningRepository | null>(null);
   const [draft, setDraft] = useState<CommissioningSessionWrite>(emptyDraft);
+  // #1923: input of the operator that is not on the server yet. Only the operator's own edits count: the
+  // adapter list poll changes the draft too, and that must never raise a question when the operator leaves.
+  const [edited, setEdited] = useState(false);
+  /** The operator changed the draft. */
+  const editDraft = useCallback<Dispatch<SetStateAction<CommissioningSessionWrite>>>((update) => {
+    setEdited(true);
+    setDraft(update);
+  }, []);
+  /** The draft now equals what the server holds (loaded, saved, cancelled or refreshed). */
+  const syncDraft = useCallback((next: CommissioningSessionWrite) => {
+    setEdited(false);
+    setDraft(next);
+  }, []);
   const [loadState, setLoadState] = useState<"loading" | "ready" | "error">("loading");
   const [busy, setBusy] = useState(false);
+  const [addressSearchBusy, setAddressSearchBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<CommissioningPreflightAttempt | null>(null);
   const [preflightLoadKey, setPreflightLoadKey] = useState<string | null>(null);
@@ -99,46 +144,112 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
   const activeRepository = useRef(repository);
   const canManage = security.membership?.permissions.includes("equipment.manage") ?? false;
 
+  // #1923: the sidebar, the top bar and the back link ask before the operator's unsaved input is dropped
+  const unsavedInput = edited && canManage;
+  useUnsavedChanges(unsavedInput);
+  useEffect(() => {
+    if (!unsavedInput) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      // #2208: the question was already answered on Back
+      if (isLeaveConfirmed()) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [unsavedInput]);
+
   useLayoutEffect(() => {
     activeRepository.current = repository;
   }, [repository]);
+
+  // #1923: a single slow or failed poll must not abort a running address scan or clear the selection.
+  // Counters live outside state updaters (StrictMode may run an updater twice) and belong to one repository.
+  const connectionFailures = useRef(0);
+  const adapterMissingPolls = useRef(0);
+  const pollRepository = useRef(repository);
+  const draftRef = useRef(draft);
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
+  const pollFor = (current: typeof repository) => {
+    if (pollRepository.current !== current) {
+      pollRepository.current = current;
+      connectionFailures.current = 0;
+      adapterMissingPolls.current = 0;
+    }
+  };
+  const receiveConnections = (inventory: CommissioningConnectionInventory) => {
+    pollFor(repository);
+    connectionFailures.current = 0;
+    setConnections((previous) =>
+      JSON.stringify(previous) === JSON.stringify(inventory) ? previous : inventory,
+    );
+    setConnectionError(null);
+    setConnectionRepository(repository);
+    const seen = draftRef.current;
+    const next = reconcileLiveConnectionTolerant(seen, inventory, adapterMissingPolls.current);
+    adapterMissingPolls.current = next.missingPolls;
+    if (next.draft !== seen) {
+      // clear only the connection the decision was made about (the operator may have picked another since)
+      setDraft((current) =>
+        current.busId === seen.busId && current.stableTransportIdentifier === seen.stableTransportIdentifier
+          ? reconcileLiveConnection(current, inventory)
+          : current,
+      );
+    }
+  };
+  // #1923: an unfinished quick add survives a reload or Back instead of being created a second time; it is
+  // restored inside the initial load below, so initialization can never overwrite it
+  const quickKey = organizationId ? `nexolab.quick-commissioning.${organizationId}` : null;
+  const [resumedQuickId, setResumedQuickId] = useState<string | null>(null);
+  useLiveConnections(
+    repository,
+    security.state === "ready" && Boolean(organizationId && runtime.equipmentRepository),
+    receiveConnections,
+    (cause) => {
+      pollFor(repository);
+      connectionFailures.current += 1;
+      // keep the last good adapter list (and any running scan) through short outages, but never show a list
+      // that another organization's repository supplied
+      if (connectionFailures.current >= CONNECTION_FAILURE_POLLS || connectionRepository !== repository) {
+        setConnections(null);
+      }
+      setConnectionError(message(cause));
+      setConnectionRepository(repository);
+    },
+  );
 
   useEffect(() => {
     if (security.state !== "ready" || !organizationId || !repository || !runtime.equipmentRepository) return;
     const controller = new AbortController();
     const target = normalize(searchParams.get("target"));
-    void repository
-      .listConnections(controller.signal)
-      .then((loadedConnections) => {
-        if (controller.signal.aborted || activeRepository.current !== repository) return;
-        setConnections(loadedConnections);
-        setConnectionError(null);
-        setConnectionRepository(repository);
-      })
-      .catch((cause: unknown) => {
-        if (controller.signal.aborted || activeRepository.current !== repository) return;
-        setConnections(null);
-        setConnectionError(message(cause));
-        setConnectionRepository(repository);
-      });
+    const quickMode = !commissioningId && !target && searchParams.get("advanced") !== "1";
+    const storageKey = `nexolab.quick-commissioning.${organizationId}`;
     void Promise.all([
       repository.listProfiles(controller.signal),
-      runtime.equipmentRepository.list(),
-      commissioningId ? repository.getSession(commissioningId, controller.signal) : Promise.resolve(null),
+      runtime.equipmentRepository.list().catch(() => []),
+      commissioningId
+        ? repository.getSession(commissioningId, controller.signal)
+        : quickMode
+          ? restoreQuickSession(repository, storageKey, controller.signal)
+          : Promise.resolve(null),
     ])
       .then(([loadedProfiles, loadedEquipment, loadedSession]) => {
         if (controller.signal.aborted) return;
+        setResumedQuickId(!commissioningId && loadedSession ? loadedSession.id : null);
         setProfiles(loadedProfiles);
         setEquipment(loadedEquipment.filter((item) => item.lifecycleStatus !== "retired"));
         setSession(loadedSession);
         setUnsupportedChoice(Boolean(loadedSession?.lifecycle === "unsupported" && !loadedSession.profileId));
         if (loadedSession) {
-          setDraft(sessionToWrite(loadedSession));
+          syncDraft(sessionToWrite(loadedSession));
         } else {
-          setDraft({ ...emptyDraft, targetEquipmentKey: target });
+          syncDraft({ ...emptyDraft, targetEquipmentKey: target });
           idempotencyKey.current = null;
         }
-        setStep(0);
+        // #2199: a record that was saved a moment ago on another step reopens on that step, once
+        setStep(loadedSession ? takeRememberedWizardStep(loadedSession.id, steps.length) : 0);
         setError(null);
         setLoadedRepository(repository);
         setLoadState("ready");
@@ -150,7 +261,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
         setEquipment([]);
         setSession(null);
         setUnsupportedChoice(false);
-        setDraft(emptyDraft);
+        syncDraft(emptyDraft);
         setLoadedRepository(repository);
         setLoadState("error");
         setBusy(false);
@@ -164,6 +275,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     runtime.equipmentRepository,
     searchParams,
     security.state,
+    syncDraft,
   ]);
 
   useEffect(() => {
@@ -241,7 +353,9 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
   }
 
   if (security.mode === "demo" || !security.membership) {
-    return <Unavailable message="Комісіонування доступне лише в authenticated LOCAL_LAN live mode." />;
+    return (
+      <Unavailable message="Введення в експлуатацію доступне лише після входу в локальну систему NEXOLAB." />
+    );
   }
 
   if (!repository || !runtime.equipmentRepository) {
@@ -270,20 +384,19 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
     if (profileId === "unsupported") {
       setUnsupportedChoice(true);
       setStep(0);
-      setDraft((current) => ({ ...current, profileId: null, manufacturer: "", model: "" }));
+      editDraft((current) => ({ ...current, profileId: null, manufacturer: "", model: "" }));
       return;
     }
     const profile = profiles.find((item) => item.id === profileId);
     if (!profile) return;
     setUnsupportedChoice(false);
-    setDraft((current) => ({
+    editDraft((current) => ({
       ...current,
       profileId: profile.id,
       deviceClass: profile.deviceClass,
       manufacturer: profile.manufacturer,
       model: profile.models[0] ?? "",
-      unitId:
-        profile.id === "danfoss-ak-cc25-pro" ? 35 : current.profileId === profile.id ? current.unitId : null,
+      unitId: factoryUnitId(profile.id) ?? (current.profileId === profile.id ? current.unitId : null),
     }));
   };
 
@@ -304,8 +417,11 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       if (activeRepository.current !== operationRepository) return;
       setSession(saved);
       setUnsupportedChoice(saved.lifecycle === "unsupported" && !saved.profileId);
-      setDraft(sessionToWrite(saved));
-      if (!commissioningId) router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
+      syncDraft(sessionToWrite(saved));
+      if (!commissioningId) {
+        rememberWizardStep(saved.id, step);
+        router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
+      }
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
       setError(message(cause));
@@ -335,12 +451,15 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
         : await repository.createSession(normalizedDraft(draft), ensureIdempotencyKey(idempotencyKey));
       if (activeRepository.current !== operationRepository) return;
       setSession(saved);
-      setDraft(sessionToWrite(saved));
-      if (!commissioningId) router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
+      syncDraft(sessionToWrite(saved));
+      if (!commissioningId) {
+        rememberWizardStep(saved.id, step);
+        router.replace(`/equipment/onboarding/${encodeURIComponent(saved.id)}`);
+      }
 
       if (saved.lifecycle === "verified") return;
       if (saved.lifecycle !== "ready_for_preflight") {
-        setError("Заповніть підключення, Modbus Unit ID і вітрину перед read-only перевіркою.");
+        setError("Заповніть підключення, адресу Modbus і вітрину перед перевіркою читанням.");
         return;
       }
 
@@ -352,12 +471,12 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       const refreshed = await repository.getSession(saved.id);
       if (activeRepository.current !== operationRepository) return;
       setSession(refreshed);
-      setDraft(sessionToWrite(refreshed));
+      syncDraft(sessionToWrite(refreshed));
       setPreflight(result);
       setPreflightLoadKey(`${organizationId}:${saved.id}`);
       preflightIdempotencyKey.current = null;
       if (result.result !== "passed" || refreshed.lifecycle !== "verified") {
-        setPreflightError("Read-only перевірка не пройдена. Контролер не додано до реєстру.");
+        setPreflightError("Перевірка лише читанням не пройдена. Контролер не додано до реєстру.");
       }
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
@@ -379,7 +498,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       const saved = await repository.cancelSession(visibleSession.id, visibleSession.version);
       if (activeRepository.current !== operationRepository) return;
       setSession(saved);
-      setDraft(sessionToWrite(saved));
+      syncDraft(sessionToWrite(saved));
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
       setError(message(cause));
@@ -412,7 +531,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       }
       if (activeRepository.current !== operationRepository) return;
       setSession(refreshed);
-      setDraft(sessionToWrite(refreshed));
+      syncDraft(sessionToWrite(refreshed));
       setPreflight(result);
       setPreflightLoadKey(`${organizationId}:${visibleSession.id}`);
       setActivationPlan(plan);
@@ -453,7 +572,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       const refreshed = await repository.getSession(visibleSession.id);
       if (activeRepository.current !== operationRepository) return;
       setSession(refreshed);
-      setDraft(sessionToWrite(refreshed));
+      syncDraft(sessionToWrite(refreshed));
     } catch (cause: unknown) {
       if (activeRepository.current !== operationRepository) return;
       setActivationError(message(cause));
@@ -473,6 +592,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
   return (
     <div className="min-h-screen bg-[#06142a] text-slate-100">
       <Sidebar
+        security={security}
         open={sidebarOpen}
         activeItem="Обладнання"
         onClose={() => setSidebarOpen(false)}
@@ -480,7 +600,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
       />
       <div className="min-h-screen lg:pl-[264px]">
         <Topbar
-          title="Чернетка підключення"
+          title={advanced ? "Налаштування підключення" : "Додати прилад"}
           onMenuOpen={() => setSidebarOpen(true)}
           showCreateSession={false}
           securitySession={security.session}
@@ -494,23 +614,24 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
               <Link
                 href="/equipment?section=connections"
                 aria-label="Назад до підключень"
+                onClick={(event) => {
+                  if (!confirmLeaveIfUnsaved()) event.preventDefault();
+                }}
                 className="grid h-10 w-10 place-items-center rounded-xl border border-white/10 text-slate-400 hover:text-white focus:ring-2 focus:ring-cyan-300 focus:outline-none"
               >
                 <ArrowLeft className="h-4 w-4" />
               </Link>
               <div className="min-w-0 flex-1">
-                <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Commissioning intent</p>
+                <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Прилади та підключення</p>
                 <h1 className="truncate text-base font-semibold text-white sm:text-lg">
-                  {visibleSession
-                    ? `${visibleSession.manufacturer} ${visibleSession.model}`
-                    : "Нова чернетка підключення"}
+                  {visibleSession ? `${visibleSession.manufacturer} ${visibleSession.model}` : "Новий прилад"}
                 </h1>
               </div>
               <span className="rounded-full border border-amber-400/20 bg-amber-400/[0.07] px-3 py-1 text-[10px] text-amber-100">
                 {visibleSession?.lifecycle === "active"
-                  ? "Read-only monitoring active"
+                  ? "Моніторинг активний (лише читання)"
                   : visibleSession?.lifecycle === "pending_activation"
-                    ? "Activation pending"
+                    ? "Очікує активації"
                     : visibleSession?.lifecycle === "verified" &&
                         selectedProfile?.activationSupported === false
                       ? "Перевірено · моніторинг вимкнено"
@@ -529,7 +650,59 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
               </div>
             ) : null}
             {visibleLoadState === "error" ? <Unavailable message={error ?? "Чернетка недоступна."} /> : null}
-            {visibleLoadState === "ready" ? (
+            {visibleLoadState === "ready" && !advanced ? (
+              <>
+                {resumedQuickId && visibleSession?.id === resumedQuickId ? (
+                  <p
+                    role="status"
+                    className="mx-auto mb-3 max-w-4xl rounded-xl border border-cyan-300/20 bg-cyan-400/[0.06] p-3 text-sm text-cyan-100"
+                  >
+                    Продовжуємо незавершене додавання приладу «
+                    {visibleSession.displayName ?? visibleSession.model}». Виправте дані, якщо потрібно, або
+                    почніть новий прилад.
+                  </p>
+                ) : null}
+                <QuickDeviceSetup
+                  key={`${organizationId}:${resumedQuickId ?? "new"}`}
+                  initialSession={
+                    resumedQuickId && visibleSession?.id === resumedQuickId ? visibleSession : null
+                  }
+                  repository={repository}
+                  profiles={profiles}
+                  inventory={visibleConnections}
+                  inventoryError={visibleConnectionError}
+                  draft={draft}
+                  onDraft={editDraft}
+                  onEdited={() => setEdited(true)}
+                  hasUnsavedInput={unsavedInput}
+                  onInventory={receiveConnections}
+                  onSaved={(saved) => {
+                    setSession(saved);
+                    syncDraft(sessionToWrite(saved));
+                    if (quickKey) {
+                      // finished only when monitoring runs, or when the model cannot be activated and is verified
+                      const savedProfile = profiles.find((item) => item.id === saved.profileId);
+                      const finished =
+                        saved.lifecycle === "active" ||
+                        (saved.lifecycle === "verified" && savedProfile?.activationSupported === false);
+                      if (!finished && QUICK_RESUMABLE.has(saved.lifecycle))
+                        rememberQuickSession(quickKey, saved.id);
+                      else forgetQuickSession(quickKey);
+                    }
+                  }}
+                  onAdvanced={() => setAdvanced(true)}
+                  onNew={() => {
+                    if (quickKey) forgetQuickSession(quickKey);
+                    setResumedQuickId(null);
+                    setSession(null);
+                    // the operator asked for an empty form: nothing of the previous one is left to lose
+                    setEdited(false);
+                  }}
+                  canManage={canManage}
+                />
+              </>
+            ) : null}
+            {visibleLoadState === "ready" && advanced ? (
               <div className="grid gap-4 xl:grid-cols-[250px_minmax(0,1fr)_330px]">
                 <aside className="rounded-3xl border border-white/[0.07] bg-[#08182e]/80 p-3 xl:sticky xl:top-24 xl:self-start">
                   <p className="px-2 pb-2 text-[9px] tracking-[0.16em] text-slate-500 uppercase">
@@ -581,15 +754,14 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                   <WizardStep
                     step={step}
                     draft={draft}
-                    setDraft={setDraft}
+                    setDraft={editDraft}
                     profiles={profiles}
                     connections={visibleConnections}
                     connectionError={visibleConnectionError}
                     connectionRepository={connectionRepository === repository ? repository : null}
-                    onConnectionsChanged={(inventory) => {
-                      setConnections(inventory);
-                      setConnectionError(null);
-                    }}
+                    searchRunning={addressSearchBusy}
+                    onSearchRunningChange={setAddressSearchBusy}
+                    onConnectionsChanged={receiveConnections}
                     equipment={equipment}
                     selectedProfile={selectedProfile}
                     selectedEquipment={selectedEquipment}
@@ -604,7 +776,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                         <PreflightPanel
                           session={visibleSession}
                           attempt={visiblePreflight}
-                          busy={preflightBusy}
+                          busy={preflightBusy || addressSearchBusy}
                           error={visiblePreflightError}
                           canManage={canManage}
                           onRun={() => void runPreflight()}
@@ -615,7 +787,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                         profile={selectedProfile}
                         plan={visibleActivationPlan}
                         attempt={visibleActivation}
-                        busy={activationBusy}
+                        busy={activationBusy || addressSearchBusy}
                         error={visibleActivationError}
                         canManage={canManage}
                         onRun={() => void runActivation()}
@@ -628,8 +800,8 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                   !unsupported ? (
                     <div className="mt-5 rounded-xl border border-cyan-300/15 bg-cyan-400/[0.04] p-3 text-xs leading-5 text-slate-300">
                       <span className="font-semibold text-cyan-100">Що станеться:</span> система збереже
-                      чернетку, виконає лише bounded read-only FC03 перевірку і після успіху покаже контролер
-                      у реєстрі та на вибраній вітрині. Моніторинг, polling і запис параметрів залишаться
+                      чернетку, виконає безпечну перевірку лише читанням і після успіху покаже контролер у
+                      реєстрі та на вибраній вітрині. Моніторинг, опитування і запис параметрів залишаться
                       вимкненими.
                     </div>
                   ) : null}
@@ -665,8 +837,15 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                       canManage ? (
                         <button
                           type="button"
-                          disabled={busy || preflightBusy}
-                          onClick={() => void cancel()}
+                          disabled={busy || preflightBusy || addressSearchBusy}
+                          onClick={() => {
+                            // #2100: the draft stays only for audit after cancelling
+                            if (
+                              !window.confirm("Скасувати чернетку підключення? Продовжити її буде неможливо.")
+                            )
+                              return;
+                            void cancel();
+                          }}
                           className="rounded-xl border border-rose-400/20 px-4 py-2 text-xs text-rose-200 hover:bg-rose-400/[0.07] disabled:opacity-50"
                         >
                           Скасувати чернетку
@@ -679,7 +858,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                       visibleSession?.lifecycle !== "verified" ? (
                         <button
                           type="button"
-                          disabled={busy || preflightBusy}
+                          disabled={busy || preflightBusy || addressSearchBusy}
                           onClick={() => void save()}
                           className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.05] disabled:opacity-50"
                         >
@@ -703,7 +882,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                         ) : (
                           <button
                             type="button"
-                            disabled={busy || preflightBusy}
+                            disabled={busy || preflightBusy || addressSearchBusy}
                             onClick={() => void completeDiscoveryOnlyOnboarding()}
                             className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-400 disabled:opacity-50"
                           >
@@ -712,7 +891,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
                             ) : (
                               <ShieldCheck className="h-4 w-4" />
                             )}
-                            {preflightBusy ? "Read-only перевірка…" : "Перевірити та додати до реєстру"}
+                            {preflightBusy ? "Перевірка…" : "Перевірити та додати до реєстру"}
                           </button>
                         )
                       ) : null}
@@ -745,6 +924,8 @@ function WizardStep({
   connections,
   connectionError,
   connectionRepository,
+  searchRunning,
+  onSearchRunningChange,
   onConnectionsChanged,
   equipment,
   selectedProfile,
@@ -760,6 +941,8 @@ function WizardStep({
   connections: CommissioningConnectionInventory | null;
   connectionError: string | null;
   connectionRepository: CommissioningRepository | null;
+  searchRunning: boolean;
+  onSearchRunningChange: (running: boolean) => void;
   onConnectionsChanged: (inventory: CommissioningConnectionInventory) => void;
   equipment: RefrigerationEquipment[];
   selectedProfile: SupportedDeviceProfile | null;
@@ -786,7 +969,10 @@ function WizardStep({
         inventory={connections}
         inventoryError={connectionError}
         repository={connectionRepository}
+        searchRunning={searchRunning}
+        onSearchRunningChange={onSearchRunningChange}
         onInventoryChanged={onConnectionsChanged}
+        profile={selectedProfile}
         disabled={disabled}
       />
     );
@@ -881,7 +1067,10 @@ function ConnectionStep({
   inventory,
   inventoryError,
   repository,
+  searchRunning,
+  onSearchRunningChange,
   onInventoryChanged,
+  profile,
   disabled,
 }: {
   draft: CommissioningSessionWrite;
@@ -889,14 +1078,17 @@ function ConnectionStep({
   inventory: CommissioningConnectionInventory | null;
   inventoryError: string | null;
   repository: CommissioningRepository | null;
+  searchRunning: boolean;
+  onSearchRunningChange: (running: boolean) => void;
   onInventoryChanged: (inventory: CommissioningConnectionInventory) => void;
+  profile: SupportedDeviceProfile | null;
   disabled: boolean;
 }) {
   const field = (key: keyof CommissioningSessionWrite, value: string | number | null) =>
     setDraft((current) => ({ ...current, [key]: value }));
   const selected = inventory?.connections.find((item) => item.busId === draft.busId) ?? null;
   const chooseConnection = (busId: string) => {
-    const connection = inventory?.connections.find((item) => item.busId === busId) ?? null;
+    const connection = inventory?.connections.find((item) => item.busId === busId && item.present) ?? null;
     setDraft((current) => ({
       ...current,
       nodeId: connection ? (inventory?.nodeId ?? null) : null,
@@ -914,7 +1106,7 @@ function ConnectionStep({
         {repository ? (
           <Rs485AdapterFinder
             repository={repository}
-            disabled={disabled}
+            disabled={disabled || searchRunning}
             onInventoryChanged={onInventoryChanged}
             onSelect={chooseConnection}
           />
@@ -923,38 +1115,42 @@ function ConnectionStep({
           RS-485 підключення
           <select
             aria-label="RS-485 підключення"
-            disabled={disabled || !inventory}
+            disabled={disabled || searchRunning || !inventory}
             value={draft.busId ?? ""}
             onChange={(event) => chooseConnection(event.target.value)}
             className={inputClass}
           >
             <option value="">Оберіть підключення</option>
-            {inventory?.connections.map((connection) => (
-              <option
-                key={connection.busId}
-                value={connection.busId}
-                disabled={!connection.availableForPreflight}
-              >
-                {connectionLabel(connection)}
-              </option>
-            ))}
+            {inventory?.connections
+              .filter((connection) => connection.present)
+              .map((connection) => (
+                <option
+                  key={connection.busId}
+                  value={connection.busId}
+                  disabled={
+                    !connection.availableForPreflight && connection.availableForIsolatedSearch !== true
+                  }
+                >
+                  {connectionLabel(connection)}
+                </option>
+              ))}
           </select>
         </label>
         {selected ? (
           <div className="rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.03] p-4">
             <dl className="grid gap-3 text-xs sm:grid-cols-2">
-              <SummaryRow label="Node" value={inventory?.nodeId ?? "—"} />
+              <SummaryRow label="Вузол" value={inventory?.nodeId ?? "—"} />
               <SummaryRow
                 label="Статус"
                 value={
                   selected.ownership === "production_bus"
-                    ? "Production bus · доступний"
-                    : "Вільний адаптер · commissioning only"
+                    ? "Робоча шина · доступна"
+                    : "Вільний адаптер · лише для підключення"
                 }
               />
-              <SummaryRow label="Bus ID" value={selected.busId} />
+              <SummaryRow label="Шина" value={selected.busId} />
               <SummaryRow
-                label="Serial"
+                label="Параметри порту"
                 value={
                   selected.serial
                     ? `${selected.serial.baudrate} 8${selected.serial.parity}${selected.serial.stopbits}`
@@ -971,19 +1167,19 @@ function ConnectionStep({
             role="alert"
             className="rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-xs leading-5 text-amber-100"
           >
-            Локальний інвентар RS-485 недоступний. Вибір адаптера та bounded read-only preflight заблоковані,
-            але профіль і чернетку можна переглядати або зберігати. {inventoryError}
+            Локальний інвентар RS-485 недоступний. Вибір адаптера та обмежена перевірка лише читанням
+            заблоковані, але профіль і чернетку можна переглядати або зберігати. {inventoryError}
           </p>
         ) : (
           <p className="rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-xs leading-5 text-amber-100">
-            Оберіть адаптер. Ручне введення `/dev/ttyUSB*`, Node або Bus ID навмисно вимкнене.
+            Оберіть адаптер. Ручне введення шляху `/dev/ttyUSB*`, вузла або шини навмисно вимкнене.
           </p>
         )}
         <label className={labelClass}>
-          Modbus Unit ID
+          Адреса приладу (Modbus Unit ID)
           <input
-            aria-label="Modbus Unit ID"
-            disabled={disabled}
+            aria-label="Адреса приладу (Modbus Unit ID)"
+            disabled={disabled || searchRunning}
             type="number"
             min={1}
             max={247}
@@ -992,11 +1188,31 @@ function ConnectionStep({
             className={inputClass}
           />
         </label>
+        {repository &&
+        selected &&
+        (selected.availableForReadSearch === true || selected.availableForIsolatedSearch === true) &&
+        inventory &&
+        profile ? (
+          <Rs485AddressSearch
+            repository={repository}
+            connection={{
+              nodeId: inventory.nodeId,
+              busId: selected.busId,
+              stableTransportIdentifier: selected.stableTransportIdentifier,
+            }}
+            disabled={disabled}
+            profiles={[profile]}
+            serial={selected.serial}
+            knownAddress={draft.unitId}
+            onSelect={(unitId) => field("unitId", unitId)}
+            onRunningChange={onSearchRunningChange}
+          />
+        ) : null}
       </div>
       <p className="mt-4 rounded-xl border border-cyan-300/10 bg-cyan-400/[0.035] p-3 text-xs leading-5 text-slate-400">
-        Перелік підключень читається локально без Modbus-сканування. Вибір адаптера не змінює Device Agent,
-        production topology чи controller parameters. Опитування виконується лише після окремого bounded
-        read-only preflight.
+        Перелік підключень читається локально без сканування Modbus. Вибір адаптера не змінює Device Agent,
+        робочу схему підключень чи параметри контролера. Опитування виконується лише після окремої обмеженої
+        перевірки, яка тільки читає.
       </p>
     </StepFrame>
   );
@@ -1024,7 +1240,7 @@ function ProfileStep({
     <StepFrame
       eyebrow="Крок 3"
       title="Профіль можливостей"
-      description="Каталог походить з уже наявних read-only acquisition contracts."
+      description="Каталог містить лише підтримувані профілі читання даних."
     >
       {profile ? (
         <div className="rounded-2xl border border-cyan-300/15 bg-cyan-400/[0.04] p-4">
@@ -1033,32 +1249,31 @@ function ProfileStep({
             <h3 className="font-semibold text-white">{profile.displayName}</h3>
           </div>
           <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2">
-            <SummaryRow label="Profile ID" value={profile.id} />
-            <SummaryRow label="Версія" value={profile.version} />
-            <SummaryRow label="Transport" value="Modbus RTU" />
-            <SummaryRow label="Capability" value={profile.capabilityStatus} />
+            {/* #1923 P3: no internal profile id, version or capability code for the operator */}
+            <SummaryRow label="Протокол" value="Modbus RTU" />
+            <SummaryRow label="Підтримка" value={CAPABILITY_TEXT[profile.capabilityStatus]} />
             <SummaryRow
-              label="Activation"
+              label="Активація"
               value={
                 profile.activationSupported
-                  ? "Read-only monitoring after preflight"
-                  : "Disabled — discovery/preflight only"
+                  ? "Моніторинг лише читанням після перевірки"
+                  : "Вимкнено — лише пошук і перевірка"
               }
             />
           </dl>
           <p className="mt-4 text-xs leading-5 text-slate-400">{profile.evidenceNote}</p>
           {!profile.activationSupported ? (
             <p className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] p-3 text-xs leading-5 text-amber-100">
-              Цей профіль дозволяє лише read-only discovery/preflight. Production polling та activation не
-              доступні до окремого Work Package.
+              Цей профіль дозволяє лише пошук і перевірку читанням. Робоче опитування та активація недоступні
+              до окремого пакета робіт.
             </p>
           ) : null}
         </div>
       ) : (
         <div className="rounded-2xl border border-rose-400/20 bg-rose-400/[0.05] p-4 text-sm text-rose-100">
-          <p className="font-semibold">Unsupported / Profile required</p>
+          <p className="font-semibold">Не підтримується — потрібен профіль</p>
           <p className="mt-2 text-xs leading-5 text-rose-100/70">
-            Невідома модель може залишитися чернеткою, але не переходить до preflight чи activation.
+            Невідома модель може залишитися чернеткою, але не переходить до перевірки чи активації.
           </p>
         </div>
       )}
@@ -1082,8 +1297,19 @@ function BindingStep({
     <StepFrame
       eyebrow="Крок 4"
       title="Прив'язка до обладнання"
-      description="Оберіть актив, для якого створюється намір підключення контролера."
+      description="Прилад може працювати самостійно; прив’язка до обладнання необов’язкова."
     >
+      <label className={labelClass}>
+        Назва приладу
+        <input
+          aria-label="Назва приладу"
+          disabled={disabled}
+          value={draft.displayName ?? ""}
+          maxLength={255}
+          onChange={(event) => setDraft((current) => ({ ...current, displayName: event.target.value }))}
+          className={inputClass}
+        />
+      </label>
       <label className={labelClass}>
         Цільове обладнання
         <select
@@ -1094,7 +1320,7 @@ function BindingStep({
           }
           className={inputClass}
         >
-          <option value="">Не вибрано</option>
+          <option value="">Самостійний прилад</option>
           {equipment.map((item) => (
             <option key={item.id} value={item.id}>
               {item.name} · {item.code}
@@ -1121,24 +1347,24 @@ function ReviewStep({
     <StepFrame
       eyebrow="Крок 5"
       title="Перевірка чернетки"
-      description="Перевірте намір перед збереженням і запустіть bounded read-only preflight після готовності чернетки."
+      description="Перевірте введене перед збереженням і запустіть перевірку лише читанням, коли чернетка готова."
     >
       <dl className="grid gap-3 sm:grid-cols-2">
         <SummaryRow label="Пристрій" value={`${draft.manufacturer || "—"} ${draft.model || ""}`} />
-        <SummaryRow label="Профіль" value={profile?.displayName ?? "Unsupported / Profile required"} />
-        <SummaryRow label="Node / bus" value={`${draft.nodeId ?? "—"} / ${draft.busId ?? "—"}`} />
-        <SummaryRow label="Unit ID" value={draft.unitId?.toString() ?? "—"} />
-        <SummaryRow label="Stable identity" value={draft.stableTransportIdentifier ?? "—"} />
+        <SummaryRow label="Профіль" value={profile?.displayName ?? "Не підтримується — потрібен профіль"} />
+        <SummaryRow label="Вузол / шина" value={`${draft.nodeId ?? "—"} / ${draft.busId ?? "—"}`} />
+        <SummaryRow label="Адреса приладу" value={draft.unitId?.toString() ?? "—"} />
+        <SummaryRow label="Стабільний шлях адаптера" value={draft.stableTransportIdentifier ?? "—"} />
         <SummaryRow label="Цільове обладнання" value={equipment?.name ?? "Не вибрано"} />
       </dl>
       <div
         className={`mt-5 rounded-xl border p-3 text-xs leading-5 ${unsupported ? "border-rose-400/20 bg-rose-400/[0.05] text-rose-100" : "border-amber-400/20 bg-amber-400/[0.05] text-amber-100"}`}
       >
         {unsupported
-          ? "Чернетка буде fail-closed як unsupported і не зможе перейти до preflight."
+          ? "Цей прилад не підтримується: чернетку буде збережено, але перевірку запустити не можна."
           : profile?.activationSupported === false
-            ? "Збереження створює commissioning intent для discovery/preflight. Активація опитування для цього профілю вимкнена."
-            : "Збереження створює лише commissioning intent. Воно не активує опитування."}
+            ? "Збереження лише записує план підключення для пошуку й перевірки читанням. Робоче опитування для цього профілю вимкнене."
+            : "Збереження лише записує план підключення. Опитування воно не вмикає."}
       </div>
     </StepFrame>
   );
@@ -1166,13 +1392,13 @@ function PreflightPanel({
     <section className="mt-7 rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.025] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Safe preflight</p>
+          <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Безпечна перевірка</p>
           <h3 className="mt-1 flex items-center gap-2 font-semibold text-white">
-            <ShieldCheck className="h-4 w-4 text-cyan-300" /> Read-only перевірка підключення
+            <ShieldCheck className="h-4 w-4 text-cyan-300" /> Перевірка підключення лише читанням
           </h3>
           <p className="mt-2 max-w-2xl text-xs leading-5 text-slate-400">
-            Exact node / bus / stable adapter / Unit ID / profile. Дозволений лише repository-owned FC03 read
-            path.
+            Точні вузол, шина, стабільний адаптер, адреса і профіль. Дозволене лише визначене профілем
+            читання.
           </p>
         </div>
         <button
@@ -1186,7 +1412,7 @@ function PreflightPanel({
       </div>
       {!ready ? (
         <p className="mt-3 rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-xs text-amber-100">
-          Спочатку збережіть повний supported commissioning intent у стані ready_for_preflight.
+          Спочатку збережіть повну конфігурацію підтримуваного приладу, готову до перевірки.
         </p>
       ) : null}
       {error ? (
@@ -1196,28 +1422,28 @@ function PreflightPanel({
       ) : null}
       <div className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
         <EvidenceStatus
-          label="software verified"
+          label="Програмно перевірено"
           state="passed"
-          detail="Fixed repository-owned FC03-only contract; write fields are not representable."
+          detail="Фіксований профіль лише для читання; команди запису недоступні."
         />
         <EvidenceStatus
-          label={attempt ? evidenceLabel(attempt.evidenceLevel) : "hardware unverified"}
+          label={attempt ? evidenceLabel(attempt.evidenceLevel) : "Обладнання не перевірено"}
           state={attempt?.result === "passed" && !stale ? "passed" : "neutral"}
           detail={
             stale
-              ? "Evidence belongs to an older commissioning version."
-              : (attempt?.code ?? "Live preflight has not completed.")
+              ? "Докази належать попередній версії налаштування."
+              : (attempt?.code ?? "Перевірку на обладнанні ще не завершено.")
           }
         />
         <EvidenceStatus
-          label="Modbus writes"
+          label="Запис Modbus"
           state={evidence?.modbusWrites === "none" ? "passed" : "neutral"}
-          detail={evidence?.modbusWrites === "none" ? "none" : "No persisted live evidence yet"}
+          detail={evidence?.modbusWrites === "none" ? "немає" : "Збережених доказів ще немає"}
         />
         <EvidenceStatus
-          label="Hardware writes"
+          label="Запис в обладнання"
           state={evidence?.hardwareWrites === "none" ? "passed" : "neutral"}
-          detail={evidence?.hardwareWrites === "none" ? "none" : "No persisted live evidence yet"}
+          detail={evidence?.hardwareWrites === "none" ? "немає" : "Збережених доказів ще немає"}
         />
       </div>
       {evidence?.checks.length ? (
@@ -1291,13 +1517,14 @@ function ActivationPanel({
     <section className="mt-5 rounded-2xl border border-emerald-300/10 bg-emerald-400/[0.025] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[9px] tracking-[0.16em] text-emerald-300 uppercase">Controlled activation</p>
+          <p className="text-[9px] tracking-[0.16em] text-emerald-300 uppercase">Контрольована активація</p>
           <h3 className="mt-1 flex items-center gap-2 font-semibold text-white">
-            <RadioTower className="h-4 w-4 text-emerald-300" /> Read-only monitoring enrollment
+            <RadioTower className="h-4 w-4 text-emerald-300" /> Увімкнення моніторингу лише читанням
           </h3>
           <p className="mt-2 max-w-2xl text-xs leading-5 text-slate-400">
-            Активація дозволена лише після current successful preflight. Конфігурація сама по собі не означає
-            Online — success потребує health, MQTT, scheduler target і нову локально persisted telemetry.
+            Увімкнути моніторинг можна лише після поточної успішної перевірки. Збережені налаштування ще не
+            означають «Онлайн». «Онлайн» означає: прилад відповідає, дані передаються, опитування заплановане
+            й нове значення збережено.
           </p>
         </div>
         <button
@@ -1306,12 +1533,12 @@ function ActivationPanel({
           onClick={onRun}
           className="rounded-xl bg-emerald-400 px-4 py-2 text-xs font-semibold text-[#04111f] hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {busy ? "Перевірка активації…" : "Активувати read-only моніторинг"}
+          {busy ? "Перевірка активації…" : "Увімкнути моніторинг (лише читання)"}
         </button>
       </div>
       <div className="mt-4 grid gap-2 text-xs sm:grid-cols-2">
         <EvidenceStatus
-          label={`Activation state: ${state}`}
+          label={`Стан: ${activationStateText(state)}`}
           state={
             state === "active"
               ? "passed"
@@ -1320,54 +1547,58 @@ function ActivationPanel({
                 : "neutral"
           }
           detail={
-            attempt?.completedAt
-              ? `Completed: ${attempt.completedAt}`
-              : "No completed activation evidence yet."
+            attempt?.completedAt ? `Завершено: ${attempt.completedAt}` : "Завершеної активації ще немає."
           }
         />
         <EvidenceStatus
-          label="Write safety"
+          label="Безпека запису"
           state="passed"
-          detail="FC05/06/15/16, controller parameter changes and hardware writes are outside this contract."
+          detail="Команди FC05/06/15/16, зміна параметрів контролера та запис в обладнання поза межами цього контракту."
         />
       </div>
       {plan ? (
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <div className="rounded-xl border border-white/[0.06] p-3 text-xs text-slate-300">
-            <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">Activation plan</p>
+            <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">План увімкнення</p>
             <dl className="mt-2 space-y-1">
               <div>
-                <dt className="inline text-slate-500">Profile: </dt>
-                <dd className="inline">
-                  {plan.profileId} · {plan.profileVersion}
-                </dd>
+                <dt className="inline text-slate-500">Профіль: </dt>
+                {/* #1923 P3: the profile's name, never its internal id and version */}
+                <dd className="inline">{profile?.id === plan.profileId ? profile.displayName : "—"}</dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Node / bus: </dt>
+                <dt className="inline text-slate-500">Вузол / шина: </dt>
                 <dd className="inline">
                   {plan.nodeId} / {plan.busId}
                 </dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Adapter: </dt>
+                <dt className="inline text-slate-500">Адаптер: </dt>
                 <dd className="inline break-all">{plan.stableTransportIdentifier}</dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Unit ID: </dt>
+                <dt className="inline text-slate-500">Адреса приладу: </dt>
                 <dd className="inline">{plan.unitId}</dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Polling: </dt>
-                <dd className="inline">FC03 read-only</dd>
+                <dt className="inline text-slate-500">Опитування: </dt>
+                <dd className="inline">
+                  {plan.pollingMode === "read_only_fc03_fc04"
+                    ? "FC03 + FC04"
+                    : plan.pollingMode === "read_only_fc04"
+                      ? "FC04"
+                      : "FC03"}{" "}
+                  — лише читання
+                </dd>
               </div>
               <div>
-                <dt className="inline text-slate-500">Binding: </dt>
-                <dd className="inline">{plan.bindingKind}</dd>
+                <dt className="inline text-slate-500">Прив’язка: </dt>
+                <dd className="inline">{bindingKindText(plan.bindingKind)}</dd>
               </div>
             </dl>
           </div>
           <div className="rounded-xl border border-rose-400/10 bg-rose-400/[0.025] p-3 text-xs">
-            <p className="text-[9px] tracking-[0.12em] text-rose-200 uppercase">Will not perform</p>
+            <p className="text-[9px] tracking-[0.12em] text-rose-200 uppercase">Не буде виконано</p>
             <ul className="mt-2 space-y-1 text-slate-400">
               {plan.willNotPerform.map((item) => (
                 <li key={item}>• {item}</li>
@@ -1377,7 +1608,7 @@ function ActivationPanel({
         </div>
       ) : (
         <p className="mt-3 rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-xs text-amber-100">
-          Current successful preflight is required before an activation plan can be generated.
+          Для плану активації потрібна поточна успішна перевірка.
         </p>
       )}
       {plan?.warnings.length ? (
@@ -1422,12 +1653,25 @@ function EvidenceStatus({
   );
 }
 
+const LIFECYCLE_LABELS: Record<CommissioningSession["lifecycle"], string> = {
+  draft: "Чернетка",
+  ready_for_preflight: "Готово до перевірки",
+  verified: "Перевірено",
+  pending_activation: "Очікує активації",
+  active: "Активний",
+  activation_failed: "Помилка активації",
+  rolled_back: "Відкочено",
+  blocked: "Заблоковано",
+  unsupported: "Не підтримується",
+  cancelled: "Скасовано",
+};
+
 function evidenceLabel(level: CommissioningPreflightAttempt["evidenceLevel"]): string {
-  if (level === "hardware_verified") return "hardware verified";
-  if (level === "partially_verified") return "partially verified";
-  if (level === "unsupported") return "unsupported";
-  if (level === "unverified") return "unverified";
-  return "hardware unverified";
+  if (level === "hardware_verified") return "Обладнання перевірено";
+  if (level === "partially_verified") return "Перевірено частково";
+  if (level === "unsupported") return "Не підтримується";
+  if (level === "unverified") return "Не перевірено";
+  return "Обладнання не перевірено";
 }
 
 function StepFrame({
@@ -1468,30 +1712,40 @@ function CommissioningSummary({
 }) {
   return (
     <aside className="rounded-3xl border border-white/[0.07] bg-[#08182e]/80 p-4 xl:sticky xl:top-24 xl:self-start">
-      <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Live summary</p>
-      <h2 className="mt-2 font-semibold text-white">Чернетка комісіонування</h2>
+      <p className="text-[9px] tracking-[0.16em] text-cyan-300 uppercase">Підсумок</p>
+      <h2 className="mt-2 font-semibold text-white">Чернетка підключення</h2>
       <dl className="mt-5 space-y-3">
         <SummaryRow
-          label="Lifecycle"
-          value={session?.lifecycle ?? (unsupported ? "unsupported after save" : "not saved")}
+          label="Стан"
+          value={
+            session
+              ? LIFECYCLE_LABELS[session.lifecycle]
+              : unsupported
+                ? "Не підтримується після збереження"
+                : "Не збережено"
+          }
         />
         <SummaryRow label="Пристрій" value={`${draft.manufacturer || "—"} ${draft.model || ""}`} />
-        <SummaryRow label="Профіль" value={profile?.displayName ?? "Profile required"} />
-        <SummaryRow label="Connection" value={`${draft.nodeId ?? "—"} · ${draft.busId ?? "—"}`} />
-        <SummaryRow label="Binding" value={equipment?.name ?? "Не вибрано"} />
-        <SummaryRow label="Версія" value={session ? String(session.version) : "—"} />
+        <SummaryRow label="Профіль" value={profile?.displayName ?? "Потрібен профіль"} />
+        <SummaryRow label="Підключення" value={`${draft.nodeId ?? "—"} · ${draft.busId ?? "—"}`} />
+        <SummaryRow label="Прив’язка" value={equipment?.name ?? "Не вибрано"} />
       </dl>
       <div className="mt-5 rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-[10px] leading-4 text-amber-100/80">
-        Hardware verification: {preflight ? evidenceLabel(preflight.evidenceLevel) : "не виконувалась"}
+        Перевірка обладнання: {preflight ? evidenceLabel(preflight.evidenceLevel) : "не виконувалась"}
         <br />
-        Acquisition activation:{" "}
-        {profile?.activationSupported === false ? "disabled by profile" : "не виконувалась"}
+        Активація збору даних:{" "}
+        {profile?.activationSupported === false ? "вимкнена профілем" : "не виконувалась"}
         <br />
-        Modbus writes: відсутні
+        Запис Modbus: відсутній
       </div>
     </aside>
   );
 }
+
+const CAPABILITY_TEXT: Record<SupportedDeviceProfile["capabilityStatus"], string> = {
+  repository_supported: "Підтримується; на обладнанні ще не перевірено",
+  repository_supported_hardware_evidenced: "Підтримується й перевірено на обладнанні",
+};
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
@@ -1517,8 +1771,57 @@ function Unavailable({ message: value }: { message: string }) {
   );
 }
 
+/** Quick-add records that are saved but not finished; they are resumed instead of duplicated (#1923). */
+const QUICK_RESUMABLE = new Set<CommissioningSession["lifecycle"]>([
+  "draft",
+  "ready_for_preflight",
+  "verified",
+  "pending_activation",
+  "activation_failed",
+  "rolled_back",
+]);
+
+async function restoreQuickSession(
+  repository: { getSession(id: string, signal?: AbortSignal): Promise<CommissioningSession> },
+  key: string,
+  signal: AbortSignal,
+): Promise<CommissioningSession | null> {
+  let stored: string | null = null;
+  try {
+    stored = window.sessionStorage.getItem(key);
+  } catch {
+    stored = null;
+  }
+  if (!stored) return null;
+  try {
+    const session = await repository.getSession(stored, signal);
+    if (QUICK_RESUMABLE.has(session.lifecycle)) return session;
+  } catch {
+    // gone or not readable: start fresh
+  }
+  forgetQuickSession(key);
+  return null;
+}
+
+function rememberQuickSession(key: string, id: string): void {
+  try {
+    window.sessionStorage.setItem(key, id);
+  } catch {
+    // storage unavailable: the record still exists in the device list
+  }
+}
+
+function forgetQuickSession(key: string): void {
+  try {
+    window.sessionStorage.removeItem(key);
+  } catch {
+    // nothing to forget
+  }
+}
+
 function sessionToWrite(session: CommissioningSession): CommissioningSessionWrite {
   return {
+    displayName: session.displayName ?? null,
     deviceClass: session.deviceClass,
     manufacturer: session.manufacturer,
     model: session.model,

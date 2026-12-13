@@ -1,5 +1,7 @@
 "use client";
 
+import { measurementQualityLabel } from "@/lib/telemetry/quality-labels";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { AlertTriangle, Gauge, RadioTower, Snowflake, Thermometer } from "lucide-react";
 
@@ -8,6 +10,7 @@ import type { CommissionedControllerAssociation } from "@/features/equipment/com
 import type { RefrigerationControllerModel } from "@/features/refrigeration/use-refrigeration-controller";
 import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
 import type { TelemetrySample } from "@/lib/telemetry/types";
+import { displayUnit } from "@/features/charts/units";
 
 export function RefrigerationControllerOverview({
   controller,
@@ -16,6 +19,7 @@ export function RefrigerationControllerOverview({
   commissionedAssociation = null,
   commissionedAssociationLoading = false,
   commissionedAssociationError = null,
+  bindingPicker = null,
 }: {
   controller: RefrigerationControllerModel;
   equipmentId: string;
@@ -23,6 +27,8 @@ export function RefrigerationControllerOverview({
   commissionedAssociation?: CommissionedControllerAssociation | null;
   commissionedAssociationLoading?: boolean;
   commissionedAssociationError?: string | null;
+  /** #1950: binds an already connected controller to the cabinet without the onboarding wizard. */
+  bindingPicker?: ReactNode;
 }) {
   if (controller.bindingLoading)
     return <PanelMessage title="Контролер" text="Завантаження прив’язки контролера…" />;
@@ -38,21 +44,11 @@ export function RefrigerationControllerOverview({
     if (commissionedAssociation)
       return <RefrigerationCommissionedControllerCard association={commissionedAssociation} />;
     return (
-      <section className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-8 text-center">
-        <RadioTower className="mx-auto h-6 w-6 text-slate-600" />
-        <h2 className="mt-3 text-sm font-semibold text-white">○ Контролер не підключено</h2>
-        <p className="mt-2 text-xs text-slate-500">
-          Створіть безпечну persistent-чернетку підключення для цієї вітрини.
-        </p>
-        {canCommission ? (
-          <Link
-            href={`/equipment/onboarding/new?target=${encodeURIComponent(equipmentId)}`}
-            className="mt-4 inline-flex rounded-xl bg-blue-500 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-400 focus:ring-2 focus:ring-cyan-300 focus:outline-none"
-          >
-            Підключити контролер →
-          </Link>
-        ) : null}
-      </section>
+      <ControllerNotConnected
+        equipmentId={equipmentId}
+        canCommission={canCommission}
+        bindingPicker={bindingPicker}
+      />
     );
   }
   const snapshot = controller.latest;
@@ -64,17 +60,17 @@ export function RefrigerationControllerOverview({
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           icon={<Thermometer className="h-4 w-4" />}
-          label="Cabinet"
+          label="Температура в об’ємі"
           sample={metric(EMBRACO_METRICS.cabinet)}
         />
         <KpiCard
           icon={<Snowflake className="h-4 w-4" />}
-          label="Evaporator"
+          label="Датчик відтайки"
           sample={metric(EMBRACO_METRICS.evaporator)}
         />
         <KpiCard
           icon={<Thermometer className="h-4 w-4" />}
-          label="Condenser"
+          label="Конденсатор"
           sample={metric(EMBRACO_METRICS.condenser)}
         />
         <KpiCard
@@ -83,12 +79,12 @@ export function RefrigerationControllerOverview({
           value={
             snapshot?.compressorSpeedRpm === null || snapshot?.compressorSpeedRpm === undefined
               ? "—"
-              : `${Math.round(snapshot.compressorSpeedRpm)} rpm`
+              : `${Math.round(snapshot.compressorSpeedRpm)} об/хв`
           }
           meta={
             snapshot?.compressorSpeedRpm && snapshot.compressorSpeedRpm > 0
-              ? "Running"
-              : "Stopped / unavailable"
+              ? "Працює"
+              : "Зупинено або немає даних"
           }
         />
       </div>
@@ -97,20 +93,20 @@ export function RefrigerationControllerOverview({
         <section className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">Refrigeration state</p>
+              <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">Стан охолодження</p>
               <h2 className="mt-1 text-lg font-semibold text-white">Стан вітрини</h2>
             </div>
             <span
               className={`rounded-full border px-2.5 py-1 text-[10px] ${snapshot?.online ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-200" : "border-slate-400/20 bg-slate-400/10 text-slate-300"}`}
             >
-              {snapshot?.online ? "● Embraco Online" : "○ Embraco Offline"}
+              {snapshot?.online ? "● Контролер на зв’язку" : "○ Контролер не на зв’язку"}
             </span>
           </div>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <StateTile label="Режим" value={snapshot?.controlState ?? "—"} />
             <StateTile
               label="Компресор"
-              value={snapshot?.compressorSpeedRpm && snapshot.compressorSpeedRpm > 0 ? "ON" : "OFF / —"}
+              value={snapshot?.compressorSpeedRpm && snapshot.compressorSpeedRpm > 0 ? "Увімк." : "Вимк. / —"}
             />
             <StateTile
               label="Тривоги"
@@ -120,9 +116,9 @@ export function RefrigerationControllerOverview({
           <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {(snapshot?.relayStates ?? [null, null, null, null]).map((state, index) => (
               <div key={index} className="rounded-xl border border-white/[0.07] bg-[#06142a]/70 px-3 py-2">
-                <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">Relay {index + 1}</p>
+                <p className="text-[11px] tracking-[0.06em] text-slate-400 uppercase">Реле {index + 1}</p>
                 <p className="mt-1 text-sm font-semibold text-slate-100">
-                  {state === null ? "—" : state ? "ON" : "OFF"}
+                  {state === null ? "—" : state ? "Увімк." : "Вимк."}
                 </p>
               </div>
             ))}
@@ -132,11 +128,11 @@ export function RefrigerationControllerOverview({
         <section className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-4 sm:p-5">
           <div className="flex items-center gap-2 text-cyan-200">
             <AlertTriangle className="h-4 w-4" />
-            <p className="text-[10px] tracking-[0.16em] uppercase">Alarm state</p>
+            <p className="text-[10px] tracking-[0.16em] uppercase">Тривоги контролера</p>
           </div>
           <h2 className="mt-2 text-lg font-semibold text-white">Активні тривоги</h2>
           {alarms === null ? (
-            <p className="mt-4 text-xs leading-5 text-slate-500">Дані alarm bitfield ще недоступні.</p>
+            <p className="mt-4 text-xs leading-5 text-slate-500">Даних про тривоги ще немає.</p>
           ) : alarms.length === 0 ? (
             <p className="mt-4 rounded-xl border border-emerald-400/15 bg-emerald-400/[0.06] p-3 text-xs text-emerald-200">
               Активних тривог контролера немає.
@@ -175,18 +171,22 @@ function KpiCard({
   meta?: string;
 }) {
   const valid = sample?.quality === "valid" && sample.value !== null && Number.isFinite(sample.value);
-  const rendered = value ?? (valid ? `${sample!.value!.toFixed(1)} ${sample!.unit}` : "—");
+  const rendered = value ?? (valid ? `${sample!.value!.toFixed(1)} ${displayUnit(sample!.unit)}` : "—");
   const detail =
-    meta ?? (sample?.quality === "unknown" ? "Scale unverified" : sample ? sample.quality : "No data");
+    meta ??
+    (sample?.quality === "unknown"
+      ? "Масштаб не підтверджено"
+      : sample
+        ? measurementQualityLabel(sample.quality)
+        : "Немає даних");
   return (
     <article className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-4">
       <div className="flex items-center justify-between gap-2">
         <span className="grid h-8 w-8 place-items-center rounded-xl border border-cyan-300/15 bg-cyan-400/[0.06] text-cyan-200">
           {icon}
         </span>
-        <span className="text-[9px] text-slate-500">Live</span>
       </div>
-      <p className="mt-4 text-[9px] tracking-[0.14em] text-slate-500 uppercase">{label}</p>
+      <p className="mt-4 text-[11px] tracking-[0.06em] text-slate-400 uppercase">{label}</p>
       <p className="mt-1 text-2xl font-semibold text-white tabular-nums">{rendered}</p>
       <p className="mt-1 text-[10px] text-slate-500">{detail}</p>
     </article>
@@ -196,7 +196,7 @@ function KpiCard({
 function StateTile({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl border border-white/[0.07] bg-[#06142a]/70 px-3 py-3">
-      <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{label}</p>
+      <p className="text-[11px] tracking-[0.06em] text-slate-400 uppercase">{label}</p>
       <p className="mt-1 text-sm font-semibold text-white">{value}</p>
     </div>
   );
@@ -211,6 +211,44 @@ function PanelMessage({ title, text, error = false }: { title: string; text: str
       <RadioTower className="mx-auto h-6 w-6 text-slate-600" />
       <h2 className="mt-3 text-sm font-semibold text-white">{title}</h2>
       <p className="mt-2 text-xs text-slate-500">{text}</p>
+    </section>
+  );
+}
+
+/**
+ * #2031: one compact card for a cabinet without a controller (Overview and Контролер tab). The one primary action
+ * binds a controller that already sends data; the onboarding wizard for a new controller is a secondary link.
+ */
+export function ControllerNotConnected({
+  equipmentId,
+  canCommission,
+  bindingPicker = null,
+}: {
+  equipmentId: string;
+  canCommission: boolean;
+  bindingPicker?: ReactNode;
+}) {
+  return (
+    <section className="panel p-4 sm:p-5" aria-label="Контролер вітрини">
+      <h2 className="flex items-center gap-2 text-sm font-semibold text-white">
+        <RadioTower className="h-4 w-4 text-slate-500" />○ Контролер не підключено
+      </h2>
+      {canCommission && bindingPicker ? (
+        bindingPicker
+      ) : (
+        <p className="mt-2 text-xs text-slate-400">До цієї вітрини ще не прив’язано контролер.</p>
+      )}
+      {canCommission ? (
+        <p className="mt-3 text-xs text-slate-400">
+          Новий контролер ще не надсилає дані?{" "}
+          <Link
+            href={`/equipment/onboarding/new?target=${encodeURIComponent(equipmentId)}`}
+            className="font-medium text-cyan-300 underline-offset-2 hover:underline focus:ring-2 focus:ring-cyan-300 focus:outline-none"
+          >
+            Підключити контролер →
+          </Link>
+        </p>
+      ) : null}
     </section>
   );
 }

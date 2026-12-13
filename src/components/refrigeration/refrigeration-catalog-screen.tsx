@@ -1,13 +1,15 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
   CheckCircle2,
   CopyPlus,
   Eye,
+  LineChart,
   Plus,
   Search,
   Snowflake,
@@ -22,7 +24,6 @@ import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigera
 import {
   CreateEquipmentDialog,
   DeleteEquipmentDialog,
-  type ClimateChamberEquipmentSummary,
   type EquipmentNodeOption,
 } from "@/components/refrigeration/refrigeration-equipment-dialogs";
 import { RefrigerationIconButton } from "@/components/refrigeration/refrigeration-icon-button";
@@ -36,6 +37,7 @@ import { hasPermission } from "@/features/security/security-session";
 import type { ClimateChamber } from "@/features/refrigeration/climate-catalog-repository";
 import type { RefrigerationControllerSummary } from "@/features/refrigeration/controller-binding-repository";
 import { createEquipmentCopyDraft } from "@/features/refrigeration/equipment-copy";
+import { embracoControlStateLabel } from "@/features/refrigeration/controller-monitoring";
 import type { RefrigerationEquipmentCreateInput } from "@/features/refrigeration/equipment-repository";
 import {
   createRefrigerationEquipmentRuntime,
@@ -53,7 +55,7 @@ const statusLabels: Record<EquipmentStatus, string> = {
   normal: "Норма",
   warning: "Увага",
   alarm: "Тривога",
-  offline: "Offline",
+  offline: "Немає зв’язку",
 };
 
 const lifecycleStyles: Record<EquipmentLifecycleStatus, string> = {
@@ -71,7 +73,7 @@ const lifecycleLabels: Record<EquipmentLifecycleStatus, string> = {
 type StatusFilter = "all" | EquipmentStatus;
 type LifecycleFilter = "all" | EquipmentLifecycleStatus;
 type ChamberFilter = "all" | string;
-type Notice = { tone: "success" | "error"; message: string } | null;
+type Notice = { tone: "success" | "error"; message: string; action?: { href: string; label: string } } | null;
 type CreateIntent = "create" | "duplicate";
 type ControllerSummaryState = "loading" | "ready" | "error";
 
@@ -94,6 +96,8 @@ export function RefrigerationCatalogScreen({
   const [items, setItems] = useState<RefrigerationEquipment[]>(
     runtime.mode === "demo" ? refrigerationEquipment : [],
   );
+  const [summaryTime, setSummaryTime] = useState(() => Date.now());
+  const catalogMutation = useRef(0);
   const [chambers, setChambers] = useState<ClimateChamber[]>([]);
   const [controllerSummaryResult, setControllerSummaryResult] = useState<{
     repository: RefrigerationEquipmentRuntime["controllerBindingRepository"];
@@ -134,27 +138,48 @@ export function RefrigerationCatalogScreen({
     const repository = runtime.repository;
     if (!repository) return;
     let active = true;
-    void repository
-      .list()
-      .then((loaded) => {
-        if (!active) return;
-        setItems(loaded);
-        setNotice((current) => (current?.tone === "error" ? null : current));
-      })
-      .catch((error: unknown) => {
-        if (!active) return;
-        setNotice({
-          tone: "error",
-          message: error instanceof Error ? error.message : "Не вдалося завантажити каталог обладнання.",
-        });
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    let loadingList = false;
+    let initialError = false;
+    let firstRequest = true;
+    const load = async () => {
+      if (loadingList) return;
+      loadingList = true;
+      const mutationAtStart = catalogMutation.current;
+      try {
+        const loaded = await repository.list();
+        if (active && mutationAtStart === catalogMutation.current) {
+          setItems(loaded);
+          setSummaryTime(Date.now());
+          if (firstRequest || initialError) {
+            setNotice((current) => (current?.tone === "error" ? null : current));
+            initialError = false;
+          }
+        }
+      } catch (error) {
+        if (active && firstRequest) {
+          initialError = true;
+          setNotice({
+            tone: "error",
+            message: error instanceof Error ? error.message : "Не вдалося завантажити каталог обладнання.",
+          });
+        }
+      } finally {
+        if (firstRequest && active) setLoading(false);
+        firstRequest = false;
+        loadingList = false;
+      }
+    };
+    void load();
+    // #1804: paused in a hidden tab
+    const stopPolling = runtime.mode === "live" ? startVisiblePolling(load, 10_000) : undefined;
+    const clock =
+      runtime.mode === "live" ? window.setInterval(() => setSummaryTime(Date.now()), 1_000) : undefined;
     return () => {
       active = false;
+      stopPolling?.();
+      window.clearInterval(clock);
     };
-  }, [runtime.repository]);
+  }, [runtime.mode, runtime.repository]);
 
   useEffect(() => {
     const repository = runtime.controllerBindingRepository;
@@ -272,20 +297,22 @@ export function RefrigerationCatalogScreen({
 
   const equipment = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase("uk-UA");
-    return items.filter((item) => {
-      const chamberItem = item.nodeId ? chamberByNodeId.get(item.nodeId) : undefined;
-      const searchText =
-        `${item.name} ${item.code} ${item.location} ${item.laboratory ?? ""} ${item.zone ?? ""} ${item.nodeId ?? ""} ${chamberItem?.code ?? ""} ${chamberItem?.name ?? ""} ${item.model}`.toLocaleLowerCase(
-          "uk-UA",
+    return items
+      .map((item) => equipmentAtTime(item, summaryTime))
+      .filter((item) => {
+        const chamberItem = item.nodeId ? chamberByNodeId.get(item.nodeId) : undefined;
+        const searchText =
+          `${item.name} ${item.code} ${item.location} ${item.laboratory ?? ""} ${item.zone ?? ""} ${item.nodeId ?? ""} ${chamberItem?.code ?? ""} ${chamberItem?.name ?? ""} ${item.model}`.toLocaleLowerCase(
+            "uk-UA",
+          );
+        return (
+          (normalizedQuery.length === 0 || searchText.includes(normalizedQuery)) &&
+          (status === "all" || item.status === status) &&
+          (lifecycle === "all" || item.lifecycleStatus === lifecycle) &&
+          (chamber === "all" || item.nodeId === chamber)
         );
-      return (
-        (normalizedQuery.length === 0 || searchText.includes(normalizedQuery)) &&
-        (status === "all" || item.status === status) &&
-        (lifecycle === "all" || item.lifecycleStatus === lifecycle) &&
-        (chamber === "all" || item.nodeId === chamber)
-      );
-    });
-  }, [chamber, chamberByNodeId, items, lifecycle, query, status]);
+      });
+  }, [chamber, chamberByNodeId, items, lifecycle, query, status, summaryTime]);
 
   const openCreate = () => {
     setCreateIntent("create");
@@ -301,38 +328,14 @@ export function RefrigerationCatalogScreen({
     setCreateOpen(true);
   };
 
-  const loadClimateChamberEquipment = async (nodeId: string): Promise<ClimateChamberEquipmentSummary> => {
-    const catalogRepository = runtime.climateCatalogRepository;
-    const catalogChamber = chambers.find((item) => item.nodeId === nodeId);
-    if (catalogRepository && catalogChamber) {
-      const equipmentCatalog = await catalogRepository.getEquipment(catalogChamber.id);
-      return {
-        temperatureControllers: equipmentCatalog.temperatureControllers.length,
-        temperatureChannels: equipmentCatalog.temperatureChannels.length,
-        energyMeters: equipmentCatalog.energyMeters.length,
-        energyMeterEmptyMessage: equipmentCatalog.energyMeterEmptyMessage,
-      };
-    }
-    const repository = runtime.lifecycleRepository;
-    if (!repository) {
-      throw new Error("Сховище кліматичних камер і вимірювальних каналів недоступне.");
-    }
-    const channels = await repository.listClimateChamberChannels(nodeId);
-    return {
-      temperatureControllers: 0,
-      temperatureChannels: channels.length,
-      energyMeters: 0,
-      energyMeterEmptyMessage: null,
-    };
-  };
-
   const createEquipment = async (input: RefrigerationEquipmentCreateInput) => {
     if (!runtime.repository) return;
     setCreateBusy(true);
     setCreateError(null);
     try {
       const created = await runtime.repository.create(input);
-      setItems((current) => [...current, created]);
+      catalogMutation.current += 1;
+      setItems((current) => [...current.filter((item) => item.id !== created.id), created]);
       setCreateOpen(false);
       setCreateInitialValue(null);
       setNotice({
@@ -341,6 +344,11 @@ export function RefrigerationCatalogScreen({
           createIntent === "duplicate"
             ? `${created.name} створено як незалежну копію.`
             : `${created.name} додано до каталогу.`,
+        // #2036: the next step right away — open the new cabinet with «Додати датчики» open
+        action: {
+          href: `/refrigeration/${encodeURIComponent(created.id)}?add=sensors`,
+          label: "Додати датчики →",
+        },
       });
     } catch (error) {
       setCreateError(error instanceof Error ? error.message : "Обладнання не створено.");
@@ -355,6 +363,7 @@ export function RefrigerationCatalogScreen({
     setDeleteError(null);
     try {
       await runtime.repository.remove(deleteTarget.id, deleteTarget.version);
+      catalogMutation.current += 1;
       setItems((current) => current.filter((item) => item.id !== deleteTarget.id));
       setNotice({ tone: "success", message: `${deleteTarget.name} видалено з каталогу.` });
       setDeleteTarget(null);
@@ -368,6 +377,7 @@ export function RefrigerationCatalogScreen({
   return (
     <div className="min-h-screen bg-[#06142a] text-slate-100">
       <Sidebar
+        security={account?.security}
         open={sidebarOpen}
         activeItem="Холодильне обладнання"
         onClose={() => setSidebarOpen(false)}
@@ -380,11 +390,11 @@ export function RefrigerationCatalogScreen({
             <div className="mb-5 flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
               <div>
                 <p className="text-[10px] font-semibold tracking-[0.2em] text-cyan-300 uppercase">
-                  Digital equipment twin
+                  Пілотний моніторинг
                 </p>
                 <h1 className="mt-2 text-2xl font-semibold text-white">Холодильне обладнання</h1>
                 <p className="mt-2 max-w-2xl text-sm text-slate-400">
-                  Паспорти, кліматичні камери та інтерактивні схеми вимірювальних каналів.
+                  Ваші холодильні вітрини, їхні датчики та температури.
                 </p>
               </div>
 
@@ -426,30 +436,32 @@ export function RefrigerationCatalogScreen({
                   <option value="normal">Норма</option>
                   <option value="warning">Попередження</option>
                   <option value="alarm">Тривога</option>
-                  <option value="offline">Offline</option>
+                  <option value="offline">Немає зв’язку</option>
                 </select>
 
                 <select
-                  aria-label="Фільтр за lifecycle"
+                  aria-label="Фільтр за станом експлуатації"
                   value={lifecycle}
                   onChange={(event) => setLifecycle(event.target.value as LifecycleFilter)}
                   className={selectClass}
                 >
-                  <option value="all">Увесь lifecycle</option>
+                  <option value="all">Будь-який стан експлуатації</option>
                   <option value="active">Активне</option>
                   <option value="maintenance">Обслуговування</option>
                   <option value="retired">Виведене</option>
                 </select>
 
+                {/* #1982: temperatures of several cabinets on one chart */}
+                <Link href="/refrigeration/compare" className="secondary-button gap-2">
+                  <LineChart className="h-4 w-4" />
+                  Порівняти вітрини
+                </Link>
+
                 {canManage ? (
-                  <RefrigerationIconButton
-                    label="Додати холодильне обладнання"
-                    onClick={openCreate}
-                    tone="primary"
-                    size="lg"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </RefrigerationIconButton>
+                  <button type="button" onClick={openCreate} className="primary-button gap-2">
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    Додати вітрину
+                  </button>
                 ) : null}
               </div>
             </div>
@@ -508,7 +520,7 @@ export function RefrigerationCatalogScreen({
           nodeOptions={nodeOptions}
           initialValue={createInitialValue}
           intent={createIntent}
-          onClimateChamberChange={loadClimateChamberEquipment}
+          existingCodes={items.map((item) => item.code)}
           onClose={() => {
             if (!createBusy) {
               setCreateOpen(false);
@@ -532,6 +544,15 @@ export function RefrigerationCatalogScreen({
   );
 }
 
+function equipmentAtTime(item: RefrigerationEquipment, now: number): RefrigerationEquipment {
+  if (item.assignedSensors === undefined || item.onlineSensors === 0) return item;
+  const validUntil = Date.parse(item.sensorSummaryValidUntil ?? "");
+  if (!Number.isFinite(validUntil) || now >= validUntil) {
+    return { ...item, onlineSensors: 0, averageTemperatureC: 0 };
+  }
+  return item.status === "offline" ? { ...item, status: "normal" } : item;
+}
+
 function EquipmentCard({
   item,
   chamberName,
@@ -551,7 +572,7 @@ function EquipmentCard({
 }) {
   return (
     <article className="group overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0a1b33]/85 shadow-[0_18px_45px_rgba(0,0,0,.18)] transition hover:-translate-y-0.5 hover:border-cyan-300/20">
-      <div className="relative h-48 overflow-hidden border-b border-white/[0.07] bg-[radial-gradient(circle_at_50%_20%,rgba(34,211,238,.13),transparent_45%),linear-gradient(145deg,#0c2440,#071528)]">
+      <div className="relative h-24 overflow-hidden border-b border-white/[0.07] bg-[radial-gradient(circle_at_50%_20%,rgba(34,211,238,.13),transparent_45%),linear-gradient(145deg,#0c2440,#071528)]">
         <div className="absolute inset-x-[12%] top-[16%] bottom-0 rounded-t-2xl border border-slate-500/30 bg-[linear-gradient(90deg,#101b26_0_3%,#23384a_3%_49%,#0f1a25_49%_52%,#23384a_52%_97%,#101b26_97%)] shadow-[0_0_40px_rgba(34,211,238,.06)]">
           {[22, 43, 64, 85].map((top) => (
             <div
@@ -561,12 +582,12 @@ function EquipmentCard({
             />
           ))}
         </div>
-        <div className="absolute top-4 left-4 flex items-center gap-2 rounded-full border border-cyan-300/15 bg-slate-950/65 px-3 py-1.5 text-[10px] text-cyan-200 backdrop-blur">
+        <div className="absolute top-3 left-3 flex max-w-[60%] items-center gap-2 rounded-full border border-cyan-300/15 bg-slate-950/65 px-3 py-1.5 text-[11px] leading-4 break-words text-cyan-200 backdrop-blur">
           <Snowflake className="h-3.5 w-3.5" />
           {item.type}
         </div>
         <span
-          className={`absolute top-4 right-4 rounded-full border px-2.5 py-1 text-[10px] backdrop-blur ${lifecycleStyles[item.lifecycleStatus]}`}
+          className={`absolute top-3 right-3 rounded-full border px-2.5 py-1 text-[11px] leading-4 font-medium backdrop-blur ${lifecycleStyles[item.lifecycleStatus]}`}
         >
           {lifecycleLabels[item.lifecycleStatus]}
         </span>
@@ -575,20 +596,43 @@ function EquipmentCard({
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="truncate text-base font-semibold text-white">{item.name}</h2>
-            <p className="mt-1 truncate text-xs text-slate-500">{item.location}</p>
-            <p className="mt-1 truncate text-[10px] text-cyan-200/70">{chamberName ?? "Камеру не вибрано"}</p>
+            <h2 className="text-base leading-6 font-semibold break-words text-white">
+              {/* #2023: the cabinet name itself opens the cabinet */}
+              <Link
+                href={`/refrigeration/${item.id}`}
+                tabIndex={-1}
+                className="underline-offset-4 hover:text-cyan-100 hover:underline"
+              >
+                {item.name}
+              </Link>
+            </h2>
+            <p className="mt-1 text-xs leading-5 break-words text-slate-300">{item.location}</p>
+            {chamberName ? (
+              <p className="mt-1 text-xs leading-5 break-words text-cyan-200/85">{chamberName}</p>
+            ) : null}
           </div>
           <span
-            className={`shrink-0 rounded-full border px-2.5 py-1 text-[10px] ${statusStyles[item.status]}`}
+            className={`shrink-0 rounded-full border px-2.5 py-1 text-[11px] leading-4 font-medium ${statusStyles[item.status]}`}
           >
             {statusLabels[item.status]}
           </span>
         </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          <Metric icon={Thermometer} label="Середня" value={`${item.averageTemperatureC} °C`} />
-          <Metric icon={Wifi} label="Датчики" value={`${item.onlineSensors}/${item.totalSensors}`} />
+        <div className="mt-3 grid grid-cols-3 gap-1.5 sm:gap-2">
+          <Metric
+            icon={Thermometer}
+            label="Середня"
+            value={
+              item.onlineSensors > 0
+                ? `${Intl.NumberFormat("uk-UA", { maximumFractionDigits: 1 }).format(item.averageTemperatureC)} °C`
+                : "—"
+            }
+          />
+          <Metric
+            icon={Wifi}
+            label="Датчики"
+            value={`${item.onlineSensors} із ${item.assignedSensors ?? item.sensors.length} на зв’язку`}
+          />
           <Metric icon={AlertTriangle} label="Тривоги" value={String(item.activeAlarms)} />
         </div>
 
@@ -597,19 +641,20 @@ function EquipmentCard({
         ) : controllerSummaryState !== "ready" ? (
           <div
             role={controllerSummaryState === "error" ? "alert" : "status"}
-            className="mt-3 rounded-xl border border-white/[0.06] bg-[#06142a]/65 px-3 py-2 text-[10px] text-slate-400"
+            className="mt-3 rounded-xl border border-white/[0.06] bg-[#06142a]/65 px-3 py-2 text-xs leading-5 text-slate-300"
           >
             {controllerSummaryState === "loading"
               ? "Завантаження стану контролера…"
               : "Стан контролера недоступний"}
           </div>
         ) : (
-          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] bg-[#06142a]/65 px-3 py-2 text-[10px]">
+          <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-white/[0.06] bg-[#06142a]/65 px-3 py-2 text-xs leading-5">
             <span className="text-slate-500">○</span>
             <span className="font-medium text-slate-300">Контролер не підключено</span>
             {canManage && item.lifecycleStatus !== "retired" ? (
               <Link
-                href={`/equipment/onboarding/new?target=${encodeURIComponent(item.id)}`}
+                // #2036: the cabinet's Контролер tab binds a controller that already sends data in one step
+                href={`/refrigeration/${encodeURIComponent(item.id)}?connect=controller`}
                 className="ml-auto font-medium text-cyan-300 hover:text-cyan-200 focus:ring-2 focus:ring-cyan-300 focus:outline-none"
               >
                 Підключити контролер →
@@ -618,8 +663,8 @@ function EquipmentCard({
           </div>
         )}
 
-        <div className="mt-4 flex items-center justify-between border-t border-white/[0.07] pt-4">
-          <div className="text-[11px] text-slate-500">
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.07] pt-3">
+          <div className="min-w-0 basis-full text-xs leading-5 break-words text-slate-400 sm:basis-auto">
             <span className="text-slate-300">
               {item.manufacturer} {item.model}
             </span>
@@ -645,10 +690,10 @@ function EquipmentCard({
             <Link
               href={`/refrigeration/${item.id}`}
               aria-label={`Відкрити ${item.name}`}
-              title="Відкрити"
-              className="grid h-11 w-11 place-items-center rounded-xl border border-blue-400/20 bg-blue-500/10 text-blue-200 transition hover:bg-blue-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+              className="inline-flex h-11 items-center gap-2 rounded-xl border border-blue-400/20 bg-blue-500/10 px-3 text-sm font-medium text-blue-100 transition hover:bg-blue-500/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
             >
-              <Eye className="h-4 w-4" />
+              <Eye className="h-4 w-4" aria-hidden="true" />
+              Відкрити
             </Link>
           </div>
         </div>
@@ -658,34 +703,45 @@ function EquipmentCard({
 }
 
 function ControllerStatusLine({ summary }: { summary: RefrigerationControllerSummary }) {
-  const stateLabels: Record<number, string> = {
-    0: "Idle",
-    1: "Cooling",
-    2: "Prepare defrost",
-    3: "Defrost",
-    4: "Post-defrost",
-    5: "Pulldown",
-  };
-  const hasObservedTelemetry = summary.lastSeenAt !== null;
+  const capturedMs = summary.lastSeenAt === null ? NaN : Date.parse(summary.lastSeenAt);
+  const hasObservedTelemetry = Number.isFinite(capturedMs);
   const state =
-    summary.controlState === null
+    !hasObservedTelemetry || summary.controlState === null
       ? "—"
-      : (stateLabels[summary.controlState] ?? `State ${summary.controlState}`);
-  const speed = summary.compressorSpeedRpm === null ? "—" : `${Math.round(summary.compressorSpeedRpm)} rpm`;
+      : embracoControlStateLabel(summary.controlState);
+  const speed =
+    !hasObservedTelemetry || summary.compressorSpeedRpm === null
+      ? "—"
+      : `${Math.round(summary.compressorSpeedRpm)} об/хв`;
+  const recordedAt = hasObservedTelemetry
+    ? new Intl.DateTimeFormat("uk-UA", {
+        timeZone: "Europe/Kyiv",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      }).format(capturedMs)
+    : null;
+
   return (
     <div
       data-testid={`controller-summary-${summary.equipmentId}`}
-      className="mt-3 flex min-w-0 items-center gap-2 rounded-xl border border-white/[0.06] bg-[#06142a]/65 px-3 py-2 text-[10px]"
+      className="mt-3 min-w-0 rounded-xl border border-white/[0.06] bg-[#06142a]/65 px-3 py-2.5"
     >
-      <span
-        className={hasObservedTelemetry ? "text-emerald-300" : "text-slate-500"}
-        title={hasObservedTelemetry ? "Є persisted telemetry" : "Persisted telemetry відсутня"}
-      >
-        {hasObservedTelemetry ? "●" : "○"}
-      </span>
-      <span className="font-medium text-slate-300">Embraco</span>
-      <span className="min-w-0 truncate text-cyan-200/80">{state}</span>
-      <span className="ml-auto shrink-0 text-slate-400 tabular-nums">{speed}</span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5">
+        <span className="font-semibold text-slate-200">Збережений стан Embraco</span>
+        <span className="break-words text-cyan-200">{state}</span>
+        <span className="ml-auto text-slate-200 tabular-nums">{speed}</span>
+      </div>
+      {recordedAt ? (
+        <p className="mt-1 text-[11px] leading-4 text-slate-400">
+          Останній збережений запис:{" "}
+          <time dateTime={summary.lastSeenAt ?? undefined}>{recordedAt} (Київ)</time>
+        </p>
+      ) : (
+        <p className="mt-1 text-[11px] leading-4 text-slate-400">Збережені показники контролера відсутні</p>
+      )}
     </div>
   );
 }
@@ -706,6 +762,14 @@ function NoticeBanner({ notice }: { notice: Exclude<Notice, null> }) {
         <AlertCircle className="h-4 w-4 shrink-0" />
       )}
       <span>{notice.message}</span>
+      {notice.action ? (
+        <Link
+          href={notice.action.href}
+          className="ml-auto shrink-0 font-semibold text-cyan-200 underline-offset-2 hover:underline focus:ring-2 focus:ring-cyan-300 focus:outline-none"
+        >
+          {notice.action.label}
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -729,15 +793,10 @@ function EmptyState({
         {catalogEmpty ? "Додайте першу вітрину або холодильну камеру." : "Змініть пошук або активні фільтри."}
       </p>
       {catalogEmpty && canManage ? (
-        <RefrigerationIconButton
-          label="Додати перше холодильне обладнання"
-          onClick={onCreate}
-          tone="primary"
-          size="lg"
-          className="mx-auto mt-5"
-        >
-          <Plus className="h-4 w-4" />
-        </RefrigerationIconButton>
+        <button type="button" onClick={onCreate} className="primary-button mx-auto mt-5 gap-2">
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          Додати першу вітрину
+        </button>
       ) : null}
     </section>
   );
@@ -745,10 +804,10 @@ function EmptyState({
 
 function Metric({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
-    <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] p-3">
+    <div className="min-w-0 rounded-xl border border-white/[0.06] bg-white/[0.025] p-2.5 sm:p-3">
       <Icon className="h-4 w-4 text-cyan-300" />
-      <p className="mt-2 text-[9px] tracking-wider text-slate-600 uppercase">{label}</p>
-      <p className="mt-1 text-sm font-semibold text-slate-100">{value}</p>
+      <p className="mt-2 text-[11px] leading-4 font-medium text-slate-300">{label}</p>
+      <p className="mt-1 text-sm font-semibold break-words text-slate-100 tabular-nums">{value}</p>
     </div>
   );
 }

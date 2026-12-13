@@ -1,4 +1,10 @@
-import type { LimitRuleInput, SessionCommandInput, SessionStageType, TelemetryQuality } from "./types";
+import type {
+  AnalogInputMode,
+  LimitRuleInput,
+  SessionCommandInput,
+  SessionStageType,
+  TelemetryQuality,
+} from "./types";
 
 export interface SessionBindingInput extends SessionCommandInput {
   node_id: string;
@@ -6,7 +12,31 @@ export interface SessionBindingInput extends SessionCommandInput {
   channel_id: string;
   metric: string;
   unit: string;
+  analog_mode?: AnalogInputMode;
   binding_metadata?: Record<string, unknown>;
+}
+
+const ANALOG_NATIVE_UNITS = ["mV", "mV", "uA", "uA", "count"] as const;
+
+/** Check the wire identity before indexing an option or replaying a frozen selection. */
+export function isSessionBindingValid(
+  binding: Pick<
+    SessionBindingInput,
+    "node_id" | "equipment_id" | "channel_id" | "metric" | "unit" | "analog_mode"
+  >,
+): boolean {
+  const bounded = (value: string, max: number) =>
+    typeof value === "string" && value.length > 0 && value === value.trim() && [...value].length <= max;
+  const mode = binding.analog_mode;
+  return (
+    [binding.node_id, binding.equipment_id, binding.channel_id, binding.metric].every((value) =>
+      bounded(value, 128),
+    ) &&
+    bounded(binding.unit, 32) &&
+    (binding.metric === "analog.input"
+      ? mode !== undefined && Number.isInteger(mode) && ANALOG_NATIVE_UNITS[mode] === binding.unit
+      : mode === undefined)
+  );
 }
 
 export interface ProductionBindingsInput extends SessionCommandInput {

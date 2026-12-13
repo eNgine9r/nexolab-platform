@@ -48,6 +48,8 @@ afterEach(() => {
 describe("route-persistent latest cache coverage", () => {
   it("derives a narrower route snapshot from a complete broader snapshot", () => {
     const client = new RoutePersistentTelemetryClient(idleSource);
+    // #2006: a snapshot is served only while the live stream keeps it current
+    const subscription = client.subscribe({}, { onSample: () => undefined });
     client.seedLatest(
       { limit: 1000 },
       {
@@ -70,6 +72,7 @@ describe("route-persistent latest cache coverage", () => {
       next_offset: null,
       snapshot_at: "2026-08-05T14:00:00.000Z",
     });
+    subscription.close();
   });
 
   it("does not derive from a paginated snapshot with incomplete coverage", () => {

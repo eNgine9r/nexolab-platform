@@ -88,6 +88,7 @@ describe("refrigeration layout recovery", () => {
     expect(marker()).toHaveAttribute("data-x", recovered.placements[0]?.x.toFixed(4));
     expect(screen.queryByText("Знайдено незбережену чернетку позицій")).not.toBeInTheDocument();
 
+    vi.spyOn(window, "confirm").mockReturnValue(true); // #1918: discarding unsaved work asks first
     fireEvent.click(screen.getByRole("button", { name: "Скасувати" }));
 
     expect(window.sessionStorage.getItem(key)).toBeNull();

@@ -84,12 +84,15 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
     headers: headers(),
   });
   expect(contract.status()).toBe(200);
-  expect(await contract.json()).toHaveLength(34);
+  expect(await contract.json()).toContainEqual(
+    expect.objectContaining({ channel_id: "106-03", metric: "temperature.probe", unit: "degC" }),
+  );
 
   const context = await authenticatedContext(browser);
   const page = await context.newPage();
   try {
     await page.route("**/api/v1/live-dashboards/channel-inventory?**", async (route) => {
+      expect(new URL(route.request().url()).searchParams.get("include_observed")).toBe("true");
       await route.fulfill({
         status: 200,
         contentType: "application/json",
@@ -99,6 +102,9 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
 
     await page.goto("/sessions/new", { waitUntil: "domcontentloaded" });
     await page.getByLabel("Замовник *").fill("NEXOLAB Selector Acceptance");
+    // #1933: personnel is required (the operator defaults to the signed-in user when it has a name or email)
+    await page.getByLabel("Оператор *").fill("Selector acceptance operator");
+    await page.getByLabel("Відповідальний інженер *").fill("Selector acceptance engineer");
     await page.getByRole("button", { name: "Далі" }).click();
 
     await page.getByLabel("Модель *").fill("Selector fixture model");
@@ -106,7 +112,7 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
     await page.getByRole("button", { name: "Далі" }).click();
 
     await page.getByRole("button", { name: "Далі" }).click();
-    await expect(page.getByText("Validated session telemetry", { exact: true })).toBeVisible();
+    await expect(page.getByText("Перевірені канали для випробувань", { exact: true })).toBeVisible();
 
     const selectionCount = page.getByTestId("telemetry-selection-count");
     await expect(selectionCount).toContainText("Обрано 0");
@@ -142,10 +148,10 @@ test("creates a Test Sessions draft with exactly the canonical selector subset",
       await page.getByRole("button", { name: "Далі" }).click();
     }
 
-    await expect(page.getByText("1 selected validated series", { exact: true })).toBeVisible();
-    await expect(page.getByText("No fallback to the full 34-series contract", { exact: true })).toBeVisible();
+    await expect(page.getByText("Обрано каналів: 1", { exact: true })).toBeVisible();
+    await expect(page.getByText("Температура · °C", { exact: true })).toBeVisible();
 
-    await page.getByRole("button", { name: "Створити реальний draft" }).click();
+    await page.getByRole("button", { name: "Створити чернетку" }).click();
     await page.waitForURL(/\/sessions\/[0-9a-f-]{36}$/);
     const sessionId = page.url().split("/").pop();
     expect(sessionId).toBeTruthy();

@@ -3,17 +3,63 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-11-05T12:14:14.443448+00:00",
-  "actor": "Codex",
-  "event": "1511_ci_repair_merged_1513_adapter_disposition_1514_browser_fix",
+  "timestamp": "2026-12-12T19:55:00Z",
+  "actor": "codex",
+  "event": "Owner installed Broker 1.20.0 and approved A2; DR #1428 A2 bundle nexolab-dr-20261212T194735Z-490b5f.nxs (18.9 MB, CAPTURED_RESTORE_UNVERIFIED) captured with no monitoring impact. Remaining DR: owner verify with key, B, C, D.",
+  "named_admission_1523": {
+    "date": "2026-12-13",
+    "branch": "fix/1523-google-gateway-multiuser",
+    "status": "needs_validation",
+    "evidence": "The installed launcher matches the named-list candidate. The existing browser gate still has no local session exchange. No protected list read or changed.",
+    "next": "Keep the active launcher and list. Verify individually approved associations with actual users before a separate site switch."
+  },
+  "owner_preflight_2382": {
+    "date": "2026-12-13",
+    "branch": "ops/google-owner-enrollment",
+    "status": "needs_validation",
+    "evidence": "Owner step 7 VERIFIED on the A2 capture (#1428). A second key copy is unconfirmed. #2380 is live and still uses the existing session checks. The first association was rehearsed with synthetic identities only.",
+    "next": "Keep the presentation gateway. Obtain separate key custody and recovery evidence. Review the private site adapter and verify supervised Google login and renewal before a separate activation decision."
+  },
+  "raspberry_entry_2380": {
+    "date": "2026-12-13",
+    "branch": "feat/2380-raspberry-entry",
+    "status": "needs_validation",
+    "evidence": "The preflight found the immediate Google redirect and missing new dashboard route. All 23 external-access tests passed. Local HTTPS Chromium exercised the pause control and explicit POST at 390 and 1440 px with a simulated provider redirect.",
+    "next": "Verify the old and new gateway scripts on the Pi, confirm CI and source, install only the entry with rollback and record the HTTPS result on #2380. Keep full SSO gated separately."
+  },
+  "google_motion_2378": {
+    "date": "2026-12-13",
+    "branch": "feat/2378-login-waves",
+    "status": "needs_validation",
+    "evidence": "Offline Chromium checked four entry states at six viewport sizes, keyboard pause and resume, a static reduced-motion view, and identical frames at the 12 s loop boundary. Five-second requestAnimationFrame samples reached 59.8 to 60 Hz at 1440x900 and 390x844. A separate concurrent rendering run on the 320px preview was slower.",
+    "next": "Check perceived motion on actual client hardware with the external gateway acceptance for #2365.",
+    "site_changed": false
+  },
+  "google_entry_2365": {
+    "date": "2026-12-12",
+    "branch": "feat/google-sso-entry",
+    "status": "needs_validation",
+    "evidence": "Chromium verified the production build through a loopback HTTPS gateway, local sign-in form, explicit start, callback, named viewer session, reload, one automatic exchange after storage loss and logout. Isolated API checks covered refresh, revocation and WebSocket identity. Google and OAuth Proxy replies were synthetic.",
+    "next": "Verify real proxy ID-token response, private routing, owner mapping, offline LAN and rollback before a separate site decision.",
+    "site_changed": false
+  },
+  "inventory_event": "Remote access upgraded (#2346). Obsolete inventory retired and the removed controller unbound (#1963). Settings guard built (#2349). The wizard lacks eligible current channels (#2350).",
+  "previous_storage_checkpoint": "SSD blocker closed: 55.05 GiB free after the owner's one-time telemetry removal (#2342, executed by another session). Re-verified: services healthy, rollback images present, Broker 1.19.0. DR #1428 A2 fits on the root SSD and waits for the owner's approval; B/C/D physical. Nothing changed by the agent.",
+  "remote_admin_2346": {
+    "observed_at": "2026-12-12T19:31:41Z",
+    "version": "0.3.6",
+    "handoff": "verified on ARM64, same device online, independent guard active, no automatic restarts",
+    "monitoring": "agent start time unchanged, queue empty",
+    "previous_release_retained": true
+  },
   "baselines": {
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
-    "frontend_compatibility_source_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
-    "frontend_build_id": "zkjro8zBIxIPXErg7sqY0",
-    "frontend_release": "validated_package:ffdefc4550d71e211724de1154ffe9057f905c9c",
-    "frontend_rollback_release": "runtime/frontend-releases/75d9c75f8d1901d6b639ec711bf3784e22ed0642-20261007T061059Z",
-    "frontend_runtime_evidence": "operation-evidence/5e84ed4c-ac57-4efd-9dd0-8e8d0ab07a75",
+    "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
+    "frontend_build_id": "WbQZ3lI3gD-0bA_qrpmvw",
+    "frontend_release": "stage2 dashboard ce27c7ff build WbQZ3lI3gD-0bA_qrpmvw (LAN, :8443, :8444); protected external UI ce27c7ff build 3NNd0NPEC4wprBm_V4JN7 (:443/:3105), deployed 2026-12-11 06:51 and 06:55 UTC",
+    "frontend_rollback_release": "LAN 13496544e11e99289a89f6b1247d3fbfef8537de build aFeKNqyDVztv8ZgI9-5aj; :443 13496544e11e99289a89f6b1247d3fbfef8537de build y_Sh4-BApPSXvEN04KCLW",
+    "frontend_runtime_evidence": "Operator Broker receipts 976/980 (LAN PREVIEW_GREEN, STAGE2_FRONTEND_GREEN) and 983/984 (:443 HTTPS_FRONTEND_PREPARE_PASS, HTTPS_FRONTEND_GREEN), 2026-12-11",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -27,16 +73,140 @@
     "deployed_device_agent_image_id": "sha256:b96be6cb7ca8a9c71eb94976fe787b35b7a9d5cd2b426c6966a868ca5cc3d15e",
     "deployed_device_agent_rollback_image_id": "sha256:bcfcbb5320017d3f4a205c748f642002ddb70b7fd466a9ebc34e1c780c10244b",
     "object_storage_authority": "runtime/object-storage-migration/authority.json",
-    "protected_frontend_compatibility_source_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
-    "protected_frontend_build_id": "nZ5Q2psU4ylJo7i1ix1N_"
+    "protected_frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
+    "protected_frontend_build_id": "U_-FTp6Unq2wciBPuPq1f",
+    "legacy_1638_frontend_release": "docker:nexolab/dashboard:issue-1638-f0295409-arm64@sha256:c6c5ae801e658d544f65e8e64330f789a8347baaa8e049addb83f687e05fc76a",
+    "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
+    "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
+    "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
+    "frontend_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
+    "frontend_https_build_id": "3NNd0NPEC4wprBm_V4JN7",
+    "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
+    "frontend_https_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"
   },
-  "active_work": {
-    "issue": 1514,
-    "branch": "fix/1514-advanced-onboarding-e2e",
-    "status": "browser_ci_in_progress",
-    "production_mutation": false
+  "active_work": null,
+  "chart_choices_2355": {
+    "date": "2026-12-12",
+    "checks": "107 focused tests passed. Confirmed the selector matches retired targets at device level even with active or disabled target labels.",
+    "scope": "Editor only. Existing choices and history retained. Registry errors leave the authorized inventory available.",
+    "rollout": "Source change only. No deployment, changes to polling or hardware access."
+  },
+  "inventory_retirement_1963": {
+    "date": "2026-12-12",
+    "registry": "verified retirement of the removed controller and obsolete test inventory, remaining polling set unchanged",
+    "central_catalog": "27 inactive devices, zero old options in live inventory and scheme, archived links retained",
+    "acquisition": "healthy, four active bus workers, zero queued messages",
+    "settings_2349": "Local regression tests and build verified. Production UI rollout pending.",
+    "hardware_write": "none"
+  },
+  "session_binding_service_2350": {
+    "date": "2026-12-12",
+    "owner_scope": "Commissioned Dixell sections, meters and analog inputs with confirmed native mode",
+    "checks": "223 tests passed on migrated PostgreSQL and isolated fixtures, including reload, replay, scoped grants and range drift",
+    "settings": "PR #2351 merged after CI and authenticated dashboard acceptance",
+    "rollout": "No deployment. Wizard #2352, #1428 and a separately approved compatible release are required."
+  },
+  "session_wizard_2352": {
+    "date": "2026-12-12",
+    "service": "PR #2354 merged. PostgreSQL integration checked committed bindings, history, permissions and cross-unit conflicts.",
+    "ui": "129 focused tests and 2617 frontend tests passed on the original UI base, type checking, lint and production build passed.",
+    "combined": "A local Chromium run saved three native measurements, including an analog range, against the new API with simulated instruments. No overflow at 360 px and 1440 px.",
+    "site": "Pending #1428 and separate site activation. No production session or hardware write."
   },
   "evidence_snapshot": {
+    "issue_1522_cadence_aware_freshness": {
+      "review_date": "2026-11-21",
+      "base_main_sha": "9abf080add5690972634a4d1256fc4342c702efa",
+      "source": "Cowork v2 patches 0001+0002 applied via git am (stray scripts/__pycache__ .pyc excluded); 0002 network probe replaced",
+      "freshness_basis_order": [
+        "server_contract stale_after_seconds",
+        "observed_cadence x1.5 + 15 s (min 30 s, max 3600 s cadence)",
+        "default 30 s"
+      ],
+      "persisted_bootstrap": "seed only from raw newest history tail (cadenceSamples) of already-loaded Live history and raw Saved Dashboard history; never from chart-reduced series; zero additional requests",
+      "previous_active_work_preserved": "1625 remains needs_validation in ACTIVE_SPRINT; its evidence below is unchanged",
+      "state_reconciliation": "1460 completed from verified merged PR #1461 head 7c7bc70e (NEXOLAB Merge Gate SUCCESS)",
+      "site_cutover": false,
+      "hardware_verified": false,
+      "modbus_write": false,
+      "ci_first_run": "PR #1627 head 7497ffa1: E2E request-budget invariants failed (/history 32 vs 15; navigation 29 vs <=3) caused by 0002 probe; fixed by removing probe",
+      "pull_request": 1627,
+      "verified_head_sha": "bee2ee338ea71269b6b5aec13654ed084ce387ee",
+      "exact_head_ci": "NEXOLAB Merge Gate SUCCESS; Authenticated Dashboard E2E (request-budget invariants) SUCCESS; mergeStateStatus CLEAN",
+      "merge": "NOT_PERFORMED - awaiting owner approval",
+      "review_fix_head_sha": "e35ccabaa718f81bfd858472533552be043c7f5f",
+      "review_fix_head_ci": "NEXOLAB Merge Gate SUCCESS; Authenticated Dashboard E2E SUCCESS"
+    },
+    "issue_1596_board_reconciliation": {
+      "review_date": "2026-11-19",
+      "reviewed_main_sha": "b828eba3994e0dd45cd7da663cb72ce1b9cf5c3b",
+      "open_issues_before": 79,
+      "open_pull_requests": 46,
+      "source_issues_closed": [
+        1594,
+        1592,
+        1590,
+        1583,
+        1479,
+        1431,
+        1525
+      ],
+      "open_issues_after_creating_1596": 73,
+      "state_only_pr_ci": "PENDING",
+      "site_cutover": false,
+      "hardware_verified": false,
+      "release_issue_remaining": 1587,
+      "offsite_dr_issue_remaining": 1428
+    },
+    "issue_1583_scheme_channels": {
+      "baseline": "ac2856ae2c2a185ef01d98ff2e2e73178631b88c",
+      "acceptance": "Create without a chamber, show active 6+2 section inputs, keep reserve/disabled out, preserve replacement label/coordinates/history and scope access by organization/node.",
+      "site_cutover": false,
+      "hardware_verified": false,
+      "pending": "Required pull request checks and separately scoped site acceptance."
+    },
+    "issue_1573_live_connected_channels": {
+      "live_read_only_diagnosis": "24 recent series are absent from the climate catalog: eight each for XJP60D, SDM120M and Waveshare",
+      "local_source_checks": "targeted backend and frontend tests, lint, TypeScript and LOCAL_LAN production build",
+      "pending_checks": "Site acceptance after #1575",
+      "site_cutover": false,
+      "source_merged_pr": 1574,
+      "source_revision": "eb6302b0ff1a4fefa399dd07dea15fb48f9d491c"
+    },
+    "issue_1564_nginx_validator": {
+      "base_source": "3e4c10f33f5450208b12b3f76b584d3559bd7ba4",
+      "cause": "runuser cannot resolve the gateway systemd DynamicUser as a static account",
+      "targeted_tests": "10 passed; two new regression tests failed against the original validator",
+      "isolated_nginx": "1.26.3 -t accepted original and generated candidate, rejected invalid syntax",
+      "offline_runtime_dependency_change": "none",
+      "github_ci": "verify the published #1564 PR head",
+      "protected_site_change": "none in this work package",
+      "protected_https_unsigned_status": 302,
+      "latest_ui_package": "Issue #1569 records verified ARM64 staging for 3e4c10f3; prepare a source-bound handoff after checking the actual site"
+    },
+    "issue_1569_user_admin_session_recovery": {
+      "live_observation": "refresh 401 immediately preceded create 401; protected tab retained admin controls; reload exposed local sign-in",
+      "targeted_tests": "42 passed across 5 files; initiating-tab invalidation assertion failed on baseline",
+      "full_frontend_tests": "1267 passed across 204 files; lint-staged regression passed",
+      "lint_typecheck_build": "passed; LOCAL_LAN local-auth configuration",
+      "local_chromium": "not run past browser startup; environment denied browser socket",
+      "github_ci": "9 successful workflows on exact PR head 90291327db256580c096e12dbe6d7d8d67dcb7db",
+      "protected_site_acceptance": "verified ARM64 staging and isolated Chromium on the Pi; live activation and real administrator acceptance pending",
+      "runtime_dependency_change": "none",
+      "source_merged_pr": 1570,
+      "source_revision": "3e4c10f33f5450208b12b3f76b584d3559bd7ba4",
+      "arm64_release_run": 43830341904
+    },
+    "issue_1567_private_lab_lifecycle": {
+      "pi_systemd_baseline": "confirmed inactive DNS and HTTP after daemon stop/start",
+      "pi_systemd_candidate": "delayed bind, stop/start and restart pass on isolated user units",
+      "live_lan_dashboard": 200,
+      "live_telemetry_ready": 200,
+      "live_lab_login_from_tailnet": 200,
+      "live_legacy_inspection_login_from_tailnet": 502,
+      "owner_console_installation": "pending",
+      "affected_client_reboot_and_network_return": "unverified"
+    },
     "issue_1184_react_19_3_candidate": {
       "issue": 1184,
       "branch": "commander/1184-react-19-3",
@@ -1411,12 +1581,14 @@
       "hardware": "not_touched"
     },
     "active_issue_evidence": {
-      "owner_reissue_approval_at": "2026-10-11T19:58:12Z",
-      "targeted_checks": "125 passed; 1 independent-UID skip; 16 subtests passed",
-      "native_storage_export_sha256": "8235db2c53c613ea081bb2a471af7e19592a8f5a99817815c23374e82eb9f1d3",
-      "manual_workflow_dispatches": 0,
-      "packaged_authority": "not_established",
-      "new_owner_command": "not_ready"
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "UNVERIFIED: needs #1428, an approved release and the owner-provisioned broker identity (#1449)",
+      "default_off": true,
+      "slice_2_edge": "feat/1762-edge-receipt-wiring: DEVICE_AGENT_COMMITTED_RECEIPTS=disabled|enabled (default disabled; legacy PUBACK delete unchanged). Enabled: fail-closed org/node + dedicated receipt subscriber identity (mounted password file, distinct from telemetry identity) + broker-ACL attestation; CommittedReceiptQueue (no delete on PUBACK, prune only by validated postgres_committed receipt), exact node receipt topic QoS1, bounded FIFO head replay, /health receipt and disk metrics. Fake MQTT + real SQLite tests only; broker ACL, Edge receipt identity provisioning, outage and site UNVERIFIED.",
+      "merged": "Slice 1 central #1763, slice 2 Edge #1765 merged, default OFF. Next: slice 3 isolated e2e acceptance + dedicated receipt identities provisioning (gap recorded on #1762).",
+      "slice_3_acceptance": "Slice 3 PR #1768 (feat/1762-receipt-e2e-acceptance): dynsec admin create-org-receipt-publisher (publish-only nexolab/v1/{org}/+/receipts) and create-node-receipt-subscriber (literal read-only nexolab/v1/{org}/{node}/receipts) with real-broker deny cases; Committed Receipt Acceptance workflow GREEN run 45688608839: tiny broker queue overflow observed, forged receipts not delivered, wrong-node/out-of-order/duplicate rejected without prune, two Edge restarts lossless, PostgreSQL sequences 1..248 exactly once, Edge outbox drained. Throughput: head replay 1.14 rows/s, resend after Edge restart 7.2 rows/s; 53,000 rows about 12.9 h and no convergence with 4.5 rows/s live flow (follow-up). Hardware, site broker ACL and site UNVERIFIED.",
+      "slice_4_catch_up": "Slice 4 PR #1771 (feat/1762-receipt-bulk-catchup): Edge exact-row receipt binding replaces the FIFO-head rule (receipt prunes only the pending row whose event_id, node_sequence, org, node and scoped telemetry topic match; durable receipt_id ledger and single-row delete in one BEGIN IMMEDIATE; contract copies byte-identical, pending_row_topic replaces oldest_pending_sequence; unknown/pruned rows rejected). Edge windowed FIFO catch-up resend (window 50 in flight, 200 rows/s token bucket, stall and publish-failure backoff, paused while telemetry disconnected). Central batch publisher (50 per batch, per-message QoS1 PUBACK, durable per-row leases, no same-node ordering block) woken by the ingestion commit path. Acceptance gate: net catch-up >= 50 rows/s after central restart with live flow running; exactly-once, drained-outbox and rejection assertions unchanged. Before: head replay 1.14 rows/s, overall 2.3 rows/s. After (PR #1771, Committed Receipt Acceptance run 45696227212, two attempts GREEN): net catch-up 65.1 and 63.8 rows/s with live flow (68.9 rows/s PostgreSQL commits), whole recovery 36.0 and 39.1 rows/s, 1,201-row outage backlog, sequences 1..1472 exactly once, outbox drained. Device Agent tests 446/446 local; contract 24/24 local; telemetry PostgreSQL tests CI only. Hardware, site broker ACL and site throughput UNVERIFIED."
     },
     "issue_1315": {
       "local_workflow_contract_tests": "30_passed",
@@ -2983,6 +3155,887 @@
       "browser_run": "42024913691_in_progress",
       "prior_failure": "42023138252_old_wizard_field_hidden_by_quick_add",
       "hardware_acceptance": "unverified"
+    },
+    "issue_1525_permission_navigation": {
+      "issue": 1525,
+      "branch": "feat/1525-permission-aware-navigation",
+      "state": "source_candidate",
+      "independent_page_grants": "unimplemented_issue_1526",
+      "site_deployed": false,
+      "runtime_user_acceptance": "pending"
+    },
+    "issue_1532_overview_readability": {
+      "issue": 1532,
+      "pull_request": 1533,
+      "branch": "feat/1532-overview-readability",
+      "base_main_sha": "8ba483b6edb3adca75c23923ee74657cc96929c6",
+      "verified_isolated_workspace": "/home/nexolab/commander-workspaces/overview-1532-validation-20261106",
+      "source_file_blob_match": 6,
+      "focused_vitest": "7_passed_3_files",
+      "changed_file_prettier": "passed",
+      "changed_file_eslint": "passed",
+      "typescript_noemit": "passed",
+      "target_node_version": "22.23.1",
+      "tests_vitest_version": "4.1.10",
+      "exact_head_required_ci": "PASS_42233327149_on_dd660a491d3597a5f3ab4c165b55beb92a8bad3b",
+      "browser_verified": true,
+      "production_build_verified": true,
+      "permission_pr_dependency": 1531,
+      "prod_installed": false,
+      "modbus_write": false,
+      "hardware_write": false,
+      "runtime_mutation": false,
+      "update_signal": "withheld",
+      "authenticated_browser_acceptance": "PASS_42_of_42_42233327115_on_dd660a491d3597a5f3ab4c165b55beb92a8bad3b",
+      "browser_viewport_verified_overview": [
+        360,
+        1440,
+        1920
+      ],
+      "browser_viewport_verified_header": [
+        320,
+        375,
+        768,
+        1280
+      ],
+      "browser_evidence_artifact": 13510498719,
+      "manual_pixel_review": "not_recorded",
+      "needs_new_exact_head_ci_after_state_change": true,
+      "merged_pr": 1533,
+      "final_ci": "PASS_42234941179",
+      "final_browser": "PASS_42234941253",
+      "production_installed": false
+    },
+    "issue_1534_overview_device_first": {
+      "issue": 1534,
+      "branch": "feat/1534-overview-sensor-picker",
+      "base_main_sha": "5dc924d6f42067d69ef198e95974537c27d3de4d",
+      "isolated_workspace": "/home/nexolab/commander-workspaces/overview-1534-validation-20261106",
+      "source_blobs_verified": 7,
+      "targeted_tests": "28_pass",
+      "prettier": "PASS",
+      "eslint": "PASS",
+      "tsc_noemit": "PASS",
+      "github_ci": "PASS_42238642725",
+      "browser_acceptance": "PASS_42_of_42_42238642310",
+      "release": "not_installed",
+      "modbus_write": false,
+      "hardware_write": false,
+      "site_mutation": false,
+      "pull_request": 1535,
+      "verified_source_head": "693d983cd280fbb453b588303d4048b67bc879fb",
+      "responsive_viewport_widths": [
+        320,
+        375,
+        390,
+        768,
+        1280,
+        1440,
+        1920
+      ],
+      "source_completion": "verified_candidate",
+      "final_documentation_ci": "pending"
+    },
+    "issue_1537_live_retry_flake": {
+      "issue": 1537,
+      "pull_request": 1538,
+      "branch": "fix/1537-websocket-retry-acceptance",
+      "source_base_main": "a5e39e12eebe0eb386230b0e01285c9f0cd9cb11",
+      "targeted_prettier": "PASS",
+      "targeted_eslint": "PASS",
+      "targeted_tsc": "PASS",
+      "previous_42_browser_rerun": "PASS_42240068804_attempt2",
+      "new_exact_head_ci": "PASS_42283567771",
+      "new_exact_head_browser": "PASS_13_of_13_42283567775",
+      "site_installed": false,
+      "hardware_write": false,
+      "modbus_write": false,
+      "source_merged": true,
+      "source_merge_commit_observation_only": "recorded_in_observations"
+    },
+    "issue_1536_live_progressive_filters": {
+      "issue": 1536,
+      "branch": "feat/1536-live-progressive-filters",
+      "base_main_sha": "767fa6f3b82790dba52219cc389103c6c5806797",
+      "workspace": "/home/nexolab/commander-workspaces/nexolab-1536-live-filters-20261106",
+      "vitest": "12_pass",
+      "changed_file_prettier": "PASS",
+      "eslint": "PASS",
+      "tsc_noemit": "PASS",
+      "source_blobs_verified": 2,
+      "github_ci": "PASS_42285423569",
+      "browser_acceptance": "PASS_42_of_42_42285423714",
+      "site_installed": false,
+      "modbus_write": false,
+      "hardware_write": false,
+      "source_merged": true
+    },
+    "issue_1544_equipment_connections": {
+      "issue": 1544,
+      "related_discovery_issue": 1478,
+      "branch": "feat/1544-equipment-connections-readability",
+      "base_main_sha": "b854590323e3213ad2ef32a8828de502324a4b98",
+      "isolated_workspace": "/home/nexolab/commander-workspaces/nexolab-1544-equipment-ux-20261109",
+      "targeted_vitest": "8_pass",
+      "prettier": "PASS",
+      "eslint": "PASS",
+      "typecheck": "PASS",
+      "verified_blobs": 3,
+      "github_ci": "PASS_42600416268",
+      "authenticated_browser_acceptance": "PASS_6_of_6_42600416103",
+      "production_build": "pending",
+      "site_installed": false,
+      "modbus_write": false,
+      "hardware_write": false,
+      "source_merged": true
+    },
+    "issue_1546_energy_parameter_picker": {
+      "issue": 1546,
+      "branch": "feat/1546-energy-parameter-picker",
+      "base_main_sha": "9caffc8f0a106f2b151ce12a15ee0e26a974bc53",
+      "isolated_workspace": "/home/nexolab/commander-workspaces/nexolab-1546-energy-ux-20261109",
+      "focused_vitest": "10_pass",
+      "prettier": "PASS",
+      "eslint": "PASS",
+      "typecheck": "PASS",
+      "source_blobs_verified": 3,
+      "github_ci": "pending",
+      "authenticated_energy_browser": "pending",
+      "production_build": "pending",
+      "site_installed": false,
+      "modbus_write": false,
+      "hardware_write": false,
+      "source_merged": true,
+      "source_merge_commit": "7815a9d503173d5b079ae065c63f82be9f704533",
+      "main_ci": "PASS_42603616206"
+    },
+    "issue_1548_refrigeration_catalog": {
+      "issue": 1548,
+      "branch": "feat/1548-refrigeration-catalog-density",
+      "source_base": "7815a9d503173d5b079ae065c63f82be9f704533",
+      "workspace": "/home/nexolab/commander-workspaces/nexolab-1548-catalog-ui-validation-20261110",
+      "focused_vitest": "PASS_13_of_13",
+      "prettier": "PASS",
+      "eslint": "PASS",
+      "typecheck": "PASS",
+      "sha_matched_files": 3,
+      "ci": "pending",
+      "authenticated_browser": "pending",
+      "production_install": "blocked",
+      "hardware_write": false,
+      "modbus_write": false
+    },
+    "storage_1553": {
+      "issue": 1553,
+      "branch": "chore/1553-safe-cache-reclamation",
+      "before_avail_bytes": 37260357632,
+      "after_avail_bytes": 45684551680,
+      "actual_reclaimed_bytes": 8424194048,
+      "runtime_containers": 13,
+      "telemetry_latest_id_progress": "13482333_to_13482381",
+      "external_frontend": "active",
+      "external_nginx": "active",
+      "production_data_delete": false,
+      "backup_delete": false,
+      "protected_cutover": false,
+      "source_ci": "pending",
+      "manual_rollout": "not_performed"
+    },
+    "sessions_operator_list_1550": {
+      "issue": 1550,
+      "base_main_sha": "5dae2981477a8c31a4d2aba0d03575b2439b02d7",
+      "source_branch": "feat/1550-sessions-list-clarity",
+      "isolated_raspberry_workspace": "/home/nexolab/commander-workspaces/nexolab-1550-sessions-ux-20261110",
+      "targeted_tests": "7_passed_2_files",
+      "prettier": "PASS",
+      "eslint": "PASS",
+      "typescript": "PASS",
+      "github_exact_head_ci": "pending",
+      "authenticated_browser": "pending",
+      "site_installed": false,
+      "modbus_write": "none",
+      "hardware_write": "none",
+      "browser_target_viewports": [
+        375,
+        768,
+        1440,
+        1920
+      ]
+    },
+    "reports_operator_ui_1558": {
+      "issue": 1558,
+      "branch": "feat/1558-reports-operator-ui",
+      "base_main_sha": "3bafb041f8ae8a8eca78200727ff67ed4ba9973d",
+      "targeted_tests": "9_passed_2_files",
+      "format_eslint_typecheck": "PASS",
+      "source_ci": "pending",
+      "browser": "pending",
+      "site_installed": false,
+      "modbus_write": "none",
+      "hardware_write": "none"
+    },
+    "protected_ui_release_1560": {
+      "source": "08f1c8a4ed9212c25697d338583845bed5218ee5",
+      "artifact_run": 42805566839,
+      "arm64_profiles": "LAN_and_HTTPS_sha256_PASS",
+      "nginx_bluegreen_syntax": "PASS_isolated",
+      "hand_off_preflight": "PASS_READONLY",
+      "smoke": "HTTP200_login_sessions_reports_testfixtures_only",
+      "new_root_service_installed": true,
+      "nginx_config_switched": false,
+      "real_full_site_restore": false,
+      "hardware_write": false,
+      "first_operator_execution": "FAILED_CLOSED",
+      "actual_failure": "unsupported_identity_source",
+      "new_service_3104": "ACTIVE_HTTP200",
+      "new_runtime_identity": "VERIFIED_CORRECT_AFTER_PROVENANCE_METADATA_REPAIR",
+      "nginx_sha256": "b76c1120ae9e0981a8f1ba49caf9c6091d754df4b2649cf32cc36650d4e97f02",
+      "nginx_restored": true,
+      "old_service_3100": "ACTIVE_HTTP200",
+      "resume_operator_action": "promote_after_source_ci_and_root_journal_verification",
+      "targeted_resume_tests": "8_PASS"
+    },
+    "overview_v2_1562": {
+      "base_main": "c55dc54b89bafda6c9760d5c95e80b42ac9e5074",
+      "dev_preview": "http://127.0.0.1:3192/",
+      "browser": "real Next.js dev mode, demo sample data, Chromium desktop/tablet/mobile",
+      "desktop": "HTTP200_1440x900",
+      "tablet": "HTTP200_768x1000",
+      "mobile": "HTTP200_390x844",
+      "horizontal_overflow": false,
+      "js_page_errors": 0,
+      "targeted_tests": "15_PASS",
+      "eslint": "PASS",
+      "typescript": "PASS",
+      "production_site_changed": false,
+      "hardware_write": false
+    },
+    "ci_trivy_1487": {
+      "installer_negative_tests": 4,
+      "container_policy_tests": 53,
+      "actual_official_binary_sha256_verified": true,
+      "actual_version": "0.70.0",
+      "site_mutation": false,
+      "github_ci": "pending",
+      "blocker_issue": 1447,
+      "pull_request": 1489,
+      "hosted_source_sha": "542c05345bba4081105d8c2898940d18bf736848",
+      "hosted_run": 41800839925,
+      "image_build_and_scan_jobs": "5_of_5_PASS",
+      "unchanged_policy": "FAIL_expired_2026_10_20",
+      "telemetry_high": 74,
+      "telemetry_critical": 5,
+      "raw_telemetry_report_sha256": "dd7acb98eda780377aa5dfe4da8c3985be7bbda8c406db36b004a3d3fd60c06f",
+      "new_unexcepted_high": "libsqlite3-0/CVE-2026-119373_no_reported_fix",
+      "ci_routing_tests": 82,
+      "final_source_ci": "pending"
+    },
+    "rs485_integration_1486": {
+      "source_only": true,
+      "hardware": "unverified",
+      "site_activation": false,
+      "core_pr": 1483,
+      "adapter_finder_merged_pr": 1480,
+      "ci_marker_fix_merged_pr": 1485,
+      "integration_checks": "342_agent_24_central_1233_frontend_lint_typecheck_build_PASS_CI_pending"
+    },
+    "security_review_20261104": {
+      "pull_request": 1448,
+      "reviewed_immutable_source": "0b50d7df348ea4234607a84ce4c692ee0c66ff59",
+      "source_image_run": 41076486729,
+      "verified_manifests": 5,
+      "verified_evidence_hashes": 15,
+      "current_db_updated_at": "2026-11-04T07:16:25.226375897Z",
+      "current_telemetry_high": 50,
+      "current_all_images_critical": 0,
+      "current_other_images_high": 0,
+      "unique_high_cves": 14,
+      "debian_trixie_open_cves": 14,
+      "current_tuple_policy": "BLOCKED_new_SQLite_119373",
+      "focused_local_tests": 67,
+      "exception_registry_changed": false,
+      "approval_scope": "technical_review_only",
+      "specific_owner_risk_decision": "pending",
+      "site_activation": false,
+      "hardware": "unverified",
+      "review_evidence": "docs/architecture/security-container-review-20261104.json",
+      "full_updated_head_ci": "pending"
+    },
+    "security_reconciliation_20261116": {
+      "issue": 1447,
+      "pr": 1448,
+      "blocked_live_editor_pr": 1574,
+      "prior_scan_run": 42219823187,
+      "latest_baseline_scan_run": 43851624610,
+      "new_source_verification": "22 exact-head workflows passed",
+      "verified_remediation_head": "67351d3d0717a20c88a149669f24ea499179b086",
+      "telemetry_scan_run": 43862880533,
+      "telemetry_report_sha256": "a974885bfbcc3fddb2a1535c16d0499c4cbe16e25bd5390e2df430d28546cac2",
+      "broker_control_acceptance_run": 43862880406,
+      "telemetry_high": 18,
+      "telemetry_critical": 0,
+      "exception_registry": "33 retired; Product Owner approved 18 exact version-bound HIGH through 2026-11-23 inclusive",
+      "approval_evidence_head": "b4906a44c1baf48d14fcff7491e5a7bbb6d0d5fb",
+      "approval_evidence_run": 43859841072,
+      "approved_tuple_sha256": "36a289af25d9dbcc333a2a4421898b0c57ee5a493ccdb49e6ceaa2b7065b4253",
+      "offline_acceptance_run": 43862880148
+    },
+    "issue_1575_pi_compatibility": {
+      "deployed_telemetry_source": "4be678f6aa2581ad7fc79bcc22c26cd520c94272",
+      "source_match": "All 229 tracked Telemetry Python app and migration files match the running service.",
+      "migration_check": "PostgreSQL 16.16 upgraded from both 0038 revisions; the existing name and new dashboard columns were present.",
+      "targeted_tests": "52 passed across the imported application-contract tests and Live inventory tests.",
+      "pending": "Required exact-head CI, matched ARM64 artifacts and guarded site activation.",
+      "site_cutover": false
+    },
+    "issue_1577_replacement_dixell": {
+      "root_cause": "Parent devices were discovery_only; frontend private API origin absent; source Overview uses legacy numeric enrollment; cadence omits supported waveshare_8ai.",
+      "browser": "All eight latest values advance by 10s; six Unit1 persisted 1h series visually rendered. Monitoring auth error cleared; installed Overview and cadence contract defects remain.",
+      "runtime": "Owner verified registry46 with6+2 eligible inputs. Approved frontend-only origin override completed with FRONTEND_API_FIXED, unchanged build; journal /home/nexolab/nexolab-1577-ui-e86e61no. No agent build replacement or hardware write.",
+      "offline": "No new dependency or external runtime requirement. Hardware data and configuration remain local.",
+      "pending": "New exact-head CI/review; matching frontend-only artifact and separately approved activation; Overview and Unit7 persisted-history acceptance; future seven modules hardware-unverified.",
+      "source_checks": "Initial classifier44 targeted tests, lint, TypeScript and build passed; follow-up44 targeted tests in7files passed. Final full ESLint, TypeScript and LOCAL_LAN production build passed; canonical acceptance fixture returned two eligible channels without mutations; state/format checks passed.",
+      "prior_ci": "All four triggered workflows succeeded on d3570e944fcd24f1edd90447c9a3396e9002fe80; this does not cover new source changes.",
+      "ci_trigger": "Preserved fail-closed matrix; added fixture path to Refrigeration workflow so its already-required pull_request check launches."
+    },
+    "issue_1579_controller_cycle": {
+      "baseline": "d92350848fa67705bd74cbd75152495d82ff387e",
+      "operator_flow": "One timeline for temperature and setpoint, compressor RPM, controller state, defrost and four relay lanes. Select either plot; zoom and cursor apply across the plots and lanes. The alarm, relay journal and CSV interval follow the analysis selection.",
+      "data_quality": "Observed defrost duration counts controller state 3 and reports coverage. Unknown intervals are unfilled, and the numeric inspector suppresses samples beyond the observed span.",
+      "local_verification": "Focused chart/history, timeline, CSV, and renderer tests, ESLint, TypeScript, and LOCAL_LAN production build.",
+      "pending": "Separate Raspberry site acceptance",
+      "hardware_verified": false,
+      "site_cutover": false,
+      "source_merge": "b57f7dee4532ef23e9ff36e033340e511219233a",
+      "verified_head": "e3ac93a63871564a23e1d9ae9835839539d2a680",
+      "github_workflows": 4,
+      "browser_acceptance_run": 43894681745
+    },
+    "issue_1581_saved_dashboard_legend": {
+      "baseline": "b57f7dee4532ef23e9ff36e033340e511219233a",
+      "behavior": "Saved Live Dashboard legends are grouped by instrument and filter by instrument, node, channel, metric or unit. Every panel derives its readout from the shared cursor and preserves recorded zeros and missing observations.",
+      "local_verification": "Focused chart and legend tests, TypeScript, lint and LOCAL_LAN production build.",
+      "pending": "Required exact-head authenticated Chromium acceptance. No Raspberry deployment requested for these chart work packages.",
+      "hardware_verified": false,
+      "site_cutover": false
+    },
+    "issue_1585_channel_labels": {
+      "base": "75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045",
+      "scope": "6+2 active read-only channels, persistent names, unchanged channel IDs/history",
+      "python_tests": "18 passed",
+      "frontend_tests": "436 module tests passed (67 files)",
+      "migration": "isolated upgrade and guarded downgrade passed",
+      "hardware_verified": false,
+      "site_cutover": false,
+      "pending": "Exact-head CI, protected runtime package/site acceptance",
+      "source_build": "Next.js 16.3.6 production build PASS",
+      "catalog_scope": "Dixell legacy only; non-Dixell devices visible",
+      "last_failed_head": "50af9a4b9264281c16514977b504eabd3bc735f4",
+      "last_failed_ci": "Telemetry Service 862 pass 1 fail because circuit test expected previous Alembic head 20261116_0039",
+      "fix": "Dynamic Alembic ScriptDirectory.get_current_head assertion; single current head 20261118_0040 validated",
+      "local_targeted_tests": "18 passed; 4 PostgreSQL tests skipped on isolated ARM64 (no dedicated PostgreSQL fixture)",
+      "required": "All exact-head PR workflows GREEN before merge; no site cutover"
+    },
+    "issue_1588": {
+      "source_base": "8ab3be4ab67b202e4df99c23d0cc4a81d8d0f3bc",
+      "tests": "29/29 PASS",
+      "typescript": "PASS",
+      "eslint": "PASS",
+      "prettier": "PASS",
+      "site_update": "NOT_PERFORMED",
+      "production_hardware": "NOT_TESTED",
+      "release_1587": "BLOCKED: protected installed source authority / exact ARM64 package / rollback",
+      "ci_initial": "FAIL on 5/13 browser E2E: outdated literal English placeholder; other unit/static/build checks PASS",
+      "browser_locator_fix": "5 Live and 1 multi-axis selectors now use accessible Poshuk textbox; DOM read-order check no longer keys on English placeholder",
+      "new_ui_focus_test": "13/13 PASS"
+    },
+    "issue_1590": {
+      "base": "8ab3be4ab67b202e4df99c23d0cc4a81d8d0f3bc",
+      "tests": "14/14 PASSED",
+      "typescript": "PASS",
+      "eslint": "PASS",
+      "prettier": "PASS",
+      "runtime_mutation": "none",
+      "browser_ci": "PENDING",
+      "site": "UNVERIFIED"
+    },
+    "issue_1594_ci_classifier": {
+      "parent_issue": 1592,
+      "blocked_pr": 1593,
+      "failure": "NEXOLAB Merge Gate missing three untriggered workflows on exact old head",
+      "fix": "exact two-file verification_tooling mapping; other unknown scripts fail closed",
+      "targeted_tests": "84 PASS",
+      "site_cutover": false,
+      "hardware_verified": false,
+      "pending": "exact-head CI and actual required external workflows GREEN before merge"
+    },
+    "issue_1592_unified_operator_release": {
+      "source_pr": 1593,
+      "source_commit": "d432820a49c5dc4add23b66c955fc4b06f3d5b4c",
+      "actual_operators": {
+        "docker": "4be678f6 / CoZ2mvfZvFe67uyyeRe7a",
+        "funnel": "75ceb465 / u5qAvkW0BUJHwhOMa6pHr",
+        "lab": "08f1c8a4 / MCPKmYsrQCxN9zwMwDDnV"
+      },
+      "local_tests": "8 PASS; Prettier check PASS; Python compile PASS",
+      "live_source_parity": "FAIL expected: exit 1",
+      "release_1587": "owner-specific cutover permission required",
+      "device_agent_preservation": "nexolab/quick-agent:1490; commissioning 6+2 channels",
+      "github_ci": "pending",
+      "site_mutation": false,
+      "hardware_verified": false,
+      "source_implementation_commit": "cffaede682297b01aa0dea96dbc9992b8fd4a235",
+      "unit_tests": "15/15 PASS",
+      "format": "Prettier PASS",
+      "optional_manifest": "checksum-pinned multiple builds from same approved source",
+      "governance_pr_1595": "merged 17516d14 with 5/5 GREEN",
+      "github_exact_head": "pending new PR #1593 CI"
+    },
+    "issue_1598_execution_governance": {
+      "source_only": true,
+      "roadmap": "docs/operations/nexolab-execution-roadmap.md",
+      "test_matrix": "docs/operations/nexolab-verification-matrix.md",
+      "issues_count_including_1598": 73,
+      "open_pr_count": 46,
+      "open_pr_dep_automation": 10,
+      "stale_in_progress_converted": [
+        1406,
+        1410,
+        1428,
+        1409,
+        1399,
+        1400
+      ],
+      "selected_source_review_issue": 1460,
+      "selected_source_review_pr": 1461,
+      "independent_next_ready_issue": 1522,
+      "full_offsite_dr": "UNVERIFIED",
+      "site_cutover": false,
+      "hardware_verified": false,
+      "github_governance_pr_ci": "PENDING"
+    },
+    "1460_source_review_20261119": {
+      "issue": 1460,
+      "pr": 1461,
+      "local_preflight_pytest": "15_of_15_pass",
+      "python_compile": "pass",
+      "state_validation": "pass",
+      "new_pr_head_ci": "PENDING",
+      "site_backup": false,
+      "site_restore": false,
+      "hardware_write": false,
+      "modbus_write": false,
+      "site_cutover": false
+    },
+    "issue_1601_kk1_embraco": {
+      "github_issue": 1601,
+      "site_hw_preflight": "hardware_verified_FC03_pass",
+      "target_KK1": "CoolesSlim VCC L1250 / 11111",
+      "live_telemetry": "VERIFIED_13_latest_4_valid_9_unknown_26_of_26_scheduled_reads",
+      "source_implementation": "NOT_REQUIRED_SAME_IDENTITY",
+      "legacy_KK2": "preserved",
+      "network_site_mutation": false,
+      "modbus_writes": "none",
+      "preceding_checkpoint_active_work": {
+        "issue": 1460,
+        "branch": "feature/1460-offline-backup-preflight",
+        "status": "review",
+        "site_cutover": false
+      },
+      "preceding_checkpoint_next_action": "Publish only the main-reconciled #1461 read-only source candidate; run exact-head CI and all required offline, dashboard, refrigeration and telemetry workflows. Merge only after GREEN and focused review; parent #1428 independent encrypted off-device backup and isolated restore remain unverified. Then proceed with next independent Ready #1522, keeping one active source implementation.",
+      "status": "completed_same_controller_physical_move",
+      "old_KK2_binding": "historically_retained_soft_unbound",
+      "new_KK1_binding": "e9a84aeb-abe5-4096-bdc1-0cb9d90d8f55",
+      "owner_approved_site_move": true,
+      "edge_registry_revision": 54,
+      "activation_id": "e6d03479-ceac-41fa-850a-fa978fc5c72b",
+      "edge_db_backup": "/var/lib/nexolab/owner-kk1-embraco-before-transfer-20261119.db",
+      "device_agent_restart": "healthy",
+      "browser_recheck": "pending",
+      "temperature_sensor_acceptance": "unverified"
+    },
+    "issue_1603_temp_probe_chart_export": {
+      "work_package": 1603,
+      "branch": "feature/1603-embraco-probes-chart-export",
+      "source_only": true,
+      "site_cutover": false,
+      "two_traces": [
+        "temperature.cabinet",
+        "temperature.evaporator"
+      ],
+      "raw_sample_quality": "unverified degC values remain null/unknown; display raw as its own unit",
+      "verified_tests": "27/27 targeted; 271/271 refrigeration module",
+      "eslint": "PASS",
+      "prettier": "PASS",
+      "typecheck": "PASS",
+      "csv": "UTC+local time, value, quality, 16-bit raw, signed raw, channel/event identifiers",
+      "history_scope": "KK1 from active binding timestamp, earlier KK2 remains PostgreSQL history",
+      "ci": "PENDING",
+      "production_deployment": "NOT_PERFORMED",
+      "temperature_scale": "UNVERIFIED",
+      "modbus_writes": "none",
+      "hardware_writes": "none"
+    },
+    "issue_1607_https_frontend_rollout": {
+      "source_pr": 1604,
+      "source_merged_main": "29a043963c6f705384f9eb66b3e8c5653ed89a0f",
+      "source": "edd04b4aabdd28c7c46ada056cc746434796bdde",
+      "site_status": "HTTPS_UI_1607_ACTIVATED_GREEN",
+      "https_build_id": "qe-NDhbsh-6WHXhvG0luq",
+      "lan_build_id": "9B-pHrz8lObcc5N_TX8F1",
+      "previous_https_source": "75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045",
+      "previous_https_build_id": "u5qAvkW0BUJHwhOMa6pHr",
+      "gateway_and_tailscale_unchanged": true,
+      "oauth_unauthenticated": "302 on 6 public routes including API and KK1",
+      "isolated_preview": "3107 source/build and four routes HTTP200",
+      "protected_loopback": "3105 source/build and four routes HTTP200",
+      "private_runtime_evidence": "/home/nexolab/commander-workspaces/nexolab-1603-release-artifacts/https-1607/activation-report-1607.json",
+      "verified_unmodified_backend_containers": 5,
+      "lan_current_source": "edd04b4aabdd28c7c46ada056cc746434796bdde",
+      "modbus_writes": 0,
+      "hardware_writes": 0,
+      "database_migrations": 0,
+      "authenticated_browser": "NOT VERIFIED",
+      "reboot_offline": "NOT VERIFIED",
+      "temperature_units": "RAW signed 16-bit registers; unverified Celsius mapping",
+      "release_authority_followup_issue": 1606
+    },
+    "issue_1609_operator_celsius": {
+      "input": "Product Owner sets coefficient 0.1 without HMI photo (2026-11-19)",
+      "original_source_quality": "unchanged unknown and value null; no rewrite",
+      "derived_celsius_in_csv": "separate operator_celsius_degC, multiplier and basis",
+      "provenance": "operator_confirmed_hardware_unverified",
+      "scope": "EMBRACO-2, cabinet and evaporator probes only",
+      "source_main_baseline": "5434f0f14b0960630b4e436b6c5f45599b5ee5a8",
+      "source_validation": "25 target tests PASS; tsc noemit PASS; touched-file ESLint PASS",
+      "site_runtime_status": "LAN and HTTPS frontend-only ACTIVATED and verified; prior sources retained",
+      "no_modbus_or_db_write": true,
+      "real_hardware_scale_verified": false,
+      "site_source_merge": "59dc14cacac70c63407afc57d3ee797e98e77f47",
+      "site_lan_build": "4QJaWhiSXkGsAyTaVtVjf",
+      "site_https_build": "qfF_dxzeeg5BUGOKOpEoc",
+      "lan_report": "/home/nexolab/commander-workspaces/nexolab-1609-release-artifacts/site-dashboard-only/activation-report-1609.json",
+      "https_report": "/home/nexolab/commander-workspaces/nexolab-1609-release-artifacts/https-1609/activation-report-1609.json",
+      "oauth_gateway_backend_unchanged": true,
+      "hardware_scale_verified": false,
+      "authenticated_browser": "NOT TESTED",
+      "offline_reboot": "NOT TESTED"
+    },
+    "issue_1613_saved_three_series": {
+      "source_sha": "52ec42fb1a9ac7bae5021f94c6d1cdc87e0c9c6e",
+      "merged_main_sha": "0516cd6181167486613ad96333938c497e640d3e",
+      "lan_runtime_build": "KySdT-zIFobbK5-JfejLS",
+      "https_runtime_build": "Pi2us7V-O6Kx151spAm_A",
+      "landed_source": "both frontend deployments GREEN",
+      "dashboard_id": "70f0e2d5-7509-4778-91bd-4807c92bc5a8",
+      "saved_version": 3,
+      "series_count": 3,
+      "operator_authenticated_api_audit": true,
+      "rollback_snapshot": "/home/nexolab/commander-workspaces/nexolab-1613-dashboard-config/before-1613.json",
+      "browser": "local authenticated Chromium 3/3 signals, no JS/API errors and mobile 390px pass",
+      "public_https_oauth_gate": "302 preserved, signed-in Google browser NOT tested",
+      "backend_ids": "preserved by activation scripts",
+      "hardware_celsius": "NOT verified",
+      "modbus_writes": false
+    },
+    "issue_1617_versitygw_go_cve": {
+      "issue": "https://github.com/eNgine9r/nexolab-platform/issues/1617",
+      "source_baseline": "0516cd6181167486613ad96333938c497e640d3e",
+      "fixed_go": "1.27.4",
+      "previous_go": "1.27.3",
+      "sha256_amd64": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
+      "sha256_arm64": "3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92",
+      "checksum_authority": "https://go.dev/dl/?mode=json verified",
+      "ci_blocker": "unapproved HIGH CVE-2026-97054 in Go stdlib usr/local/bin/versitygw",
+      "required_outcome": "Fresh fixed image trivy + full required merge gate GREEN",
+      "runtime": "SOURCE ONLY; no object storage cutover, never relax vulnerability policy",
+      "local_tests": "8/8 object-storage and telemetry packaging regression tests PASS",
+      "old_pin_test_fixed": "tests/test_object_storage_supply_contract.py now checks Go 1.27.4 and its verified official amd64/arm64 archives",
+      "merge_source_sha": "dc7573126ffaf3e6b456ee2d1e8d9cfed421d28e",
+      "merged_main_sha": "91266af356016f7e44df9121d8ef5d3f2d12f31b",
+      "required_ci": "38 PASS; no failures, Merge Gate GREEN",
+      "site": "NOT deployed; existing storage unchanged"
+    },
+    "issue_1615_csv_candidate": {
+      "branch": "feature/1615-saved-embraco-csv",
+      "scope": "append-only saved dashboard CSV source raw, signed16, operator estimated Celsius scale/basis for two exact Embraco probes only",
+      "source_tests": "7/7 focused PASS; 31/31 dashboard PASS, 1 skipped PostgreSQL-only",
+      "production_telemetry_api": "unchanged source-only CSV; no deployment",
+      "rollback": "backend release not approved yet",
+      "hardware": "scale unverified",
+      "modbus_writes": false
+    },
+    "embraco_three_series_10s_production_sampling": {
+      "observed_utc": "2026-11-20T05:29:16Z",
+      "site": "nexolab-edge-01; central PostgreSQL",
+      "scope": "edge-01 EMBRACO-2 cabinet, evaporator, compressor.speed",
+      "window": "30 min; 12 min interarrival calculation",
+      "per_metric_30_min_rows": 180,
+      "median_spacing_sec": 10,
+      "observed_range_compressor_sec": [
+        9.99,
+        10.01
+      ],
+      "observed_temperature_spacing_sec": 10,
+      "hardware_celsius_scale": "NOT verified",
+      "sampling_runtime_mutation": "none; cadence was already verified 10 seconds, regardless of global SAMPLE_INTERVAL_SECONDS=5"
+    },
+    "issue_1621_embraco_hmi_mismatch": {
+      "user_physical_hmi_celsius": 0.1,
+      "raw_2026_11_20_0722_utc": {
+        "cabinet": 65514,
+        "evaporator": 24,
+        "condenser": 3202
+      },
+      "source_old_scale": 0.1,
+      "source_provisional_candidate_scale": 0.01,
+      "hardware_scale_accepted": false,
+      "probe_hmi_mapping_accepted": false,
+      "local_tests": "36/36 targeted initial PASS",
+      "lint": "ESLint touched-file max-warnings 0 PASS",
+      "typecheck": "TypeScript tsc --noEmit PASS",
+      "site_runtime": "UNCHANGED prior frontend ×0.1; no backend deployment",
+      "backend_csv_depends_on_issue": 1622,
+      "blocked_backend_image": "nexolab/telemetry-service:issue-1615-1e5537cb-arm64",
+      "hardware_writes": false,
+      "site_space_gib": "~19 GiB free; under 20 GiB DR reserve",
+      "full_related_tests": "69/69 PASS in 16 related Vitest files",
+      "source_targeted_tests": "36/36 PASS then all 69/69 PASS",
+      "formatting": "changed file Prettier PASS",
+      "site_cutover": "not performed",
+      "hardware_calibration": "UNVERIFIED",
+      "browser_first_ci": "Initial browser PostgreSQL+S3 E2E failed exclusively on stale literal old ×0.1 and old warning text, fixed in new test contract",
+      "ci_status": "new exact-head CI pending"
+    },
+    "issue_1622_backend_csv_hmi_fix": {
+      "main_baseline": "5a32b0aa806c9b98c6a88ff2f1da6cdd8fbec05c",
+      "frontend_source": "292e4091f4de0022a06161c1141328e6bba09e3e",
+      "frontend_merge": "5a32b0aa806c9b98c6a88ff2f1da6cdd8fbec05c",
+      "backend_source_status": "SOURCE CANDIDATE ONLY, not deployed",
+      "candidate_scale": 0.01,
+      "candidate_basis": "candidate_0p01_hmi_not_calibrated",
+      "unit": "edge-01 EMBRACO-2 cabinet+evaporator only",
+      "new_source_tests": "31 passed, 1 skipped PostgreSQL-specific",
+      "original_data": "value null / quality unknown unchanged",
+      "hardware_calibration": "unverified",
+      "site_free_gib": "~19 GiB, protected 20 GiB minimum",
+      "runtime": "old current API and frontend, no cutover",
+      "required_ci": "pending"
+    },
+    "issue_1625_embraco_frontend_site_release": {
+      "source": "8854fae2fd40f4706e30a4ab2cd4183452fc753e",
+      "lan_image": "sha256:3fd6453f3d99e7972f9108c89479c4c87716bdf3fb37773a93732ca464acf42f",
+      "lan_build": "BWbEQWMGUfn-_kqZjIRoj",
+      "https_build": "N94Tr6VkW3hXQ9TkFRZNm",
+      "arm64_off_device_ci_run": 44712932452,
+      "artifact_and_runtime_hash": "PASS for LAN & HTTPS",
+      "site_activation_report": "/home/nexolab/commander-workspaces/nexolab-1625-release-8854fae2/site-activation-report-1625.json",
+      "status": "BOTH_FRONTENDS_ACTIVATED_GREEN",
+      "independent_site_paths": "5 LAN + 5 HTTPS 200; all public OAuth routes anonymous 302",
+      "backend_containers_unchanged": true,
+      "live_acquisition": "90 persisted samples for each probe/RPM in last 15m, mean 10.0s",
+      "free_disk_bytes_after": 22828228608,
+      "hardware_celsius_scale": "CANDIDATE x0.01 UNVERIFIED",
+      "physical_hmi_probe": "cabinet confirmed by Product Owner",
+      "site_backend_csv": "NOT DEPLOYED; #1428 DR hard blocker",
+      "owner_browser": "not independently verified",
+      "hardware_writes": false
+    },
+    "issue_1629_sprint_drift_reconciliation": {
+      "completed_from_review": [
+        1581,
+        1575,
+        1335,
+        1315,
+        1390,
+        1516,
+        1560,
+        1562
+      ],
+      "evidence": "each: Issue closed/completed, PR merged, NEXOLAB Merge Gate success on exact head (check-runs API), merge commit in main; re-verified 2026-11-21",
+      "meaning": "source scope completed; preserved evidence such as site_frontend_handoff=NOT_PERFORMED (#1560) and protected_site_installed=false (#1562) keeps site gates on #1564/#1587",
+      "excluded": {
+        "1611": "needs_validation may only move to ready under the state model; owner decision"
+      },
+      "baselines_changed": false,
+      "selection_changed": false,
+      "site_cutover": false
+    },
+    "issue_1522_frontend_site_release": {
+      "source": "469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
+      "artifact_run": "https://github.com/eNgine9r/nexolab-platform/actions/runs/44944285348",
+      "artifact_zip_sha256": {
+        "lan": "19e8f12426ebff56132505b8063639389290ef0d42490e01fcde1a063cb4579b",
+        "https": "479599e5fec6a7180bc27ef33b3759ae63a22c233985f0067639e3688c02ad06"
+      },
+      "verified": "zip digests == GitHub; package/artifact/runtime file SHA256 (LAN 865, HTTPS 17613); public contract identical to #1625",
+      "lan": {
+        "image": "sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715",
+        "build": "kyL7Lcf5PwHm2I6LA24-V",
+        "built_offline_on_pi": true
+      },
+      "https": {
+        "build": "smzu8X7Xp7vPyf3va7lJ7",
+        "dropin": "99-release-1522-live-freshness.conf"
+      },
+      "isolated_previews": "3125/3126 identity + routes 200, removed after release",
+      "result": "NEXOLAB_1522_BOTH_FRONTENDS_ACTIVATED_GREEN; backend container IDs identical; OAuth gate 302 unchanged; telemetry ready",
+      "not_verified": "authenticated owner browser check of Live/Stale on a 60 s channel; offline reboot",
+      "backend_changed": false,
+      "modbus_write": false
+    },
+    "issue_1638_frontend_site_release": {
+      "source": "f02954091bfa3113c2f435b71d8a7189967b4865",
+      "artifact_run": "https://github.com/eNgine9r/nexolab-platform/actions/runs/44954810847",
+      "artifact_zip_sha256": {
+        "lan": "8144a043442360b69003ad4b8b61b6b5bb8fa76d6efae270b17c2c25abac3a84",
+        "https": "278de5e0542255ef43b1e019154adb9be30e982debf95b274280f7eb4349b695"
+      },
+      "verified": "zip digests == GitHub; package/artifact/runtime file SHA256 (LAN 871 extracted, HTTPS 17619); public/runtime contracts and lockfile identical to #1522",
+      "lan": {
+        "image": "sha256:c6c5ae801e658d544f65e8e64330f789a8347baaa8e049addb83f687e05fc76a",
+        "build": "PyM62Vg07TywCAwHY6JjL",
+        "built_offline_on_pi": true,
+        "build_note": "first two builds reused stale #1522 .next via BuildKit context sync (identical size + normalised mtime); rebuilt from a tar-streamed context and verified file-by-file (849 files) against the artifact; bad images removed before activation"
+      },
+      "https": {
+        "build": "U_-FTp6Unq2wciBPuPq1f",
+        "dropin": "99-release-1638-chart-audit.conf"
+      },
+      "result": "NEXOLAB_1638_BOTH_FRONTENDS_ACTIVATED_GREEN; backend container IDs identical; OAuth gate 302 unchanged; telemetry ready; LAN+HTTPS routes 200; served HTML carries new build ids",
+      "not_verified": "signed-in owner browser check of the chart pages; offline reboot",
+      "backend_changed": false,
+      "modbus_write": false
+    },
+    "superseded_active_issue_evidence_2026-11-23T07:40:00Z": {
+      "owner_reissue_approval_at": "2026-10-11T19:58:12Z",
+      "targeted_checks": "125 passed; 1 independent-UID skip; 16 subtests passed",
+      "native_storage_export_sha256": "8235db2c53c613ea081bb2a471af7e19592a8f5a99817815c23374e82eb9f1d3",
+      "manual_workflow_dispatches": 0,
+      "packaged_authority": "not_established",
+      "new_owner_command": "not_ready"
+    },
+    "superseded_active_issue_evidence_2026-11-23T07:58:40Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "not_applicable_tooling",
+      "local_checks": "35 project-state tests OK on the Pi (1 skipped: no pwsh); new tests fail against the unfixed script; replaced unique active_issue_evidence archived, not dropped; real checkpoint --dry-run changes only event fields; validate-project-state passed",
+      "pull_request": 1708,
+      "review_clearance": "Product Owner directive 2026-11-23 and AGENTS.md autonomous execution authorization",
+      "source_merge": "pending"
+    },
+    "superseded_active_issue_evidence_2026-11-23T08:44:18Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "OWNER_SITE_EVIDENCE_REQUIRED",
+      "local_checks": "2026-11-23: dev cleanup npm cache 3544->16 KiB and 3 merged local branches; start script pass/fail paths exercised with a throwaway HOME; systemd-analyze verify clean; inventory script exercised without root (docker denied as expected)",
+      "owner_pending": "install persistent session (docs/operations/dev-session), run read-only inventory, decide manifest M1-M6, R1-R4",
+      "review_clearance": "Product Owner directive 2026-11-23 (audit and cleanup programme) and AGENTS.md autonomous execution authorization",
+      "source_merge": "pending"
+    },
+    "superseded_active_issue_evidence_2026-11-23T10:04:52Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "not_applicable_dev_infrastructure",
+      "local_checks": "tests/test_ci_gitlab_sync.py 29 tests OK on the Pi against local bare repositories (pre-receive hook verifies ci.skip); systemd-analyze verify clean on systemd 257; askpass look-alike host flaw found and fixed by test",
+      "owner_pending": "install per docs/operations/gitlab-sync.md, authenticated check-mode history comparison, first push with SHA comparison, then enable timer; synchronization NOT operational until then",
+      "review_clearance": "Product Owner directive 2026-11-23 (#1713) and AGENTS.md autonomous execution authorization",
+      "source_merge": "pending",
+      "related": "#1633 shadow GitLab CI (pipelines skipped via ci.skip until reviewed)"
+    },
+    "superseded_active_issue_evidence_2026-11-23T10:29:55Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "OWNER_SITE_EVIDENCE_REQUIRED",
+      "local_checks": "2026-11-23 reconcile merge of stack head 4be678f6 into main (81 files; governance/state keep main); device-agent suite 373 tests OK locally; CI: unit/component, device-agent builds, fleet/acquisition/offline acceptance passed; Prettier and a pytest-only test module fixed",
+      "review_clearance": "Product Owner autonomous execution authorization (AGENTS.md; overnight directive recorded 2026-11-22)",
+      "source_merge": "n/a",
+      "pull_request": 1714,
+      "blocker": "Resolved 2026-11-23: Product Owner approved the exact CVE-2026-124709 re-pin to libssl3t64 3.5.9-1~deb13u1 (PR #1723 merged).",
+      "hardware_acceptance": "OWNER: real-device read-only acceptance of XJP search, section-addressed XJP60D, Waveshare 8AI, SDM120 and persistent buses is not claimed by CI"
+    },
+    "superseded_active_issue_evidence_2026-11-23T14:23:15Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "OWNER_SITE_EVIDENCE_REQUIRED",
+      "local_checks": "telemetry-service retention/latest/metrics/health/cors/openapi tests OK on the Pi (SQLite); PostgreSQL retention test added for CI",
+      "owner_pending": "#1428 verified backup+restore; dry-run counts; then enable deletion; later VACUUM FULL window per docs/operations/postgresql-storage-reclamation.md",
+      "supersedes_draft_pr": 1552,
+      "review_clearance": "Product Owner directive 2026-11-23 (#1551/#1710) and AGENTS.md autonomous execution authorization",
+      "source_merge": "pending"
+    },
+    "superseded_active_issue_evidence_2026-11-25T08:04:24Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "pending_owner_run",
+      "incident": "2026-11-25: host moved to 192.168.1.220/24; no listeners :8082/:1884/:9000/:3000; Device Agent ok publishing to Edge broker only; HTTPS :3105 7db6e1a8 fLvuDhT8Ol-bCkGGhHBI4; lab :3104 08f1c8a4; wlan0 disconnected",
+      "data_risk": "Edge bridge max_queued_messages 10000, cleansession false: messages beyond the queue are dropped while central is unreachable; dropped counter to be recorded by diagnose, loss not assumed zero",
+      "lan_clients": "LAN build compiles http://172.18.48.66:8082 (frontend-public-contract of 7db6e1a8); other LAN clients need WP2 #1734",
+      "local_checks": "tests/test_ci_network_compat_recovery.py 9 tests OK on the Pi; selection logic exercised against the live route table read-only"
+    },
+    "superseded_active_issue_evidence_2026-11-25T08:39:44Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "not_started",
+      "wp2a": "PR #1738 merged 553bf516 (head b8212e3f, exact-head GREEN incl. Authenticated Dashboard and Refrigeration Browser acceptance): same-origin runtime API/WS resolver at all browser call sites; server fails closed without private origin; private origin may be exact Compose service telemetry-service:8082. Source only, not built or released.",
+      "next": "2b runtime contract/gateway overlay after owner diagnose output shows installed Compose authority; 2e time source"
+    },
+    "superseded_active_issue_evidence_2026-11-25T09:16:35Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "not_started",
+      "wp2a": "PR #1738 merged 553bf516 (head b8212e3f, exact-head GREEN incl. Authenticated Dashboard and Refrigeration Browser acceptance): same-origin runtime API/WS resolver at all browser call sites; server fails closed without private origin; private origin may be exact Compose service telemetry-service:8082. Source only, not built or released.",
+      "next": "2b runtime contract/gateway overlay after owner diagnose output shows installed Compose authority; 2e time source",
+      "wp2b": "PR #1740 merged (head e661b7d4, exact-head GREEN): dependency-free Node LAN gateway 0.0.0.0:3000 (dashboard + same-origin /api/v1 HTTP/WebSocket to loopback upstreams, fail-closed config, explicit 503, bounded), hardened unit, same-origin photo loading via authenticated API; 7 gateway tests on the Pi. Not installed.",
+      "wp2e": "PR #1741 open: Device Agent /health clock.synchronized (read-only adjtimex, lazy ctypes; distroless lacks libffi -> timesyncd marker fallback or unavailable) + time-source runbook. Fleet/offline acceptance pass after the libffi fix; blocked only by the container vulnerability policy (CVE-2026-107494 libssl3t64 3.5.9-1~deb13u1 no fix; CVE-2026-124851 libzstd1 fixed in +deb13u1, base image not yet rebuilt). Product Owner decision.",
+      "rtc_finding": "rpi-rtc present, hctosys=1, charging_voltage=0: no working backup battery; owner to fit rechargeable ML-2020 and enable dtparam=rtc_bbat_vchg=3000000 only for that cell"
+    },
+    "superseded_active_issue_evidence_2026-11-25T11:07:10Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "not_started",
+      "wp2a": "PR #1738 merged 553bf516 (head b8212e3f, exact-head GREEN incl. Authenticated Dashboard and Refrigeration Browser acceptance): same-origin runtime API/WS resolver at all browser call sites; server fails closed without private origin; private origin may be exact Compose service telemetry-service:8082. Source only, not built or released.",
+      "next": "2b runtime contract/gateway overlay after owner diagnose output shows installed Compose authority; 2e time source",
+      "wp2b": "PR #1740 merged (head e661b7d4, exact-head GREEN): dependency-free Node LAN gateway 0.0.0.0:3000 (dashboard + same-origin /api/v1 HTTP/WebSocket to loopback upstreams, fail-closed config, explicit 503, bounded), hardened unit, same-origin photo loading via authenticated API; 7 gateway tests on the Pi. Not installed.",
+      "wp2e": "PR #1741 open: Device Agent /health clock.synchronized (read-only adjtimex, lazy ctypes; distroless lacks libffi -> timesyncd marker fallback or unavailable) + time-source runbook. Fleet/offline acceptance pass after the libffi fix; blocked only by the container vulnerability policy (CVE-2026-107494 libssl3t64 3.5.9-1~deb13u1 no fix; CVE-2026-124851 libzstd1 fixed in +deb13u1, base image not yet rebuilt). Product Owner decision.",
+      "rtc_finding": "rpi-rtc present, hctosys=1, charging_voltage=0: no working backup battery; owner to fit rechargeable ML-2020 and enable dtparam=rtc_bbat_vchg=3000000 only for that cell",
+      "interim_state": "nxcompat0 172.18.48.66/32 boot unit active (interim until WP2c); Tailscale serve also proxies to 172.18.48.66:3000 and :8082/api (to migrate in WP2c)"
+    },
+    "superseded_active_issue_evidence_2026-11-25T14:46:28Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "not_started",
+      "wp2a": "PR #1738 merged 553bf516 (head b8212e3f, exact-head GREEN incl. Authenticated Dashboard and Refrigeration Browser acceptance): same-origin runtime API/WS resolver at all browser call sites; server fails closed without private origin; private origin may be exact Compose service telemetry-service:8082. Source only, not built or released.",
+      "next": "2b runtime contract/gateway overlay after owner diagnose output shows installed Compose authority; 2e time source",
+      "wp2b": "PR #1740 merged (head e661b7d4, exact-head GREEN): dependency-free Node LAN gateway 0.0.0.0:3000 (dashboard + same-origin /api/v1 HTTP/WebSocket to loopback upstreams, fail-closed config, explicit 503, bounded), hardened unit, same-origin photo loading via authenticated API; 7 gateway tests on the Pi. Not installed.",
+      "wp2e": "PR #1741 open: Device Agent /health clock.synchronized (read-only adjtimex, lazy ctypes; distroless lacks libffi -> timesyncd marker fallback or unavailable) + time-source runbook. Fleet/offline acceptance pass after the libffi fix; blocked only by the container vulnerability policy (CVE-2026-107494 libssl3t64 3.5.9-1~deb13u1 no fix; CVE-2026-124851 libzstd1 fixed in +deb13u1, base image not yet rebuilt). Product Owner decision.",
+      "rtc_finding": "rpi-rtc present, hctosys=1, charging_voltage=0: no working backup battery; owner to fit rechargeable ML-2020 and enable dtparam=rtc_bbat_vchg=3000000 only for that cell",
+      "interim_state": "nxcompat0 172.18.48.66/32 boot unit active (interim until WP2c); Tailscale serve also proxies to 172.18.48.66:3000 and :8082/api (to migrate in WP2c)",
+      "merged_2026_11_25": "#1738 same-origin, #1740 LAN gateway, #1748 boot-repair, #1749 plan, #1750 gateway auto-bind :80 (never tailnet), #1741 WP2e clock status, #1752 flaky test fix, #1754 clock offset saturation. Stage 1 owner command v2 (sha 8bb6eda3) prepared, not executed.",
+      "unplanned_reboot_2026_11_25": "~13:54Z reboot recovered without manual steps: nxcompat0 restored, boot-repair success, telemetry ready lag 0.13-0.16 s within ~4 min (partial A6 evidence)"
+    },
+    "superseded_active_issue_evidence_2026-11-25T16:37:58Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "owner_install_pending",
+      "local_checks": "27 contract tests on a real Unix socket with peer credentials; production read ops smoke-tested unprivileged on the Pi"
+    },
+    "superseded_active_issue_evidence_2026-11-25T19:26:23Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "UNVERIFIED: needs #1428, an approved release and the owner-provisioned broker identity (#1449)",
+      "default_off": true,
+      "slice_2_edge": "feat/1762-edge-receipt-wiring: DEVICE_AGENT_COMMITTED_RECEIPTS=disabled|enabled (default disabled; legacy PUBACK delete unchanged). Enabled: fail-closed org/node + dedicated receipt subscriber identity (mounted password file, distinct from telemetry identity) + broker-ACL attestation; CommittedReceiptQueue (no delete on PUBACK, prune only by validated postgres_committed receipt), exact node receipt topic QoS1, bounded FIFO head replay, /health receipt and disk metrics. Fake MQTT + real SQLite tests only; broker ACL, Edge receipt identity provisioning, outage and site UNVERIFIED.",
+      "merged": "Slice 1 central #1763, slice 2 Edge #1765 merged, default OFF. Next: slice 3 isolated e2e acceptance + dedicated receipt identities provisioning (gap recorded on #1762)."
+    },
+    "superseded_active_issue_evidence_2026-11-25T22:30:00Z": {
+      "hardware_verified": false,
+      "site_cutover": false,
+      "site_acceptance": "UNVERIFIED: needs #1428, an approved release and the owner-provisioned broker identity (#1449)",
+      "default_off": true,
+      "slice_2_edge": "feat/1762-edge-receipt-wiring: DEVICE_AGENT_COMMITTED_RECEIPTS=disabled|enabled (default disabled; legacy PUBACK delete unchanged). Enabled: fail-closed org/node + dedicated receipt subscriber identity (mounted password file, distinct from telemetry identity) + broker-ACL attestation; CommittedReceiptQueue (no delete on PUBACK, prune only by validated postgres_committed receipt), exact node receipt topic QoS1, bounded FIFO head replay, /health receipt and disk metrics. Fake MQTT + real SQLite tests only; broker ACL, Edge receipt identity provisioning, outage and site UNVERIFIED.",
+      "merged": "Slice 1 central #1763, slice 2 Edge #1765 merged, default OFF. Next: slice 3 isolated e2e acceptance + dedicated receipt identities provisioning (gap recorded on #1762).",
+      "slice_3_acceptance": "Slice 3 PR #1768 (feat/1762-receipt-e2e-acceptance): dynsec admin create-org-receipt-publisher (publish-only nexolab/v1/{org}/+/receipts) and create-node-receipt-subscriber (literal read-only nexolab/v1/{org}/{node}/receipts) with real-broker deny cases; Committed Receipt Acceptance workflow GREEN run 45688608839: tiny broker queue overflow observed, forged receipts not delivered, wrong-node/out-of-order/duplicate rejected without prune, two Edge restarts lossless, PostgreSQL sequences 1..248 exactly once, Edge outbox drained. Throughput: head replay 1.14 rows/s, resend after Edge restart 7.2 rows/s; 53,000 rows about 12.9 h and no convergence with 4.5 rows/s live flow (follow-up). Hardware, site broker ACL and site UNVERIFIED."
     }
   },
   "observations": [
@@ -4406,9 +5459,423 @@
         "protected_adapter": "A10Q34QC",
         "runtime_mutation": false
       }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-06T14:20:15.309Z",
+      "kind": "1532_overview_isolated_source_check",
+      "data": {
+        "issue": 1532,
+        "pr": 1533,
+        "focused_tests_passed": 7,
+        "source_blobs_match": 6,
+        "format": "PASS",
+        "eslint": "PASS",
+        "typecheck": "PASS",
+        "github_ci": "pending",
+        "browser_acceptance": "pending",
+        "production_mutation": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-06T14:33:06.620Z",
+      "kind": "1532_source_ci_green_before_checkpoint_commit",
+      "data": {
+        "head": "dd660a491d3597a5f3ab4c165b55beb92a8bad3b",
+        "ci_run": 42233327149,
+        "browser_run": 42233327115,
+        "browser_passed": 42,
+        "release_gate": "pending_protected_installer",
+        "site_mutation": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-06T14:53:23.842Z",
+      "kind": "1534_ui_checkpoint",
+      "data": {
+        "issue": 1534,
+        "tests": 28,
+        "verified_sha_files": 7,
+        "source_only": true,
+        "site_mutation": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-06T14:57:35.922Z",
+      "kind": "1532_merge_commit_recorded_as_observation",
+      "data": {
+        "issue": 1532,
+        "pr": 1533,
+        "merge_sha": "5dc924d6f42067d69ef198e95974537c27d3de4d",
+        "source_only": true
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-06T15:06:55.926Z",
+      "kind": "1534_ci_acceptance_green_premerge",
+      "data": {
+        "issue": 1534,
+        "pr": 1535,
+        "head": "693d983cd280fbb453b588303d4048b67bc879fb",
+        "core_run": 42238642725,
+        "browser_run": 42238642310,
+        "checks_green": true,
+        "browser_passed": 42,
+        "production_mutation": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-06T19:52:59.892Z",
+      "kind": "1534_merged_and_1537_test_candidate",
+      "data": {
+        "merged_issue": 1534,
+        "merge_commit": "a5e39e12eebe0eb386230b0e01285c9f0cd9cb11",
+        "new_issue": 1537,
+        "new_pr": 1538,
+        "source_only": true,
+        "site_mutation": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-06T20:01:57.324Z",
+      "kind": "1537_source_merge_and_1536_ui_checkpoint",
+      "data": {
+        "source_merged_pr": 1538,
+        "source_merge_sha": "767fa6f3b82790dba52219cc389103c6c5806797",
+        "issue": 1536,
+        "checks_isolated": 12,
+        "source_only": true,
+        "site_mutation": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-09T10:15:16.545Z",
+      "kind": "1544_ui_checkpoint",
+      "data": {
+        "issue": 1544,
+        "source_merge_previous": "b854590323e3213ad2ef32a8828de502324a4b98",
+        "verified_test_count": 8,
+        "verified_blobs": 3,
+        "read_only": true,
+        "site_mutation": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-09T10:38:06.071Z",
+      "kind": "1546_energy_source_checkpoint",
+      "data": {
+        "issue": 1546,
+        "previous_source_merge": "9caffc8f0a106f2b151ce12a15ee0e26a974bc53",
+        "tests_passed": 10,
+        "blob_count": 3,
+        "site_mutation": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-10T06:16:54.688Z",
+      "kind": "read_only_pi_preflight_observed_via_remote_connector",
+      "data": {
+        "installed_source": "ffdefc4550d71e211724de1154ffe9057f905c9c",
+        "ssd_used_percent": 97,
+        "available_gb": 7.2,
+        "docker_subnet": "172.18.0.0/16",
+        "physical_lan_subnet": "172.18.48.0/21",
+        "risk": "hard_blocker",
+        "site_mutation": false,
+        "measurement_origin": "read_only_remote_pi_preflight_2026-11-10"
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-16T12:20:53Z",
+      "kind": "1448_source_merge",
+      "data": {
+        "issue": 1447,
+        "pull_request": 1448,
+        "merge_sha": "87e3d484f0e8f0ec002cd06c56c6c0dca2f967df",
+        "verified_head_sha": "67351d3d0717a20c88a149669f24ea499179b086"
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-19T13:10:40Z",
+      "kind": "1601_embarco_kk1_runtime_blocker",
+      "data": {
+        "issue": 1601,
+        "feature_branch": "feature/1601-embraco-bus-scoped-kk1",
+        "observed_on": "nexolab-edge-01",
+        "target": "CoolesSlim VCC L1250 / KK1 / 11111",
+        "target_equipment_key": "ece48888-d73e-44d6-a11d-2804a10d4cb9",
+        "controller_bus": "commissioning-c4b6e68057fa4c7f",
+        "controller_adapter_suffix": "A10Q2SIF",
+        "unit_id": 2,
+        "fc03_hardware_preflight": "passed_hardware_verified_7_checks_4_observations_133ms",
+        "legacy_binding": "EMBRACO-2 bound to CoolJet KK2; retain unchanged",
+        "legacy_last_sample_utc": "2026-11-05T14:17:06Z",
+        "activation": "not_started_three_attempts_recovery_required_http_422",
+        "codex_execution": "blocked_usage_limit_returned_2026-11-19",
+        "provider_recheck": "NEXUS and NEXUS Raspberry tool failed internally",
+        "site_changes": false,
+        "db_writes": false,
+        "modbus_writes": false,
+        "priority": "high",
+        "release": "not_ready",
+        "note": "Authoritative live observations; no software or site deployment occurred for issue 1601."
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-11-19T13:33:09Z",
+      "kind": "1601_owner_confirmed_same_embraco_kk1_runtime_accepted",
+      "data": {
+        "issue": 1601,
+        "issue_url": "https://github.com/eNgine9r/nexolab-platform/issues/1601",
+        "owner_correction": "same_physical_unit_2_relocated_KK2_to_KK1",
+        "edge_physical_bus": "commissioning-c4b6e68057fa4c7f",
+        "adapter": "A10Q2SIF",
+        "previous_equipment_code": "CS-001",
+        "target_equipment_code": "11111",
+        "controller_telemetry_identity": "EMBRACO-2",
+        "edge_registry_revision": 54,
+        "activation_id": "e6d03479-ceac-41fa-850a-fa978fc5c72b",
+        "active_targets": 13,
+        "read_only_poll_successes": 26,
+        "read_only_poll_failures": 0,
+        "new_postgresql_latest_rows": 13,
+        "valid_metrics": 4,
+        "unknown_metrics": 9,
+        "new_last_sample_at_utc": "2026-11-19T13:29:46Z",
+        "historic_bindings_preserved": true,
+        "edge_db_backup": "/var/lib/nexolab/owner-kk1-embraco-before-transfer-20261119.db",
+        "modbus_writes": false,
+        "hardware_writes": false,
+        "owner_approved_site_transfer": true,
+        "future_site_mutations_authorized": false,
+        "hardware_temperature_inputs_verified": false,
+        "browser_acceptance": "not_run",
+        "reboot_after_activation": "not_run"
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-04T21:30:00Z",
+      "kind": "ui_redesign_pass_1_merged",
+      "data": {
+        "parent_issue": 1950,
+        "merged": [
+          {
+            "issue": 2113,
+            "pull_request": 2114,
+            "merge_sha": "8d14b445"
+          },
+          {
+            "pull_request": 2116,
+            "content": "opentelemetry-api <1.46 in FastAPI images"
+          },
+          {
+            "issue": 2113,
+            "pull_request": 2118,
+            "merge_sha": "c3270a13"
+          },
+          {
+            "issue": 2119,
+            "pull_request": 2120,
+            "merge_sha": "faee8d1f11bab2df7ee8cbf198321a433b6f46c0"
+          }
+        ],
+        "status": "merged_closed_green"
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T00:30:00Z",
+      "kind": "ui_redesign_pass_2_and_alerts_merged",
+      "data": {
+        "parent_issue": 1950,
+        "merged": [
+          {
+            "issue": 2121,
+            "pull_request": 2122,
+            "merge_sha": "8330ed50e526f9b21a9a120f66e7717c00a0dd5e"
+          },
+          {
+            "issue": 2123,
+            "pull_request": 2124,
+            "merge_sha": "aee2c31798482451bd96d4da7ad32b6a5f3fe568"
+          },
+          {
+            "pull_request": 2125,
+            "content": "state"
+          },
+          {
+            "issue": 2128,
+            "pull_request": 2129,
+            "merge_sha": "cc8b4894a92676f335d71104992214550b8d34e0"
+          },
+          {
+            "issue": 2132,
+            "pull_request": 2133,
+            "merge_sha": "88fccd58"
+          },
+          {
+            "issue": 2126,
+            "pull_request": 2127,
+            "merge_sha": "e0752ec7"
+          },
+          {
+            "issue": 2130,
+            "pull_request": 2131,
+            "merge_sha": "3178531f"
+          }
+        ],
+        "review": "Codex findings on #2127 (legend search by technical ID) and #2131 (period precision, repeated autumn hour) fixed and resolved before merge",
+        "status": "merged_closed_green"
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T04:30:00Z",
+      "kind": "ui_redesign_acceptance_packages_merged",
+      "data": {
+        "parent_issue": 1950,
+        "merged": [
+          {
+            "issue": 2135,
+            "pull_request": 2136,
+            "merge_sha": "cae81ab0416dfb559b90f3f15759dc6053133da2"
+          },
+          {
+            "issue": 2137,
+            "pull_request": 2138,
+            "merge_sha": "1bc83ea33cc91e35ff0176c6194142a35caa211a"
+          },
+          {
+            "issue": 2139,
+            "pull_request": 2140,
+            "merge_sha": "b3080d8ca79e564ee170b6308888355b1a81c923"
+          },
+          {
+            "issue": 2141,
+            "pull_request": 2142,
+            "merge_sha": "c0263d71f9e7c05db6e4b1c65f758d5b81c5e94c"
+          },
+          {
+            "issue": 2143,
+            "pull_request": 2144,
+            "merge_sha": "294c4ba9a81a8f96820340f1c6336b60622a679f"
+          },
+          {
+            "issue": 2145,
+            "pull_request": 2146,
+            "merge_sha": "214d1e565525c9b0a02f4ad36b4e729dd13db13b"
+          }
+        ],
+        "status": "merged_closed_green"
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T05:05:00Z",
+      "kind": "ui_redesign_acceptance_second_round_merged",
+      "data": {
+        "parent_issue": 1950,
+        "main": "3840f728d272869db4da3642957cfce7ca74ed0e",
+        "merged": [
+          {
+            "issue": 2148,
+            "pull_request": 2149,
+            "merge_sha": "a4d2ef82f9ff734eeb14ea0522d01341da364621"
+          },
+          {
+            "issue": 2150,
+            "pull_request": 2151,
+            "merge_sha": "bc3938bc0f033638ddbc77bf4b27045a62927be1"
+          },
+          {
+            "issue": 2152,
+            "pull_request": 2153,
+            "merge_sha": "47ee4dd593b3ee04367d2e6bd638a1f5e891c78b"
+          },
+          {
+            "issue": 2155,
+            "pull_request": 2156,
+            "merge_sha": "0a49ca1fa93178ad7bd9138c3da3b539a2046609"
+          },
+          {
+            "issue": 2154,
+            "pull_request": 2157,
+            "merge_sha": "c2b0b3fd855a54e78a2b8972151281090ab022d3"
+          },
+          {
+            "issue": 2159,
+            "pull_request": 2160,
+            "merge_sha": "311f7e1cfd96f99556a758cff0d333f8959c2694"
+          },
+          {
+            "issue": 2158,
+            "pull_request": 2161,
+            "merge_sha": "3840f728d272869db4da3642957cfce7ca74ed0e"
+          },
+          {
+            "issue": 2162,
+            "pull_request": 2163,
+            "merge_sha": "578a97a15ebe93e592b778ce51cda256a9d8505c"
+          }
+        ],
+        "production_changed": false,
+        "release_blocker": "owner approval owner-approve-images-20261204-b.sh not present; 22 GiB free"
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T06:10:00Z",
+      "kind": "ui_redesign_energy_total_and_scheme_wording_merged",
+      "data": {
+        "parent_issue": 1950,
+        "main": "7c63f22a3cec623c66054e0da2df59caf98da9ba",
+        "merged": [
+          {
+            "issue": 2167,
+            "pull_request": 2168,
+            "merge_sha": "0b06ddad6929025de43afb57d374626cdaecdc1d"
+          },
+          {
+            "issue": 2165,
+            "pull_request": 2166,
+            "merge_sha": "7c63f22a3cec623c66054e0da2df59caf98da9ba"
+          }
+        ],
+        "production_changed": false
+      }
+    },
+    {
+      "source": "github",
+      "observed_at": "2026-12-05T07:00:00Z",
+      "kind": "ui_redesign_scheme_conflict_merged",
+      "data": {
+        "parent_issue": 1950,
+        "main": "443e3f6d4a872bb45252e457930391723ef1c821",
+        "merged": [
+          {
+            "issue": 2170,
+            "pull_request": 2171,
+            "merge_sha": "443e3f6d4a872bb45252e457930391723ef1c821"
+          }
+        ],
+        "production_changed": false
+      }
     }
   ],
-  "next_action": "Finish exact-head browser acceptance #1514 and stacked source review; obtain instrument disposition for #1513, then prepare a reversible revision-checked retirement without touching live FTDI bus or history. Site cutover and hardware acceptance require separate authorization.",
+  "next_action": "Owner: approval IDs for manifests 642cb75f… and 6d782e2d…, then a decision on rollback-referenced old UI images (about 12 GB) or DR to external media; a read-only account or broker read for #1963; then DR #1428 backup.start (≥ 28 GiB), restore and the release window (rebuild the 0f810ee5 bundle after 2026-12-14). Agent: remaining #1845 residual copy (reports, sessions, Telegram mini app), #1923 e2e, AI-06 #2283.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -4417,7 +5884,7 @@
     "production_cutover_authorized": false,
     "mandatory_public_runtime_dependency": "none"
   },
-  "runtime_mutation": "none; read-only native CIDR probe and isolated source-only changes",
+  "runtime_mutation": "Approved access-service upgrade and audited retirement of obsolete inventory. No product release, hardware writes or history purge.",
   "recovery_1388": {
     "incident": 1381,
     "recovery": 1384,
@@ -4444,5 +5911,926 @@
     "owner_energy_page": "opens_after_authenticated_login",
     "new_ffdefc_energy_csv_xlsx": "UNVERIFIED",
     "google_oauth_signed_in": "UNVERIFIED"
+  },
+  "development_control_center": {
+    "programme_issue": 2065,
+    "scope": "development-only; not production, not a site release; pilot event, next_action and baselines above stay authoritative",
+    "work_packages": {
+      "2047": {
+        "pull_request": 2048,
+        "content": "read-only loopback Overview/Tasks/Events and /api/status; checkpoint and in_progress tasks ranked before the 30-task limit"
+      },
+      "2049": {
+        "pull_request": 2051,
+        "content": "exact-head GitHub status snapshot adapter"
+      },
+      "2052": {
+        "pull_request": 2053,
+        "content": "bounded Dev Supervisor SQLite outbox library; sends nothing"
+      },
+      "2063": {
+        "pull_request": 2064,
+        "content": "GitHub evidence integrated into the dashboard; draft until #2048 and #2051 merge"
+      },
+      "2061": {
+        "pull_request": 2062,
+        "content": "private mobile access preflight (Tailscale Serve, never Funnel); no network change"
+      },
+      "2067": {
+        "pull_request": 2068,
+        "content": "Dev Supervisor sender: five Claude hooks -> outbox -> existing development Telegram bot; overall 8 s send deadline; delivered records never fill the queue; Control Center notification counts"
+      },
+      "2071": {
+        "pull_request": 2073,
+        "content": "DCC-05 systemd units (WantedBy nexolab-dev-session.service, Restart=always, sandbox, limits), notification drain timer, no-root pinned releases"
+      },
+      "2072": {
+        "pull_request": 2073,
+        "content": "DCC-04B owner-only Serve access (Tailscale-User-Login), Telegram URL button and Mini App menu"
+      },
+      "2045": {
+        "pull_request": 2074,
+        "content": "Claude Code Channels in the main session only; start script resumes the main conversation with the channel; start-main-session.sh refuses duplicates"
+      },
+      "2079": {
+        "pull_request": 2080,
+        "content": "Задачі: progress (checkpoint event, next action) and recent open blockers; same in /api/status"
+      },
+      "2082": {
+        "pull_request": 2083,
+        "content": "owner package v3: template, builder, serve_tool.py and 27 stubbed end-to-end tests"
+      }
+    },
+    "merge_order": [
+      2048,
+      2051,
+      2053,
+      2064,
+      2062,
+      2068,
+      2073,
+      2074
+    ],
+    "verified": "unit/self-tests and exact-head CI per PR; loopback preview and Telegram delivery on nexolab-edge-01 (see runtime)",
+    "unverified": [
+      "Telegram Mini App and Safari on the iPhone (owner device)",
+      "behaviour across a real reboot",
+      "approval/input/limit/error notifications until they occur naturally"
+    ],
+    "boundaries": [
+      "no Telegram token read/export/rotation",
+      "no inbound Telegram commands while #2045 is deferred",
+      "no public Funnel or production route change",
+      "no root service, reboot or Docker change"
+    ],
+    "status": "runtime accepted 2026-12-03: systemd service and drain timer active, private HTTPS 9443 owner-only, Telegram notifications and Mini App menu set; Channels blocked by organization policy (Remote Control for two-way)",
+    "runtime": {
+      "service": "nexolab-dev-dcc.service active/enabled, cgroup user-1001.slice/nexolab-dev-dcc.service, listener 127.0.0.1:8765 only, release c12322f6, ~31-55 MiB, NRestarts 0 before the crash test",
+      "crash_recovery": "kill -9 of the main process 19:29:35 UTC; systemd restarted it at 19:29:46 UTC with a new PID, NRestarts=1, /api/status 200",
+      "start_after_reboot": "both units are WantedBy nexolab-dev-session.service (dependency list verified); an actual reboot is not yet observed",
+      "drain_timer": "nexolab-dev-notify-drain.timer active/enabled; last drain Result=success",
+      "serve": "9443 = HTTPS proxy of / to http://127.0.0.1:8765; 443/8443/8444/8445 and Funnel (443 only) unchanged; request from this node (owner identity) 200; forged remote headers with another login 403",
+      "telegram": "menu button = web_app DCC https://nexolab-edge-01.tail7f9b04.ts.net:9443/; outbox delivered, failed 0",
+      "production_after": "c3420ffc on LAN/8443/8444 (Dq1nFrHbUe0hDQB-ugeio) and 3105 (wj21UMHQE48_JnawRtmWi); 443 302; telemetry ready, lag 0.17 s; agent degraded only for Embraco unit 2; free 21 GiB; MemAvailable ~1.25 GiB",
+      "owner_confirmation": "Product Owner reported OWNER_PACKAGE_DONE and an independent check of DCC, HTTPS 9443, service and timer"
+    },
+    "blocked": [
+      "Claude Code Channels: organization channelsEnabled (Team Owner) — external dependency, not bypassed"
+    ],
+    "release": "~/.local/lib/nexolab-dev-dcc/current -> releases/c12322f66da809c24eaa454a04a04df8aa81fbb8 (no root); hooks call current/dev_supervisor.py",
+    "owner_package": {
+      "file": "~nexolab-dev/owner-outbox/owner-package-dcc-miniapp-v3.sh",
+      "sha256": "b0906ec69ab83c226ee544799a075b3e6660ab04f459e31813e84465f927e5f9",
+      "source": "c12322f66da809c24eaa454a04a04df8aa81fbb8",
+      "manual": [],
+      "needs_org_admin": false,
+      "superseded": [
+        "owner-package-dcc-telegram-20261203.sh.superseded",
+        "owner-package-dcc-miniapp-20261203.sh.superseded"
+      ]
+    },
+    "two_way": "official Remote Control in the Claude app (same local session and context, forwarded permission prompts, push notifications); Telegram: notifications + private Mini App; no inbound Telegram commands"
+  },
+  "ui_redesign_authorization": {
+    "granted_by": "Product Owner",
+    "granted_on": "2026-12-04",
+    "scope": "Autonomous execution of the whole NEXOLAB UI/UX redesign brief under AGENTS.md: design and technical decisions, CI fixes, screenshot review, merging working PRs after all required checks and review, checkpoint updates, taking the next Ready package without a command.",
+    "limits": [
+      "Production and irreversible actions need separate approval",
+      "Modbus is read-only",
+      "Evidence-only PRs (#2115) are never merged",
+      "On a blocker continue independent work; contact the owner only for a mandatory owner action"
+    ],
+    "first_work_package": {
+      "issue": 2113,
+      "pull_request": 2114,
+      "parent": 1950
+    }
+  },
+  "ui_redesign_progress": {
+    "updated_at": "2026-12-09T15:11:00Z",
+    "pass_1_overview_to_sensor_history": {
+      "status": "merged",
+      "work_packages": [
+        {
+          "issue": 2113,
+          "pull_request": 2114,
+          "content": "Overview sensor rows grouped by cabinet; one action to the 24-hour history of a sensor; return to the Overview"
+        },
+        {
+          "issue": 2113,
+          "pull_request": 2118,
+          "content": "«Потребує уваги» names sensor deviations; one-line status beside the list; plot in the first window"
+        },
+        {
+          "issue": 2119,
+          "pull_request": 2120,
+          "content": "cabinet «Графіки»: compact header so the plot is in the first window after the navigation"
+        }
+      ],
+      "measured_on_ci_bench": {
+        "source": "Refrigeration Browser Acceptance artifacts (bench data, two sensor rows; not the Raspberry Pi)",
+        "actions_to_sensor_24h_history": {
+          "pc_before": 4,
+          "pc_after": 1,
+          "phone_before": 5,
+          "phone_after": 1
+        },
+        "overview_plot_visible_px_1366x768": {
+          "before": 0,
+          "after_2114": 146,
+          "after_2118": 282
+        },
+        "cabinet_graphs_plot_visible_px": {
+          "pc_1366x768": 280,
+          "phone_390x844": 96
+        }
+      },
+      "evidence_pull_request_not_merged": 2115
+    },
+    "pass_2_contextual_charts_and_energy": {
+      "status": "merged",
+      "work_packages": [
+        {
+          "issue": 2121,
+          "pull_request": 2122,
+          "content": "one unit vocabulary on screen (Вт, В, А, кВт·год) for charts and /energy; the power factor is a bare number with a «cos φ» axis; files and API keep machine codes"
+        },
+        {
+          "issue": 2123,
+          "pull_request": 2124,
+          "content": "/energy: one-line meter rows, one consumption period for all meters, comparison chart in the first window, developer counters removed"
+        },
+        {
+          "issue": 2126,
+          "pull_request": 2127,
+          "content": "/energy chart series named by meter and quantity; technical IDs in tooltips and still searchable in the legend"
+        },
+        {
+          "issue": 2135,
+          "pull_request": 2136,
+          "content": "energy export dialog: series captioned with screen units and a note that the file writes units in Latin codes"
+        }
+      ],
+      "measured_on_ci_bench": {
+        "source": "Authenticated Dashboard Acceptance artifact issue-2123-first-window.json (bench data, five meters; not the Raspberry Pi)",
+        "energy_plot_visible_px_1366x768": {
+          "before": 0,
+          "after": 243
+        },
+        "energy_meter_rows_bottom_px_1366x768": 384,
+        "consumption_period_selectors": {
+          "before": 5,
+          "after": 1
+        }
+      },
+      "open_in_this_pass": [
+        "one period for the chart and the consumption figure",
+        "contextual chart items of #1804/#1638 not covered by the redesign packages"
+      ]
+    },
+    "pass_3_alerts_registry_scheme": {
+      "status": "in_progress",
+      "work_packages": [
+        {
+          "issue": 2128,
+          "pull_request": 2129,
+          "content": "/alerts: the list first, the reason in words with screen units, history in operator language, identifiers under «Технічні дані», sensor filter as a one-line disclosure"
+        },
+        {
+          "issue": 2130,
+          "pull_request": 2131,
+          "content": "from an alert to the chart of its sensor at the time of the event; a rolling period for a lasting alert, a fixed one for a finished alert"
+        },
+        {
+          "issue": 2132,
+          "pull_request": 2133,
+          "content": "search icon no longer lies over the text in the search fields of Alerts, Sessions and Reports"
+        },
+        {
+          "issue": 2145,
+          "pull_request": 2146,
+          "content": "scheme editor: a failed save names the connection failure, keeps the work and can be repeated"
+        },
+        {
+          "issue": 2143,
+          "pull_request": 2144,
+          "content": "stream status on «Графіки» in operator words instead of «live» and «Telemetry Service»"
+        }
+      ],
+      "measured_on_ci_bench": {
+        "source": "Alerts Browser Acceptance artifact issue-2128-first-window.json (one test alert; not the Raspberry Pi)",
+        "first_alert_row_top_px": {
+          "pc_1366x768": 274,
+          "phone_390x844": 373
+        },
+        "limitation": "the alerts acceptance stack rejects the telemetry WebSocket for the browser, so the chart behind the alert link is covered by the «Графіки» deep-link tests, not opened in this stack"
+      },
+      "next": {
+        "references": [
+          1918,
+          1963,
+          1853
+        ],
+        "registry_1923": "P1 done earlier (#1924, #1925, #1926, #2088); P2/P3 open"
+      }
+    },
+    "not_verified": [
+      "Raspberry Pi (the redesign is not deployed)",
+      "offline with WAN blocked",
+      "a laboratory technician's walk-through",
+      "the eight-sensor first-window case (the CI bench has two sensor rows)",
+      "real meters and real alerts (bench data only)"
+    ],
+    "acceptance_a1_a11": {
+      "document": "docs/audits/nexolab-ui-redesign-acceptance-2026-12-05.md",
+      "work_packages": [
+        {
+          "issue": 2137,
+          "pull_request": 2138,
+          "content": "evidence matrix; A11 reorder test and stored reason; A4 legend name after a rename"
+        },
+        {
+          "issue": 2139,
+          "pull_request": 2140,
+          "content": "A9: a failed save in the quick instrument form keeps the input and cannot duplicate"
+        },
+        {
+          "issue": 2141,
+          "pull_request": 2142,
+          "content": "A7: Overview → sensor history → back by keyboard and at 320/360 px; no product defect found"
+        },
+        {
+          "issue": 2145,
+          "pull_request": 2146,
+          "content": "A10: failed save of the scheme and retry; exact saved position"
+        },
+        {
+          "issue": 2148,
+          "pull_request": 2149,
+          "content": "A10: touch placement and drag at 360 px, unsaved work kept when leaving is refused; phone fixes (photo into reach, cabinet name); top bar asks"
+        },
+        {
+          "issue": 2150,
+          "pull_request": 2151,
+          "content": "A4: a measurement taken before a rename stays in the statistics and the CSV"
+        },
+        {
+          "issue": 2152,
+          "pull_request": 2153,
+          "content": "A1: a deviation and a stale channel together inside the first window on PC and phone; summary wording"
+        },
+        {
+          "issue": 2154,
+          "pull_request": 2157,
+          "content": "A8: the export preview names the part of the period without measurements"
+        },
+        {
+          "issue": 2162,
+          "pull_request": 2163,
+          "content": "A3: a measured zero and a negative reading in the panel, statistics and CSV; no defect found"
+        },
+        {
+          "issue": 2158,
+          "pull_request": 2161,
+          "content": "A6: the Overview during a lost connection and after recovery; outages explained in operator words"
+        },
+        {
+          "issue": 2173,
+          "pull_request": 2177,
+          "content": "A10: two operators on one scheme — the saved version is shown without losing the draft"
+        },
+        {
+          "issue": 2179,
+          "pull_request": 2180,
+          "content": "A9: unsaved input in the instrument wizard is not dropped silently"
+        },
+        {
+          "issue": 2181,
+          "pull_request": 2182,
+          "content": "A8: the energy export starts from the period of the chart on the screen"
+        },
+        {
+          "issue": 2183,
+          "pull_request": 2184,
+          "content": "A9 in the browser on a bench with a simulated Device Agent: cut save, retry, corrected address, one active record, readings"
+        },
+        {
+          "issue": 2186,
+          "pull_request": 2187,
+          "content": "A6 partial reply: a placed sensor without a measurement keeps its Overview row"
+        },
+        {
+          "issue": 2188,
+          "pull_request": 2189,
+          "content": "A3: keyboard zoom on charts; arrow steps and focus on a new reading tested"
+        },
+        {
+          "issue": 2208,
+          "pull_request": 2209,
+          "content": "A10: the browser's Back button asks before unsaved work is lost"
+        }
+      ],
+      "bench_evidence": {
+        "yes": [
+          "A1",
+          "A2",
+          "A3",
+          "A4",
+          "A5",
+          "A7",
+          "A8",
+          "A9",
+          "A10",
+          "A11"
+        ],
+        "partly": [
+          "A6"
+        ],
+        "note": "A6: lost API, sensor error and a partial reply are shown on the bench; operation with the WAN blocked is a site check. A9 uses a simulated Device Agent and instrument."
+      },
+      "site_only": "A6 without WAN, and every scenario on the Raspberry Pi and with a laboratory technician, are not verified",
+      "open_gaps": [
+        "A6 with the WAN blocked: site check after the release",
+        "A9 with a real Device Agent and instrument: owner hardware acceptance (#1699), after DR #1428",
+        "every scenario on the Raspberry Pi and with a laboratory technician"
+      ]
+    },
+    "phone_chart_first_window": {
+      "issue": 2159,
+      "pull_request": 2160,
+      "viewport": "390x844",
+      "cabinet_plot_px_before": 96,
+      "cabinet_plot_px_after": 229,
+      "data": "CI bench"
+    },
+    "pass_2_energy_one_page_period": {
+      "issue": 1927,
+      "state": "open: one consumption period for all meters is merged (#2124); the chart keeps its own period",
+      "blocked_part": "the chart is limited to 7 days; a month on the chart needs aggregated history, and its availability on the installed server was not checked",
+      "next": "one page period for the consumption figure and the chart"
+    },
+    "pass_2_energy_total": {
+      "issue": 2165,
+      "pull_request": 2166,
+      "rule": "a number only when every meter has a confirmed figure for the same stretch of time (5 minutes tolerance at both edges)",
+      "bench": "27,13 кВт·год for five meters; chart first window 213 px at 1366x768"
+    },
+    "pass_3_scheme_validation_wording": {
+      "issue": 2167,
+      "pull_request": 2168
+    },
+    "pass_3_scheme_version_conflict": {
+      "issue": 2170,
+      "pull_request": 2171,
+      "follow_up": {
+        "issue": 2173,
+        "pull_requests": [
+          2177,
+          2178
+        ]
+      },
+      "content": "after a refused save the saved scheme is shown read-only with the differences; return to the kept work; take the saved version after a confirmation, without a write; the look reads past the client caches",
+      "evidence": "component tests; Refrigeration Browser Acceptance with two browser contexts as two operators (run 48270442428; clean 360 px picture in run 48272737248)",
+      "not_verified": "two operators on the working installation"
+    },
+    "goal_2026_12_09": {
+      "set_by": "Product Owner",
+      "done_when": "every criterion A1–A11 has PASS evidence in the acceptance matrix; all needed PRs merged after GREEN; the approved artifact with a verified SHA deployed on nexolab-edge-01 (LAN and :443); post-release checks confirm versions, live data, A6 without WAN and the scenarios that need the Raspberry Pi or a technician",
+      "separately_agreed": [
+        "cleanup that deletes",
+        "production cutover",
+        "physical actions"
+      ],
+      "forbidden": [
+        "Modbus write"
+      ]
+    },
+    "pass_3_instrument_wizard_unsaved_guard": {
+      "issue": 2179,
+      "pull_request": 2180,
+      "parent": 1923,
+      "content": "only the operator's own edits count as unsaved input; the adapter poll never raises the question; back link, sidebar, top bar and reload ask; «Почати новий прилад» asks before dropping corrections"
+    },
+    "release": {
+      "plan": "docs/operations/redesign-release-candidate.md",
+      "state": "candidate built and verified in CI; not staged, not deployed",
+      "live_verified_2026_12_09": {
+        "lan": "c3420ffc309a92be5902be347f5e3465b1d4c10d / Dq1nFrHbUe0hDQB-ugeio",
+        "https_443": "3ac0322f7cd963d2c7b353a994d9cd4b2efd8e58 / itY9N5vVN13BEyDityWd-"
+      },
+      "ssd": {
+        "free_gib": 21.61,
+        "free_gib_before_dev_worktree_cleanup": 19.38,
+        "lan_prepare_needs_gib": 23.67,
+        "growth_gib_per_day": 0.45,
+        "broker_eligible_total_gib": 22.17,
+        "issue": 1877,
+        "free_gib_2026_12_09_1245utc": 20.17,
+        "free_gib_2026_12_09_1430utc": 20.14,
+        "free_bytes_2026_12_09_1505utc": 21806923776,
+        "free_bytes_2026_12_09_2335utc": 22741110784,
+        "free_bytes_2026_12_10_0627utc": 22707929088,
+        "free_bytes_2026_12_10_0727utc": 25579417600,
+        "free_bytes_2026_12_10_0805utc": 23338643456,
+        "free_bytes_2026_12_10_0838utc": 23331266560,
+        "free_bytes_2026_12_10_1054utc": 23221784576,
+        "free_bytes_2026_12_10_1154utc": 23199633408,
+        "short_of_lan_gate_gib": 2.27
+      },
+      "owner_request": {
+        "request": "site checks by people: section 10 (personal Overview), A6 without WAN, sections 4 (keyboard) and 5-8, A9 with a real instrument",
+        "evidence": "release receipts 953, 955, 956; docs/operations/redesign-site-checks-2026-12.md",
+        "site_checks": "docs/operations/redesign-site-checks-2026-12.md"
+      },
+      "candidate": {
+        "source": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147",
+        "workflow_run": 48430020719,
+        "artifacts_expire": "2026-12-16",
+        "lan": {
+          "artifact": 16347028368,
+          "build": "HDirBYhj0ty9jq10RZJGQ",
+          "sha256": "88415ad8c5e5119aee306346b35bdced11b5b0005224622d71854fd837ab77f2",
+          "contract": "PASS same-origin"
+        },
+        "https_443": {
+          "artifact": 16344689188,
+          "build": "P1HmAuSdfiMPg9ZUGUtH1",
+          "sha256": "fb7c23c93d3f50228053e28822c93cb6b2887a7a37c2b3491bec0ac908416225",
+          "contract": "PASS external origin"
+        },
+        "verified": "ZIP digest equals the GitHub digest, CRC, source SHA, 12 internal checksums, contracts; copies removed, inbox and broker not touched"
+      },
+      "superseded_candidates": [
+        "4ac8eca042b829cab05f5d308385bb8d31f118b0",
+        "beb3665c1b24c92d3e52cb185904af36e81eb29c"
+      ],
+      "owner_step_1": {
+        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-20261209.sh",
+        "sha256": "c4ec819671af126e6b26deba5e0e20ee8d2623de4f915d0179809367c77c6e88",
+        "run_by_owner": "2026-12-09T14:54Z",
+        "executed": [
+          {
+            "op": "storage.remove-images",
+            "manifest": "bd1d7115289807feb936f507adcc56a25bde2fc17a509f55ff04254a38db3af4",
+            "receipt": 888,
+            "freed_bytes": 968904704
+          },
+          {
+            "op": "storage.remove-inbox-artifacts",
+            "manifest": "4ac872ed68f366e8ea6dba2b3a56bdce7d43ad8f0e3bd5940c4ae47aea0c10a2",
+            "receipt": 889,
+            "freed_bytes": 226385920
+          }
+        ]
+      },
+      "owner_step_2": {
+        "script": "~nexolab-dev/owner-outbox/owner-package-release-space-2-20261209.sh",
+        "sha256": "6aed37eb180a7106890c19a2b9488350963486e222f655789cd9d5552f8304f8",
+        "run_by_owner": "2026-12-10T06:11Z",
+        "report": "~/operator-inbox/owner-report-release-space-2-20261209.txt",
+        "report_sha256": "5fc505e39ab1cb7bfb1198d17fa82350a4507b028db74d7db076773d20d45a9c",
+        "approvals": "none: neither manifest passed the per-checkout check; reasons were printed to the owner's terminal only",
+        "findings": [
+          "no process or container uses workspaces 1518 or 1520",
+          "legacy unit inactive since 2026-11-27; 7 of its 12 mandatory writable paths are missing, so by its configuration it cannot start (not tried)",
+          "records naming 1518: 12 (4 in its drop-in, 8 in the 1518 test scripts); naming 1520: 49 (4 in its drop-in, 45 in two repository files across development checkouts)"
+        ],
+        "removed": "nothing"
+      },
+      "owner_step_3": {
+        "prepared_package": "~nexolab-dev/owner-outbox/owner-package-release-space-3-20261210.sh (not used)",
+        "owner_report": "~/operator-inbox/owner-report-release-space-approved-20261210.txt",
+        "owner_cleanup": "free 22397972480 -> 25485676544 B; 1518 drop-in retired as .retired-20261210; unpacked release directories of 1518 and part of 1520 removed by the owner",
+        "owner_condition": "release preparation needs a fresh measurement; production activation needs owner approval",
+        "executed": [
+          {
+            "op": "storage.remove-workspaces",
+            "manifest": "95403d82308b41c02792bb7badb83cc32919001944beed9fb456ce0b9d995803",
+            "receipt": 900,
+            "removed": 5,
+            "bytes": 123359232
+          }
+        ]
+      },
+      "host_restart_2026_12_10": "06:43-06:46 UTC, reason not visible to the development account; no interrupted operation; identities unchanged",
+      "released_2026_12_10": {
+        "source": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147",
+        "owner_approval": "in the session on 2026-12-10: storage.cleanup-regenerable and activation, LAN then :443, automatic rollback; keep the 7db6e1a8 ZIPs",
+        "receipts": {
+          "cleanup_regenerable": [
+            903,
+            907
+          ],
+          "lan_prepare": 904,
+          "lan_execute": 910,
+          "https_prepare": 912,
+          "https_execute": 913
+        },
+        "lan": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147 / HDirBYhj0ty9jq10RZJGQ",
+        "https_443": "8a162f49ca1e553079e6f7bf50d64e9fe6d8e147 / P1HmAuSdfiMPg9ZUGUtH1",
+        "rollback": "not needed; targets c3420ffc (LAN) and 3ac0322f (:443) kept",
+        "post_release_reads": "identities, pages 200 on both interfaces, sign-in gate, telemetry ready and storing, only the dashboard container changed, 2 of 12 switches",
+        "not_verified": [
+          "live readings seen by a signed-in operator",
+          "A6 with the WAN disconnected",
+          "technician walk-through",
+          "two operators on one scheme (#2173)",
+          "real phone",
+          "real meters and alerts",
+          "real Device Agent and instrument (#1699 after DR #1428)"
+        ]
+      },
+      "site_checks": {
+        "sheet": "docs/operations/redesign-site-checks-2026-12.md",
+        "performed": "none yet",
+        "a6_static_reading": "nine LAN pages and the 36 files they load at once name no other host; not the WAN test",
+        "host_restart_issue": 2221
+      },
+      "overview_modules_2224": {
+        "issue": 2224,
+        "pull_request": 2225,
+        "state": "released to the Raspberry Pi on 2026-12-10 (LAN and :443 on 13496544); site check section 10 pending",
+        "storage": "browser localStorage, key nexolab.overview.layout.v1:<mode>:<organization>:<identity>",
+        "server_changes": "none",
+        "new_dependencies": "none",
+        "site_checks": "docs/operations/redesign-site-checks-2026-12.md, section 10, after the next release",
+        "next_release": "done"
+      },
+      "host_moved_2026_12_10": "moved by the owner; down 10:41-10:47 UTC; new LAN address; services recovered by themselves; identities unchanged",
+      "next_candidate": {
+        "source": "13496544e11e99289a89f6b1247d3fbfef8537de",
+        "workflow_run": 48537601723,
+        "artifacts_expire": "2026-12-17",
+        "lan": {
+          "artifact": 16403206056,
+          "build": "aFeKNqyDVztv8ZgI9-5aj",
+          "sha256": "5cef6e1e01ea23840aa57d0c6921ab501d55b1b06ea49b5a5b4173dc43493304",
+          "contract": "PASS same-origin"
+        },
+        "https_443": {
+          "artifact": 16401332590,
+          "build": "y_Sh4-BApPSXvEN04KCLW",
+          "sha256": "4b970ec082444e7edc0cb460bc89e7f38e8ccc7aba98b82ff7112ed7a70fddab",
+          "contract": "PASS external origin"
+        },
+        "verified": "ZIP digest equals the GitHub digest, CRC, source SHA, 12 internal checksums, contracts; copies removed, inbox and broker not touched",
+        "replaces": "LAN 8a162f49/HDirBYhj0ty9jq10RZJGQ and :443 8a162f49/P1HmAuSdfiMPg9ZUGUtH1",
+        "staged": "released 2026-12-10",
+        "lan_prepare": {
+          "at": "2026-12-10T18:23:05Z",
+          "receipt": 947,
+          "result": "PREVIEW_GREEN; PREVIEW_IDENTITY_VERIFIED 13496544e11e aFeKNqyDVztv8ZgI9-5aj; ROLLBACK_IDENTITY_VERIFIED 8a162f49ca1e; STAGE2_CHECK_PASS NO_WRITES",
+          "production_changed": false,
+          "archived_stage": "nexolab-wp2c-stage2-8a162f49-archived-20261210T182046Z",
+          "free_gib": {
+            "before_zip": 23.93,
+            "zip_staged": 23.74,
+            "after_build": 20.31,
+            "after_cache_cleanup": 22.51
+          },
+          "cache_cleanup_receipt": 948,
+          "execute": "awaits the owner's separate confirmation"
+        }
+      },
+      "owner_step_4_result": {
+        "ran": "2026-12-10T17:31:46Z",
+        "approved": "storage.remove-images manifest 3a4ef0a0… only",
+        "removed": "nexolab/dashboard:wp2c-stage2-206c841fccb2-arm64, broker receipt 934, 0.85 GiB",
+        "not_approved": "checkout manifests fc578136… and ce39f864…: 15 checkouts absent, 16 are linked worktrees",
+        "free_gib_after": 22.48,
+        "needed_gib": 23.88
+      },
+      "released_2026_12_10_overview": {
+        "source": "13496544e11e99289a89f6b1247d3fbfef8537de",
+        "confirmed_by_owner": "2026-12-10 evening: LAN first, :443 after a successful check, automatic rollback on failure",
+        "lan": {
+          "build": "aFeKNqyDVztv8ZgI9-5aj",
+          "prepare_receipt": 947,
+          "execute_receipt": 953,
+          "at": "2026-12-10T19:28:23Z",
+          "result": "STAGE2_FRONTEND_GREEN"
+        },
+        "https_443": {
+          "build": "y_Sh4-BApPSXvEN04KCLW",
+          "prepare_receipt": 955,
+          "execute_receipt": 956,
+          "at": "2026-12-10T19:37:48Z",
+          "result": "HTTPS_FRONTEND_GREEN"
+        },
+        "rollback_needed": false,
+        "rollback_targets": "LAN 8a162f49/HDirBYhj0ty9jq10RZJGQ; :443 8a162f49/P1HmAuSdfiMPg9ZUGUtH1",
+        "read_after": "identities on both interfaces; 13 running containers, only the dashboard changed image, healthy; pages 200; sign-in gate 200; public address 302; telemetry ready; bundles contain the Overview customisation code",
+        "free_gib_after": 21.84,
+        "switches_last_24h": "4 of 12",
+        "not_verified": "the personal Overview as a signed-in person sees it (site sheet section 10); Tailscale :8443/:8444 not reachable from the development session"
+      }
+    },
+    "pass_3_instrument_flow_1923": {
+      "parent": 1923,
+      "merged": [
+        {
+          "issue": 2190,
+          "pull_request": 2191,
+          "content": "missing input and address range explained"
+        },
+        {
+          "issue": 2192,
+          "pull_request": 2193,
+          "content": "server refusals in the operator's words"
+        },
+        {
+          "issue": 2195,
+          "pull_request": 2196,
+          "content": "address scan announced in steps of 25"
+        },
+        {
+          "issue": 2197,
+          "pull_request": 2198,
+          "content": "the form checked at 375 px"
+        },
+        {
+          "issue": 2199,
+          "pull_request": 2200,
+          "content": "the wizard keeps its step after the first save"
+        },
+        {
+          "issue": 2201,
+          "pull_request": 2202,
+          "content": "Ukrainian wording without internal names in the wizard, the list of connections and the network search"
+        },
+        {
+          "issue": 2210,
+          "pull_request": 2211,
+          "content": "one known address checked alone instead of a search of all 247"
+        }
+      ],
+      "open": [
+        "the rest of the network search wording"
+      ]
+    },
+    "inventory_1963": {
+      "issue": 1963,
+      "device_agent_side_2026_12_09": {
+        "registry_targets": 247,
+        "polled_targets": 45,
+        "active": 54,
+        "disabled": 40,
+        "discovery_only": 149,
+        "reserve": 4,
+        "retired": 0
+      },
+      "blocked_part": "the server inventory needs read access the dev session does not have"
+    },
+    "charts_ukrainian_labels": {
+      "issue": 2194,
+      "pull_request": 2207
+    }
+  },
+  "dixell_commissioning_2230": {
+    "issue": 2230,
+    "runbook": "docs/operations/dixell-k115-k125-commissioning.md",
+    "stage": "all 11 programmed (owner preflight 66/66); K120 old record at 7 disabled; move code PR #2264, sensorless registration PR #2266; waits for #1447, DR #1428 and owner approval",
+    "read_at": "2026-12-10T18:44:42Z",
+    "registry_revision": 57,
+    "monitored": {
+      "K115": {
+        "bus": "rs485-sdm120",
+        "addresses": "1-6",
+        "inputs_active": 6,
+        "status": "confirmed in monitoring; input 1 problem (#2227)",
+        "marking_link": "derived from input count; owner confirms"
+      },
+      "K120": {
+        "bus": "rs485-sdm120",
+        "addresses": "7-12",
+        "inputs_active": 2,
+        "inputs_reserve": 4,
+        "status": "confirmed in monitoring (2 inputs); 4 planned",
+        "marking_link": "derived from input count; owner confirms"
+      }
+    },
+    "planned": {
+      "markings": [
+        "K116",
+        "K117",
+        "K118",
+        "K119",
+        "K121",
+        "K122",
+        "K123",
+        "K124",
+        "K125"
+      ],
+      "status": "waiting for programming",
+      "proposed_address_blocks_on_rs485_sdm120": "13-18, 19-24, 25-30, 31-36, 37-42, 43-48, 49-54, 55-60, 61-66 (proposals only)"
+    },
+    "findings": [
+      "activation gate 75 %: bus rated 58.7 % with 8 inputs at 10 s; one more controller at 10 s refused; 66 inputs on one bus need >= 65 s",
+      "K120 2->6 inputs: no in-place attached-count change in the current Device Agent; needs an agent change gated by DR #1428",
+      "no adapter available for isolated search (#1481)",
+      "wizard needs a signed-in user with equipment.manage; the agent verifies read-only",
+      "no operator action takes an activated controller out of polling; recovery path (registry lifecycle change to disabled by a user with equipment.manage, or physical disconnection) is agreed with the owner before the first activation"
+    ],
+    "changed_on_pi": "nothing",
+    "owner_inputs": [
+      "program the addresses of the nine controllers at the keypad and send the table marking -> first address -> connected inputs",
+      "decision on the polling interval per stage (runbook section 8.3)",
+      "agreement on the recovery path before the first activation",
+      "confirmation of K115/K120"
+    ],
+    "topology": "owner 2026-12-10: the nine new controllers are already on rs485-sdm120 with K115 and K120, not programmed",
+    "input_1_k115_2227": {
+      "read_at": "2026-12-10T20:45:00Z",
+      "log_window_minutes": 30,
+      "address_1_failed_reads": "180 of 180",
+      "pattern": "reply starts with address 1 and function 03, breaks from the third byte with varying values; 6 checksum mismatches",
+      "addresses_2_8_failures_same_window": 3,
+      "since_agent_start": "2124 protocol errors, 54 timeouts, 1 valid reading at address 1; 99.5-100 % on addresses 2-8",
+      "hypothesis": "more than one device answers address 1 (unprogrammed controllers at the factory address); not verified",
+      "confirmation": "owner programs the addresses or disconnects the new branch for a minute; agent reads only"
+    },
+    "interval_table": "30 s up to 5 controllers on the line, 60 s up to 10, about 90 s for all 11 (gate 75 %, request budget 0.367 s, two requests per input)",
+    "address_map": {
+      "K115": 1,
+      "K116": 7,
+      "K117": 13,
+      "K118": 19,
+      "K119": 25,
+      "K120": 31,
+      "K121": 37,
+      "K122": 43,
+      "K123": 49,
+      "K124": 55,
+      "K125": 61
+    },
+    "checklist": "docs/operations/dixell-programming-checklist.md",
+    "freshness_note": "running server: fixed 30 s freshness for the scheme and the cabinet card; a 90 s line is piloted on K120 only; pause up to T+15 s, loss above 2T+15 s or a connection/sensor fault record",
+    "address_map_decided": "owner 2026-12-11; the map of 2026-12-10 (K116 13 ... K119 31) is superseded",
+    "k120_move": "PR #2264 (#2261): re-address keeps identity; old record at 7 must stay disabled until the move; K116 at 7 only after",
+    "can_proceed": "K117-K119, K121-K125 at 13, 19, 25, 37, 43, 49, 55, 61 through the standard wizard",
+    "after_restart_2026_12_11": "host restart 08:42 UTC: K115 input 1 reads; K115 inputs 2-4 and K120 input 2 only protocol errors; agent unchanged; owner asked about line changes",
+    "sensorless": "PR #2266 (#2265): profile dixell-xjp60d-sections-0, zero polling targets, registry state «Без датчиків»",
+    "k115_errors_2227": "2026-12-11 11:18-11:33 UTC: 0 exhausted retries, first-attempt timeouts 4.3-17.5 %, value age <= 5 s; cause was the address conflict",
+    "prs": {
+      "2264": "8e294d94 green except #1447",
+      "2266": "ac4e0d32 green except #1447"
+    }
+  },
+  "out_of_service_2239": {
+    "issue": 2239,
+    "frontend": "merged (#2243), part of the candidate 284ff067; controls in the equipment passport, a banner on the cabinet screen while a window is declared",
+    "backend": "PR #2241 rebased onto main: migration 20261210_0045, PUT /api/v1/equipment/{id}/out-of-service, full browser scenario",
+    "backend_blocked_by": "vulnerability exception #1447 (Product Owner decision, draft #2244); then DR #1428 for activation",
+    "production": "a frontend-only release names the mode as unavailable; not verifiable on the Raspberry Pi until the backend is activated",
+    "evidence": "bench (CI) only"
+  },
+  "section_count_change_2236": {
+    "issue": 2236,
+    "pr": 2245,
+    "layers": "Device Agent and Telemetry Service; the ordinary wizard is the operator path, no frontend change required",
+    "rules": "same bus and first address with a higher section count is the same instrument; one outstanding activation per address range; one active registration per instrument; rollback restores the earlier count",
+    "open": "acceptance with a real instrument; merge blocked by #1447; activation needs DR #1428 and the owner's approval",
+    "evidence": "CI: Device Agent suite and a service-level whole-path test (two probes, six, rollback) with a simulated agent"
+  },
+  "vulnerability_exception_1447": {
+    "decision": "owner 2026-12-11: 17 exact tuples through 2026-12-24, CI and merge only, no renewal",
+    "pr": 2244,
+    "merge": "3812e26b"
+  },
+  "release_candidate_ce27c7ff": {
+    "source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
+    "built_by": "Frontend Release Artifact run 48684570964",
+    "lan": {
+      "github_artifact": 16473714426,
+      "build_id": "WbQZ3lI3gD-0bA_qrpmvw",
+      "zip_sha256": "164b3cf071ba70130a89826ba43f287e98618fae554857afbb447fb503d0e54c",
+      "contract": "PASS same-origin"
+    },
+    "https": {
+      "github_artifact": 16472339761,
+      "build_id": "3NNd0NPEC4wprBm_V4JN7",
+      "zip_sha256": "20d6d3c348e0c2e660152be76332b7f539673f8e835984900db929b6a27c5467",
+      "contract": "PASS external origin"
+    },
+    "verified": "development host, without unpacking: digest, CRC, source commit, inner checksums, contract",
+    "adds_over_live": [
+      "#2238 Overview power card",
+      "#2243 frontend of «Поза роботою»",
+      "#2248 Energy startup",
+      "#2250 Live address state",
+      "#2253 focus returns to the opener of the Overview sensor dialog",
+      "#2256 focus kept inside a module across a layout change"
+    ],
+    "supersedes": "candidates 5785f55d (run 48678724288) and 284ff067 (run 48671984847), verified and never released",
+    "status": "released 2026-12-11 (LAN receipt 980, :443 receipts 983/984); no rollback",
+    "free_space_gib": 22.5,
+    "required_for_lan_prepare_gib": 23.88,
+    "replaces": "LAN 13496544 build aFeKNqyDVztv8ZgI9-5aj; :443 13496544 build y_Sh4-BApPSXvEN04KCLW"
+  },
+  "release_2026_12": {
+    "source": "0f810ee5074a352cdb5ccd9e1f8ee8b78b539171",
+    "bundle_run": 48808672202,
+    "plan": "docs/operations/backend-agent-activation-after-dr-1428.md",
+    "free_gib": 22.16,
+    "needs_gib": 33,
+    "dr_1428": "A2 not run (space); B, C, D owner",
+    "bundle_conclusion": "success (build, load and prove disconnected runtime)",
+    "bundle_artifact": "nexolab-offline-arm64-runtime-0f810ee5074a-tooling-0f810ee5074a",
+    "bundle_artifact_bytes_mib": 576,
+    "bundle_artifact_digest": "sha256:6219c1c68d371c5dc33530d042d0b25fa811cedbdca95ff860a77dd7a636af42",
+    "bundle_artifact_expires": "2026-12-14T15:45:09Z",
+    "free_measured_at": "2026-12-11T15:59:36Z"
+  },
+  "smart_layout_ai_lite": {
+    "programme": "epic #2272; SL #2273–#2276, AI #2277–#2288",
+    "merged": {
+      "SL-01": "f6a1f937",
+      "SL-02": "c0bea96a",
+      "SL-03": "1c36159a",
+      "SL-04_part_1": "f2f227b4",
+      "AI-00": "ab10851d",
+      "AI-01": "e0b51121",
+      "AI-03": [
+        "76cdfc11",
+        "0ba30dd7",
+        "493d99f4",
+        "67c33cd8"
+      ],
+      "SL-04_part_2": "c7cf791b",
+      "AI-02": "34ac6fb9",
+      "AI-05": "83ebc514",
+      "AI-07": "8f44b891",
+      "AI-09": "28a842f1",
+      "AI-08_part_1": "2e3efe98",
+      "AI-11_part_1_switch": "dc14c05a",
+      "AI-08_part_2": "7a075dd1"
+    },
+    "review": {},
+    "model_decision": "none accepted (2026-12-11); planning below target; 0.6B rejected as explainer (sign); 1.7B 100 % fidelity but above the Pi 1 GiB limit; nothing on the Pi",
+    "in_release_0f810ee5": false,
+    "migration": "0046 (SL-02)",
+    "production": "not deployed; needs its own verified update package and owner approval",
+    "update_package_plan": {
+      "doc": "docs/operations/smart-layout-ai-lite-update-package.md",
+      "merge": "8650e007",
+      "backend_rollback": "schema downgrade to 0045 with the new image; rehearsal on the DR copy required"
+    },
+    "scheme_sensor_limit": 48,
+    "next": {
+      "AI-06": 2283
+    },
+    "ai_in_release": "off by default (NEXT_PUBLIC_NEXOLAB_ASSISTANT not set by release scripts); turning on needs owner approval (AI-11)"
+  },
+  "space_cleanup_2026_12_11": {
+    "approval": "owner 2026-12-11, items a–e through the Operator Broker with conditions",
+    "clean_manifests": {
+      "642cb75f44afe17a488ffb3cdbf5689f0c3dfadd72524c1e84f02527c993f49f": "image wp2c-stage2-8a162f49, 1.27 GB",
+      "6d782e2d3248d444591244d59c87eb15eb80cf50f6a292408ec332eb5b8f8857": "two c296c58f frontend copies, 0.39 GiB"
+    },
+    "status": "waiting for owner approval IDs; nothing removed",
+    "target_reachable": false,
+    "free_bytes": 23516692480
+  },
+  "redesign_copy_2026_12_12": {
+    "merged": {
+      "1923_wizard": "6d4cfaaf",
+      "1923_registry": "de7dbd38",
+      "1845_cabinet_screens": "f2c24272",
+      "1845_reports_sessions_nodes": "8818b48c",
+      "1845_telegram_demo_nodes": "e1f1454a"
+    },
+    "open": [
+      "#1923 e2e for quick form, registry and P1 cases",
+      "#1845 authenticated before/after screenshots (needs a release or a bench with a session)"
+    ]
+  },
+  "frontend_reconciliation_2337": {
+    "observed_at": "2026-12-12T17:08:40Z",
+    "source": "GET /api/runtime-identity at the LAN gateway, Docker dashboard, HTTPS upstream and legacy lab upstream, plus the active Stage 2 execute report and #1877 release receipts",
+    "live_release_record": "release_candidate_ce27c7ff",
+    "legacy_lab_source": "08f1c8a4ed9212c25697d338583845bed5218ee5",
+    "next": "#2330 requires the same-origin artifact and gateway verification. Resolve network recovery, Stage 3, Compose and rollback checks before retiring the Docker dashboard.",
+    "retention": "Keep 13496544 for rollback. Hold the 6d782e2d manifest pending reference review against receipt 235. No release, image or backup removed."
   }
 }

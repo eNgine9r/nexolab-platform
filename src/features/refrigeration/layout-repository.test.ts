@@ -4,6 +4,8 @@ import type { LayoutPlacement } from "./layout-editor";
 import {
   createLayoutDraft,
   InMemoryRefrigerationLayoutRepository,
+  layoutIssuesText,
+  layoutIssueText,
   validatePlacements,
 } from "./layout-repository";
 
@@ -212,5 +214,49 @@ describe("validatePlacements", () => {
         message: "A layout must contain at least one sensor placement.",
       },
     ]);
+  });
+});
+
+describe("validation issues in operator words (#2167)", () => {
+  it("says what to do for every issue the validator can raise", () => {
+    const issues = validatePlacements(
+      [
+        { sensorId: "101-04", x: 0.2, y: 0.3 },
+        { sensorId: "101-04", x: 0.4, y: 0.5 },
+        { sensorId: "101-05", x: 1.4, y: 0.5 },
+        { sensorId: " ", x: 0.1, y: 0.1 },
+      ],
+      true,
+      null,
+    );
+    expect(issues.map(layoutIssueText)).toEqual([
+      "Додайте фото обладнання: без фото схему не можна опублікувати.",
+      "Датчик 101-04 розміщено більше одного разу.",
+      "Датчик 101-05 поза межами фото.",
+      "Одна з позначок не прив’язана до датчика.",
+    ]);
+    expect(layoutIssuesText(validatePlacements([], false, null))).toBe(
+      "Розмістіть на схемі хоча б один датчик.",
+    );
+  });
+
+  it("keeps a reason the server wrote and names an unexpected reply", () => {
+    expect(layoutIssueText({ code: "SERVER_VALIDATION", message: "Фото завелике для схеми." })).toBe(
+      "Фото завелике для схеми.",
+    );
+    expect(
+      layoutIssueText({
+        code: "REQUEST_FAILED",
+        message: "Сервер схем обладнання відповів помилкою (HTTP 503).",
+      }),
+    ).toBe("Сервер схем обладнання відповів помилкою (HTTP 503).");
+    expect(layoutIssueText({ code: "INVALID_RESPONSE", message: "Invalid layout payload." })).toBe(
+      "Сервер схем відповів у неочікуваному форматі.",
+    );
+  });
+
+  it("does not leave the validator's English on the screen", () => {
+    const text = layoutIssuesText(validatePlacements([{ sensorId: "a", x: 2, y: 2 }], true, ""));
+    expect(text).not.toMatch(/[A-Za-z]{4,}/);
   });
 });

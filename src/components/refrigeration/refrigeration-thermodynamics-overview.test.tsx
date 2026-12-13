@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import type {
@@ -71,11 +71,13 @@ function repository(items: RefrigerationCircuitSummary[]): RefrigerationThermody
   };
 }
 describe("RefrigerationThermodynamicsOverview", () => {
-  it("shows a truthful empty state when the equipment has no circuit", async () => {
-    render(<RefrigerationThermodynamicsOverview equipmentId="showcase-a" repository={repository([])} />);
+  it("stays hidden when the equipment has no circuit (#2031: no empty panels)", async () => {
+    const repo = repository([]);
+    render(<RefrigerationThermodynamicsOverview equipmentId="showcase-a" repository={repo} />);
 
-    expect(await screen.findByText("Холодильний контур ще не налаштовано")).toBeInTheDocument();
-    expect(screen.queryByText("0.0 degC")).not.toBeInTheDocument();
+    await waitFor(() => expect(repo.listForEquipment).toHaveBeenCalled());
+    expect(screen.queryByTestId("refrigeration-thermodynamics-overview")).not.toBeInTheDocument();
+    expect(screen.queryByText("0.0 °C")).not.toBeInTheDocument();
   });
 
   it("renders every equipment circuit and keeps unavailable metrics explicit", async () => {
@@ -90,8 +92,8 @@ describe("RefrigerationThermodynamicsOverview", () => {
 
     expect(await screen.findByText("Контур A")).toBeInTheDocument();
     expect(screen.getByText("Контур B")).toBeInTheDocument();
-    expect(screen.getAllByText("-8.4 degC")).toHaveLength(2);
-    expect(screen.getAllByText("39.2 degC")).toHaveLength(2);
+    expect(screen.getAllByText("-8.4 °C")).toHaveLength(2);
+    expect(screen.getAllByText("39.2 °C")).toHaveLength(2);
     expect(screen.getAllByText("4.7 K")).toHaveLength(2);
     expect(screen.getAllByText("Недоступно")).toHaveLength(2);
     expect(screen.getAllByText("raw_sample_unavailable")).toHaveLength(2);

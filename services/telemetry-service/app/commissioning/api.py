@@ -23,6 +23,7 @@ from app.commissioning.repository import (
     CommissioningVersionConflictError,
 )
 from app.commissioning.schemas import (
+    CommissioningAddressMoveWrite,
     CommissioningActivationAttemptResponse,
     CommissioningActivationPlanResponse,
     CommissioningConnectionListResponse,
@@ -35,6 +36,7 @@ from app.commissioning.schemas import (
     SupportedDeviceProfileResponse,
 )
 from app.commissioning.preflight_client import DeviceAgentPreflightError
+from app.commissioning.address_search import AddressSearchRequest, AddressSearchResponse
 from app.commissioning.preflight_repository import CommissioningPreflightRepository
 from app.commissioning.preflight_service import CommissioningPreflightService
 from app.refrigeration.equipment_repository import DEFAULT_ORGANIZATION_ID
@@ -55,6 +57,7 @@ def create_commissioning_router(
     activation_repository: CommissioningActivationRepository | None = None,
     activation_service: CommissioningActivationService | None = None,
     activation_freshness_seconds: float = 300.0,
+    agent_registry_reader: Callable[[], dict] | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/equipment/commissioning", tags=["equipment-commissioning"])
     read_access = _access_dependency(security_dependencies, Permission.READ_DASHBOARD, default_organization_id)
@@ -123,6 +126,18 @@ def create_commissioning_router(
         except DeviceAgentPreflightError as error:
             raise _http_error(503, error.code, error.message) from error
         return CommissioningConnectionListResponse.model_validate(payload)
+
+    @router.post("/address-search", response_model=AddressSearchResponse)
+    def address_search(
+        command: AddressSearchRequest,
+        _: AuthorizedRequest = Depends(manage_access),
+    ) -> AddressSearchResponse:
+        if preflight_service is None:
+            raise _http_error(503, "search_unavailable", "Local Device Agent is not configured")
+        try:
+            return preflight_service.client.search_address(command)
+        except DeviceAgentPreflightError as error:
+            raise _http_error(503, error.code, error.message) from error
 
     @router.get("/sessions", response_model=CommissioningSessionListResponse)
     def list_sessions(
@@ -242,6 +257,47 @@ def create_commissioning_router(
                     action="equipment.commissioning.cancelled",
                     entity_id=session_id,
                     reason=audit_reason or "Cancel commissioning draft",
+                ),
+            )
+        except CommissioningRepositoryError as error:
+            raise _repository_http_error(error) from error
+        response.headers["ETag"] = commissioning_etag(item.version)
+        return _response(item)
+
+    @router.post("/sessions/{session_id}/address", response_model=CommissioningSessionResponse)
+    def follow_address_move(
+        session_id: str,
+        payload: CommissioningAddressMoveWrite,
+        request: Request,
+        response: Response,
+        if_match: str | None = Header(default=None, alias="If-Match"),
+        audit_reason: str | None = Header(default=None, alias="X-Audit-Reason", max_length=1024),
+        authorized: AuthorizedRequest = Depends(manage_access),
+    ) -> CommissioningSessionResponse:
+        """Follow a section address move already made in the Device Agent (#2261)."""
+        if agent_registry_reader is None:
+            raise _http_error(503, "commissioning_device_agent_unavailable", "Device Agent is not configured")
+        try:
+            registry = agent_registry_reader()
+        except (OSError, ValueError) as error:
+            raise _http_error(
+                503, "commissioning_device_agent_unavailable", "Device Agent registry could not be read"
+            ) from error
+        try:
+            item = repository.follow_section_address(
+                session_id,
+                organization_id=authorized.principal.organization_id,
+                expected_version=parse_commissioning_if_match(if_match),
+                previous_address=payload.previous_address,
+                new_address=payload.new_address,
+                agent_registry=registry,
+                actor_subject=authorized.principal.subject,
+                audit_event=_audit_event(
+                    authorized,
+                    request,
+                    action="equipment.commissioning.address_moved",
+                    entity_id=session_id,
+                    reason=audit_reason or "Follow a section address move made in the Device Agent",
                 ),
             )
         except CommissioningRepositoryError as error:
@@ -444,6 +500,7 @@ def _response(item: EquipmentCommissioningSession) -> CommissioningSessionRespon
     return CommissioningSessionResponse(
         id=item.id,
         lifecycle=item.lifecycle,  # type: ignore[arg-type]
+        display_name=item.display_name,
         device_class=item.device_class,
         manufacturer=item.manufacturer,
         model=item.model,
@@ -464,6 +521,7 @@ def _response(item: EquipmentCommissioningSession) -> CommissioningSessionRespon
         created_at=item.created_at,
         updated_at=item.updated_at,
         cancelled_at=item.cancelled_at,
+        telemetry_equipment_id=getattr(item, "telemetry_equipment_id", None),
     )
 
 

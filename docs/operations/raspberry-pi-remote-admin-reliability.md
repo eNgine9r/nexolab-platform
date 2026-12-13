@@ -43,7 +43,7 @@ Install from an exact repository checkout as the ordinary `nexolab` user:
 
 `--defer-start` stages the pinned package and enables the user unit without starting a second process that could share the persisted remote-device identity. After the legacy process is stopped, start the service with `systemctl --user start nexolab-remote-desktop-commander.service`.
 
-The unit pins repository Node `22.23.1` and Desktop Commander `0.2.48`, uses `Restart=always`, and belongs to its own cgroup under `user@1000.service/app.slice`. It deliberately does not grant root privileges. Normal `sudo` policy remains available for separately authorized privileged operations.
+The unit pins repository Node `22.23.1` and Desktop Commander `0.3.6`, uses `Restart=always`, and belongs to its own cgroup under `user@1000.service/app.slice`. It deliberately does not grant root privileges. Normal `sudo` policy remains available for separately authorized privileged operations.
 
 Verify with:
 
@@ -74,11 +74,19 @@ After any unexpected reconnect or reboot, run:
 
 The diagnostic is read-only and includes current/previous boot signals, power/thermal/watchdog state, zram backing, service/cgroup identity, NetworkManager, Tailscale, Raspberry Pi Connect and SSD USB transport. It probes system/root and kernel-journal readability before using those logs. If either probe is unavailable, the affected evidence sections are explicitly reported as `unavailable` rather than being shown as empty. Run the diagnostic as the normal NEXOLAB user; do not run the whole script with `sudo`, because that would inspect root's user-service manager instead of the `nexolab` user services. Journal access is an evidence-quality condition, not a reason to grant broader privileges automatically.
 
-## Temporary rotated-session persistence pin
+## Published remote service package (#2346)
 
-Desktop Commander `0.2.48` has a confirmed persisted-session defect: after Supabase rotates a refresh token, the running process updates the fresh token in memory but the released package can leave the old token in `~/.desktop-commander-device/device.json`. A later restart then fails with `Invalid Refresh Token: Already Used`. NEXOLAB temporarily pins upstream PR #685 source commit `7edee255c17101bfe50f684bd61e7f818e552205`, which persists every complete rotated session atomically and drains pending persistence during graceful shutdown. The source pin is explicit in `infrastructure/remote-admin/desktop-commander-source.env`; installation uses immutable `releases/<SHA>` directories and an atomic `current` symlink.
+The optional remote administration service uses the official `@wonderwhy-er/desktop-commander@0.3.6` release. The older fork persisted rotated sessions but lacked one-time command review. The current package advertises `review_once_v1`, serializes refreshed sessions, writes them atomically and drains pending writes on shutdown. Command review and access policies remain enabled.
 
-This is an operational dependency workaround, not a NEXOLAB product-runtime dependency. Core monitoring remains offline-capable without Desktop Commander. When the fix is merged and published upstream, replace this temporary source pin through a separate reviewed Work Package rather than switching to a floating `@latest` release.
+For future upgrades verify the publisher, package version, gitHead, Node range and SHA-512 against the registry. Compare the SHA-256 digest of the extracted package's sorted file hashes for `dist/` and `package.json` with the pin in `infrastructure/remote-admin/desktop-commander-source.env`. The digest covers the primary package. Transitive dependencies are resolved by npm with install scripts disabled. Test the bundled ARM64 search binary and synthetic session persistence separately.
+
+Run `scripts/verify-raspberry-pi-remote-admin-service.sh --check-release RELEASE_DIR` before promoting an inactive build. Keep the prior release intact and verify independent Raspberry Pi Connect access. For a remote handoff, arm a separate user timer to restore the old symlink atomically and restart only this service if reconnection fails. Disarm it after confirming success in the handoff state file, matching the new service PID and verifying access on the same device. A scheduled handoff alone is insufficient evidence. Never start two processes with the same identity.
+
+On 2026-12-12 the approved handoff to 0.3.6 completed on ARM64. The service reconnected with zero automatic restarts, the conflict guard was active and Device Agent retained its start time. No change to product images, broker permissions or offline dependencies was needed.
+
+## Historical session persistence fix (#988)
+
+The former temporary pin was the 0.2.48 build of upstream PR #685 at `7edee255c17101bfe50f684bd61e7f818e552205`.
 
 On Raspberry Pi ARM64, the exact pinned compiled artifact passed upstream `test-remote-session-persistence.js` **17/17** using synthetic sessions only. A live controlled self-update from inside `nexolab-remote-desktop-commander.service` then completed through a separate transient systemd unit: PID `276367 → 279190`, `NRestarts=0`, `last-handoff.env=status=success`, with no `Invalid Refresh Token`, `Already Used`, or startup-failure log after reconnect.
 

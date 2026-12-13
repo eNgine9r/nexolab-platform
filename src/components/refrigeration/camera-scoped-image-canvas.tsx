@@ -1,6 +1,7 @@
 "use client";
 
 import type {
+  CSSProperties,
   KeyboardEvent as ReactKeyboardEvent,
   PointerEvent as ReactPointerEvent,
   RefObject,
@@ -9,12 +10,54 @@ import type {
 import Image from "next/image";
 import { useEffect, useId, useRef, useState } from "react";
 import { clsx } from "clsx";
-import { Expand, ImageIcon, Maximize2, Minimize2, Minus, Pencil, Plus, Scan, Shrink } from "lucide-react";
+import {
+  Expand,
+  ImageIcon,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Scan,
+  Shrink,
+} from "lucide-react";
 
 import type { EquipmentImageMetadata, RefrigerationSensor } from "@/data/refrigeration";
 import type { AvailableSensor } from "@/features/refrigeration/equipment-lifecycle-repository";
 import type { LayoutPlacement, NormalizedPoint, SnapMode } from "@/features/refrigeration/layout-editor";
+import {
+  MARKER_SIZE_DEFAULT,
+  MARKER_SIZE_MAX,
+  MARKER_SIZE_MIN,
+  MARKER_SIZE_PRESETS,
+  MARKER_SIZE_STEP,
+  effectiveMarkerSize,
+} from "@/features/refrigeration/marker-size";
 import { useExternalAuthenticatedImage } from "@/features/refrigeration/use-external-authenticated-image";
+
+import { SensorMarkerContent, sensorMarkerDescription } from "./sensor-marker-content";
+import { SensorMarkerDetails } from "./sensor-marker-details";
+
+/**
+ * #2274 (Smart Layout SL-02): the marker size shown on the canvas. `scheme`: an editor changes the scheme's size in
+ * the draft (saved with «Зберегти»). `view`: anybody changes only their own size, kept in their browser.
+ */
+export type MarkerSizeControl = {
+  scope: "scheme" | "view";
+  percent: number;
+  schemePercent: number;
+  overrides: Readonly<Record<string, number>>;
+  onChange: (percent: number) => void;
+};
+
+const FIXED_MARKER_SIZE: MarkerSizeControl = {
+  scope: "view",
+  percent: MARKER_SIZE_DEFAULT,
+  schemePercent: MARKER_SIZE_DEFAULT,
+  overrides: {},
+  onChange: () => undefined,
+};
 
 export function CameraScopedImageCanvas({
   equipmentId,
@@ -36,6 +79,8 @@ export function CameraScopedImageCanvas({
   suggestedPlacement,
   onPlaceAtPoint,
   onImageDimensions,
+  markerSize = FIXED_MARKER_SIZE,
+  onOpenChart,
 }: {
   equipmentId: string;
   equipmentName: string;
@@ -56,10 +101,17 @@ export function CameraScopedImageCanvas({
   suggestedPlacement: NormalizedPoint | null;
   onPlaceAtPoint: (point: NormalizedPoint) => void;
   onImageDimensions: (widthPx: number, heightPx: number) => void;
+  markerSize?: MarkerSizeControl;
+  /** #2276: opens the sensor's chart from its details card (view mode). */
+  onOpenChart?: (sensorId: string) => void;
 }) {
   const authenticatedImageUrl = useExternalAuthenticatedImage(equipmentId, image);
   const sliderId = useId();
+  const markerSliderId = useId();
+  const markerPresetsId = useId();
+  const markerDescriptionPrefix = useId();
   const workspaceRef = useRef<HTMLDivElement>(null);
+  const photoFrameRef = useRef<HTMLDivElement>(null);
   const placementGestureRef = useRef<{
     pointerId: number;
     startX: number;
@@ -67,6 +119,29 @@ export function CameraScopedImageCanvas({
     moved: boolean;
   } | null>(null);
   const [scalePercent, setScalePercent] = useState(100);
+  // #2276 (SL-04): marker details — a hover or focus preview, pinned by selecting the marker, closed by Escape
+  const [previewId, setPreviewId] = useState<string | null>(null);
+  // pinned only by the operator's own selection on the canvas, never by the screen's default selection
+  const [pinnedId, setPinnedId] = useState<string | null>(null);
+  const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showPreview = (sensorId: string) => {
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    setPreviewId(sensorId);
+  };
+  const hidePreviewSoon = () => {
+    if (previewTimer.current) clearTimeout(previewTimer.current);
+    // long enough to move the pointer from the marker onto its card
+    previewTimer.current = setTimeout(() => setPreviewId(null), 150);
+  };
+  useEffect(
+    () => () => {
+      if (previewTimer.current) clearTimeout(previewTimer.current);
+    },
+    [],
+  );
+  const detailsId = mode === "view" ? (previewId ?? pinnedId) : null;
+  const detailsSensor = detailsId ? (visibleSensors.find((sensor) => sensor.id === detailsId) ?? null) : null;
+  const detailsPlacement = detailsSensor ? placementBySensorId.get(detailsSensor.id) : undefined;
   const [fitContour, setFitContour] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -82,6 +157,20 @@ export function CameraScopedImageCanvas({
   useEffect(() => {
     if (!pendingPlacement) placementGestureRef.current = null;
   }, [pendingPlacement]);
+
+  // #2148: on a phone the sensor list sits above the photo, so right after a sensor is chosen the photo can be
+  // entirely below the screen while the page says «натисніть потрібну точку на фото». Bring the photo into reach.
+  // A screen that already shows enough of it keeps its place.
+  const pendingChannelId = mode === "edit" ? (pendingPlacement?.channelId ?? null) : null;
+  useEffect(() => {
+    const frame = photoFrameRef.current;
+    if (!pendingChannelId || !frame) return;
+    const rect = frame.getBoundingClientRect();
+    const reachable = Math.min(rect.bottom, window.innerHeight) - Math.max(rect.top, 0);
+    if (reachable >= Math.min(MIN_REACHABLE_PHOTO_PX, rect.height)) return;
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    frame.scrollIntoView?.({ block: "start", behavior: reducedMotion ? "auto" : "smooth" });
+  }, [pendingChannelId]);
 
   const pendingPlacementLabel = pendingPlacement
     ? pendingPlacement.inventoryNumber?.trim() || pendingPlacement.channelId
@@ -119,7 +208,8 @@ export function CameraScopedImageCanvas({
       data-fit-contour={fitContour}
       className={clsx("space-y-2", fullscreen && "h-screen overflow-hidden bg-[#06142a] p-3 text-slate-100")}
     >
-      <div className="flex items-center justify-end gap-1.5">
+      <div className="flex flex-wrap items-center justify-end gap-1.5">
+        <MarkerSizeControls control={markerSize} sliderId={markerSliderId} presetsId={markerPresetsId} />
         <div
           className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-white/[0.025] p-1"
           role="group"
@@ -201,9 +291,11 @@ export function CameraScopedImageCanvas({
       </div>
 
       <div
+        ref={photoFrameRef}
         data-testid="equipment-image-viewport"
         className={clsx(
-          "relative overscroll-contain rounded-xl border border-cyan-300/[0.1] bg-[radial-gradient(circle_at_50%_10%,rgba(34,211,238,.12),transparent_42%),linear-gradient(160deg,#0a1f37,#030b15)] transition-[height] duration-300",
+          // scroll-mt: the photo stops below the sticky top bar (two lines tall on a phone)
+          "relative scroll-mt-32 overscroll-contain rounded-xl border border-cyan-300/[0.1] bg-[radial-gradient(circle_at_50%_10%,rgba(34,211,238,.12),transparent_42%),linear-gradient(160deg,#0a1f37,#030b15)] transition-[height] duration-300",
           fitContour ? "overflow-hidden" : "overflow-auto",
           fullscreen
             ? "h-[calc(100vh-64px)]"
@@ -331,10 +423,16 @@ export function CameraScopedImageCanvas({
               </div>
             ) : null}
 
-            <div data-testid="sensor-marker-layer" className="pointer-events-none absolute inset-0 z-40">
-              {visibleSensors.map((sensor) => {
+            <div
+              data-testid="sensor-marker-layer"
+              data-marker-size={markerSize.percent}
+              data-marker-size-scope={markerSize.scope}
+              className="pointer-events-none absolute inset-0 z-40"
+            >
+              {visibleSensors.map((sensor, index) => {
                 const placement = placementBySensorId.get(sensor.id);
                 if (!placement) return null;
+                const size = effectiveMarkerSize(sensor.id, markerSize.percent, markerSize.overrides);
                 return (
                   <div
                     key={sensor.id}
@@ -342,10 +440,22 @@ export function CameraScopedImageCanvas({
                       "pointer-events-none absolute z-0 -translate-x-1/2 -translate-y-1/2",
                       sensor.id === selectedId && "z-20",
                     )}
-                    style={{
-                      left: `${placement.x * 100}%`,
-                      top: `${placement.y * 100}%`,
+                    data-marker-size={size}
+                    onPointerEnter={(event) => {
+                      if (event.pointerType === "mouse") showPreview(sensor.id);
                     }}
+                    onPointerLeave={(event) => {
+                      if (event.pointerType === "mouse") hidePreviewSoon();
+                    }}
+                    style={
+                      {
+                        left: `${placement.x * 100}%`,
+                        top: `${placement.y * 100}%`,
+                        // #2274: the marker's size, independent of the photo zoom; it stays centred on its point
+                        scale: String(size / 100),
+                        "--marker-scale": String(size / 100),
+                      } as CSSProperties
+                    }
                   >
                     {mode === "edit" ? (
                       <button
@@ -366,11 +476,26 @@ export function CameraScopedImageCanvas({
                     <button
                       type="button"
                       aria-label={`Вибрати датчик ${sensor.label} на схемі`}
+                      aria-describedby={`${markerDescriptionPrefix}-${index}`}
+                      title={sensorMarkerDescription(sensor)}
                       aria-pressed={sensor.id === selectedId}
                       data-x={placement.x.toFixed(4)}
                       data-y={placement.y.toFixed(4)}
-                      onClick={() => onSelect(sensor.id)}
-                      onKeyDown={(event) => onMarkerKeyDown(event, sensor.id)}
+                      onClick={() => {
+                        setPinnedId(sensor.id);
+                        onSelect(sensor.id);
+                      }}
+                      onFocus={() => {
+                        if (mode === "view") showPreview(sensor.id);
+                      }}
+                      onBlur={hidePreviewSoon}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && mode === "view") {
+                          setPreviewId(null);
+                          setPinnedId(null);
+                        }
+                        onMarkerKeyDown(event, sensor.id);
+                      }}
                       onPointerDown={(event) => {
                         event.stopPropagation();
                         onMarkerPointerDown(event, sensor.id);
@@ -379,7 +504,9 @@ export function CameraScopedImageCanvas({
                       onPointerUp={onMarkerPointerUp}
                       onPointerCancel={onMarkerPointerUp}
                       className={clsx(
-                        "pointer-events-auto relative min-w-10 rounded-md border px-1.5 py-1 text-center text-[8px] leading-tight font-bold backdrop-blur-md transition-[transform,box-shadow] focus:z-20 focus:ring-2 focus:ring-cyan-200 focus:outline-none",
+                        "pointer-events-auto relative min-w-8 rounded-[5px] border px-1 py-0.5 text-center leading-tight backdrop-blur-md transition-[transform,box-shadow] focus:z-20 focus:ring-2 focus:ring-cyan-200 focus:outline-none",
+                        // #2274: a small marker keeps a usable touch target (≈ 6 px around it at any size)
+                        "after:absolute after:inset-[calc(-6px/var(--marker-scale,1))] after:content-['']",
                         markerTone[sensor.status],
                         sensor.id === selectedId && "scale-110 ring-2 ring-white/90",
                         mode === "edit"
@@ -387,16 +514,127 @@ export function CameraScopedImageCanvas({
                           : "cursor-pointer hover:scale-110",
                       )}
                     >
-                      <span className="block">{sensor.label}</span>
-                      <span className="block font-semibold">{formatTemperature(sensor.temperatureC)}</span>
+                      <SensorMarkerContent sensor={sensor} />
+                      <span id={`${markerDescriptionPrefix}-${index}`} className="sr-only">
+                        {sensorMarkerDescription(sensor)}
+                      </span>
                     </button>
                   </div>
                 );
               })}
+              {detailsSensor && detailsPlacement ? (
+                <SensorMarkerDetails
+                  sensor={detailsSensor}
+                  x={detailsPlacement.x}
+                  y={detailsPlacement.y}
+                  onPointerEnter={() => showPreview(detailsSensor.id)}
+                  onPointerLeave={hidePreviewSoon}
+                  onClose={() => {
+                    setPreviewId(null);
+                    setPinnedId(null);
+                  }}
+                  onOpenChart={onOpenChart}
+                />
+              ) : null}
             </div>
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function MarkerSizeControls({
+  control,
+  sliderId,
+  presetsId,
+}: {
+  control: MarkerSizeControl;
+  sliderId: string;
+  presetsId: string;
+}) {
+  const { percent, scope, schemePercent, onChange } = control;
+  const resetTo = scope === "scheme" ? MARKER_SIZE_DEFAULT : schemePercent;
+  const scopeText =
+    scope === "scheme"
+      ? "Розмір маркерів цієї схеми: зберігається разом зі схемою"
+      : "Ваш розмір маркерів: лише у цьому браузері, схема не змінюється";
+  return (
+    <div
+      className="flex items-center gap-1 rounded-xl border border-white/[0.07] bg-white/[0.025] p-1"
+      role="group"
+      aria-label="Розмір маркерів"
+      title={scopeText}
+      data-testid="marker-size-controls"
+      data-scope={scope}
+    >
+      <span className="px-1 text-[9px] font-semibold text-slate-400" aria-hidden="true">
+        {scope === "scheme" ? "Маркери схеми" : "Маркери"}
+      </span>
+      <button
+        type="button"
+        aria-label="Зменшити маркери"
+        title="Зменшити маркери"
+        disabled={percent <= MARKER_SIZE_MIN}
+        onClick={() => onChange(percent - MARKER_SIZE_STEP)}
+        className={smallButtonClass}
+      >
+        <Minus className="h-3.5 w-3.5" />
+      </button>
+      <label htmlFor={sliderId} className="sr-only">
+        Розмір маркерів
+      </label>
+      <input
+        id={sliderId}
+        type="range"
+        min={MARKER_SIZE_MIN}
+        max={MARKER_SIZE_MAX}
+        step={MARKER_SIZE_STEP}
+        list={presetsId}
+        value={percent}
+        aria-describedby={`${sliderId}-scope`}
+        aria-valuetext={`${percent} відсотків`}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="h-1.5 w-20 cursor-pointer accent-emerald-400 sm:w-28"
+      />
+      <datalist id={presetsId}>
+        {MARKER_SIZE_PRESETS.map((preset) => (
+          <option key={preset} value={preset} label={`${preset}%`} />
+        ))}
+      </datalist>
+      <span id={`${sliderId}-scope`} className="sr-only">
+        {scopeText}
+      </span>
+      <output
+        htmlFor={sliderId}
+        className="min-w-8 text-right text-[9px] font-semibold text-emerald-200 tabular-nums"
+      >
+        {percent}%
+      </output>
+      <button
+        type="button"
+        aria-label="Збільшити маркери"
+        title="Збільшити маркери"
+        disabled={percent >= MARKER_SIZE_MAX}
+        onClick={() => onChange(percent + MARKER_SIZE_STEP)}
+        className={smallButtonClass}
+      >
+        <Plus className="h-3.5 w-3.5" />
+      </button>
+      <button
+        type="button"
+        aria-label={
+          scope === "scheme"
+            ? `Стандартний розмір маркерів (${MARKER_SIZE_DEFAULT}%)`
+            : `Розмір маркерів схеми (${schemePercent}%)`
+        }
+        title={scope === "scheme" ? "Скинути до 100%" : "Як у схемі"}
+        disabled={percent === resetTo}
+        onClick={() => onChange(resetTo)}
+        className={smallButtonClass}
+      >
+        <RotateCcw className="h-3.5 w-3.5" />
+      </button>
     </div>
   );
 }
@@ -418,10 +656,6 @@ function PhotoPlaceholder({ equipmentName }: { equipmentName: string }) {
   );
 }
 
-function formatTemperature(value: number | null): string {
-  return value === null ? "—" : `${value.toFixed(1)}°`;
-}
-
 const markerTone = {
   normal:
     "border-emerald-200/90 bg-emerald-950/90 text-emerald-50 shadow-[0_2px_14px_rgba(2,6,23,.72),0_0_16px_rgba(16,185,129,.38)]",
@@ -431,6 +665,9 @@ const markerTone = {
     "border-rose-200/95 bg-rose-950/90 text-rose-50 shadow-[0_2px_14px_rgba(2,6,23,.72),0_0_20px_rgba(244,63,94,.48)]",
   "no-data": "border-slate-300/80 bg-slate-950/90 text-slate-100 shadow-[0_2px_14px_rgba(2,6,23,.72)]",
 };
+
+/** #2148: less of the photo than this on the screen is not enough to aim a sensor at it. */
+const MIN_REACHABLE_PHOTO_PX = 240;
 
 const smallButtonClass =
   "grid h-7 w-7 place-items-center rounded-lg border border-white/[0.08] text-slate-400 enabled:hover:bg-white/[0.06] enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-35";

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   CommissioningRepositoryError,
@@ -13,6 +13,7 @@ import {
   type SupportedDeviceProfile,
 } from "@/features/equipment/commissioning-repository";
 import type { EquipmentRegistryRuntime } from "@/features/equipment/runtime";
+import { hasUnsavedChanges, UNSAVED_CHANGES_MESSAGE } from "@/features/navigation/unsaved-changes";
 import type { RefrigerationEquipmentRepository } from "@/features/refrigeration/equipment-repository";
 
 import { CommissioningWizardScreen } from "./commissioning-wizard-screen";
@@ -112,6 +113,7 @@ const connectionInventory: CommissioningConnectionInventory = {
       ownership: "production_bus",
       present: true,
       availableForPreflight: true,
+      availableForReadSearch: true,
       serial: { baudrate: 9600, parity: "N", stopbits: 1, timeoutSeconds: 0.3, retries: 1 },
     },
     {
@@ -120,6 +122,7 @@ const connectionInventory: CommissioningConnectionInventory = {
       ownership: "available_commissioning",
       present: true,
       availableForPreflight: true,
+      availableForIsolatedSearch: true,
       serial: null,
     },
   ],
@@ -247,8 +250,60 @@ function runtime(repository: CommissioningRepository | null, error: string | nul
 
 describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
   beforeEach(() => {
+    // #2199: a draft saved by one test must not choose the step of the next one
+    window.sessionStorage.clear();
     vi.clearAllMocks();
+    navigation.searchParams = new URLSearchParams("advanced=1");
     security.value.membership.organizationId = "organization-a";
+  });
+
+  it("opens new devices in the quick interface by default", async () => {
+    navigation.searchParams = new URLSearchParams();
+    runtimeFactory.create.mockReturnValue(runtime(commissioningRepository(async () => persistedSession)));
+    render(<CommissioningWizardScreen commissioningId={null} />);
+    expect(await screen.findByRole("heading", { name: "Додати прилад" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Назва приладу")).toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Етапи комісіонування" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Розширені налаштування" }));
+    expect(screen.getByRole("navigation", { name: "Етапи комісіонування" })).toBeInTheDocument();
+  });
+
+  it("removes an unplugged USB adapter and clears its selected address without reloading", async () => {
+    navigation.searchParams = new URLSearchParams();
+    const listConnections = vi.fn().mockResolvedValue(connectionInventory);
+    runtimeFactory.create.mockReturnValue(
+      runtime(commissioningRepository(async () => persistedSession, { listConnections })),
+    );
+    render(<CommissioningWizardScreen commissioningId={null} />);
+    await screen.findByRole("heading", { name: "Додати прилад" });
+    const adapter = screen.getByLabelText("USB–RS485");
+    fireEvent.change(adapter, { target: { value: "rs485-main" } });
+    fireEvent.change(screen.getByLabelText("Адреса приладу"), { target: { value: "7" } });
+    expect(adapter).toHaveValue("rs485-main");
+    expect(screen.getByLabelText("Адреса приладу")).toHaveValue(7);
+    listConnections.mockResolvedValue({
+      ...connectionInventory,
+      connections: connectionInventory.connections.map((item) => ({ ...item, present: false })),
+    });
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(adapter).toHaveValue(""));
+    // #1923: one inventory without the adapter (USB re-enumeration, a slow node) keeps the operator's address
+    expect(screen.getByLabelText("Адреса приладу")).toHaveValue(7);
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await waitFor(() => expect(screen.getByLabelText("Адреса приладу")).toHaveValue(null));
+    expect(
+      screen.getAllByRole("option").filter((option) => (option as HTMLOptionElement).value === "rs485-main"),
+    ).toHaveLength(0);
+    listConnections.mockResolvedValue(connectionInventory);
+    await act(async () => window.dispatchEvent(new Event("focus")));
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("option")
+          .filter((option) => (option as HTMLOptionElement).value === "rs485-main"),
+      ).toHaveLength(1),
+    );
+    expect(adapter).toHaveValue("");
   });
 
   it("renders an unavailable state when the local commissioning runtime is missing", () => {
@@ -271,7 +326,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     runtimeFactory.create.mockReturnValue(runtime(repository));
 
     render(<CommissioningWizardScreen commissioningId={null} />);
-    await screen.findByRole("heading", { name: "Нова чернетка підключення" });
+    await screen.findByRole("heading", { name: "Новий прилад" });
 
     expect(screen.getByRole("option", { name: "Danfoss AK-CC25 Pro" })).toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Підтримуваний профіль" }), {
@@ -281,10 +336,39 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
 
     expect(screen.getByRole("heading", { name: "Підключення RS-485" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "RS-485 підключення" })).toBeDisabled();
-    expect(screen.getByRole("spinbutton", { name: "Modbus Unit ID" })).toHaveValue(35);
+    expect(screen.getByRole("spinbutton", { name: "Адреса приладу (Modbus Unit ID)" })).toHaveValue(35);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       /Локальний інвентар RS-485 недоступний.*Device Agent inventory unavailable/,
     );
+  });
+
+  it("describes a chosen profile in plain words, without internal ids, versions or codes (#1923)", async () => {
+    const savedSession: CommissioningSession = {
+      ...persistedSession,
+      lifecycle: "ready_for_preflight",
+      manufacturer: "Danfoss",
+      model: "AK-CC25 Pro",
+      profileId: danfossProfile.id,
+      profileVersion: danfossProfile.version,
+      transportKind: "modbus_rtu",
+      unitId: 35,
+      version: 2,
+    };
+    const repository = commissioningRepository(async () => savedSession, {
+      listProfiles: async () => [danfossProfile],
+      listConnections: async () => connectionInventory,
+    });
+    runtimeFactory.create.mockReturnValue(runtime(repository));
+
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Danfoss AK-CC25 Pro" });
+    fireEvent.click(screen.getByRole("button", { name: /Профіль$/u }));
+
+    expect(await screen.findByText("Підтримується й перевірено на обладнанні")).toBeInTheDocument();
+    expect(screen.queryByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).not.toBeInTheDocument();
+    expect(screen.queryByText("repository_supported_hardware_evidenced")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ідентифікатор профілю")).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/commissioning intent|discovery\/preflight/u);
   });
 
   it("clears a stale inventory error after the adapter finder reloads successfully", async () => {
@@ -295,7 +379,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     const repository = commissioningRepository(async () => persistedSession, { listConnections });
     runtimeFactory.create.mockReturnValue(runtime(repository));
     render(<CommissioningWizardScreen commissioningId={null} />);
-    await screen.findByRole("heading", { name: "Нова чернетка підключення" });
+    await screen.findByRole("heading", { name: "Новий прилад" });
     fireEvent.click(screen.getByRole("button", { name: /Підключення/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Device Agent inventory unavailable");
     fireEvent.click(await screen.findByRole("button", { name: "Знайти новий адаптер" }));
@@ -328,7 +412,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     runtimeFactory.create.mockReturnValue(runtime(repository));
 
     render(<CommissioningWizardScreen commissioningId={null} />);
-    expect(await screen.findByRole("heading", { name: "Нова чернетка підключення" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Новий прилад" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("combobox", { name: "Підтримуваний профіль" }), {
       target: { value: "unsupported" },
@@ -380,7 +464,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     runtimeFactory.create.mockReturnValue(runtime(repository));
 
     render(<CommissioningWizardScreen commissioningId={null} />);
-    expect(await screen.findByRole("heading", { name: "Нова чернетка підключення" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Новий прилад" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Danfoss AK-CC25 Pro" })).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole("combobox", { name: "Підтримуваний профіль" }), {
@@ -389,9 +473,11 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     fireEvent.click(screen.getByRole("button", { name: /Профіль/ }));
 
     expect(screen.getAllByText("Danfoss AK-CC25 Pro").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).toBeInTheDocument();
-    expect(screen.getByText("Disabled — discovery/preflight only")).toBeInTheDocument();
-    expect(screen.getByText(/Production polling та activation не/)).toBeInTheDocument();
+    // #1923: the support in words, never the internal version string
+    expect(screen.getByText("Підтримується й перевірено на обладнанні")).toBeInTheDocument();
+    expect(screen.queryByText("danfoss-ak-cc25-pro-sw1.3x-fc03-v1")).not.toBeInTheDocument();
+    expect(screen.getByText("Вимкнено — лише пошук і перевірка")).toBeInTheDocument();
+    expect(screen.getByText(/Робоче опитування та активація недоступні/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
     await waitFor(() => expect(createSession).toHaveBeenCalledTimes(1));
@@ -414,7 +500,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     const repository = commissioningRepository(async () => persistedSession, { listConnections });
     runtimeFactory.create.mockReturnValue(runtime(repository));
     render(<CommissioningWizardScreen commissioningId={null} />);
-    await screen.findByRole("heading", { name: "Нова чернетка підключення" });
+    await screen.findByRole("heading", { name: "Новий прилад" });
     fireEvent.click(screen.getByRole("button", { name: /Підключення/ }));
     fireEvent.click(await screen.findByRole("button", { name: "Знайти новий адаптер" }));
     fireEvent.click(await screen.findByRole("button", { name: "Я підключив адаптер" }));
@@ -434,7 +520,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     runtimeFactory.create.mockReturnValue(runtime(repository));
 
     render(<CommissioningWizardScreen commissioningId={null} />);
-    await screen.findByRole("heading", { name: "Нова чернетка підключення" });
+    await screen.findByRole("heading", { name: "Новий прилад" });
     fireEvent.change(screen.getByRole("combobox", { name: "Підтримуваний профіль" }), {
       target: { value: "danfoss-ak-cc25-pro" },
     });
@@ -443,7 +529,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     expect(screen.getByRole("heading", { name: "Підключення RS-485" })).toBeInTheDocument();
     expect(screen.queryByText("Node intent")).not.toBeInTheDocument();
     expect(screen.queryByText("Bus intent")).not.toBeInTheDocument();
-    expect(screen.getByRole("spinbutton", { name: "Modbus Unit ID" })).toHaveValue(35);
+    expect(screen.getByRole("spinbutton", { name: "Адреса приладу (Modbus Unit ID)" })).toHaveValue(35);
 
     fireEvent.change(screen.getByRole("combobox", { name: "RS-485 підключення" }), {
       target: { value: "commissioning-1234567890abcdef" },
@@ -452,7 +538,36 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     expect(screen.getByText("nexolab-edge-01")).toBeInTheDocument();
     expect(screen.getByText("commissioning-1234567890abcdef")).toBeInTheDocument();
     expect(screen.getByText(/A10Q2SI7-if00-port0/)).toBeInTheDocument();
-    expect(screen.getByText("Вільний адаптер · commissioning only")).toBeInTheDocument();
+    expect(screen.getByText("Вільний адаптер · лише для підключення")).toBeInTheDocument();
+  });
+
+  it("offers explicit read search on both configured and free adapters", async () => {
+    const profile: SupportedDeviceProfile = {
+      ...embracoProfile,
+      id: "dixell-xjp60d",
+      version: "dixell-xjp60d-fc03-v1",
+      manufacturer: "Dixell",
+      models: ["XJP60D"],
+      displayName: "Dixell XJP60D",
+      deviceFamily: "xjp60d",
+    };
+    const repository = commissioningRepository(async () => persistedSession, {
+      listProfiles: async () => [profile],
+      searchAddress: vi.fn(),
+    });
+    runtimeFactory.create.mockReturnValue(runtime(repository));
+    render(<CommissioningWizardScreen commissioningId={null} />);
+    await screen.findByRole("heading", { name: "Новий прилад" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Підтримуваний профіль" }), {
+      target: { value: profile.id },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    const select = screen.getByRole("combobox", { name: "RS-485 підключення" });
+    fireEvent.change(select, { target: { value: "rs485-main" } });
+    expect(screen.getByRole("button", { name: "Знайти прилади" })).toBeEnabled();
+    fireEvent.change(select, { target: { value: "commissioning-1234567890abcdef" } });
+    expect(screen.getByRole("button", { name: "Знайти прилади" })).toBeEnabled();
+    expect(repository.searchAddress).not.toHaveBeenCalled();
   });
 
   it("does not expose activation controls for a discovery-only Danfoss session", async () => {
@@ -482,9 +597,11 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
     expect(await screen.findByRole("heading", { name: "Danfoss AK-CC25 Pro" })).toBeInTheDocument();
     await waitFor(() =>
-      expect(screen.getByText(/Acquisition activation: disabled by profile/)).toBeInTheDocument(),
+      expect(screen.getByText(/Активація збору даних: вимкнена профілем/)).toBeInTheDocument(),
     );
-    expect(screen.queryByRole("button", { name: "Активувати read-only моніторинг" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Увімкнути моніторинг (лише читання)" }),
+    ).not.toBeInTheDocument();
     expect(getActivationPlan).not.toHaveBeenCalled();
   });
 
@@ -562,7 +679,7 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
 
     expect(screen.queryByRole("button", { name: "Далі" })).not.toBeInTheDocument();
     expect(
-      screen.getByText(/Моніторинг, polling і запис параметрів залишаться вимкненими/),
+      screen.getByText(/Моніторинг, опитування і запис параметрів залишаться вимкненими/),
     ).toBeInTheDocument();
     const finish = screen.getByRole("button", { name: "Перевірити та додати до реєстру" });
     expect(finish).toBeEnabled();
@@ -677,8 +794,8 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     expect(button).toBeEnabled();
     fireEvent.click(button);
 
-    expect(await screen.findByText("hardware verified")).toBeInTheDocument();
-    expect(screen.getAllByText("none").length).toBeGreaterThanOrEqual(2);
+    expect(await screen.findByText("Обладнання перевірено")).toBeInTheDocument();
+    expect(screen.getAllByText("немає").length).toBeGreaterThanOrEqual(2);
     expect(runPreflight).toHaveBeenCalledWith("commissioning-a", 2, expect.stringMatching(/^commissioning-/));
   });
 
@@ -728,12 +845,18 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
     runtimeFactory.create.mockReturnValue(runtime(repository));
 
     render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
-    const button = await screen.findByRole("button", { name: "Активувати read-only моніторинг" });
+    const button = await screen.findByRole("button", { name: "Увімкнути моніторинг (лише читання)" });
     await waitFor(() => expect(button).toBeEnabled());
     expect(screen.getByText((content) => content.includes("Modbus FC05"))).toBeInTheDocument();
+    // #2201: the plan and the state are in the operator's words, not in English or as an internal code
+    expect(screen.getByText("План увімкнення")).toBeInTheDocument();
+    expect(screen.getByText("Не буде виконано")).toBeInTheDocument();
+    expect(screen.getByText("контролер вітрини")).toBeInTheDocument();
+    expect(screen.getByText("Стан: перевірено, моніторинг ще не ввімкнено")).toBeInTheDocument();
+    expect(screen.queryByText(/Activation plan|Will not perform|Стан активації/)).not.toBeInTheDocument();
     fireEvent.click(button);
 
-    expect(await screen.findByText("Read-only monitoring active")).toBeInTheDocument();
+    expect(await screen.findByText("Моніторинг активний (лише читання)")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Зберегти чернетку" })).not.toBeInTheDocument();
     expect(runActivation).toHaveBeenCalledWith(
       "commissioning-a",
@@ -768,5 +891,175 @@ describe("CommissioningWizardScreen fail-closed loading boundaries", () => {
 
     expect(screen.getByRole("heading", { name: "Organization B Controller" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Organization A Controller" })).not.toBeInTheDocument();
+  });
+});
+
+describe("CommissioningWizardScreen unsaved input (#1923)", () => {
+  beforeEach(() => {
+    window.sessionStorage.clear();
+    vi.clearAllMocks();
+    navigation.searchParams = new URLSearchParams("advanced=1");
+    security.value.membership.organizationId = "organization-a";
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("asks before leaving the quick form once the operator typed into it, and not before", async () => {
+    navigation.searchParams = new URLSearchParams();
+    runtimeFactory.create.mockReturnValue(runtime(commissioningRepository(async () => persistedSession)));
+    render(<CommissioningWizardScreen commissioningId={null} />);
+    await screen.findByRole("heading", { name: "Додати прилад" });
+    const back = screen.getByRole("link", { name: "Назад до підключень" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    // an untouched form is left without a question
+    expect(hasUnsavedChanges()).toBe(false);
+    back.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(back);
+    expect(confirm).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Назва приладу"), { target: { value: "Dixell — стенд" } });
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+    // refused: the click is cancelled and the typed name stays
+    expect(fireEvent.click(back)).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenLastCalledWith(UNSAVED_CHANGES_MESSAGE);
+    expect(screen.getByLabelText("Назва приладу")).toHaveValue("Dixell — стенд");
+  });
+
+  it("does not count an adapter poll that changed the draft, and asks after an edit until it is saved", async () => {
+    const withAdapter: CommissioningSession = {
+      ...persistedSession,
+      lifecycle: "ready_for_preflight",
+      profileId: "embraco-sync",
+      profileVersion: "embraco-sync-fc03-v1.00.04",
+      transportKind: "modbus_rtu",
+      nodeId: connectionInventory.nodeId,
+      busId: "rs485-main",
+      stableTransportIdentifier: connectionInventory.connections[0].stableTransportIdentifier,
+      unitId: 7,
+      unsupportedReason: null,
+    };
+    const listConnections = vi.fn().mockResolvedValue(connectionInventory);
+    const updateSession = vi.fn().mockResolvedValue({ ...withAdapter, version: 2, unitId: 9 });
+    runtimeFactory.create.mockReturnValue(
+      runtime(commissioningRepository(async () => withAdapter, { listConnections, updateSession })),
+    );
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Organization A Controller" });
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    const address = screen.getByRole("spinbutton", { name: "Адреса приладу (Modbus Unit ID)" });
+    expect(address).toHaveValue(7);
+    const back = screen.getByRole("link", { name: "Назад до підключень" });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    // the adapter disappears from two polls in a row: the page itself clears the connection and the address
+    listConnections.mockResolvedValue({
+      ...connectionInventory,
+      connections: connectionInventory.connections.map((item) => ({ ...item, present: false })),
+    });
+    // (a poll that is still in flight ignores the next focus, so the page is woken until both have answered)
+    await waitFor(async () => {
+      await act(async () => window.dispatchEvent(new Event("focus")));
+      expect(address).toHaveValue(null);
+    });
+    // that was not the operator's input: leaving asks nothing
+    expect(hasUnsavedChanges()).toBe(false);
+    back.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(back);
+    expect(confirm).not.toHaveBeenCalled();
+
+    // the operator types an address: now leaving asks, and a refusal keeps the page
+    fireEvent.change(address, { target: { value: "9" } });
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(true));
+    expect(fireEvent.click(back)).toBe(false);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(address).toHaveValue(9);
+
+    // saved: nothing is unsaved any more
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+    await waitFor(() => expect(updateSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(hasUnsavedChanges()).toBe(false));
+    back.addEventListener("click", (event) => event.preventDefault(), { once: true });
+    fireEvent.click(back);
+    expect(confirm).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("CommissioningWizardScreen step after the first save (#2199)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.sessionStorage.clear();
+    navigation.searchParams = new URLSearchParams("advanced=1");
+    security.value.membership.organizationId = "organization-a";
+  });
+
+  it("reopens the saved record on the step the engineer was on, once", async () => {
+    const saved: CommissioningSession = {
+      ...persistedSession,
+      lifecycle: "draft",
+      manufacturer: "Embraco",
+      model: "Sync",
+      profileId: "embraco-sync",
+      profileVersion: "embraco-sync-fc03-v1.00.04",
+      transportKind: "modbus_rtu",
+      unsupportedReason: null,
+    };
+    const createSession = vi.fn().mockResolvedValue(saved);
+    runtimeFactory.create.mockReturnValue(
+      runtime(commissioningRepository(async () => saved, { createSession })),
+    );
+
+    // a new draft: choose the model, go to the connection step and save there
+    const first = render(<CommissioningWizardScreen commissioningId={null} />);
+    await screen.findByRole("heading", { name: "Новий прилад" });
+    fireEvent.change(screen.getByRole("combobox", { name: "Підтримуваний профіль" }), {
+      target: { value: "embraco-sync" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Далі" }));
+    expect(screen.getByRole("heading", { name: "Підключення RS-485" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Зберегти чернетку" }));
+    await waitFor(() =>
+      expect(navigation.replace).toHaveBeenCalledWith("/equipment/onboarding/commissioning-a"),
+    );
+    // the address of the page gets no parameter for the step
+    expect(navigation.replace).toHaveBeenCalledTimes(1);
+    first.unmount();
+
+    // the page of the saved record opens the wizard anew — on the same step
+    const reopened = render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Embraco Sync" });
+    expect(screen.getByRole("heading", { name: "Підключення RS-485" })).toBeInTheDocument();
+    reopened.unmount();
+
+    // an ordinary visit later starts at the first step, as before
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Embraco Sync" });
+    expect(screen.queryByRole("heading", { name: "Підключення RS-485" })).not.toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Підтримуваний профіль" })).toBeInTheDocument();
+  });
+
+  it("does not use a step remembered long ago", async () => {
+    window.sessionStorage.setItem(
+      "nexolab.onboarding.step-after-save",
+      JSON.stringify({ sessionId: "commissioning-a", step: 1, at: Date.now() - 5 * 60_000 }),
+    );
+    runtimeFactory.create.mockReturnValue(runtime(commissioningRepository(async () => persistedSession)));
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Organization A Controller" });
+    expect(screen.getByRole("combobox", { name: "Підтримуваний профіль" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Підключення RS-485" })).not.toBeInTheDocument();
+  });
+
+  it("does not use a step remembered for another record", async () => {
+    window.sessionStorage.setItem(
+      "nexolab.onboarding.step-after-save",
+      JSON.stringify({ sessionId: "commissioning-other", step: 3, at: Date.now() }),
+    );
+    runtimeFactory.create.mockReturnValue(runtime(commissioningRepository(async () => persistedSession)));
+    render(<CommissioningWizardScreen commissioningId="commissioning-a" />);
+    await screen.findByRole("heading", { name: "Organization A Controller" });
+    expect(screen.getByRole("combobox", { name: "Підтримуваний профіль" })).toBeInTheDocument();
+    // a note for another record is not kept around
+    expect(window.sessionStorage.getItem("nexolab.onboarding.step-after-save")).toBeNull();
   });
 });

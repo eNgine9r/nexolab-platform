@@ -1,7 +1,9 @@
 import {
   getSecurityCredentials,
+  GOOGLE_HANDOFF_KEY,
   notifySecurityCredentialsInvalidated,
   notifySecurityCredentialsUpdated,
+  SELECTED_ORGANIZATION_KEY,
   setSecurityCredentials,
   type SecurityCredentialProvider,
   type SecurityCredentialSnapshot,
@@ -22,7 +24,10 @@ const AUTH_REQUEST_TIMEOUT_MS = 10_000;
 const REFRESH_LOCK_NAME = "nexolab.local-auth.refresh";
 const SESSION_CHANNEL_NAME = "nexolab.local-auth.session";
 
-export type LocalAuthResult = { ok: true } | { ok: false; message: string };
+export type LocalAuthResult = { ok: true } | { ok: false; status: number | null };
+
+export type GoogleSessionResult =
+  { ok: true } | { ok: false; reason: "expired" | "forbidden" | "unavailable" | "disabled" | "limited" };
 
 type LocalTokenPayload = {
   access_token: string;
@@ -34,7 +39,7 @@ type LocalTokenPayload = {
 };
 
 type TokenPairRequestResult =
-  { ok: true; value: LocalTokenPayload } | { ok: false; message: string; terminal: boolean };
+  { ok: true; value: LocalTokenPayload } | { ok: false; status: number | null; terminal: boolean };
 
 type BrowserTokenSnapshot = {
   accessToken: string;
@@ -72,12 +77,27 @@ let channel: BroadcastChannel | null = null;
 let refreshPromise: Promise<SecurityCredentialSnapshot> | null = null;
 const pendingPeerRequests = new Map<string, PendingPeerRequest>();
 
+// #2102: one provider per (API, organization). The route-persistent telemetry client shares its WebSocket, request
+// de-duplication and cache by provider identity; a new provider per call opened a new socket per hook.
+const localCredentialProviders = new Map<string, SecurityCredentialProvider>();
+
 export function createLocalCredentialProvider(
   apiBaseUrl: string,
   organizationId: string | null,
 ): SecurityCredentialProvider {
   const normalizedBaseUrl = normalizeBaseUrl(apiBaseUrl);
+  const cacheKey = `${normalizedBaseUrl}\u0000${organizationId ?? ""}`;
+  const cached = localCredentialProviders.get(cacheKey);
+  if (cached) return cached;
+  const provider = createUncachedLocalCredentialProvider(normalizedBaseUrl, organizationId);
+  localCredentialProviders.set(cacheKey, provider);
+  return provider;
+}
 
+function createUncachedLocalCredentialProvider(
+  normalizedBaseUrl: string,
+  organizationId: string | null,
+): SecurityCredentialProvider {
   return async (): Promise<SecurityCredentialSnapshot> => {
     if (typeof window === "undefined") {
       return { accessToken: null, organizationId };
@@ -137,20 +157,82 @@ export async function signInWithLocalPassword(
   });
   if (!result.ok) {
     clearLocalAuthStorage();
-    return { ok: false, message: result.message };
+    return { ok: false, status: result.status };
   }
+  activateLocalSession(result.value, getSecurityCredentials().organizationId);
+  return { ok: true };
+}
+
+function activateLocalSession(pair: LocalTokenPayload, organizationId: string | null): void {
   allowPeerAdoption();
   writeBrowserSessionBinding({
-    subject: result.value.subject,
-    sessionId: result.value.session_id,
+    subject: pair.subject,
+    sessionId: pair.session_id,
   });
-  storeTokenPair(result.value, true);
-  const current = getSecurityCredentials();
-  setSecurityCredentials({
-    accessToken: result.value.access_token,
-    organizationId: current.organizationId,
-  });
-  return { ok: true };
+  storeTokenPair(pair, true);
+  setSecurityCredentials({ accessToken: pair.access_token, organizationId });
+}
+
+// Only the dedicated handoff page calls this. The gateway supplies the identity.
+export async function exchangeGoogleSession(
+  apiBaseUrl: string | null,
+  signal: AbortSignal,
+): Promise<GoogleSessionResult> {
+  if (typeof window === "undefined" || apiBaseUrl !== window.location.origin) {
+    return { ok: false, reason: "disabled" };
+  }
+  if (signal.aborted) return { ok: false, reason: "unavailable" };
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener("abort", abort, { once: true });
+  const timeout = globalThis.setTimeout(abort, AUTH_REQUEST_TIMEOUT_MS);
+  try {
+    const previousBinding = readBrowserSessionBinding();
+    const response = await fetch("/api/v1/auth/google/session", {
+      method: "POST",
+      mode: "same-origin",
+      credentials: "same-origin",
+      redirect: "error",
+      cache: "no-store",
+      referrerPolicy: "origin",
+      headers: { Accept: "application/json", "X-Nexolab-SSO": "1" },
+      signal: controller.signal,
+    });
+    const pair = response.ok ? parseTokenPair(await readJson(response)) : null;
+    if (controller.signal.aborted) return { ok: false, reason: "unavailable" };
+    if (response.status === 404) return { ok: false, reason: "disabled" };
+    if (!response.ok && ![401, 403, 429].includes(response.status)) {
+      return { ok: false, reason: "unavailable" };
+    }
+
+    // A different Google account may have been selected. Never fall back to
+    // the previous operator or organization, or log other tabs out on failure.
+    blockPeerAdoption();
+    if (previousBinding) clearBrowserSessionBinding(previousBinding.sessionId);
+    clearLocalAuthStorage();
+    setSecurityCredentials({ accessToken: null, organizationId: null });
+    if (response.status === 401) return { ok: false, reason: "expired" };
+    if (response.status === 403) return { ok: false, reason: "forbidden" };
+    if (response.status === 429) return { ok: false, reason: "limited" };
+    if (!pair) return { ok: false, reason: "unavailable" };
+
+    // A direct OAuth return also needs the loop guard. The dashboard releases
+    // it once the local session and organization have been verified.
+    window.sessionStorage.setItem(GOOGLE_HANDOFF_KEY, "1");
+    try {
+      window.localStorage.removeItem(SELECTED_ORGANIZATION_KEY);
+    } catch {
+      // Persistent preferences are optional. The new session stays tab-local.
+    }
+    activateLocalSession(pair, null);
+    notifySecurityCredentialsUpdated();
+    return { ok: true };
+  } catch {
+    return { ok: false, reason: "unavailable" };
+  } finally {
+    globalThis.clearTimeout(timeout);
+    signal.removeEventListener("abort", abort);
+  }
 }
 
 export async function signOutLocal(apiBaseUrl: string): Promise<void> {
@@ -259,6 +341,7 @@ async function refreshCredentialSnapshot(
         organizationId: effectiveOrganizationId,
       };
       setSecurityCredentials(snapshot);
+      notifySecurityCredentialsInvalidated();
       return snapshot;
     }
     return currentCredentialSnapshot(effectiveOrganizationId);
@@ -550,6 +633,8 @@ async function requestTokenPair(
     const response = await fetch(url, {
       method: "POST",
       credentials: "same-origin",
+      redirect: "error",
+      cache: "no-store",
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
@@ -559,10 +644,14 @@ async function requestTokenPair(
     });
     const body = await readJson(response);
     if (!response.ok) {
+      // Expiry of the optional outer gate does not revoke a local refresh token.
+      const gateExpired =
+        response.status === 401 && asRecord(asRecord(body)?.detail)?.code === "google_expired";
       return {
         ok: false,
-        message: readErrorMessage(body) ?? "Локальну сесію оператора не створено.",
+        status: response.status,
         terminal:
+          !gateExpired &&
           response.status >= 400 &&
           response.status < 500 &&
           response.status !== 408 &&
@@ -574,13 +663,13 @@ async function requestTokenPair(
       ? { ok: true, value: tokenPair }
       : {
           ok: false,
-          message: "Відповідь локального сервера автентифікації недійсна.",
+          status: null,
           terminal: true,
         };
   } catch {
     return {
       ok: false,
-      message: "Локальний сервер автентифікації NEXOLAB недоступний.",
+      status: null,
       terminal: false,
     };
   } finally {
@@ -595,6 +684,8 @@ async function requestLogout(normalizedBaseUrl: string, refreshToken: string): P
     await fetch(normalizedBaseUrl + "/api/v1/auth/local/logout", {
       method: "POST",
       credentials: "same-origin",
+      redirect: "error",
+      cache: "no-store",
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
@@ -784,12 +875,6 @@ function allowPeerAdoption(): void {
 
 function isPeerAdoptionBlocked(): boolean {
   return typeof window !== "undefined" && window.sessionStorage.getItem(PEER_ADOPTION_BLOCKED_KEY) === "1";
-}
-
-function readErrorMessage(value: unknown): string | null {
-  const record = asRecord(value);
-  const detail = record ? asRecord(record.detail) : null;
-  return detail ? readString(detail.message) : null;
 }
 
 async function readJson(response: Response): Promise<unknown> {

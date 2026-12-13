@@ -184,6 +184,8 @@ TELEGRAM_GATEWAY_PATTERNS = (
 )
 
 OFFLINE_BUNDLE_PATTERNS = (
+    "scripts/nexolab-offline-backup-preflight.py",
+    "scripts/tests/test_nexolab_offline_backup_preflight.py",
     "scripts/prepare-version-update-lock.py",
     "scripts/tests/test_prepare_version_update_lock.py",
     "scripts/deploy-complete-partial-frontends.py",
@@ -287,6 +289,8 @@ DEPLOYMENT_RUNTIME_CONTRACT_TEST_PATHS = {
 }
 
 DISASTER_RECOVERY_TOOLING_PATHS = {
+    "scripts/nexolab-offline-backup-preflight.py",
+    "scripts/tests/test_nexolab_offline_backup_preflight.py",
     "scripts/run-disaster-recovery-acceptance.sh",
     "tests/test_disaster_recovery_assets.py",
     "scripts/validate-site-dr-inventory-v2.py",
@@ -299,6 +303,41 @@ DISASTER_RECOVERY_TOOLING_PATHS = {
     "tests/test_ci_site_dr_fixture_harness.py",
     "tests/test_ci_site_dr_preflight.py",
     "tests/test_ci_site_dr_inventory_v2.py",
+    # #1630 scheduled encrypted backup: source-only tooling, synthetic tests,
+    # executed by the Disaster Recovery Acceptance workflow. No site mutation.
+    "scripts/nexolab-dr-stream.py",
+    "scripts/nexolab-dr-scheduled-backup.py",
+    "tests/test_nexolab_dr_stream.py",
+    "tests/test_nexolab_dr_scheduled_backup.py",
+    "tests/test_nexolab_dr_backup_review_fixes.py",
+    # #1631 verified off-device copy with custody receipt: source-only tooling,
+    # synthetic tests run by the Core `unittest discover -p 'test_ci_*.py'` step.
+    "scripts/nexolab-dr-offdevice-copy.py",
+    "tests/test_ci_dr_offdevice_copy.py",
+    # #1786 DR-A site activation: read-only site config renderer (docker inspect only); synthetic tests
+    # run by the Core `unittest discover -p 'test_ci_*.py'` step. No site mutation.
+    "scripts/nexolab-dr-site-config.py",
+    "tests/test_ci_dr_site_config.py",
+    # #1632 isolated restore + verification receipt: source-only tooling (never run against
+    # production); synthetic tests run by the Core `unittest discover -p 'test_ci_*.py'` step.
+    # The rehearsal driver is an opt-in, Docker-only local script with synthetic data.
+    "scripts/nexolab-dr-isolated-restore.py",
+    "scripts/nexolab-dr-isolated-restore-rehearsal.py",
+    "tests/test_ci_dr_isolated_restore.py",
+    # #1632 health integration: the read-only health gate consumes a verified restore receipt.
+    "tests/test_ci_dr_health_restore_receipt.py",
+    # #2360 Backup Lite runner: capture, stream authentication, same-host restore check (#1632
+    # mode=local) and verified retention. Source-only, owner-installed; synthetic tests run by the
+    # Core `unittest discover -p 'test_ci_*.py'` step. No site mutation.
+    "scripts/nexolab-backup-lite.py",
+    "tests/test_ci_backup_lite.py",
+    # #1630 object-metadata fix: user.* xattrs (VersityGW ETag/Content-Type) through backup and
+    # restore; synthetic tests run by the Core `unittest discover -p 'test_ci_*.py'` step.
+    "tests/test_ci_dr_object_metadata_xattrs.py",
+    # Volume tar contract shared by leaf A (directory snapshots) and the isolated restore extract;
+    # executed by the Disaster Recovery Acceptance workflow (pytest tests/test_nexolab_volume_archive.py).
+    "scripts/nexolab-volume-archive.py",
+    "tests/test_nexolab_volume_archive.py",
 }
 
 OBJECT_STORAGE_RUNTIME_PATHS = {
@@ -324,10 +363,40 @@ RS485_ACQUISITION_PATTERNS = (
 )
 
 ISOLATED_ACCEPTANCE_TOOL_PATHS = {
-    # Dedicated synthetic-only Pi acceptance harness, never a deployment or
-    # production runtime entrypoint. Keep every other new script fail-closed.
+    # Explicit standalone read-only verification tools: no product runtime, API,
+    # hardware or packaging changes. All other unregistered scripts fail closed.
     "scripts/energy-history-export-benchmark.py",
+    "scripts/check-frontend-entrypoint-parity.py",
+    "scripts/tests/test_frontend_entrypoint_parity.py",
+    # #2280 (AI-03): local model benchmark; loopback llama.cpp only, read-only health probes, no product runtime
+    "scripts/ai-lite-benchmark.py",
+    "scripts/ai-lite-benchmark-pi.sh",
 }
+
+COMMITTED_RECEIPT_WORKFLOW = "Committed Receipt Acceptance"
+
+# #1762 slice 3: the disposable committed-receipt end-to-end acceptance
+# harness (Docker-only, synthetic identities, simulator acquisition).
+COMMITTED_RECEIPT_ACCEPTANCE_TOOL_PATHS = {
+    "scripts/run-committed-receipt-acceptance.sh",
+}
+
+# Receipt runtime, receipt identity provisioning and the harness itself.
+# Every pattern is also a pull_request path filter of
+# .github/workflows/committed-receipt-acceptance.yml, so requiring the
+# workflow can never wait for a run that was not triggered.
+COMMITTED_RECEIPT_ACCEPTANCE_PATTERNS = (
+    "services/telemetry-service/app/committed_receipt_*.py",
+    "services/telemetry-service/bin/nexolab-dynsec-admin",
+    "services/device-agent/committed_receipt_mode.py",
+    "services/device-agent/receipt_retention.py",
+    "services/device-agent/receipt_replay.py",
+    "services/device-agent/durable_receipt_v1.py",
+    "infrastructure/mqtt/dynamic-security/dynsec-admin.sh",
+    "infrastructure/compose/compose.committed-receipt-acceptance.yaml",
+    "scripts/run-committed-receipt-acceptance.sh",
+    ".github/workflows/committed-receipt-acceptance.yml",
+)
 
 CI_GOVERNANCE_PATHS = {
     "PROJECT_PROFILE.yaml",
@@ -335,11 +404,16 @@ CI_GOVERNANCE_PATHS = {
     "docs/AI_DEVELOPMENT_OPERATING_STANDARD.md",
     "scripts/classify-ci-impact.py",
     "scripts/validate-project-state.py",
+    "scripts/project-state.py",
     "scripts/verify-pr-workflow-matrix.py",
     "scripts/prepare-clean-verification-worktree.sh",
     "scripts/verify-local-candidate.py",
+    # #1794 development-session memory guard (read-only; dev tooling, no runtime surface)
+    "scripts/dev-resource-guard.py",
+    "tests/test_ci_dev_resource_guard.py",
     "tests/test_ci_change_impact.py",
     "tests/test_ci_project_state_validation.py",
+    "tests/test_ci_project_state_v2.py",
     "tests/test_ci_workflow_matrix.py",
 }
 
@@ -445,6 +519,9 @@ def _verification_for_paths(
     )
     acquisition_scale = "scripts/run-acquisition-scale-acceptance.py" in normalized
     rs485_tools = any(_matches(path, RS485_ACQUISITION_PATTERNS) for path in normalized)
+    committed_receipt = any(
+        _matches(path, COMMITTED_RECEIPT_ACCEPTANCE_PATTERNS) for path in normalized
+    )
 
     required = []
     if dashboard_mode != "none":
@@ -463,6 +540,8 @@ def _verification_for_paths(
         required.append(ACQUISITION_SCALE_WORKFLOW)
     if rs485_tools:
         required.append(RS485_TOOLS_WORKFLOW)
+    if committed_receipt:
+        required.append(COMMITTED_RECEIPT_WORKFLOW)
 
     return {
         "dashboard_mode": dashboard_mode,
@@ -525,6 +604,10 @@ def classify(paths: Iterable[str]) -> dict[str, object]:
         matched = False
 
         if path in ISOLATED_ACCEPTANCE_TOOL_PATHS:
+            classes.add("verification_tooling")
+            matched = True
+
+        if path in COMMITTED_RECEIPT_ACCEPTANCE_TOOL_PATHS:
             classes.add("verification_tooling")
             matched = True
 

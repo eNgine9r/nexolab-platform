@@ -192,7 +192,11 @@ test("enforces organization-scoped authenticated production session workflow", a
     await expect(runningFilter).toBeVisible();
     await runningFilter.focus();
     await draftPage.keyboard.press("Tab");
+    await expect(draftPage.getByRole("button", { name: "Готові", exact: true })).toBeFocused();
+    await draftPage.keyboard.press("Tab");
     await expect(draftPage.getByRole("button", { name: "Призупинені", exact: true })).toBeFocused();
+    await draftPage.keyboard.press("Shift+Tab");
+    await expect(draftPage.getByRole("button", { name: "Готові", exact: true })).toBeFocused();
     await draftPage.keyboard.press("Shift+Tab");
     await expect(runningFilter).toBeFocused();
     await draftPage.keyboard.press("Escape");
@@ -327,6 +331,22 @@ test("enforces organization-scoped authenticated production session workflow", a
     command("Resume workflow"),
   );
   expect(resumed.status()).toBe(200);
+
+  // #1934: the shared statistics count the running sample and exclude the one captured while paused
+  const statistics = await request.get(
+    `${apiBaseUrl}/api/v1/sessions/${createdA.session.id}/telemetry/statistics`,
+    { headers: headers(engineerAToken, organizationA) },
+  );
+  expect(statistics.status()).toBe(200);
+  const statisticsBody = await statistics.json();
+  expect(statisticsBody.statistics_version).toBe("nexolab.session-statistics.v1");
+  const probe = statisticsBody.items.find(
+    (item: { metric: string; stage_id: string | null }) =>
+      item.metric === "temperature.probe" && item.stage_id === null,
+  );
+  expect(probe).toBeTruthy();
+  expect(probe.valid_count).toBeGreaterThanOrEqual(1);
+  expect(probe.paused_count).toBeGreaterThanOrEqual(1);
 
   const completeKey = "sessions-gate-complete";
   const completed = await postCommand(
@@ -527,7 +547,7 @@ test("anonymous users cannot mount Sessions or Lockers domain content", async ({
 test("operator keyboard navigation preserves topbar focus across mobile and desktop Sessions", async ({
   browser,
 }) => {
-  for (const width of [360, 390, 430, 1440]) {
+  for (const width of [360, 375, 390, 430, 768, 1440, 1920]) {
     const context = await authenticatedContext(browser, viewerToken, organizationA);
     const page = await context.newPage();
     try {

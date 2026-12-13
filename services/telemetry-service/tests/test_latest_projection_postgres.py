@@ -82,16 +82,24 @@ def test_postgres_latest_projection_query_is_history_volume_independent() -> Non
         with database.engine.begin() as connection:
             connection.execute(insert(TelemetrySample), history_rows)
 
-        started = perf_counter()
-        rows = database.latest_samples(
-            query=TelemetryQuery(node_id=node_id),
-            limit=series_count,
-            offset=0,
-        )
-        elapsed_ms = (perf_counter() - started) * 1000.0
+        def timed_latest() -> tuple[list, float]:
+            started = perf_counter()
+            result = database.latest_samples(
+                query=TelemetryQuery(node_id=node_id),
+                limit=series_count,
+                offset=0,
+            )
+            return result, (perf_counter() - started) * 1000.0
 
+        # The first call also opens the pool connection and compiles the statement; on a shared
+        # CI runner that alone has taken 535-614 ms (#2069). Measure the query itself: one warm-up
+        # call, then the median of three. The 500 ms bound and the plan checks below are unchanged.
+        rows, _ = timed_latest()
         assert len(rows) == series_count
-        assert elapsed_ms < 500.0
+        timings = sorted(timed_latest()[1] for _ in range(3))
+        elapsed_ms = timings[1]
+
+        assert elapsed_ms < 500.0, timings
 
         statement = (
             select(TelemetryLatest)

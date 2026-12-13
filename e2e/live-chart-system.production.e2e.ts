@@ -5,6 +5,8 @@ import path from "node:path";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
+import { captureCompactLegend } from "./chart-legend-evidence";
+
 const organizationId = requiredEnvironment("NEXOLAB_DASHBOARD_ORGANIZATION_ID");
 const sessionCredential = requiredEnvironment("NEXOLAB_DASHBOARD_VIEWER_TOKEN");
 const evidenceDirectory = process.env.NEXOLAB_DASHBOARD_EVIDENCE_DIR ?? "dashboard-acceptance-evidence";
@@ -243,8 +245,8 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
 
   try {
     await page.goto("/live", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Live дані", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Saved Dashboards" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Графіки", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Збережені панелі", exact: true })).toBeVisible();
 
     const primaryChart = page.getByTestId("live-primary-chart");
     const filterPanel = page.getByTestId("live-filter-panel");
@@ -252,10 +254,31 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     await expect(primaryChart).toBeVisible();
     await expect(filterPanel).toBeVisible();
     await expect(inventoryPanel).toBeVisible();
+    await expect(page.getByText("Живий потік підключено", { exact: true })).toBeVisible();
+
+    const advancedFilters = filterPanel.getByRole("button", { name: /Додаткові фільтри/ });
+    const nodeFilter = filterPanel.getByLabel("Вузол");
+    await expect(advancedFilters).toHaveAttribute("aria-expanded", "false");
+    await expect(nodeFilter).toBeHidden();
+    const socketCountBeforeToggle = runtime.sockets.opened;
+    const historyCountBeforeToggle = runtime.telemetry.filter((request) =>
+      request.url.includes("/history"),
+    ).length;
+    await advancedFilters.focus();
+    await page.keyboard.press("Enter");
+    await expect(advancedFilters).toHaveAttribute("aria-expanded", "true");
+    await expect(nodeFilter).toBeVisible();
+    await advancedFilters.click();
+    await expect(advancedFilters).toHaveAttribute("aria-expanded", "false");
+    await expect(nodeFilter).toBeHidden();
+    expect(runtime.sockets.opened).toBe(socketCountBeforeToggle);
+    expect(runtime.telemetry.filter((request) => request.url.includes("/history")).length).toBe(
+      historyCountBeforeToggle,
+    );
     await expect(primaryChart.getByText("Жодного каналу не обрано", { exact: true })).toBeVisible();
     await primaryChart.getByRole("button", { name: "Обрати датчики" }).focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByPlaceholder("node, equipment, channel, metric, source...")).toBeFocused();
+    await expect(page.getByRole("textbox", { name: "Пошук", exact: true })).toBeFocused();
     await expect(primaryChart.getByText("Оберіть датчики для графіка", { exact: true })).toBeVisible();
     expect(
       await page.evaluate(() => {
@@ -271,15 +294,13 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     ).toBe(true);
     expect(runtime.telemetry.filter((request) => request.url.includes("/history"))).toEqual([]);
 
-    const search = page.getByPlaceholder("node, equipment, channel, metric, source...");
+    const search = page.getByRole("textbox", { name: "Пошук", exact: true });
     await search.fill(fixture.equipmentId);
     const compare = page.getByRole("checkbox", { name: /Порівнювати/ });
     expect(
       await page.evaluate(() => {
         const chartButton = document.querySelector('[data-testid="live-primary-chart"] button');
-        const searchInput = document.querySelector(
-          'input[placeholder="node, equipment, channel, metric, source..."]',
-        );
+        const searchInput = document.querySelector('[data-testid="live-filter-panel"] input');
         const compareInput = document.querySelector(
           '[data-testid="live-inventory-panel"] input[type="checkbox"]',
         );
@@ -293,20 +314,24 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     await expect(compare).toHaveCount(8);
     for (let index = 0; index < 8; index += 1) await compare.nth(index).check();
 
-    await expect(page.getByText("8 / 8", { exact: true })).toBeVisible();
-    await expect(page.getByTestId("live-selected-context")).toContainText(fixture.equipmentId);
-    await expect(page.getByTestId("live-selected-context")).toContainText(fixture.channels[0]);
+    await expect(page.getByText("8 / 24", { exact: true })).toBeVisible();
+    // #1852: chips show operator names; the technical identity is in each chip's tooltip
     await expect(
-      page.getByRole("heading", { name: `Live Data · ${fixture.equipmentId}`, exact: true }),
+      page.getByTestId("live-selected-context").locator(`[title*="${fixture.equipmentId}"]`).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByTestId("live-selected-context").locator(`[title*="${fixture.channels[0]}"]`).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: `Обладнання ${fixture.equipmentId}`, exact: true }),
     ).toBeVisible();
     const summary = page.getByTestId("chart-accessible-summary");
     await expect(summary).toHaveCount(1);
-    await expect(summary).toContainText("Range Live");
-    await expect(summary).toContainText("8 series visible");
-    await expect(summary).toContainText("Axes 2");
-    await expect(summary).toContainText("degC");
-    await expect(summary).toContainText("V");
-    await expect(summary).toContainText("Continuity breaks 1");
+    await expect(summary).toContainText("Період Наживо");
+    await expect(summary).toContainText("Видимих серій 8");
+    await expect(summary).toContainText("Осей 2");
+    await expect(summary).toContainText("Одиниці °C, В.");
+    await expect(summary).toContainText("Розривів безперервності 1");
     await expect(page.getByText(/Alarm context/)).toHaveCount(0);
 
     const rendererHosts = page.getByTestId("chart-renderer-host");
@@ -320,13 +345,65 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       equipmentBox.y + equipmentBox.height * 0.5,
     );
     const inspector = page.getByTestId("chart-inspector").first();
-    await expect(inspector).toContainText("Nearest measured sample per visible series");
+    await expect(inspector).toContainText("Найближче виміряне значення для кожної видимої серії");
     await expect(inspector.getByRole("row")).toHaveCount(9);
-    for (const channelId of fixture.channels) await expect(inspector).toContainText(channelId);
-    await expect(inspector).toContainText(/\d+\.\d{2} degC/);
-    await expect(inspector).toContainText(/\d+\.\d{2} V/);
+    // #1852: operator names (issue400-temp-1…6 → «Датчик 1…6», issue400-voltage-1…2 → «Напруга 1…2»)
+    for (const name of [
+      "Датчик 1",
+      "Датчик 2",
+      "Датчик 3",
+      "Датчик 4",
+      "Датчик 5",
+      "Датчик 6",
+      "Напруга 1",
+      "Напруга 2",
+    ]) {
+      await expect(inspector).toContainText(name);
+    }
+    await expect(inspector).toContainText(/\d+\.\d{2} °C/);
+    await expect(inspector).toContainText(/\d+\.\d{2} В/);
 
     const inspectorTimestamp = inspector.locator("p").nth(1);
+
+    // #1866: a real pointer sweep never rebuilds the chart, never doubles cursor commits through an
+    // echo, and never moves the layout; each move is answered within one frame budget.
+    const surfaceStats = () =>
+      equipmentHost.evaluate((host) => {
+        const surface = host.querySelector<HTMLElement>('[data-testid="chart-renderer-surface"]');
+        return {
+          fullRenders: Number(surface?.dataset.chartFullRenders ?? 0),
+          cursorCommits: Number(surface?.dataset.chartCursorCommits ?? 0),
+        };
+      });
+    const hint = page.getByTestId("chart-inspector-hint").first();
+    const hintBefore = await hint.boundingBox();
+    const sweepBefore = await surfaceStats();
+    const sweepSteps = 60;
+    const moveLatencies: number[] = [];
+    for (let step = 0; step <= sweepSteps; step += 1) {
+      const started = Date.now();
+      await page.mouse.move(
+        equipmentBox.x + equipmentBox.width * (0.1 + (0.8 * step) / sweepSteps),
+        equipmentBox.y + equipmentBox.height * 0.5,
+      );
+      await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
+      moveLatencies.push(Date.now() - started);
+    }
+    const sweepAfter = await surfaceStats();
+    const hintAfter = await hint.boundingBox();
+    expect(sweepAfter.fullRenders).toBe(sweepBefore.fullRenders);
+    expect(sweepAfter.cursorCommits - sweepBefore.cursorCommits).toBeLessThanOrEqual(sweepSteps + 1);
+    expect(hintAfter?.height).toBe(hintBefore?.height);
+    moveLatencies.sort((left, right) => left - right);
+    console.log(
+      `#1866 cursor sweep ${JSON.stringify({
+        steps: sweepSteps + 1,
+        commits: sweepAfter.cursorCommits - sweepBefore.cursorCommits,
+        fullRenders: sweepAfter.fullRenders - sweepBefore.fullRenders,
+        p50Ms: moveLatencies[Math.floor(moveLatencies.length / 2)],
+        p95Ms: moveLatencies[Math.floor(moveLatencies.length * 0.95)],
+      })}`,
+    );
     const panProbe = {
       x: equipmentBox.x + equipmentBox.width * 0.72,
       y: equipmentBox.y + equipmentBox.height * 0.5,
@@ -344,6 +421,33 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
         fromMs: Number(host.getAttribute("data-chart-x-domain-from-ms")),
         toMs: Number(host.getAttribute("data-chart-x-domain-to-ms")),
       }));
+    // #1843: the Y bounds ECharts actually rendered, and the measurements they were fitted to.
+    const readY = () =>
+      equipmentHost.evaluate((host) => {
+        const surface = host.querySelector<HTMLElement>('[data-testid="chart-renderer-surface"]');
+        return {
+          bounds: JSON.parse(surface?.dataset.chartYBounds ?? "[]") as Array<{
+            min: number;
+            max: number;
+            dataMin: number | null;
+            dataMax: number | null;
+          }>,
+          rendered: JSON.parse(surface?.dataset.chartYRendered ?? "[]") as Array<[number, number]>,
+        };
+      });
+    const expectRenderedFit = (y: Awaited<ReturnType<typeof readY>>) => {
+      expect(y.bounds.length).toBeGreaterThan(0);
+      expect(y.rendered).toHaveLength(y.bounds.length);
+      y.bounds.forEach((axis, index) => {
+        expect(y.rendered[index][0]).toBeCloseTo(axis.min, 9);
+        expect(y.rendered[index][1]).toBeCloseTo(axis.max, 9);
+        if (axis.dataMin !== null) expect(axis.dataMin).toBeGreaterThanOrEqual(axis.min);
+        if (axis.dataMax !== null) expect(axis.dataMax).toBeLessThanOrEqual(axis.max);
+      });
+    };
+    await expect.poll(async () => (await readY()).rendered.length).toBeGreaterThan(0);
+    const initialY = await readY();
+    expectRenderedFit(initialY);
     await page.mouse.move(panProbe.x, panProbe.y);
     const initialInspectorTimestamp = (await inspectorTimestamp.textContent())?.trim();
     expect(initialInspectorTimestamp).toBeTruthy();
@@ -363,7 +467,7 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     });
 
     await page.mouse.wheel(0, -600);
-    await expect(page.getByText("Paused view", { exact: true })).toBeVisible();
+    await expect(page.getByText("Призупинений перегляд", { exact: true })).toBeVisible();
     await expect
       .poll(async () => {
         const domain = await readDomain();
@@ -371,6 +475,15 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       })
       .toBeLessThan(initialDomain.toMs - initialDomain.fromMs);
     const zoomedDomain = await readDomain();
+    // The axes follow the zoomed window: rendered = fitted bounds, never wider than before.
+    await expect(async () => {
+      const zoomedY = await readY();
+      expectRenderedFit(zoomedY);
+      zoomedY.bounds.forEach((axis, index) => {
+        const before = initialY.bounds[index];
+        expect(axis.max - axis.min).toBeLessThanOrEqual(before.max - before.min + 1e-9);
+      });
+    }).toPass();
     await page.mouse.move(panProbe.x, panProbe.y);
     const inspectorTimestampBeforePan = (await inspectorTimestamp.textContent())?.trim();
     expect(inspectorTimestampBeforePan).toBeTruthy();
@@ -399,9 +512,21 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       .poll(async () => (await inspectorTimestamp.textContent())?.trim())
       .not.toBe(resumedInspectorTimestamp);
 
-    await page.getByRole("button", { name: "Reset zoom" }).click();
-    await expect.poll(readDomain).toEqual(initialDomain);
-    await expect(page.getByText("Live Follow", { exact: true })).toBeVisible();
+    await expect(async () => expectRenderedFit(await readY())).toPass();
+
+    await page.getByRole("button", { name: "Скинути масштаб" }).click();
+    // Reset returns to the full live window: the same span, slid forward by the time the test took.
+    await expect
+      .poll(async () => {
+        const domain = await readDomain();
+        return (
+          domain.toMs - domain.fromMs === initialDomain.toMs - initialDomain.fromMs &&
+          domain.toMs >= initialDomain.toMs
+        );
+      })
+      .toBe(true);
+    await expect(async () => expectRenderedFit(await readY())).toPass();
+    await expect(page.getByText("Стеження наживо", { exact: true })).toBeVisible();
     await page.mouse.move(panProbe.x, panProbe.y);
     await expect
       .poll(async () => (await inspectorTimestamp.textContent())?.trim())
@@ -438,9 +563,9 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     ).length;
 
     publishExplorerSample(fixture.equipmentId, fixture.channels[0], 9.876);
-    await expect(page.getByText("9.88 degC", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("9.88 °C", { exact: true }).first()).toBeVisible();
     await expect(rendererHosts).toHaveCount(1);
-    await expect(page.getByText("Завантаження history window за одним ingestion watermark…")).toHaveCount(0);
+    await expect(page.getByText("Завантаження історії…")).toHaveCount(0);
     await expect
       .poll(() => runtime.telemetry.filter((request) => request.url.includes("/history")).length)
       .toBe(historyRequestsBeforeLivePoint);
@@ -450,37 +575,66 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
     expect(runtime.publicRequests).toEqual([]);
     expect(runtime.telemetry.some((request) => request.url.includes("/latest"))).toBe(true);
     expect(runtime.telemetry.some((request) => request.url.includes("/history"))).toBe(true);
+    // Every history request stays scoped to the selected fixture channels: raw pages by
+    // channel_id, aggregated history (#1813) by its node|equipment|channel|metric series.
     expect(
       runtime.telemetry
         .filter((request) => request.url.includes("/history"))
         .every((request) => {
-          const channelId = new URL(request.url).searchParams.get("channel_id");
+          const params = new URL(request.url).searchParams;
+          const series = params.getAll("series");
+          if (series.length > 0) {
+            return series.every((key) => fixture.channels.includes(key.split("|")[2] ?? ""));
+          }
+          const channelId = params.get("channel_id");
           return channelId !== null && fixture.channels.includes(channelId);
         }),
     ).toBe(true);
 
-    await page.getByRole("button", { name: "Hide" }).first().click();
-    await expect(page.getByRole("button", { name: "Show" }).first()).toBeVisible();
-    await expect(summary).toContainText("7 series visible");
-    await expect(summary).toContainText("Axes 2");
-    await page.getByRole("button", { name: "Show" }).first().click();
-    await expect(summary).toContainText("8 series visible");
-    await page.getByRole("button", { name: "Solo" }).first().click();
-    await expect(summary).toContainText("1 series visible");
-    await expect(summary).toContainText("Axes 1");
+    await captureCompactLegend(page, page.locator("body"), evidenceDirectory, "live-explorer-desktop");
+    await page
+      .getByTestId("chart-series-legend")
+      .getByRole("button", { name: /^Приховати / })
+      .first()
+      .click();
+    await expect(
+      page
+        .getByTestId("chart-series-legend")
+        .getByRole("button", { name: /^Показати / })
+        .first(),
+    ).toBeVisible();
+    await expect(summary).toContainText("Видимих серій 7");
+    await expect(summary).toContainText("Осей 2");
+    await page
+      .getByTestId("chart-series-legend")
+      .getByRole("button", { name: /^Показати / })
+      .first()
+      .click();
+    await expect(summary).toContainText("Видимих серій 8");
+    await page
+      .getByTestId("chart-series-legend")
+      .getByRole("button", { name: /^Лише / })
+      .first()
+      .click();
+    await expect(summary).toContainText("Видимих серій 1");
+    await expect(summary).toContainText("Осей 1");
     await expect(inspector.getByRole("row")).toHaveCount(2);
-    await expect(page.getByRole("button", { name: "Reset zoom" })).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Скинути масштаб" })).toHaveCount(1);
 
-    await page.getByRole("button", { name: "5 min", exact: true }).click();
-    await expect(summary).toContainText("Range 5 min");
-    await page.getByRole("button", { name: "Return to Live", exact: true }).click();
-    await expect(page.getByText("Live Follow", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Pause View", exact: true }).click();
-    await expect(page.getByText("Paused view", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Return to Live", exact: true }).click();
+    await page.getByRole("button", { name: "5 хв", exact: true }).click();
+    await expect(summary).toContainText("Період 5 хв");
+    await page.getByRole("button", { name: "Повернутися до поточних даних", exact: true }).click();
+    await expect(page.getByText("Стеження наживо", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Призупинити перегляд", exact: true }).click();
+    await expect(page.getByText("Призупинений перегляд", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Повернутися до поточних даних", exact: true }).click();
 
     for (const viewport of [
+      { width: 320, height: 800 },
       { width: 360, height: 800 },
+      { width: 375, height: 800 },
+      { width: 390, height: 800 },
+      { width: 768, height: 900 },
       { width: 1440, height: 900 },
       { width: 1920, height: 1080 },
     ]) {
@@ -508,14 +662,14 @@ test("Live Data uses the canonical synchronized Chart System without acquisition
       expect(regionOrder!.filterTop).toBeLessThan(regionOrder!.inventoryTop);
     }
 
-    await page.getByRole("button", { name: "Saved Dashboards", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Saved Dashboards", exact: true })).toHaveAttribute(
+    await page.getByRole("button", { name: "Збережені панелі", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Збережені панелі", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
-    await page.getByRole("button", { name: "Live Data", exact: true }).click();
-    await expect(page.getByRole("heading", { name: "Live дані", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Live Data", exact: true })).toHaveAttribute(
+    await page.getByRole("button", { name: "Швидке порівняння", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Графіки", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Швидке порівняння", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -566,7 +720,7 @@ for (const width of [390, 1280]) {
     const runtime = observeRuntime(page);
     try {
       await page.goto("/live", { waitUntil: "domcontentloaded" });
-      await page.getByPlaceholder("node, equipment, channel, metric, source...").fill(fixture.equipmentId);
+      await page.getByRole("textbox", { name: "Пошук", exact: true }).fill(fixture.equipmentId);
       await page
         .getByRole("checkbox", { name: /Порівнювати/ })
         .first()
@@ -574,13 +728,39 @@ for (const width of [390, 1280]) {
       const chart = page.getByTestId("live-primary-chart");
       const host = chart.getByTestId("chart-renderer-host");
       await expect(host).toBeVisible();
-      await page.getByRole("button", { name: "Pause View", exact: true }).click();
+      await page.getByRole("button", { name: "Призупинити перегляд", exact: true }).click();
       await host.focus();
       await page.keyboard.press("Home");
       const timestamp = chart.getByTestId("chart-inspector-timestamp");
       await expect(timestamp).toHaveAttribute("datetime", /T/);
       const instant = await timestamp.getAttribute("datetime");
       if (!instant) throw new Error("Inspector has no measured instant");
+      // acceptance A3 (#2188): the keyboard alone steps the cursor point by point and zooms the picture
+      await page.keyboard.press("ArrowRight");
+      await expect(timestamp).not.toHaveAttribute("datetime", instant);
+      await page.keyboard.press("ArrowLeft");
+      await expect(timestamp).toHaveAttribute("datetime", instant);
+      const visibleSpan = async () =>
+        Number(await host.getAttribute("data-chart-x-domain-to-ms")) -
+        Number(await host.getAttribute("data-chart-x-domain-from-ms"));
+      const wholeSpan = await visibleSpan();
+      await page.keyboard.press("+");
+      await expect.poll(visibleSpan).toBeLessThan(wholeSpan);
+      const zoomedSpan = await visibleSpan();
+      await page.keyboard.press("-");
+      await expect.poll(visibleSpan).toBeGreaterThan(zoomedSpan);
+      // «0» shows the whole loaded period again
+      await page.keyboard.press("0");
+      await expect.poll(visibleSpan).toBeGreaterThan(zoomedSpan);
+      await expect(host).toBeFocused();
+      await page.keyboard.press("Home");
+      await expect(timestamp).toHaveAttribute("datetime", /T/);
+      const chosen = await timestamp.getAttribute("datetime");
+      // a new measurement moves neither the focus nor the chosen point
+      publishExplorerSample(fixture.equipmentId, fixture.channels[0], 7.77);
+      await page.waitForTimeout(2_000);
+      await expect(host).toBeFocused();
+      await expect(timestamp).toHaveAttribute("datetime", chosen ?? "");
       const expected = (timeZone: string) =>
         new Intl.DateTimeFormat("uk-UA", {
           year: "numeric",
@@ -645,13 +825,13 @@ for (const width of [390, 1280]) {
         name,
         exact: true,
       });
-      if (name === "Live дані") await expect(link).toHaveAttribute("href", "/live");
+      if (name === "Графіки") await expect(link).toHaveAttribute("href", "/live");
       await link.click();
     };
 
     try {
       await page.goto("/live", { waitUntil: "domcontentloaded" });
-      await page.getByPlaceholder("node, equipment, channel, metric, source...").fill(fixture.equipmentId);
+      await page.getByRole("textbox", { name: "Пошук", exact: true }).fill(fixture.equipmentId);
       await page
         .getByRole("checkbox", { name: /Порівнювати/ })
         .first()
@@ -662,18 +842,18 @@ for (const width of [390, 1280]) {
 
       await navigate("Налаштування");
       await expect(page.getByLabel("Часові позначки")).toBeVisible();
-      await navigate("Live дані");
+      await navigate("Графіки");
       const selectedContext = page.getByTestId("live-selected-context");
-      await expect(selectedContext).toContainText(fixture.equipmentId);
+      await expect(selectedContext.locator(`[title*="${fixture.equipmentId}"]`).first()).toBeVisible();
       await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);
       await assertNoPageOverflow(page);
 
       await page.evaluate(() => window.history.replaceState(null, "", "/live"));
       await page.reload({ waitUntil: "domcontentloaded" });
-      await expect(selectedContext).toContainText(fixture.equipmentId);
+      await expect(selectedContext.locator(`[title*="${fixture.equipmentId}"]`).first()).toBeVisible();
       await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);
 
-      await page.getByPlaceholder("node, equipment, channel, metric, source...").fill(fixture.equipmentId);
+      await page.getByRole("textbox", { name: "Пошук", exact: true }).fill(fixture.equipmentId);
       await page.getByRole("checkbox", { name: /Порівнювати/, checked: true }).uncheck();
       await expect.poll(readPreference).toEqual({ version: 1, keys: [] });
       await page.goto("/live", { waitUntil: "domcontentloaded" });
@@ -681,7 +861,7 @@ for (const width of [390, 1280]) {
       await expect.poll(readPreference).toEqual({ version: 1, keys: [] });
 
       await page.goto(`/live?compare=${encodeURIComponent(selected[0]!)}&range=1h`);
-      await expect(selectedContext).toContainText(fixture.equipmentId);
+      await expect(selectedContext.locator(`[title*="${fixture.equipmentId}"]`).first()).toBeVisible();
       await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual(selected);
       await assertNoPageOverflow(page);
       expect(runtime.acquisitionMutations).toEqual([]);
@@ -738,7 +918,9 @@ test("Live preserves explicit comparison during inventory outage and reload", as
 
     await page.unroute("**/api/v1/telemetry/latest**");
     await page.getByRole("button", { name: "Повторити", exact: true }).click();
-    await expect(page.getByTestId("live-selected-context")).toContainText(fixture.equipmentId);
+    await expect(
+      page.getByTestId("live-selected-context").locator(`[title*="${fixture.equipmentId}"]`).first(),
+    ).toBeVisible();
     await expect.poll(readPreference).toEqual({ version: 1, keys: [explicit] });
     await expect.poll(() => new URL(page.url()).searchParams.getAll("compare")).toEqual([explicit]);
     expect(runtime.acquisitionMutations).toEqual([]);

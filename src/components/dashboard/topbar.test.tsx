@@ -1,9 +1,17 @@
 import { beginAccountOperation } from "@/features/security/account-operations";
 import type { ReactNode } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { UNSAVED_CHANGES_MESSAGE, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 import type { SecuritySession } from "@/features/security/security-session";
 import { Topbar } from "./topbar";
+
+function UnsavedEditor() {
+  useUnsavedChanges(true);
+  return null;
+}
+
+afterEach(() => vi.restoreAllMocks());
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: ReactNode; href: string }) => (
@@ -27,7 +35,7 @@ const session: SecuritySession = {
 
 describe("Topbar operator actions", () => {
   it("offers real destinations and does not invent account or notification data", () => {
-    render(<Topbar title="Огляд" onMenuOpen={vi.fn()} />);
+    render(<Topbar title="Огляд" onMenuOpen={vi.fn()} showAlerts />);
     expect(screen.getByText("Огляд")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Відкрити тривоги" })).toHaveAttribute("href", "/alerts");
     expect(screen.getByRole("link", { name: "Нова сесія" })).toHaveAttribute("href", "/sessions/new");
@@ -39,7 +47,9 @@ describe("Topbar operator actions", () => {
   });
 
   it("keeps primary mobile touch areas at least 44px without globally resizing icons", () => {
-    render(<Topbar title="Огляд" onMenuOpen={vi.fn()} onSignOut={vi.fn()} showCreateSession={false} />);
+    render(
+      <Topbar title="Огляд" onMenuOpen={vi.fn()} onSignOut={vi.fn()} showCreateSession={false} showAlerts />,
+    );
 
     const primaryActions = [
       screen.getByRole("button", { name: "Відкрити меню" }),
@@ -69,12 +79,103 @@ describe("Topbar operator actions", () => {
     );
     expect(screen.getByText("Оператор")).toBeInTheDocument();
     expect(screen.getByText("viewer")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Відкрити тривоги" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Організація" }), { target: { value: "org-2" } });
     expect(select).toHaveBeenCalledExactlyOnceWith("org-2");
     fireEvent.click(screen.getByRole("button", { name: "Вийти з NEXOLAB" }));
     expect(signOut).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Відкрити меню" }));
     expect(menu).toHaveBeenCalledTimes(1);
+  });
+
+  it("#2148 asks before any top bar exit drops unsaved editor work, and stays when refused", () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const select = vi.fn();
+    const signOut = vi.fn();
+    const createSession = vi.fn();
+    const view = render(
+      <>
+        <UnsavedEditor />
+        <Topbar
+          title="Вітрина 1"
+          onMenuOpen={vi.fn()}
+          showAlerts
+          securitySession={session}
+          selectedMembership={session.memberships[0]}
+          onOrganizationChange={select}
+          onSignOut={signOut}
+        />
+      </>,
+    );
+
+    // fireEvent.click returns false when the handler cancelled the navigation
+    expect(fireEvent.click(screen.getByRole("link", { name: "Відкрити тривоги" }))).toBe(false);
+    expect(fireEvent.click(screen.getByRole("link", { name: "Нова сесія" }))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Вийти з NEXOLAB" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Організація" }), { target: { value: "org-2" } });
+    expect(confirm).toHaveBeenCalledTimes(4);
+    expect(confirm).toHaveBeenLastCalledWith(UNSAVED_CHANGES_MESSAGE);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(select).not.toHaveBeenCalled();
+    expect(screen.getByRole("combobox", { name: "Організація" })).toHaveValue("org-1");
+
+    view.rerender(
+      <>
+        <UnsavedEditor />
+        <Topbar title="Вітрина 1" onMenuOpen={vi.fn()} onCreateSession={createSession} />
+      </>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Нова сесія" }));
+    expect(createSession).not.toHaveBeenCalled();
+
+    confirm.mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: "Нова сесія" }));
+    expect(createSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("#2148 does not ask when nothing is unsaved", () => {
+    const confirm = vi.spyOn(window, "confirm");
+    const signOut = vi.fn();
+    let linkCancelled: boolean | null = null;
+    render(
+      // the wrapper records the link's own decision, then stops jsdom from attempting a real navigation
+      <div
+        onClick={(event) => {
+          linkCancelled = event.isDefaultPrevented();
+          event.preventDefault();
+        }}
+      >
+        <Topbar title="Огляд" onMenuOpen={vi.fn()} showAlerts onSignOut={signOut} />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole("link", { name: "Відкрити тривоги" }));
+    expect(linkCancelled).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Вийти з NEXOLAB" }));
+    expect(signOut).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("shows the alerts link only when the selected membership grants alerts.read", () => {
+    const allowed = { ...session.memberships[0], permissions: ["alerts.read" as const] };
+    const allowedSession = { ...session, memberships: [allowed, session.memberships[1]] };
+    const { rerender } = render(
+      <Topbar
+        title="Огляд"
+        onMenuOpen={vi.fn()}
+        securitySession={allowedSession}
+        selectedMembership={allowed}
+      />,
+    );
+    expect(screen.getByRole("link", { name: "Відкрити тривоги" })).toHaveAttribute("href", "/alerts");
+    rerender(
+      <Topbar
+        title="Огляд"
+        onMenuOpen={vi.fn()}
+        securitySession={allowedSession}
+        selectedMembership={session.memberships[1]}
+      />,
+    );
+    expect(screen.queryByRole("link", { name: "Відкрити тривоги" })).not.toBeInTheDocument();
   });
 
   it("shows a single organization as context without a redundant selector", () => {

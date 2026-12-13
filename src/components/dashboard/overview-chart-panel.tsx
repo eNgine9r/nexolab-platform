@@ -3,9 +3,11 @@
 import { useMemo, useState } from "react";
 
 import { ChartRendererHost } from "@/components/charts/chart-renderer-host";
+import { downloadChartPng } from "@/components/charts/chart-png-export";
 import { ChartShell } from "@/components/charts/chart-shell";
 import type { ChartCursorInspection, ChartXDomain } from "@/features/charts/domain";
 import { EChartsRendererAdapter } from "@/features/charts/echarts-adapter";
+import { displayUnit } from "@/features/charts/units";
 import type { OverviewChartGroup } from "@/features/dashboard/overview-chart";
 
 export function OverviewChartPanel({
@@ -18,6 +20,7 @@ export function OverviewChartPanel({
   onResetView,
   onToggleSeries,
   onSoloSeries,
+  onShowAllSeries,
 }: {
   group: OverviewChartGroup;
   rangeLabel: string;
@@ -28,6 +31,7 @@ export function OverviewChartPanel({
   onResetView: () => void;
   onToggleSeries: (seriesKey: string) => void;
   onSoloSeries: (seriesKey: string) => void;
+  onShowAllSeries?: () => void;
 }) {
   const adapter = useMemo(() => new EChartsRendererAdapter(), []);
   const [inspection, setInspection] = useState<ChartCursorInspection | null>(null);
@@ -35,14 +39,20 @@ export function OverviewChartPanel({
   return (
     <div data-testid="overview-chart-panel">
       <ChartShell
-        title={`Історія температур XJP60D · ${group.nativeUnit}`}
+        title={`Історія температур · ${displayUnit(group.nativeUnit)}`}
+        onExportImage={() =>
+          void downloadChartPng(adapter, `Історія температур ${displayUnit(group.nativeUnit)}`)
+        }
         context="Температура · Огляд"
+        compact
         selectedRange={rangeLabel}
         locale="uk"
         series={group.scene.series}
+        requestedWindow={resetDomain}
         inspection={inspection}
         onToggleSeries={onToggleSeries}
         onSoloSeries={onSoloSeries}
+        onShowAllSeries={onShowAllSeries}
         onResetZoom={() => {
           adapter.resetZoom();
           onXDomainChange(resetDomain);

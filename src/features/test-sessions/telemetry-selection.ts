@@ -3,9 +3,16 @@ import { liveDashboardInventoryToTelemetryPointDescriptor } from "@/features/liv
 import {
   buildTelemetryPointHierarchy,
   telemetryPointSelectionKey,
+  type TelemetryPointDescriptor,
   type TelemetryPointHierarchy,
 } from "@/features/telemetry-selection/hierarchy";
 import type { SessionBindingOption } from "@/lib/sessions/types";
+
+const ANALOG_RANGES = ["0–10 В", "2–10 В", "0–20 мА", "4–20 мА", "Код АЦП"] as const;
+
+export function sessionMeasurementLabel(label: string, option: SessionBindingOption): string {
+  return option.analog_mode === undefined ? label : `${label} · ${ANALOG_RANGES[option.analog_mode]}`;
+}
 
 export type SessionTelemetrySelectionModel = {
   hierarchy: TelemetryPointHierarchy;
@@ -31,7 +38,7 @@ export function buildSessionTelemetrySelectionModel(
   bindingOptions: readonly SessionBindingOption[],
 ): SessionTelemetrySelectionModel {
   const optionByIdentity = new Map(bindingOptions.map((option) => [bindingIdentity(option), option]));
-  const eligibleInventory: LiveDashboardInventoryItem[] = [];
+  const descriptors: TelemetryPointDescriptor[] = [];
   const bindingsByPointKey = new Map<string, SessionBindingOption>();
 
   for (const item of inventory) {
@@ -50,13 +57,13 @@ export function buildSessionTelemetrySelectionModel(
     const pointKey = telemetryPointSelectionKey(descriptor);
     if (bindingsByPointKey.has(pointKey)) continue;
     bindingsByPointKey.set(pointKey, option);
-    eligibleInventory.push(item);
+    descriptors.push({
+      ...descriptor,
+      metricLabel: sessionMeasurementLabel(descriptor.metricLabel ?? item.metric, option),
+    });
   }
 
-  const hierarchy = buildTelemetryPointHierarchy(
-    eligibleInventory.map((item) => liveDashboardInventoryToTelemetryPointDescriptor(item, organizationId)),
-    organizationId,
-  );
+  const hierarchy = buildTelemetryPointHierarchy(descriptors, organizationId);
 
   return {
     hierarchy,

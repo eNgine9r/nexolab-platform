@@ -1,3 +1,5 @@
+import type { HistoryAggregateQuery, HistoryAggregateResponse } from "./history-aggregate";
+
 export type TelemetryMode = "demo" | "live";
 
 export type TelemetryQuality = "valid" | "sensor_error" | "communication_error" | "unknown";
@@ -19,6 +21,8 @@ export interface TelemetrySample {
   raw_value: number | null;
   raw_status: number | null;
   received_at?: string;
+  /** Optional authoritative server freshness threshold; absent when unknown. */
+  stale_after_seconds?: number | null;
 }
 
 export interface TelemetryCollectionResponse {
@@ -133,5 +137,10 @@ export interface TelemetryAdapter {
   readiness: (signal?: AbortSignal) => Promise<TelemetryReadinessResponse>;
   latest: (query?: TelemetryPageQuery, signal?: AbortSignal) => Promise<TelemetryCollectionResponse>;
   history: (query: TelemetryHistoryQuery, signal?: AbortSignal) => Promise<TelemetryCollectionResponse>;
+  /** #1813: extremum-preserving history; absent on adapters without a backend that serves it. */
+  historyAggregate?: (
+    query: HistoryAggregateQuery,
+    signal?: AbortSignal,
+  ) => Promise<HistoryAggregateResponse>;
   subscribe: (filters: TelemetryFilters, handlers: TelemetryLiveHandlers) => TelemetrySubscription;
 }

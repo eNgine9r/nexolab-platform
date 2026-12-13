@@ -29,7 +29,7 @@ usage() {
 Usage: install-raspberry-pi-remote-admin.sh [--dry-run] [--skip-package-install] [--defer-start]
 
 Installs the NEXOLAB Remote Desktop Commander as an independent systemd user service.
-The remote package is pinned to an exact upstream source commit and installed into an
+The official npm release is pinned by version, gitHead and integrity, and staged in an
 immutable release directory; `current` is switched atomically only after verification.
 Use --defer-start while migrating from a legacy interactive process.
 Run as the ordinary nexolab user, not as root.
@@ -54,18 +54,21 @@ done
 # shellcheck disable=SC1090
 source "${SOURCE_CONFIG}"
 [[ "${DESKTOP_COMMANDER_SOURCE_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo 'Desktop Commander source SHA must be a full 40-char commit.' >&2; exit 1; }
-[[ "${DESKTOP_COMMANDER_SOURCE_REPO}" == https://github.com/*/*.git ]] || { echo 'Desktop Commander source repo must be an HTTPS GitHub .git URL.' >&2; exit 1; }
+[[ "${DESKTOP_COMMANDER_VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'An exact Desktop Commander version is required.' >&2; exit 1; }
+[[ "${DESKTOP_COMMANDER_SOURCE_REPO}" == https://github.com/wonderwhy-er/DesktopCommanderMCP.git ]] || { echo 'Unexpected Desktop Commander source repository.' >&2; exit 1; }
+[[ "${DESKTOP_COMMANDER_DIST_INTEGRITY}" =~ ^sha512-[A-Za-z0-9+/]{86}==$ ]] || { echo 'Invalid npm SHA-512 integrity pin.' >&2; exit 1; }
 
 RELEASES_DIR="${PACKAGE_BASE}/releases"
 RELEASE_DIR="${RELEASES_DIR}/${DESKTOP_COMMANDER_SOURCE_SHA}"
 CURRENT_LINK="${PACKAGE_BASE}/current"
-PACKAGE_SPEC="git+${DESKTOP_COMMANDER_SOURCE_REPO}#${DESKTOP_COMMANDER_SOURCE_SHA}"
+PACKAGE_SPEC="@wonderwhy-er/desktop-commander@${DESKTOP_COMMANDER_VERSION}"
 NODE="${NODE_BIN_DIR}/node"
 NPM="${NODE_BIN_DIR}/npm"
 
 if [[ "${DRY_RUN}" == "1" ]]; then
   printf 'dry_run=true\n'
   printf 'desktop_commander_version=%s\n' "${DESKTOP_COMMANDER_VERSION}"
+  printf 'package_spec=%s\ndist_integrity=%s\n' "${PACKAGE_SPEC}" "${DESKTOP_COMMANDER_DIST_INTEGRITY}"
   printf 'desktop_commander_source_repo=%s\n' "${DESKTOP_COMMANDER_SOURCE_REPO}"
   printf 'desktop_commander_source_sha=%s\n' "${DESKTOP_COMMANDER_SOURCE_SHA}"
   printf 'release_dir=%s\ncurrent_link=%s\nnode=%s\ndefer_start=%s\n' \
@@ -88,38 +91,34 @@ if [[ "${DEFER_START}" == "1" ]] && systemctl --user is-active --quiet "${SERVIC
 fi
 
 verify_release() {
-  local release_path="${1:-${RELEASE_DIR}}"
-  local provenance_file="${release_path}/NEXOLAB_SOURCE.env"
-  local package_json="${release_path}/node_modules/@wonderwhy-er/desktop-commander/package.json"
-  local device_js="${release_path}/node_modules/@wonderwhy-er/desktop-commander/dist/remote-device/device.js"
-  local channel_js="${release_path}/node_modules/@wonderwhy-er/desktop-commander/dist/remote-device/remote-channel.js"
-  local installed_version
-  [[ -f "${package_json}" && -f "${provenance_file}" && -f "${device_js}" && -f "${channel_js}" ]] || return 1
-  installed_version="$("${NODE}" -e 'console.log(require(process.argv[1]).version)' "${package_json}")"
-  [[ "${installed_version}" == "${DESKTOP_COMMANDER_VERSION}" ]] || return 1
-  grep -Fxq "source_repo=${DESKTOP_COMMANDER_SOURCE_REPO}" "${provenance_file}" || return 1
-  grep -Fxq "source_sha=${DESKTOP_COMMANDER_SOURCE_SHA}" "${provenance_file}" || return 1
-  grep -Fq 'onSessionRotated' "${device_js}" || return 1
-  grep -Fq 'onSessionRotated' "${channel_js}" || return 1
-  grep -Fq 'writePersistedConfigSnapshot' "${device_js}" || return 1
+  "${VERIFIER}" --check-release "${1:-${RELEASE_DIR}}"
 }
 
 mkdir -p "${RELEASES_DIR}" "${SYSTEMD_USER_DIR}"
-if [[ -e "${RELEASE_DIR}" ]]; then
+if [[ -e "${RELEASE_DIR}" || -L "${RELEASE_DIR}" ]]; then
   verify_release || { printf 'Existing immutable release failed verification; refusing mutation: %s\n' "${RELEASE_DIR}" >&2; exit 1; }
 elif [[ "${SKIP_PACKAGE_INSTALL}" == "1" ]]; then
   printf 'Pinned release is missing: %s\n' "${RELEASE_DIR}" >&2
   exit 1
 else
-  STAGING_DIR="${RELEASE_DIR}.staging.$$"
+  STAGING_DIR="$(mktemp -d "${RELEASE_DIR}.staging.XXXXXXXX")"
   trap 'rm -rf -- "${STAGING_DIR:-}"' EXIT
-  rm -rf -- "${STAGING_DIR}"
-  mkdir -p "${STAGING_DIR}"
-  "${NPM}" install --prefix "${STAGING_DIR}" --no-audit --no-fund --omit=dev --no-save "${PACKAGE_SPEC}"
+  # Verify the tarball before installing it. Keep the previous immutable release
+  # available and never open or change the service's persisted identity.
+  "${NPM}" pack --registry=https://registry.npmjs.org/ --ignore-scripts --silent \
+    --pack-destination "${STAGING_DIR}" "${PACKAGE_SPEC}"
+  TARBALL="${STAGING_DIR}/wonderwhy-er-desktop-commander-${DESKTOP_COMMANDER_VERSION}.tgz"
+  INTEGRITY="$("${NODE}" -e 'const bytes = require("node:fs").readFileSync(process.argv[1]);
+    console.log("sha512-" + require("node:crypto").createHash("sha512").update(bytes).digest("base64"))' "${TARBALL}")"
+  [[ "${INTEGRITY}" == "${DESKTOP_COMMANDER_DIST_INTEGRITY}" ]] || { echo 'Desktop Commander archive integrity mismatch.' >&2; exit 1; }
+  "${NPM}" install --prefix "${STAGING_DIR}" --registry=https://registry.npmjs.org/ \
+    --ignore-scripts --no-audit --no-fund --omit=dev --no-save "${TARBALL}"
+  rm -- "${TARBALL}"
   {
     printf 'version=%s\n' "${DESKTOP_COMMANDER_VERSION}"
     printf 'source_repo=%s\n' "${DESKTOP_COMMANDER_SOURCE_REPO}"
     printf 'source_sha=%s\n' "${DESKTOP_COMMANDER_SOURCE_SHA}"
+    printf 'dist_integrity=%s\n' "${INTEGRITY}"
   } >"${STAGING_DIR}/NEXOLAB_SOURCE.env"
   chmod 0644 "${STAGING_DIR}/NEXOLAB_SOURCE.env"
   verify_release "${STAGING_DIR}" || { echo 'Staged pinned Desktop Commander release failed verification.' >&2; exit 1; }

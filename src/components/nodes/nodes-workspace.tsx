@@ -90,7 +90,7 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
   const [displayName, setDisplayName] = useState("");
   const [clockWarningMs, setClockWarningMs] = useState("30000");
   const [clockCriticalMs, setClockCriticalMs] = useState("120000");
-  const [reason, setReason] = useState("Controlled multi-node commissioning");
+  const [reason, setReason] = useState("Керування вузлом");
   const [oneTimeSecret, setOneTimeSecret] = useState<{
     nodeId: string;
     generation: number;
@@ -258,8 +258,8 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
             </p>
             <h1 className="mt-2 text-2xl font-semibold text-white sm:text-3xl">Реєстр edge-вузлів</h1>
             <p className="mt-2 max-w-3xl text-[12px] leading-6 text-slate-400">
-              Організаційно ізольовані identity, one-time provisioning credentials, MQTT namespace ownership,
-              replay cursor та контроль зміщення часу.
+              Вузли ізольовані за організаціями: власні облікові дані, одноразові ключі підключення, власний
+              простір повідомлень MQTT, позиція повторного надсилання та контроль зміщення часу.
             </p>
           </div>
           <div className="grid grid-cols-3 gap-2 sm:min-w-[420px]">
@@ -273,8 +273,8 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
       <section className="panel overflow-hidden" data-testid="node-inventory">
         <div className="flex items-center justify-between border-b border-white/[0.055] p-4 sm:p-5">
           <div>
-            <h2 className="text-sm font-semibold text-white">Central node inventory</h2>
-            <p className="mt-1 text-[10px] text-slate-500">Trusted-broker identity та operational state</p>
+            <h2 className="text-sm font-semibold text-white">Перелік вузлів</h2>
+            <p className="mt-1 text-[10px] text-slate-500">Ідентичність у брокері та робочий стан</p>
           </div>
           <button
             type="button"
@@ -470,8 +470,8 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
       ) : (
         <section className="panel flex items-center gap-3 p-4 text-[11px] text-slate-400">
           <ShieldCheck className="h-5 w-5 text-cyan-300" />
-          Поточна роль має read-only доступ. Provisioning і lifecycle потребують permission
-          <code className="rounded bg-white/[0.04] px-1.5 py-0.5 text-cyan-200">nodes.manage</code>.
+          Поточна роль має доступ лише для перегляду. Підключати вузли й змінювати їхній стан може лише
+          користувач із правом керування вузлами.
         </section>
       )}
     </div>
@@ -556,7 +556,7 @@ function NodeDetail({
 
       {canManage && node.state !== "revoked" ? (
         <div className="space-y-3 border-t border-white/[0.06] pt-4" data-testid="node-actions">
-          <Field label="Audit reason">
+          <Field label="Причина (запишеться в журнал)">
             <input
               value={reason}
               onChange={(event) => onReasonChange(event.target.value)}
@@ -580,15 +580,32 @@ function NodeDetail({
                 label="Призупинити"
                 icon={PauseCircle}
                 busy={action === "suspend"}
-                onClick={() => void onChangeState("suspend")}
+                onClick={() => {
+                  // #2100: suspending stops this node's data until it is activated again
+                  if (
+                    !window.confirm(
+                      "Призупинити вузол? Дані з нього не надходитимуть, доки його знову не активують.",
+                    )
+                  )
+                    return;
+                  void onChangeState("suspend");
+                }}
               />
             ) : null}
             <ActionButton
               testId="rotate-node-credential"
-              label="Rotate credential"
+              label="Оновити ключ доступу"
               icon={RotateCw}
               busy={action === "rotate"}
-              onClick={() => void onRotate()}
+              onClick={() => {
+                if (
+                  !window.confirm(
+                    "Оновити ключ доступу? Поточний ключ перестане діяти, агент на вузлі потребуватиме нового.",
+                  )
+                )
+                  return;
+                void onRotate();
+              }}
             />
             <ActionButton
               testId="revoke-node"
@@ -596,7 +613,10 @@ function NodeDetail({
               icon={Ban}
               busy={action === "revoke"}
               danger
-              onClick={() => void onChangeState("revoke")}
+              onClick={() => {
+                if (!window.confirm("Відкликати вузол? Цю дію не можна скасувати.")) return;
+                void onChangeState("revoke");
+              }}
             />
           </div>
         </div>

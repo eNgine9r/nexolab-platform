@@ -1,7 +1,11 @@
 """Policy tests; no live Google/OAuth/Tailscale requests or secrets."""
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
+import tempfile
+from unittest.mock import patch
 import importlib.util
 import pathlib
 import tomllib
@@ -23,6 +27,34 @@ class GoogleOAuthReadinessTests(unittest.TestCase):
 
     def test_hardened_example(self) -> None:
         GATE.verify(self.cfg, expected_origin=ORIGIN)
+
+    def test_opt_in_google_handoff_only(self) -> None:
+        handoff = dict(self.cfg, set_authorization_header=True, prompt="select_account")
+        GATE.verify_handoff(handoff, expected_origin=ORIGIN)
+        with self.assertRaises(GATE.GoogleOAuthGateError):
+            GATE.verify(handoff, expected_origin=ORIGIN)
+        for settings in (
+            self.cfg, dict(handoff, prompt="none"), dict(handoff, set_authorization_header=False),
+            dict(handoff, pass_authorization_header=True), dict(handoff, http_address="0.0.0.0:4180"),
+            dict(handoff, email_domains=["*"]), dict(handoff, auth_logging=True),
+        ):
+            with self.assertRaises(GATE.GoogleOAuthGateError):
+                GATE.verify_handoff(settings, expected_origin=ORIGIN)
+
+    def test_cli_rejects_malformed_approval_without_echoing_identities(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            approved = pathlib.Path(directory) / "approved"
+            actual = pathlib.Path(directory) / "actual"
+            names = "one@example.test\ntwo@example.test\n"
+            actual.write_text(names, encoding="utf-8")
+            argv = ["gate", "--config", str(CFG), "--expected-origin", ORIGIN,
+                    "--allowlist", str(actual), "--expected-email-file", str(approved)]
+            for contents, expected in [(names, 0), (" " + names, 1), (names + "\n", 1)]:
+                approved.write_text(contents, encoding="utf-8")
+                log = io.StringIO()
+                with patch("sys.argv", argv), contextlib.redirect_stdout(log):
+                    self.assertEqual(GATE.main(), expected)
+                self.assertNotIn("@", log.getvalue())
 
     def test_only_exact_email_allowed(self) -> None:
         GATE.verify_allowlist("approved@example.com\n", expected_email="approved@example.com")

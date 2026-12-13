@@ -3,10 +3,14 @@ import { describe, expect, it } from "vitest";
 import { chartSeriesKey, type ChartSeriesIdentity } from "./domain";
 import { createBenchmarkScene } from "./fixtures";
 import {
+  axisUnitLabel,
   buildChartYAxisModel,
   chartYAxisId,
+  displayUnit,
   groupCompatibleChartUnits,
   partitionChartSeriesByAxisBudget,
+  valueUnitLabel,
+  valueWithUnit,
 } from "./units";
 
 function identity(channelId: string, metric: string, nativeUnit: string): ChartSeriesIdentity {
@@ -26,6 +30,51 @@ function mixedSeries(definitions: Array<{ channelId: string; metric: string; uni
     },
   }));
 }
+
+describe("screen unit vocabulary (#2121)", () => {
+  it("shows one vocabulary for electrical, pressure and speed units", () => {
+    expect(["W", "kW", "kWh", "V", "A", "Hz", "var", "VA"].map(displayUnit)).toEqual([
+      "Вт",
+      "кВт",
+      "кВт·год",
+      "В",
+      "А",
+      "Гц",
+      "вар",
+      "ВА",
+    ]);
+    expect(["degC", "bar", "kPa", "rpm", "uA"].map(displayUnit)).toEqual([
+      "°C",
+      "бар",
+      "кПа",
+      "об/хв",
+      "мкА",
+    ]);
+  });
+
+  it("keeps an unknown unit as it is", () => {
+    expect(displayUnit("°C")).toBe("°C");
+    expect(displayUnit("%RH")).toBe("%RH");
+    expect(displayUnit("m3/h")).toBe("m3/h");
+  });
+
+  it("shows the power factor as a bare number and captions its axis with cos φ", () => {
+    expect(valueWithUnit("0.98", "ratio")).toBe("0.98");
+    expect(valueWithUnit("230.1", "V")).toBe("230.1 В");
+    expect(axisUnitLabel("ratio")).toBe("cos φ");
+    expect(axisUnitLabel("V")).toBe("В");
+    expect(valueUnitLabel("ratio")).toBe("");
+    expect(valueUnitLabel("kWh")).toBe("кВт·год");
+    // a generic «name · unit» caption never gets an empty unit and a dangling separator
+    expect(displayUnit("ratio")).toBe("ratio");
+  });
+
+  it("does not change axis grouping: the identity keeps the machine code", () => {
+    const groups = groupCompatibleChartUnits([identity("power", "electrical.power.active", "W")]);
+    expect(groups[0].nativeUnit).toBe("W");
+    expect(groups[0].id).toBe(chartYAxisId(identity("power", "electrical.power.active", "W")));
+  });
+});
 
 describe("compatible chart unit grouping", () => {
   it("groups identical temperature units deterministically", () => {

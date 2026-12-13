@@ -21,9 +21,21 @@ export type RefrigerationControllerSummary = {
   lastSeenAt: string | null;
 };
 
+export type RefrigerationControllerBindingInput = {
+  nodeId: string;
+  controllerEquipmentId: string;
+  unitId: number;
+  profileVersion: string;
+};
+
 export interface RefrigerationControllerBindingRepository {
   get(equipmentId: string, signal?: AbortSignal): Promise<RefrigerationControllerBinding | null>;
   listSummaries(signal?: AbortSignal): Promise<RefrigerationControllerSummary[]>;
+  /** Binds a controller that already sends verified telemetry; replaces the cabinet's current controller. */
+  bind?(
+    equipmentId: string,
+    input: RefrigerationControllerBindingInput,
+  ): Promise<RefrigerationControllerBinding>;
 }
 
 export class HttpRefrigerationControllerBindingRepository implements RefrigerationControllerBindingRepository {
@@ -56,6 +68,43 @@ export class HttpRefrigerationControllerBindingRepository implements Refrigerati
     if (!response.ok) throw new Error("Не вдалося отримати прив’язку контролера.");
     return parseBinding(await response.json());
   }
+
+  async bind(
+    equipmentId: string,
+    input: RefrigerationControllerBindingInput,
+  ): Promise<RefrigerationControllerBinding> {
+    const response = await this.fetchImpl(
+      `${this.apiBaseUrl}/api/v1/equipment/${encodeURIComponent(equipmentId)}/controller-binding`,
+      {
+        method: "PUT",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          // header values must be ASCII
+          "X-Audit-Reason": "Cabinet controller binding from the cabinet page",
+        },
+        credentials: "same-origin",
+        body: JSON.stringify({
+          node_id: input.nodeId,
+          controller_family: "embraco",
+          controller_equipment_id: input.controllerEquipmentId,
+          unit_id: input.unitId,
+          profile_version: input.profileVersion,
+        }),
+      },
+    );
+    if (!response.ok) throw new Error(controllerBindingErrorMessage(response.status));
+    return parseBinding(await response.json());
+  }
+}
+
+export function controllerBindingErrorMessage(status: number): string {
+  if (status === 401 || status === 403) return "Недостатньо прав, щоб прив’язати контролер.";
+  if (status === 404) return "Вітрину не знайдено.";
+  if (status === 409)
+    return "Контролер уже прив’язаний до іншої вітрини, вітрина виведена з роботи або вона на іншому вузлі.";
+  if (status === 422) return "Контролер не надсилає даних на цьому вузлі. Перевірте підключення.";
+  return "Не вдалося прив’язати контролер. Спробуйте ще раз.";
 }
 
 function parseBinding(value: unknown): RefrigerationControllerBinding {

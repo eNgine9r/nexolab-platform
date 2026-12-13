@@ -1,18 +1,25 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { clsx } from "clsx";
 import { AlertTriangle, ArrowLeft, FileText, RadioTower, SlidersHorizontal, X } from "lucide-react";
 
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { RefrigerationAccountTopbar, useRefrigerationAccount } from "./refrigeration-security-boundary";
+import { ControllerBindingPicker } from "@/components/refrigeration/controller-binding-picker";
 import { EquipmentLifecyclePanel } from "@/components/refrigeration/equipment-lifecycle-panel";
+import { EquipmentOutOfServicePanel } from "@/components/refrigeration/equipment-out-of-service-panel";
 import { RefrigerationCircuitConfigurationWorkspace } from "@/components/refrigeration/refrigeration-circuit-configuration-workspace";
 import { RefrigerationControllerDetail } from "@/components/refrigeration/refrigeration-controller-detail";
 import { RefrigerationControllerHistory } from "@/components/refrigeration/refrigeration-controller-history";
 import { RefrigerationControllerOverview } from "@/components/refrigeration/refrigeration-controller-overview";
+import { CabinetEnergyMeters } from "@/components/refrigeration/cabinet-energy-meters";
+import { CabinetSensorCharts } from "@/components/refrigeration/cabinet-sensor-charts";
+import { autoChannelName, sensorLabel } from "@/features/charts/operator-names";
+import { CabinetSensorsPanel } from "@/components/refrigeration/cabinet-sensors-panel";
 import { RefrigerationThermodynamicsOverview } from "@/components/refrigeration/refrigeration-thermodynamics-overview";
 import type { LayoutEditorMode } from "@/components/refrigeration/refrigeration-layout-editor";
 import { SecurityAwareRefrigerationLayoutWorkspace } from "@/components/refrigeration/security-aware-layout-workspace";
@@ -31,11 +38,15 @@ import type {
 } from "@/data/refrigeration";
 import type { AvailableSensor, SensorBinding } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { createRefrigerationEquipmentRuntime } from "@/features/refrigeration/equipment-repository-runtime";
-import { attachPhysicalSensorInventory } from "@/features/refrigeration/sensor-configuration";
+import {
+  attachPhysicalSensorInventory,
+  channelWithCurrentReading,
+} from "@/features/refrigeration/sensor-configuration";
 import { useRefrigerationController } from "@/features/refrigeration/use-refrigeration-controller";
 import type { RefrigerationStructuralSnapshot } from "@/features/refrigeration/structural-snapshot-repository";
 import { hasPermission } from "@/features/security/security-session";
 import type { SchemeNavigation } from "@/features/equipment-layouts/scheme-navigation";
+import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import {
   refrigerationTabStorageKey,
   useRefrigerationDetailTab,
@@ -53,7 +64,7 @@ const equipmentStatusLabel: Record<EquipmentStatus, string> = {
   normal: "Норма",
   warning: "Увага",
   alarm: "Тривога",
-  offline: "Offline",
+  offline: "Немає зв’язку",
 };
 
 const lifecycleLabel: Record<EquipmentLifecycleStatus, string> = {
@@ -75,12 +86,13 @@ const sideOptions: ReadonlyArray<{ value: "all" | SensorSide; label: string }> =
 ];
 const shelves = [1, 2, 3, 4] as const;
 
-const DETAIL_TABS: readonly { id: RefrigerationDetailTab; label: string }[] = [
+// #1956 (pilot monitoring): everyday tabs first; controller and refrigerant-circuit details are grouped as advanced
+const DETAIL_TABS: readonly { id: RefrigerationDetailTab; label: string; advanced?: boolean }[] = [
   { id: "overview", label: "Огляд" },
-  { id: "scheme", label: "Схема" },
   { id: "graphs", label: "Графіки" },
-  { id: "controller", label: "Контролер" },
-  { id: "circuit", label: "Контур" },
+  { id: "scheme", label: "Схема" },
+  { id: "controller", label: "Контролер", advanced: true },
+  { id: "circuit", label: "Контур", advanced: true },
 ];
 
 function buildBindingSensors(
@@ -93,8 +105,14 @@ function buildBindingSensors(
     const [x, y] = defaultCoordinates(binding.side, binding.shelf, binding.position);
     return {
       id: binding.channelId,
-      label: binding.label,
-      name: `${telemetry?.metric ?? "Канал"} · ${binding.channelId}`,
+      // #1852: scheme markers show the operator's name; the channel ID stays the identity. Without a reading the
+      // metric is unknown, so no automatic name is guessed.
+      label: telemetry
+        ? sensorLabel(binding.label, { channelId: binding.channelId, metric: telemetry.metric })
+        : binding.label,
+      name: telemetry
+        ? autoChannelName({ channelId: binding.channelId, metric: telemetry.metric })
+        : binding.channelId,
       side: binding.side,
       shelf: binding.shelf,
       position: binding.position,
@@ -102,6 +120,8 @@ function buildBindingSensors(
       y,
       temperatureC: telemetry?.latestValue ?? null,
       status: sensorStatus(telemetry?.quality),
+      quality: telemetry ? telemetry.quality : null,
+      unit: telemetry?.unit,
       updatedAt: telemetry?.capturedAt ?? binding.boundAt,
       trend:
         telemetry?.latestValue === null || telemetry?.latestValue === undefined
@@ -134,20 +154,27 @@ export function RefrigerationDetailScreen({
     : null;
   const { activeTab, setActiveTab } = useRefrigerationDetailTab(
     tabScope,
-    navigation?.schemeEntry ? "scheme" : undefined,
+    navigation?.schemeEntry
+      ? "scheme"
+      : navigation?.graphsEntry
+        ? "graphs"
+        : navigation?.addSensors
+          ? "overview"
+          : navigation?.connectController
+            ? "controller"
+            : undefined,
   );
   const controller = useRefrigerationController({
     equipmentId: initialEquipment.id,
     repository: runtime.controllerBindingRepository,
     telemetry: runtime.telemetryAdapter,
-    historyEnabled: activeTab === "graphs",
+    historyEnabled: activeTab === "controller", // #2041: the controller history lives on Контролер
   });
   const [equipmentRecord, setEquipmentRecord] = useState(initialEquipment);
   const [bindings, setBindings] = useState<SensorBinding[]>(initialSnapshot?.bindings ?? []);
   const [channels, setChannels] = useState<AvailableSensor[]>(initialSnapshot?.channels ?? []);
-  const [bindingSensors, setBindingSensors] = useState<RefrigerationSensor[] | null>(() =>
-    initialSnapshot ? buildBindingSensors(initialSnapshot.bindings, initialSnapshot.channels) : null,
-  );
+  const [bindingsReady, setBindingsReady] = useState(Boolean(initialSnapshot));
+  const [sampleTime, setSampleTime] = useState(() => Date.now());
   const [channelError, setChannelError] = useState<string | null>(null);
   const [chamberLabel, setChamberLabel] = useState<string | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -172,6 +199,22 @@ export function RefrigerationDetailScreen({
         )
       : legacyCanManageEquipment);
   const [bindingEpoch, setBindingEpoch] = useState(0);
+  // #1962: a sensor used on another cabinet is explained by that cabinet's name
+  const [equipmentNames, setEquipmentNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  useEffect(() => {
+    const repository = runtime.equipmentRepository;
+    if (!repository || !canManageEquipment) return;
+    let active = true;
+    void repository
+      .list()
+      .then((items) => {
+        if (active) setEquipmentNames(new Map(items.map((item) => [item.id, item.name])));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canManageEquipment, runtime.equipmentRepository]);
   const [commissionedAssociation, setCommissionedAssociation] =
     useState<CommissionedControllerAssociation | null>(null);
   const [commissionedAssociationLoading, setCommissionedAssociationLoading] = useState(false);
@@ -182,7 +225,7 @@ export function RefrigerationDetailScreen({
     if (initialSnapshot) {
       setBindings(initialSnapshot.bindings);
       setChannels(initialSnapshot.channels);
-      setBindingSensors(buildBindingSensors(initialSnapshot.bindings, initialSnapshot.channels));
+      setBindingsReady(true);
     }
   }, [initialEquipment, initialSnapshot]);
 
@@ -204,7 +247,7 @@ export function RefrigerationDetailScreen({
     const catalog = runtime.climateCatalogRepository;
     const chamberId = equipmentRecord.climateChamberId;
     if (!catalog || !chamberId) {
-      setChamberLabel(chamberId ? null : "Камеру не вибрано");
+      setChamberLabel(chamberId ? null : "Місце не вказано");
       return;
     }
     let active = true;
@@ -278,13 +321,41 @@ export function RefrigerationDetailScreen({
     };
   }, [account, runtime]);
 
+  // #2089: the Графіки tab needs closed bindings too, so a renamed or re-placed sensor keeps its earlier readings
+  const [bindingHistory, setBindingHistory] = useState<{
+    source: readonly SensorBinding[];
+    items: SensorBinding[];
+  } | null>(null);
+  useEffect(() => {
+    const lifecycle = runtime.lifecycleRepository;
+    if (activeTab !== "graphs" || !lifecycle || !bindings.length) return;
+    let active = true;
+    const source = bindings;
+    void lifecycle.listBindings(equipmentRecord.id, true).then(
+      (items) => {
+        if (active) setBindingHistory({ source, items });
+      },
+      () => {
+        // without the history the open bindings are used, as before
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [activeTab, bindings, equipmentRecord.id, runtime.lifecycleRepository]);
+  const chartBindings =
+    bindingHistory && bindingHistory.source === bindings ? bindingHistory.items : bindings;
+
   const refreshChannelSamples = useCallback(async () => {
+    const structural = runtime.structuralSnapshotRepository;
     const lifecycle = runtime.lifecycleRepository;
     const chamberId = equipmentRecord.climateChamberId;
-    if (!lifecycle || !chamberId) return;
+    if (!structural && (!lifecycle || !chamberId)) return;
 
     try {
-      const refreshed = await lifecycle.listClimateChamberChannels(chamberId);
+      const refreshed = structural
+        ? (await (structural.refresh?.(equipmentRecord.id) ?? structural.get(equipmentRecord.id))).channels
+        : await lifecycle!.listClimateChamberChannels(chamberId!);
       setChannels((current) => {
         const inventoryByChannel = new Map(
           current.map((channel) => [channel.channelId, channel.inventoryNumber ?? null]),
@@ -298,14 +369,37 @@ export function RefrigerationDetailScreen({
       // The structural request owns the visible error state. A background picker refresh
       // must not replace usable cached options with an intermittent API error.
     }
-  }, [equipmentRecord.climateChamberId, runtime]);
+  }, [equipmentRecord.climateChamberId, equipmentRecord.id, runtime]);
+
+  const hasSectionChannels = channels.some((channel) => channel.inputNumber != null);
+  const nextSampleExpiry = channels.reduce((next, channel) => {
+    const deadline = Date.parse(channel.sampleValidUntil ?? "");
+    return channel.latestValue !== null && channel.quality !== "stale" && deadline > sampleTime
+      ? Math.min(next, deadline)
+      : next;
+  }, Infinity);
+  useEffect(() => {
+    if (!Number.isFinite(nextSampleExpiry)) return;
+    const deadline = window.setTimeout(
+      () => setSampleTime(Date.now()),
+      Math.max(0, nextSampleExpiry - Date.now()),
+    );
+    return () => window.clearTimeout(deadline);
+  }, [nextSampleExpiry]);
+
+  useEffect(() => {
+    // #1954: the sensors on Огляд show current readings, so they refresh there for any channel kind
+    if (!bindings.length || (activeTab === "scheme" ? !hasSectionChannels : activeTab !== "overview")) return;
+    // #1804: never overlapping and paused in a hidden tab
+    return startVisiblePolling(refreshChannelSamples, 10_000);
+  }, [activeTab, bindings.length, hasSectionChannels, refreshChannelSamples]);
 
   useEffect(() => {
     const structural = runtime.structuralSnapshotRepository;
     const lifecycle = runtime.lifecycleRepository;
     const chamberId = equipmentRecord.climateChamberId;
     if (!structural && (!lifecycle || !chamberId)) {
-      setBindingSensors((current) => current ?? (runtime.mode === "demo" ? null : []));
+      if (runtime.mode === "live") setBindingsReady(true);
       setChannelError(
         runtime.mode === "live" && !chamberId ? "Для обладнання не вибрано кліматичну камеру." : null,
       );
@@ -333,7 +427,7 @@ export function RefrigerationDetailScreen({
         if (loaded.equipment) setEquipmentRecord(loaded.equipment);
         setBindings(loaded.bindings);
         setChannels(loaded.channels);
-        setBindingSensors(buildBindingSensors(loaded.bindings, loaded.channels));
+        setBindingsReady(true);
 
         const catalog = runtime.climateCatalogRepository;
         if (!catalog || !chamberId) return;
@@ -349,9 +443,9 @@ export function RefrigerationDetailScreen({
       })
       .catch((cause) => {
         if (!active) return;
-        setBindingSensors((current) => current ?? []);
+        setBindingsReady(true);
         setChannelError(
-          cause instanceof Error ? cause.message : "Не вдалося оновити структурний snapshot обладнання.",
+          cause instanceof Error ? cause.message : "Не вдалося оновити дані вітрини. Оновіть сторінку.",
         );
       });
     return () => {
@@ -359,10 +453,14 @@ export function RefrigerationDetailScreen({
     };
   }, [bindingEpoch, equipmentRecord.climateChamberId, equipmentRecord.id, runtime]);
 
-  const equipment = useMemo(
-    () => (bindingSensors === null ? equipmentRecord : { ...equipmentRecord, sensors: bindingSensors }),
-    [bindingSensors, equipmentRecord],
+  const currentChannels = useMemo(
+    () => channels.map((channel) => channelWithCurrentReading(channel, sampleTime)),
+    [channels, sampleTime],
   );
+  const equipment = useMemo(() => {
+    if (!bindingsReady) return equipmentRecord;
+    return { ...equipmentRecord, sensors: buildBindingSensors(bindings, currentChannels) };
+  }, [bindings, bindingsReady, currentChannels, equipmentRecord]);
   const visibleSensors = useMemo(
     () =>
       equipment.sensors.filter(
@@ -375,7 +473,43 @@ export function RefrigerationDetailScreen({
     : (visibleSensors[0]?.id ?? null);
   const retired = equipment.lifecycleStatus === "retired";
   const visibleChamberLabel =
-    chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Камеру не вибрано");
+    chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Місце не вказано");
+
+  // #2021: a sensor used on another cabinet is removed there first (current version of that cabinet); its history
+  // stays with that cabinet, and this cabinet's series starts when the sensor is added here
+  const moveSensorHere = async (channel: AvailableSensor) => {
+    const lifecycle = runtime.lifecycleRepository;
+    const structural = runtime.structuralSnapshotRepository;
+    const otherId = channel.boundEquipmentId;
+    if (!lifecycle || !otherId) throw new Error("перенесення недоступне");
+    // #2021 review: slot and version come from ONE fresh read of the other cabinet, and the slot must still hold
+    // exactly this sensor — the server unbinds by slot, so a replaced sensor must never be removed by mistake
+    const fresh = structural?.refresh
+      ? await structural.refresh(otherId).then((snapshot) => ({
+          version: snapshot.equipment.version,
+          bindings: snapshot.bindings,
+        }))
+      : null;
+    if (!fresh) throw new Error("перенесення недоступне на цьому сервері");
+    const current = fresh.bindings.find(
+      (item) => item.unboundAt === null && item.channelId === channel.channelId,
+    );
+    if (!current) throw new Error("датчик уже прибрано з тієї вітрини; оновіть сторінку");
+    await lifecycle.unbindSensor(otherId, current.slotKey, fresh.version);
+    structural?.invalidate(otherId);
+  };
+
+  // #1950: bind a controller that already sends data, without the technical onboarding wizard
+  const controllerBindingPicker = (
+    <ControllerBindingPicker
+      equipmentId={equipment.id}
+      cabinetNodeId={equipment.transportNodeId}
+      repository={runtime.controllerBindingRepository}
+      telemetry={runtime.telemetryAdapter}
+      equipmentNames={equipmentNames}
+      onBound={controller.applyBinding}
+    />
+  );
 
   const filterMenu = (
     <LayoutFilterMenu
@@ -391,6 +525,7 @@ export function RefrigerationDetailScreen({
   return (
     <div className="min-h-screen bg-[#06142a] text-slate-100">
       <Sidebar
+        security={account?.security}
         open={sidebarOpen}
         activeItem="Холодильне обладнання"
         onClose={() => setSidebarOpen(false)}
@@ -402,8 +537,17 @@ export function RefrigerationDetailScreen({
           <div className="mx-auto max-w-[2100px]">
             <header className="mb-2 flex flex-wrap items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#091a31]/85 p-3">
               <Link
-                href={navigation?.returnHref ?? "/refrigeration"}
-                aria-label={navigation?.returnHref ? "Назад до каталогу схем" : "Назад до обладнання"}
+                href={navigation?.returnHref ?? (navigation?.overviewReturn ? "/" : "/refrigeration")}
+                onClick={(event) => {
+                  if (!confirmLeaveIfUnsaved()) event.preventDefault();
+                }}
+                aria-label={
+                  navigation?.returnHref
+                    ? "Назад до каталогу схем"
+                    : navigation?.overviewReturn
+                      ? "Назад до Огляду"
+                      : "Назад до обладнання"
+                }
                 title="Назад"
                 className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.035] text-slate-400 hover:text-white"
               >
@@ -415,14 +559,14 @@ export function RefrigerationDetailScreen({
                   <h1 className="truncate text-base font-semibold text-white sm:text-lg">{equipment.name}</h1>
                   <span
                     className={clsx(
-                      "rounded-full border px-2 py-0.5 text-[9px]",
+                      "rounded-full border px-2.5 py-1 text-[11px]",
                       equipmentStatusTone[equipment.status],
                     )}
                   >
                     {equipmentStatusLabel[equipment.status]}
                   </span>
                   {equipment.climateChamberId ? (
-                    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2 py-0.5 text-[9px] text-cyan-200">
+                    <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-[11px] text-cyan-200">
                       <RadioTower className="h-3 w-3 shrink-0" />
                       <span className="truncate">{visibleChamberLabel}</span>
                     </span>
@@ -430,21 +574,25 @@ export function RefrigerationDetailScreen({
                   {controller.binding ? (
                     <span
                       className={clsx(
-                        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[9px]",
+                        "inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px]",
                         controller.latest?.online
                           ? "border-emerald-400/20 bg-emerald-400/10 text-emerald-200"
                           : "border-slate-400/20 bg-slate-400/10 text-slate-300",
                       )}
                     >
                       <RadioTower className="h-3 w-3" />
-                      Embraco {controller.latest?.online ? "Online" : "Offline"}
+                      {controller.latest?.online ? "Контролер на зв’язку" : "Контролер не на зв’язку"}
                     </span>
                   ) : null}
                 </div>
               </div>
 
               <div
-                className="ml-auto flex shrink-0 items-center gap-1.5"
+                // #2148: on a phone the scheme tools take their own line, so they do not cut the cabinet's name
+                className={clsx(
+                  "ml-auto flex shrink-0 items-center gap-1.5",
+                  activeTab === "scheme" && "max-sm:basis-full max-sm:justify-end",
+                )}
                 aria-label="Дії сторінки обладнання"
               >
                 <div
@@ -484,6 +632,14 @@ export function RefrigerationDetailScreen({
               </div>
             ) : null}
 
+            <EquipmentOutOfServicePanel
+              variant="banner"
+              equipment={equipment}
+              repository={runtime.equipmentRepository}
+              canManage={canManageEquipment}
+              onEquipmentChange={setEquipmentRecord}
+            />
+
             {channelError ? (
               <div
                 role="alert"
@@ -498,26 +654,59 @@ export function RefrigerationDetailScreen({
               aria-label="Розділи холодильного обладнання"
               className="mb-2 flex min-w-0 gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#091a31]/85 p-1.5"
             >
-              {DETAIL_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  aria-current={activeTab === tab.id ? "page" : undefined}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={clsx(
-                    "min-h-9 shrink-0 rounded-xl px-3 text-xs font-medium transition",
-                    activeTab === tab.id
-                      ? "border border-cyan-300/20 bg-cyan-400/10 text-cyan-100"
-                      : "border border-transparent text-slate-500 hover:bg-white/[0.035] hover:text-slate-200",
-                  )}
-                >
-                  {tab.label}
-                </button>
+              {DETAIL_TABS.map((tab, index) => (
+                <Fragment key={tab.id}>
+                  {tab.advanced && !DETAIL_TABS[index - 1]?.advanced ? (
+                    <span className="flex shrink-0 items-center border-l border-white/[0.08] pr-1 pl-3 text-[10px] text-slate-600">
+                      Розширене
+                    </span>
+                  ) : null}
+                  <button
+                    type="button"
+                    aria-current={activeTab === tab.id ? "page" : undefined}
+                    onClick={() => {
+                      if (tab.id !== activeTab && !confirmLeaveIfUnsaved()) return;
+                      setActiveTab(tab.id);
+                    }}
+                    className={clsx(
+                      "min-h-9 shrink-0 rounded-xl px-3 text-xs font-medium transition",
+                      activeTab === tab.id
+                        ? "border border-cyan-300/20 bg-cyan-400/10 text-cyan-100"
+                        : "border border-transparent text-slate-500 hover:bg-white/[0.035] hover:text-slate-200",
+                    )}
+                  >
+                    {tab.label}
+                  </button>
+                </Fragment>
               ))}
             </nav>
 
             {activeTab === "overview" ? (
-              <div className="grid gap-3 xl:gap-4">
+              <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
+                <CabinetSensorsPanel
+                  equipment={equipmentRecord}
+                  organizationId={organizationId}
+                  bindings={bindings}
+                  channels={currentChannels}
+                  bindingsReady={bindingsReady}
+                  canManage={canManageEquipment && !retired}
+                  repository={runtime.sensorConfigurationRepository}
+                  onEquipmentChange={setEquipmentRecord}
+                  onBindingsChange={setBindings}
+                  equipmentNames={equipmentNames}
+                  onMoveSensor={moveSensorHere}
+                  onRefreshChannels={refreshChannelSamples}
+                  openPickerOnStart={navigation?.addSensors === true}
+                  onOpenPassport={() => setPassportOpen(true)}
+                  onSaved={() => setBindingEpoch((current) => current + 1)}
+                />
+                <CabinetEnergyMeters
+                  equipmentId={equipment.id}
+                  cabinetNodeId={equipment.transportNodeId}
+                  repository={runtime.energyMeterBindingRepository ?? null}
+                  telemetry={runtime.telemetryAdapter}
+                  canManage={canManageEquipment && !retired}
+                />
                 <RefrigerationThermodynamicsOverview
                   equipmentId={equipment.id}
                   repository={runtime.thermodynamicsRepository}
@@ -526,6 +715,7 @@ export function RefrigerationDetailScreen({
                   controller={controller}
                   equipmentId={equipment.id}
                   canCommission={canManageEquipment && !retired}
+                  bindingPicker={controllerBindingPicker}
                   commissionedAssociation={commissionedAssociation}
                   commissionedAssociationLoading={commissionedAssociationLoading}
                   commissionedAssociationError={commissionedAssociationError}
@@ -535,34 +725,76 @@ export function RefrigerationDetailScreen({
 
             {activeTab === "scheme" ? (
               <SecurityAwareRefrigerationLayoutWorkspace
-                equipment={equipment}
+                equipment={equipmentRecord}
                 visibleSensors={visibleSensors}
                 selectedId={activeSelectedId}
                 mode={layoutMode}
                 onModeChange={setLayoutMode}
                 onSelect={setSelectedId}
                 bindings={bindings}
-                availableSensors={channels}
+                availableSensors={currentChannels}
                 sensorConfigurationRepository={runtime.sensorConfigurationRepository}
-                onEquipmentChange={setEquipmentRecord}
+                onEquipmentChange={(updated) =>
+                  // #2173: a late answer for the cabinet the operator already left must not replace this one
+                  setEquipmentRecord((current) => (current.id === updated.id ? updated : current))
+                }
                 onConfigurationSaved={() => setBindingEpoch((current) => current + 1)}
                 onRefreshChannels={refreshChannelSamples}
+                onOpenChart={() => {
+                  // #2276: the chart of the cabinet's sensors, from a marker's details
+                  if (!confirmLeaveIfUnsaved()) return;
+                  setActiveTab("graphs");
+                }}
                 forceReadOnly={retired}
                 toolbarTools={filterMenu}
                 toolbarTarget={headerToolbarTarget}
               />
             ) : null}
 
-            {activeTab === "graphs" ? <RefrigerationControllerHistory controller={controller} /> : null}
+            {activeTab === "graphs" ? (
+              <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
+                {/* #1955: the cabinet's sensors in the shared chart system — one chart, one period, one export.
+                    #2041: the controller's own history (states, relays, alarms) lives on the Контролер tab. */}
+                <CabinetSensorCharts
+                  organizationId={organizationId}
+                  bindings={chartBindings}
+                  cabinetName={equipmentRecord.name}
+                  equipmentId={equipmentRecord.id}
+                />
+                {controller.binding ? (
+                  <p className="text-xs text-slate-400">
+                    Робота контролера (стани, реле, тривоги, компресор) — на вкладці{" "}
+                    <button
+                      type="button"
+                      className="font-medium text-cyan-300 underline-offset-2 hover:underline"
+                      onClick={() => setActiveTab("controller")}
+                    >
+                      «Контролер»
+                    </button>
+                    .
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {activeTab === "controller" ? (
-              <RefrigerationControllerDetail
-                controller={controller}
-                equipmentId={equipment.id}
-                canCommission={canManageEquipment && !retired}
-                commissionedAssociation={commissionedAssociation}
-                commissionedAssociationLoading={commissionedAssociationLoading}
-                commissionedAssociationError={commissionedAssociationError}
-              />
+              <div className="grid min-w-0 gap-3 xl:gap-4 [&>*]:min-w-0">
+                <RefrigerationControllerDetail
+                  controller={controller}
+                  equipmentId={equipment.id}
+                  canCommission={canManageEquipment && !retired}
+                  bindingPicker={controllerBindingPicker}
+                  commissionedAssociation={commissionedAssociation}
+                  commissionedAssociationLoading={commissionedAssociationLoading}
+                  commissionedAssociationError={commissionedAssociationError}
+                />
+                {/* #2041: the controller's history next to its card (was a second chart system on Графіки) */}
+                {controller.binding ? (
+                  <RefrigerationControllerHistory
+                    controller={controller}
+                    cabinetName={equipmentRecord.name}
+                  />
+                ) : null}
+              </div>
             ) : null}
 
             {activeTab === "circuit" ? (
@@ -620,6 +852,13 @@ export function RefrigerationDetailScreen({
               </button>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
+              <EquipmentOutOfServicePanel
+                variant="controls"
+                equipment={equipment}
+                repository={runtime.equipmentRepository}
+                canManage={canManageEquipment}
+                onEquipmentChange={setEquipmentRecord}
+              />
               <EquipmentLifecyclePanel
                 equipment={equipment}
                 repository={runtime.equipmentRepository}
@@ -738,7 +977,7 @@ function defaultCoordinates(side: SensorSide, shelf: number, position: number): 
 }
 
 function sensorStatus(quality: string | undefined): SensorStatus {
-  if (quality === "good") return "normal";
+  if (quality === "good" || quality === "valid" || quality === "ok") return "normal";
   if (quality === "warning" || quality === "stale") return "warning";
   if (quality === "alarm" || quality === "critical") return "alarm";
   return "no-data";

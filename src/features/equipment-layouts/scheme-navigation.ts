@@ -4,6 +4,14 @@ export interface SchemeNavigation {
   schemeEntry: boolean;
   editRequested: boolean;
   returnHref: string | null;
+  /** #2036: `?add=sensors` — open the cabinet on Огляд with «Додати датчики» already open (right after creating it). */
+  addSensors?: boolean;
+  /** #2036: `?connect=controller` — open the cabinet on Контролер, where a connected controller is bound in one step. */
+  connectController?: boolean;
+  /** #2113: `?tab=graphs` — open the cabinet on Графіки (the series and period come from `compare` and `range`). */
+  graphsEntry?: boolean;
+  /** #2113: `?returnTo=/` — the cabinet was opened from the Overview, so «Назад» returns there. */
+  overviewReturn?: boolean;
 }
 
 export function catalogReturnHref(value: unknown): string | null {
@@ -33,6 +41,10 @@ export function readSchemeNavigation(query: Record<string, string | string[] | u
     schemeEntry,
     editRequested: schemeEntry && query.mode === "edit",
     returnHref: catalogReturnHref(query.returnTo),
+    addSensors: !schemeEntry && query.add === "sensors",
+    connectController: !schemeEntry && query.connect === "controller",
+    graphsEntry: query.tab === "graphs",
+    overviewReturn: query.returnTo === "/",
   };
 }
 

@@ -10,10 +10,13 @@ import {
 } from "lucide-react";
 
 import { TelemetryPointSelector } from "@/components/telemetry-selection/telemetry-point-selector";
+import { metricLabel } from "@/features/charts/operator-names";
+import { axisUnitLabel } from "@/features/charts/units";
 import type { TelemetryPointHierarchy } from "@/features/telemetry-selection/hierarchy";
-import type { SessionStageType } from "@/lib/sessions/types";
+import { sessionMeasurementLabel } from "@/features/test-sessions/telemetry-selection";
+import type { SessionBindingOption, SessionStageType } from "@/lib/sessions/types";
 
-import { isWizardStepValid, STAGE_TYPES, type SessionWizardForm } from "./wizard-model";
+import { isWizardStepValid, STAGE_TYPES, wizardLimitUnits, type SessionWizardForm } from "./wizard-model";
 
 export interface WizardStepProps {
   form: SessionWizardForm;
@@ -45,14 +48,14 @@ export function GeneralStep({ form, update }: WizardStepProps) {
           onChange={(event) => update("title", event.target.value)}
         />
       </Field>
-      <Field label="Оператор">
+      <Field label="Оператор" required>
         <input
           className="form-input"
           value={form.operatorId}
           onChange={(event) => update("operatorId", event.target.value)}
         />
       </Field>
-      <Field label="Відповідальний інженер">
+      <Field label="Відповідальний інженер" required>
         <input
           className="form-input"
           value={form.engineerId}
@@ -87,7 +90,11 @@ export function ObjectStep({ form, update }: WizardStepProps) {
           onChange={(event) => update("serialNumber", event.target.value)}
         />
       </Field>
-      <InfoCard title="Node assignment" value="edge-01" detail="Production Device Agent · fixed M4 scope" />
+      <InfoCard
+        title="Вузол вимірювань"
+        value="За вибраними каналами"
+        detail="Основним стане вузол із найбільшою кількістю вибраних каналів."
+      />
     </div>
   );
 }
@@ -111,9 +118,10 @@ export function MethodStep({ form, update }: WizardStepProps) {
       </Field>
       <div className="rounded-2xl border border-blue-300/10 bg-blue-400/[0.04] p-5 md:col-span-2">
         <ClipboardCheck className="h-5 w-5 text-cyan-300" />
-        <h3 className="mt-3 text-sm font-semibold text-white">Versioned method metadata</h3>
+        <h3 className="mt-3 text-sm font-semibold text-white">Параметри методики</h3>
         <p className="mt-1 text-[11px] leading-5 text-slate-400">
-          Sampling policy, register-profile versions, bindings і limits увійдуть до immutable start snapshot.
+          Частота вимірювань, версії профілів приладів, прив’язки каналів і межі буде зафіксовано незмінними
+          на момент старту.
         </p>
       </div>
     </div>
@@ -142,18 +150,18 @@ export function EquipmentStep({
       <div className="rounded-2xl border border-emerald-300/15 bg-emerald-400/[0.04] p-5">
         <div className="flex items-center gap-2">
           <RadioTower className="h-5 w-5 text-emerald-300" />
-          <h3 className="text-sm font-semibold text-white">Validated session telemetry</h3>
+          <h3 className="text-sm font-semibold text-white">Перевірені канали для випробувань</h3>
         </div>
         <p className="mt-2 text-[11px] leading-5 text-slate-400">
-          Доступні лише реальні канали inventory, які одночасно входять до server-authoritative Test Sessions
-          contract. Вибір не запускає фізичне опитування і не змінює acquisition scheduler.
+          Доступні лише реальні канали, які сервер дозволяє для сесій випробувань. Вибір не запускає
+          опитування приладів і не змінює його розклад.
         </p>
         <div className="mt-3 flex flex-wrap gap-2 text-[9px] text-slate-500">
           <span className="rounded-full border border-white/[0.07] px-2.5 py-1">
-            Eligible: {eligibleCount}
+            Доступно: {eligibleCount}
           </span>
           <span className="rounded-full border border-white/[0.07] px-2.5 py-1">
-            Selected: {form.selectedTelemetryKeys.length}
+            Вибрано: {form.selectedTelemetryKeys.length}
           </span>
         </div>
       </div>
@@ -161,15 +169,13 @@ export function EquipmentStep({
       {selectionStatus === "loading" && (
         <div className="flex min-h-44 items-center justify-center rounded-2xl border border-white/[0.06] bg-white/[0.02] text-[11px] text-slate-400">
           <LoaderCircle className="mr-2 h-4 w-4 animate-spin text-cyan-300" />
-          Завантаження локального inventory та session contract…
+          Завантаження доступних каналів…
         </div>
       )}
 
       {selectionStatus === "error" && (
         <div className="rounded-2xl border border-red-300/15 bg-red-400/[0.04] p-5">
-          <p className="text-[11px] font-semibold text-red-200">
-            Не вдалося завантажити доступні telemetry points
-          </p>
+          <p className="text-[11px] font-semibold text-red-200">Не вдалося завантажити доступні канали</p>
           <p className="mt-2 text-[10px] leading-5 text-slate-400">
             {selectionError?.message ?? "Невідома помилка локального API."}
           </p>
@@ -182,8 +188,10 @@ export function EquipmentStep({
 
       {selectionStatus === "ready" && eligibleCount === 0 && (
         <div className="rounded-2xl border border-amber-300/15 bg-amber-400/[0.04] p-5 text-[10px] leading-5 text-slate-400">
-          У поточному локальному inventory немає каналів, що збігаються з валідованим Test Sessions contract.
-          Перехід далі заблоковано — fallback на всі 34 канали не виконується.
+          Немає підтверджених каналів для випробування. Перевірте підключення й налаштування приладів.
+          <button type="button" className="secondary-button mt-3" onClick={onRetry}>
+            Оновити канали
+          </button>
         </div>
       )}
 
@@ -192,7 +200,7 @@ export function EquipmentStep({
           hierarchy={hierarchy}
           value={form.selectedTelemetryKeys}
           onConfirm={(selected) => update("selectedTelemetryKeys", selected)}
-          title="Telemetry points для сесії"
+          title="Канали випробування"
           maxSelection={eligibleCount}
         />
       )}
@@ -204,7 +212,7 @@ export function SamplingStep({ form, update }: WizardStepProps) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
       <NumberField
-        label="Інтервал запису, секунд"
+        label="Очікуваний інтервал між вимірюваннями, с"
         value={form.samplingSeconds}
         min={1}
         max={3600}
@@ -212,66 +220,80 @@ export function SamplingStep({ form, update }: WizardStepProps) {
       />
       <div className="rounded-2xl border border-white/[0.06] bg-white/[0.025] p-5">
         <Gauge className="h-5 w-5 text-cyan-300" />
-        <p className="mt-3 text-sm font-semibold text-white">Fixed interval</p>
+        <p className="mt-3 text-sm font-semibold text-white">Частоту опитування задає Device Agent</p>
         <p className="mt-1 text-[10px] leading-5 text-slate-500">
-          Pause призупиняє workflow, але не telemetry collection.
+          Майстер не змінює опитування приладів. Значення записується в сесію як очікуване; фактичний інтервал
+          і пропуски видно в статистиці випробування. Пауза призупиняє сесію, але не збір даних.
         </p>
       </div>
     </div>
   );
 }
 
-export function LimitsStep({ form, update }: WizardStepProps) {
+type SelectionProps = { bindings: readonly SessionBindingOption[] };
+
+const NO_LIMITS = "Для вибраних показників початкові допуски не задаються.";
+
+export function LimitsStep({ form, update, bindings }: WizardStepProps & SelectionProps) {
+  const { temperature, power } = wizardLimitUnits(bindings);
+  if (!temperature && !power) {
+    return <p className="text-sm text-slate-300">{NO_LIMITS}</p>;
+  }
   return (
     <div className="space-y-5">
-      <div>
-        <h3 className="text-sm font-semibold text-white">Температура 106-03 / 106-04</h3>
-        <div className="mt-3 grid gap-3 sm:grid-cols-4">
-          <NumberField
-            label="Нижня, °C"
-            value={form.temperatureLower}
-            onChange={(value) => update("temperatureLower", value)}
-          />
-          <NumberField
-            label="Верхня, °C"
-            value={form.temperatureUpper}
-            onChange={(value) => update("temperatureUpper", value)}
-          />
-          <NumberField
-            label="Hysteresis"
-            min={0}
-            value={form.temperatureHysteresis}
-            step={0.1}
-            onChange={(value) => update("temperatureHysteresis", value)}
-          />
-          <NumberField
-            label="Duration, s"
-            min={0}
-            step={1}
-            value={form.temperatureDurationSeconds}
-            onChange={(value) => update("temperatureDurationSeconds", value)}
-          />
+      {temperature && (
+        <div>
+          <h3 className="text-sm font-semibold text-white">Температура вибраних датчиків</h3>
+          <div className="mt-3 grid gap-3 sm:grid-cols-4">
+            <NumberField
+              label={`Нижня, ${axisUnitLabel(temperature)}`}
+              value={form.temperatureLower}
+              onChange={(value) => update("temperatureLower", value)}
+            />
+            <NumberField
+              label={`Верхня, ${axisUnitLabel(temperature)}`}
+              value={form.temperatureUpper}
+              onChange={(value) => update("temperatureUpper", value)}
+            />
+            <NumberField
+              label={`Гістерезис, ${axisUnitLabel(temperature)}`}
+              min={0}
+              value={form.temperatureHysteresis}
+              step={0.1}
+              onChange={(value) => update("temperatureHysteresis", value)}
+            />
+            <NumberField
+              label="Тривалість порушення, с"
+              min={0}
+              step={1}
+              value={form.temperatureDurationSeconds}
+              onChange={(value) => update("temperatureDurationSeconds", value)}
+            />
+          </div>
         </div>
-      </div>
-      {!isWizardStepValid(5, form) && (
+      )}
+      {power && (
+        <div>
+          <h3 className="text-sm font-semibold text-white">Активна потужність вибраних лічильників</h3>
+          <div className="mt-3 max-w-xs">
+            <NumberField
+              label={`Верхня межа, ${axisUnitLabel(power)}`}
+              value={form.powerUpper}
+              onChange={(value) => update("powerUpper", value)}
+            />
+          </div>
+        </div>
+      )}
+      {!isWizardStepValid(5, form, bindings) && (
         <p role="alert" className="text-sm text-red-200">
-          Перевірте межі допусків і потужності. Гістерезис та тривалість не можуть бути від’ємними; тривалість
-          має бути цілою кількістю секунд.
+          {temperature &&
+            "Перевірте межі температури, невід’ємний гістерезис і тривалість у цілих секундах. "}
+          {power && "Верхня межа потужності має бути додатною."}
         </p>
       )}
-      <div className="border-t border-white/[0.055] pt-5">
-        <h3 className="text-sm font-semibold text-white">Активна потужність LE-01MP</h3>
-        <div className="mt-3 max-w-xs">
-          <NumberField
-            label="Верхня межа, W"
-            value={form.powerUpper}
-            onChange={(value) => update("powerUpper", value)}
-          />
-        </div>
-      </div>
       <div className="rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.035] p-4 text-[10px] leading-5 text-slate-400">
         <SlidersHorizontal className="mr-2 inline h-4 w-4 text-cyan-300" />
-        Limits створюються як append-only version 1.
+        Допуски діятимуть для всіх вибраних каналів відповідного показника й одиниці вимірювання.
       </div>
     </div>
   );
@@ -332,38 +354,38 @@ export function StagesStep({ form, update }: WizardStepProps) {
   );
 }
 
-export function ReviewStep({ form }: { form: SessionWizardForm }) {
+export function ReviewStep({ form, bindings }: { form: SessionWizardForm } & SelectionProps) {
+  const measurements = new Set(
+    bindings.map((binding) =>
+      sessionMeasurementLabel(`${metricLabel(binding.metric)} · ${axisUnitLabel(binding.unit)}`, binding),
+    ),
+  );
+  const { temperature, power } = wizardLimitUnits(bindings);
+  const limits: string[] = [];
+  if (temperature) {
+    limits.push(
+      `Температура ${form.temperatureLower}…${form.temperatureUpper} ${axisUnitLabel(temperature)}`,
+      `Гістерезис ${form.temperatureHysteresis} ${axisUnitLabel(temperature)} · ${form.temperatureDurationSeconds} с`,
+    );
+  }
+  if (power) limits.push(`Активна потужність ≤ ${form.powerUpper} ${axisUnitLabel(power)}`);
   return (
     <div className="grid gap-3 md:grid-cols-2">
       <ReviewCard title="Сесія" lines={[form.sessionNumber, form.title, form.customer]} />
-      <ReviewCard
-        title="Об’єкт"
-        lines={[form.testObject, `${form.model} · ${form.serialNumber}`, "edge-01"]}
-      />
+      <ReviewCard title="Об’єкт" lines={[form.testObject, `${form.model} · ${form.serialNumber}`]} />
       <ReviewCard
         title="Методика"
-        lines={[form.standard, form.method, `${form.samplingSeconds} s sampling`]}
+        lines={[form.standard, form.method, `Очікуваний інтервал даних: ${form.samplingSeconds} с`]}
+      />
+      <ReviewCard title="Канали вимірювань" lines={[`Обрано каналів: ${bindings.length}`, ...measurements]} />
+      <ReviewCard
+        title={limits.length ? "Допуски, версія 1" : "Допуски"}
+        lines={limits.length ? limits : [NO_LIMITS]}
       />
       <ReviewCard
-        title="Telemetry bindings"
-        lines={[
-          `${form.selectedTelemetryKeys.length} selected validated series`,
-          "Exact selected subset will be persisted",
-          "No fallback to the full 34-series contract",
-        ]}
-      />
-      <ReviewCard
-        title="Limits v1"
-        lines={[
-          `${form.temperatureLower}…${form.temperatureUpper} °C`,
-          `Hysteresis ${form.temperatureHysteresis} °C`,
-          `Power ≤ ${form.powerUpper} W`,
-        ]}
-      />
-      <ReviewCard
-        title="Stage plan"
+        title="План етапів"
         lines={form.stages.map(
-          (stage) => `${stage.sequence_index + 1}. ${stage.name} · ${stage.planned_duration_minutes} min`,
+          (stage) => `${stage.sequence_index + 1}. ${stage.name} · ${stage.planned_duration_minutes} хв`,
         )}
       />
     </div>

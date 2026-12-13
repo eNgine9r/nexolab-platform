@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import (
     BigInteger,
@@ -14,6 +16,7 @@ from sqlalchemy import (
     JSON,
     LargeBinary,
     String,
+    and_,
     create_engine,
     delete,
     func,
@@ -23,13 +26,31 @@ from sqlalchemy import (
     update,
 )
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as SQLAlchemyTimeoutError
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
 from app.contracts import TelemetryEvent
+from app.committed_receipts import CommittedReceiptIdentity, prepare_committed_receipt
 
 
 TELEMETRY_HISTORY_ADVISORY_LOCK_ID = 263_000_001
+# #1807: history reads use their own bounded pool so chart loading can never starve ingestion or
+# the other APIs of connections, and they fail fast inside the browser's 8 s request budget
+# instead of queueing for the default 30 s pool checkout.
+HISTORY_READ_POOL_SIZE = 4
+HISTORY_READ_POOL_TIMEOUT_SECONDS = 2.0
+HISTORY_READ_STATEMENT_TIMEOUT_MS = 6_000
+
+
+class HistoryCapacityError(RuntimeError):
+    """History read capacity or time budget exhausted; the client should retry later."""
+
+
+def _is_statement_timeout(error: OperationalError) -> bool:
+    # PostgreSQL SQLSTATE 57014 query_canceled (statement_timeout).
+    return getattr(getattr(error, "orig", None), "sqlstate", None) == "57014"
 
 
 class Base(DeclarativeBase):
@@ -65,6 +86,38 @@ class TelemetrySample(Base):
     received_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class TelemetryCommittedReceipt(Base):
+    """Transactional intent only; a separate authenticated publisher owns delivery."""
+
+    __tablename__ = "telemetry_committed_receipts"
+
+    event_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    receipt_id: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)
+    organization_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    node_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    node_sequence: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    topic: Mapped[str] = mapped_column(String(256), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+Index(
+    "ix_telemetry_committed_receipts_pending",
+    TelemetryCommittedReceipt.published_at,
+    TelemetryCommittedReceipt.committed_at,
+)
+Index(
+    "uq_telemetry_committed_receipts_node_sequence",
+    TelemetryCommittedReceipt.organization_id,
+    TelemetryCommittedReceipt.node_id,
+    TelemetryCommittedReceipt.node_sequence,
+    unique=True,
+)
 
 
 class TelemetryLatest(Base):
@@ -192,6 +245,19 @@ class RetentionResult:
     telemetry_deleted: int = 0
     raw_payloads_redacted: int = 0
     dead_letters_deleted: int = 0
+    batches: int = 0
+    backlog_remaining: bool = False
+    duration_seconds: float = 0.0
+
+
+@dataclass(frozen=True)
+class RetentionInventory:
+    """Read-only counts for an owner decision before telemetry deletion is enabled."""
+
+    cutoff: str
+    older_than_cutoff: int
+    eligible: int
+    preserved_session_evidence: int
 
 
 def _stale_after_seconds(raw_payload: dict[str, Any]) -> float | None:
@@ -225,11 +291,29 @@ class Database:
             expire_on_commit=False,
             class_=Session,
         )
+        if self.engine.dialect.name == "postgresql":
+            self.history_engine = create_engine(
+                database_url,
+                pool_pre_ping=True,
+                pool_size=HISTORY_READ_POOL_SIZE,
+                max_overflow=0,
+                pool_timeout=HISTORY_READ_POOL_TIMEOUT_SECONDS,
+                connect_args=connect_args,
+            )
+        else:
+            self.history_engine = self.engine
+        self._history_sessions = sessionmaker(
+            bind=self.history_engine,
+            expire_on_commit=False,
+            class_=Session,
+        )
 
     def create_schema(self) -> None:
         Base.metadata.create_all(self.engine)
 
     def dispose(self) -> None:
+        if self.history_engine is not self.engine:
+            self.history_engine.dispose()
         self.engine.dispose()
 
     def ping(self) -> bool:
@@ -332,7 +416,27 @@ class Database:
                 update(table).where(table.c.id == existing.id).values(**update_columns)
             )
 
-    def persist(self, event: TelemetryEvent, raw_payload: dict[str, Any]) -> bool:
+    def persist(
+        self,
+        event: TelemetryEvent,
+        raw_payload: dict[str, Any],
+        *,
+        receipt_identity: CommittedReceiptIdentity | None = None,
+        receipt_outbox_max_pending: int = 10_000,
+        connection: Any | None = None,
+    ) -> bool:
+        """Persist telemetry and optional central-receipt intent atomically.
+
+        receipt_identity MUST come from a successful node-registry ingress
+        authorization and a separately verified authenticated MQTT boundary.
+        This parameter is opt-in; only the default-OFF #1762 committed path
+        (NEXOLAB_COMMITTED_RECEIPTS=enabled) supplies it at runtime.
+        """
+        if receipt_identity is not None:
+            if receipt_outbox_max_pending < 1:
+                raise ValueError("invalid_receipt_outbox_capacity")
+            receipt_identity.validate_raw(event, raw_payload)
+
         values = {
             "event_id": str(event.event_id),
             "node_id": event.node_id,
@@ -353,8 +457,19 @@ class Database:
 
         table = TelemetrySample.__table__
         dialect = self.engine.dialect.name
+        if receipt_identity is not None and dialect != "postgresql":
+            raise RuntimeError("postgresql_required_for_committed_receipt")
 
-        with self.engine.begin() as connection:
+        if connection is not None and not connection.in_transaction():
+            raise RuntimeError("receipt_persist_requires_active_transaction")
+
+        with (self.engine.begin() if connection is None else nullcontext(connection)) as connection:
+            if receipt_identity is not None and dialect == "postgresql":
+                # Serialize capacity checks across concurrent central workers.
+                connection.execute(
+                    text("SELECT pg_advisory_xact_lock(:lock_id)"),
+                    {"lock_id": 263_000_002},
+                )
             if dialect == "postgresql":
                 connection.execute(
                     text("SELECT pg_advisory_xact_lock_shared(:lock_id)"),
@@ -390,6 +505,23 @@ class Database:
                 ).first()
 
             if inserted is None:
+                if receipt_identity is not None:
+                    existing = connection.execute(
+                        select(TelemetrySample.raw_payload, TelemetrySample.node_id)
+                        .where(TelemetrySample.event_id == str(event.event_id))
+                    ).first()
+                    if (
+                        existing is None
+                        or existing.node_id != receipt_identity.node_id
+                        or existing.raw_payload != raw_payload
+                    ):
+                        raise ValueError("receipt_duplicate_event_identity_conflict")
+                    self._queue_committed_receipt(
+                        connection,
+                        event_id=str(event.event_id),
+                        identity=receipt_identity,
+                        max_pending=receipt_outbox_max_pending,
+                    )
                 return False
 
             latest_values = self._latest_values(
@@ -403,7 +535,92 @@ class Database:
                 dialect=dialect,
                 values=latest_values,
             )
+            if receipt_identity is not None:
+                self._queue_committed_receipt(
+                    connection,
+                    event_id=str(event.event_id),
+                    identity=receipt_identity,
+                    max_pending=receipt_outbox_max_pending,
+                )
             return True
+
+    @staticmethod
+    def _queue_committed_receipt(
+        connection: Any,
+        *,
+        event_id: str,
+        identity: CommittedReceiptIdentity,
+        max_pending: int,
+    ) -> None:
+        """Enqueue only under the caller's open telemetry transaction."""
+        table = TelemetryCommittedReceipt.__table__
+        existing = connection.execute(
+            select(table).where(table.c.event_id == event_id)
+        ).mappings().first()
+        if existing is not None:
+            if (
+                existing["organization_id"] != identity.organization_id
+                or existing["node_id"] != identity.node_id
+                or existing["node_sequence"] != identity.node_sequence
+                or existing["topic"] != identity.receipt_topic
+            ):
+                raise ValueError("receipt_outbox_identity_conflict")
+            if existing["published_at"] is not None:
+                pending = connection.scalar(
+                    select(func.count())
+                    .select_from(table)
+                    .where(table.c.published_at.is_(None))
+                )
+                if pending is None or pending >= max_pending:
+                    raise RuntimeError("receipt_outbox_capacity_reached")
+                # A valid replay may request a fresh receipt if an old MQTT
+                # reply was dropped or exceeded the seven-day freshness budget.
+                # The original immutable PostgreSQL sample is first verified
+                # by persist() before this reissue is permitted.
+                payload, observed = prepare_committed_receipt(
+                    event_id=event_id,
+                    identity=identity,
+                    receipt_id=str(uuid4()),
+                )
+                connection.execute(
+                    table.update()
+                    .where(table.c.event_id == event_id)
+                    .values(
+                        receipt_id=payload["receipt_id"],
+                        payload=payload,
+                        committed_at=observed,
+                        published_at=None,
+                        attempts=0,
+                        next_attempt_at=None,
+                    )
+                )
+            return
+        pending = connection.scalar(
+            select(func.count())
+            .select_from(table)
+            .where(table.c.published_at.is_(None))
+        )
+        if pending is None or pending >= max_pending:
+            raise RuntimeError("receipt_outbox_capacity_reached")
+        receipt_id = str(uuid4())
+        payload, committed_at = prepare_committed_receipt(
+            event_id=event_id, identity=identity, receipt_id=receipt_id
+        )
+        connection.execute(
+            table.insert().values(
+                event_id=event_id,
+                receipt_id=receipt_id,
+                organization_id=identity.organization_id,
+                node_id=identity.node_id,
+                node_sequence=identity.node_sequence,
+                topic=identity.receipt_topic,
+                payload=payload,
+                committed_at=committed_at,
+                published_at=None,
+                attempts=0,
+                next_attempt_at=None,
+            )
+        )
 
     def persist_dead_letter(
         self,
@@ -538,36 +755,95 @@ class Database:
         offset: int,
         snapshot_at: datetime | None = None,
     ) -> tuple[list[TelemetrySample], datetime]:
-        with self._sessions() as session:
-            with session.begin():
-                resolved_snapshot_at = snapshot_at
-                if resolved_snapshot_at is None:
-                    if self.engine.dialect.name == "postgresql":
-                        session.execute(
-                            text("SELECT pg_advisory_xact_lock(:lock_id)"),
-                            {"lock_id": TELEMETRY_HISTORY_ADVISORY_LOCK_ID},
-                        )
-                        resolved_snapshot_at = session.scalar(
-                            select(func.clock_timestamp())
-                        )
-                    else:
-                        resolved_snapshot_at = datetime.now(UTC)
+        """One history page under an ingestion snapshot watermark.
 
-                if not isinstance(resolved_snapshot_at, datetime):
-                    raise RuntimeError("Unable to establish telemetry history snapshot")
-
-                snapshot_query = replace(
-                    query,
-                    received_before=resolved_snapshot_at,
-                )
-                statement = self._history_statement(
-                    query=snapshot_query,
-                    limit=limit,
-                    offset=offset,
-                )
-                rows = list(session.scalars(statement))
-
+        #1807: the watermark is fixed in its own short transaction. The exclusive advisory lock
+        waits for in-flight inserts (which hold it shared) and is released at once, so the
+        page SELECT never blocks ingestion or other history requests. Previously the lock was
+        held for the whole SELECT, and concurrent chart loads exhausted the shared pool.
+        """
+        try:
+            resolved_snapshot_at = (
+                snapshot_at if snapshot_at is not None else self._establish_history_snapshot()
+            )
+            if not isinstance(resolved_snapshot_at, datetime):
+                raise RuntimeError("Unable to establish telemetry history snapshot")
+            snapshot_query = replace(query, received_before=resolved_snapshot_at)
+            statement = self._history_statement(query=snapshot_query, limit=limit, offset=offset)
+            with self._history_sessions() as session:
+                with session.begin():
+                    self._limit_history_statement(session)
+                    rows = list(session.scalars(statement))
+        except SQLAlchemyTimeoutError as error:
+            raise HistoryCapacityError("History read capacity is exhausted") from error
+        except OperationalError as error:
+            if _is_statement_timeout(error):
+                raise HistoryCapacityError("History query exceeded its time budget") from error
+            raise
         return rows, resolved_snapshot_at
+
+    def _establish_history_snapshot(self) -> datetime:
+        with self._history_sessions() as session:
+            with session.begin():
+                if self.history_engine.dialect.name != "postgresql":
+                    return datetime.now(UTC)
+                self._limit_history_statement(session)
+                session.execute(
+                    text("SELECT pg_advisory_xact_lock(:lock_id)"),
+                    {"lock_id": TELEMETRY_HISTORY_ADVISORY_LOCK_ID},
+                )
+                resolved = session.scalar(select(func.clock_timestamp()))
+        if not isinstance(resolved, datetime):
+            raise RuntimeError("Unable to establish telemetry history snapshot")
+        return resolved
+
+    def _limit_history_statement(self, session: Session) -> None:
+        if self.history_engine.dialect.name == "postgresql":
+            session.execute(
+                text(f"SET LOCAL statement_timeout = {int(HISTORY_READ_STATEMENT_TIMEOUT_MS)}")
+            )
+
+    @staticmethod
+    def _session_linked() -> Any:
+        """Predicate for samples that are laboratory session evidence (#1551).
+
+        Two independent guards (ADR 0014):
+
+        * the sample is attributed to a session: telemetry_session_contexts
+          references samples with ON DELETE CASCADE up to revision 0042, so
+          deleting it would silently destroy session evidence;
+        * the sample lies inside the window of a session channel binding for its
+          series (activated, and not yet released or released after the
+          sample). This keeps a session's samples even when attribution lagged
+          or failed, so a report can always be re-rendered from them.
+
+        The current reading is not at risk: telemetry_latest keeps its own copy
+        of each series' latest value and is never rebuilt from history.
+        Imported lazily to avoid the attribution -> db import cycle.
+        """
+        from app.sessions.models import SessionChannelBinding
+        from app.sessions.telemetry_attribution import TelemetrySessionContext
+
+        attributed = (
+            select(TelemetrySessionContext.telemetry_event_id)
+            .where(TelemetrySessionContext.telemetry_event_id == TelemetrySample.event_id)
+            .exists()
+        )
+        binding = SessionChannelBinding
+        in_session_window = (
+            select(binding.id)
+            .where(
+                binding.node_id == TelemetrySample.node_id,
+                binding.equipment_id == TelemetrySample.equipment_id,
+                binding.channel_id == TelemetrySample.channel_id,
+                binding.metric == TelemetrySample.metric,
+                binding.activated_at.is_not(None),
+                binding.activated_at <= TelemetrySample.captured_at,
+                or_(binding.released_at.is_(None), binding.released_at >= TelemetrySample.captured_at),
+            )
+            .exists()
+        )
+        return or_(attributed, in_session_window)
 
     def cleanup_retention(
         self,
@@ -577,26 +853,42 @@ class Database:
         raw_payload_retention_days: int,
         dead_letter_retention_days: int,
         batch_size: int,
+        delete_telemetry: bool = True,
     ) -> RetentionResult:
+        """Run ONE bounded batch of each retention action in one short transaction.
+
+        Telemetry deletion removes only ordinary monitoring samples older than the
+        cutoff, never session-linked evidence; telemetry_latest is untouched.
+        ``delete_telemetry=False`` keeps every sample (raw payload redaction and
+        dead-letter cleanup still run).
+        """
         telemetry_cutoff = now - timedelta(days=telemetry_retention_days)
         raw_payload_cutoff = now - timedelta(days=raw_payload_retention_days)
         dead_letter_cutoff = now - timedelta(days=dead_letter_retention_days)
+        session_linked = self._session_linked()
+        eligible = and_(TelemetrySample.captured_at < telemetry_cutoff, ~session_linked)
 
         with self.engine.begin() as connection:
-            telemetry_ids = list(
-                connection.scalars(
-                    select(TelemetrySample.id)
-                    .where(TelemetrySample.captured_at < telemetry_cutoff)
-                    .order_by(TelemetrySample.id)
-                    .limit(batch_size)
-                )
-            )
-            if telemetry_ids:
-                connection.execute(
-                    delete(TelemetrySample).where(
-                        TelemetrySample.id.in_(telemetry_ids)
+            telemetry_ids: list[int] = []
+            if delete_telemetry:
+                telemetry_ids = list(
+                    connection.scalars(
+                        select(TelemetrySample.id)
+                        .where(eligible)
+                        .order_by(TelemetrySample.id)
+                        .limit(batch_size)
+                        .with_for_update(skip_locked=True)
                     )
                 )
+                if telemetry_ids:
+                    # Re-check the protection inside the DELETE so a sample that was
+                    # attributed to a session after selection is never removed.
+                    connection.execute(
+                        delete(TelemetrySample).where(
+                            TelemetrySample.id.in_(telemetry_ids),
+                            eligible,
+                        )
+                    )
 
             raw_payload_ids = list(
                 connection.scalars(
@@ -604,15 +896,17 @@ class Database:
                     .where(
                         TelemetrySample.received_at < raw_payload_cutoff,
                         TelemetrySample.raw_payload_retained.is_(True),
+                        ~session_linked,
                     )
                     .order_by(TelemetrySample.id)
                     .limit(batch_size)
+                    .with_for_update(skip_locked=True)
                 )
             )
             if raw_payload_ids:
                 connection.execute(
                     update(TelemetrySample)
-                    .where(TelemetrySample.id.in_(raw_payload_ids))
+                    .where(TelemetrySample.id.in_(raw_payload_ids), ~session_linked)
                     .values(raw_payload={}, raw_payload_retained=False)
                 )
 
@@ -635,7 +929,34 @@ class Database:
             telemetry_deleted=len(telemetry_ids),
             raw_payloads_redacted=len(raw_payload_ids),
             dead_letters_deleted=len(dead_letter_ids),
+            batches=1,
         )
+
+    def retention_inventory(
+        self,
+        *,
+        now: datetime,
+        telemetry_retention_days: int,
+    ) -> RetentionInventory:
+        """Count eligible and preserved samples without changing anything."""
+        cutoff = now - timedelta(days=telemetry_retention_days)
+        session_linked = self._session_linked()
+        older = TelemetrySample.captured_at < cutoff
+        with self._sessions() as session:
+            def count(*conditions: Any) -> int:
+                return int(
+                    session.scalar(
+                        select(func.count()).select_from(TelemetrySample).where(*conditions)
+                    )
+                    or 0
+                )
+
+            return RetentionInventory(
+                cutoff=cutoff.isoformat(),
+                older_than_cutoff=count(older),
+                eligible=count(older, ~session_linked),
+                preserved_session_evidence=count(older, session_linked),
+            )
 
     def count_samples(self) -> int:
         with self._sessions() as session:

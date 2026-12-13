@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -19,6 +20,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.committed_receipts import CommittedReceiptIdentity
 from app.contracts import TelemetryEvent
 from app.db import (
     TELEMETRY_HISTORY_ADVISORY_LOCK_ID,
@@ -66,7 +68,8 @@ class TelemetrySessionContext(Base):
         ForeignKey(
             "telemetry_samples.event_id",
             name="fk_telemetry_context_event_id",
-            ondelete="CASCADE",
+            # #1937: a session-linked sample cannot be deleted (it was CASCADE, silently dropping evidence)
+            ondelete="RESTRICT",
         ),
         primary_key=True,
     )
@@ -139,7 +142,23 @@ class SessionTelemetryQuery:
 class SessionAwareDatabase(Database):
     """Telemetry persistence with immutable laboratory-session attribution."""
 
-    def persist(self, event: TelemetryEvent, raw_payload: dict[str, Any]) -> bool:
+    def persist(
+        self,
+        event: TelemetryEvent,
+        raw_payload: dict[str, Any],
+        *,
+        receipt_identity: CommittedReceiptIdentity | None = None,
+        receipt_outbox_max_pending: int = 10_000,
+        connection: Connection | None = None,
+    ) -> bool:
+        if receipt_identity is not None or connection is not None:
+            return self._persist_with_receipt(
+                event,
+                raw_payload,
+                receipt_identity=receipt_identity,
+                receipt_outbox_max_pending=receipt_outbox_max_pending,
+                connection=connection,
+            )
         values = {
             "event_id": str(event.event_id),
             "node_id": event.node_id,
@@ -165,6 +184,44 @@ class SessionAwareDatabase(Database):
             context = resolve_telemetry_context(connection, event)
             if context is not None:
                 connection.execute(
+                    TelemetrySessionContext.__table__.insert().values(
+                        telemetry_event_id=str(event.event_id),
+                        session_id=context.session_id,
+                        stage_id=context.stage_id,
+                        binding_id=context.binding_id,
+                        config_snapshot_id=context.config_snapshot_id,
+                        captured_at=event.captured_at,
+                        resolver_version=ATTRIBUTION_RESOLVER_VERSION,
+                    )
+                )
+        return True
+
+    def _persist_with_receipt(
+        self,
+        event: TelemetryEvent,
+        raw_payload: dict[str, Any],
+        *,
+        receipt_identity: CommittedReceiptIdentity | None,
+        receipt_outbox_max_pending: int,
+        connection: Connection | None,
+    ) -> bool:
+        """#1762 committed path: sample, receipt intent and session attribution
+        share the caller's (registry/cursor) transaction."""
+        with (
+            self.engine.begin() if connection is None else nullcontext(connection)
+        ) as active:
+            inserted = super().persist(
+                event,
+                raw_payload,
+                receipt_identity=receipt_identity,
+                receipt_outbox_max_pending=receipt_outbox_max_pending,
+                connection=active,
+            )
+            if not inserted:
+                return False
+            context = resolve_telemetry_context(active, event)
+            if context is not None:
+                active.execute(
                     TelemetrySessionContext.__table__.insert().values(
                         telemetry_event_id=str(event.event_id),
                         session_id=context.session_id,
@@ -419,6 +476,36 @@ def resolve_telemetry_context(
     )
 
 
+_COMMISSIONED_SOURCES = {
+    "XJP60D-S": "dixell-xjp60d-sections",
+    "SDM120M": "eastron-sdm120m",
+    "WAVESHARE-8AI": "waveshare-analog-input-8ch-b-v3",
+}
+
+
+def _matches_capture_contract(binding: dict, event: TelemetryEvent) -> bool:
+    # Only the new bus-scoped identities have a commissioned contract. Legacy
+    # snapshots may contain arbitrary client metadata, including analog_mode.
+    family, separator, _ = event.equipment_id.partition(":")
+    source = _COMMISSIONED_SOURCES.get(family)
+    if not separator or source is None:
+        return True
+    metadata = binding.get("metadata")
+    if (
+        not isinstance(metadata, dict)
+        or metadata.get("device_type") != source
+        or event.source != source
+        or event.unit != binding.get("unit")
+    ):
+        return False
+    if family == "WAVESHARE-8AI":
+        # E.g. 0–20 mA and 4–20 mA both publish uA. Missing mode evidence
+        # cannot identify which range produced the sample.
+        mode = metadata.get("analog_mode")
+        return type(mode) is int and type(event.raw_status) is int and event.raw_status == mode
+    return True
+
+
 def _snapshot_binding_id(
     payload: Any,
     event: TelemetryEvent,
@@ -431,7 +518,7 @@ def _snapshot_binding_id(
             "configuration snapshot payload has no bindings list"
         )
 
-    matching_ids: list[str] = []
+    match: dict | None = None
     for binding in bindings:
         if not isinstance(binding, dict):
             raise TelemetryAttributionError(
@@ -448,13 +535,16 @@ def _snapshot_binding_id(
                 raise TelemetryAttributionError(
                     "configuration snapshot binding has no valid identifier"
                 )
-            matching_ids.append(binding_id)
+            if match is not None:
+                raise TelemetryAttributionError(
+                    "configuration snapshot contains duplicate telemetry identities"
+                )
+            match = binding
 
-    if len(matching_ids) > 1:
-        raise TelemetryAttributionError(
-            "configuration snapshot contains duplicate telemetry identities"
-        )
-    return matching_ids[0] if matching_ids else None
+    # An incompatible reading still belongs in ordinary telemetry history.
+    if match is None or not _matches_capture_contract(match, event):
+        return None
+    return match["id"]
 
 
 def _attributed_sample_select() -> Any:

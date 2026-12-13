@@ -39,7 +39,7 @@ async function loginWithCredentials(
   const page = await context.newPage();
   await page.goto("/login", { waitUntil: "networkidle" });
   await page.getByLabel("Логін або email").fill(username);
-  await page.getByLabel("Пароль").fill(accountPassword);
+  await page.getByLabel("Пароль", { exact: true }).fill(accountPassword);
   await page.getByRole("button", { name: "Увійти" }).click();
   await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
   await expect(page.getByLabel("Вийти з NEXOLAB")).toBeVisible();
@@ -674,7 +674,7 @@ test("specialized protected-page gates retain their own local destination throug
 
 test("changing a denied account uses the newly verified session after login", async ({ browser }) => {
   for (const destination of [
-    { path: "/live?workspace=explorer&range=24h", denied: "Немає доступу до Live Data" },
+    { path: "/live?workspace=explorer&range=24h", denied: "Немає доступу до графіків" },
     { path: "/energy?period=24h#chart", denied: "Немає доступу до телеметрії" },
   ]) {
     const { page, accessToken } = await loginWithCredentials(browser, "issue385.manager", password);

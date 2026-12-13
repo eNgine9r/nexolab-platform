@@ -39,6 +39,7 @@ from app.refrigeration.schemas import (
     ApiErrorResponse,
     EquipmentImageResponse,
     LayoutDraftResponse,
+    display_settings_response,
     LayoutDraftWrite,
     LayoutHistoryResponse,
     LayoutMutationResponse,
@@ -128,6 +129,7 @@ def create_refrigeration_router(
                 expected_version=expected,
                 image_id=payload.image_id,
                 placements=payload.placements,
+                display=payload.display.model_dump() if payload.display is not None else None,
                 organization_id=authorized.principal.organization_id,
                 audit_repository=security_repository,
                 audit_event=_audit_event(
@@ -516,6 +518,7 @@ def _draft_response(
         version=draft.version,
         image=image,
         placements=draft.placements,
+        display=display_settings_response(draft.display_settings),
         created_at=draft.created_at,
         updated_at=draft.updated_at,
     )
@@ -539,6 +542,7 @@ def _revision_response(
         source_draft_version=revision.source_draft_version,
         image=_image_response(storage, image, signed_url_seconds),
         placements=revision.placements,
+        display=display_settings_response(revision.display_settings),
         published_by=revision.published_by,
         published_at=revision.published_at,
     )

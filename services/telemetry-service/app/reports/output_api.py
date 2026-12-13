@@ -35,6 +35,7 @@ from app.reports.output_schemas import (
 from app.security.authorization import AuthenticatedPrincipal, Permission, Role
 from app.security.dependencies import AuthorizedRequest, SecurityDependencies
 from app.security.repository import AuditEventInput, SecurityRepository
+from app.sessions.event_time import server_event_time
 
 
 IdempotencyKey = Annotated[
@@ -167,6 +168,14 @@ def create_report_output_router(
         idempotency_key: IdempotencyKey,
         authorized: AuthorizedRequest = Depends(approve_access),
     ) -> ReportApprovalActionResponse | JSONResponse:
+        # #1930: server time is recorded; a skewed client clock is rejected (422) before any new write, but a
+        # retry of a committed command (lost response) still reaches the repository and replays
+        recorded_at = server_event_time(
+            payload.occurred_at,
+            is_replay=lambda: repository.for_organization(
+                authorized.principal.organization_id
+            ).has_committed_approval_command(idempotency_key),
+        )
         try:
             stored = repository.for_organization(
                 authorized.principal.organization_id
@@ -178,6 +187,7 @@ def create_report_output_router(
                     reason=payload.reason,
                     expected_manifest_sha256=payload.expected_manifest_sha256.lower(),
                     occurred_at=payload.occurred_at,
+                    recorded_at=recorded_at,
                 ),
                 actor_identity_id=authorized.identity_id,
                 actor_roles=authorized.principal.roles,
@@ -197,6 +207,14 @@ def create_report_output_router(
         idempotency_key: IdempotencyKey,
         authorized: AuthorizedRequest = Depends(approve_access),
     ) -> ReportApprovalActionResponse | JSONResponse:
+        # #1930: server time is recorded; a skewed client clock is rejected (422) before any new write, but a
+        # retry of a committed command (lost response) still reaches the repository and replays
+        recorded_at = server_event_time(
+            payload.occurred_at,
+            is_replay=lambda: repository.for_organization(
+                authorized.principal.organization_id
+            ).has_committed_approval_command(idempotency_key),
+        )
         try:
             stored = repository.for_organization(
                 authorized.principal.organization_id
@@ -209,6 +227,7 @@ def create_report_output_router(
                     expected_manifest_sha256=payload.expected_manifest_sha256.lower(),
                     replacement_report_id=payload.replacement_report_id,
                     occurred_at=payload.occurred_at,
+                    recorded_at=recorded_at,
                 ),
                 actor_identity_id=authorized.identity_id,
                 actor_roles=authorized.principal.roles,

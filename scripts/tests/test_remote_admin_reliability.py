@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -59,17 +61,100 @@ class RemoteAdminReliabilityTests(unittest.TestCase):
         installer = USER_INSTALLER.read_text(encoding="utf-8")
         verifier = VERIFIER.read_text(encoding="utf-8")
 
-        self.assertIn("DESKTOP_COMMANDER_VERSION=0.2.48", text)
-        self.assertIn("DESKTOP_COMMANDER_SOURCE_REPO=https://github.com/Darmonia/DesktopCommanderMCP.git", text)
-        self.assertIn("DESKTOP_COMMANDER_SOURCE_SHA=7edee255c17101bfe50f684bd61e7f818e552205", text)
+        self.assertIn("DESKTOP_COMMANDER_VERSION=0.3.6", text)
+        self.assertIn("DESKTOP_COMMANDER_SOURCE_REPO=https://github.com/wonderwhy-er/DesktopCommanderMCP.git", text)
+        self.assertIn("DESKTOP_COMMANDER_SOURCE_SHA=7dc1199ca663159fe57770a0b8b3ca78b715c908", text)
         self.assertIn("releases/${DESKTOP_COMMANDER_SOURCE_SHA}", installer)
-        self.assertIn("git+${DESKTOP_COMMANDER_SOURCE_REPO}#${DESKTOP_COMMANDER_SOURCE_SHA}", installer)
-        self.assertIn("writePersistedConfigSnapshot", installer)
+        self.assertIn(
+            "DESKTOP_COMMANDER_DIST_INTEGRITY=sha512-Kx4szf2A3PZXLyJ1AUPb56qk6XX5VFZCBWygAWxIUXMW2eN6B6eQNNNHqJNO16Hm3+wyFB5z4Nby2tvBepag8g==",
+            text,
+        )
+        self.assertIn("DESKTOP_COMMANDER_RUNTIME_SHA256=5aabc2315d1242deba4e27bc38018ac69e26ab6002e599df5552eb0503c4c277", text)
+        self.assertIn('@wonderwhy-er/desktop-commander@${DESKTOP_COMMANDER_VERSION}', installer)
+        self.assertNotIn("@latest", installer)
         self.assertIn("Existing immutable release failed verification; refusing mutation", installer)
-        self.assertIn("onSessionRotated", installer)
+        self.assertLess(installer.index("archive integrity mismatch"), installer.index('"${NPM}" install'))
+        self.assertIn('"${VERIFIER}" --check-release', installer)
+        self.assertIn("writeFileAtomic", verifier)
+        self.assertIn("onSessionRefreshed", verifier)
+        self.assertIn("await this.configWriteChain;", verifier)
+        self.assertIn("review_once_v1: true", verifier)
         self.assertIn("Unexpected current release", verifier)
         self.assertIn("Source SHA provenance mismatch", verifier)
-        self.assertIn("Rotated-session persistence missing", verifier)
+        self.assertIn("Rotated-session persistence or shutdown drain missing", verifier)
+
+    @unittest.skipUnless(shutil.which("node") and hasattr(os, "geteuid") and os.geteuid() != 0, "needs unprivileged Node")
+    def test_inactive_release_digest_and_capabilities_without_starting_service(self) -> None:
+        # The verifier must not import even the entrypoint, authenticate, or contact systemd.
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            verifier = root / "scripts" / VERIFIER.name
+            verifier.parent.mkdir()
+            shutil.copyfile(VERIFIER, verifier)
+            (root / ".nvmrc").write_text("22.23.1\n", encoding="ascii")
+            config = root / SOURCE_PIN.relative_to(ROOT)
+            config.parent.mkdir(parents=True)
+            pin = SOURCE_PIN.read_text(encoding="utf-8")
+            fields = dict(line.split("=", 1) for line in pin.splitlines() if line.startswith("DESKTOP_COMMANDER_"))
+            stage = root / "stage"
+            package = stage / "node_modules/@wonderwhy-er/desktop-commander"
+            files = {
+                "package.json": '{"name":"@wonderwhy-er/desktop-commander","version":"0.3.6","bin":{"desktop-commander":"dist/index.js"}}',
+                "dist/index.js": "throw Error('must not run'); await runRemote();",
+                "dist/npm-scripts/remote.js": "new MCPDevice({ persistSession })",
+                "dist/remote-device/remote-channel.js": "this.sessionRefreshedHandler?.({}); review_once_v1: true",
+                "dist/remote-device/device.js": (
+                    "onSessionRefreshed((session) => void this.savePersistedConfig(session));"
+                    "await writeFileAtomic(this.configPath, text, { mode: 0o600 }); await this.configWriteChain;"
+                ),
+            }
+            for name, content in files.items():
+                path = package / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content.encode())
+            manifest = stage / "NEXOLAB_SOURCE.env"
+            provenance = "".join(
+                f"{field.lower()}={fields['DESKTOP_COMMANDER_' + field]}\n"
+                for field in ("VERSION", "SOURCE_REPO", "SOURCE_SHA", "DIST_INTEGRITY")
+            )
+            manifest.write_text(provenance, encoding="ascii")
+
+            def pin_fixture() -> None:
+                listing = "".join(
+                    f"{hashlib.sha256((package / name).read_bytes()).hexdigest()}  {name}\n" for name in sorted(files)
+                )
+                digest = hashlib.sha256(listing.encode()).hexdigest()
+                config.write_text(pin.replace(fields["DESKTOP_COMMANDER_RUNTIME_SHA256"], digest), encoding="ascii")
+
+            def check(error: str = "") -> None:
+                result = subprocess.run(
+                    ["bash", str(verifier), "--check-release", str(stage)],
+                    env={**os.environ, "HOME": str(root), "NEXOLAB_NODE_BIN_DIR": str(Path(shutil.which("node")).parent)},
+                    capture_output=True, text=True,
+                )
+                if error:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(error, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("release_verified=", result.stdout)
+                self.assertFalse((root / ".desktop-commander-device").exists())
+
+            pin_fixture()
+            check()
+            manifest.write_text(provenance.replace("sha512-", "wrong-"), encoding="ascii")
+            check("npm integrity provenance mismatch")
+            manifest.write_text(provenance, encoding="ascii")
+            channel = package / "dist/remote-device/remote-channel.js"
+            channel.write_bytes(channel.read_bytes().replace(b"true", b"false"))
+            check("Runtime digest mismatch")
+            pin_fixture()
+            check("Review-once capability missing")
+            channel.write_bytes(files["dist/remote-device/remote-channel.js"].encode())
+            device = package / "dist/remote-device/device.js"
+            device.write_bytes(device.read_bytes().replace(b"await this.configWriteChain;", b""))
+            pin_fixture()
+            check("shutdown drain missing")
 
     def test_staged_remote_release_is_verified_before_immutable_promotion(self) -> None:
         installer = USER_INSTALLER.read_text(encoding="utf-8")
@@ -109,9 +194,11 @@ class RemoteAdminReliabilityTests(unittest.TestCase):
                 text=True,
             )
             self.assertIn("dry_run=true", user.stdout)
-            self.assertIn("desktop_commander_version=0.2.48", user.stdout)
-            self.assertIn("desktop_commander_source_sha=7edee255c17101bfe50f684bd61e7f818e552205", user.stdout)
-            self.assertIn("/releases/7edee255c17101bfe50f684bd61e7f818e552205", user.stdout)
+            self.assertIn("desktop_commander_version=0.3.6", user.stdout)
+            self.assertIn("package_spec=@wonderwhy-er/desktop-commander@0.3.6", user.stdout)
+            self.assertIn("dist_integrity=sha512-", user.stdout)
+            self.assertIn("desktop_commander_source_sha=7dc1199ca663159fe57770a0b8b3ca78b715c908", user.stdout)
+            self.assertIn("/releases/7dc1199ca663159fe57770a0b8b3ca78b715c908", user.stdout)
             self.assertIn("guard_service=nexolab-remote-desktop-conflict-guard.service", user.stdout)
             self.assertIn("guard_timer=nexolab-remote-desktop-conflict-guard.timer", user.stdout)
 

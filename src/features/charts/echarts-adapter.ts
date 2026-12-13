@@ -1,8 +1,9 @@
-import { LineChart } from "echarts/charts";
+import { LineChart, ScatterChart } from "echarts/charts";
 import {
   AriaComponent,
   AxisPointerComponent,
   DataZoomComponent,
+  GraphicComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
@@ -17,13 +18,19 @@ import type { ChartRendererAdapter, ChartRendererInitOptions, ChartRendererScene
 import { formatChartAxisTimestamp } from "./format";
 import { inspectChartAtTimestamp } from "./inspection";
 import { chartPointBudget } from "./point-budget";
-import { buildChartYAxisModel } from "./units";
+import { axisUnitLabel, buildChartYAxisModel, type ChartYAxisModel } from "./units";
+import { recordChartRenderCost } from "./viewport-budget";
+import { chartProfile } from "./chart-profile";
+import { chartYScaleKey, computeChartYAxisBounds, type ChartYAxisBounds } from "./y-axis-bounds";
 
 registerEChartsModules([
   LineChart,
+  // #1810: pinned evidence and isolated single measurements are drawn as a marker scatter.
+  ScatterChart,
   AriaComponent,
   AxisPointerComponent,
   DataZoomComponent,
+  GraphicComponent,
   GridComponent,
   LegendComponent,
   MarkAreaComponent,
@@ -44,6 +51,8 @@ interface EChartsInstancePort {
   containPixel(finder: object, value: [number, number]): boolean;
   convertFromPixel(finder: object, value: number | number[]): number | number[] | null | undefined;
   resize(): void;
+  /** Optional: only the real ECharts instance provides it; test doubles may omit it. */
+  getDataURL?(options: { type: "png"; pixelRatio: number; backgroundColor: string }): string;
   dispose(): void;
   isDisposed(): boolean;
 }
@@ -68,6 +77,70 @@ interface DataZoomEvent {
   startValue?: number;
   endValue?: number;
   batch?: DataZoomEvent[];
+}
+
+export const CHART_GRID_INSETS = { left: 64, right: 40 } as const;
+/** Series with at most this many points draw a symbol on every measured point. */
+const SYMBOL_POINT_LIMIT = 24;
+/**
+ * #1810: wheel zoom and keyboard/inside zoom render natively in ECharts at once; the React
+ * viewport (statistics, shared domain, other charts) follows once the gesture pauses instead of
+ * rebuilding every chart on every wheel tick.
+ */
+export const ZOOM_COMMIT_IDLE_MS = 120;
+
+const signatureFloat = new Float64Array(1);
+const signatureWords = new Uint32Array(signatureFloat.buffer);
+
+/**
+ * Exact fingerprint of everything a scene renders EXCEPT the visible x window. When only the
+ * window changes (zoom, pan, shared domain), the adapter moves the view without rebuilding and
+ * re-uploading every series.
+ */
+export function sceneDataSignature(scene: ChartRendererScene): string {
+  let hash = 0x811c9dc5;
+  const mix = (word: number) => {
+    hash = Math.imul(hash ^ word, 0x01000193);
+  };
+  const mixNumber = (value: number) => {
+    signatureFloat[0] = value;
+    mix(signatureWords[0]);
+    mix(signatureWords[1]);
+  };
+  let points = 0;
+  for (const series of scene.series) {
+    for (const segment of series.segments) {
+      mix(segment.points.length);
+      for (const point of segment.points) {
+        mixNumber(point.timestampMs);
+        mixNumber(point.value);
+        mix(point.pinReasons?.length ?? 0);
+        for (const reason of point.pinReasons ?? []) {
+          for (let index = 0; index < reason.length; index += 1) mix(reason.charCodeAt(index));
+          mix(0);
+        }
+        points += 1;
+      }
+    }
+  }
+  // Everything except the visible window and the (separately hashed) series points.
+  const rest: Record<string, unknown> = { ...scene };
+  delete rest.xDomain;
+  delete rest.interactionDomain;
+  delete rest.series;
+  const series = scene.series;
+  const metadata = JSON.stringify({
+    rest,
+    series: series.map(({ segments, ...meta }) => ({
+      ...meta,
+      segments: segments.map((segment) => [
+        segment.id,
+        segment.points.length,
+        segment.precedingBreak?.reason,
+      ]),
+    })),
+  });
+  return `${points}:${hash >>> 0}:${metadata}`;
 }
 
 function axisPointerTimestamp(event: unknown): number | null {
@@ -111,42 +184,158 @@ function zoomDomain(event: unknown, scene: ChartRendererScene): ChartRendererSce
   };
 }
 
-function rendererOption(scene: ChartRendererScene, reducedMotion: boolean): EChartsCoreOption {
+/**
+ * True when the full interaction window was replaced (new range preset or custom range), not merely
+ * slid forward by a live-follow tick: its duration changed or it moved by more than 10 %.
+ */
+function windowReplaced(previous: ChartRendererScene, next: ChartRendererScene): boolean {
+  const before = previous.interactionDomain ?? previous.xDomain;
+  const after = next.interactionDomain ?? next.xDomain;
+  const duration = before.toMs - before.fromMs;
+  if (Math.abs(after.toMs - after.fromMs - duration) > 1) return true;
+  return Math.abs(after.fromMs - before.fromMs) > duration * 0.1;
+}
+
+function intervalDecimals(interval: number): number {
+  const text = String(Number(interval.toPrecision(6)));
+  const dot = text.indexOf(".");
+  return dot < 0 ? 0 : Math.min(text.length - dot - 1, 12);
+}
+
+function offScaleText(bounds: readonly ChartYAxisBounds[], direction: "above" | "below"): string {
+  const arrow = direction === "above" ? "▲" : "▼";
+  const where = direction === "above" ? "вище шкали" : "нижче шкали";
+  return bounds
+    .flatMap((axis) => axis.offScaleThresholds.filter((threshold) => threshold.direction === direction))
+    .map((threshold) => `${arrow} ${threshold.label}: ${threshold.value} (${where})`)
+    .join("   ");
+}
+
+/**
+ * #1843: explicit Y bounds per visible axis (fitted to the visible window by default) and the
+ * off-scale threshold notices. Merged by axis id, so the fast zoom/pan path updates only these.
+ */
+function yWindowOption(axisModel: ChartYAxisModel, bounds: ReadonlyMap<string, ChartYAxisBounds>) {
+  const all = [...bounds.values()];
+  return {
+    yAxis: axisModel.visibleAxes.map((axis) => {
+      const axisBounds = bounds.get(axis.id);
+      if (!axisBounds) return { id: axis.id, min: null, max: null, interval: null };
+      const decimals = intervalDecimals(axisBounds.interval);
+      return {
+        id: axis.id,
+        min: axisBounds.min,
+        max: axisBounds.max,
+        interval: axisBounds.interval,
+        axisLabel: {
+          color: "#94A3B8",
+          hideOverlap: true,
+          formatter: (value: number) => Number(value).toFixed(decimals),
+        },
+      };
+    }),
+    graphic: [
+      {
+        id: "y-off-scale-above",
+        type: "text",
+        left: CHART_GRID_INSETS.left + 4,
+        top: 6,
+        silent: true,
+        style: { text: offScaleText(all, "above"), fill: "#F5B301", fontSize: 11 },
+      },
+      {
+        id: "y-off-scale-below",
+        type: "text",
+        left: CHART_GRID_INSETS.left + 4,
+        bottom: 36,
+        silent: true,
+        style: { text: offScaleText(all, "below"), fill: "#F5B301", fontSize: 11 },
+      },
+    ],
+  };
+}
+
+/** The parts of the option that depend on the visible window only (#1810 fast path). */
+function xWindowOption(scene: ChartRendererScene) {
   const interactionDomain = scene.interactionDomain ?? scene.xDomain;
+  return {
+    xAxis: {
+      min: interactionDomain.fromMs,
+      max: interactionDomain.toMs,
+      axisLabel: {
+        color: "#94A3B8",
+        hideOverlap: true,
+        formatter: (value: number | string) =>
+          formatChartAxisTimestamp(Number(value), scene.xDomain, { timeZone: scene.displayTimeZone }),
+      },
+    },
+    dataZoom: [
+      { rangeMode: ["value", "value"], startValue: scene.xDomain.fromMs, endValue: scene.xDomain.toMs },
+    ],
+  };
+}
+
+function rendererOption(
+  scene: ChartRendererScene,
+  axisModel: ChartYAxisModel,
+  yBounds: ReadonlyMap<string, ChartYAxisBounds>,
+): EChartsCoreOption {
   const visibleSeries = scene.series.filter((series) => series.visible);
-  const axisModel = buildChartYAxisModel(scene.series);
+  const offScaleIds = new Set(
+    [...yBounds.values()].flatMap((axis) => axis.offScaleThresholds.map((threshold) => threshold.id)),
+  );
   const legendNames = visibleSeries.map((series) => series.name);
   const events = canonicalEvents(scene.events ?? []);
   const lineSeries = visibleSeries.flatMap((series, visibleSeriesIndex) => {
     const seriesKey = chartSeriesKey(series.identity);
-    const thresholds = scene.thresholds?.filter((threshold) => threshold.seriesKey === seriesKey) ?? [];
-    return series.segments.map((segment, segmentIndex) => ({
-      id: `${seriesKey}:${segment.id}`,
+    // Off-scale thresholds are named in the plot corner instead of drawn outside the grid (#1843).
+    const thresholds =
+      scene.thresholds?.filter(
+        (threshold) => threshold.seriesKey === seriesKey && !offScaleIds.has(threshold.id),
+      ) ?? [];
+    // #1810: ONE line series per channel. Continuity breaks are explicit null points between
+    // segments (connectNulls: false), so a gap still breaks the line, but the renderer no longer
+    // creates one ECharts series per segment (hundreds per channel when a history has many
+    // gaps). Plain [time, value] tuples keep ECharts on its fast data path.
+    const lineData: Array<[number, number | null]> = [];
+    const markerData: Array<{ value: [number, number]; symbolSize: number; itemStyle?: object }> = [];
+    const totalPoints = series.segments.reduce((sum, segment) => sum + segment.points.length, 0);
+    series.segments.forEach((segment, segmentIndex) => {
+      const first = segment.points[0];
+      const previousLast = lineData.at(-1);
+      if (segmentIndex > 0 && first && previousLast) {
+        lineData.push([(previousLast[0] + first.timestampMs) / 2, null]);
+      }
+      for (const point of segment.points) {
+        lineData.push([point.timestampMs, point.value]);
+        if (point.pinReasons?.length) {
+          markerData.push({
+            value: [point.timestampMs, point.value],
+            symbolSize: 9,
+            itemStyle: {
+              color: point.pinReasons.includes("alarm") ? "#FF4D4F" : "#F5B301",
+              borderColor: "#E6ECF2",
+              borderWidth: 1,
+            },
+          });
+        } else if (segment.points.length === 1 && totalPoints > SYMBOL_POINT_LIMIT) {
+          // An isolated measurement between two breaks has no line; keep it visible.
+          markerData.push({ value: [point.timestampMs, point.value], symbolSize: 6 });
+        }
+      }
+    });
+    const line = {
+      id: seriesKey,
       name: series.name,
       type: "line" as const,
       yAxisId: axisModel.axisIdBySeriesKey.get(seriesKey),
-      data: segment.points.map((point) => ({
-        value: [point.timestampMs, point.value],
-        pointId: point.id,
-        quality: point.quality,
-        sourceEventId: point.sourceEventId,
-        symbolSize: point.pinReasons?.length ? 9 : segment.points.length <= 24 ? 6 : 0,
-        ...(point.pinReasons?.length
-          ? {
-              itemStyle: {
-                color: point.pinReasons.includes("alarm") ? "#FF4D4F" : "#F5B301",
-                borderColor: "#E6ECF2",
-                borderWidth: 1,
-              },
-            }
-          : {}),
-      })),
-      showSymbol: true,
+      data: lineData,
+      showSymbol: totalPoints <= SYMBOL_POINT_LIMIT,
       symbol: series.markerShape,
       symbolSize: 6,
       smooth: false,
       connectNulls: false,
-      animation: !reducedMotion,
+      animation: false,
       lineStyle: {
         color: series.colorToken,
         width: 2.25,
@@ -161,8 +350,10 @@ function rendererOption(scene: ChartRendererScene, reducedMotion: boolean): ECha
           }
         : {}),
       itemStyle: { color: series.colorToken },
-      emphasis: { focus: "series" as const, lineStyle: { width: 3 } },
-      ...(segmentIndex === 0 && (thresholds.length > 0 || (visibleSeriesIndex === 0 && events.length > 0))
+      // #1866: hovering a line must not dim or highlight other channels (the "focus: series" blur
+      // flashed every other line on each pointer move across overlapping series).
+      emphasis: { disabled: true },
+      ...(thresholds.length > 0 || (visibleSeriesIndex === 0 && events.length > 0)
         ? {
             markLine: {
               silent: true,
@@ -196,9 +387,7 @@ function rendererOption(scene: ChartRendererScene, reducedMotion: boolean): ECha
             },
           }
         : {}),
-      ...(visibleSeriesIndex === 0 &&
-      segmentIndex === 0 &&
-      (scene.rangeSelection || scene.alarmRegions?.length)
+      ...(visibleSeriesIndex === 0 && (scene.rangeSelection || scene.alarmRegions?.length)
         ? {
             markArea: {
               silent: true,
@@ -240,11 +429,31 @@ function rendererOption(scene: ChartRendererScene, reducedMotion: boolean): ECha
             },
           }
         : {}),
-    }));
+    };
+    if (markerData.length === 0) return [line];
+    return [
+      line,
+      {
+        id: `${seriesKey}:markers`,
+        name: series.name,
+        type: "scatter" as const,
+        yAxisId: line.yAxisId,
+        data: markerData,
+        symbol: series.markerShape,
+        itemStyle: { color: series.colorToken },
+        silent: true,
+        animation: false,
+        z: 3,
+      },
+    ];
   });
 
+  const yWindow = yWindowOption(axisModel, yBounds);
+  const yWindowById = new Map(yWindow.yAxis.map((axis) => [axis.id, axis] as const));
   return {
-    animation: !reducedMotion,
+    // #1810: telemetry updates and zoom/pan must not tween. Animated transitions on every
+    // setOption were the visible flicker and lag of zoom, pan and live updates.
+    animation: false,
     backgroundColor: "transparent",
     aria: {
       enabled: true,
@@ -253,13 +462,13 @@ function rendererOption(scene: ChartRendererScene, reducedMotion: boolean): ECha
     },
     grid: {
       left:
-        64 +
+        CHART_GRID_INSETS.left +
         Math.max(
           0,
           ...axisModel.visibleAxes.filter((axis) => axis.position === "left").map((axis) => axis.offset),
         ),
       right:
-        40 +
+        CHART_GRID_INSETS.right +
         Math.max(
           0,
           ...axisModel.visibleAxes.filter((axis) => axis.position === "right").map((axis) => axis.offset),
@@ -279,15 +488,8 @@ function rendererOption(scene: ChartRendererScene, reducedMotion: boolean): ECha
     },
     xAxis: {
       type: "time",
-      min: interactionDomain.fromMs,
-      max: interactionDomain.toMs,
+      ...xWindowOption(scene).xAxis,
       axisLine: { lineStyle: { color: "rgba(148,163,184,.34)" } },
-      axisLabel: {
-        color: "#94A3B8",
-        hideOverlap: true,
-        formatter: (value: number | string) =>
-          formatChartAxisTimestamp(Number(value), scene.xDomain, { timeZone: scene.displayTimeZone }),
-      },
       splitLine: { show: true, lineStyle: { color: "rgba(148,163,184,.10)" } },
     },
     yAxis:
@@ -298,13 +500,14 @@ function rendererOption(scene: ChartRendererScene, reducedMotion: boolean): ECha
             scale: true,
             position: axis.position,
             offset: axis.offset,
-            name: axis.nativeUnit,
+            name: axisUnitLabel(axis.nativeUnit),
             nameLocation: "middle" as const,
             nameGap: 38,
             nameTextStyle: { color: "#CBD5E1", fontWeight: 600 },
             axisLine: { show: true, lineStyle: { color: "rgba(148,163,184,.42)" } },
             axisTick: { show: true },
             axisLabel: { color: "#94A3B8", hideOverlap: true },
+            ...yWindowById.get(axis.id),
             splitLine: {
               show: visibleIndex === 0,
               lineStyle: { color: "rgba(148,163,184,.10)" },
@@ -333,8 +536,30 @@ function rendererOption(scene: ChartRendererScene, reducedMotion: boolean): ECha
         preventDefaultMouseMove: true,
       },
     ],
+    graphic: yWindow.graphic,
     series: lineSeries,
   };
+}
+
+/** Extents ECharts actually applied to each Y axis (real instance only; test doubles lack it). */
+function renderedYExtents(instance: EChartsInstancePort): Array<[number, number]> | null {
+  const model = (instance as unknown as { getModel?: () => unknown }).getModel?.() as
+    | {
+        getComponent(
+          type: string,
+          index: number,
+        ): { axis?: { scale?: { getExtent(): number[] } } } | undefined;
+      }
+    | undefined;
+  if (!model) return null;
+  const extents: Array<[number, number]> = [];
+  for (let index = 0; ; index += 1) {
+    const component = model.getComponent("yAxis", index);
+    if (!component) break;
+    const extent = component.axis?.scale?.getExtent();
+    if (extent) extents.push([extent[0], extent[1]]);
+  }
+  return extents;
 }
 
 export class EChartsRendererAdapter implements ChartRendererAdapter {
@@ -354,6 +579,68 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
   private cursorAnimationFrame: number | null = null;
   private pendingCursorTimestampMs: number | null | undefined;
   private lastCommittedCursorTimestampMs: number | null | undefined;
+  /** #1866: the pointer is over this plot, so its own mouse position is the only cursor source. */
+  private pointerInside = false;
+  private lastSharedCursorMs: number | null | undefined;
+  private cursorCommits = 0;
+  private fullRenders = 0;
+  private renderedSignature: string | null = null;
+  private zoomCommitTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingZoomDomain: ChartRendererScene["xDomain"] | null = null;
+  private programmaticZoom = false;
+  private yBounds = new Map<string, ChartYAxisBounds>();
+  private yBoundsContext: string | null = null;
+  private renderedOffScaleKey = "";
+
+  /**
+   * #1843: Y bounds for the rendered window. The previous bounds are kept while the data still
+   * fills them (no jitter from live samples or small pans); a new period, another Y mode or a
+   * hidden/shown series starts afresh.
+   */
+  private computeYBounds(rendered: ChartRendererScene, axisModel: ChartYAxisModel) {
+    const fullDomain = rendered.interactionDomain ?? rendered.xDomain;
+    const context = [
+      chartYScaleKey(rendered.yScale),
+      fullDomain.toMs - fullDomain.fromMs,
+      rendered.series
+        .map((series) => `${chartSeriesKey(series.identity)}:${series.visible ? 1 : 0}`)
+        .join(","),
+    ].join("|");
+    const previous = context === this.yBoundsContext ? this.yBounds : undefined;
+    this.yBounds = computeChartYAxisBounds({
+      series: rendered.series,
+      axisModel,
+      visibleDomain: rendered.xDomain,
+      fullDomain,
+      scale: rendered.yScale,
+      thresholds: rendered.thresholds,
+      previous,
+    });
+    this.yBoundsContext = context;
+    return this.yBounds;
+  }
+
+  private publishYBounds(): void {
+    if (!this.container || !this.instance) return;
+    this.container.dataset.chartYBounds = JSON.stringify(
+      [...this.yBounds.values()].map((axis) => ({
+        axisId: axis.axisId,
+        min: axis.min,
+        max: axis.max,
+        dataMin: axis.dataMin,
+        dataMax: axis.dataMax,
+        offScale: axis.offScaleThresholds.map((threshold) => threshold.id),
+      })),
+    );
+    const extents = renderedYExtents(this.instance);
+    if (extents) this.container.dataset.chartYRendered = JSON.stringify(extents);
+  }
+
+  private cancelPendingZoomCommit(): void {
+    if (this.zoomCommitTimer !== null) clearTimeout(this.zoomCommitTimer);
+    this.zoomCommitTimer = null;
+    this.pendingZoomDomain = null;
+  }
 
   constructor(private readonly runtime: EChartsRuntimePort = defaultRuntime) {}
 
@@ -379,11 +666,16 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
   private commitCursor(timestampMs: number | null): void {
     if (timestampMs === this.lastCommittedCursorTimestampMs) return;
     this.lastCommittedCursorTimestampMs = timestampMs;
+    this.cursorCommits += 1;
+    if (this.container) this.container.dataset.chartCursorCommits = String(this.cursorCommits);
     if (timestampMs === null || !this.scene) {
       this.options?.onCursor(null);
       return;
     }
-    this.options?.onCursor(inspectChartAtTimestamp(this.scene, timestampMs));
+    const scene = this.scene;
+    this.options?.onCursor(
+      chartProfile("adapter.inspection", () => inspectChartAtTimestamp(scene, timestampMs)),
+    );
   }
 
   private queueCursor(timestampMs: number | null): void {
@@ -416,7 +708,7 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
     return Math.max(domain.fromMs, Math.min(timestampMs, domain.toMs));
   }
 
-  private finishRangeSelection(): void {
+  private finishRangeSelection(cancelled = false): void {
     const startMs = this.rangeSelectionStartMs;
     const endMs = this.rangeSelectionLastMs;
     const startClientX = this.rangeSelectionStartClientX;
@@ -427,6 +719,7 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
     this.rangeSelectionStartClientX = null;
     this.rangeSelectionLastClientX = null;
     if (
+      cancelled ||
       startMs === null ||
       endMs === null ||
       startClientX === null ||
@@ -494,6 +787,10 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
     this.finishRangeSelection();
   };
 
+  private readonly handleWindowPointerCancel = () => {
+    if (this.rangeSelectionDragActive) this.finishRangeSelection(true);
+  };
+
   private readonly handleContainerMouseDown = (event: MouseEvent) => {
     if (event.button !== 0 || !this.instance || !this.container || !this.scene) return;
     if (this.scene.rangeSelectionEnabled) {
@@ -557,16 +854,18 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
     const bounds = this.container.getBoundingClientRect();
     const pixel: [number, number] = [event.clientX - bounds.left, event.clientY - bounds.top];
     if (!this.instance.containPixel({ gridIndex: 0 }, pixel)) {
+      this.pointerInside = false;
       this.queueCursor(null);
       return;
     }
-    const converted = this.instance.convertFromPixel({ xAxisIndex: 0 }, pixel);
-    const timestampMs = Array.isArray(converted) ? Number(converted[0]) : Number(converted);
-    if (!Number.isFinite(timestampMs)) return;
-    this.queueCursor(timestampMs);
+    // #1866: under the mouse, ECharts' own axis-pointer event is the ONE cursor source (it is what
+    // the browser verifiably resolves to the plotted time). The mouse only tells inside/outside;
+    // committing both sources made them alternate between neighbouring timestamps.
+    this.pointerInside = true;
   };
 
   private readonly handleContainerLeave = () => {
+    this.pointerInside = false;
     if (this.primaryDragActive || this.rangeSelectionDragActive) return;
     this.cancelPendingCursor();
     this.commitCursor(null);
@@ -574,6 +873,8 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
 
   private readonly handleAxisPointer = (event: unknown) => {
     if (!this.scene || this.primaryDragActive || this.rangeSelectionDragActive) return;
+    // Linked plots update their own inspector from the event their shared-cursor dispatch emits;
+    // the plot under the mouse never receives that dispatch (see setSharedCursor), so no echo loop.
     const timestampMs = axisPointerTimestamp(event);
     if (timestampMs === null) return;
     this.queueCursor(timestampMs);
@@ -589,9 +890,27 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
       // domain callback until release avoids feeding each intermediate percentage range back
       // through a newly narrowed x-axis, which would otherwise make the visible span drift.
       this.pendingPrimaryDragDomain = domain;
+      // A pan that takes over from a wheel zoom supersedes its pending commit.
+      this.cancelPendingZoomCommit();
       return;
     }
-    this.options?.onXDomainChange(domain);
+    if (this.programmaticZoom) {
+      // resetZoom(): keep the synchronous commit so the caller's follow-up (e.g. return to Live)
+      // runs after it and is not overwritten by a delayed commit.
+      this.cancelPendingZoomCommit();
+      this.options?.onXDomainChange(domain);
+      return;
+    }
+    // #1810: ECharts already shows the zoomed window. Commit it to the React viewport once the
+    // wheel gesture pauses, not on every tick.
+    this.pendingZoomDomain = domain;
+    if (this.zoomCommitTimer !== null) clearTimeout(this.zoomCommitTimer);
+    this.zoomCommitTimer = setTimeout(() => {
+      this.zoomCommitTimer = null;
+      const pending = this.pendingZoomDomain;
+      this.pendingZoomDomain = null;
+      if (pending) this.options?.onXDomainChange(pending);
+    }, ZOOM_COMMIT_IDLE_MS);
   };
 
   initialize(options: ChartRendererInitOptions): void {
@@ -617,18 +936,83 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
       true,
     );
     this.container.ownerDocument.defaultView?.addEventListener("pointerup", this.handleWindowPointerUp, true);
+    this.container.ownerDocument.defaultView?.addEventListener(
+      "pointercancel",
+      this.handleWindowPointerCancel,
+      true,
+    );
     this.container.ownerDocument.defaultView?.addEventListener("mouseup", this.handleWindowMouseUp, true);
   }
 
   setScene(scene: ChartRendererScene): void {
     if (!this.instance) throw new Error("Chart renderer must be initialized before setting a scene");
+    const signature = chartProfile("adapter.signature", () => sceneDataSignature(scene));
+    const unchangedData = this.scene !== null && signature === this.renderedSignature;
+    if (this.scene && windowReplaced(this.scene, scene)) {
+      // An explicit range selection replaced the whole window: a gesture on the old window is void.
+      this.cancelPendingZoomCommit();
+      this.pendingPrimaryDragDomain = null;
+      this.yBoundsContext = null;
+    }
     this.scene = scene;
     this.lastCommittedCursorTimestampMs = undefined;
-    this.instance.setOption(rendererOption(scene, this.options?.reducedMotion ?? false), {
-      notMerge: false,
-      lazyUpdate: false,
-      replaceMerge: ["series", "yAxis"],
-    });
+    // #1810: a wheel zoom or drag pan that ECharts already shows but has not been committed to
+    // React yet must survive a scene refresh (live sample, clock tick); otherwise the refresh
+    // would write the pre-gesture window back and undo the user's zoom.
+    const pendingWindow = this.pendingZoomDomain ?? this.pendingPrimaryDragDomain;
+    const rendered = pendingWindow ? { ...scene, xDomain: pendingWindow } : scene;
+    const axisModel = buildChartYAxisModel(rendered.series);
+    const yBounds = chartProfile("adapter.yBounds", () => this.computeYBounds(rendered, axisModel));
+    const offScaleKey = [...yBounds.values()]
+      .flatMap((axis) => axis.offScaleThresholds.map((threshold) => threshold.id))
+      .sort()
+      .join(",");
+    // A threshold that moved into or out of the fitted scale changes the drawn mark lines.
+    if (unchangedData && offScaleKey === this.renderedOffScaleKey) {
+      // Only the visible window moved (zoom, pan, shared domain, live-follow tick without new
+      // data). Merge the window and the fitted Y bounds into the existing chart; series data is
+      // not rebuilt.
+      const instance = this.instance;
+      chartProfile("adapter.windowSetOption", () =>
+        instance.setOption(
+          { ...xWindowOption(rendered), ...yWindowOption(axisModel, yBounds) },
+          { notMerge: false, lazyUpdate: false },
+        ),
+      );
+      this.publishYBounds();
+      return;
+    }
+    this.renderedSignature = signature;
+    this.renderedOffScaleKey = offScaleKey;
+    // #1844: the actual number of drawn points, and the measured cost of drawing them.
+    const drawnPoints = rendered.series.reduce(
+      (total, series) =>
+        series.visible
+          ? total + series.segments.reduce((sum, segment) => sum + segment.points.length, 0)
+          : total,
+      0,
+    );
+    const startedAt = performance.now();
+    const instance = this.instance;
+    const option = chartProfile("adapter.buildOption", () => rendererOption(rendered, axisModel, yBounds));
+    chartProfile("adapter.fullSetOption", () =>
+      instance.setOption(option, {
+        notMerge: false,
+        lazyUpdate: false,
+        replaceMerge: ["series", "yAxis"],
+      }),
+    );
+    const renderMs = performance.now() - startedAt;
+    this.fullRenders += 1;
+    // A rebuilt option drops the previous axis pointer; the next shared value is shown again.
+    this.lastSharedCursorMs = undefined;
+    recordChartRenderCost(drawnPoints, renderMs);
+    if (this.container) {
+      this.container.dataset.chartRenderedPoints = String(drawnPoints);
+      this.container.dataset.chartFullRenders = String(this.fullRenders);
+      this.container.dataset.chartRenderMs = renderMs.toFixed(1);
+    }
+    this.publishYBounds();
   }
 
   appendLiveTail(seriesKey: string, additions: readonly { segmentId: string; point: ChartPoint }[]): void {
@@ -672,8 +1056,13 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
     this.setScene({ ...this.scene, series });
   }
 
-  setSharedCursor(timestampMs: number | null): void {
+  setSharedCursor(timestampMs: number | null, options: { explicit?: boolean } = {}): void {
     if (!this.instance) return;
+    // #1866: the plot under the mouse already shows its own pointer; re-dispatching the shared value
+    // back into it (and the same value again) only repainted and echoed. An explicit keyboard step
+    // on this plot is always shown.
+    if (!options.explicit && (this.pointerInside || timestampMs === this.lastSharedCursorMs)) return;
+    this.lastSharedCursorMs = timestampMs;
     if (timestampMs === null) {
       this.instance.dispatchAction({ type: "hideTip" });
       return;
@@ -695,7 +1084,23 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
   }
 
   resetZoom(): void {
-    this.instance?.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
+    this.programmaticZoom = true;
+    try {
+      this.instance?.dispatchAction({ type: "dataZoom", start: 0, end: 100 });
+    } finally {
+      this.programmaticZoom = false;
+    }
+    this.cancelPendingZoomCommit();
+  }
+
+  /**
+   * PNG of the currently visible plot (#1658): rendered locally from the mounted Canvas, so it
+   * works offline and never touches telemetry, acquisition or the network. Returns null when the
+   * renderer is disposed or cannot export.
+   */
+  exportImage(): string | null {
+    if (!this.instance || this.instance.isDisposed() || !this.instance.getDataURL) return null;
+    return this.instance.getDataURL({ type: "png", pixelRatio: 2, backgroundColor: "#06142a" });
   }
 
   dispose(): void {
@@ -720,9 +1125,21 @@ export class EChartsRendererAdapter implements ChartRendererAdapter {
       this.handleWindowPointerUp,
       true,
     );
+    this.container?.ownerDocument.defaultView?.removeEventListener(
+      "pointercancel",
+      this.handleWindowPointerCancel,
+      true,
+    );
     this.container?.ownerDocument.defaultView?.removeEventListener("mouseup", this.handleWindowMouseUp, true);
     this.cancelPendingCursor();
+    this.cancelPendingZoomCommit();
+    this.renderedSignature = null;
+    this.yBounds = new Map();
+    this.yBoundsContext = null;
+    this.renderedOffScaleKey = "";
     this.lastCommittedCursorTimestampMs = undefined;
+    this.pointerInside = false;
+    this.lastSharedCursorMs = undefined;
     this.primaryDragActive = false;
     this.primaryDragBaseDomain = null;
     this.pendingPrimaryDragDomain = null;

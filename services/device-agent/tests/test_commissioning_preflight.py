@@ -153,6 +153,39 @@ class CommissioningPreflightContractTests(unittest.TestCase):
         self.assertEqual(mismatch["code"], "unit_id_conflict")
         self.assertEqual(runtime.read_calls, [])
 
+    def test_enrolled_section_instrument_may_declare_more_probes_only(self) -> None:
+        """#2236: the same instrument with more attached probes is read; anything else is still a conflict."""
+
+        class SectionRuntime(FakeRuntime):
+            def validate_section_claim(self, bus_id: str, base: int, version: str) -> None:
+                del bus_id, base, version
+
+        def run(identity: tuple[str, str], count: int):
+            runtime = SectionRuntime()
+            runtime.registry_identity = identity
+            result = execute_preflight(
+                request(
+                    unit_id=7,
+                    profile_id=f"dixell-xjp60d-sections-{count}",
+                    profile_version=f"dixell-xjp60d-sections-v1-{count}",
+                ),
+                runtime,
+            )
+            return result, runtime
+
+        raised, runtime = run(("xjp60d", "dixell-xjp60d-sections-v1-2"), 6)
+        self.assertNotEqual(raised.get("code"), "unit_id_conflict")
+        self.assertEqual(runtime.read_calls, [("dixell-xjp60d-sections-6", "rs485-main", 7)])
+
+        for identity, count in (
+            (("xjp60d", "dixell-xjp60d-sections-v1-6"), 2),  # fewer probes than enrolled
+            (("le01mp", "dixell-xjp60d-sections-v1-2"), 6),  # another device family at the address
+            (("xjp60d", "dixell-xjp60d-fc03-v1"), 6),  # a single-address instrument, not a section one
+        ):
+            refused, runtime = run(identity, count)
+            self.assertEqual(refused["code"], "unit_id_conflict")
+            self.assertEqual(runtime.read_calls, [])
+
     def test_profile_version_mismatch_and_unsupported_profiles_fail_closed(self) -> None:
         mismatch = execute_preflight(request(profile_version="wrong"), FakeRuntime())
         self.assertEqual(mismatch["code"], "profile_mismatch")

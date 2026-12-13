@@ -108,6 +108,8 @@ class RefrigerationEquipmentRecord(Base):
     total_sensors: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     active_alarms: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default=text("0"))
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # #2239: operator-declared «Поза роботою» window. NULL = not declared; a past value = expired.
+    out_of_service_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default=text("1"))
     created_by: Mapped[str] = mapped_column(String(128), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
@@ -173,6 +175,53 @@ class RefrigerationControllerBinding(Base):
     controller_equipment_id: Mapped[str] = mapped_column(String(128), nullable=False)
     unit_id: Mapped[int] = mapped_column(Integer, nullable=False)
     profile_version: Mapped[str] = mapped_column(String(64), nullable=False)
+    bound_by: Mapped[str] = mapped_column(String(128), nullable=False)
+    bound_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    unbound_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    unbound_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class RefrigerationEnergyMeterBinding(Base):
+    """#1994: an energy meter that measures a cabinet. One cabinet per meter; unbinding keeps history."""
+
+    __tablename__ = "refrigeration_energy_meter_bindings"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "equipment_id"],
+            ["refrigeration_equipment.organization_id", "refrigeration_equipment.id"],
+            name="fk_refrigeration_energy_meter_binding_equipment",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            "uq_refrigeration_energy_meter_binding_active_meter",
+            "organization_id",
+            "node_id",
+            "meter_equipment_id",
+            unique=True,
+            postgresql_where=text("unbound_at IS NULL"),
+            sqlite_where=text("unbound_at IS NULL"),
+        ),
+        Index(
+            "ix_refrigeration_energy_meter_binding_equipment",
+            "organization_id",
+            "equipment_id",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    organization_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey(
+            "security_organizations.id",
+            name="fk_refrigeration_energy_meter_binding_organization",
+            ondelete="RESTRICT",
+        ),
+        nullable=False,
+    )
+    equipment_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    node_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    meter_equipment_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    label: Mapped[str] = mapped_column(String(128), nullable=False)
     bound_by: Mapped[str] = mapped_column(String(128), nullable=False)
     bound_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     unbound_by: Mapped[str | None] = mapped_column(String(128), nullable=True)
@@ -321,6 +370,8 @@ class RefrigerationLayoutDraft(Base):
     placements: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list, server_default=text("'[]'")
     )
+    # #2274 (SL-02): marker display settings of the scheme; NULL means the defaults
+    display_settings: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
@@ -370,6 +421,8 @@ class RefrigerationLayoutRevision(Base):
         nullable=False,
     )
     placements: Mapped[list[dict[str, Any]]] = mapped_column(JSON, nullable=False)
+    # #2274 (SL-02): the scheme's marker display settings as published; NULL means the defaults
+    display_settings: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     published_by: Mapped[str] = mapped_column(String(128), nullable=False)
     published_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

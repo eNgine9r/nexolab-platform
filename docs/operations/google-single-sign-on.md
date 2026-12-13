@@ -1,0 +1,74 @@
+# Google sign-in for the external monitor (#2365)
+
+**Candidate only.** This work does not change Funnel, running services, account approvals, DNS, the private LAN entrance or any instrument. It does not resolve the historical 403 without a matching event. The existing external gateway and the offline NGINX fixture do not implement this handoff. The new gateway is an alternative entry process, never a second parallel dashboard or a public API.
+
+## Trust and deployment contract
+
+1. Keep the existing dedicated HTTPS origin and exact Google callback. The Node 22 gateway (`infrastructure/external-access/google-gateway.mjs` plus `entry.html`, `entry.mjs`, `app-relay.mjs`, `verified-google.mjs`) binds only to loopback port 18790. Only the approved HTTPS terminator may reach it. Require preserved Host and Origin. Confirm the private dashboard on loopback 3105, telemetry on loopback 8082 and OAuth2 Proxy on loopback 4180. If telemetry is only on an isolated container address, arrange a reviewed loopback-only route before activation. Do not expose a service port.
+2. Build the dashboard with `NEXT_PUBLIC_NEXOLAB_DATA_MODE=live`, `NEXT_PUBLIC_NEXOLAB_AUTH_PROVIDER=local` and both `NEXT_PUBLIC_NEXOLAB_API_BASE_URL` and `NEXT_PUBLIC_NEXOLAB_WEBSOCKET_URL` set to `same-origin`. The external entrance is a self-contained public document with no dashboard requests, client scripts or third-party resource loads. LAN continues to use local credentials without calling Google. The external URL still requires internet for Google sign-in.
+3. Use a **separate staged copy** of the restrictive `oauth2-proxy-google.example.cfg`. The only extra settings are `set_authorization_header = true` and `prompt = "select_account"`. Verify the copy with the existing Google policy checker and its explicit `--google-handoff` flag. Retain the protected exact-email allowlist, secure host-only cookie, MFA policy, callback validation and logging restrictions. Do not enable forwarding access tokens or identity headers to the dashboard. The legacy profile rejects these extra keys. The gateway never proxies the OAuth auth-request endpoint to the browser.
+4. Independently confirm that the installed proxy sets a Google ID token (not an access token) in the Authorization response of its **private** auth-request endpoint, after fresh login and again after cookie renewal. Check for the presence and verified type only. Neither headers nor tokens may be printed. A missing token, stale key or unsupported proxy behavior blocks activation. The gateway checks Google public signing keys at a fixed HTTPS URL, issuer, audience, signature, expiration and verified email. Only the verified immutable subject selects an account.
+5. Stage `NEXOLAB_GOOGLE_CLIENT_ID_FILE` (client ID text) and `NEXOLAB_GOOGLE_SIGNING_KEY_FILE` (dedicated Ed25519 private PEM) as protected files for the gateway only. Never reuse Google credentials or the local session signing key. The private key must be owner-only. Mount `AUTH_GOOGLE_BRIDGE_FILE` separately, read-only, to both the gateway and telemetry. Use absolute regular files, root or service ownership, no group/other writes, no links. Keep every file outside Git, UI and logs.
+6. The bridge file is a JSON object with exactly two keys. `public_key` contains the corresponding Ed25519 SPKI public PEM. `bindings` maps each approved decimal Google subject string to one distinct existing local account UUID (also its local identity subject). Obtain the subject in an independently verified operator enrollment, never via an email guess or a value supplied by a browser. Start with the individually approved operator. No automatic registration or permissions changes. Missing bindings deny access. Keep the two mounted views synchronized. Removing a binding must also revoke the local sessions for that operator and close existing connections.
+
+## Acceptance before any approved switch
+
+- Run the external-access Vitest suite and the Google policy unittest suite. With an isolated local-auth database run the telemetry Google bridge, authorization, refresh and WebSocket tests. Keep the existing offline checks green.
+- On the isolated site verify a signed-out mobile and desktop GET of the root. Confirm a single explicit Google action, no redirects for unsigned APIs, no technical errors in the page, no public app assets and a fixed callback return to `/login/google`. A valid session should resume. A missing local session gets one automatic exchange, with manual recovery if storage is blocked.
+- Exercise owner-approved accounts, unknown account, wrong account, provider denial, expired cookie, mapping removal, disabled or locked local account, organization permissions, account switch, multiple tabs, logout, browser Back and refresh after expiry. Reject forged assertions, replay and cross-site POSTs. Check live graphs, WebSocket first-frame binding, image uploads, device-agent reads and reconnect. No hardware writes.
+- Verify offline local sign-in, password visibility controls, organization checks, telemetry and logout with external identity unavailable. No fallback to the local password form on the external host. Record only outcomes, route class, time and safe status, never identifiers, credentials, cookies, OAuth URLs or private telemetry.
+- Require separate site approval and current release/restore checks. If any verification fails, keep or restore the previous approved gateway, OAuth profile and application pair. Disable the bridge by removing the optional file setting, revoke affected sessions and repeat the LAN and access checks. No database migration is needed.
+
+## Entrance on the existing Raspberry Pi gateway (#2380)
+
+This narrower installation changes only the signed-out screen and its button. The existing Google gate and the separate application session stay in effect. This step does not activate the account exchange above or diagnose a provider 403. It needs no keys, account data, new listener, or application release.
+
+With owner approval, stage the reviewed `entry.html`, `entry.mjs` and `legacy-entry.mjs` together in a private, versioned directory beside the existing user gateway. Check their digests. Save the previous gateway and check that its digest and that of its WebSocket helper still match the inspected pair. In a candidate copy, load the adapter once with Node 22.23.1 and insert its call immediately after the existing validation. The exact host guard, private auth-request guard, OAuth proxy, upstream routes and socket handler stay in place.
+
+```js
+const { handleEntry } = require("./entry-2380/legacy-entry.mjs");
+// Inside the original HTTP callback, keep the original session check.
+const access = await validateSession(req);
+if (handleEntry(req, res, HOST, access)) return;
+// Continue with the existing deny, error and allow handlers.
+```
+
+Rehearse both versions on an unused loopback port. Check anonymous GET and HEAD, origin rejection, fixed POST redirect and the real provider destination without following it. Check private API, auth-request, socket rejection, the previous sign-in route, and local availability. Stop the rehearsal. After green review and a fresh comparison, replace only the user gateway script atomically, restart its user unit and repeat checks over HTTPS. A restart can briefly interrupt external sockets. On failure restore the pinned original atomically, restart that same unit and check the original redirect and private routes. Keep the rollback copy. Record outcomes in #2380 without login URLs or session material. When the full gateway is accepted, retire this integration with the old gateway.
+
+## First owner association, isolated rehearsal (#2382)
+
+Use one existing, individually approved owner profile. Other users keep their own local accounts. The public entrance cannot enroll anyone. `owner-enrollment.mjs` is an operator-side preflight library. It has no public route, session issuer, database connection, proxy listener or file writer. The automated rehearsal supplies synthetic adapters. A reviewed private site adapter and owner presence are still required for a real association.
+
+### Private operator procedure
+
+1. Confirm the intended local profile and organization with the owner out of band. Resolve their exact canonical account and organization UUIDs on the protected host. A role, display label, email or identity row ID cannot select the account. Verify owner control of the Google account and the existing single-address allowlist separately. Obtain the Google client ID from protected configuration and the Ed25519 **public** key from the dedicated gateway signing pair. Keep values out of argv, URLs, output and shared history.
+2. In one isolated operator process, pass these pinned inputs to `prepareOwnerBinding`. Implement `readLocal(accountId, organizationId)` with a fresh read-only snapshot on each call. Return `rows` from the query below and positive evidence of absence at both planned mount destinations as `gatewayAbsent` and `telemetryAbsent`. Treat unreadable paths, existing entries including symlinks, errors or an unknown state as a refusal. An installation with existing trust needs a separate rotation procedure.
+3. The private `privateAuth(phase)` adapter must supervise the owner's fresh Google sign-in, enforce the approved restrictive provider profile and check renewal of **that same** proxy session. For each phase return only the direct, non-redirected private auth-request Response in memory. Reject any other source, another login in place of renewal or a failed renewal. Never ask for tokens or cookies, accept browser-supplied identity fields or enable header logging. Two valid tokens alone cannot establish continuity. The first proof must postdate the start of the check (whole seconds), the renewed proof must have a later issuance, and both must still be valid at confirmation. If the proxy cannot demonstrate this, leave the current site intact.
+4. Use `confirmOwner()` for explicit, local operator confirmation of this selected pairing after the two checks. Recheck the local account and absence of existing trust before accepting the result. A refusal discards the attempt. No fallback association, automatic registration or retry under a different identity is allowed.
+5. The private return value is an in-memory proposal. Do not print it. A separate approved site action must revalidate the selected account, protect against simultaneous creation with exclusive file creation and confirm matching protected views on both services. Never overwrite existing trust. Keep the current entrance in place until the full site acceptance above. Record only pass/fail, phase and time.
+
+The read-only query uses two bound parameters in account, organization order. Bind them through the local database driver. Return typed booleans, never text flags. Preserve the exact field names.
+
+```sql
+SELECT a.id, i.subject, i.provider, o.id AS "organizationId",
+       a.is_active AS "accountActive", i.is_active AS "identityActive",
+       (a.locked_until IS NULL OR a.locked_until <= CURRENT_TIMESTAMP) AS unlocked,
+       m.is_active AS "membershipActive", o.is_active AS "organizationActive",
+       EXISTS (SELECT 1 FROM security_membership_roles r
+                WHERE r.membership_id=m.id AND r.role='administrator') AS administrator
+  FROM security_local_accounts a
+  JOIN security_identities i ON i.id=a.identity_id
+  JOIN security_organization_memberships m ON m.identity_id=i.id
+  JOIN security_organizations o ON o.id=m.organization_id
+ WHERE a.id=$1 AND o.id=$2
+```
+
+### Repeat the software check
+
+Use an isolated development checkout with dependencies already installed. The Vitest fixture uses generated keys, simulated time and a local replacement for the public-key fetch. Only synthetic associations are written to a temporary directory. The service tests use temporary SQLite databases. Neither test suite proves actual Google sign-in, renewal or recovery.
+
+```sh
+node_modules/.bin/vitest run infrastructure/external-access
+python3 -m unittest discover -s tests -p 'test_nexolab_google_oauth_gate.py'
+(cd services/telemetry-service && python3 -m pytest -q tests/test_google_bridge.py)
+```

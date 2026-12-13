@@ -1,0 +1,65 @@
+# Source-only Prometheus 3.13 acceptance; never mounted into production rules/.
+rule_files:
+  - disk-space-alerts.yml
+evaluation_interval: 1m
+tests:
+  - name: low-and-critical-free-space
+    interval: 1m
+    input_series:
+      - series: nexolab_disk_free_bytes
+        values: 30000000000x10 25000000000x20 22000000000x10
+      - series: nexolab_disk_monitor_last_run_timestamp_seconds
+        values: 0+60x40
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: NexolabDiskFreeLow
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: NexolabDiskFreeLow
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: NEXOLAB SSD free space is below 25 GiB
+              description: Releases need working space above the 20 GiB protected reserve. Plan reclamation under the retention policy (#1876) before the next release.
+      - eval_time: 25m
+        alertname: NexolabDiskFreeCritical
+        exp_alerts: []
+      - eval_time: 38m
+        alertname: NexolabDiskFreeCritical
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: NEXOLAB SSD free space is below 21 GiB
+              description: Free space is about to reach the 20 GiB protected reserve. Releases and backups will refuse to start; reclaim regenerable data only.
+  - name: forecast-under-a-week
+    interval: 1m
+    input_series:
+      - series: nexolab_disk_forecast_ok
+        values: 1x60
+      - series: nexolab_disk_forecast_days_to_reserve
+        values: 30x10 5x50
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: NexolabDiskReserveForecast
+        exp_alerts: []
+      - eval_time: 45m
+        alertname: NexolabDiskReserveForecast
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: NEXOLAB SSD reaches the 20 GiB reserve within a week at the current trend
+              description: The 24 h free-space trend reaches the protected reserve in under seven days. Check telemetry growth (#1551) and retention (#1876).
+  - name: missing-monitor
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 16m
+        alertname: NexolabDiskMonitorMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: NEXOLAB disk monitor has not reported in the last hour
+              description: The read-only SSD capacity monitor did not run (timer disabled, Pi off, or repeated failures). Free-space alerts are blind.

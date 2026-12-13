@@ -5,6 +5,9 @@ import path from "node:path";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 
+import { captureCompactLegend } from "./chart-legend-evidence";
+import { displayUnit } from "../src/features/charts/units";
+
 import { installOpenSocketEvidence } from "./websocket-open-evidence";
 
 const organizationId = requiredEnvironment("NEXOLAB_DASHBOARD_ORGANIZATION_ID");
@@ -26,12 +29,20 @@ type MeterChannel = {
   metric: string;
   unit: "V" | "A" | "W";
   baseValue: number;
+  /** #1852: the operator name the chart shows for this quantity. */
+  label: string;
 };
 
 const CHANNELS: readonly MeterChannel[] = [
-  { channelId: "meter-voltage", metric: "electrical.voltage", unit: "V", baseValue: 230.4 },
-  { channelId: "meter-current", metric: "electrical.current", unit: "A", baseValue: 2.4 },
-  { channelId: "meter-power", metric: "electrical.active_power", unit: "W", baseValue: 548.2 },
+  { channelId: "meter-voltage", metric: "electrical.voltage", unit: "V", baseValue: 230.4, label: "Напруга" },
+  { channelId: "meter-current", metric: "electrical.current", unit: "A", baseValue: 2.4, label: "Струм" },
+  {
+    channelId: "meter-power",
+    metric: "electrical.active_power",
+    unit: "W",
+    baseValue: 548.2,
+    label: "Потужність",
+  },
 ];
 
 function requiredEnvironment(name: string): string {
@@ -211,24 +222,24 @@ test("one equipment renders V/A/W on one synchronized multi-axis canvas", async 
 
   try {
     await page.goto("/live?workspace=explorer", { waitUntil: "domcontentloaded" });
-    await expect(page.getByRole("heading", { name: "Live дані", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Графіки", exact: true })).toBeVisible();
 
-    const search = page.getByPlaceholder("node, equipment, channel, metric, source...");
+    const search = page.getByRole("textbox", { name: "Пошук", exact: true });
     await search.fill(equipmentId);
     const compare = page.getByRole("checkbox", { name: /Порівнювати/ });
     await expect(compare).toHaveCount(CHANNELS.length);
     for (let index = 0; index < CHANNELS.length; index += 1) await compare.nth(index).check();
 
-    await expect(page.getByText("3 / 8", { exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { name: `Live Data · ${equipmentId}`, exact: true })).toHaveCount(
+    await expect(page.getByText("3 / 24", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: `Обладнання ${equipmentId}`, exact: true })).toHaveCount(
       1,
     );
 
     const summary = page.getByTestId("chart-accessible-summary");
     await expect(summary).toHaveCount(1);
-    await expect(summary).toContainText("3 series visible");
-    await expect(summary).toContainText("Axes 3");
-    for (const unit of ["V", "A", "W"]) await expect(summary).toContainText(unit);
+    await expect(summary).toContainText("Видимих серій 3");
+    await expect(summary).toContainText("Осей 3");
+    await expect(summary).toContainText("Одиниці Вт, А, В.");
 
     const rendererHost = page.getByTestId("chart-renderer-host");
     await expect(rendererHost).toHaveCount(1);
@@ -238,23 +249,37 @@ test("one equipment renders V/A/W on one synchronized multi-axis canvas", async 
     await page.mouse.move(box.x + box.width * 0.72, box.y + box.height * 0.5);
 
     const inspector = page.getByTestId("chart-inspector");
-    await expect(inspector).toContainText("Nearest measured sample per visible series");
+    await expect(inspector).toContainText("Найближче виміряне значення для кожної видимої серії");
     await expect(inspector.getByRole("row")).toHaveCount(CHANNELS.length + 1);
     for (const channel of CHANNELS) {
-      await expect(inspector).toContainText(channel.channelId);
-      await expect(inspector).toContainText(channel.unit);
+      await expect(inspector).toContainText(channel.label); // #1852: operator names, not channel IDs
+      // #2121: the screen says «В», «А», «Вт»; the stored unit code is unchanged
+      await expect(inspector).toContainText(displayUnit(channel.unit));
     }
 
-    await page.getByRole("button", { name: "Hide" }).first().click();
-    await expect(summary).toContainText("2 series visible");
-    await expect(summary).toContainText("Axes 2");
-    await page.getByRole("button", { name: "Show" }).first().click();
-    await expect(summary).toContainText("3 series visible");
-    await expect(summary).toContainText("Axes 3");
+    await captureCompactLegend(page, page.locator("body"), evidenceDirectory, "live-multi-axis-desktop");
+    await page
+      .getByTestId("chart-series-legend")
+      .getByRole("button", { name: /^Приховати / })
+      .first()
+      .click();
+    await expect(summary).toContainText("Видимих серій 2");
+    await expect(summary).toContainText("Осей 2");
+    await page
+      .getByTestId("chart-series-legend")
+      .getByRole("button", { name: /^Показати / })
+      .first()
+      .click();
+    await expect(summary).toContainText("Видимих серій 3");
+    await expect(summary).toContainText("Осей 3");
 
-    await page.getByRole("button", { name: "Solo" }).first().click();
-    await expect(summary).toContainText("1 series visible");
-    await expect(summary).toContainText("Axes 1");
+    await page
+      .getByTestId("chart-series-legend")
+      .getByRole("button", { name: /^Лише / })
+      .first()
+      .click();
+    await expect(summary).toContainText("Видимих серій 1");
+    await expect(summary).toContainText("Осей 1");
     await expect(inspector.getByRole("row")).toHaveCount(2);
 
     for (const viewport of [
@@ -264,6 +289,8 @@ test("one equipment renders V/A/W on one synchronized multi-axis canvas", async 
     ]) {
       await page.setViewportSize(viewport);
       await assertNoPageOverflow(page);
+      if (viewport.width === 360)
+        await captureCompactLegend(page, page.locator("body"), evidenceDirectory, "live-multi-axis-360");
     }
 
     await expect.poll(() => page.evaluate(() => window.__nexolabOpenSocketEvidence.active)).toBe(1);

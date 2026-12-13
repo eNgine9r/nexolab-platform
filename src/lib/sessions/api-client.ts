@@ -25,8 +25,10 @@ import type {
   SessionNotesPage,
   SessionPage,
   SessionStage,
+  SessionStatistics,
   StageAdvanceResponse,
 } from "./types";
+import { isSessionBindingValid } from "./inputs";
 import type {
   LimitSetInput,
   ProductionBindingsInput,
@@ -122,14 +124,24 @@ function assertArray<T>(value: unknown, label: string): T[] {
   return value as T[];
 }
 
+/** #1930: event times are set by the laboratory server; these refusals need an operator action, not a retry. */
+const OPERATOR_MESSAGES: Readonly<Record<string, string>> = {
+  client_clock_skew:
+    "Годинник цього пристрою відрізняється від сервера лабораторії більш ніж на 5 хв. Виправте час пристрою та повторіть дію.",
+  event_time_regression:
+    "Час сервера лабораторії раніший за попередню подію випробування. Перевірте час сервера, перш ніж продовжувати.",
+};
+
 function errorDetail(body: unknown, fallback: string): { message: string; code?: string } {
   if (!isRecord(body)) return { message: fallback };
   const detail = body.detail;
   if (typeof detail === "string") return { message: detail };
   if (isRecord(detail)) {
+    const code = typeof detail.code === "string" ? detail.code : undefined;
     return {
-      message: typeof detail.message === "string" ? detail.message : fallback,
-      code: typeof detail.code === "string" ? detail.code : undefined,
+      message:
+        (code && OPERATOR_MESSAGES[code]) || (typeof detail.message === "string" ? detail.message : fallback),
+      code,
     };
   }
   return { message: fallback };
@@ -215,9 +227,24 @@ export class SessionApiClient {
   }
 
   listProductionBindingOptions(signal?: AbortSignal): Promise<SessionBindingOption[]> {
-    return this.request("/api/v1/sessions/binding-options/production", { signal }, (body) =>
-      assertArray<SessionBindingOption>(body, "Session binding options"),
-    );
+    return this.request("/api/v1/sessions/binding-options/production", { signal }, (body) => {
+      const options = assertArray<SessionBindingOption>(body, "Session binding options");
+      if (
+        !options.every(
+          (option) =>
+            isRecord(option) &&
+            isSessionBindingValid(option) &&
+            [option.device_type, option.profile_version, option.register_key].every(
+              (field) => typeof field === "string" && field.trim().length > 0,
+            ) &&
+            Number.isInteger(option.register_address) &&
+            option.register_address >= 0,
+        )
+      ) {
+        throw new SessionClientError("Некоректна конфігурація каналів випробування.", undefined, "contract");
+      }
+      return options;
+    });
   }
 
   addBinding(
@@ -334,6 +361,19 @@ export class SessionApiClient {
       }),
       { signal },
       (body) => assertObject<AttributedTelemetryCollection>(body, "Session latest telemetry"),
+    );
+  }
+
+  /** #1934: the same statistics as the report protocol (valid samples only, pauses excluded, gaps, time in range). */
+  statistics(sessionId: string, signal?: AbortSignal): Promise<SessionStatistics> {
+    return this.request(
+      `/api/v1/sessions/${encodeURIComponent(sessionId)}/telemetry/statistics`,
+      { signal },
+      (body) => {
+        const statistics = assertObject<SessionStatistics>(body, "Session statistics");
+        assertArray(statistics.items, "Session statistics items");
+        return statistics;
+      },
     );
   }
 

@@ -1,0 +1,48 @@
+# NEXOLAB AI Lite runtime and Resource Governor (AI-04, #2281). Optional: no core service depends on it.
+# Owner-installed to /etc/systemd/system/ with /usr/local/lib/nexolab-ai-runtime/nexolab-ai-runtime.py.
+# Not enabled by default. Without NEXOLAB_AI_MODEL and NEXOLAB_AI_LLAMA_SERVER it answers `no_model` and the
+# assistant keeps its deterministic answers. The model server runs as a child inside these limits.
+[Unit]
+Description=NEXOLAB AI Lite runtime and Resource Governor (optional)
+After=network.target
+StartLimitIntervalSec=600
+StartLimitBurst=3
+
+[Service]
+Type=simple
+User=nexolab
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/nexolab-ai-runtime/nexolab-ai-runtime.py
+# An accepted model and llama-server, both local files (no download at runtime). Empty: no model.
+Environment=NEXOLAB_AI_MODEL=
+Environment=NEXOLAB_AI_LLAMA_SERVER=
+Restart=on-failure
+RestartSec=30
+# Budget of docs/architecture/ai-lite-resources.md: one core, 1 GiB, no swap, lowest priority
+CPUQuota=100%
+CPUWeight=20
+Nice=10
+IOWeight=20
+MemoryHigh=900M
+MemoryMax=1024M
+MemorySwapMax=0
+TasksMax=64
+# under memory pressure the kernel kills the assistant first, never monitoring
+OOMScoreAdjust=800
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# loopback (runtime and model server) and the private Telemetry API readiness only; no internet
+IPAddressDeny=any
+IPAddressAllow=localhost 172.18.48.66
+
+[Install]
+WantedBy=multi-user.target

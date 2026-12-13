@@ -40,12 +40,16 @@ export function useEnergyExport({
   enabled,
   organizationId,
   securityScopeId,
+  viewScopeId,
 }: {
   enabled: boolean;
   organizationId: string | null;
   securityScopeId: string | null;
+  viewScopeId?: string;
 }): EnergyExportController {
-  const key = JSON.stringify([organizationId, securityScopeId]);
+  const key = JSON.stringify(
+    viewScopeId ? [organizationId, securityScopeId, viewScopeId] : [organizationId, securityScopeId],
+  );
   const storageKey = `nexolab:energy-export:${key}`;
   const client = useMemo(() => {
     if (!enabled || !organizationId || !securityScopeId) return null;
@@ -292,7 +296,7 @@ export function useEnergyExport({
     if (!url) return false;
     const link = document.createElement("a");
     link.href = url;
-    link.download = `nexolab-energy.${job.options.format}`;
+    link.download = `nexolab-energy.${job.options.format}`; // the server's Content-Disposition names the file
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     document.body.append(link);

@@ -3,6 +3,7 @@ import type { EquipmentImageMetadata, RefrigerationEquipment } from "@/data/refr
 import type { AvailableSensor, SensorBinding } from "./equipment-lifecycle-repository";
 import { parseEquipment } from "./equipment-repository";
 import { draftEtag, type RefrigerationLayoutDraft } from "./layout-repository";
+import { parseLayoutDisplay } from "./marker-size";
 
 export type StructuralSampleState = "known" | "stale" | "unknown";
 
@@ -23,6 +24,7 @@ export type RefrigerationStructuralSnapshot = {
 
 export interface RefrigerationStructuralSnapshotRepository {
   get(equipmentId: string): Promise<RefrigerationStructuralSnapshot>;
+  refresh?(equipmentId: string): Promise<RefrigerationStructuralSnapshot>;
   invalidate(equipmentId: string): void;
   clear(): void;
 }
@@ -68,6 +70,10 @@ export class HttpRefrigerationStructuralSnapshotRepository implements Refrigerat
       void this.revalidate(equipmentId);
       return Promise.resolve(stored.value);
     }
+    return this.revalidate(equipmentId);
+  }
+
+  refresh(equipmentId: string): Promise<RefrigerationStructuralSnapshot> {
     return this.revalidate(equipmentId);
   }
 
@@ -217,6 +223,7 @@ function parseDraft(value: unknown, equipmentId: string): RefrigerationLayoutDra
       if (!sensorId || x === null || y === null) throw invalidResponse();
       return { sensorId, x, y };
     }),
+    ...(record.display !== undefined ? { display: parseLayoutDisplay(record.display) } : {}),
     createdAt,
     updatedAt,
   };
@@ -324,6 +331,11 @@ function parseChannel(value: unknown, fallbackCapturedAt: string): StructuralCha
     quality,
     capturedAt: readString(record?.captured_at) ?? fallbackCapturedAt,
     sampleState,
+    sampleValidUntil: readOptionalString(record?.sample_valid_until),
+    controllerLabel: readOptionalString(record?.controller_label),
+    displayName: readOptionalString(record?.display_name),
+    inputNumber: readInteger(record?.input_number),
+    selectable: record?.selectable !== false,
     isBound: record?.is_bound === true,
     boundEquipmentId: readOptionalString(record?.bound_equipment_id),
     boundSlotKey: readOptionalString(record?.bound_slot_key),

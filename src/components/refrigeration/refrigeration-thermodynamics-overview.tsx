@@ -6,32 +6,14 @@ import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 import { AlertTriangle, RefreshCw, Snowflake } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { DERIVED_METRIC_LABELS, derivedReasonText } from "@/features/refrigeration/thermodynamics-labels";
 import type {
   CircuitThermodynamicsSnapshot,
-  DerivedThermodynamicMetric,
   DerivedThermodynamicValue,
   RefrigerationThermodynamicsRepository,
 } from "@/features/refrigeration/thermodynamics-repository";
+import { displayUnit } from "@/features/charts/units";
 
-const metricLabels: Record<DerivedThermodynamicMetric, string> = {
-  "refrigeration.temperature.evaporation_saturation": "Температура кипіння",
-  "refrigeration.temperature.condensation_saturation": "Температура конденсації",
-  "refrigeration.superheat": "Перегрів",
-  "refrigeration.subcooling": "Переохолодження",
-};
-
-const reasonLabels: Record<string, string> = {
-  circuit_lifecycle_unresolved: "Стан контуру не визначено.",
-  circuit_not_active: "Контур не активний для розрахунку.",
-  circuit_configuration_unresolved: "Конфігурація контуру не визначена.",
-  calculation_policy_unresolved: "Політика розрахунку не визначена.",
-  property_provider_profile_unresolved: "Профіль властивостей холодоагенту не визначено.",
-  property_provider_unavailable: "Локальний модуль властивостей недоступний.",
-  binding_unresolved: "Не вистачає прив’язки вимірювального сигналу.",
-  acquisition_source_unresolved: "Джерело вимірювання не підтверджено.",
-  raw_sample_unavailable: "Немає придатного вимірювання для цього часу.",
-  instrument_version_unresolved: "Версію вимірювального приладу не визначено.",
-};
 export function RefrigerationThermodynamicsOverview({
   equipmentId,
   repository,
@@ -43,7 +25,6 @@ export function RefrigerationThermodynamicsOverview({
   const requestVersion = useRef(0);
   const [snapshots, setSnapshots] = useState<CircuitThermodynamicsSnapshot[]>([]);
   const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastObservationAt, setLastObservationAt] = useState<string | null>(null);
 
@@ -62,11 +43,9 @@ export function RefrigerationThermodynamicsOverview({
       if (requestVersion.current !== version) return;
       setSnapshots(next);
       setLastObservationAt(observationAt.toISOString());
-      setLoaded(true);
     } catch (cause) {
       if (requestVersion.current !== version) return;
       setError(cause instanceof Error ? cause.message : "Не вдалося оновити термодинаміку.");
-      setLoaded(true);
     } finally {
       if (requestVersion.current === version) setLoading(false);
     }
@@ -82,6 +61,8 @@ export function RefrigerationThermodynamicsOverview({
   }, [refresh, repository]);
 
   if (!repository) return null;
+  // #2031: an empty panel is noise for the operator — shown only once a circuit is configured (or on an error)
+  if (!error && snapshots.length === 0) return null;
   return (
     <section
       className="rounded-2xl border border-white/[0.08] bg-[#081a32] p-4 sm:p-5"
@@ -93,10 +74,10 @@ export function RefrigerationThermodynamicsOverview({
             <Snowflake className="h-4 w-4" />
           </span>
           <div>
-            <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">RFX · Read only</p>
+            <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">Лише перегляд</p>
             <h2 className="mt-1 text-lg font-semibold text-white">Термодинаміка контуру</h2>
             <p className="mt-1 text-[10px] text-slate-500">
-              Канонічний розрахунок із локального RFX-08B API. Без керування обладнанням.
+              Розрахунок за датчиками контуру. Обладнанням не керує.
             </p>
           </div>
         </div>
@@ -121,20 +102,6 @@ export function RefrigerationThermodynamicsOverview({
           <span>{error}</span>
         </div>
       ) : null}
-      {!loaded && loading ? (
-        <p className="mt-4 text-xs text-slate-500">Завантаження термодинамічних даних…</p>
-      ) : null}
-
-      {loaded && snapshots.length === 0 && !error ? (
-        <div className="mt-4 rounded-xl border border-white/[0.07] bg-[#06142a]/70 p-4">
-          <p className="text-sm font-medium text-slate-200">Холодильний контур ще не налаштовано</p>
-          <p className="mt-1 text-xs text-slate-500">
-            Розрахункові значення з’являться тільки після канонічної конфігурації контуру та підтверджених
-            джерел вимірювання.
-          </p>
-        </div>
-      ) : null}
-
       {snapshots.length > 0 ? (
         <div className="mt-4 grid gap-3">
           {snapshots.map((snapshot) => (
@@ -183,7 +150,9 @@ function MetricCard({ metric }: { metric: DerivedThermodynamicValue }) {
 
   return (
     <article className="rounded-xl border border-white/[0.07] bg-[#081a32] p-3">
-      <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">{metricLabels[metric.metric]}</p>
+      <p className="text-[9px] tracking-[0.12em] text-slate-500 uppercase">
+        {DERIVED_METRIC_LABELS[metric.metric]}
+      </p>
       <p
         className={
           available
@@ -191,7 +160,7 @@ function MetricCard({ metric }: { metric: DerivedThermodynamicValue }) {
             : "mt-1 text-sm font-semibold text-amber-200"
         }
       >
-        {available ? `${metric.value!.toFixed(1)} ${metric.unit}` : "Недоступно"}
+        {available ? `${metric.value!.toFixed(1)} ${displayUnit(metric.unit)}` : "Недоступно"}
       </p>
       {available ? (
         <p className="mt-1 text-[10px] text-slate-500">
@@ -199,9 +168,7 @@ function MetricCard({ metric }: { metric: DerivedThermodynamicValue }) {
         </p>
       ) : (
         <>
-          <p className="mt-1 text-[10px] leading-4 text-slate-400">
-            {reasonLabels[reasonCode] ?? "Дані не пройшли перевірку якості або повноти."}
-          </p>
+          <p className="mt-1 text-[10px] leading-4 text-slate-400">{derivedReasonText(reasonCode)}</p>
           <code className="mt-1 block text-[9px] break-all text-slate-600">
             {metric.reasonCodes.length > 0 ? metric.reasonCodes.join(", ") : "unavailable"}
           </code>

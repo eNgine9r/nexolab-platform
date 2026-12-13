@@ -79,6 +79,8 @@ export interface SessionMutationResponse {
   replayed: boolean;
 }
 
+export type AnalogInputMode = 0 | 1 | 2 | 3 | 4;
+
 export interface SessionBindingOption {
   node_id: string;
   equipment_id: string;
@@ -89,6 +91,7 @@ export interface SessionBindingOption {
   profile_version: string;
   register_key: string;
   register_address: number;
+  analog_mode?: AnalogInputMode;
 }
 
 export interface SessionBinding {
@@ -284,6 +287,41 @@ export interface AttributedTelemetryCollection {
   limit: number;
   offset: number;
   next_offset: number | null;
+}
+
+/** #1934: per channel (and per stage) statistics, computed by the same server module as the report protocol. */
+export interface SessionChannelStatistics {
+  equipment_id: string;
+  channel_id: string;
+  metric: string;
+  unit: string;
+  /** null: the whole session. */
+  stage_id: string | null;
+  sample_count: number;
+  valid_count: number;
+  invalid_count: number;
+  paused_count: number;
+  minimum: number | null;
+  maximum: number | null;
+  mean: number | null;
+  stddev: number | null;
+  first_captured_at: string | null;
+  last_captured_at: string | null;
+  median_interval_seconds: number | null;
+  gap_count: number;
+  longest_gap_seconds: number | null;
+  limited_seconds: number;
+  in_range_seconds: number;
+  time_in_range_ratio: number | null;
+  out_of_range_count: number;
+  /** Samples compared with a limit; 0 means no limits apply. */
+  limited_count: number;
+}
+
+export interface SessionStatistics {
+  statistics_version: string;
+  sample_count: number;
+  items: SessionChannelStatistics[];
 }
 
 export interface SessionCreateInput {

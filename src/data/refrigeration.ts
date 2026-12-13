@@ -32,6 +32,10 @@ export interface RefrigerationSensor {
   status: SensorStatus;
   updatedAt: string;
   trend: number[];
+  /** #2273: telemetry quality of the current reading, when the sensor is built from a live channel. */
+  quality?: string | null;
+  /** #2273: unit of the current reading (`degC` when absent). */
+  unit?: string;
 }
 
 export interface RefrigerationEquipment {
@@ -59,6 +63,13 @@ export interface RefrigerationEquipment {
   minTemperatureC: number;
   maxTemperatureC: number;
   onlineSensors: number;
+  assignedSensors?: number;
+  sensorSummaryValidUntil?: string | null;
+  /**
+   * #2239: UTC end of the operator-declared «Поза роботою» window. `null` — not declared; `undefined` — the
+   * server is older and cannot store it (the controls are then shown as unsupported).
+   */
+  outOfServiceUntil?: string | null;
   totalSensors: number;
   activeAlarms: number;
   lastSeenAt: string;

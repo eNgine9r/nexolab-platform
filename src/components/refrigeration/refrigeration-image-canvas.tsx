@@ -15,6 +15,8 @@ import type { EquipmentImageMetadata, RefrigerationSensor } from "@/data/refrige
 import type { LayoutPlacement, SnapMode } from "@/features/refrigeration/layout-editor";
 import { useExternalAuthenticatedImage } from "@/features/refrigeration/use-external-authenticated-image";
 
+import { SensorMarkerContent, sensorMarkerDescription } from "./sensor-marker-content";
+
 type RefrigerationImageCanvasProps = {
   equipmentId: string;
   equipmentName: string;
@@ -60,6 +62,7 @@ export function RefrigerationImageCanvas({
 }: RefrigerationImageCanvasProps) {
   const authenticatedImageUrl = useExternalAuthenticatedImage(equipmentId, image);
   const sliderId = useId();
+  const markerDescriptionPrefix = useId();
   const workspaceRef = useRef<HTMLDivElement>(null);
   const [fitContour, setFitContour] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -276,7 +279,7 @@ export function RefrigerationImageCanvas({
             ) : null}
 
             <div data-testid="sensor-marker-layer" className="pointer-events-none absolute inset-0 z-40">
-              {visibleSensors.map((sensor) => {
+              {visibleSensors.map((sensor, index) => {
                 const placement = placementBySensorId.get(sensor.id);
                 if (!placement) return null;
 
@@ -285,6 +288,8 @@ export function RefrigerationImageCanvas({
                     key={sensor.id}
                     type="button"
                     aria-label={`Вибрати датчик ${sensor.label} на схемі`}
+                    aria-describedby={`${markerDescriptionPrefix}-${index}`}
+                    title={sensorMarkerDescription(sensor)}
                     aria-pressed={sensor.id === selectedId}
                     data-x={placement.x.toFixed(4)}
                     data-y={placement.y.toFixed(4)}
@@ -295,7 +300,7 @@ export function RefrigerationImageCanvas({
                     onPointerUp={onMarkerPointerUp}
                     onPointerCancel={onMarkerPointerUp}
                     className={clsx(
-                      "pointer-events-auto absolute z-0 min-w-10 -translate-x-1/2 -translate-y-1/2 rounded-md border px-1.5 py-1 text-center text-[8px] leading-tight font-bold backdrop-blur-md transition-[transform,box-shadow] focus:z-20 focus:ring-2 focus:ring-cyan-200 focus:outline-none",
+                      "pointer-events-auto absolute z-0 min-w-8 -translate-x-1/2 -translate-y-1/2 rounded-[5px] border px-1 py-0.5 text-center leading-tight backdrop-blur-md transition-[transform,box-shadow] focus:z-20 focus:ring-2 focus:ring-cyan-200 focus:outline-none",
                       markerTone[sensor.status],
                       sensor.id === selectedId && "z-20 scale-110 ring-2 ring-white/90",
                       mode === "edit"
@@ -307,8 +312,10 @@ export function RefrigerationImageCanvas({
                       top: `${placement.y * 100}%`,
                     }}
                   >
-                    <span className="block">{sensor.label}</span>
-                    <span className="block font-semibold">{formatTemperature(sensor.temperatureC)}</span>
+                    <SensorMarkerContent sensor={sensor} />
+                    <span id={`${markerDescriptionPrefix}-${index}`} className="sr-only">
+                      {sensorMarkerDescription(sensor)}
+                    </span>
                   </button>
                 );
               })}
@@ -407,10 +414,6 @@ function storeScale(equipmentId: string, scalePercent: number): void {
 
 function scaleStorageKey(equipmentId: string): string {
   return `nexolab:refrigeration:image-scale:${equipmentId}`;
-}
-
-function formatTemperature(temperatureC: number | null): string {
-  return temperatureC === null ? "—" : `${temperatureC.toFixed(1)}°`;
 }
 
 const markerTone = {

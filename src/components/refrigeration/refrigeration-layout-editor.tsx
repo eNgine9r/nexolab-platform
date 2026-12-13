@@ -53,9 +53,11 @@ import {
 import {
   createLayoutDraft,
   InMemoryRefrigerationLayoutRepository,
+  layoutIssuesText,
   type LayoutRepositoryError,
   type RefrigerationLayoutRepository,
 } from "@/features/refrigeration/layout-repository";
+import { isLeaveConfirmed, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 
 export type LayoutEditorMode = "view" | "edit";
 
@@ -229,10 +231,15 @@ export function RefrigerationLayoutEditor({
     storage.save(equipment.id, serializeLayoutDraft(createLayoutDraftPayload(equipment.id, draftPlacements)));
   }, [draftPlacements, equipment.id, mode, placementDirty, recoveryDraft, repositoryState]);
 
+  // #1918: in-app navigation (back link, tabs, sidebar) asks before discarding these edits
+  useUnsavedChanges(dirty);
+
   useEffect(() => {
     if (!dirty) return;
 
     const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      // #2208: the question was already answered on Back
+      if (isLeaveConfirmed()) return;
       event.preventDefault();
       event.returnValue = "";
     };
@@ -403,9 +410,19 @@ export function RefrigerationLayoutEditor({
   };
 
   const handleReset = () => {
+    // #1918: an undoable step (Ctrl+Z / «Скасувати останню дію») instead of silently clearing the history
+    const before = draftPlacementsRef.current.map((placement) => ({ ...placement }));
+    if (placementsEqual(before, initialPlacements)) return;
     setPlacements(initialPlacements);
-    setHistoryState(createEmptyHistory());
+    setHistoryState(
+      pushHistory(historyRef.current, {
+        type: "replace-placements",
+        before,
+        after: initialPlacements.map((placement) => ({ ...placement })),
+      }),
+    );
     clearSaveFeedback();
+    setSaveMessage("Позиції скинуто до типових. Цю дію можна скасувати.");
   };
 
   const clearRecoveryStorage = () => {
@@ -429,6 +446,15 @@ export function RefrigerationLayoutEditor({
   };
 
   const handleCancel = () => {
+    // #1918: never discard unsaved work without asking
+    if (
+      dirty &&
+      !window.confirm(
+        "Скасувати незбережені зміни схеми? Позиції та фото повернуться до збереженої чернетки.",
+      )
+    ) {
+      return;
+    }
     setPlacements(persistedPlacements);
     setDraftImage(persistedImage);
     setHistoryState(createEmptyHistory());
@@ -461,7 +487,7 @@ export function RefrigerationLayoutEditor({
       if (result.error.code === "LAYOUT_VERSION_CONFLICT") {
         setVersionConflict(result.error);
       } else {
-        setRepositoryError(repositoryErrorMessage(result.error));
+        setRepositoryError(saveFailureMessage(result.error));
       }
       setRepositoryState("ready");
       return;
@@ -543,7 +569,7 @@ export function RefrigerationLayoutEditor({
               ) : null}
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
-              Перетягування, клавіші зі стрілками та нормалізовані координати 0..1
+              Перетягуйте датчики мишею або рухайте їх клавішами зі стрілками
             </p>
           </div>
 
@@ -775,7 +801,7 @@ function EditorToolbar({
           onChange={(event) => onSnapModeChange(event.target.value as SnapMode)}
           className="bg-transparent text-xs text-slate-300 outline-none"
         >
-          <option value="none">Без прив’язки</option>
+          <option value="none">Вільне розміщення</option>
           <option value="grid">Сітка 40 × 40</option>
           <option value="slots">Позиції датчиків</option>
         </select>
@@ -928,10 +954,26 @@ function formatRecoveryTimestamp(value: string, displayTimeZone: string): string
   }
 }
 
+/**
+ * #2145: an unreachable or failing server is not a mistake in the scheme. The operator is told what happened,
+ * that the positions are still on the screen, and that saving can be repeated.
+ */
+function saveFailureMessage(error: LayoutRepositoryError): string {
+  if (
+    error.code === "LAYOUT_VALIDATION_FAILED" &&
+    error.issues.length > 0 &&
+    error.issues.every((issue) => issue.code === "REQUEST_FAILED")
+  ) {
+    const reason = error.issues.map((issue) => issue.message).join(" ");
+    return `Схему не збережено. ${reason} Ваші зміни залишилися на екрані — повторіть збереження.`;
+  }
+  return repositoryErrorMessage(error);
+}
+
 function repositoryErrorMessage(error: LayoutRepositoryError): string {
   if (error.code === "LAYOUT_NOT_FOUND") return "Чернетку схеми не знайдено.";
   if (error.code === "LAYOUT_VALIDATION_FAILED") {
-    return `Схема не пройшла перевірку: ${error.issues.map((issue) => issue.message).join(" ")}`;
+    return `Схема не пройшла перевірку: ${layoutIssuesText(error.issues)}`;
   }
   if (error.code === "LAYOUT_REVISION_NOT_FOUND") {
     return "Вибрану ревізію схеми не знайдено.";

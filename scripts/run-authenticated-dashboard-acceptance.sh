@@ -58,6 +58,11 @@ export NEXOLAB_DASHBOARD_WEB_URL="http://127.0.0.1:$DASHBOARD_WEB_PORT"
 export NEXOLAB_DASHBOARD_BASE_COMPOSE="$BASE_COMPOSE"
 export NEXOLAB_DASHBOARD_ACCEPTANCE_COMPOSE="$ACCEPTANCE_COMPOSE"
 export NEXT_TELEMETRY_DISABLED="1"
+# Acceptance A9 (#2183): the instrument-add browser scenario runs a simulated Device Agent on this port for the
+# time of its own test; the acceptance telemetry-service reaches it through the host gateway. No real Device
+# Agent, serial bus or instrument is involved, and nothing here exists in a production Compose file.
+export NEXOLAB_ACCEPTANCE_COMMISSIONING_AGENT_PORT="${NEXOLAB_ACCEPTANCE_COMMISSIONING_AGENT_PORT:-18087}"
+export ACCEPTANCE_COMMISSIONING_DEVICE_AGENT_BASE_URL="http://commissioning-agent-fixture:$NEXOLAB_ACCEPTANCE_COMMISSIONING_AGENT_PORT"
 
 EVIDENCE_DIR="${NEXOLAB_DASHBOARD_EVIDENCE_DIR:-runtime/evidence/authenticated-dashboard-$RUN_SUFFIX}"
 if [[ "$EVIDENCE_DIR" != /* ]]; then

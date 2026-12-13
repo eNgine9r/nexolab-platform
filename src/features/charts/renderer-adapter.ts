@@ -6,6 +6,7 @@ import type {
   ChartThreshold,
   ChartXDomain,
 } from "./domain";
+import type { ChartYScale } from "./y-axis-bounds";
 
 export interface ChartRendererInitOptions {
   container: HTMLElement;
@@ -28,6 +29,8 @@ export interface ChartRendererScene {
   thresholds?: readonly ChartThreshold[];
   events?: readonly ChartEventMarker[];
   alarmRegions?: readonly ChartAlarmRegion[];
+  /** Y-axis scaling (#1843); `auto` (fit the visible window) when absent. */
+  yScale?: ChartYScale;
 }
 
 export interface ChartRendererAdapter {
@@ -37,10 +40,13 @@ export interface ChartRendererAdapter {
     seriesKey: string,
     points: readonly { segmentId: string; point: ChartSeries["segments"][number]["points"][number] }[],
   ): void;
-  setSharedCursor(timestampMs: number | null): void;
+  /** `explicit`: a keyboard step on this plot, shown even while the mouse is over it (#1866). */
+  setSharedCursor(timestampMs: number | null, options?: { explicit?: boolean }): void;
   setSharedXDomain(domain: ChartXDomain): void;
   resize(): void;
   resetZoom(): void;
+  /** Optional PNG data URL of the visible plot; null when unavailable. */
+  exportImage?(): string | null;
   dispose(): void;
   isDisposed(): boolean;
 }

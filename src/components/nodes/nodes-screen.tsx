@@ -107,7 +107,7 @@ export function NodesScreen() {
     return (
       <NodesSecurityGate
         state="forbidden"
-        error="Поточне membership не містить permission nodes.read."
+        error="Ваш доступ в організації не включає перегляд вузлів."
         onRetry={security.retry}
       />
     );
@@ -118,6 +118,7 @@ export function NodesScreen() {
   return (
     <div className="min-h-screen bg-[#06142a] text-slate-100">
       <Sidebar
+        security={security}
         open={sidebarOpen}
         activeItem="Вузли"
         onClose={() => setSidebarOpen(false)}

@@ -1,10 +1,27 @@
 "use client";
 
+import { useViewportPointBudget } from "@/hooks/use-viewport-point-budget";
+import { chartProfile } from "@/features/charts/chart-profile";
+import { createReconnectBackfillObserver } from "@/lib/telemetry/reconnect-backfill";
+import { isAggregateUnsupported } from "@/lib/telemetry/history-aggregate";
+import {
+  aggregateViewportDetail,
+  columnsViewportDetail,
+  fetchAggregatedSeries,
+  loadAggregatedLiveHistory,
+  wireToIntervalStatistics,
+  type ViewportDetail,
+} from "@/features/live/live-aggregate-history";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  LIVE_HISTORY_MAX_POINTS_PER_CHANNEL,
+  LIVE_HISTORY_MIN_SOURCE_GAP_MS,
   advanceLiveHistoryWindow,
   loadCompleteLiveHistory,
+  type LiveHistoryProgress,
+  type LiveHistoryResult,
+  seedCadenceFromHistoryLoad,
   mergeLiveHistoryTail,
   reconcileLiveHistoryEvents,
   seedLiveHistoryOrderingState,
@@ -12,10 +29,31 @@ import {
   type LiveHistoryWindow,
 } from "@/features/live/live-history";
 import {
+  EMPTY_CADENCE_OBSERVATIONS,
+  isLiveSampleFresh,
+  liveFreshnessFor,
+  observedCadenceMs,
+  recordCadenceObservation,
+  type CadenceObservations,
+} from "@/features/live/freshness";
+import {
+  LIVE_SELECTION_LIMIT,
   liveChannelKey,
   reconcileLiveSelection,
   selectLatestLiveSamples,
 } from "@/features/live/live-telemetry";
+import {
+  resolveChartPointBudget,
+  type ChartDensityMode,
+  type ChartPointBudgetResolution,
+} from "@/features/charts/density";
+import type { IntervalStatistics } from "@/features/charts/interval-statistics";
+import {
+  liveIntervalStatistics,
+  pruneLiveIntervalSamples,
+  recordLiveIntervalSamples,
+  type LiveIntervalColumns,
+} from "@/features/live/live-interval-columns";
 import { createAuthenticatedFetch } from "@/features/security/security-session";
 import { createRuntimeCredentialProvider } from "@/features/security/supabase-auth";
 import { createTelemetryAdapter } from "@/lib/telemetry/create-adapter";
@@ -29,7 +67,6 @@ import type {
 } from "@/lib/telemetry/types";
 
 const CLOCK_TICK_MS = 5_000;
-const STALE_AFTER_MS = 30_000;
 const MAX_STARTUP_LIVE_SAMPLES = 4_000;
 const MAX_LATEST_PAGES = 100;
 const LATEST_PAGE_SIZE = 1_000;
@@ -64,6 +101,8 @@ interface LatestStore {
   samples: Record<string, TelemetrySample>;
   seenEventIds: string[];
   rejectedFutureSamples: number;
+  /** Observed per-channel acquisition timestamps for cadence-aware freshness (#1522). */
+  cadence: CadenceObservations;
 }
 
 export interface LiveTelemetryModel {
@@ -73,6 +112,14 @@ export interface LiveTelemetryModel {
   samples: TelemetrySample[];
   freshSamples: TelemetrySample[];
   lastCapturedAt: string | null;
+  /** Resolved chart detail budget for the current selection (#1620). */
+  densityResolution?: ChartPointBudgetResolution;
+  /** Exact interval statistics from raw persisted samples (#1660); consumers recompute when historySamples changes. */
+  intervalStatistics?: (channelKey: string, fromMs: number, toMs: number) => IntervalStatistics | null;
+  /** Per-channel observed cadence; absent means the default threshold applies. */
+  cadenceObservations?: CadenceObservations;
+  /** Render clock (5 s tick) used for time-dependent freshness. */
+  clock?: number;
   selectedKeys: string[];
   /** A complete authenticated inventory is available for selection persistence. */
   selectionReady?: boolean;
@@ -82,12 +129,36 @@ export interface LiveTelemetryModel {
   historyWindow: LiveHistoryWindow | null;
   historySamples: TelemetrySample[];
   historyStatus: LiveHistoryStatus;
+  /**
+   * #1824: while a raw window is still loading, the channels loaded so far. `historySamples` then
+   * holds their reduced points (statistics and viewport detail wait for the complete window).
+   */
+  historyProgress?: { loaded: number; total: number } | null;
   historySnapshotAt: string | null;
   historyError: Error | null;
   rejectedFutureSamples: number;
   error: Error | null;
   retry: () => void;
   retryHistory: () => void;
+  /** #1813: "aggregate" when the backend served extremum-preserving history, else "raw". */
+  historySource?: "aggregate" | "raw";
+  /** #1813: detailed measurements for the visible window (null at full range). */
+  viewportDetail?: ViewportDetail | null;
+  /** #1813: request detail for the committed viewport; null returns to the full-range view. */
+  setDetailViewport?: (
+    domain: { fromMs: number; toMs: number } | null,
+    options?: { force?: boolean },
+  ) => void;
+}
+
+/** #1813: in aggregate mode, sliding live-window statistics are refreshed at most this often. */
+const SERVER_STATISTICS_REFRESH_MS = 30_000;
+
+/** Two statistics intervals of a sliding window: same length and at most 30 s apart. */
+function compatible(left: [number, number], right: [number, number]): boolean {
+  return (
+    left[1] - left[0] === right[1] - right[0] && Math.abs(left[0] - right[0]) <= SERVER_STATISTICS_REFRESH_MS
+  );
 }
 
 function loadRuntimeConfig(): RuntimeConfigResult {
@@ -110,7 +181,7 @@ function securedAdapter(config: TelemetryRuntimeConfig, organizationId: string |
 }
 
 function emptyLatestStore(): LatestStore {
-  return { samples: {}, seenEventIds: [], rejectedFutureSamples: 0 };
+  return { samples: {}, seenEventIds: [], rejectedFutureSamples: 0, cadence: EMPTY_CADENCE_OBSERVATIONS };
 }
 
 function capturedAt(sample: TelemetrySample): number {
@@ -126,6 +197,7 @@ function mergeLatestStore(
   const seen = new Set(current.seenEventIds);
   const seenEventIds = [...current.seenEventIds];
   let rejectedFutureSamples = current.rejectedFutureSamples;
+  let cadence = current.cadence;
   let changed = false;
 
   for (const sample of incoming) {
@@ -141,12 +213,13 @@ function mergeLatestStore(
     seenEventIds.push(sample.event_id);
     changed = true;
     const key = liveChannelKey(sample);
+    cadence = recordCadenceObservation(cadence, key, timestamp);
     const currentSample = samples[key];
     if (!currentSample || capturedAt(currentSample) <= timestamp) samples[key] = sample;
   }
 
   while (seenEventIds.length > 20_000) seenEventIds.shift();
-  return changed ? { samples, seenEventIds, rejectedFutureSamples } : current;
+  return changed ? { samples, seenEventIds, rejectedFutureSamples, cadence } : current;
 }
 
 async function loadCompleteLatestInventory(
@@ -180,7 +253,9 @@ function deriveStatus(
   lastCapturedAt: string | null;
 } {
   const samples = selectLatestLiveSamples(Object.values(store.samples));
-  const freshSamples = samples.filter((sample) => now - capturedAt(sample) <= STALE_AFTER_MS);
+  const freshSamples = samples.filter((sample) =>
+    isLiveSampleFresh(sample, now, liveFreshnessFor(sample, liveChannelKey(sample), store.cadence)),
+  );
   const lastCapturedAt =
     [...samples].sort((left, right) => capturedAt(right) - capturedAt(left))[0]?.captured_at ?? null;
 
@@ -224,11 +299,14 @@ export function useLiveTelemetry({
   organizationId = null,
   initialSelectedKeys = [],
   initialRange = "1h",
+  densityMode = "auto",
 }: {
   enabled?: boolean;
   organizationId?: string | null;
   initialSelectedKeys?: string[];
   initialRange?: LiveHistoryRange;
+  /** User-selected chart detail (#1620); the per-channel budget also depends on the selection size. */
+  densityMode?: ChartDensityMode;
 } = {}): LiveTelemetryModel {
   const selectedOrganizationId = organizationId?.trim() || null;
   const scopeKey = enabled ? (selectedOrganizationId ?? DEFAULT_SCOPE) : null;
@@ -248,18 +326,275 @@ export function useLiveTelemetry({
   const [historyWindow, setHistoryWindow] = useState<LiveHistoryWindow | null>(null);
   const [historySamples, setHistorySamples] = useState<TelemetrySample[]>([]);
   const [historyStatus, setHistoryStatus] = useState<LiveHistoryStatus>("idle");
+  const [historyProgress, setHistoryProgress] = useState<LiveHistoryProgress | null>(null);
   const [historySnapshotAt, setHistorySnapshotAt] = useState<string | null>(null);
   const [historyError, setHistoryError] = useState<Error | null>(null);
   const [historyGeneration, setHistoryGeneration] = useState(0);
   const storeRef = useRef(store);
+  const pointsPerChannelRef = useRef<number>(LIVE_HISTORY_MAX_POINTS_PER_CHANNEL);
+  const densityResolution = useMemo(
+    () => resolveChartPointBudget(densityMode, Math.max(1, selectedKeys.length)),
+    [densityMode, selectedKeys.length],
+  );
+  const pointsPerChannel = densityResolution.perSeries;
+  // Declared before the history effect so a density change is visible to its reload.
+  useEffect(() => {
+    pointsPerChannelRef.current = pointsPerChannel;
+  }, [pointsPerChannel]);
+  // #1844: zoomed detail follows the plot width and measured render cost; the base load keeps
+  // its own budget, so resizing never re-requests history.
+  const detailPointsPerChannel = useViewportPointBudget(densityMode, Math.max(1, selectedKeys.length));
+  const detailPointsPerChannelRef = useRef(detailPointsPerChannel);
+  const committedDetailDomainRef = useRef<{ fromMs: number; toMs: number } | null>(null);
+  const intervalColumnsRef = useRef<LiveIntervalColumns>({});
+  // #1813: aggregate-mode channels have no raw columns in the browser; their exact statistics come
+  // from the server (same semantics). Requests are batched (a timer started by the first request,
+  // never postponed by later renders), deduplicated, retried after a failure, and a sliding live
+  // window reuses its exact result for up to 30 s so viewing history never loads ingestion.
+  const aggregatedChannelsRef = useRef<Set<string>>(new Set());
+  const loadedIdentitiesRef = useRef<readonly TelemetrySample[]>([]);
+  const historyAdapterRef = useRef<TelemetryAdapter | null>(null);
+  const serverStatsRef = useRef<Map<string, IntervalStatistics>>(new Map());
+  const fetchedRangesRef = useRef<Array<{ fromMs: number; toMs: number; at: number }>>([]);
+  const statsInFlightRef = useRef<Map<string, [number, number]>>(new Map());
+  const statsFailedAtRef = useRef<Map<string, number>>(new Map());
+  const pendingStatsRef = useRef<Map<string, [number, number]>>(new Map());
+  const statsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [statsVersion, setStatsVersion] = useState(0);
+  const rawStatsCacheRef = useRef<Map<string, IntervalStatistics | null>>(new Map());
+  const [historySource, setHistorySource] = useState<"aggregate" | "raw">("raw");
+  const fetchServerStatistics = useCallback((fromMs: number, toMs: number) => {
+    const adapter = historyAdapterRef.current;
+    if (!adapter?.historyAggregate) return;
+    const rangeKey = `${fromMs}|${toMs}`;
+    const identities = loadedIdentitiesRef.current.filter((identity) =>
+      aggregatedChannelsRef.current.has(liveChannelKey(identity)),
+    );
+    if (identities.length === 0) return;
+    statsInFlightRef.current.set(rangeKey, [fromMs, toMs]);
+    void fetchAggregatedSeries(
+      adapter,
+      identities.map((identity) => ({
+        node_id: identity.node_id,
+        equipment_id: identity.equipment_id,
+        channel_id: identity.channel_id,
+        metric: identity.metric,
+      })),
+      { from: new Date(fromMs), to: new Date(toMs) },
+      1,
+      { statistics: true },
+    )
+      .then((response) => {
+        for (const identity of identities) {
+          const series = response.series.find(
+            (item) =>
+              item.node_id === identity.node_id &&
+              item.equipment_id === identity.equipment_id &&
+              item.channel_id === identity.channel_id &&
+              item.metric === identity.metric,
+          );
+          if (!series?.statistics) continue;
+          serverStatsRef.current.set(
+            `${liveChannelKey(identity)}|${rangeKey}`,
+            wireToIntervalStatistics(series.statistics, fromMs, toMs),
+          );
+        }
+        fetchedRangesRef.current = [...fetchedRangesRef.current.slice(-31), { fromMs, toMs, at: Date.now() }];
+        statsFailedAtRef.current.delete(rangeKey);
+        setStatsVersion((value) => value + 1);
+      })
+      .catch(() => {
+        statsFailedAtRef.current.set(rangeKey, Date.now());
+      })
+      .finally(() => {
+        statsInFlightRef.current.delete(rangeKey);
+      });
+  }, []);
+  /** A cached exact range that a sliding live window may show instead of (from, to), if any. */
+  const recentCompatibleRange = useCallback(
+    (fromMs: number, toMs: number, maximumAgeMs: number = SERVER_STATISTICS_REFRESH_MS) => {
+      const now = Date.now();
+      return [...fetchedRangesRef.current]
+        .reverse()
+        .find(
+          (range) =>
+            range.toMs - range.fromMs === toMs - fromMs &&
+            Math.abs(range.fromMs - fromMs) <= SERVER_STATISTICS_REFRESH_MS &&
+            now - range.at < maximumAgeMs,
+        );
+    },
+    [],
+  );
+  const scheduleServerStatistics = useCallback(
+    (fromMs: number, toMs: number) => {
+      const rangeKey = `${fromMs}|${toMs}`;
+      // A sliding window must not queue one request per tick: an in-flight compatible interval
+      // (same length, <= 30 s apart) answers it.
+      if ([...statsInFlightRef.current.values()].some((range) => compatible(range, [fromMs, toMs]))) return;
+      const failedAt = statsFailedAtRef.current.get(rangeKey);
+      if (failedAt !== undefined && Date.now() - failedAt < 10_000) return;
+      // Refreshed halfway through the reuse period, so a sliding window never runs out of numbers
+      // (a refresh only after 30 s left the rows empty until the new answer arrived).
+      if (recentCompatibleRange(fromMs, toMs, SERVER_STATISTICS_REFRESH_MS / 2)) return;
+      pendingStatsRef.current.set(rangeKey, [fromMs, toMs]);
+      if (statsTimerRef.current !== null) return;
+      statsTimerRef.current = setTimeout(() => {
+        statsTimerRef.current = null;
+        // Coalesce: of compatible sliding intervals keep only the newest.
+        const ranges: Array<[number, number]> = [];
+        for (const range of [...pendingStatsRef.current.values()].sort((left, right) => right[0] - left[0])) {
+          if (!ranges.some((kept) => compatible(kept, range))) ranges.push(range);
+        }
+        pendingStatsRef.current.clear();
+        for (const [from, to] of ranges) fetchServerStatistics(from, to);
+      }, 400);
+    },
+    [fetchServerStatistics, recentCompatibleRange],
+  );
+  const intervalStatistics = useCallback(
+    (channelKey: string, fromMs: number, toMs: number) => {
+      // One effective range for every channel of a request, so all rows of a table describe the
+      // same interval: in aggregate mode a sliding window may show a cached exact range (<= 30 s
+      // older); raw channels then use that same range.
+      let effectiveFrom = fromMs;
+      let effectiveTo = toMs;
+      if (aggregatedChannelsRef.current.size > 0) {
+        const exactCached = [...aggregatedChannelsRef.current].some((key) =>
+          serverStatsRef.current.has(`${key}|${fromMs}|${toMs}`),
+        );
+        if (!exactCached) {
+          scheduleServerStatistics(fromMs, toMs);
+          const recent = recentCompatibleRange(fromMs, toMs);
+          if (recent) {
+            effectiveFrom = recent.fromMs;
+            effectiveTo = recent.toMs;
+          }
+        }
+      }
+      if (aggregatedChannelsRef.current.has(channelKey)) {
+        return serverStatsRef.current.get(`${channelKey}|${effectiveFrom}|${effectiveTo}`) ?? null;
+      }
+      // Exact, from raw columns; cached per range and column version because every viewport, clock
+      // tick and statistics row asks again (a 24-channel day sorts ~200 000 spacings).
+      const columns = intervalColumnsRef.current[channelKey];
+      const version = columns
+        ? `${columns.validTimestamps.length}:${columns.invalidTimestamps.length}:${columns.validTimestamps.at(-1) ?? ""}:${columns.validTimestamps[0] ?? ""}`
+        : "none";
+      const cacheKey = `${channelKey}|${effectiveFrom}|${effectiveTo}|${version}`;
+      const cache = rawStatsCacheRef.current;
+      const cached = cache.get(cacheKey);
+      if (cached !== undefined) return cached;
+      const computed = liveIntervalStatistics(
+        intervalColumnsRef.current,
+        channelKey,
+        effectiveFrom,
+        effectiveTo,
+      );
+      if (cache.size > 1_000) cache.clear();
+      cache.set(cacheKey, computed);
+      return computed;
+    },
+    // statsVersion: consumers recompute when new exact server statistics arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [recentCompatibleRange, scheduleServerStatistics, statsVersion],
+  );
   const selectedKeysRef = useRef(selectedKeys);
   const historyWindowRef = useRef(historyWindow);
   const historySamplesRef = useRef(historySamples);
   const historyRangeRef = useRef(historyRange);
   const orderingStateRef = useRef<LiveHistoryOrderingState>(seedLiveHistoryOrderingState([]));
+  // #1805: continuity tolerance per channel, derived once from RAW history. Channels without
+  // history fall back to their observed live cadence; never to the spacing of reduced points.
+  const sourceGapByChannelRef = useRef<Map<string, number>>(new Map());
+  const sourceGapMsFor = useCallback((channelKey: string): number | undefined => {
+    const fromHistory = sourceGapByChannelRef.current.get(channelKey);
+    if (fromHistory !== undefined) return fromHistory;
+    const cadenceMs = observedCadenceMs(storeRef.current.cadence[channelKey]);
+    return cadenceMs === null ? undefined : Math.max(LIVE_HISTORY_MIN_SOURCE_GAP_MS, cadenceMs * 3);
+  }, []);
+  // #1813: detail for the committed viewport. Raw channels: from the browser's raw columns, no
+  // request. Aggregated channels: one cancellable request; a newer viewport aborts the older one.
+  const [viewportDetail, setViewportDetail] = useState<ViewportDetail | null>(null);
+  const detailControllerRef = useRef<AbortController | null>(null);
+  const detailRequestKeyRef = useRef<string | null>(null);
+  const setDetailViewport = useCallback(
+    (domain: { fromMs: number; toMs: number } | null, options: { force?: boolean } = {}) => {
+      // #1867: the same window at the same budget is already shown (or loading); a second call (the
+      // explorer commits detail together with the zoom, then its effect repeats it) is a no-op
+      // instead of a second render and full chart rebuild.
+      const key = domain ? `${domain.fromMs}|${domain.toMs}|${detailPointsPerChannelRef.current}` : "none";
+      if (!options.force && key === detailRequestKeyRef.current) return;
+      detailRequestKeyRef.current = key;
+      committedDetailDomainRef.current = domain;
+      detailControllerRef.current?.abort();
+      detailControllerRef.current = null;
+      if (!domain || !(domain.toMs > domain.fromMs)) {
+        setViewportDetail(null);
+        return;
+      }
+      const identities = loadedIdentitiesRef.current;
+      const budget = detailPointsPerChannelRef.current;
+      const aggregated = aggregatedChannelsRef.current;
+      const rawDetail = chartProfile("live.columnsViewportDetail", () =>
+        columnsViewportDetail(
+          identities.filter((identity) => !aggregated.has(liveChannelKey(identity))),
+          intervalColumnsRef.current,
+          domain,
+          budget,
+          sourceGapMsFor,
+        ),
+      );
+      setViewportDetail(rawDetail.channels.size > 0 ? rawDetail : null);
+      const adapter = historyAdapterRef.current;
+      const aggregatedIdentities = identities.filter((identity) => aggregated.has(liveChannelKey(identity)));
+      if (!adapter?.historyAggregate || aggregatedIdentities.length === 0) return;
+      const controller = new AbortController();
+      detailControllerRef.current = controller;
+      void aggregateViewportDetail(
+        adapter,
+        aggregatedIdentities,
+        domain,
+        budget,
+        sourceGapMsFor,
+        controller.signal,
+        Date.now(),
+        // The loaded window bounds the request (a wide zoom plus margin could exceed 31 d, HTTP 422).
+        historyWindowRef.current
+          ? {
+              fromMs: historyWindowRef.current.from.getTime(),
+              toMs: Math.max(historyWindowRef.current.to.getTime(), Date.now()),
+            }
+          : undefined,
+      )
+        .then((detail) => {
+          if (controller.signal.aborted) return;
+          setViewportDetail((current) =>
+            current && current.channels.size > 0
+              ? {
+                  fromMs: Math.min(current.fromMs, detail.fromMs),
+                  toMs: Math.max(current.toMs, detail.toMs),
+                  coveredToMs: Math.max(current.coveredToMs, detail.coveredToMs),
+                  channels: new Set([...current.channels, ...detail.channels]),
+                  samples: current.samples.concat(detail.samples),
+                }
+              : detail,
+          );
+        })
+        // A failed or superseded detail request keeps the full-range points; nothing is invented.
+        .catch(() => undefined);
+    },
+    [sourceGapMsFor],
+  );
+  useEffect(() => {
+    if (detailPointsPerChannelRef.current === detailPointsPerChannel) return;
+    detailPointsPerChannelRef.current = detailPointsPerChannel;
+    // #1844 review: a resize of an already zoomed chart re-sizes its committed detail.
+    const committed = committedDetailDomainRef.current;
+    if (committed) setDetailViewport(committed, { force: true });
+  }, [detailPointsPerChannel, setDetailViewport]);
 
   const setSelectedKeys = useCallback((keys: string[]) => {
-    setSelectedKeysState([...new Set(keys)].slice(0, 8));
+    setSelectedKeysState([...new Set(keys)].slice(0, LIVE_SELECTION_LIMIT));
   }, []);
 
   const retry = useCallback(() => {
@@ -306,13 +641,20 @@ export function useLiveTelemetry({
       historyWindowRef.current = nextWindow;
       setHistoryWindow(nextWindow);
       setHistorySamples((current) => {
-        const next = mergeLiveHistoryTail(current, [], new Set(selectedKeysRef.current), nextWindow);
+        const next = mergeLiveHistoryTail(
+          current,
+          [],
+          new Set(selectedKeysRef.current),
+          nextWindow,
+          pointsPerChannelRef.current,
+          sourceGapMsFor,
+        );
         historySamplesRef.current = next;
         return next;
       });
     }, CLOCK_TICK_MS);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [sourceGapMsFor]);
 
   useEffect(() => {
     const config = runtime.config;
@@ -372,8 +714,22 @@ export function useLiveTelemetry({
             historyWindowRef.current = nextWindow;
             setHistoryWindow(nextWindow);
           }
+          recordLiveIntervalSamples(intervalColumnsRef.current, reconciliation.samples);
+          // Keep raw evidence a little before the window: a sliding statistics interval may be up to
+          // 30 s older (#1813), and its raw rows must stay exact.
+          pruneLiveIntervalSamples(
+            intervalColumnsRef.current,
+            nextWindow.from.getTime() - SERVER_STATISTICS_REFRESH_MS - 5_000,
+          );
           setHistorySamples((current) => {
-            const next = mergeLiveHistoryTail(current, reconciliation.samples, selected, nextWindow);
+            const next = mergeLiveHistoryTail(
+              current,
+              reconciliation.samples,
+              selected,
+              nextWindow,
+              pointsPerChannelRef.current,
+              sourceGapMsFor,
+            );
             historySamplesRef.current = next;
             return next;
           });
@@ -384,6 +740,9 @@ export function useLiveTelemetry({
       setClock(now);
     };
 
+    const observeReconnect = createReconnectBackfillObserver(() => {
+      if (!disposed) setHistoryGeneration((value) => value + 1);
+    });
     subscription = adapter.subscribe(
       {},
       {
@@ -400,6 +759,7 @@ export function useLiveTelemetry({
         onStateChange: (state) => {
           if (disposed) return;
           setConnectionState(state);
+          observeReconnect(state);
           if (state === "connected") {
             setLiveCoverageScopeKey(scopeKey);
             resolveLiveReady();
@@ -444,7 +804,7 @@ export function useLiveTelemetry({
       bufferedLiveSamples = [];
       subscription?.close();
     };
-  }, [enabled, generation, runtime.config, scopeKey, selectedOrganizationId]);
+  }, [enabled, generation, runtime.config, scopeKey, selectedOrganizationId, sourceGapMsFor]);
 
   const view = useMemo(
     () => deriveStatus(store, connectionState, hasLoadedSnapshot, error, clock),
@@ -504,26 +864,102 @@ export function useLiveTelemetry({
       setHistoryWindow(requestedWindow);
       setHistorySamples([]);
       historySamplesRef.current = [];
+      setHistoryProgress(null);
       setHistoryStatus("loading");
       setHistorySnapshotAt(null);
       setHistoryError(null);
     });
 
-    void loadCompleteLiveHistory(adapter, historyIdentities, requestedWindow, controller.signal)
+    historyAdapterRef.current = adapter;
+    loadedIdentitiesRef.current = historyIdentities;
+    detailControllerRef.current?.abort();
+    const loadRaw = () =>
+      loadCompleteLiveHistory(
+        adapter,
+        historyIdentities,
+        requestedWindow,
+        controller.signal,
+        pointsPerChannelRef.current,
+        (progress) => {
+          if (!disposed) setHistoryProgress(progress);
+        },
+      );
+    // #1813: extremum-preserving aggregated history when the backend serves it; otherwise (404 on
+    // backends without #1811, remembered for this page) the raw path, unchanged.
+    const load: Promise<
+      LiveHistoryResult & {
+        aggregatedChannels?: Set<string>;
+        windowStatistics?: Map<string, IntervalStatistics>;
+      }
+    > = adapter.historyAggregate
+      ? loadAggregatedLiveHistory(
+          adapter,
+          historyIdentities,
+          requestedWindow,
+          controller.signal,
+          pointsPerChannelRef.current,
+          sourceGapMsFor,
+        ).catch((nextError: unknown) => {
+          if (isAggregateUnsupported(nextError)) return loadRaw();
+          throw nextError;
+        })
+      : loadRaw();
+    void load
       .then((result) => {
         if (disposed) return;
+        aggregatedChannelsRef.current = result.aggregatedChannels ?? new Set();
+        serverStatsRef.current = new Map();
+        fetchedRangesRef.current = [];
+        statsFailedAtRef.current = new Map();
+        pendingStatsRef.current = new Map();
+        rawStatsCacheRef.current = new Map();
+        // Exact statistics of the loaded window come with the aggregated load (#1813).
+        const windowStatistics = result.windowStatistics;
+        if (windowStatistics && windowStatistics.size > 0) {
+          const fromMs = requestedWindow.from.getTime();
+          const toMs = requestedWindow.to.getTime();
+          for (const [key, statistics] of windowStatistics)
+            serverStatsRef.current.set(`${key}|${fromMs}|${toMs}`, statistics);
+          fetchedRangesRef.current = [{ fromMs, toMs, at: Date.now() }];
+        }
+        setHistorySource(aggregatedChannelsRef.current.size > 0 ? "aggregate" : "raw");
+        setViewportDetail(null);
+        detailRequestKeyRef.current = null;
+        // #1522: seed per-channel cadence from the persisted history that was
+        // already requested for the selected channels; no additional requests.
+        // Use the raw tail, never the chart-reduced series (bucket spacing would
+        // inflate the threshold and show stale data as Live).
+        const seeded = seedCadenceFromHistoryLoad(storeRef.current.cadence, result);
+        if (seeded !== storeRef.current.cadence) {
+          const nextStore = { ...storeRef.current, cadence: seeded };
+          storeRef.current = nextStore;
+          setStore(nextStore);
+        }
+        sourceGapByChannelRef.current = result.sourceGapMsByChannel;
         setHistorySamples((current) => {
-          const next = mergeLiveHistoryTail(result.samples, current, selected, requestedWindow);
+          const next = mergeLiveHistoryTail(
+            result.samples,
+            current,
+            selected,
+            requestedWindow,
+            pointsPerChannelRef.current,
+            sourceGapMsFor,
+          );
           historySamplesRef.current = next;
+          // Raw columns from the load, plus live samples that arrived while it was loading.
+          intervalColumnsRef.current = result.intervalColumns;
+          recordLiveIntervalSamples(intervalColumnsRef.current, current);
           orderingStateRef.current = seedLiveHistoryOrderingState([...historyIdentities, ...next]);
           return next;
         });
         setHistorySnapshotAt(result.snapshotAt);
+        setHistoryProgress(null);
         setHistoryStatus("ready");
         setHistoryError(null);
       })
       .catch((nextError: unknown) => {
         if (controller.signal.aborted || disposed) return;
+        setHistoryProgress(null);
         setHistoryStatus("error");
         setHistoryError(
           nextError instanceof Error ? nextError : new Error("Failed to load telemetry history"),
@@ -539,10 +975,12 @@ export function useLiveTelemetry({
     historyGeneration,
     historyRange,
     liveCoverageScopeKey,
+    pointsPerChannel,
     runtime.config,
     scopeKey,
     selectedKey,
     selectedOrganizationId,
+    sourceGapMsFor,
   ]);
 
   useEffect(() => {
@@ -630,13 +1068,22 @@ export function useLiveTelemetry({
     samples: view.samples,
     freshSamples: view.freshSamples,
     lastCapturedAt: view.lastCapturedAt,
+    cadenceObservations: store.cadence,
+    intervalStatistics,
+    densityResolution,
+    clock,
     selectedKeys: hasCompleteInventory ? reconciledSelectedKeys : selectedKeys,
     selectionReady: enabled && hasCompleteInventory && liveCoverageScopeKey === scopeKey,
     setSelectedKeys,
     historyRange,
     setHistoryRange,
     historyWindow,
-    historySamples,
+    // #1824: progressive display of the channels loaded so far; the live tail joins at completion.
+    historySamples: historyStatus === "loading" && historyProgress ? historyProgress.samples : historySamples,
+    historyProgress:
+      historyStatus === "loading" && historyProgress
+        ? { loaded: historyProgress.loaded, total: historyProgress.total }
+        : null,
     historyStatus: selectedKeys.length === 0 ? "idle" : historyStatus,
     historySnapshotAt,
     historyError,
@@ -644,5 +1091,8 @@ export function useLiveTelemetry({
     error,
     retry,
     retryHistory,
+    historySource,
+    viewportDetail,
+    setDetailViewport,
   };
 }

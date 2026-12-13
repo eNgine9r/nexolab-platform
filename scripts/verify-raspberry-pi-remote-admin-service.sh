@@ -14,16 +14,24 @@ UNIT_TARGET="${SYSTEMD_USER_DIR}/${SERVICE_NAME}"
 RESTART=0
 POLICY_ONLY=0
 STATE_FILE=""
+CHECK_RELEASE=""
 
 usage() {
   cat <<'USAGE'
 Usage: verify-raspberry-pi-remote-admin-service.sh [--policy-only] [--restart] [--state-file PATH]
+       verify-raspberry-pi-remote-admin-service.sh --check-release RELEASE_DIR
 
 Verifies pinned package provenance plus the effective NEXOLAB Remote Desktop Commander
 user-service policy. --restart is allowed only outside the managed service cgroup.
+--check-release verifies an inactive tree without contacting systemd or loading package code.
 USAGE
 }
 
+if [[ "${1:-}" == "--check-release" ]]; then
+  [[ $# -eq 2 && -n "$2" ]] || { usage >&2; exit 2; }
+  CHECK_RELEASE="$2"
+  shift 2
+fi
 while (($# > 0)); do
   case "$1" in
     --policy-only) POLICY_ONLY=1 ;;
@@ -42,11 +50,7 @@ source "${SOURCE_CONFIG}"
 
 EXPECTED_RELEASE="${PACKAGE_BASE}/releases/${DESKTOP_COMMANDER_SOURCE_SHA}"
 CURRENT_ROOT="${PACKAGE_BASE}/current"
-PACKAGE_JSON="${CURRENT_ROOT}/node_modules/@wonderwhy-er/desktop-commander/package.json"
 ENTRYPOINT="${CURRENT_ROOT}/node_modules/@wonderwhy-er/desktop-commander/dist/index.js"
-DEVICE_JS="${CURRENT_ROOT}/node_modules/@wonderwhy-er/desktop-commander/dist/remote-device/device.js"
-CHANNEL_JS="${CURRENT_ROOT}/node_modules/@wonderwhy-er/desktop-commander/dist/remote-device/remote-channel.js"
-PROVENANCE_FILE="${CURRENT_ROOT}/NEXOLAB_SOURCE.env"
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=${XDG_RUNTIME_DIR}/bus}"
@@ -70,20 +74,51 @@ write_state() {
 }
 trap write_state EXIT
 
+verify_release() {
+  local root="$1" manifest="$1/NEXOLAB_SOURCE.env"
+  local package="$1/node_modules/@wonderwhy-er/desktop-commander"
+  local device="${package}/dist/remote-device/device.js" channel="${package}/dist/remote-device/remote-channel.js"
+  local digest version item
+  for item in "${root}" "${root}/node_modules" "${root}/node_modules/@wonderwhy-er" "${package}" "${package}/dist"; do
+    [[ -d "${item}" && ! -L "${item}" ]] || { echo 'Invalid release directory.' >&2; return 1; }
+  done
+  [[ -f "${manifest}" && ! -L "${manifest}" ]] || { echo 'Missing release provenance.' >&2; return 1; }
+  grep -Fxq "version=${DESKTOP_COMMANDER_VERSION}" "${manifest}" || { echo 'Version provenance mismatch.' >&2; return 1; }
+  grep -Fxq "source_repo=${DESKTOP_COMMANDER_SOURCE_REPO}" "${manifest}" || { echo 'Source repository provenance mismatch.' >&2; return 1; }
+  grep -Fxq "source_sha=${DESKTOP_COMMANDER_SOURCE_SHA}" "${manifest}" || { echo 'Source SHA provenance mismatch.' >&2; return 1; }
+  grep -Fxq "dist_integrity=${DESKTOP_COMMANDER_DIST_INTEGRITY}" "${manifest}" || { echo 'npm integrity provenance mismatch.' >&2; return 1; }
+  # A copied provenance file alone must never validate a pre-staged release.
+  digest="$(
+    cd -- "${package}" || exit 1
+    [[ -f package.json && ! -L package.json && -z "$(find dist ! -type d ! -type f -print -quit)" ]] || exit 1
+    find dist package.json -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum
+  )" || { echo 'Cannot digest release files.' >&2; return 1; }
+  [[ "${digest%% *}" == "${DESKTOP_COMMANDER_RUNTIME_SHA256}" ]] || { echo 'Runtime digest mismatch.' >&2; return 1; }
+  version="$("${NODE}" -e 'const p=JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+    if (p.name !== "@wonderwhy-er/desktop-commander" || p.bin?.["desktop-commander"] !== "dist/index.js") process.exit(1);
+    console.log(p.version)' "${package}/package.json")" || return 1
+  [[ "${version}" == "${DESKTOP_COMMANDER_VERSION}" ]] || { echo 'Unexpected package version.' >&2; return 1; }
+  grep -Fq 'await runRemote();' "${package}/dist/index.js" || { echo 'Remote entrypoint missing.' >&2; return 1; }
+  grep -Fq 'new MCPDevice({ persistSession })' "${package}/dist/npm-scripts/remote.js" || { echo 'Remote device startup missing.' >&2; return 1; }
+  grep -Fq 'review_once_v1: true' "${channel}" || { echo 'Review-once capability missing.' >&2; return 1; }
+  grep -Fq 'this.sessionRefreshedHandler?.(' "${channel}" &&
+    grep -Fq 'onSessionRefreshed((session) => void this.savePersistedConfig(session))' "${device}" &&
+    grep -Fq 'await writeFileAtomic(this.configPath, text, { mode: 0o600 })' "${device}" &&
+    grep -Fq 'await this.configWriteChain;' "${device}" ||
+    { echo 'Rotated-session persistence or shutdown drain missing.' >&2; return 1; }
+}
+
+if [[ -n "${CHECK_RELEASE}" ]]; then
+  verify_release "${CHECK_RELEASE}"
+  printf 'release_verified=%s\n' "${DESKTOP_COMMANDER_SOURCE_SHA}"
+  exit 0
+fi
+
 verify_source() {
-  local resolved version
+  local resolved
   resolved="$(readlink -f "${CURRENT_ROOT}" 2>/dev/null || true)"
   [[ "${resolved}" == "${EXPECTED_RELEASE}" ]] || { printf 'Unexpected current release: %s\n' "${resolved:-missing}" >&2; return 1; }
-  for required in "${PACKAGE_JSON}" "${ENTRYPOINT}" "${DEVICE_JS}" "${CHANNEL_JS}" "${PROVENANCE_FILE}"; do
-    [[ -f "${required}" ]] || { printf 'Pinned release file missing: %s\n' "${required}" >&2; return 1; }
-  done
-  version="$("${NODE}" -e 'console.log(require(process.argv[1]).version)' "${PACKAGE_JSON}")"
-  [[ "${version}" == "${DESKTOP_COMMANDER_VERSION}" ]] || { printf 'Unexpected package version: %s\n' "${version}" >&2; return 1; }
-  grep -Fxq "source_repo=${DESKTOP_COMMANDER_SOURCE_REPO}" "${PROVENANCE_FILE}" || { echo 'Source repository provenance mismatch.' >&2; return 1; }
-  grep -Fxq "source_sha=${DESKTOP_COMMANDER_SOURCE_SHA}" "${PROVENANCE_FILE}" || { echo 'Source SHA provenance mismatch.' >&2; return 1; }
-  grep -Fq 'onSessionRotated' "${DEVICE_JS}" || { echo 'Rotated-session persistence missing from device runtime.' >&2; return 1; }
-  grep -Fq 'onSessionRotated' "${CHANNEL_JS}" || { echo 'Rotated-session observer missing from channel runtime.' >&2; return 1; }
-  grep -Fq 'writePersistedConfigSnapshot' "${DEVICE_JS}" || { echo 'Atomic session persistence missing from device runtime.' >&2; return 1; }
+  verify_release "${EXPECTED_RELEASE}"
 }
 
 verify_policy() {

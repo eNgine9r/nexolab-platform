@@ -8,8 +8,16 @@ from pathlib import Path
 
 import pytest
 
-CURRENT_REVIEW_DATE = date(2026, 10, 13)
-CURRENT_EXPIRY = "2026-10-20"
+# #1447, PR #2244: Product Owner decision of 2026-12-11 on the fresh scan of 2026-12-10: through 2026-12-24
+# inclusive (14 days), CI and merge only, no automatic renewal. Replaces the term that ended on 2026-12-08.
+CURRENT_REVIEW_DATE = date(2026, 12, 10)
+CURRENT_EXPIRY = "2026-12-24"
+OPENSSL_QUIC_CVE = "CVE-2026-124709"
+# Product Owner approved 2026-11-25 (#1743), exact entries pinned by a dedicated test below.
+OPENSSL_QUIC_RETIRE_CVE = "CVE-2026-107494"
+OPENSSL_QUIC_CVES = {OPENSSL_QUIC_CVE, OPENSSL_QUIC_RETIRE_CVE}
+# #1978: libudev1 left the telemetry image with apt; its reviewed tuple was removed
+RETAINED_TELEMETRY_EXCEPTIONS = 14
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "scripts" / "validate-container-supply-chain.py"
@@ -164,15 +172,15 @@ def test_2026_09_22_fresh_review_is_exact_owner_bound_and_seven_day_bounded() ->
     )
     exceptions = payload["exceptions"]
     reviewed = [
-        entry for entry in exceptions if entry["vulnerability"] not in {"CVE-2026-93990", "CVE-2026-19553"}
+        entry for entry in exceptions if "run 38475307833" in entry["reason"]
     ]
     keys = {
         (entry["image_id"], entry["package"], entry["vulnerability"])
         for entry in reviewed
     }
 
-    assert len(reviewed) == 48
-    assert len(keys) == 48
+    assert len(reviewed) == RETAINED_TELEMETRY_EXCEPTIONS
+    assert len(keys) == RETAINED_TELEMETRY_EXCEPTIONS
     assert {entry["image_id"] for entry in reviewed} == {
         "telemetry-service",
     }
@@ -250,7 +258,8 @@ def test_util_linux_78409_disagreement_is_explicit_and_short_lived() -> None:
         if entry["vulnerability"] == "CVE-2026-78409"
     ]
 
-    assert len(matches) == 9
+    assert {entry["package"] for entry in matches} == {"libuuid1"}
+    assert len(matches) == 1
     assert {entry["image_id"] for entry in matches} == {
         "telemetry-service",
     }
@@ -290,7 +299,7 @@ def test_2026_09_17_fresh_scan_keeps_stale_python_and_sqlite_retired_and_bounds_
     payload = json.loads(
         (root / "security/vulnerability-exceptions.json").read_text(encoding="utf-8")
     )
-    exceptions = payload["exceptions"]
+    exceptions = [e for e in payload["exceptions"] if e["vulnerability"] not in OPENSSL_QUIC_CVES]
     stale = {
         (image_id, package, vulnerability)
         for image_id in {"device-agent", "telegram-gateway"}
@@ -313,12 +322,12 @@ def test_2026_09_17_fresh_scan_keeps_stale_python_and_sqlite_retired_and_bounds_
     prior_review = [
         entry
         for entry in exceptions
-        if entry["vulnerability"] not in {"CVE-2026-66046", "CVE-2026-82049", "CVE-2026-93990", "CVE-2026-19553"}
+        if "run 38475307833" in entry["reason"]
     ]
 
     assert len(keys) == len(exceptions)
     assert keys.isdisjoint(stale)
-    assert len(prior_review) == 48
+    assert len(prior_review) == RETAINED_TELEMETRY_EXCEPTIONS
     assert all("34826380930" in entry["reason"] for entry in prior_review)
     assert all("02f42ff68c6189bc4c0cf2fcfa4be0503b0667bf" in entry["reason"] for entry in prior_review)
     assert len(current_python) == 0
@@ -371,9 +380,9 @@ def test_telemetry_systemd_homed_cve_exceptions_are_exact_and_short_lived() -> N
         and entry["vulnerability"] == "CVE-2026-16742"
     ]
 
+    # #1978: libudev1 was purged with apt; libsystemd0 stays (coreutils and PAM depend on it)
     assert {(entry["package"], entry["vulnerability"]) for entry in matches} == {
         ("libsystemd0", "CVE-2026-16742"),
-        ("libudev1", "CVE-2026-16742"),
     }
     assert all(entry["owner"] == "platform-security" for entry in matches)
     assert all(entry["expires_on"] == CURRENT_EXPIRY for entry in matches)
@@ -440,11 +449,12 @@ def test_telemetry_image_hardens_python_supply_chain() -> None:
         (root / "security/vulnerability-exceptions.json").read_text(encoding="utf-8")
     )
 
-    assert "msgpack==1.2.1" in requirements.splitlines()
+    assert "msgpack==1.2.3" in requirements.splitlines()
+    assert "Pillow==13.0.0" in requirements.splitlines()
     assert "python -m pip uninstall --yes setuptools" in dockerfile
     assert "! python -m pip show setuptools >/dev/null 2>&1" in dockerfile
     assert 'msgpack; print(msgpack.__version__)' in dockerfile
-    assert '"1.2.1"' in dockerfile
+    assert '"1.2.3"' in dockerfile
     assert "python -m pip check" in dockerfile
 
     telemetry_exceptions = [
@@ -548,14 +558,14 @@ def test_2026_09_25_fresh_review_is_exact_and_seven_day_bounded() -> None:
     payload = json.loads(
         (root / "security/vulnerability-exceptions.json").read_text(encoding="utf-8")
     )
-    exceptions = [entry for entry in payload["exceptions"] if entry["vulnerability"] != "CVE-2026-19553"]
+    exceptions = [entry for entry in payload["exceptions"] if "run 38475307833" in entry["reason"]]
     keys = {
         (entry["image_id"], entry["package"], entry["vulnerability"])
         for entry in exceptions
     }
 
-    assert len(exceptions) == 48
-    assert len(keys) == 48
+    assert len(exceptions) == RETAINED_TELEMETRY_EXCEPTIONS
+    assert len(keys) == RETAINED_TELEMETRY_EXCEPTIONS
     assert all(entry["owner"] == "platform-security" for entry in exceptions)
     assert all(entry["expires_on"] == CURRENT_EXPIRY for entry in exceptions)
     assert all("36123964257" in entry["reason"] for entry in exceptions)
@@ -576,14 +586,14 @@ def test_2026_10_05_fresh_review_is_exact_and_seven_day_bounded() -> None:
     payload = json.loads(
         (root / "security/vulnerability-exceptions.json").read_text(encoding="utf-8")
     )
-    exceptions = payload["exceptions"]
+    exceptions = [entry for entry in payload["exceptions"] if "run 38475307833" in entry["reason"]]
     keys = {
         (entry["image_id"], entry["package"], entry["vulnerability"])
         for entry in exceptions
     }
 
-    assert len(exceptions) == 48
-    assert len(keys) == 48
+    assert len(exceptions) == RETAINED_TELEMETRY_EXCEPTIONS
+    assert len(keys) == RETAINED_TELEMETRY_EXCEPTIONS
     assert all(entry["owner"] == "platform-security" for entry in exceptions)
     assert all(entry["expires_on"] == CURRENT_EXPIRY for entry in exceptions)
     assert all("37294551286" in entry["reason"] for entry in exceptions)
@@ -616,9 +626,12 @@ def test_2026_10_01_python_tls_decision_is_exact_and_does_not_extend_review() ->
     keys = {(entry["image_id"], entry["package"], entry["vulnerability"]) for entry in new}
     assert keys == expected
     assert len(new) == 0
-    assert len(payload["exceptions"]) == 48
     assert all(entry["owner"] == "platform-security" for entry in new)
-    assert all(entry["expires_on"] == CURRENT_EXPIRY for entry in payload["exceptions"])
+    assert all(
+        entry["expires_on"] == CURRENT_EXPIRY
+        for entry in payload["exceptions"]
+        if entry["vulnerability"] not in OPENSSL_QUIC_CVES
+    )
     assert all("36921474135" in entry["reason"] and "#1236" in entry["reason"] for entry in new)
     assert all("server_hostname" in entry["reason"] and "wrap_socket" in entry["reason"] for entry in new)
     MODULE.validate_exceptions(root / "security/vulnerability-exceptions.json", CURRENT_REVIEW_DATE)
@@ -641,21 +654,94 @@ def test_device_agent_patched_python_runtime_has_no_high_exceptions() -> None:
         assert "USER nonroot" in dockerfile
     assert 'CMD ["/usr/local/bin/python3", "/app/adaptive_main.py"]' in dockerfiles[0]
     assert 'CMD ["/usr/local/bin/python3", "-m", "uvicorn"' in dockerfiles[1]
-    assert all(entry["image_id"] == "telemetry-service" for entry in registry["exceptions"])
+    assert all(
+        entry["image_id"] == "telemetry-service"
+        for entry in registry["exceptions"]
+        if entry["vulnerability"] not in OPENSSL_QUIC_CVES
+    )
 
 
 
-def test_current_review_is_exact_seven_days_and_does_not_except_fixed_go_findings() -> None:
-    entries = json.loads((ROOT / "security/vulnerability-exceptions.json").read_text())["exceptions"]
-    keys = sorted((item["image_id"], item["package"], item["vulnerability"]) for item in entries)
-    assert len(keys) == len(set(keys)) == 48
+def test_current_approval_is_bound_to_eighteen_reviewed_telemetry_versions() -> None:
+    path = ROOT / "security/vulnerability-exceptions.json"
+    entries = [
+        item
+        for item in json.loads(path.read_text())["exceptions"]
+        if item["vulnerability"] not in OPENSSL_QUIC_CVES
+    ]
+    keys = sorted(
+        (item["image_id"], item["package"], item["vulnerability"], item["installed_version"])
+        for item in entries
+    )
+    # #1978: libudev1 left the image with apt, so its tuple was removed (17 of the 18 approved remain)
+    assert len(keys) == len(set(keys)) == 17
     assert {item["image_id"] for item in entries} == {"telemetry-service"}
     assert {item["owner"] for item in entries} == {"platform-security"}
-    assert date.fromisoformat(CURRENT_EXPIRY) - CURRENT_REVIEW_DATE == timedelta(days=7)
-    assert hashlib.sha256(json.dumps(keys, separators=(",", ":")).encode()).hexdigest() == "3a0f6834d30d647b97692b2cf016f1a8ecb2e30af8067a39505a33daa634765e"
-    assert all("run 38475307833" in item["reason"] for item in entries)
-    assert all("cd62d2f8e8cbcc16505ec4e6a7ea6a8eb7fd5c29" in item["reason"] for item in entries)
+    assert {item["package"] for item in entries} == {
+        "libacl1", "libcjson1", "libncursesw6", "libsqlite3-0", "libsystemd0",
+        "libtinfo6", "libuuid1", "ncurses-base",
+    }
+    assert {item["vulnerability"] for item in entries if item["package"] == "libsqlite3-0"} == {
+        "CVE-2026-119373", "CVE-2026-119374", "CVE-2026-119379",
+    }
+    # Product Owner decision 2026-12-01 (#1447, PR #1998): 7 days, CI and merge only, same 18 exact tuples.
+    # Product Owner decision 2026-12-11 (#1447, PR #2244): 14 days on the same 17 remaining tuples, CI and merge only.
+    assert date.fromisoformat(CURRENT_EXPIRY) - CURRENT_REVIEW_DATE == timedelta(days=14)
+    assert hashlib.sha256(json.dumps(keys, separators=(",", ":")).encode()).hexdigest() == "2c8689931b1405f2ffd681a9a32f0d945b97a70fe82a5184d27103ca4a4b70fc"
+    assert all("run 43859841072" in item["reason"] for item in entries)
+    assert all("163584bb22e1b51cf92f8cbd0a3acba806e6a905cb543578c051eaa349f9d297" in item["reason"] for item in entries)
+    assert all("run 46652884510" in item["reason"] for item in entries)
+    assert all("41a523daecaad1ec603407d2ad12d71757a6043a260f00b666e2bc7b4f235293" in item["reason"] for item in entries)
+    assert all("for source CI and merge only" in item["reason"] for item in entries)
     assert all(item["expires_on"] == CURRENT_EXPIRY for item in entries)
-    MODULE.validate_exceptions(ROOT / "security/vulnerability-exceptions.json", CURRENT_REVIEW_DATE)
+    MODULE.validate_exceptions(path, CURRENT_REVIEW_DATE)
+    MODULE.validate_exceptions(path, date(2026, 12, 8))
     with pytest.raises(ValidationFailure, match="expired"):
-        MODULE.validate_exceptions(ROOT / "security/vulnerability-exceptions.json", date(2026, 10, 21))
+        MODULE.validate_exceptions(path, date.fromisoformat(CURRENT_EXPIRY) + timedelta(days=1))
+
+
+def test_openssl_quic_exceptions_are_retired_after_the_debian_fix() -> None:
+    """#1692/#1743: Debian fixed CVE-2026-124709 and CVE-2026-107494 in libssl3t64 3.5.10-1~deb13u1
+    (DSA-6682-1). The images now carry that build (telemetry-service by apt upgrade, the distroless images by
+    the libssl overlay), so the approved 3.5.9 exceptions are removed as the approval required — none may
+    remain or be re-pinned."""
+    path = ROOT / "security/vulnerability-exceptions.json"
+    entries = [
+        item
+        for item in json.loads(path.read_text())["exceptions"]
+        if item["vulnerability"] in {OPENSSL_QUIC_CVE, OPENSSL_QUIC_RETIRE_CVE} or item["package"] == "libssl3t64"
+    ]
+    assert entries == []
+
+
+def test_2026_12_11_decision_keeps_every_per_finding_rationale_and_is_enforced() -> None:
+    """#1447, PR #2244: the decision of 2026-12-11 per tuple, the earlier per-finding rationale kept in full."""
+    path = ROOT / "security/vulnerability-exceptions.json"
+    entries = json.loads(path.read_text())["exceptions"]
+    assert len(entries) == 17
+    for item in entries:
+        reason = item["reason"]
+        assert "Product Owner approved on 2026-12-11 in issue #1447 (PR #2244)" in reason
+        assert "PROPOSED" not in reason
+        assert "through 2026-12-24 inclusive, for source CI and merge only" in reason
+        assert "no deployment authorization" in reason and "DR #1428" in reason
+        assert "run 48648124418" in reason
+        # fresh scan of the proposal head: exactly these 17 HIGH, 0 CRITICAL
+        assert "run 48782519634" in reason
+        assert "d630e71958668b459df404cc8488ed86435fb3879303d2f65e0f2f4157b54164" in reason
+        assert "17 HIGH, 0 CRITICAL" in reason
+        # the tuple-specific basis and the whole earlier decision chain stay in each entry
+        assert "Basis 2026-12-11:" in reason
+        assert "Previous decision and provenance: Product Owner approved on 2026-12-01" in reason
+        assert "run 46652884510" in reason and "run 43859841072" in reason
+    cjson = [item for item in entries if item["package"] == "libcjson1"]
+    assert {item["vulnerability"] for item in cjson} == {
+        "CVE-2026-16554", "CVE-2026-29036", "CVE-2026-67215", "CVE-2026-67216", "CVE-2026-87933",
+    }
+    for item in cjson:
+        assert "DT_NEEDED lists libcjson.so.1 and not libcjson_utils.so.1" in item["reason"]
+        assert "no cJSONUtils_*, cJSON_Compare or cJSON_PrintBuffered symbol" in item["reason"]
+    # the term is enforced: valid through the last day, refused the day after
+    MODULE.validate_exceptions(path, date(2026, 12, 24))
+    with pytest.raises(ValidationFailure, match="expired"):
+        MODULE.validate_exceptions(path, date(2026, 12, 25))

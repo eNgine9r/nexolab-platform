@@ -14,9 +14,11 @@ from app.reports.approval import (
 )
 from app.reports.models import TestReportApprovalEvent, TestReportRender
 from app.reports.output_repository import (
+    ReportNotApprovedError,
     ReportOutputIdempotencyConflictError,
     ReportOutputNotFoundError,
     ReportOutputRepository,
+    ReportSelfApprovalError,
     SupersedeCommand,
 )
 from app.reports.repository import ReportRepository
@@ -56,6 +58,28 @@ def test_render_repository_persists_byte_stable_xlsx_and_pdf_with_exact_replay()
         actor_identity_id=None,
         actor_roles=ENGINEER_ROLES,
         expected_manifest_sha256=generated.report.manifest_sha256,
+    )
+    with pytest.raises(ReportNotApprovedError):
+        repository.render(
+            generated.report.id,
+            format_name="pdf",
+            idempotency_key="render-pdf-early",
+            rendered_by="engineer-1",
+            actor_identity_id=None,
+            actor_roles=ENGINEER_ROLES,
+            expected_manifest_sha256=generated.report.manifest_sha256,
+        )
+    repository.approve(
+        generated.report.id,
+        ApprovalCommand(
+            idempotency_key="approve-before-pdf",
+            actor_subject="manager-1",
+            reason="Independent review before the protocol",
+            expected_manifest_sha256=generated.report.manifest_sha256,
+            occurred_at=datetime(2026, 7, 26, 21, 0, tzinfo=UTC),
+        ),
+        actor_identity_id=None,
+        actor_roles=MANAGER_ROLES,
     )
     pdf = repository.render(
         generated.report.id,
@@ -220,3 +244,43 @@ def test_foreign_organization_cannot_render_or_discover_approval_state() -> None
         )
     with pytest.raises(ReportOutputNotFoundError):
         foreign.approval_snapshot(generated.report.id)
+
+
+def test_the_person_who_generated_a_report_cannot_approve_it() -> None:
+    """#1932: independent approval; a replayed key of someone else is unaffected."""
+    database = build_database()
+    seed_session(database)
+    reports = source_repository(database)
+    first = generate(reports, "report-request-self")  # generated_by="engineer-1"
+    repository = ReportOutputRepository(database).for_organization("organization-1")
+    self_approval = ApprovalCommand(
+        idempotency_key="approve-self-1",
+        actor_subject="engineer-1",
+        reason="Approving my own report",
+        expected_manifest_sha256=first.report.manifest_sha256,
+        occurred_at=datetime(2026, 7, 26, 20, 0, tzinfo=UTC),
+    )
+    with pytest.raises(ReportSelfApprovalError) as raised:
+        repository.approve(
+            first.report.id,
+            self_approval,
+            actor_identity_id=None,
+            actor_roles=MANAGER_ROLES,
+        )
+    assert raised.value.code == "self_approval_forbidden"
+    with Session(database.engine) as session:
+        assert session.scalar(select(func.count()).select_from(TestReportApprovalEvent)) == 0
+    approved = repository.approve(
+        first.report.id,
+        ApprovalCommand(
+            idempotency_key="approve-other-1",
+            actor_subject="manager-1",
+            reason="Independent review",
+            expected_manifest_sha256=first.report.manifest_sha256,
+            occurred_at=datetime(2026, 7, 26, 20, 5, tzinfo=UTC),
+        ),
+        actor_identity_id=None,
+        actor_roles=MANAGER_ROLES,
+    )
+    assert approved.decision is ReportApprovalDecision.APPROVE
+

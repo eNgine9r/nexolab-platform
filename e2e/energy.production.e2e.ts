@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+
+import { captureCompactLegend } from "./chart-legend-evidence";
 import { kyivInput } from "../src/features/energy/energy-export-time";
 
 const organizationId = requiredEnvironment("NEXOLAB_DASHBOARD_ORGANIZATION_ID");
@@ -209,6 +211,10 @@ test("energy export preserves original PostgreSQL observations, XLSX aggregation
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto("/energy", { waitUntil: "domcontentloaded" });
     await expect(page.getByRole("heading", { name: "Енергомоніторинг", exact: true })).toBeVisible();
+    // acceptance A8 (#2181): the operator looks at six hours on the chart
+    const chartSixHours = page.getByRole("button", { name: "6 годин", exact: true });
+    await chartSixHours.click();
+    await expect(chartSixHours).toHaveAttribute("aria-pressed", "true");
     await page.getByRole("button", { name: "Експорт даних", exact: true }).first().click();
     const dialog = page.getByRole("dialog", { name: "Експорт історичних даних" });
     await expect(
@@ -217,6 +223,18 @@ test("energy export preserves original PostgreSQL observations, XLSX aggregation
         exact: true,
       }),
     ).toBeVisible({ timeout: 15_000 });
+    // ... and the export opens with the same period and says so; one hour is not preselected any more
+    await expect(dialog.getByRole("button", { name: "6 годин", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(dialog.getByRole("button", { name: "1 година", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    await expect(dialog.getByTestId("energy-export-screen-period")).toHaveText(
+      "Період як на графіку на екрані.",
+    );
     await dialog.getByRole("button", { name: "Очистити вибір", exact: true }).click();
     for (const [label, unitId] of [
       ["W1", 200],
@@ -244,6 +262,13 @@ test("energy export preserves original PostgreSQL observations, XLSX aggregation
     });
     await expect(dialog.getByLabel("Стан експорту").locator("dd").nth(0)).toHaveText("18");
     await expect(dialog.getByLabel("Стан експорту").locator("dd").nth(1)).toHaveText("7");
+    // acceptance A8 (#2154): the preview names the first and the last measurement the service found; this period
+    // is covered up to both ends, so no part of it is reported as missing
+    const coverage = dialog.getByTestId("energy-export-coverage");
+    await expect(coverage).toContainText(
+      /Перше вимірювання у періоді — \d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} GMT\+0[23]:00/,
+    );
+    await expect(coverage).toHaveAttribute("data-complete", "true");
     expect(
       await dialog
         .getByRole("option", { name: /10 секунд/ })
@@ -545,6 +570,20 @@ function acquisitionServiceCounters(metrics: AcquisitionMetrics) {
   };
 }
 
+// Cumulative boundary history is cached per 5-minute bucket of the window start
+// (energy-consumption-cache.ts DEFAULT_BUCKET_MS). A test that spans a 5-minute
+// wall-clock boundary legitimately reads the new bucket once more (#1751). Start
+// such tests inside one bucket instead of relaxing the exact read-count assertion.
+const ENERGY_BOUNDARY_BUCKET_MS = 5 * 60 * 1000;
+const ENERGY_BUCKET_HEADROOM_MS = 120 * 1000;
+
+async function startInsideOneBoundaryBucket(): Promise<void> {
+  const untilNextBucket = ENERGY_BOUNDARY_BUCKET_MS - (Date.now() % ENERGY_BOUNDARY_BUCKET_MS);
+  if (untilNextBucket < ENERGY_BUCKET_HEADROOM_MS) {
+    await new Promise((resolve) => setTimeout(resolve, untilNextBucket + 2_000));
+  }
+}
+
 function cumulativeHistoryReads(requests: Array<{ url: string; authorized: boolean }>): number {
   return requests.filter((item) => {
     const url = new URL(item.url);
@@ -555,9 +594,11 @@ function cumulativeHistoryReads(requests: Array<{ url: string; authorized: boole
 test("renders selectable heterogeneous energy meters from verified cumulative boundaries", async ({
   browser,
 }) => {
+  test.setTimeout(300_000); // up to ~122 s bucket alignment plus the unchanged test body
   mkdirSync(evidenceDirectory, { recursive: true });
   seedEnergyEvidence();
   await new Promise((resolve) => setTimeout(resolve, 2_000));
+  await startInsideOneBoundaryBucket();
 
   const context = await authenticatedContext(browser);
   const page = await context.newPage();
@@ -573,29 +614,38 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
     await expect(page.getByRole("heading", { name: "W3" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "W4" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "SDM120M" })).toBeVisible();
-    await expect(page.getByText("Eastron · SDM120M", { exact: true })).toBeVisible();
-    await expect(page.getByText("227,8 V", { exact: true }).first()).toBeVisible();
+    // #2123: in the one-line row the model and address are in the tooltip of the meter
+    await expect(
+      page.getByRole("button", { name: "Виключити лічильник SDM120M з порівняння" }),
+    ).toHaveAttribute("title", "Eastron · SDM120M · адреса 1");
+    await expect(page.getByText("227,8 В", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Не підтримується", { exact: true })).toHaveCount(1);
-    await expect(page.getByText("720 W", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("230,1 V", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("720 Вт", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("230,1 В", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("0,955", { exact: true }).first()).toBeVisible();
 
-    await expect(page.getByText("Споживання", { exact: true })).toHaveCount(5);
-    await expect(page.locator("summary").filter({ hasText: /^24 год$/ })).toHaveCount(5);
-    await expect(page.getByText("5,00 kWh", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Період: останні 24 години", { exact: true }).first()).toBeVisible();
+    // #2123: a consumption figure for each meter and one period for all of them
+    await expect(page.getByTestId("energy-consumption-value")).toHaveCount(5);
+    const consumptionPeriod = page.getByTestId("energy-consumption-period");
+    await expect(consumptionPeriod).toHaveCount(1);
+    await expect(consumptionPeriod.locator("summary")).toContainText("останні 24 години");
+    await expect(page.getByText("5,00 кВт·год", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/Накопичена енергія/i)).toHaveCount(0);
     await expect(page.getByText(/загальний лічильник/i)).toHaveCount(0);
 
     await expect(page.getByRole("heading", { name: "Споживання з підтвердженого лічильника" })).toBeVisible();
-    await expect(page.getByText(/restart\/power-cycle доказу/i)).toBeVisible();
+    await expect(page.getByText(/недоступне, а не вигадане/i)).toBeVisible();
 
     const chart = page.getByTestId("energy-history-chart");
-    const plot = chart.getByRole("application", { name: "Interactive telemetry plot" });
+    const plot = chart.getByRole("application", { name: "Інтерактивний графік вимірювань" });
     await expect(plot).toBeVisible();
-    await expect(chart.getByText("W · Збережена історія", { exact: true })).toBeVisible();
+    await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Одиниці Вт.");
     await expect(page.getByRole("combobox", { name: "Показник" })).toHaveCount(0);
-    await expect.poll(() => cumulativeHistoryReads(requests)).toBe(1);
+    // #1927: one edge read plus at most 6 continuity checkpoints per node, shared by all five meter cards
+    await expect.poll(() => cumulativeHistoryReads(requests)).toBeGreaterThanOrEqual(1);
+    await page.waitForTimeout(1_500);
+    const settledReads = cumulativeHistoryReads(requests);
+    expect(settledReads).toBeLessThanOrEqual(7);
 
     const noHorizontalOverflow = async () =>
       page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
@@ -606,16 +656,17 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
 
     await plot.focus();
     await plot.press("Home");
-    await expect(chart.getByTestId("chart-inspector")).toContainText(
-      "W1 · Активна потужність · LE01MP-200 · 200-active-power",
-    );
-    await expect(chart.getByTestId("chart-inspector")).toContainText("615 W");
+    // #2126: the read-out names the meter and the quantity, without equipment or channel IDs
+    await expect(chart.getByTestId("chart-inspector")).toContainText("W1 · Активна потужність");
+    await expect(chart.getByTestId("chart-inspector")).not.toContainText("200-active-power");
+    await expect(chart.getByLabel("Легенда графіка")).not.toContainText("LE01MP-200");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("615 Вт");
     await plot.press("End");
 
-    const range7d = page.getByRole("button", { name: "7 діб" });
+    const range7d = page.getByRole("button", { name: "7 днів" });
     await range7d.click();
     await expect(range7d).toHaveAttribute("aria-pressed", "true");
-    await expect(chart.getByText(/7d ·/)).toBeVisible();
+    await expect(chart.getByText(/7 днів ·/)).toBeVisible();
 
     await selectEnergyPairs(page, [
       "W1 · Активна потужність",
@@ -623,17 +674,24 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       "W1 · Струм",
       "SDM120M · Напруга",
     ]);
-    await expect(chart.getByText("W / V / A · Збережена історія", { exact: true })).toBeVisible();
+    await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Одиниці Вт, А, В.");
     await expect(chart.getByTestId("chart-accessible-summary")).toContainText("Осей 3");
     await plot.focus();
     await plot.press("End");
-    await expect(chart.getByTestId("chart-inspector")).toContainText("230.1 V");
-    await expect(chart.getByTestId("chart-inspector")).toContainText("3.1 A");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("230.1 В");
+    await expect(chart.getByTestId("chart-inspector")).toContainText("3.1 А");
     await expect(chart.getByText(/Напруга/).first()).toBeVisible();
 
+    await captureCompactLegend(page, chart, evidenceDirectory, "energy-desktop");
     const legend = chart.getByLabel("Легенда графіка");
-    await legend.getByRole("button", { name: "Приховати" }).first().click();
-    await legend.getByRole("button", { name: "Лише цей" }).first().click();
+    await legend
+      .getByRole("button", { name: /^Приховати / })
+      .first()
+      .click();
+    await legend
+      .getByRole("button", { name: /^Лише / })
+      .first()
+      .click();
     await chart.getByRole("button", { name: "Скинути масштаб" }).click();
 
     await page.setViewportSize({ width: 1920, height: 1080 });
@@ -667,13 +725,82 @@ test("renders selectable heterogeneous energy meters from verified cumulative bo
       unit: "kWh",
       rawValue: 1_374_523,
     });
-    await expect(page.getByText("5,12 kWh", { exact: true }).first()).toBeVisible();
-    await expect.poll(() => cumulativeHistoryReads(requests)).toBe(1);
+    await expect(page.getByText("5,12 кВт·год", { exact: true }).first()).toBeVisible();
+    // a new cumulative event refreshes the cards from the cached boundary and checkpoint readings
+    await expect.poll(() => cumulativeHistoryReads(requests)).toBe(settledReads);
 
     await page.screenshot({
       path: path.join(evidenceDirectory, "authenticated-energy-monitoring.png"),
       fullPage: true,
     });
+
+    // #2123 (UI redesign, pass 2): the meters and the start of the comparison chart are in the first window.
+    // Bench data: five meters, one power series each.
+    const firstWindow: Record<
+      string,
+      {
+        viewport: string;
+        meterRows: number;
+        metersBottomPx: number;
+        visiblePlotPx: number;
+        total: { state: string | null; text: string; bottomPx: number };
+      }
+    > = {};
+    for (const [device, width, height] of [
+      ["pc", 1366, 768],
+      ["phone", 390, 844],
+    ] as const) {
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      // the navigation drawer animates when the width crosses its breakpoint; measure the settled layout
+      await page.waitForTimeout(700);
+      const rows = page.getByTestId("energy-meter-row");
+      await expect(rows).toHaveCount(5);
+      const host = chart.getByTestId("chart-renderer-host").first();
+      await expect(host).toBeVisible();
+      // #2165: the total of all meters for the page period is a number only when every meter has a figure for
+      // the same stretch of time; on this bench it settles as one of the honest states, never stays «рахується»
+      const total = page.getByTestId("energy-meter-total");
+      await expect(total).toContainText("Разом · лічильників: 5");
+      await expect(total).toHaveAttribute("data-state", /^(complete|incomplete|different_periods)$/, {
+        timeout: 30_000,
+      });
+      const totalState = await total.getAttribute("data-state");
+      if (totalState === "complete") await expect(total).toContainText(/\d,\d{2}\sкВт·год/);
+      else {
+        // no number is shown without its reason
+        await expect(total).toContainText(/є дані для \d із 5|різні проміжки часу/);
+        await expect(total).not.toContainText("кВт·год");
+      }
+      const totalBox = await total.boundingBox();
+      const lastRowBox = await rows.last().boundingBox();
+      const plotBox = await host.boundingBox();
+      firstWindow[device] = {
+        viewport: `${width}x${height}`,
+        meterRows: await rows.count(),
+        total: {
+          state: totalState,
+          text: ((await total.textContent()) ?? "").replace(/\s+/g, " ").trim(),
+          bottomPx: totalBox ? Math.round(totalBox.y + totalBox.height) : -1,
+        },
+        metersBottomPx: lastRowBox ? Math.round(lastRowBox.y + lastRowBox.height) : -1,
+        visiblePlotPx: plotBox
+          ? Math.max(0, Math.round(Math.min(height, plotBox.y + plotBox.height) - plotBox.y))
+          : 0,
+      };
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+      await page.screenshot({ path: path.join(evidenceDirectory, `issue-2123-energy-${device}.png`) });
+    }
+    writeFileSync(
+      path.join(evidenceDirectory, "issue-2123-first-window.json"),
+      JSON.stringify(firstWindow, null, 2),
+    );
+    expect(firstWindow.pc.metersBottomPx).toBeLessThanOrEqual(768);
+    expect(firstWindow.pc.visiblePlotPx).toBeGreaterThanOrEqual(200);
   } finally {
     await context.close();
   }
@@ -705,22 +832,25 @@ test("energy comparison explains the final meter and supports keyboard-only sele
       page,
       ["W1", "W2", "W3", "W4", "SDM120M"].map((meter) => `${meter} · Напруга`),
     );
-    await page.getByRole("button", { name: "7 діб" }).click();
+    await page.getByRole("button", { name: "7 днів" }).click();
     const legend = page.getByTestId("energy-history-chart").getByLabel("Легенда графіка");
-    await expect(legend.getByRole("button", { name: "Лише цей" }).first()).toBeVisible();
-    await legend.getByRole("button", { name: "Лише цей" }).first().click();
+    await expect(legend.getByRole("button", { name: /^Лише / }).first()).toBeVisible();
+    await legend
+      .getByRole("button", { name: /^Лише / })
+      .first()
+      .click();
     const before = await readAcquisitionMetrics();
     for (const width of [320, 390, 1280, 1536, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       const only = page.getByRole("button", { name: "Показати лише лічильник SDM120M" });
       await only.focus();
       await page.keyboard.press("Enter");
-      await expect(legend.getByRole("button", { name: "Приховати", exact: true })).toHaveCount(1);
-      await expect(legend.getByRole("button", { name: "Показати", exact: true })).toHaveCount(0);
-      await legend.getByRole("button", { name: "Приховати", exact: true }).click();
-      await expect(legend.getByRole("button", { name: "Показати", exact: true })).toHaveCount(1);
+      await expect(legend.getByRole("button", { name: /^Приховати / })).toHaveCount(1);
+      await expect(legend.getByRole("button", { name: /^Показати / })).toHaveCount(0);
+      await legend.getByRole("button", { name: /^Приховати / }).click();
+      await expect(legend.getByRole("button", { name: /^Показати / })).toHaveCount(1);
       await only.click();
-      await expect(legend.getByRole("button", { name: "Приховати", exact: true })).toHaveCount(1);
+      await expect(legend.getByRole("button", { name: /^Приховати / })).toHaveCount(1);
       const finalToggle = page.getByRole("button", { name: "Виключити лічильник SDM120M з порівняння" });
       await expect(finalToggle).toBeDisabled();
       await expect(finalToggle).toHaveAccessibleDescription(/Для порівняння потрібен хоча б один лічильник/);
@@ -735,8 +865,8 @@ test("energy comparison explains the final meter and supports keyboard-only sele
           elements.every((element) => element.scrollWidth <= element.clientWidth),
         ),
       ).toBe(true);
-      await expect(page.getByLabel("Вибрані параметри графіка")).toContainText("U, V");
-      await expect(page.getByRole("button", { name: "7 діб" })).toHaveAttribute("aria-pressed", "true");
+      await expect(page.getByLabel("Вибрані параметри графіка")).toContainText("Напруга, В");
+      await expect(page.getByRole("button", { name: "7 днів" })).toHaveAttribute("aria-pressed", "true");
     }
     expect(acquisitionServiceCounters(await readAcquisitionMetrics())).toEqual(
       acquisitionServiceCounters(before),
@@ -764,7 +894,7 @@ test("energy nine-axis selection synchronizes panels, preserves zoom and traps m
   try {
     await page.goto("/energy", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("energy-history-chart")).toBeVisible();
-    await page.getByRole("button", { name: "1 год", exact: true }).click();
+    await page.getByRole("button", { name: "1 година", exact: true }).click();
     const labels = [
       "Активна потужність",
       "Накопичена активна енергія",
@@ -780,7 +910,7 @@ test("energy nine-axis selection synchronizes panels, preserves zoom and traps m
     const chart = page.getByTestId("energy-history-chart");
     const hosts = chart.getByTestId("chart-renderer-host");
     await expect(hosts).toHaveCount(2);
-    await expect(chart.getByRole("button", { name: "Приховати", exact: true })).toHaveCount(9);
+    await expect(chart.getByRole("button", { name: /^Приховати / })).toHaveCount(9);
     const domains = () =>
       hosts.evaluateAll((elements) =>
         elements.map((host) => ({
@@ -801,7 +931,7 @@ test("energy nine-axis selection synchronizes panels, preserves zoom and traps m
     const zoomed = await domains();
     expect(zoomed[0]).toEqual(zoomed[1]);
     await page.getByRole("button", { name: "Прибрати W1 · Частота" }).click();
-    await expect(chart.getByRole("button", { name: "Приховати", exact: true })).toHaveCount(8);
+    await expect(chart.getByRole("button", { name: /^Приховати / })).toHaveCount(8);
     expect((await domains())[0]).toEqual(zoomed[0]);
     await hosts.first().focus();
     await hosts.first().press("End");
@@ -819,11 +949,22 @@ test("energy nine-axis selection synchronizes panels, preserves zoom and traps m
     const reset = await domains();
     expect(reset[0]).toEqual(reset[1]);
 
-    for (const width of [390, 768, 1440, 1920]) {
+    for (const width of [375, 390, 768, 1440, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       await page.getByRole("button", { name: "+ Додати параметр" }).click();
       const dialog = page.getByRole("dialog", { name: "Параметри на графіку" });
+      const search = dialog.getByRole("searchbox", { name: "Пошук лічильника або показника" });
+      await expect(search).toBeVisible();
+      await search.fill("W1");
+      await expect(dialog.getByRole("checkbox", { name: "W1 · Напруга" })).toBeVisible();
+      await expect(dialog.getByRole("checkbox", { name: "SDM120M · Температура лічильника" })).toHaveCount(0);
+      await search.fill("");
       await expect(dialog.getByRole("checkbox", { name: "SDM120M · Температура лічильника" })).toBeDisabled();
+      const selectedOnly = dialog.getByRole("button", { name: "Лише вибрані" });
+      await selectedOnly.click();
+      await expect(selectedOnly).toHaveAttribute("aria-pressed", "true");
+      await selectedOnly.click();
+      await expect(selectedOnly).toHaveAttribute("aria-pressed", "false");
       const first = dialog.getByRole("button", { name: "Закрити вибір параметрів" });
       const last = dialog.getByRole("button", { name: "Застосувати", exact: true });
       await first.focus();

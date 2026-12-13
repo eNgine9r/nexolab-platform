@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   AlertTriangle,
   Boxes,
+  Bot,
   Camera,
   ChartNoAxesCombined,
   ChevronRight,
@@ -23,6 +24,10 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { BrandLogo } from "./brand-logo";
+import type { SecurityPermission } from "@/features/security/security-session";
+import type { DashboardSecurityModel } from "@/hooks/use-dashboard-security";
+import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
+import { assistantEnabled } from "@/features/assistant/client/assistant-availability";
 
 type NavItem = {
   label: string;
@@ -31,21 +36,87 @@ type NavItem = {
   badge?: number;
   group: "monitoring" | "tests" | "administration";
   planned?: boolean;
+  permission?: SecurityPermission;
+  /** #2054: administration tools appear only for a membership that can change something there. */
+  anyOfPermissions?: readonly SecurityPermission[];
+  administratorOnly?: boolean;
+  /** #2288: a destination behind a build switch (the AI assistant is off unless the build turns it on). */
+  enabled?: () => boolean;
 };
 
 export const platformNavItems: readonly NavItem[] = [
-  { label: "Огляд", icon: Home, href: "/", group: "monitoring" },
-  { label: "Вузли", icon: Network, href: "/nodes", group: "administration" },
-  { label: "Сесії випробувань", icon: ClipboardCheck, href: "/sessions", group: "tests" },
-  { label: "Live дані", icon: ChartNoAxesCombined, href: "/live", group: "monitoring" },
-  { label: "Схеми обладнання", icon: Boxes, href: "/equipment-layouts", group: "monitoring" },
-  { label: "Поштомати", icon: LockKeyhole, href: "/lockers", group: "administration", planned: true },
-  { label: "Холодильне обладнання", icon: Snowflake, href: "/refrigeration", group: "monitoring" },
-  { label: "Тривоги", icon: AlertTriangle, href: "/alerts", group: "monitoring" },
-  { label: "Камери", icon: Camera, href: "/cameras", group: "monitoring" },
-  { label: "Енергомоніторинг", icon: Zap, href: "/energy", group: "monitoring" },
-  { label: "Звіти", icon: FileText, href: "/reports", group: "tests" },
-  { label: "Обладнання", icon: Cpu, href: "/equipment", group: "administration" },
+  { label: "Огляд", icon: Home, href: "/", group: "monitoring", permission: "dashboard.read" },
+  // #1956: cabinets are the main pilot workflow
+  {
+    label: "Холодильне обладнання",
+    icon: Snowflake,
+    href: "/refrigeration",
+    group: "monitoring",
+    permission: "dashboard.read",
+  },
+  // #2031: plain operator wording; the charts of every sensor come right after the cabinets
+  {
+    label: "Графіки",
+    icon: ChartNoAxesCombined,
+    href: "/live",
+    group: "monitoring",
+    permission: "telemetry.read",
+  },
+  { label: "Вузли", icon: Network, href: "/nodes", group: "administration", permission: "nodes.read" },
+  {
+    label: "Сесії випробувань",
+    icon: ClipboardCheck,
+    href: "/sessions",
+    group: "tests",
+    permission: "dashboard.read",
+  },
+
+  {
+    label: "Поштомати",
+    icon: LockKeyhole,
+    href: "/lockers",
+    group: "administration",
+    planned: true,
+    administratorOnly: true,
+  },
+
+  { label: "Тривоги", icon: AlertTriangle, href: "/alerts", group: "monitoring", permission: "alerts.read" },
+  { label: "Камери", icon: Camera, href: "/cameras", group: "monitoring", administratorOnly: true },
+  {
+    label: "Енергомоніторинг",
+    icon: Zap,
+    href: "/energy",
+    group: "monitoring",
+    permission: "telemetry.read",
+  },
+  // #2284 (AI-07): read-only answers from NEXOLAB data; the tools read equipment and telemetry with the user's access
+  {
+    label: "AI Асистент",
+    icon: Bot,
+    href: "/assistant",
+    group: "monitoring",
+    permission: "telemetry.read",
+    anyOfPermissions: ["dashboard.read"],
+    enabled: () => assistantEnabled(),
+  },
+  { label: "Звіти", icon: FileText, href: "/reports", group: "tests", permission: "reports.read" },
+  {
+    label: "Обладнання",
+    icon: Cpu,
+    href: "/equipment",
+    group: "administration",
+    permission: "dashboard.read",
+    anyOfPermissions: ["equipment.manage"],
+  },
+  // #1956: the cabinet page has its own Схема tab; the catalog of schemes is an administration tool
+  {
+    label: "Схеми обладнання",
+    icon: Boxes,
+    href: "/equipment-layouts",
+    group: "administration",
+    permission: "dashboard.read",
+    anyOfPermissions: ["equipment.manage", "layout.draft.edit"],
+  },
   { label: "Налаштування", icon: Settings, href: "/settings", group: "administration" },
 ];
 
@@ -58,15 +129,42 @@ export const platformNavGroups = [
 interface SidebarProps {
   open: boolean;
   onClose: () => void;
+  security: Pick<DashboardSecurityModel, "mode" | "state" | "session" | "membership"> | undefined;
   /** @deprecated Active navigation is derived exclusively from the current pathname. */
   activeItem?: string;
   /** @deprecated Navigation uses canonical links; callers only need onClose. */
   onSelect?: (item: string) => void;
 }
 
-export function Sidebar({ open, onClose }: SidebarProps) {
+export function canSeePlatformDestination(security: SidebarProps["security"], href: string): boolean {
+  const item = platformNavItems.find((entry) => entry.href === href);
+  if (!item) return false;
+  if (item.enabled && !item.enabled()) return false;
+  if (security?.mode === "demo") return true;
+  const membership =
+    security?.state === "ready" && security.session && security.membership
+      ? security.session.memberships.find(
+          (entry) => entry.organizationId === security.membership?.organizationId,
+        )
+      : null;
+  return Boolean(
+    membership &&
+    (!item.permission || membership.permissions.includes(item.permission)) &&
+    (!item.anyOfPermissions ||
+      item.anyOfPermissions.some((permission) => membership.permissions.includes(permission))) &&
+    (!item.administratorOnly || membership.roles.includes("administrator")),
+  );
+}
+
+export function Sidebar({ open, onClose, security }: SidebarProps) {
   const pathname = usePathname();
   const navigationId = useId();
+  const groups = platformNavGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => canSeePlatformDestination(security, item.href)),
+    }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <>
@@ -80,7 +178,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
       />
       <aside
         className={clsx(
-          "fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col border-r border-cyan-300/[0.08] bg-[linear-gradient(180deg,#07182f_0%,#06142a_58%,#061329_100%)] shadow-[20px_0_60px_rgba(0,0,0,.24)] transition-transform duration-300 lg:translate-x-0",
+          "fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col border-r border-cyan-300/[0.08] bg-[linear-gradient(180deg,#07182f_0%,#06142a_58%,#061329_100%)] shadow-[20px_0_60px_rgba(0,0,0,.24)] transition-transform duration-300 lg:translate-x-0 print:hidden",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
@@ -92,7 +190,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         </div>
 
         <nav className="flex-1 scrollbar-thin overflow-y-auto px-3 py-4" aria-label="Головна навігація">
-          {platformNavGroups.map((group) => (
+          {groups.map((group) => (
             <section
               key={group.id}
               aria-labelledby={`${navigationId}-${group.id}`}
@@ -120,7 +218,14 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                       key={label}
                       href={href}
                       className={classes}
-                      onClick={onClose}
+                      onClick={(event) => {
+                        // #1918: never drop unsaved editor work on in-app navigation without asking
+                        if (!confirmLeaveIfUnsaved()) {
+                          event.preventDefault();
+                          return;
+                        }
+                        onClose();
+                      }}
                       aria-current={active ? "page" : undefined}
                       aria-label={label}
                       aria-describedby={planned ? `${navigationId}-planned` : undefined}
@@ -141,7 +246,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                           Заплановано
                         </span>
                       ) : badge ? (
-                        <span className="grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[9px] font-semibold text-white">
+                        <span className="grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">
                           {badge}
                         </span>
                       ) : (
@@ -171,13 +276,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                 <Network className="h-4 w-4" />
               </div>
               <div>
-                <p className="text-[11px] font-semibold text-slate-100">LOCAL_LAN</p>
-                <p className="text-[9px] text-slate-400">Локальний профіль виконання</p>
+                <p className="text-[11px] font-semibold text-slate-100">Локальна мережа</p>
+                <p className="text-[11px] text-slate-400">Працює без інтернету</p>
               </div>
             </div>
-            <p className="mt-3 border-t border-white/[0.055] pt-3 text-[10px] leading-4 text-slate-500">
-              Стан сервісів і з’єднань показують відповідні робочі сторінки після фактичної перевірки.
-            </p>
           </div>
           <div className="mt-3 flex items-center justify-between px-1 text-[9px] text-slate-700">
             <span>© 2026 NEXOLAB</span>

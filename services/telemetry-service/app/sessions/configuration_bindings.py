@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from uuid import uuid4
 
 from sqlalchemy import select
@@ -22,6 +23,7 @@ from app.sessions.production_contract import (
     EXPECTED_PRODUCTION_SERIES_COUNT,
     PRODUCTION_CHANNEL_BY_IDENTITY,
     PRODUCTION_CHANNELS,
+    ProductionChannel,
 )
 from app.sessions.repository import SessionConflictError
 from app.sessions.time_utils import as_utc
@@ -34,6 +36,7 @@ class BindingRepositoryMixin:
         payload: SessionBindingCreate,
         *,
         idempotency_key: str,
+        commissioned_options: Callable[[str], tuple[ProductionChannel, ...]] | None = None,
     ) -> BindingMutationResult:
         normalized_key = self._normalize_idempotency_key(idempotency_key)
         identity = (
@@ -42,17 +45,18 @@ class BindingRepositoryMixin:
             payload.channel_id,
             payload.metric,
         )
-        specification = PRODUCTION_CHANNEL_BY_IDENTITY.get(identity)
-        if specification is None:
-            raise SessionConflictError(
-                "unknown_production_channel",
-                "binding does not match the validated production channel contract",
-            )
-        if payload.unit is not None and payload.unit != specification.unit:
-            raise SessionConflictError(
-                "binding_unit_mismatch",
-                f"channel {payload.channel_id!r} requires unit {specification.unit!r}",
-            )
+        # Re-read the authority before locking the session. A committed command can
+        # be replayed after its instrument is removed, even with the agent offline.
+        if commissioned_options is None:
+            specification = PRODUCTION_CHANNEL_BY_IDENTITY.get(identity)
+        elif self.has_committed_command(session_id, normalized_key):
+            specification = None
+        else:
+            matches = [
+                channel for channel in commissioned_options(self._organization_id)
+                if channel.identity == identity
+            ]
+            specification = matches[0] if len(matches) == 1 else None
 
         with Session(self._engine, expire_on_commit=False) as db_session:
             try:
@@ -71,10 +75,21 @@ class BindingRepositoryMixin:
                             )
                         binding_id = str(existing_event.payload["binding_id"])
                         binding = db_session.get(SessionChannelBinding, binding_id)
-                        if binding is None:
+                        if binding is None or binding.session_id != session_id:
                             raise SessionConflictError(
                                 "binding_replay_conflict",
                                 "idempotent binding result is no longer available",
+                            )
+                        if (
+                            existing_event.payload.get("identity") != list(identity)
+                            or existing_event.payload.get("analog_mode") != payload.analog_mode
+                            or (payload.unit is not None and payload.unit != binding.unit)
+                            or ("unit" in existing_event.payload
+                                and existing_event.payload["unit"] != payload.unit)
+                        ):
+                            raise SessionConflictError(
+                                "idempotency_key_reused",
+                                "Idempotency-Key was used for another binding",
                             )
                         return self._detach_binding_result(
                             db_session,
@@ -84,6 +99,30 @@ class BindingRepositoryMixin:
                             replayed=True,
                         )
 
+                    if specification is None or (
+                        commissioned_options is not None and record.node_id != specification.node_id
+                    ):
+                        raise SessionConflictError(
+                            "unknown_production_channel",
+                            "binding does not match the validated production channel contract",
+                        )
+                    if (
+                        commissioned_options is not None or payload.unit is not None
+                    ) and payload.unit != specification.unit:
+                        raise SessionConflictError(
+                            "binding_unit_mismatch",
+                            f"channel {payload.channel_id!r} requires unit {specification.unit!r}",
+                        )
+                    if payload.analog_mode != specification.analog_mode:
+                        raise SessionConflictError(
+                            "binding_analog_mode_mismatch",
+                            "The selected analog input range must match the current configuration",
+                        )
+                    metadata = (
+                        specification.metadata
+                        if commissioned_options is not None
+                        else {**payload.binding_metadata, **specification.metadata}
+                    )
                     state = self._assert_configuration_change_allowed(record, payload)
                     binding = db_session.scalar(
                         select(SessionChannelBinding)
@@ -102,6 +141,7 @@ class BindingRepositoryMixin:
                             "the channel is already bound to this session",
                         )
 
+                    previous_interval: dict[str, str | None] | None = None
                     if binding is None:
                         binding = SessionChannelBinding(
                             id=str(uuid4()),
@@ -111,10 +151,7 @@ class BindingRepositoryMixin:
                             channel_id=payload.channel_id,
                             metric=payload.metric,
                             unit=specification.unit,
-                            binding_metadata={
-                                **payload.binding_metadata,
-                                **specification.metadata,
-                            },
+                            binding_metadata=metadata,
                             activated_at=(
                                 payload.occurred_at
                                 if state in ACTIVE_STATES
@@ -125,11 +162,18 @@ class BindingRepositoryMixin:
                         )
                         db_session.add(binding)
                     else:
-                        binding.unit = specification.unit
-                        binding.binding_metadata = {
-                            **payload.binding_metadata,
-                            **specification.metadata,
-                        }
+                        # #1937: a re-added channel reopens its row (its limits stay keyed to it); the closed
+                        # interval is recorded in this event before it is reopened
+                        # A released interval may reopen, but its unit is immutable.
+                        # Reject cross-unit reuse before the evidence guard fires.
+                        if binding.unit != specification.unit:
+                            raise SessionConflictError(
+                                "binding_historical_unit_mismatch",
+                                "This input used a different unit in this session. "
+                                "Start a new session for the new unit.",
+                            )
+                        previous_interval = _interval_payload(binding)
+                        binding.binding_metadata = metadata
                         binding.activated_at = (
                             payload.occurred_at if state in ACTIVE_STATES else None
                         )
@@ -156,7 +200,10 @@ class BindingRepositoryMixin:
                         payload={
                             "binding_id": binding.id,
                             "identity": list(identity),
+                            "unit": payload.unit,
+                            "analog_mode": payload.analog_mode,
                             "config_snapshot_id": snapshot.id if snapshot else None,
+                            "previous_interval": previous_interval,
                         },
                     )
                     audit = self._audit_for_configuration_event(
@@ -235,6 +282,7 @@ class BindingRepositoryMixin:
                         )
                     }
                     added_ids: list[str] = []
+                    reopened_intervals: dict[str, dict[str, str | None]] = {}
                     for specification in PRODUCTION_CHANNELS:
                         binding = existing_by_identity.get(specification.identity)
                         if binding is not None and binding.released_at is None:
@@ -262,6 +310,7 @@ class BindingRepositoryMixin:
                             )
                             db_session.add(binding)
                         else:
+                            reopened_intervals[binding.id] = _interval_payload(binding)
                             binding.unit = specification.unit
                             binding.binding_metadata = {
                                 **payload.binding_metadata,
@@ -300,6 +349,7 @@ class BindingRepositoryMixin:
                         entity_id=session_id,
                         payload={
                             "added_binding_ids": added_ids,
+                            "reopened_binding_intervals": reopened_intervals,
                             "binding_count": len(bindings),
                             "expected_series_count": (
                                 EXPECTED_PRODUCTION_SERIES_COUNT
@@ -417,6 +467,8 @@ class BindingRepositoryMixin:
                     payload={
                         "binding_id": binding_id,
                         "config_snapshot_id": snapshot.id if snapshot else None,
+                        # #1937: the closed interval, kept in the append-only event log
+                        "interval": _interval_payload(binding),
                     },
                 )
                 audit = self._audit_for_configuration_event(
@@ -454,3 +506,11 @@ class BindingRepositoryMixin:
             for item in items:
                 db_session.expunge(item)
             return items
+
+
+def _interval_payload(binding: SessionChannelBinding) -> dict[str, str | None]:
+    """#1937: a binding interval as recorded in the append-only session event log."""
+    return {
+        "activated_at": as_utc(binding.activated_at).isoformat() if binding.activated_at else None,
+        "released_at": as_utc(binding.released_at).isoformat() if binding.released_at else None,
+    }

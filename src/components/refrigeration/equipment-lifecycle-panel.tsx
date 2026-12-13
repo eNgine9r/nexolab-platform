@@ -31,9 +31,9 @@ import type {
 } from "@/features/refrigeration/equipment-repository";
 
 const lifecycleLabel = {
-  active: "Active",
-  maintenance: "Maintenance",
-  retired: "Retired",
+  active: "Активне",
+  maintenance: "Обслуговування",
+  retired: "Виведене з експлуатації",
 } as const;
 
 const lifecycleTone = {
@@ -101,7 +101,7 @@ export function EquipmentLifecyclePanel({
     } catch (error) {
       setNotice({
         tone: "error",
-        message: error instanceof Error ? error.message : "Lifecycle-дані не завантажено.",
+        message: error instanceof Error ? error.message : "Дані паспорта не завантажено.",
       });
     } finally {
       setLoading(false);
@@ -167,12 +167,12 @@ export function EquipmentLifecyclePanel({
             {lifecycleLabel[equipment.lifecycleStatus]}
           </span>
           <span className="text-[11px] text-slate-500">
-            Паспорт v{equipment.version} · {equipment.laboratory ?? "Лабораторію не задано"}
+            Паспорт, версія {equipment.version} · {equipment.laboratory ?? "Лабораторію не задано"}
             {equipment.zone ? ` · ${equipment.zone}` : ""}
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <IconButton label="Оновити lifecycle-дані" onClick={() => void refresh()} disabled={loading}>
+          <IconButton label="Оновити прив’язки датчиків" onClick={() => void refresh()} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </IconButton>
           {canManage && repository && mutable ? (
@@ -211,7 +211,8 @@ export function EquipmentLifecyclePanel({
       {equipment.lifecycleStatus === "retired" ? (
         <div className="mb-3 flex items-start gap-2 rounded-xl border border-slate-400/15 bg-slate-400/[0.06] p-3 text-xs text-slate-300">
           <Wrench className="mt-0.5 h-4 w-4 shrink-0" />
-          Обладнання виведено з експлуатації. Паспорт, фото, bindings і схема доступні лише для аудиту.
+          Обладнання виведено з експлуатації. Паспорт, фото, прив’язки датчиків і схема доступні лише для
+          аудиту.
         </div>
       ) : null}
 
@@ -221,7 +222,7 @@ export function EquipmentLifecyclePanel({
           <InfoRow label="Зона" value={equipment.zone ?? "Не задано"} />
           <InfoRow label="Камера" value={chamberLabel} />
           <InfoRow label="Джерело даних" value={equipment.transportNodeId ?? "Не визначено"} />
-          <InfoRow label="Lifecycle" value={lifecycleLabel[equipment.lifecycleStatus]} />
+          <InfoRow label="Стан" value={lifecycleLabel[equipment.lifecycleStatus]} />
         </LifecycleCard>
 
         <LifecycleCard icon={Camera} title="Історія фотографій">
@@ -258,7 +259,7 @@ export function EquipmentLifecyclePanel({
           )}
         </LifecycleCard>
 
-        <LifecycleCard icon={Link2} title={`Sensor bindings · ${bindings.length}`}>
+        <LifecycleCard icon={Link2} title={`Датчики вітрини · ${bindings.length}`}>
           {bindings.length ? (
             <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
               {bindings.map((binding) => (
@@ -270,8 +271,12 @@ export function EquipmentLifecyclePanel({
                     <Link2 className="h-3.5 w-3.5" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-[11px] font-medium text-slate-200">
-                      {binding.label} · {binding.channelId}
+                    <p className="truncate text-[11px] font-medium text-slate-200" title={binding.channelId}>
+                      {/* the metric is not known here, so no automatic name is guessed; the ID is a detail */}
+                      {binding.label.trim() || binding.channelId}
+                      {binding.label.trim() && binding.label.trim() !== binding.channelId ? (
+                        <span className="ml-1 font-mono text-[9px] text-slate-500">{binding.channelId}</span>
+                      ) : null}
                     </p>
                     <p className="text-[9px] text-slate-600">
                       {binding.slotKey} · полиця {binding.shelf} · позиція {binding.position}
@@ -281,7 +286,7 @@ export function EquipmentLifecyclePanel({
               ))}
             </div>
           ) : (
-            <EmptyState text="Активних bindings немає." />
+            <EmptyState text="Активних прив’язок датчиків немає." />
           )}
           <p className="mt-3 rounded-xl border border-cyan-300/10 bg-cyan-300/[0.035] px-3 py-2 text-[10px] leading-relaxed text-slate-500">
             Додавання, заміна та видалення датчиків виконуються на підкладці в режимі редагування. Усі зміни

@@ -10,6 +10,7 @@ from app.commissioning.activation_client import (
     DeviceAgentActivationError,
 )
 from app.commissioning.activation_repository import CommissioningActivationRepository
+from app.commissioning.catalog import section_probe_count
 from app.commissioning.models import EquipmentCommissioningActivationAttempt
 from app.refrigeration.controller_binding_repository import (
     ControllerBindingError,
@@ -67,7 +68,7 @@ class CommissioningActivationService:
                 prepared.attempt.id,
                 organization_id=organization_id,
                 state="recovery_required",
-                evidence={"activation": activation, **_safety_evidence()},
+                evidence={"activation": activation, **_safety_evidence(command)},
                 audit_event=completed_audit_event,
             )
         if activation["state"] == "rolled_back":
@@ -75,16 +76,23 @@ class CommissioningActivationService:
                 prepared.attempt.id,
                 organization_id=organization_id,
                 state="rolled_back",
-                evidence={"activation": activation, **_safety_evidence()},
+                evidence={"activation": activation, **_safety_evidence(command)},
                 audit_event=completed_audit_event,
             )
 
         try:
-            health, telemetry = self._await_runtime_evidence(
-                command=command,
-                activation=activation,
-                started_at=prepared.attempt.started_at,
-            )
+            if section_probe_count(command.profile_id) == 0:
+                # No probe is attached: nothing is polled and no telemetry will arrive. The
+                # agent's own activation result (device registered, zero polling targets) is
+                # the evidence; a probe is verified with a real reading when it is added (#2236).
+                health = {"status": "not_required", "reason": "controller_without_probes", "target_ids": []}
+                telemetry = {"status": "not_required", "reason": "controller_without_probes"}
+            else:
+                health, telemetry = self._await_runtime_evidence(
+                    command=command,
+                    activation=activation,
+                    started_at=prepared.attempt.started_at,
+                )
         except DeviceAgentActivationError as error:
             return self._rollback_after_failure(
                 prepared.attempt,
@@ -121,7 +129,7 @@ class CommissioningActivationService:
                 "health": health,
                 "telemetry": telemetry,
                 "binding": binding,
-                **_safety_evidence(),
+                **_safety_evidence(command),
             },
             audit_event=completed_audit_event,
         )
@@ -173,6 +181,12 @@ class CommissioningActivationService:
         audit_event: AuditEventInput,
     ) -> dict[str, object]:
         plan = attempt.plan
+        if plan.get("binding_kind") == "standalone_instrument":
+            return {
+                "kind": "standalone_instrument",
+                "session_id": attempt.session_id,
+                "telemetry_equipment_id": activation["telemetry_equipment_id"],
+            }
         if plan.get("binding_kind") != "refrigeration_controller":
             return {
                 "kind": "commissioning_target",
@@ -242,7 +256,7 @@ class CommissioningActivationService:
                 "activation": activation,
                 "failure": failure,
                 "rollback": rollback,
-                **_safety_evidence(),
+                **_safety_evidence(command),
             },
             audit_event=completed_audit_event,
         )
@@ -267,13 +281,14 @@ def _unknown_mutation_evidence(
             "message": error.message,
             "mutation_state": "unknown_recovery_required",
         },
-        **_safety_evidence(),
+        **_safety_evidence(command),
     }
 
 
-def _safety_evidence() -> dict[str, object]:
+def _safety_evidence(command: DeviceAgentActivationCommand) -> dict[str, object]:
+    from app.commissioning.activation_client import polling_mode
     return {
-        "polling_mode": "read_only_fc03",
+        "polling_mode": polling_mode(command.profile_id, command.profile_version),
         "modbus_writes": "none",
         "hardware_writes": "none",
         "controller_parameter_changes": "none",

@@ -1,3 +1,4 @@
+import { metricLabel } from "@/features/charts/operator-names";
 import {
   buildTelemetryPointHierarchy,
   telemetryPointSelectionKey,
@@ -54,7 +55,7 @@ export function liveDashboardInventoryToTelemetryPointDescriptor(
     channelId: item.channel_id,
     channelLabel: item.channel_name,
     metric: item.metric,
-    metricLabel: item.metric,
+    metricLabel: metricLabel(item.metric),
     unit: item.native_unit,
   };
 }

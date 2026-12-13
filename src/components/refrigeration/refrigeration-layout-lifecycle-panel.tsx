@@ -15,6 +15,7 @@ import {
 
 import { RefrigerationIconButton } from "@/components/refrigeration/refrigeration-icon-button";
 import type { RefrigerationEquipment } from "@/data/refrigeration";
+import { layoutIssuesText } from "@/features/refrigeration/layout-repository";
 import type {
   PublishedLayoutRevision,
   RefrigerationLayoutDraft,
@@ -188,6 +189,23 @@ export function RefrigerationLayoutLifecyclePanel({
     onServerMutation();
   };
 
+  if (!loading && !draft) {
+    // #1918: a failed load used to leave an endless spinner; say what failed and offer a retry
+    return (
+      <div
+        className="rounded-2xl border border-amber-400/25 bg-amber-500/10 p-5 text-xs text-amber-100"
+        role="alert"
+        data-testid="layout-lifecycle-load-error"
+      >
+        <AlertTriangle className="mr-2 inline h-4 w-4" />
+        {error ?? "Не вдалося завантажити фото, публікацію та історію схеми."}
+        <button type="button" className="secondary-button mt-3 block" onClick={() => void load()}>
+          Повторити
+        </button>
+      </div>
+    );
+  }
+
   if (loading || !draft) {
     return (
       <div className="rounded-2xl border border-cyan-400/15 bg-[#08182e]/90 p-5 text-xs text-cyan-200">
@@ -208,7 +226,7 @@ export function RefrigerationLayoutLifecyclePanel({
             <div>
               <div className="flex items-center gap-2">
                 <ImagePlus className="h-4 w-4 text-cyan-300" />
-                <h3 className="text-xs font-semibold text-white">Production-фото</h3>
+                <h3 className="text-xs font-semibold text-white">Фото схеми</h3>
               </div>
               <p className="mt-1 text-[10px] text-slate-500">JPEG, PNG або WebP · максимум 1,5 МБ</p>
             </div>
@@ -218,12 +236,12 @@ export function RefrigerationLayoutLifecyclePanel({
                   ref={photoInput}
                   type="file"
                   accept="image/jpeg,image/png,image/webp"
-                  aria-label="Вибрати production-фото обладнання"
+                  aria-label="Вибрати фото обладнання для схеми"
                   className="sr-only"
                   onChange={uploadPhoto}
                 />
                 <RefrigerationIconButton
-                  label={draft.image ? "Замінити production-фото" : "Завантажити production-фото"}
+                  label={draft.image ? "Замінити фото схеми" : "Завантажити фото схеми"}
                   onClick={() => photoInput.current?.click()}
                   disabled={action !== "idle" || mode === "edit"}
                   tone="info"
@@ -333,12 +351,15 @@ function Feedback({ tone, children }: { tone: "error" | "success"; children: Rea
   );
 }
 
-function repositoryErrorMessage(error: { code: string; issues?: Array<{ message: string }> }): string {
+function repositoryErrorMessage(error: {
+  code: string;
+  issues?: readonly { code?: string; message: string; sensorId?: string }[];
+}): string {
   if (error.code === "LAYOUT_VERSION_CONFLICT") {
     return "Схему вже змінив інший оператор. Оновіть сторінку та повторіть дію.";
   }
   if (error.code === "LAYOUT_VALIDATION_FAILED") {
-    return error.issues?.map((issue) => issue.message).join(" ") || "Схема не пройшла перевірку.";
+    return (error.issues && layoutIssuesText(error.issues)) || "Схема не пройшла перевірку.";
   }
   return "Операцію зі схемою обладнання не виконано.";
 }

@@ -1,0 +1,21 @@
+import { isSeriesReporting } from "@/features/telemetry/series-activity";
+import type { TelemetrySample } from "@/lib/telemetry/types";
+import { isTemperatureProbeSample } from "@/lib/telemetry/temperature-channel";
+
+/**
+ * #2017 (#1963): temperature channels for the Overview grid. A channel of equipment that is still acquired keeps its
+ * tile, including current failures (which sort first); a channel without any record for a day belongs to replaced or
+ * removed equipment and leaves the working list. Its history stays available in Live Data.
+ */
+export function overviewTileSamples(samples: readonly TelemetrySample[], now: number): TelemetrySample[] {
+  return samples
+    .filter(isTemperatureProbeSample)
+    .filter((sample) => isSeriesReporting(sample, now))
+    .filter(
+      (sample) =>
+        sample.quality === "valid" ||
+        sample.quality === "sensor_error" ||
+        sample.quality === "communication_error" ||
+        sample.alarm !== null,
+    );
+}

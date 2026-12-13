@@ -34,6 +34,8 @@ import {
   createInitialWizardForm,
   isWizardStepValid,
   getWizardInvalidStep,
+  sessionNodeId,
+  wizardLimitRules,
   isWizardBindingValid,
   WIZARD_STEPS,
   type SessionWizardForm,
@@ -61,6 +63,17 @@ function sameSelection(left: readonly string[], right: readonly string[]): boole
   return left.every((value) => rightSet.has(value));
 }
 
+function sameBinding(left: SessionBindingOption, right: SessionBindingOption): boolean {
+  return (
+    bindingIdentity(left) === bindingIdentity(right) &&
+    left.device_type === right.device_type &&
+    left.analog_mode === right.analog_mode &&
+    left.profile_version === right.profile_version &&
+    left.register_key === right.register_key &&
+    left.register_address === right.register_address
+  );
+}
+
 export function SessionWizard() {
   const router = useRouter();
   const account = usePlatformAccount();
@@ -78,7 +91,12 @@ export function SessionWizard() {
   const completed = useRef(false);
   const [step, setStep] = useState(restored?.step ?? 0);
   const selectionEnabled = step >= 3;
-  const [form, setForm] = useState<SessionWizardForm>(() => restored?.form ?? createInitialWizardForm());
+  const signedInIdentity = account?.security.session?.identity;
+  const [form, setForm] = useState<SessionWizardForm>(
+    () =>
+      restored?.form ??
+      createInitialWizardForm(signedInIdentity?.displayName ?? signedInIdentity?.email ?? null),
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const [createdSessionId, setCreatedSessionId] = useState<string | null>(
@@ -96,6 +114,7 @@ export function SessionWizard() {
     enabled: selectionEnabled,
     organizationId: configuredOrganizationId,
     credentialProvider: inventoryCredentials,
+    includeObserved: true,
   });
   const submission = useRef<AbortController | null>(null);
   const releaseSubmission = useRef<(() => void) | null>(null);
@@ -147,7 +166,7 @@ export function SessionWizard() {
       .catch((nextError: unknown) => {
         if (controller.signal.aborted) return;
         setBindingOptionsError(
-          nextError instanceof Error ? nextError : new Error("Не вдалося завантажити session contract."),
+          nextError instanceof Error ? nextError : new Error("Не вдалося завантажити параметри сесії."),
         );
         setBindingOptionsStatus("error");
       });
@@ -170,14 +189,12 @@ export function SessionWizard() {
         : "loading";
   const selectionError = bindingOptionsError ?? inventory.error;
   const selectedKeyCount = new Set(form.selectedTelemetryKeys).size;
-  const baseStepValid = useMemo(() => isWizardStepValid(step, form), [form, step]);
-  const stepValid =
-    step === 3
-      ? baseStepValid &&
-        selectionStatus === "ready" &&
-        selectedBindings.length === selectedKeyCount &&
-        selectedKeyCount > 0
-      : baseStepValid;
+  const selectionReady =
+    selectionStatus === "ready" && selectedBindings.length === selectedKeyCount && selectedKeyCount > 0;
+  const stepValid = isWizardStepValid(step, form, selectedBindings) && (!selectionEnabled || selectionReady);
+  const reviewBindings = formFrozen
+    ? (restored?.operation.bindingSnapshot ?? selectedBindings)
+    : selectedBindings;
 
   const update = <K extends keyof SessionWizardForm>(key: K, value: SessionWizardForm[K]) => {
     setForm((current) => ({ ...current, [key]: value }));
@@ -192,9 +209,12 @@ export function SessionWizard() {
 
   const submit = async () => {
     if (submission.current) return;
-    const invalidStep = getWizardInvalidStep(operation.current.formSnapshot ?? form);
+    // A frozen snapshot is replayed unchanged with its idempotency keys: it was validated when it was frozen, and
+    // re-validating it under newer rules (#1933: required personnel) would leave an interrupted creation with no
+    // way to finish, because the frozen fields cannot be edited. The server validates the payload again.
+    const invalidStep = operation.current.formSnapshot ? null : getWizardInvalidStep(form, selectedBindings);
     if (invalidStep !== null) {
-      if (!operation.current.formSnapshot) setStep(invalidStep);
+      setStep(invalidStep);
       setError(
         new Error(`Перевірте дані кроку «${WIZARD_STEPS[invalidStep]}» перед створенням випробування.`),
       );
@@ -208,34 +228,53 @@ export function SessionWizard() {
     setError(null);
     try {
       const sessionClient = createSessionApiClient({ organizationId: configuredOrganizationId });
-      if (
-        !operation.current.bindingSnapshot &&
-        (selectionStatus !== "ready" ||
-          selectedBindings.length === 0 ||
-          selectedBindings.length !== selectedKeyCount)
-      ) {
-        throw new Error(
-          "Telemetry selection застарів або не відповідає валідованому session contract. Оновіть вибір.",
+      // Recheck before the first POST. Interrupted requests replay the original frozen payload and keys.
+      if (!operation.current.bindingSnapshot) {
+        if (!selectionReady) {
+          setStep(3);
+          throw new Error("Вибір каналів застарів або більше не дозволений для сесій. Оновіть вибір.");
+        }
+        let options: SessionBindingOption[];
+        try {
+          options = await sessionClient.listProductionBindingOptions(controller.signal);
+        } catch (cause) {
+          if (controller.signal.aborted) return;
+          setStep(3);
+          setBindingOptionsStatus("error");
+          setBindingOptionsError(cause instanceof Error ? cause : new Error("Не вдалося перевірити канали."));
+          return;
+        }
+        if (controller.signal.aborted) return;
+        const current = buildSessionTelemetrySelectionModel(
+          hierarchyOrganizationId,
+          inventory.items,
+          options,
         );
+        const checked = resolveSelectedSessionBindings(current, form.selectedTelemetryKeys);
+        if (
+          checked.length !== selectedBindings.length ||
+          !checked.every((binding, index) => sameBinding(binding, selectedBindings[index]))
+        ) {
+          setBindingOptions(options);
+          update("selectedTelemetryKeys", []);
+          setStep(3);
+          throw new Error("Доступність або конфігурація каналів змінилася. Підтвердьте вибір знову.");
+        }
       }
 
       if (operation.current.selectionKeys) {
         if (!sameSelection(operation.current.selectionKeys, form.selectedTelemetryKeys)) {
           throw new Error(
-            "Draft уже створено з попереднім telemetry selection. Повторіть операцію з початковим вибором без зміни каналів.",
+            "Чернетку вже створено з попереднім вибором каналів. Повторіть операцію з тим самим вибором.",
           );
         }
       } else {
         operation.current.selectionKeys = [...form.selectedTelemetryKeys];
       }
 
-      const frozenBindings =
-        operation.current.bindingSnapshot ??
-        resolveSelectedSessionBindings(selectionModel, operation.current.selectionKeys);
+      const frozenBindings = operation.current.bindingSnapshot ?? selectedBindings;
       if (frozenBindings.length !== operation.current.selectionKeys.length) {
-        throw new Error(
-          "Збережений telemetry selection більше не доступний у поточному локальному inventory.",
-        );
+        throw new Error("Збережені канали більше не доступні в системі.");
       }
 
       if (!frozenBindings.every(isWizardBindingValid)) {
@@ -267,7 +306,8 @@ export function SessionWizard() {
             session_number: submittedForm.sessionNumber.trim(),
             title: submittedForm.title.trim(),
             test_object: submittedForm.testObject.trim(),
-            node_id: "edge-01",
+            // #1938: the node of the selected channels, not a fixed "edge-01"
+            node_id: sessionNodeId(frozenBindings) ?? "edge-01",
             customer: submittedForm.customer.trim(),
             model: submittedForm.model.trim(),
             serial_number: submittedForm.serialNumber.trim(),
@@ -276,9 +316,10 @@ export function SessionWizard() {
             operator_id: submittedForm.operatorId.trim() || null,
             responsible_engineer_id: submittedForm.engineerId.trim() || null,
             metadata_payload: {
-              sampling_policy: {
-                interval_seconds: submittedForm.samplingSeconds,
-                mode: "fixed_interval",
+              // #1938: the device agent sets the polling cycle; this is the operator's expected interval only
+              expected_data_interval: {
+                seconds: submittedForm.samplingSeconds,
+                acquisition: "device-agent",
               },
               stage_plan: submittedForm.stages,
               telemetry_selection_count: frozenBindings.length,
@@ -320,6 +361,7 @@ export function SessionWizard() {
             channel_id: binding.channel_id,
             metric: binding.metric,
             unit: binding.unit,
+            ...(binding.analog_mode != null ? { analog_mode: binding.analog_mode } : {}),
             binding_metadata: {
               source: "nexolab-dashboard-wizard-v2",
               selection_mode: "telemetry-point-selector",
@@ -335,35 +377,18 @@ export function SessionWizard() {
         throw new Error(
           "Не вдалося зберегти стан створення. Перевірте доступ до сховища браузера й повторіть спробу.",
         );
-      await sessionClient.addLimitSet(
-        sessionId,
-        {
-          ...createOperatorCommand("Created initial laboratory limit version from wizard"),
-          limits: [
-            {
-              metric: "temperature.probe",
-              unit: "degC",
-              lower_limit: submittedForm.temperatureLower,
-              upper_limit: submittedForm.temperatureUpper,
-              hysteresis: submittedForm.temperatureHysteresis,
-              duration_seconds: submittedForm.temperatureDurationSeconds,
-              payload: { applies_to: ["106-03", "106-04"] },
-            },
-            {
-              metric: "electrical.power.active",
-              unit: "W",
-              upper_limit: submittedForm.powerUpper,
-              hysteresis: 50,
-              duration_seconds: 30,
-              payload: {
-                applies_to: ["LE01MP-200", "LE01MP-201", "LE01MP-202", "LE01MP-203"],
-              },
-            },
-          ],
-        },
-        operation.current.limitsKey,
-        controller.signal,
-      );
+      const limitRules = wizardLimitRules(submittedForm, frozenBindings);
+      if (limitRules.length > 0) {
+        await sessionClient.addLimitSet(
+          sessionId,
+          {
+            ...createOperatorCommand("Created initial laboratory limit version from wizard"),
+            limits: limitRules,
+          },
+          operation.current.limitsKey,
+          controller.signal,
+        );
+      }
       if (controller.signal.aborted) return;
 
       completed.current = true;
@@ -457,7 +482,7 @@ export function SessionWizard() {
         </div>
         <div className="mt-5 rounded-2xl border border-cyan-300/10 bg-cyan-400/[0.035] p-4 text-[10px] leading-5 text-slate-400">
           <ShieldCheck className="mr-2 inline h-4 w-4 text-cyan-300" />
-          Реальний draft і стабільні idempotency keys для повторної доставки.
+          Буде створено реальну чернетку; повтор не створить дубліката.
         </div>
       </aside>
 
@@ -468,7 +493,7 @@ export function SessionWizard() {
           </p>
           <h1 className="mt-2 text-2xl font-semibold text-white">{WIZARD_STEPS[step]}</h1>
           <p className="mt-2 text-[11px] leading-5 text-slate-500">
-            Конфігурація версіонується, а під час start фіксується immutable snapshot.
+            Конфігурація зберігається з версіями, а під час запуску фіксується її незмінна копія.
           </p>
         </div>
 
@@ -498,9 +523,20 @@ export function SessionWizard() {
             />
           )}
           {step === 4 && <SamplingStep form={form} update={update} />}
-          {step === 5 && <LimitsStep form={form} update={update} />}
+          {step > 3 && !formFrozen && !selectionReady && (
+            <p role="status" className="mb-4 text-sm text-amber-300">
+              {selectionStatus === "loading"
+                ? "Перевіряємо вибрані канали…"
+                : "Поверніться до кроку «Обладнання» й оновіть вибір каналів."}
+            </p>
+          )}
+          {step === 5 && selectionReady && (
+            <LimitsStep form={form} update={update} bindings={selectedBindings} />
+          )}
           {step === 6 && <StagesStep form={form} update={update} />}
-          {step === 7 && <ReviewStep form={form} />}
+          {step === 7 && (formFrozen || selectionReady) && (
+            <ReviewStep form={form} bindings={reviewBindings} />
+          )}
 
           {error && (
             <div className="mt-5 rounded-2xl border border-red-300/15 bg-red-400/[0.045] p-4">
@@ -508,8 +544,8 @@ export function SessionWizard() {
               <p className="mt-1 text-[10px] leading-5 text-slate-400">{error.message}</p>
               {createdSessionId && (
                 <p className="mt-2 font-mono text-[9px] text-cyan-300">
-                  Draft {createdSessionId} уже існує; повтор використає ті самі ключі та початковий telemetry
-                  selection.
+                  Чернетка {createdSessionId} уже існує; повтор використає той самий вибір каналів без
+                  дублювання.
                 </p>
               )}
             </div>
@@ -537,7 +573,7 @@ export function SessionWizard() {
           ) : (
             <button
               className="primary-button gap-2 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={submitting || selectedKeyCount === 0}
+              disabled={submitting || selectedKeyCount === 0 || (!formFrozen && !selectionReady)}
               onClick={() => void submit()}
             >
               {submitting ? (
@@ -545,7 +581,7 @@ export function SessionWizard() {
               ) : (
                 <CheckCircle2 className="h-4 w-4" />
               )}
-              {createdSessionId ? "Повторити без дублювання" : "Створити реальний draft"}
+              {createdSessionId ? "Повторити без дублювання" : "Створити чернетку"}
             </button>
           )}
         </div>

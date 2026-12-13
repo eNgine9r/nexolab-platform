@@ -93,6 +93,52 @@ describe("refrigeration structural cache sharing", () => {
     expect(firstRaw.list).toHaveBeenCalledTimes(2);
   });
 
+  it("#2239: offers the «Поза роботою» write only when the wrapped repository has it", () => {
+    const plain = createCachedRefrigerationEquipmentRepository(equipmentRepository([equipment]), scope);
+    const capable = createCachedRefrigerationEquipmentRepository(
+      { ...equipmentRepository([equipment]), setOutOfService: vi.fn() },
+      scope,
+    );
+
+    expect(plain.setOutOfService).toBeUndefined();
+    expect(typeof capable.setOutOfService).toBe("function");
+  });
+
+  it("#2239: reads the record from the server again after a declared or a refused «Поза роботою» write", async () => {
+    const raw = equipmentRepository([equipment]);
+    const until = "2099-01-01T00:00:00.000Z";
+    const setOutOfService = vi
+      .fn()
+      .mockResolvedValueOnce({ ...equipment, version: equipment.version + 1, outOfServiceUntil: until })
+      .mockRejectedValueOnce(Object.assign(new Error("conflict"), { code: "equipment_version_conflict" }))
+      .mockRejectedValueOnce(Object.assign(new Error("offline"), { code: "request_failed" }));
+    const repository = createCachedRefrigerationEquipmentRepository({ ...raw, setOutOfService }, scope);
+
+    await repository.get(equipment.id);
+    await repository.get(equipment.id);
+    expect(raw.get).toHaveBeenCalledTimes(1);
+
+    // a successful write: the cached record and catalogue are outdated
+    await repository.setOutOfService!(equipment.id, until, equipment.version);
+    await repository.get(equipment.id);
+    expect(raw.get).toHaveBeenCalledTimes(2);
+
+    // a version conflict: someone else changed the record, so the recovery read must reach the server
+    await expect(repository.setOutOfService!(equipment.id, null, equipment.version)).rejects.toThrow(
+      "conflict",
+    );
+    await repository.get(equipment.id);
+    expect(raw.get).toHaveBeenCalledTimes(3);
+
+    // any other failure changed nothing: the cached record is still good
+    await expect(repository.setOutOfService!(equipment.id, null, equipment.version)).rejects.toThrow(
+      "offline",
+    );
+    await repository.get(equipment.id);
+    expect(raw.get).toHaveBeenCalledTimes(3);
+    expect(setOutOfService).toHaveBeenCalledTimes(3);
+  });
+
   it("deduplicates layout reads across runtime repositories and invalidates after save", async () => {
     const draft = layoutDraft(equipment.id);
     const firstRaw = layoutRepository(draft);
@@ -120,6 +166,114 @@ describe("refrigeration structural cache sharing", () => {
 
     expect(secondRaw.saveDraft).toHaveBeenCalledTimes(1);
     expect(firstRaw.getPublished).toHaveBeenCalledTimes(2);
+  });
+
+  it("reads the current scheme past the cache when a fresh read is asked for (#2173)", async () => {
+    const opened = layoutDraft(equipment.id);
+    const savedByColleague = { ...opened, version: 2, placements: [{ sensorId: "101-01", x: 0.4, y: 0.3 }] };
+    const getDraft = vi
+      .fn<RefrigerationLayoutRepository["getDraft"]>()
+      .mockResolvedValueOnce({ ok: true, value: opened })
+      .mockResolvedValue({ ok: true, value: savedByColleague });
+    const cachedRepository = createCachedLayoutRepository({ ...layoutRepository(opened), getDraft }, scope);
+
+    expect(await cachedRepository.getDraft(equipment.id)).toEqual({ ok: true, value: opened });
+    // the ordinary read is still the cached one
+    expect(await cachedRepository.getDraft(equipment.id)).toEqual({ ok: true, value: opened });
+    expect(getDraft).toHaveBeenCalledTimes(1);
+
+    expect(await cachedRepository.getDraft(equipment.id, { fresh: true })).toEqual({
+      ok: true,
+      value: savedByColleague,
+    });
+    expect(getDraft).toHaveBeenCalledTimes(2);
+    // the cached read is not handed the options of the caller
+    expect(getDraft.mock.calls[1]).toEqual([equipment.id]);
+    // nothing older stays behind: the next ordinary read asks the server too
+    expect(await cachedRepository.getDraft(equipment.id)).toEqual({ ok: true, value: savedByColleague });
+    expect(getDraft).toHaveBeenCalledTimes(3);
+  });
+
+  it("reads the current bindings past the cache when a fresh read is asked for (#2173)", async () => {
+    const listBindings = vi
+      .fn<EquipmentLifecycleRepository["listBindings"]>()
+      .mockResolvedValueOnce([])
+      .mockResolvedValue([{ id: "binding-saved-by-colleague" } as never]);
+    const lifecycle = createCachedEquipmentLifecycleRepository(
+      { listBindings } as unknown as EquipmentLifecycleRepository,
+      scope,
+    );
+
+    expect(await lifecycle.listBindings(equipment.id)).toEqual([]);
+    expect(await lifecycle.listBindings(equipment.id)).toEqual([]);
+    expect(listBindings).toHaveBeenCalledTimes(1);
+
+    expect(await lifecycle.listBindings(equipment.id, false, { fresh: true })).toHaveLength(1);
+    expect(listBindings).toHaveBeenCalledTimes(2);
+    expect(listBindings.mock.calls[1]).toEqual([equipment.id, false]);
+  });
+
+  it("drops what is cached for the equipment when a save is refused for its version (#2173)", async () => {
+    const draft = layoutDraft(equipment.id);
+    const rawLayout = layoutRepository(draft);
+    const layout = createCachedLayoutRepository(rawLayout, scope);
+    const refusal = Object.assign(new Error("version conflict"), {
+      code: "equipment_version_conflict",
+      actualVersion: 7,
+    });
+    const replaceSensorConfiguration = vi
+      .fn<EquipmentLifecycleRepository["replaceSensorConfiguration"]>()
+      .mockRejectedValueOnce(refusal)
+      .mockRejectedValueOnce(new Error("network"));
+    const lifecycle = createCachedEquipmentLifecycleRepository(
+      { replaceSensorConfiguration } as unknown as EquipmentLifecycleRepository,
+      scope,
+    );
+
+    await layout.getDraft(equipment.id);
+    const refused = await lifecycle
+      .replaceSensorConfiguration(equipment.id, 1, 1, [])
+      .catch((cause: unknown) => cause);
+    // the caller still gets the refusal with the version the server named
+    expect(refused).toBe(refusal);
+    await layout.getDraft(equipment.id);
+    expect(rawLayout.getDraft).toHaveBeenCalledTimes(2);
+
+    // a failure that says nothing about versions leaves the cache alone
+    const failed = await lifecycle
+      .replaceSensorConfiguration(equipment.id, 1, 1, [])
+      .catch((cause: unknown) => cause);
+    expect((failed as Error).message).toBe("network");
+    await layout.getDraft(equipment.id);
+    expect(rawLayout.getDraft).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not let a read that started before an invalidation come back into the cache (#2173)", async () => {
+    const opened = layoutDraft(equipment.id);
+    const saved = { ...opened, version: 2 };
+    const answers: Array<(value: RepositoryResult<RefrigerationLayoutDraft>) => void> = [];
+    const getDraft = vi.fn<RefrigerationLayoutRepository["getDraft"]>().mockImplementation(
+      () =>
+        new Promise<RepositoryResult<RefrigerationLayoutDraft>>((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    const cachedRepository = createCachedLayoutRepository({ ...layoutRepository(opened), getDraft }, scope);
+
+    const beforeTheChange = cachedRepository.getDraft(equipment.id);
+    const current = cachedRepository.getDraft(equipment.id, { fresh: true });
+    expect(answers).toHaveLength(2);
+    answers[1]({ ok: true, value: saved });
+    expect(await current).toEqual({ ok: true, value: saved });
+    answers[0]({ ok: true, value: opened });
+    // the earlier caller still gets its answer
+    expect(await beforeTheChange).toEqual({ ok: true, value: opened });
+
+    // but the cache did not keep it: the next read asks the server
+    const next = cachedRepository.getDraft(equipment.id);
+    expect(answers).toHaveLength(3);
+    answers[2]({ ok: true, value: saved });
+    expect(await next).toEqual({ ok: true, value: saved });
   });
 });
 

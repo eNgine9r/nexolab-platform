@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Download, LoaderCircle, X } from "lucide-react";
+import { AlertTriangle, Download, LoaderCircle, X } from "lucide-react";
+import { valueUnitLabel } from "@/features/charts/units";
 import {
   ENERGY_EXPORT_STEPS,
   energyExportSeriesKey,
@@ -10,12 +11,14 @@ import {
   type EnergyExportStep,
   type EnergyExportCatalogSeries,
 } from "@/features/energy/energy-export-client";
+import { energyExportCoverage } from "@/features/energy/energy-export-coverage";
 import {
   kyivInput,
   kyivLabel,
   resolveKyivInput,
   selectedKyivTime,
 } from "@/features/energy/energy-export-time";
+import type { EnergyExportScreenPeriod } from "@/features/energy/energy-export-screen-period";
 import { ENERGY_METERS } from "@/features/energy/energy-telemetry";
 import type { EnergySeriesSelection } from "@/features/energy/energy-series-selection";
 import type { EnergyExportController } from "@/features/energy/use-energy-export";
@@ -25,9 +28,47 @@ const PERIODS = [
   ["6h", "6 годин", 21600],
   ["12h", "12 годин", 43200],
   ["24h", "24 години", 86400],
-  ["7d", "7 діб", 604800],
+  ["7d", "7 днів", 604800],
   ["custom", "Власний період", 0],
 ] as const;
+/**
+ * #2154 (acceptance A8): before the file is made, the preview says which part of the requested period the
+ * measurements cover — the first and the last one, and any start or end of the period that has none.
+ */
+function ExportCoverage(props: Parameters<typeof energyExportCoverage>[0]) {
+  const coverage = energyExportCoverage(props);
+  if (coverage?.kind !== "measured") return null;
+  const { missingStart, missingEnd } = coverage;
+  const incomplete = missingStart !== null || missingEnd !== null;
+  return (
+    <div
+      data-testid="energy-export-coverage"
+      data-complete={!incomplete}
+      className="space-y-1 text-[11px] leading-5"
+    >
+      <p className="text-slate-300">
+        Перше вимірювання у періоді — {kyivLabel(coverage.firstUtc)}, останнє — {kyivLabel(coverage.lastUtc)}.
+      </p>
+      {incomplete ? (
+        <p className="flex items-start gap-1.5 text-amber-200">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>
+            Період заповнений не повністю.
+            {missingStart
+              ? ` Немає вимірювань на початку: з ${kyivLabel(missingStart.fromUtc)} до ${kyivLabel(missingStart.toUtc)}.`
+              : ""}
+            {missingEnd
+              ? ` Немає вимірювань наприкінці: з ${kyivLabel(missingEnd.fromUtc)} до ${kyivLabel(missingEnd.toUtc)}.`
+              : ""}{" "}
+            У файлі будуть лише наявні вимірювання.
+          </span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+const DEFAULT_ENERGY_NODE_ID = process.env.NEXT_PUBLIC_NEXOLAB_ENERGY_NODE_ID?.trim() || "edge-01";
 const EMPTY_ITEMS: EnergyExportCatalogSeries[] = [];
 const STEP_LABELS: Record<EnergyExportStep, string> = {
   0: "RAW · оригінальні вимірювання",
@@ -111,13 +152,23 @@ function WallTime({
   );
 }
 
+/** The instant as the export sends it: whole seconds, like the Europe/Kyiv fields of the form. */
+function wholeSecond(value: string): string {
+  return new Date(Math.floor(Date.parse(value) / 1000) * 1000).toISOString();
+}
+
 export function EnergyExportDialog({
   model,
   defaults,
+  nodeId = DEFAULT_ENERGY_NODE_ID,
+  screenPeriod = null,
   onClose,
 }: {
   model: EnergyExportController;
   defaults: readonly EnergySeriesSelection[];
+  nodeId?: string;
+  /** #2181 (acceptance A8): the period of the chart on the screen; a new export starts from it. */
+  screenPeriod?: EnergyExportScreenPeriod | null;
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -129,21 +180,35 @@ export function EnergyExportDialog({
       defaults.some(
         (pair) =>
           pair.metric === item.metric &&
-          ENERGY_METERS.find((meter) => meter.unitId === pair.unitId)?.equipmentId === item.equipment_id,
+          (pair.meterKey
+            ? pair.meterKey === JSON.stringify([item.node_id, item.equipment_id])
+            : item.node_id === nodeId &&
+              ENERGY_METERS.find((meter) => meter.unitId === pair.unitId)?.equipmentId === item.equipment_id),
       ),
     );
-    const fallback = items.filter((item) => item.metric === "electrical.power.active");
-    return (matching.length ? matching : fallback.length ? fallback : items.slice(0, 1)).map(
+    const currentNodeItems = items.filter((item) => item.node_id === nodeId);
+    const fallback = currentNodeItems.filter((item) => item.metric === "electrical.power.active");
+    return (matching.length ? matching : fallback.length ? fallback : currentNodeItems.slice(0, 1)).map(
       energyExportSeriesKey,
     );
-  }, [items, defaults]);
+  }, [items, defaults, nodeId]);
   const [keys, setKeys] = useState<string[] | null>(() => initial?.series.map(energyExportSeriesKey) ?? null);
   const chosenKeys = keys ?? defaultKeys;
-  const [period, setPeriod] = useState<string>(initial ? "custom" : "1h");
-  const [fromInput, setFromInput] = useState(() => kyivInput(initial?.from ?? Date.now() - 3600000));
-  const [toInput, setToInput] = useState(() => kyivInput(initial?.to ?? Date.now()));
-  const [fromOccurrence, setFromOccurrence] = useState(initial ? new Date(initial.from).toISOString() : "");
-  const [toOccurrence, setToOccurrence] = useState(initial ? new Date(initial.to).toISOString() : "");
+  // #2181: an unfinished export keeps its own period; a new one starts from the chart on the screen
+  const screenWindow =
+    screenPeriod?.kind === "window"
+      ? { from: wholeSecond(screenPeriod.from), to: wholeSecond(screenPeriod.to) }
+      : null;
+  const startWindow = initial ? { from: initial.from, to: initial.to } : screenWindow;
+  const [period, setPeriod] = useState<string>(
+    startWindow ? "custom" : screenPeriod?.kind === "preset" ? screenPeriod.preset : "1h",
+  );
+  const [fromInput, setFromInput] = useState(() => kyivInput(startWindow?.from ?? Date.now() - 3600000));
+  const [toInput, setToInput] = useState(() => kyivInput(startWindow?.to ?? Date.now()));
+  const [fromOccurrence, setFromOccurrence] = useState(
+    startWindow ? new Date(startWindow.from).toISOString() : "",
+  );
+  const [toOccurrence, setToOccurrence] = useState(startWindow ? new Date(startWindow.to).toISOString() : "");
   const [step, setStep] = useState<EnergyExportStep>(initial?.step_seconds ?? 0);
   const [statistics, setStatistics] = useState<EnergyExportStatistic[]>(initial?.statistics ?? ["avg"]);
   const [format, setFormat] = useState<EnergyExportOptions["format"]>(initial?.format ?? "xlsx");
@@ -192,6 +257,21 @@ export function EnergyExportDialog({
   const from = selectedKyivTime(fromInput, fromOccurrence);
   const to = selectedKyivTime(toInput, toOccurrence);
   const invalidRange = period === "custom" && (!from || !to || Date.parse(from) >= Date.parse(to));
+  const sameAsScreen =
+    screenPeriod?.kind === "preset"
+      ? period === screenPeriod.preset
+      : screenWindow !== null && period === "custom" && from === screenWindow.from && to === screenWindow.to;
+  const takeScreenPeriod = () => {
+    if (screenPeriod?.kind === "preset") {
+      setPeriod(screenPeriod.preset);
+    } else if (screenWindow) {
+      setPeriod("custom");
+      setFromInput(kyivInput(screenWindow.from));
+      setToInput(kyivInput(screenWindow.to));
+      setFromOccurrence(screenWindow.from);
+      setToOccurrence(screenWindow.to);
+    }
+  };
   const prepared = job?.status === "preview_ready" && binding === signature;
   const available =
     resolutionBinding === resolutionSignature && job?.preview ? job.preview.available_steps : [0];
@@ -400,8 +480,10 @@ export function EnergyExportDialog({
                           aria-label={`Експорт ${item.meter_label} · ${item.parameter_name} · ${item.node_id} · ${item.channel_id}`}
                         />
                         <span className="min-w-0 break-words">
-                          {item.parameter_name} ·{" "}
-                          {item.unit === "degC" ? "°C" : item.unit === "ratio" ? "PF" : item.unit}
+                          {/* #2135: the same caption as on the page («Напруга, В»); no unit for the power factor */}
+                          {valueUnitLabel(item.unit)
+                            ? `${item.parameter_name}, ${valueUnitLabel(item.unit)}`
+                            : item.parameter_name}
                           <span className="mt-1 block text-[10px] text-slate-500">{item.channel_id}</span>
                         </span>
                       </label>
@@ -430,6 +512,21 @@ export function EnergyExportDialog({
                   </button>
                 ))}
               </div>
+              {screenPeriod ? (
+                <p className="mt-2 text-xs text-slate-400" data-testid="energy-export-screen-period">
+                  {sameAsScreen ? (
+                    "Період як на графіку на екрані."
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={takeScreenPeriod}
+                      className="text-cyan-200 underline underline-offset-2 hover:text-cyan-100"
+                    >
+                      Узяти період із графіка
+                    </button>
+                  )}
+                </p>
+              ) : null}
               {period === "custom" ? (
                 <div className="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
                   <WallTime
@@ -525,9 +622,12 @@ export function EnergyExportDialog({
                   </label>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] leading-5 text-slate-500">
-                Накопичувальні kWh не усереднюються: файл містить кінцевий показ та підтверджену різницю з
-                часовими межами.
+              <p className="mt-2 text-[11px] leading-5 text-slate-400">
+                Накопичена енергія (кВт·год) не усереднюється: файл містить кінцевий показ та підтверджену
+                різницю з часовими межами.
+              </p>
+              <p className="mt-1 text-[11px] leading-5 text-slate-400" data-testid="energy-export-units-note">
+                У файлі одиниці записано латинськими позначеннями: W, kWh, V, A, Hz.
               </p>
             </fieldset>
           </fieldset>
@@ -596,7 +696,15 @@ export function EnergyExportDialog({
                     <p className="text-xs text-amber-200">
                       У вибраному періоді даних немає. Змініть період або обладнання.
                     </p>
-                  ) : null}
+                  ) : (
+                    <ExportCoverage
+                      from={job.options.from}
+                      to={job.options.to}
+                      snapshotAt={job.preview.snapshot_at}
+                      actualFirstUtc={job.preview.actual_first_utc}
+                      actualLastUtc={job.preview.actual_last_utc}
+                    />
+                  )}
                   <p className="text-[11px] leading-5 text-slate-500">
                     Один рядок може містити кілька одночасних показників. Пропуски та некоректні записи
                     позначаються у файлі.

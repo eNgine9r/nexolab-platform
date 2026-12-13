@@ -33,7 +33,58 @@ RUN mkdir -p /opt/runtime-libs \
     && cp -L "$sqlite_lib" /opt/runtime-libs/libsqlite3.so.0 \
     && chmod 0644 /opt/runtime-libs/libsqlite3.so.0
 
+# CVE-2026-124851 (#1743): gcr.io/distroless/base-debian13 still ships the
+# vulnerable libzstd1 1.5.7+dfsg-1. Install Debian's exact security build in
+# distroless's own package layout (library files, status.d control record and
+# md5sums), so the library itself is replaced, not only its metadata. Remove
+# this stage once the upstream distroless base ships the fixed version.
+FROM python:3.13.16-slim-trixie AS libzstd-fix
+ARG LIBZSTD1_VERSION=1.5.7+dfsg-1+deb13u1
+RUN set -eu; \
+    apt-get update; \
+    cd /tmp; \
+    apt-get download "libzstd1=${LIBZSTD1_VERSION}"; \
+    deb="$(ls libzstd1_*.deb)"; \
+    test "$(dpkg-deb -f "$deb" Package)" = "libzstd1"; \
+    test "$(dpkg-deb -f "$deb" Version)" = "$LIBZSTD1_VERSION"; \
+    test "$(dpkg-deb -f "$deb" Architecture)" = "$(dpkg --print-architecture)"; \
+    mkdir -p /opt/libzstd/root/var/lib/dpkg/status.d /opt/libzstd/control; \
+    dpkg-deb -x "$deb" /opt/libzstd/root; \
+    dpkg-deb -e "$deb" /opt/libzstd/control; \
+    dpkg-deb -f "$deb" > /opt/libzstd/root/var/lib/dpkg/status.d/libzstd1; \
+    cp /opt/libzstd/control/md5sums /opt/libzstd/root/var/lib/dpkg/status.d/libzstd1.md5sums; \
+    (cd /opt/libzstd/root && md5sum --quiet -c var/lib/dpkg/status.d/libzstd1.md5sums); \
+    rm -rf /var/lib/apt/lists/* "/tmp/$deb"
+
+# CVE-2026-107494 / CVE-2026-124709 (#1692): Debian fixed both in libssl3t64
+# 3.5.10-1~deb13u1 (DSA-6682-1), but gcr.io/distroless/base-debian13 still
+# ships 3.5.9-1~deb13u1. Same overlay as libzstd1: Debian's exact security
+# build in distroless's package layout, so the library itself is replaced.
+# Remove this stage once the upstream distroless base ships the fixed version.
+FROM python:3.13.16-slim-trixie AS libssl-fix
+ARG LIBSSL3T64_VERSION=3.5.10-1~deb13u1
+RUN set -eu; \
+    apt-get update; \
+    cd /tmp; \
+    apt-get download "libssl3t64=${LIBSSL3T64_VERSION}"; \
+    deb="$(ls libssl3t64_*.deb)"; \
+    test "$(dpkg-deb -f "$deb" Package)" = "libssl3t64"; \
+    test "$(dpkg-deb -f "$deb" Version)" = "$LIBSSL3T64_VERSION"; \
+    test "$(dpkg-deb -f "$deb" Architecture)" = "$(dpkg --print-architecture)"; \
+    mkdir -p /opt/libssl/root/var/lib/dpkg/status.d /opt/libssl/control; \
+    dpkg-deb -x "$deb" /opt/libssl/root; \
+    dpkg-deb -e "$deb" /opt/libssl/control; \
+    dpkg-deb -f "$deb" > /opt/libssl/root/var/lib/dpkg/status.d/libssl3t64; \
+    cp /opt/libssl/control/md5sums /opt/libssl/root/var/lib/dpkg/status.d/libssl3t64.md5sums; \
+    (cd /opt/libssl/root && md5sum --quiet -c var/lib/dpkg/status.d/libssl3t64.md5sums); \
+    rm -rf /var/lib/apt/lists/* "/tmp/$deb"
+
 FROM gcr.io/distroless/base-debian13:nonroot
+
+# Fixed libzstd1 (CVE-2026-124851, #1743) over the base image's vulnerable copy.
+COPY --from=libzstd-fix /opt/libzstd/root/ /
+# Fixed libssl3t64 (CVE-2026-107494, CVE-2026-124709, #1692) over the base image's vulnerable copy.
+COPY --from=libssl-fix /opt/libssl/root/ /
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

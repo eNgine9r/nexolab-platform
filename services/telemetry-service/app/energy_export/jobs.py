@@ -364,12 +364,17 @@ class ExportJobs:
             directory, value = self._owned(ticket[2], job_id)
             if value["status"] != "ready":
                 raise ExportError("artifact_not_ready", "Файл недоступний.")
-            validate_catalog_selection(self.database, ticket[2][0], ExportOptions.model_validate(value["options"]))
+            options = ExportOptions.model_validate(value["options"])
+            validate_catalog_selection(self.database, ticket[2][0], options)
             format = value["options"]["format"]
             path = directory / f"artifact.{format}"
             if path.is_symlink() or not path.is_file():
                 raise ExportError("artifact_unavailable", "Файл недоступний.")
-            return path, f"nexolab-energy-{job_id[:12]}.{format}", format
+            # #2054: an operator-readable name with the exported UTC interval (sent RFC 5987-encoded)
+            def stamp(moment: datetime) -> str:
+                return moment.astimezone(UTC).strftime("%Y-%m-%d-%H-%M")
+
+            return path, f"Енергоспоживання_{stamp(options.from_at)}_{stamp(options.to_at)}.{format}", format
 
     def _expire(self):
         for directory in list(_directories(self.root)):

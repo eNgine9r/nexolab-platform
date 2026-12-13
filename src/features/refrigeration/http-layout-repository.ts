@@ -14,6 +14,7 @@ import {
   type UploadEquipmentImageInput,
   type PublishLayoutDraftInput,
 } from "./layout-repository";
+import { parseLayoutDisplay } from "./marker-size";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
 
@@ -285,6 +286,7 @@ function parseDraftResult(
       imageId: image?.id ?? null,
       image,
       placements,
+      ...(record.display !== undefined ? { display: parseLayoutDisplay(record.display) } : {}),
       createdAt,
       updatedAt,
     },
@@ -332,6 +334,7 @@ function parseRevisionResult(
       imageId: image.id,
       image,
       placements,
+      ...(record.display !== undefined ? { display: parseLayoutDisplay(record.display) } : {}),
       publishedBy,
       publishedAt,
     },
@@ -430,7 +433,7 @@ function mapHttpError(equipmentId: string, payload: unknown, status: number): La
     equipmentId,
     issues: (detail?.issues?.length
       ? detail.issues
-      : [detail?.message ?? `Layout API request failed with HTTP ${status}.`]
+      : [detail?.message ?? `Сервер схем обладнання відповів помилкою (HTTP ${status}).`]
     ).map((message) => ({
       code: status >= 500 ? "REQUEST_FAILED" : "SERVER_VALIDATION",
       message,

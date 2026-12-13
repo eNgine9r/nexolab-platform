@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 import json
+import math
 import logging
 import os
 import random
@@ -10,7 +11,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -18,6 +19,11 @@ from typing import Any
 
 import paho.mqtt.client as mqtt
 
+from clock_status import clock_status
+from committed_receipt_mode import (
+    CommittedReceiptConfig,
+    parse_committed_receipt_config,
+)
 from embraco import EmbracoSyncReader, REGISTERS as EMBRACO_REGISTERS
 from le01mp import LE01MPReader, REGISTERS as LE01MP_REGISTERS
 from modbus_rtu import ModbusError, ModbusRTUClient
@@ -168,6 +174,8 @@ class Settings:
     mqtt_username: str | None = None
     mqtt_client_id: str = ""
     mqtt_password_file: Path | None = None
+    # #1762 slice 2: None unless DEVICE_AGENT_COMMITTED_RECEIPTS=enabled.
+    committed_receipts: CommittedReceiptConfig | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -339,6 +347,16 @@ class Settings:
             raise ValueError(
                 "MQTT username/password require MQTT_AUTH_REQUIRED=true"
             )
+        committed_receipts = parse_committed_receipt_config(
+            organization_id=settings.organization_id,
+            node_id=settings.node_id,
+            mqtt_auth_required=settings.mqtt_auth_required,
+            telemetry_username=settings.mqtt_username,
+            telemetry_client_id=settings.mqtt_client_id,
+            read_secret=read_mounted_secret,
+        )
+        if committed_receipts is not None:
+            settings = replace(settings, committed_receipts=committed_receipts)
         return settings
 
     @property
@@ -375,6 +393,31 @@ class TelemetryRecord:
     alarm: str | None = None
     raw_value: int | None = None
     raw_status: int | None = None
+    # #1991: the freshness deadline the server and UI use; omitted from the payload when unknown.
+    stale_after_seconds: float | None = None
+
+
+def stale_after_for_interval(interval_seconds: float) -> float:
+    """Freshness deadline for a poll interval: 1.5 intervals plus propagation grace, at least 30 s.
+
+    Mirrors the dashboard cadence rule (`staleAfterForCadenceMs`): one fully missed poll becomes stale.
+    """
+    interval = min(max(float(interval_seconds), 0.0), 3600.0)
+    return float(max(30, math.ceil(interval * 1.5 + 15)))
+
+
+def with_declared_freshness(record: "TelemetryRecord", interval_seconds: object) -> "TelemetryRecord":
+    """Adds the deadline for a known poll interval; an unknown interval declares nothing."""
+    if record.stale_after_seconds is not None:
+        return record
+    if (
+        isinstance(interval_seconds, bool)
+        or not isinstance(interval_seconds, (int, float))
+        or not math.isfinite(interval_seconds)
+        or interval_seconds <= 0
+    ):
+        return record
+    return replace(record, stale_after_seconds=stale_after_for_interval(interval_seconds))
 
 
 class OfflineQueue:
@@ -750,13 +793,24 @@ class AgentState:
                 "last_publish_at": self.last_publish_at,
                 "last_error": self.last_error,
                 "started_at": self.started_at.isoformat(),
+                # Honest timestamps (#1734 WP2e): samples captured while the
+                # kernel clock is unsynchronized may carry wrong captured_at.
+                "clock": clock_status(),
             }
 
 
 class DeviceAgent:
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.queue = OfflineQueue(settings.database_path)
+        receipt_config = getattr(settings, "committed_receipts", None)
+        if receipt_config is None:
+            self.queue = OfflineQueue(settings.database_path)
+        else:
+            # Receipt mode: PUBACK never deletes; only a validated
+            # postgres_committed receipt prunes (#1762 slice 2).
+            from receipt_retention import CommittedReceiptQueue
+
+            self.queue = CommittedReceiptQueue(settings.database_path)
         self.state = AgentState()
         self.stop_event = threading.Event()
         self.client = mqtt.Client(
@@ -783,6 +837,18 @@ class DeviceAgent:
         self.client.enable_logger(LOG)
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
+        self.committed_receipts: Any = None
+        if receipt_config is not None:
+            from committed_receipt_mode import build_runtime
+
+            self.committed_receipts = build_runtime(
+                receipt_config,
+                self.queue,
+                publish_client=self.client,
+                telemetry_connected=lambda: bool(self.state.mqtt_connected),
+                read_secret=read_mounted_secret,
+                tls_config=self.mqtt_tls,
+            )
         self.operational: NodeOperationalPublisher | None = None
         if settings.organization_id is not None:
             self.operational = NodeOperationalPublisher(
@@ -879,6 +945,20 @@ class DeviceAgent:
                     if value
                 )
             )
+        receipts = getattr(self, "committed_receipts", None)
+        if receipts is not None:
+            receipt_snapshot = receipts.snapshot()
+            payload["committed_receipts"] = receipt_snapshot
+            if receipt_snapshot.get("head_blocked_reason"):
+                payload["status"] = "degraded"
+                payload["last_error"] = "; ".join(
+                    value
+                    for value in (
+                        "Committed-receipt outbox head is blocked",
+                        payload.get("last_error"),
+                    )
+                    if value
+                )
         return payload
 
     def _on_connect(
@@ -918,6 +998,14 @@ class DeviceAgent:
             keepalive=30,
         )
         self.client.loop_start()
+        receipts = getattr(self, "committed_receipts", None)
+        if receipts is not None:
+            receipts.start(self.settings.mqtt_host, self.settings.mqtt_port)
+
+    def stop_committed_receipts(self) -> None:
+        receipts = getattr(self, "committed_receipts", None)
+        if receipts is not None:
+            receipts.stop()
 
     def _sample_xjp60d(
         self,
@@ -1210,6 +1298,8 @@ class DeviceAgent:
 
     def publish_or_queue(self, record: TelemetryRecord) -> bool:
         payload_data = asdict(record)
+        if payload_data.get("stale_after_seconds") is None:
+            payload_data.pop("stale_after_seconds", None)
         topic = self.settings.resolved_telemetry_topic
 
         # Persist before touching the network. For organization-scoped telemetry,
@@ -1237,6 +1327,15 @@ class DeviceAgent:
     def flush_queue(self) -> bool:
         if not self.state.mqtt_connected:
             return False
+
+        receipts = getattr(self, "committed_receipts", None)
+        if receipts is not None:
+            # Receipt mode: send without deleting on PUBACK.
+            return receipts.flush_pending(
+                on_puback=lambda: self.state.update(
+                    last_publish_at=datetime.now(timezone.utc).isoformat(),
+                )
+            )
 
         for record_id, topic, payload in self.queue.oldest():
             try:
@@ -1273,7 +1372,12 @@ class DeviceAgent:
                 try:
                     records, sample_error = self.sample_batch()
                     publish_results = [
-                        self.publish_or_queue(record) for record in records
+                        self.publish_or_queue(
+                            with_declared_freshness(
+                                record, self.settings.sample_interval_seconds
+                            )
+                        )
+                        for record in records
                     ]
                     publish_ok = all(publish_results)
                     flush_ok = self.flush_queue()
@@ -1300,6 +1404,7 @@ class DeviceAgent:
                 self.modbus_client.close()
             if self.operational is not None and self.state.mqtt_connected:
                 self.operational.publish_graceful_offline()
+            self.stop_committed_receipts()
             self.client.disconnect()
             self.client.loop_stop()
 

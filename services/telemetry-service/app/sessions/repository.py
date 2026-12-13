@@ -30,6 +30,7 @@ from app.sessions.schemas import (
     SessionPatch,
     SessionTransitionRequest,
 )
+from app.sessions.time_utils import as_utc
 
 
 class SessionRepositoryError(RuntimeError):
@@ -214,7 +215,14 @@ class SessionRepository:
             offset=offset,
         )
 
-    def patch(self, session_id: str, payload: SessionPatch) -> TestSession:
+    def patch(
+        self,
+        session_id: str,
+        payload: SessionPatch,
+        *,
+        actor_id: str = "system",
+        actor_source: str = "api",
+    ) -> TestSession:
         changes = payload.model_dump(exclude_unset=True)
         if not changes:
             return self.get(session_id)
@@ -247,10 +255,36 @@ class SessionRepository:
                         current_state=state,
                     )
 
+                # #1937: a metadata edit is recorded as an audited event with the before/after values
+                diff = {
+                    field: {"from": getattr(record, field), "to": value}
+                    for field, value in changes.items()
+                    if getattr(record, field) != value
+                }
+                if not diff:
+                    db_session.expunge(record)
+                    return record
                 for field, value in changes.items():
                     setattr(record, field, value)
+                now = datetime.now(UTC)
                 record.lock_version += 1
-                record.updated_at = datetime.now(UTC)
+                record.updated_at = now
+                event = SessionEvent(
+                    id=str(uuid4()),
+                    session_id=session_id,
+                    event_type="session_metadata_updated",
+                    previous_state=state.value,
+                    next_state=state.value,
+                    actor_id=actor_id,
+                    actor_source=actor_source,
+                    reason=None,
+                    payload={"changes": diff},
+                    idempotency_key=f"metadata-update:{uuid4()}",
+                    occurred_at=now,
+                    inserted_at=now,
+                )
+                db_session.add(event)
+                db_session.add(self._audit_for_event(event, entity_type="test_session"))
 
             db_session.expunge(record)
             return record
@@ -286,6 +320,7 @@ class SessionRepository:
                         )
                     )
                     if existing is not None:
+                        self._require_same_transition(existing, action)
                         db_session.expunge(existing)
                         db_session.expunge(record)
                         return TransitionResult(
@@ -305,6 +340,9 @@ class SessionRepository:
                         action,
                         command,
                     )
+                    self._require_ordered_event_time(
+                        db_session, session_id, request.occurred_at
+                    )
                     now = datetime.now(UTC)
                     event = SessionEvent(
                         id=str(uuid4()),
@@ -315,7 +353,10 @@ class SessionRepository:
                         actor_id=request.actor_id,
                         actor_source=request.actor_source,
                         reason=request.reason,
-                        payload={"action": action.value},
+                        payload={
+                            "action": action.value,
+                            **self._client_time_payload(request),
+                        },
                         idempotency_key=normalized_key,
                         occurred_at=request.occurred_at,
                         inserted_at=now,
@@ -357,6 +398,7 @@ class SessionRepository:
                     )
                 )
                 if existing is not None and record is not None:
+                    self._require_same_transition(existing, action)
                     db_session.expunge(existing)
                     db_session.expunge(record)
                     return TransitionResult(
@@ -424,6 +466,71 @@ class SessionRepository:
         if record is None:
             raise SessionNotFoundError(session_id)
         return record
+
+    @staticmethod
+    def _require_same_transition(existing: SessionEvent, action: SessionAction) -> None:
+        """#1938: a replayed Idempotency-Key must carry the action it was first used for."""
+        payload = existing.payload if isinstance(existing.payload, dict) else {}
+        if payload.get("action") != action.value:
+            raise SessionConflictError(
+                "idempotency_key_reused",
+                "Idempotency-Key was used for another session command",
+            )
+
+    def has_committed_command(self, session_id: str | None, idempotency_key: str) -> bool:
+        """#1930: whether a command with this key was already committed (``session_id`` None: a create)."""
+        try:
+            key = self._normalize_idempotency_key(idempotency_key)
+        except SessionRepositoryError:
+            return False
+        statement = (
+            select(SessionEvent.id)
+            .join(TestSession, TestSession.id == SessionEvent.session_id)
+            .where(TestSession.organization_id == self._organization_id)
+        )
+        if session_id is None:
+            scope = getattr(self, "_scoped_create_idempotency_key", None)
+            statement = statement.where(
+                SessionEvent.event_type == "session_created",
+                SessionEvent.idempotency_key == (scope(key) if scope else key),
+            )
+        else:
+            statement = statement.where(
+                SessionEvent.session_id == session_id,
+                SessionEvent.idempotency_key == key,
+            )
+        with Session(self._engine) as db_session:
+            return db_session.scalar(statement.limit(1)) is not None
+
+    @staticmethod
+    def _require_ordered_event_time(
+        db_session: Session,
+        session_id: str,
+        occurred_at: datetime,
+    ) -> None:
+        """#1930: session events are recorded in time order (start ≤ pause ≤ resume ≤ complete).
+
+        Event times come from the server clock, so an event older than the session's last event means the clock
+        stepped back (for example an edge device without a battery-backed clock before NTP). Recording it would
+        reorder the session history and shift which measurements belong to the session, so it is refused.
+        """
+        latest = db_session.scalar(
+            select(func.max(SessionEvent.occurred_at)).where(
+                SessionEvent.session_id == session_id
+            )
+        )
+        if latest is not None and as_utc(occurred_at) < as_utc(latest):
+            raise SessionConflictError(
+                "event_time_regression",
+                "the laboratory server clock is earlier than the previous session event "
+                f"({as_utc(latest).isoformat()}); check the server time before continuing",
+            )
+
+    @staticmethod
+    def _client_time_payload(request: SessionTransitionRequest) -> dict[str, Any]:
+        if request.client_occurred_at is None:
+            return {}
+        return {"client_occurred_at": as_utc(request.client_occurred_at).isoformat()}
 
     @staticmethod
     def _normalize_idempotency_key(value: str) -> str:

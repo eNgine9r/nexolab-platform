@@ -12,6 +12,10 @@ from sqlalchemy.orm import Session
 
 from app.sessions.configuration_schemas import ConfigurationCommand
 from app.sessions.domain import SessionDomainError, SessionState
+from app.sessions.instrument_evidence import (
+    blocking_messages,
+    resolve_instrument_evidence,
+)
 from app.sessions.models import (
     AuditLog,
     SessionChannelBinding,
@@ -204,6 +208,21 @@ class ConfigurationSupportMixin:
                 "complete": identities == PRODUCTION_IDENTITIES,
             },
         }
+        # #1936: instrument identity and calibration status at this moment (ISO/IEC 17025 6.4 / 6.5)
+        instrument_evidence = resolve_instrument_evidence(
+            db_session,
+            organization_id=record.organization_id,
+            bindings=bindings,
+            at=captured_at,
+        )
+        if source == "session_start":
+            blocked = blocking_messages(instrument_evidence)
+            if blocked:
+                raise SessionConflictError(
+                    "instrument_calibration_invalid",
+                    "Випробування не можна почати: " + "; ".join(blocked),
+                )
+        payload["instrument_evidence"] = instrument_evidence
         canonical = json.dumps(
             payload,
             sort_keys=True,

@@ -1,0 +1,68 @@
+# NEXOLAB Development Control Center (#2071 DCC-05, #2072 DCC-04B). Development only.
+# Owner-installed to /etc/systemd/system/ and enabled with
+#   systemctl enable nexolab-dev-dcc.service
+# which links it into nexolab-dev-session.service.wants: the existing dev-session timer starts it
+# together with the session 5 minutes after boot, so production starts first.
+# Read-only loopback dashboard; one instance per unit, the fixed port is a second mutex.
+
+[Unit]
+Description=NEXOLAB Development Control Center (read-only, loopback, nexolab-dev)
+Documentation=file:///home/nexolab-dev/nexolab-platform/docs/operations/dev-session/control-center/dcc-service.md
+After=nexolab-dev-session.service network-online.target
+Wants=network-online.target
+ConditionPathExists=/home/nexolab-dev/.local/lib/nexolab-dev-dcc/current/control_center.py
+ConditionPathIsDirectory=/home/nexolab-dev/nexolab-platform
+StartLimitIntervalSec=10min
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=nexolab-dev
+Group=nexolab-dev
+Slice=user-1001.slice
+WorkingDirectory=/home/nexolab-dev
+Environment=HOME=/home/nexolab-dev PYTHONDONTWRITEBYTECODE=1 GH_NO_UPDATE_NOTIFIER=1 GH_PROMPT_DISABLED=1
+ExecStart=/usr/bin/python3 -I -B /home/nexolab-dev/.local/lib/nexolab-dev-dcc/current/control_center.py --repo /home/nexolab-dev/nexolab-platform --port 8765 --github --serve-host nexolab-edge-01.tail7f9b04.ts.net:9443 --owner-login-file /home/nexolab-dev/.config/nexolab-dev/dcc-owner-login
+Restart=always
+RestartSec=10s
+TimeoutStopSec=10s
+
+# Sandbox: stricter than the dev session. The dashboard writes nothing and never sees the
+# Telegram configuration.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077
+InaccessiblePaths=-/home/nexolab -/etc/nexolab -/var/lib/nexolab -/var/lib/docker -/run/docker.sock -/run/containerd/containerd.sock -/home/nexolab-dev/.config/nexolab-notify -/home/nexolab-dev/.claude/channels
+
+# Resource limits: a small share, below the development session and far below production.
+Nice=10
+CPUWeight=10
+IOWeight=10
+CPUQuota=20%
+MemoryHigh=96M
+MemoryMax=160M
+MemorySwapMax=0
+TasksMax=48
+LimitNOFILE=256
+LogRateLimitIntervalSec=60s
+LogRateLimitBurst=30
+
+[Install]
+WantedBy=nexolab-dev-session.service

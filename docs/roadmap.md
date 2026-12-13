@@ -5,6 +5,33 @@
 
 This roadmap is derived from current code, merged Pull Requests, open Issues and retained evidence. It separates implementation, software acceptance, actual-host acceptance and real-hardware acceptance.
 
+## Current product priority (Product Owner, 2026-12-01) — pilot monitoring first
+
+This section takes precedence over every sequence below (#1950).
+
+1. #1953: create a refrigeration cabinet with only a name.
+2. #1954: cabinet sensors with current readings; add, rename and remove without the layout editor.
+3. #1955: cabinet sensor charts, statistics and export in the shared chart system.
+4. #1956: simpler navigation; technical areas under «Розширене».
+5. #1950: task-based browser acceptance; controller and energy-meter association to a cabinet.
+
+**Deferred (not completed):** further ISO/IEC 17025 work, formal protocol approvals, metrology procedures and formal laboratory reporting. Merged formal controls (#1930–#1938) stay in force. DR #1428 remains the gate for any production backend change.
+
+## Previous product priority (Product Owner, 2026-11-30)
+
+This section takes precedence over the historical sequence below.
+
+1. #1845: residual operator-facing technical copy (Live Data, Overview, shared shell).
+2. #1852: friendly sensor and equipment names across charts, legend, statistics and inventory.
+3. #1853: navigation by grants; distinct disconnected, archived and stale categories.
+4. #1804: the remaining Unified Chart Experience & Rendering Stability criteria.
+5. An audit of the equipment layout (scheme) editor.
+6. Simpler adding and configuring of instruments (onboarding backlog #1490–#1505, to be reconciled).
+7. Energy monitoring (#1508 and successors).
+8. Test sessions and reporting.
+
+Releases are consolidated, verified frontend updates built in GitHub CI. DR #1428 remains the gate for any production backend change and for telemetry retention (#1551). Infrastructure work is limited to what blocks this list.
+
 ## 1. Verified platform boundary
 
 ### Complete repository foundations

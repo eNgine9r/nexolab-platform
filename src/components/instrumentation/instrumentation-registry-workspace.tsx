@@ -49,6 +49,18 @@ type SignalDraft = {
   lifecycleState: RegistryLifecycleState;
 };
 
+/** #1923: lifecycle states and pressure references in words; the stored values stay as they are. */
+const LIFECYCLE_TEXT: Record<RegistryLifecycleState, string> = {
+  active: "Активний",
+  inactive: "Неактивний",
+  retired: "Виведений з обліку",
+};
+
+const PRESSURE_REFERENCE_TEXT: Record<PressureReference, string> = {
+  absolute: "абсолютний",
+  gauge: "надлишковий",
+};
+
 const emptyInstrumentDraft: InstrumentDraft = {
   inventoryKey: "",
   displayName: "",
@@ -117,7 +129,7 @@ export function InstrumentationRegistryWorkspace({
           setSelectedSignalId(null);
         }
       } catch (cause) {
-        setError(readError(cause, "Не вдалося завантажити Instrumentation Registry."));
+        setError(readError(cause, "Не вдалося завантажити реєстр приладів."));
       } finally {
         setLoading(false);
       }
@@ -142,7 +154,7 @@ export function InstrumentationRegistryWorkspace({
       } catch (cause) {
         setDetails(null);
         setSelectedSignalId(null);
-        setError(readError(cause, "Не вдалося завантажити Signals та acceptance history."));
+        setError(readError(cause, "Не вдалося завантажити сигнали та історію придатності для розрахунків."));
       } finally {
         setDetailsLoading(false);
       }
@@ -170,7 +182,7 @@ export function InstrumentationRegistryWorkspace({
       })
       .catch((cause) => {
         if (!active || controller.signal.aborted) return;
-        setError(readError(cause, "Не вдалося завантажити Instrumentation Registry."));
+        setError(readError(cause, "Не вдалося завантажити реєстр приладів."));
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -208,7 +220,7 @@ export function InstrumentationRegistryWorkspace({
         if (!active || controller.signal.aborted) return;
         setDetails(null);
         setSelectedSignalId(null);
-        setError(readError(cause, "Не вдалося завантажити Signals та acceptance history."));
+        setError(readError(cause, "Не вдалося завантажити сигнали та історію придатності для розрахунків."));
       })
       .finally(() => {
         if (active) setDetailsLoading(false);
@@ -284,8 +296,8 @@ export function InstrumentationRegistryWorkspace({
   if (!repository) {
     return (
       <PanelMessage
-        title="Instrumentation Registry недоступний"
-        text="Live API реєстру не підключено. Demo-значення не використовуються як canonical state."
+        title="Реєстр приладів недоступний"
+        text="Реєстр не підключено до локального сервера. Демонстраційні значення не використовуються."
       />
     );
   }
@@ -297,7 +309,7 @@ export function InstrumentationRegistryWorkspace({
     try {
       await action();
     } catch (cause) {
-      setError(readError(cause, "Операцію Instrumentation Registry відхилено."));
+      setError(readError(cause, "Операцію реєстру приладів відхилено."));
     } finally {
       setBusy(false);
     }
@@ -310,7 +322,7 @@ export function InstrumentationRegistryWorkspace({
       const created = await repository!.createInstrument(toInstrumentInput(instrumentDraft));
       setInstrumentDraft(emptyInstrumentDraft);
       setCreateInstrumentOpen(false);
-      setNotice(`Прилад ${created.displayName} створено. Calculation acceptance ще не надано.`);
+      setNotice(`Прилад ${created.displayName} створено. Придатність для розрахунків ще не визначено.`);
       await loadBase(created.id);
     });
   }
@@ -319,7 +331,7 @@ export function InstrumentationRegistryWorkspace({
     if (!canManage) return;
     await mutate(async () => {
       const updated = await repository!.updateInstrument(record.id, input, record.version);
-      setNotice(`Прилад ${updated.displayName} оновлено до v${updated.version}.`);
+      setNotice(`Прилад ${updated.displayName} оновлено.`);
       await loadBase(updated.id);
     });
   }
@@ -344,7 +356,7 @@ export function InstrumentationRegistryWorkspace({
       );
       setSignalDraft(emptySignalDraft);
       setSelectedSignalId(created.id);
-      setNotice(`Signal ${created.displayName} створено.`);
+      setNotice(`Сигнал ${created.displayName} створено.`);
       await loadDetails(selectedInstrument.id);
     });
   }
@@ -354,7 +366,7 @@ export function InstrumentationRegistryWorkspace({
     await mutate(async () => {
       const updated = await repository!.updateSignal(selectedInstrument.id, record.id, input, record.version);
       setSelectedSignalId(updated.id);
-      setNotice(`Signal ${updated.displayName} оновлено до v${updated.version}.`);
+      setNotice(`Сигнал ${updated.displayName} оновлено.`);
       await loadBase(selectedInstrument.id);
       await loadDetails(selectedInstrument.id);
     });
@@ -372,8 +384,8 @@ export function InstrumentationRegistryWorkspace({
       setAcceptanceLabel("");
       setNotice(
         appended.acceptedForCalculation
-          ? "Instrument accepted for calculation. Це не є hardware verification або calibration."
-          : "Calculation acceptance відкликано з указаного effective time.",
+          ? "Прилад визнано придатним для розрахунків. Це не є апаратною перевіркою чи калібруванням."
+          : "Придатність для розрахунків відкликано з указаного часу набрання чинності.",
       );
       await loadDetails(selectedInstrument.id);
     });
@@ -389,13 +401,17 @@ export function InstrumentationRegistryWorkspace({
             </div>
             <div>
               <p className="text-xs tracking-[0.22em] text-cyan-300 uppercase">
-                Canonical Instrumentation Registry
+                Налаштування · інженерний реєстр
               </p>
-              <h1 className="mt-1 text-2xl font-semibold text-white">Прилади та сигнали</h1>
+              <h1 className="mt-1 text-2xl font-semibold text-white">Метрологічний реєстр сигналів</h1>
               <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-400">
-                Організаційний реєстр Instrument → Signal. Semantic refrigeration role визначається окремо
-                backend authority під час binding; назва каналу або контролера не використовується як
-                семантика.
+                Опис вимірювальних приладів і їхніх сигналів (величина, одиниця, придатність для розрахунків).
+                Тут прилад не підключається і показників не дає: щоб підключити прилад і бачити його
+                показники, відкрийте{" "}
+                <a href="/equipment?section=connections" className="text-cyan-300 underline">
+                  Обладнання → Підключення
+                </a>
+                .
               </p>
             </div>
           </div>
@@ -412,7 +428,8 @@ export function InstrumentationRegistryWorkspace({
 
         {!canManage ? (
           <div className="mt-4 rounded-xl border border-slate-400/15 bg-slate-400/[0.05] p-3 text-xs text-slate-300">
-            Режим перегляду. Створення та зміни потребують <code>equipment.manage</code>.
+            Режим перегляду. Створювати й змінювати записи може лише користувач із правом керування
+            обладнанням.
           </div>
         ) : null}
         {error ? <Notice tone="error" text={error} /> : null}
@@ -423,7 +440,7 @@ export function InstrumentationRegistryWorkspace({
         <div className="rounded-3xl border border-white/[0.08] bg-[#091a31]/90 p-4">
           <div className="flex items-center justify-between gap-3">
             <div>
-              <p className="text-[10px] tracking-[0.16em] text-slate-500 uppercase">Instruments</p>
+              <p className="text-[10px] tracking-[0.16em] text-slate-500 uppercase">Прилади реєстру</p>
               <h2 className="mt-1 text-lg font-semibold text-white">Реєстр приладів</h2>
             </div>
             {canManage ? (
@@ -440,7 +457,7 @@ export function InstrumentationRegistryWorkspace({
             aria-label="Пошук приладів"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Пошук за назвою, inventory key, model…"
+            placeholder="Пошук за назвою, інвентарним номером, моделлю…"
             className="mt-3 w-full rounded-xl border border-white/10 bg-[#06142a] px-3 py-2.5 text-sm text-slate-100 outline-none focus:border-cyan-300/40"
           />
           {createInstrumentOpen && canManage ? (
@@ -454,7 +471,7 @@ export function InstrumentationRegistryWorkspace({
           <div className="mt-3 grid gap-2">
             {!loading && filteredInstruments.length === 0 ? (
               <p className="rounded-xl border border-white/[0.06] p-4 text-sm text-slate-500">
-                Canonical Instruments не знайдено.
+                Приладів у реєстрі ще немає.
               </p>
             ) : null}
             {filteredInstruments.map((item) => (
@@ -494,8 +511,8 @@ export function InstrumentationRegistryWorkspace({
         <div className="min-w-0 space-y-4">
           {!selectedInstrument ? (
             <PanelMessage
-              title={loading ? "Завантаження…" : "Виберіть Instrument"}
-              text="Signal та calculation acceptance показуються для вибраного canonical Instrument."
+              title={loading ? "Завантаження…" : "Виберіть прилад"}
+              text="Сигнали й придатність для розрахунків показано для вибраного приладу."
             />
           ) : (
             <>
@@ -510,12 +527,12 @@ export function InstrumentationRegistryWorkspace({
               <section className="rounded-3xl border border-white/[0.08] bg-[#091a31]/90 p-4 sm:p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-[10px] tracking-[0.16em] text-slate-500 uppercase">Signals</p>
+                    <p className="text-[10px] tracking-[0.16em] text-slate-500 uppercase">Сигнали</p>
                     <h2 className="mt-1 text-lg font-semibold text-white">
                       Signals · {selectedInstrument.displayName}
                     </h2>
                     <p className="mt-1 text-xs text-slate-500">
-                      Physical quantity залишається process-neutral; refrigeration role не вводиться тут.
+                      Фізична величина описує лише вимірювання; роль у холодильному контурі тут не задається.
                     </p>
                   </div>
                   {detailsLoading ? <span className="text-xs text-slate-500">Оновлення…</span> : null}
@@ -535,7 +552,7 @@ export function InstrumentationRegistryWorkspace({
                   <div className="grid content-start gap-2">
                     {(currentDetails?.signals ?? []).length === 0 ? (
                       <p className="rounded-xl border border-white/[0.06] p-3 text-xs text-slate-500">
-                        Signals для цього Instrument відсутні.
+                        У цього приладу ще немає сигналів.
                       </p>
                     ) : null}
                     {(currentDetails?.signals ?? []).map((item) => (
@@ -567,7 +584,7 @@ export function InstrumentationRegistryWorkspace({
                     />
                   ) : (
                     <div className="grid min-h-36 place-items-center rounded-xl border border-white/[0.06] text-xs text-slate-500">
-                      Виберіть Signal.
+                      Виберіть сигнал.
                     </div>
                   )}
                 </div>
@@ -606,11 +623,11 @@ function InstrumentCreateForm({
 }) {
   return (
     <form onSubmit={onSubmit} className="mt-4 rounded-2xl border border-cyan-300/12 bg-cyan-400/[0.03] p-3">
-      <p className="text-xs font-medium text-white">Новий canonical Instrument</p>
+      <p className="text-xs font-medium text-white">Новий прилад</p>
       <InstrumentFields draft={draft} setDraft={setDraft} prefix="create" />
       <div className="mt-3 flex items-center justify-between gap-3">
         <p className="text-[10px] text-amber-200">
-          Після створення Instrument не буде auto-accepted for calculation.
+          Після створення прилад не стає придатним для розрахунків автоматично.
         </p>
         <button type="submit" disabled={busy || !validInstrumentDraft(draft)} className={primaryButtonClass}>
           Створити
@@ -637,7 +654,7 @@ function InstrumentEditor({
     <section className="rounded-3xl border border-white/[0.08] bg-[#091a31]/90 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">Instrument identity</p>
+          <p className="text-[10px] tracking-[0.16em] text-cyan-300 uppercase">Дані приладу</p>
           <h2 className="mt-1 text-xl font-semibold text-white">{instrument.displayName}</h2>
           <p className="mt-1 text-xs text-slate-500">
             {instrument.id} · canonical version {instrument.version}
@@ -662,18 +679,25 @@ function InstrumentEditor({
               disabled={busy || !validInstrumentDraft(draft)}
               className={primaryButtonClass}
             >
-              <Save className="h-3.5 w-3.5" /> Зберегти Instrument
+              <Save className="h-3.5 w-3.5" /> Зберегти прилад
             </button>
           </div>
         </form>
       ) : (
         <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          <Fact label="Inventory key" value={instrument.inventoryKey} />
-          <Fact label="Kind" value={instrument.instrumentKind} />
-          <Fact label="Pressure reference" value={instrument.pressureReference ?? "Не задано"} />
-          <Fact label="Manufacturer" value={instrument.manufacturer ?? "—"} />
-          <Fact label="Model" value={instrument.model ?? "—"} />
-          <Fact label="Serial" value={instrument.serialNumber ?? "—"} />
+          <Fact label="Інвентарний номер" value={instrument.inventoryKey} />
+          <Fact label="Тип" value={instrument.instrumentKind} />
+          <Fact
+            label="Відлік тиску"
+            value={
+              instrument.pressureReference
+                ? PRESSURE_REFERENCE_TEXT[instrument.pressureReference]
+                : "Не задано"
+            }
+          />
+          <Fact label="Виробник" value={instrument.manufacturer ?? "—"} />
+          <Fact label="Модель" value={instrument.model ?? "—"} />
+          <Fact label="Серійний номер" value={instrument.serialNumber ?? "—"} />
         </div>
       )}
     </section>
@@ -691,27 +715,27 @@ function InstrumentFields({
 }) {
   return (
     <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-      <Field label="Inventory key">
+      <Field label="Інвентарний номер">
         <input
-          aria-label={`${prefix} instrument inventory key`}
+          aria-label={`${prefix === "create" ? "Новий" : "Зміна"}: інвентарний номер приладу`}
           value={draft.inventoryKey}
           onChange={(event) => setDraft({ ...draft, inventoryKey: event.target.value })}
           className={inputClass}
           required
         />
       </Field>
-      <Field label="Display name">
+      <Field label="Назва">
         <input
-          aria-label={`${prefix} instrument display name`}
+          aria-label={`${prefix === "create" ? "Новий" : "Зміна"}: назва приладу`}
           value={draft.displayName}
           onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
           className={inputClass}
           required
         />
       </Field>
-      <Field label="Instrument kind">
+      <Field label="Тип приладу">
         <input
-          aria-label={`${prefix} instrument kind`}
+          aria-label={`${prefix === "create" ? "Новий" : "Зміна"}: тип приладу`}
           value={draft.instrumentKind}
           onChange={(event) => setDraft({ ...draft, instrumentKind: event.target.value })}
           placeholder="pressure_transmitter"
@@ -719,30 +743,30 @@ function InstrumentFields({
           required
         />
       </Field>
-      <Field label="Manufacturer">
+      <Field label="Виробник">
         <input
           value={draft.manufacturer}
           onChange={(event) => setDraft({ ...draft, manufacturer: event.target.value })}
           className={inputClass}
         />
       </Field>
-      <Field label="Model">
+      <Field label="Модель">
         <input
           value={draft.model}
           onChange={(event) => setDraft({ ...draft, model: event.target.value })}
           className={inputClass}
         />
       </Field>
-      <Field label="Serial number">
+      <Field label="Серійний номер">
         <input
           value={draft.serialNumber}
           onChange={(event) => setDraft({ ...draft, serialNumber: event.target.value })}
           className={inputClass}
         />
       </Field>
-      <Field label="Pressure reference">
+      <Field label="Відлік тиску">
         <select
-          aria-label={`${prefix} instrument pressure reference`}
+          aria-label={`${prefix === "create" ? "Новий" : "Зміна"}: відлік тиску приладу`}
           value={draft.pressureReference}
           onChange={(event) =>
             setDraft({ ...draft, pressureReference: event.target.value as PressureReference | "" })
@@ -750,11 +774,11 @@ function InstrumentFields({
           className={inputClass}
         >
           <option value="">Не задано</option>
-          <option value="gauge">gauge</option>
-          <option value="absolute">absolute</option>
+          <option value="gauge">надлишковий</option>
+          <option value="absolute">абсолютний</option>
         </select>
       </Field>
-      <Field label="Lifecycle">
+      <Field label="Стан">
         <select
           value={draft.lifecycleState}
           onChange={(event) =>
@@ -762,14 +786,14 @@ function InstrumentFields({
           }
           className={inputClass}
         >
-          <option value="active">active</option>
-          <option value="inactive">inactive</option>
-          <option value="retired">retired</option>
+          <option value="active">{LIFECYCLE_TEXT.active}</option>
+          <option value="inactive">{LIFECYCLE_TEXT.inactive}</option>
+          <option value="retired">{LIFECYCLE_TEXT.retired}</option>
         </select>
       </Field>
       <div className="rounded-xl border border-amber-400/15 bg-amber-400/[0.04] p-3 text-[10px] leading-5 text-amber-100">
-        Pressure reference вводиться явно. RFX-10 backend candidate authority відхилить pressure binding, якщо
-        reference відсутній або несумісний.
+        Відлік тиску (абсолютний чи надлишковий) задається явно. Сервер не прийме прив’язку тиску, якщо відлік
+        не задано або він не підходить.
       </div>
     </div>
   );
@@ -791,7 +815,7 @@ function SignalCreateForm({
   const completeDraft = { ...draft, businessKey: draft.businessKey.trim() || suggestedBusinessKey };
   return (
     <form onSubmit={onSubmit} className="mt-4 rounded-2xl border border-white/[0.07] bg-[#06142a]/70 p-3">
-      <p className="text-xs font-medium text-white">Новий Signal</p>
+      <p className="text-xs font-medium text-white">Новий сигнал</p>
       <SignalFields
         draft={draft}
         setDraft={setDraft}
@@ -804,7 +828,7 @@ function SignalCreateForm({
           disabled={busy || !validSignalDraft(completeDraft)}
           className={primaryButtonClass}
         >
-          <Plus className="h-3.5 w-3.5" /> Створити Signal
+          <Plus className="h-3.5 w-3.5" /> Створити сигнал
         </button>
       </div>
     </form>
@@ -829,10 +853,10 @@ function SignalEditor({
       <div className="rounded-xl border border-white/[0.06] p-4">
         <p className="text-sm font-medium text-white">{signal.displayName}</p>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">
-          <Fact label="Business key" value={signal.businessKey} />
-          <Fact label="Physical quantity" value={signal.physicalQuantity} />
-          <Fact label="Engineering unit" value={signal.engineeringUnit} />
-          <Fact label="Lifecycle" value={signal.lifecycleState} />
+          <Fact label="Ключ сигналу" value={signal.businessKey} />
+          <Fact label="Фізична величина" value={signal.physicalQuantity} />
+          <Fact label="Інженерна одиниця" value={signal.engineeringUnit} />
+          <Fact label="Стан" value={LIFECYCLE_TEXT[signal.lifecycleState] ?? signal.lifecycleState} />
         </div>
       </div>
     );
@@ -850,7 +874,7 @@ function SignalEditor({
       <SignalFields draft={draft} setDraft={setDraft} prefix="edit" />
       <div className="mt-3 flex justify-end">
         <button type="submit" disabled={busy || !validSignalDraft(draft)} className={primaryButtonClass}>
-          <Save className="h-3.5 w-3.5" /> Зберегти Signal
+          <Save className="h-3.5 w-3.5" /> Зберегти сигнал
         </button>
       </div>
     </form>
@@ -878,18 +902,18 @@ function SignalFields({
 
   return (
     <div className="mt-3 grid gap-3 md:grid-cols-2">
-      <Field label="Business key">
+      <Field label="Ключ сигналу">
         <input
-          aria-label={`${prefix} signal business key`}
+          aria-label={`${prefix === "create" ? "Новий" : "Зміна"}: ключ сигналу`}
           value={draft.businessKey.trim() ? draft.businessKey : suggestedBusinessKey}
           onChange={(event) => setDraft({ ...draft, businessKey: event.target.value })}
           className={inputClass}
           required
         />
       </Field>
-      <Field label="Display name">
+      <Field label="Назва">
         <input
-          aria-label={`${prefix} signal display name`}
+          aria-label={`${prefix === "create" ? "Новий" : "Зміна"}: назва сигналу`}
           value={draft.displayName}
           onChange={(event) => setDraft({ ...draft, displayName: event.target.value })}
           className={inputClass}
@@ -964,7 +988,7 @@ function SignalFields({
           </select>
         </Field>
       )}
-      <Field label="Lifecycle">
+      <Field label="Стан">
         <select
           value={draft.lifecycleState}
           onChange={(event) =>
@@ -972,9 +996,9 @@ function SignalFields({
           }
           className={inputClass}
         >
-          <option value="active">active</option>
-          <option value="inactive">inactive</option>
-          <option value="retired">retired</option>
+          <option value="active">{LIFECYCLE_TEXT.active}</option>
+          <option value="inactive">{LIFECYCLE_TEXT.inactive}</option>
+          <option value="retired">{LIFECYCLE_TEXT.retired}</option>
         </select>
       </Field>
       <div className="rounded-xl border border-cyan-300/10 bg-cyan-400/[0.03] p-3 text-[10px] leading-5 text-slate-400">
@@ -1015,37 +1039,39 @@ function AcceptanceSection({
     <section className="rounded-3xl border border-white/[0.08] bg-[#091a31]/90 p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="text-[10px] tracking-[0.16em] text-slate-500 uppercase">Calculation acceptance</p>
-          <h2 className="mt-1 text-lg font-semibold text-white">Append-only acceptance history</h2>
+          <p className="text-[10px] tracking-[0.16em] text-slate-500 uppercase">
+            Придатність для розрахунків
+          </p>
+          <h2 className="mt-1 text-lg font-semibold text-white">Історія придатності для розрахунків</h2>
         </div>
         <StatusChip
           text={
             current
               ? current.acceptedForCalculation
-                ? "Accepted for calculation"
-                : "Not accepted"
-              : "Acceptance unresolved"
+                ? "Придатний для розрахунків"
+                : "Непридатний"
+              : "Придатність не визначено"
           }
         />
       </div>
       <div className="mt-3 rounded-xl border border-amber-400/20 bg-amber-400/[0.05] p-3 text-xs leading-5 text-amber-100">
         <AlertTriangle className="mr-2 inline h-4 w-4" />
-        Accepted for calculation ≠ calibrated ≠ hardware verified. Ця дія лише керує canonical calculation
-        eligibility.
+        Придатний для розрахунків ≠ відкалібрований ≠ перевірений на обладнанні. Ця дія лише визначає, чи
+        використовуються покази приладу в розрахунках.
       </div>
       <div className="mt-3 grid gap-2">
         {history.length === 0 ? (
           <p className="text-xs text-slate-500">
-            Acceptance history відсутня. RFX-10 candidate не з’явиться.
+            Історії придатності ще немає. Прилад не потрапить до розрахунків.
           </p>
         ) : null}
         {history.map((item) => (
           <div key={item.id} className="rounded-xl border border-white/[0.06] bg-[#06142a]/70 p-3">
             <div className="flex items-center justify-between gap-3">
               <p className="text-xs text-slate-200">
-                r{item.revision} · {item.acceptedForCalculation ? "accepted" : "rejected"}
+                Запис {item.revision} · {item.acceptedForCalculation ? "придатний" : "непридатний"}
               </p>
-              <span className="text-[10px] text-slate-600">{item.stateLabel ?? "no label"}</span>
+              <span className="text-[10px] text-slate-600">{item.stateLabel ?? "без позначки"}</span>
             </div>
             <p className="mt-1 text-[10px] text-slate-500">
               {formatTimestamp(item.effectiveFrom, displayTimeZone)} →{" "}
@@ -1057,21 +1083,21 @@ function AcceptanceSection({
 
       {canManage ? (
         <form onSubmit={onSubmit} className="mt-4 grid gap-3 md:grid-cols-3">
-          <Field label="Calculation eligibility">
+          <Field label="Придатність для розрахунків">
             <select
               value={value}
               onChange={(event) => setValue(event.target.value as "accepted" | "rejected")}
               className={inputClass}
             >
-              <option value="accepted">Accepted for calculation</option>
-              <option value="rejected">Not accepted</option>
+              <option value="accepted">Придатний для розрахунків</option>
+              <option value="rejected">Непридатний</option>
             </select>
           </Field>
-          <Field label="State label">
+          <Field label="Позначка стану">
             <input
               value={label}
               onChange={(event) => setLabel(event.target.value)}
-              placeholder="lab-approved"
+              placeholder="наприклад, погоджено лабораторією"
               className={inputClass}
             />
           </Field>
@@ -1086,7 +1112,7 @@ function AcceptanceSection({
           </Field>
           <div className="flex justify-end md:col-span-3">
             <button type="submit" disabled={busy || !effectiveAt} className={primaryButtonClass}>
-              <CheckCircle2 className="h-3.5 w-3.5" /> Додати acceptance record
+              <CheckCircle2 className="h-3.5 w-3.5" /> Додати запис придатності
             </button>
           </div>
         </form>
@@ -1229,7 +1255,7 @@ function localDateTimeValue(date: Date): string {
 function parseLocalDateTime(value: string): Date {
   const date = new Date(value);
   if (!value || !Number.isFinite(date.getTime())) {
-    throw new Error("Вкажіть коректний effective time.");
+    throw new Error("Вкажіть коректний час, з якого діє запис.");
   }
   return date;
 }
@@ -1252,7 +1278,7 @@ function readError(cause: unknown, fallback: string): string {
   if (cause instanceof InstrumentationRegistryRepositoryError) {
     const versionHint =
       cause.actualVersion !== null
-        ? ` Canonical version: ${cause.actualVersion}; очікувалась ${cause.expectedVersion ?? "—"}.`
+        ? ` Актуальна версія: ${cause.actualVersion}; очікувалась ${cause.expectedVersion ?? "—"}.`
         : "";
     return `${cause.message} (${cause.code}).${versionHint}`;
   }

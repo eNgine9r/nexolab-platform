@@ -13,8 +13,19 @@ vi.mock("@/components/charts/chart-renderer-host", () => ({
 }));
 
 vi.mock("@/components/charts/chart-shell", () => ({
-  ChartShell: ({ children, onResetZoom }: { children: React.ReactNode; onResetZoom: () => void }) => (
+  ChartShell: ({
+    children,
+    onResetZoom,
+    title,
+    titleDetail,
+  }: {
+    children: React.ReactNode;
+    onResetZoom: () => void;
+    title: string;
+    titleDetail?: string;
+  }) => (
     <section>
+      <h2 title={titleDetail}>{title}</h2>
       <button type="button" onClick={onResetZoom}>
         Reset zoom
       </button>
@@ -79,5 +90,25 @@ describe("LiveChartPanel rolling render stability", () => {
 
     expect(onResetView).toHaveBeenCalledTimes(1);
     expect(onXDomainChange).not.toHaveBeenCalled();
+  });
+
+  it("titles the chart with the equipment name and keeps the technical ID in the tooltip (#1852)", () => {
+    const props = {
+      group: group(),
+      rangeLabel: "Live",
+      sharedCursorMs: null,
+      resetDomain: group().scene.xDomain,
+      onSharedCursorChange: vi.fn(),
+      onXDomainChange: vi.fn(),
+      onResetView: vi.fn(),
+      onToggleSeries: vi.fn(),
+      onSoloSeries: vi.fn(),
+    };
+    const { unmount } = render(<LiveChartPanel {...props} equipmentName="XR75 камера 106" />);
+    const named = screen.getByRole("heading", { name: "XR75 камера 106" });
+    expect(named).toHaveAttribute("title", "Технічний ID обладнання: fixture-equipment");
+    unmount();
+    render(<LiveChartPanel {...props} />);
+    expect(screen.getByRole("heading", { name: "Обладнання fixture-equipment" })).toBeInTheDocument();
   });
 });

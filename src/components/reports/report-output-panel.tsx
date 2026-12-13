@@ -18,6 +18,7 @@ import {
 
 import { createReportActionIdempotencyKey, createReportApiClient } from "@/lib/reports/api-client";
 import type { ReportOutputState, ReportRender, ReportRenderFormat, TestReport } from "@/lib/reports/types";
+import { ReportClientError } from "@/lib/reports/runtime-config";
 
 function formatDate(value: string | null, displayTimeZone: string): string {
   if (!value) return "—";
@@ -63,7 +64,7 @@ export function ReportOutputPanel({
   const displayTimeZone = useDisplayTimeZone();
   const [action, setAction] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
-  const [reason, setReason] = useState("Reviewed immutable evidence and protocol output");
+  const [reason, setReason] = useState(""); // #1933: the approver states their own reason
   const replacements = useMemo(
     () =>
       reportVersions
@@ -89,7 +90,7 @@ export function ReportOutputPanel({
       );
       await onReload();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError : new Error("Rendered artifact не вдалося створити."));
+      setError(nextError instanceof Error ? nextError : new Error("Файл звіту не вдалося сформувати."));
     } finally {
       setAction(null);
     }
@@ -109,7 +110,15 @@ export function ReportOutputPanel({
       );
       await onReload();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError : new Error("Звіт не вдалося затвердити."));
+      setError(
+        nextError instanceof ReportClientError && nextError.code === "self_approval_forbidden"
+          ? new Error(
+              "Звіт сформували ви. Затвердити його має інша уповноважена особа (незалежна перевірка).",
+            )
+          : nextError instanceof Error
+            ? nextError
+            : new Error("Звіт не вдалося затвердити."),
+      );
     } finally {
       setAction(null);
     }
@@ -130,7 +139,7 @@ export function ReportOutputPanel({
       );
       await onReload();
     } catch (nextError) {
-      setError(nextError instanceof Error ? nextError : new Error("Звіт не вдалося позначити superseded."));
+      setError(nextError instanceof Error ? nextError : new Error("Звіт не вдалося позначити заміненим."));
     } finally {
       setAction(null);
     }
@@ -145,7 +154,7 @@ export function ReportOutputPanel({
         throw new Error("SHA-256 завантаженого rendered artifact не відповідає metadata.");
       }
       if (result.manifestSha256 && result.manifestSha256 !== report.manifest_sha256) {
-        throw new Error("Rendered artifact прив’язаний до іншого manifest SHA-256.");
+        throw new Error("Файл звіту прив’язаний до іншого маніфесту (SHA-256).");
       }
       const objectUrl = URL.createObjectURL(result.blob);
       const anchor = document.createElement("a");
@@ -157,9 +166,7 @@ export function ReportOutputPanel({
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
     } catch (nextError) {
-      setError(
-        nextError instanceof Error ? nextError : new Error("Rendered artifact не вдалося завантажити."),
-      );
+      setError(nextError instanceof Error ? nextError : new Error("Файл звіту не вдалося завантажити."));
     } finally {
       setDownloading(null);
     }
@@ -177,9 +184,9 @@ export function ReportOutputPanel({
           <p className="text-[9px] font-semibold tracking-[0.14em] text-cyan-300 uppercase">
             Rendered protocol lifecycle
           </p>
-          <h4 className="mt-2 text-base font-semibold text-white">XLSX, PDF та approval state</h4>
+          <h4 className="mt-2 text-base font-semibold text-white">XLSX, PDF і стан затвердження</h4>
           <p className="mt-2 text-[10px] leading-5 text-slate-500">
-            Усі outputs прив’язані до manifest {compactHash(report.manifest_sha256)} і зберігаються
+            Усі файли звіту прив’язані до маніфесту {compactHash(report.manifest_sha256)} і зберігаються
             append-only.
           </p>
         </div>
@@ -195,7 +202,7 @@ export function ReportOutputPanel({
             type="button"
             onClick={() => void onReload()}
             className="icon-button"
-            aria-label="Оновити outputs"
+            aria-label="Оновити файли звіту"
           >
             <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
           </button>
@@ -216,7 +223,7 @@ export function ReportOutputPanel({
 
       <div>
         <div className="flex items-center justify-between gap-3">
-          <h5 className="text-[11px] font-semibold text-slate-200">Rendered artifacts</h5>
+          <h5 className="text-[11px] font-semibold text-slate-200">Сформовані файли звіту</h5>
           {canRender ? (
             <div className="flex gap-2">
               <ActionButton
@@ -231,6 +238,11 @@ export function ReportOutputPanel({
                 label="PDF"
                 icon={FileText}
                 busy={action === "render-pdf"}
+                // #1935: the protocol states its approval, so it is issued after the report is approved
+                disabled={approval.state === "generated"}
+                title={
+                  approval.state === "generated" ? "Протокол формується після затвердження звіту" : undefined
+                }
                 onClick={() => void runRender("pdf")}
               />
             </div>
@@ -274,7 +286,7 @@ export function ReportOutputPanel({
             ))
           ) : (
             <div className="rounded-2xl border border-dashed border-white/[0.08] p-5 text-center text-[10px] text-slate-500">
-              Rendered artifacts ще не створені.
+              Файли звіту ще не сформовані.
             </div>
           )}
         </div>
@@ -284,12 +296,14 @@ export function ReportOutputPanel({
         <div className="space-y-3 border-t border-white/[0.06] pt-4" data-testid="report-approval-actions">
           <label className="block space-y-2">
             <span className="text-[9px] font-semibold tracking-[0.12em] text-slate-500 uppercase">
-              Approval reason
+              Причина затвердження
             </span>
             <input
               value={reason}
               onChange={(event) => setReason(event.target.value)}
               className="form-input"
+              placeholder="Наприклад: перевірено дані випробування та вихідний протокол"
+              required
               data-testid="report-approval-reason"
             />
           </label>
@@ -340,7 +354,7 @@ export function ReportOutputPanel({
       ) : (
         <div className="flex items-center gap-3 border-t border-white/[0.06] pt-4 text-[10px] text-slate-500">
           <ShieldCheck className="h-4 w-4 text-cyan-300" />
-          Approval actions потребують permission <code className="text-cyan-200">reports.approve</code>.
+          Затверджувати звіти може лише користувач із правом затвердження звітів.
         </div>
       )}
 
@@ -359,6 +373,7 @@ function ActionButton({
   icon: Icon,
   busy,
   disabled = false,
+  title,
   onClick,
 }: {
   testId: string;
@@ -366,12 +381,14 @@ function ActionButton({
   icon: LucideIcon;
   busy: boolean;
   disabled?: boolean;
+  title?: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
+      title={title}
       disabled={busy || disabled}
       className="inline-flex items-center justify-center gap-2 rounded-xl border border-cyan-300/20 bg-cyan-400/[0.07] px-3 py-2 text-[10px] font-semibold text-cyan-100 transition hover:bg-cyan-400/[0.12] disabled:cursor-not-allowed disabled:opacity-45"
       data-testid={testId}

@@ -110,4 +110,43 @@ describe("TelemetryRequestCoordinator", () => {
     expect(factory).toHaveBeenCalledTimes(2);
     expect(coordinator.inFlightCount).toBe(0);
   });
+
+  it("starts a fresh request for a consumer that arrives right after the last one aborted", async () => {
+    const coordinator = new TelemetryRequestCoordinator();
+    const signals: AbortSignal[] = [];
+    const results = [deferred<string>(), deferred<string>()];
+    const factory = vi.fn((signal: AbortSignal) => {
+      signals.push(signal);
+      const result = results[signals.length - 1];
+      // like fetch: an aborted request rejects, but only later, not at the moment of the abort
+      signal.addEventListener("abort", () => setTimeout(() => result.reject(new Error("fetch aborted")), 0));
+      return result.promise;
+    });
+
+    const leaving = new AbortController();
+    const first = coordinator.request("latest:edge-01", leaving.signal, factory);
+    await flushPromises();
+    expect(factory).toHaveBeenCalledTimes(1);
+
+    // the page restarts its loading: the old consumer leaves and the new one asks for the same thing at once
+    leaving.abort();
+    const second = coordinator.request("latest:edge-01", undefined, factory);
+    await expect(first).rejects.toMatchObject({ code: "aborted" });
+    await flushPromises();
+
+    // the new consumer got its own physical request instead of the one that is being aborted
+    expect(factory).toHaveBeenCalledTimes(2);
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
+    expect(coordinator.inFlightCount).toBe(1);
+
+    // the late rejection of the aborted request does not reach the new consumer or remove its entry
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(coordinator.inFlightCount).toBe(1);
+    results[1].resolve("fresh");
+    await expect(second).resolves.toBe("fresh");
+    await flushPromises();
+    expect(coordinator.inFlightCount).toBe(0);
+    expect(coordinator.hasConsumers).toBe(false);
+  });
 });

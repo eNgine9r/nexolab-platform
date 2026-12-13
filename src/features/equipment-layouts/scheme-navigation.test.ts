@@ -12,6 +12,10 @@ describe("catalog scheme navigation", () => {
       schemeEntry: true,
       editRequested: true,
       returnHref: returnTo,
+      addSensors: false,
+      connectController: false,
+      graphsEntry: false,
+      overviewReturn: false,
     });
   });
 
@@ -37,8 +41,29 @@ describe("catalog scheme navigation", () => {
       schemeEntry: false,
       editRequested: false,
       returnHref: null,
+      addSensors: false,
+      connectController: false,
+      graphsEntry: false,
+      overviewReturn: false,
     });
     expect(readSchemeNavigation({ mode: "edit" }).editRequested).toBe(false);
+    // #2036: right after creating a cabinet, Огляд opens with «Додати датчики» open; never together with Схема
+    expect(readSchemeNavigation({ add: "sensors" }).addSensors).toBe(true);
+    expect(readSchemeNavigation({ add: "sensors", tab: "scheme" }).addSensors).toBe(false);
+    expect(readSchemeNavigation({ add: ["sensors", "x"] }).addSensors).toBe(false);
+    expect(readSchemeNavigation({ connect: "controller" }).connectController).toBe(true);
+    expect(readSchemeNavigation({ connect: "controller", tab: "scheme" }).connectController).toBe(false);
+    // #2113: a row of the Overview opens Графіки and remembers where the operator came from
+    expect(
+      readSchemeNavigation({ tab: "graphs", returnTo: "/", range: "24h", compare: "a|b" }),
+    ).toMatchObject({
+      schemeEntry: false,
+      graphsEntry: true,
+      overviewReturn: true,
+      returnHref: null,
+    });
+    expect(readSchemeNavigation({ returnTo: "//outside.example" }).overviewReturn).toBe(false);
+    expect(readSchemeNavigation({ returnTo: ["/", "/x"] }).overviewReturn).toBe(false);
     expect(schemeEntryHref("equipment-1", "//outside.example", false)).toContain(
       "returnTo=%2Fequipment-layouts",
     );

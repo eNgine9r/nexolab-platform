@@ -53,7 +53,7 @@ const canonicalRoutes: ReadonlyArray<{
     expectedPath: /\/refrigeration$/,
   },
   { key: "energy", href: "/energy", linkName: "Енергомоніторинг", expectedPath: /\/energy$/ },
-  { key: "live", href: "/live", linkName: "Live дані", expectedPath: /\/live(?:\?.*)?$/ },
+  { key: "live", href: "/live", linkName: "Графіки", expectedPath: /\/live(?:\?.*)?$/ },
   { key: "nodes", href: "/nodes", linkName: "Вузли", expectedPath: /\/nodes$/ },
   {
     key: "sessions",
@@ -124,9 +124,22 @@ function overviewSessionReadCount(requests: ApiReadEvidence[]): number {
     const parsed = new URL(request.url);
     return (
       parsed.pathname === "/api/v1/sessions" &&
-      parsed.searchParams.get("node_id") === "edge-01" &&
+      !parsed.searchParams.has("node_id") && // #2094: sessions of every node
       parsed.searchParams.get("limit") === "50" &&
       parsed.searchParams.get("offset") === "0"
+    );
+  });
+}
+
+/** #1845: exact per-state totals for the Overview "Активних сесій" KPI (one-row, state-filtered). */
+function overviewSessionCountReadCount(requests: ApiReadEvidence[]): number {
+  return apiReadCount(requests, (request) => {
+    const parsed = new URL(request.url);
+    return (
+      parsed.pathname === "/api/v1/sessions" &&
+      !parsed.searchParams.has("node_id") && // #2094: sessions of every node
+      parsed.searchParams.get("limit") === "1" &&
+      ["running", "paused", "ready"].includes(parsed.searchParams.get("state") ?? "")
     );
   });
 }
@@ -136,7 +149,7 @@ function sessionsRouteReadCount(requests: ApiReadEvidence[]): number {
     const parsed = new URL(request.url);
     return (
       parsed.pathname === "/api/v1/sessions" &&
-      parsed.searchParams.get("node_id") === "edge-01" &&
+      !parsed.searchParams.has("node_id") && // #2094: sessions of every node
       parsed.searchParams.get("limit") === "200" &&
       parsed.searchParams.get("offset") === "0"
     );
@@ -158,8 +171,10 @@ async function waitForOverviewBackgroundReadModelsSettled(page: Page): Promise<v
 
 async function waitForRouteUsable(page: Page, route: RouteKey): Promise<void> {
   if (route === "overview") {
-    await expect(page.getByRole("heading", { name: "Температура · XJP60D", exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "Стан live telemetry" })).not.toContainText("Connecting");
+    await expect(page.getByRole("heading", { name: "Вітрини й датчики", exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("region", { name: "Стан вимірювань наживо" })).not.toContainText(
+      "Підключення",
+    );
     await expect(page.getByText("edge-live-01", { exact: true })).toBeVisible();
     await expect(page.getByText(/°C/).first()).toBeVisible();
     return;
@@ -177,7 +192,7 @@ async function waitForRouteUsable(page: Page, route: RouteKey): Promise<void> {
     return;
   }
   if (route === "live") {
-    await expect(page.getByRole("button", { name: "Live Data", exact: true })).toHaveAttribute(
+    await expect(page.getByRole("button", { name: "Швидке порівняння", exact: true })).toHaveAttribute(
       "aria-current",
       "page",
     );
@@ -412,7 +427,8 @@ test("keeps telemetry usable and read-model work bounded across repeated route t
     await waitForRouteUsable(page, "overview");
     await expect.poll(() => sockets.active, { timeout: 20_000 }).toBe(1);
     await expect.poll(() => countRequests(requests.telemetry, "/latest")).toBe(1);
-    await expect.poll(() => countRequests(requests.telemetry, "/history")).toBe(1);
+    // P0 charts (#1833): the 24 h Overview window loads as four 6 h time slices.
+    await expect.poll(() => countRequests(requests.telemetry, "/history")).toBe(4);
     await expect.poll(() => overviewAlertReadCount(requests.apiReads, "active")).toBe(1);
     await expect.poll(() => overviewAlertReadCount(requests.apiReads, "acknowledged")).toBe(1);
 
@@ -481,7 +497,8 @@ test("keeps telemetry usable and read-model work bounded across repeated route t
       sessions: apiReadCount(requests.apiReads, (request) => apiPath(request) === "/api/v1/sessions"),
     };
     expect(firstCycleCounts.latest).toBe(initialLatestRequests);
-    expect(firstCycleCounts.history).toBeLessThanOrEqual(initialHistoryRequests + 2);
+    // At most two more window loads of the initial size (#1833: a window is a set of time slices).
+    expect(firstCycleCounts.history).toBeLessThanOrEqual(initialHistoryRequests * 3);
     const overviewAlertRefreshDeltas = [
       expectOverviewAlertReadDelta(
         { active: initialActiveAlertReads, acknowledged: initialAcknowledgedAlertReads },
@@ -576,6 +593,7 @@ test("keeps telemetry usable and read-model work bounded across repeated route t
     );
     const overviewSessionReads = overviewSessionReadCount(requests.apiReads);
     const sessionsRouteReads = sessionsRouteReadCount(requests.apiReads);
+    const overviewSessionCountReads = overviewSessionCountReadCount(requests.apiReads);
     const liveDashboardInventoryReads = apiReadCount(
       requests.apiReads,
       (request) => apiPath(request) === "/api/v1/live-dashboards/channel-inventory",
@@ -630,7 +648,8 @@ test("keeps telemetry usable and read-model work bounded across repeated route t
     }
     expect(await documentLoadCount(page)).toBe(1);
     expect(countRequests(requests.telemetry, "/latest")).toBe(initialLatestRequests);
-    expect(countRequests(requests.telemetry, "/history")).toBeLessThanOrEqual(initialHistoryRequests + 8);
+    // At most eight more window loads of the initial size (each window is a set of time slices).
+    expect(countRequests(requests.telemetry, "/history")).toBeLessThanOrEqual(initialHistoryRequests * 9);
     expect(equipmentCatalogReads).toBe(warmBaselineCounts.equipmentCatalog);
     expect(layoutDraftReads).toBe(warmBaselineCounts.layoutDrafts);
     expect(layoutPublishedReads).toBe(warmBaselineCounts.layoutPublished);
@@ -640,7 +659,10 @@ test("keeps telemetry usable and read-model work bounded across repeated route t
     expect(overviewSessionReads).toBeLessThanOrEqual(
       warmBaselineCounts.overviewSessions + overviewSessionRefreshDeltas.length,
     );
-    expect(sessionListReads).toBe(overviewSessionReads + sessionsRouteReads);
+    // Three cached state totals per Overview session refresh (same 10 s cadence as the list; one
+    // interval may fire before the list's), never an unbounded loop.
+    expect(overviewSessionCountReads).toBeLessThanOrEqual(3 * (overviewSessionReads + 1));
+    expect(sessionListReads).toBe(overviewSessionReads + sessionsRouteReads + overviewSessionCountReads);
     expect(liveDashboardInventoryReads).toBe(0);
     expect(activeAlertReads).toBe(acknowledgedAlertReads);
     expect(activeAlertReads).toBeLessThanOrEqual(initialActiveAlertReads + overviewAlertRefreshDeltas.length);

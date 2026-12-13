@@ -1,3 +1,4 @@
+import { autoChannelName } from "@/features/charts/operator-names";
 import type { RefrigerationSensor, SensorSide, SensorStatus } from "@/data/refrigeration";
 import type { MeasurementChannel } from "@/features/refrigeration/climate-catalog-repository";
 import type {
@@ -14,8 +15,7 @@ export type StagedSensorConfiguration = RefrigerationSensor & {
   automaticLabelSource?: "channel_id_fallback" | "physical_inventory";
 };
 
-const DEFAULT_SENSOR_SLOT_CAPACITY = 48;
-const MAX_SENSOR_SLOT_CAPACITY = 48;
+export const MAX_SENSOR_SLOT_CAPACITY = 48;
 const GOOD_TELEMETRY_QUALITIES = new Set(["good", "ok", "valid"]);
 
 export function buildStagedSensorConfiguration(
@@ -46,6 +46,7 @@ export function buildStagedSensorConfiguration(
         y: placement.y,
         temperatureC: channel?.latestValue ?? null,
         status: statusFromQuality(channel),
+        quality: channel ? channel.quality : null,
         updatedAt: channel?.capturedAt ?? binding.boundAt,
         trend:
           channel?.latestValue === null || channel?.latestValue === undefined ? [] : [channel.latestValue],
@@ -81,6 +82,7 @@ export function addChannelToConfiguration(
     y: placement.y,
     temperatureC: channel.latestValue,
     status: statusFromQuality(channel),
+    quality: channel.quality,
     updatedAt: channel.capturedAt,
     trend: channel.latestValue === null ? [] : [channel.latestValue],
     metric: channel.metric,
@@ -103,20 +105,14 @@ export function replaceConfiguredChannel(
   return current
     .map((sensor) => {
       if (sensor.id !== sensorId) return sensor;
-      const keepsAutomaticLabel = sensor.automaticLabelSource !== undefined;
-      const automaticLabelSource: StagedSensorConfiguration["automaticLabelSource"] = keepsAutomaticLabel
-        ? channel.inventoryNumber?.trim()
-          ? "physical_inventory"
-          : "channel_id_fallback"
-        : undefined;
       return {
         ...sensor,
         id: channel.channelId,
-        label: keepsAutomaticLabel ? defaultMarkerLabel(channel) : sensor.label,
-        automaticLabelSource,
+        automaticLabelSource: undefined,
         name: sensorName(channel, channel.channelId),
         temperatureC: channel.latestValue,
         status: statusFromQuality(channel),
+        quality: channel.quality,
         updatedAt: channel.capturedAt,
         trend: channel.latestValue === null ? [] : [channel.latestValue],
         metric: channel.metric,
@@ -287,6 +283,7 @@ export function refreshStagedSensorChannelMetadata(
       name: sensorName(channel, sensor.id),
       temperatureC: channel.latestValue,
       status: statusFromQuality(channel),
+      quality: channel.quality,
       updatedAt: channel.capturedAt,
       trend: channel.latestValue === null ? [] : [channel.latestValue],
       metric: channel.metric,
@@ -296,7 +293,7 @@ export function refreshStagedSensorChannelMetadata(
 }
 
 export function sensorSlotCapacity(value: number): number {
-  if (!Number.isFinite(value) || value <= 0) return DEFAULT_SENSOR_SLOT_CAPACITY;
+  if (!Number.isFinite(value) || value <= 0) return MAX_SENSOR_SLOT_CAPACITY;
   return Math.min(MAX_SENSOR_SLOT_CAPACITY, Math.max(1, Math.trunc(value)));
 }
 
@@ -346,26 +343,43 @@ export function channelPlacementConflict(channel: AvailableSensor, equipmentId?:
   return `Канал ${channel.channelId} уже розміщений на ${target}${slot}.`;
 }
 
+/** #2031: operator wording of a channel's telemetry state; consumers compare against these constants. */
+export const CHANNEL_TELEMETRY_LABELS = {
+  live: "Актуально",
+  stale: "Дані застаріли",
+  offline: "Немає зв’язку",
+  fault: "Помилка датчика",
+  planned: "Запланований",
+  noData: "Немає даних",
+} as const;
+
 export function channelTelemetryLabel(channel: AvailableSensor, now = Date.now()): string {
   const quality = channel.quality.trim().toLowerCase();
+  if (quality === "stale") return CHANNEL_TELEMETRY_LABELS.stale;
   if (channel.latestValue === null) {
     if (quality.includes("offline") || quality.includes("communication")) {
-      return "Offline";
+      return CHANNEL_TELEMETRY_LABELS.offline;
     }
     if (quality.includes("sensor") || quality.includes("fault") || quality.includes("error")) {
-      return "Помилка датчика";
+      return CHANNEL_TELEMETRY_LABELS.fault;
     }
     if (quality.includes("planned")) {
-      return "Запланований";
+      return CHANNEL_TELEMETRY_LABELS.planned;
     }
-    return "Немає даних";
+    return CHANNEL_TELEMETRY_LABELS.noData;
   }
-  if (!GOOD_TELEMETRY_QUALITIES.has(quality)) return "Stale";
+  if (!GOOD_TELEMETRY_QUALITIES.has(quality)) return CHANNEL_TELEMETRY_LABELS.stale;
   const capturedAt = Date.parse(channel.capturedAt);
   if (!Number.isFinite(capturedAt) || capturedAt > now + 30_000 || now - capturedAt > 30_000) {
-    return "Stale";
+    return CHANNEL_TELEMETRY_LABELS.stale;
   }
-  return "Live";
+  return CHANNEL_TELEMETRY_LABELS.live;
+}
+
+export function channelWithCurrentReading(channel: AvailableSensor, now: number): AvailableSensor {
+  if (channel.latestValue === null || channel.sampleValidUntil == null) return channel;
+  if (channel.quality !== "stale" && Date.parse(channel.sampleValidUntil) > now) return channel;
+  return { ...channel, latestValue: null, quality: "stale" };
 }
 
 function firstAvailableSlot(
@@ -425,8 +439,8 @@ function automaticLabelSourceForBinding(
 }
 
 function sensorName(channel: AvailableSensor | undefined, channelId: string): string {
-  if (!channel) return channelId;
-  return `${channel.metric} · ${channelId}`;
+  // #1852: the short automatic name; the channel ID stays the sensor's identity
+  return channel ? autoChannelName({ channelId, metric: channel.metric }) : channelId;
 }
 
 function statusFromQuality(channel: AvailableSensor | undefined): SensorStatus {

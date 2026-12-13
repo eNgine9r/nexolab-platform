@@ -15,7 +15,7 @@ async function login(browser: Browser, username: string) {
   const page = await context.newPage();
   await page.goto("/login", { waitUntil: "networkidle" });
   await page.getByLabel("Логін або email").fill(username);
-  await page.getByLabel("Пароль").fill(password);
+  await page.getByLabel("Пароль", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Увійти" }).click();
   await expect(page.getByLabel("Вийти з NEXOLAB")).toBeVisible();
   const accessToken = await page.evaluate(() =>
@@ -43,7 +43,7 @@ test("administrator reads the offline version workspace while non-admin is denie
     await expect(versionLink).toHaveAttribute("href", "/settings/system/version");
     await versionLink.click();
     await expect(admin.page.getByRole("heading", { name: "Системна версія" })).toBeVisible();
-    await expect(admin.page.getByText(/Runtime не має canonical packaged version evidence/)).toBeVisible();
+    await expect(admin.page.getByText(/Система не має підтвердження встановленої версії/)).toBeVisible();
     await expect(admin.page.getByText(/Інших validated packages у локальному catalog немає/)).toBeVisible();
 
     const adminResponse = await admin.page.request.get(`${apiBaseUrl}/api/v1/system/version`, {

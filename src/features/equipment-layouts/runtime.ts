@@ -40,7 +40,7 @@ export function createEquipmentLayoutsRuntime(
         equipmentRepository: null,
         layoutRepository: null,
         cacheScope: null,
-        error: "Каталог схем доступний лише в live mode і не підміняє відсутній API демонстраційними даними.",
+        error: "Каталог схем доступний лише в робочому режимі й не підміняє реальні дані демонстраційними.",
       };
     }
 

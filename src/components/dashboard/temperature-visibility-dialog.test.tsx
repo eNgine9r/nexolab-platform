@@ -46,13 +46,38 @@ describe("TemperatureVisibilityDialog", () => {
     );
 
     expect(screen.getByText(/Вибір змінює лише відображення в цьому браузері/)).toBeVisible();
-    expect(screen.getByText(/жодних Device Agent mutations/)).toBeVisible();
+    expect(screen.getByText(/налаштування приладів не змінюються/)).toBeVisible();
 
     fireEvent.click(screen.getByLabelText("Показувати 106-01 на Огляді"));
     fireEvent.click(screen.getByRole("button", { name: "Застосувати відображення" }));
 
     expect(onApply).toHaveBeenCalledWith(["108-01"]);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("supports explicit show-all and hide-all without changing monitoring enrollment", () => {
+    const onApply = vi.fn();
+    render(
+      <TemperatureVisibilityDialog
+        open
+        monitoredChannelIds={["106-01", "108-01"]}
+        visibleChannelIds={["106-01"]}
+        targetDiagnostics={[]}
+        monitoringError={null}
+        onApply={onApply}
+        onClose={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Показати всі" }));
+    expect(screen.getByRole("checkbox", { name: "Показувати 108-01 на Огляді" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Приховати всі" }));
+    expect(screen.getByRole("checkbox", { name: "Показувати 106-01 на Огляді" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Приховати всі" })).toBeDisabled();
+    expect(screen.getByText(/0 показано · 2 у безперервному моніторингу/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Показати всі" }));
+    fireEvent.click(screen.getByRole("button", { name: "Застосувати відображення" }));
+    expect(onApply).toHaveBeenCalledExactlyOnceWith(["106-01", "108-01"]);
   });
 
   it("surfaces Device Agent configuration read failures instead of a truthful-empty state", () => {
@@ -69,9 +94,11 @@ describe("TemperatureVisibilityDialog", () => {
     );
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Не вдалося підтвердити актуальний monitoring set: Device Agent unavailable",
+      "Не вдалося підтвердити актуальний перелік датчиків: Device Agent unavailable",
     );
-    expect(screen.getByText("Monitoring set недоступний через помилку Device Agent")).toBeVisible();
+    expect(
+      screen.getByText("Перелік датчиків недоступний: агент збору даних повідомив про помилку"),
+    ).toBeVisible();
     expect(screen.queryByText("Немає каналів у безперервному моніторингу")).not.toBeInTheDocument();
   });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { startVisiblePolling } from "@/lib/visible-polling";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
@@ -17,10 +18,10 @@ import type {
 
 function availabilityLabel(value: NodeAvailability): string {
   return {
-    online: "Online",
-    offline: "Offline",
-    stale: "Stale heartbeat",
-    unknown: "Немає operational evidence",
+    online: "На зв’язку",
+    offline: "Не на зв’язку",
+    stale: "Сигнал присутності застарів",
+    unknown: "Немає даних про стан",
   }[value];
 }
 
@@ -33,8 +34,8 @@ function availabilityClass(value: NodeAvailability): string {
 
 function brokerLabel(value: BrokerSynchronizationState): string {
   return {
-    disabled: "Control plane вимкнений",
-    unknown: "Немає broker evidence",
+    disabled: "Керування вузлами вимкнене",
+    unknown: "Немає даних від брокера",
     pending: "Очікує обробки",
     processing: "Виконується",
     retrying: "Повторна спроба",
@@ -207,10 +208,11 @@ function NodeBrokerControlPanel({ nodeId }: { nodeId: string }) {
       }
     };
     void load();
-    const timer = window.setInterval(() => void load(), 5_000);
+    // #1804: never overlapping and paused in a hidden tab
+    const stopPolling = startVisiblePolling(load, 5_000);
     return () => {
       controller.abort();
-      window.clearInterval(timer);
+      stopPolling();
     };
   }, [nodeId]);
 

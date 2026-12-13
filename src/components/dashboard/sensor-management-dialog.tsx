@@ -23,10 +23,9 @@ function compareChannels(left: string, right: string): number {
   return leftUnit - rightUnit || leftChannel - rightChannel;
 }
 
-function chamberLabel(unitId: number): string {
-  if (unitId >= 96 && unitId <= 114) return "КК2";
-  if (unitId >= 126 && unitId <= 138) return "КК1";
-  return "Інше";
+// #1962: sensors are named by their controller, not by an assumed KK1/KK2 address range
+function controllerLabel(unitId: number): string {
+  return `Контролер ${unitId}`;
 }
 
 function formatTemperature(point: DisplayPoint): string {
@@ -225,7 +224,7 @@ function SensorManagementDialogContent({
                         )}
                       </div>
                       <p className="mt-1 text-[8px] text-slate-500">
-                        {chamberLabel(point.unit_id)} · вхід {point.channel} ·{" "}
+                        {controllerLabel(point.unit_id)} · вхід {point.channel} ·{" "}
                         {diagnostic
                           ? diagnosticLabel(diagnostic.state, diagnostic.recovery_state)
                           : point.quality}

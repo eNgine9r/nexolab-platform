@@ -395,10 +395,11 @@ test("multi-node registry persists MQTT health, retained LWT status, RBAC and is
 
     await managerPage.getByLabel("Оновити вузли").click();
     await expect(managerPage.getByTestId(`node-row-availability-${primaryNodeId}`)).toHaveText("online");
-    await expect(managerPage.getByTestId("node-availability")).toHaveText("Online");
+    await expect(managerPage.getByTestId("node-availability")).toHaveText("На зв’язку");
     await expect(managerPage.getByTestId("node-operational-state")).toContainText("12 events");
     await expect(managerPage.getByTestId("node-degraded-reason")).toContainText("offline queue backlog");
 
+    managerPage.once("dialog", (dialog) => void dialog.accept());
     await managerPage.getByTestId("rotate-node-credential").click();
     await expect(managerPage.getByTestId("one-time-node-secret")).toContainText("generation 2");
     const rotatedSecret = await managerPage.getByTestId("one-time-node-secret").locator("code").innerText();
@@ -499,10 +500,10 @@ test("multi-node registry persists MQTT health, retained LWT status, RBAC and is
     await expect(viewerPage.getByTestId("nodes-workspace")).toBeVisible();
     await expect(viewerPage.getByTestId("node-provision-panel")).toHaveCount(0);
     await expect(viewerPage.getByTestId("node-provision-toggle")).toHaveCount(0);
-    await expect(viewerPage.getByText("Поточна роль має read-only доступ.")).toBeVisible();
+    await expect(viewerPage.getByText(/Поточна роль має доступ лише для перегляду/)).toBeVisible();
     await viewerPage.getByTestId(`node-row-${secondaryNodeId}`).click();
     await expect(viewerPage.getByTestId(`node-row-availability-${secondaryNodeId}`)).toHaveText("offline");
-    await expect(viewerPage.getByTestId("node-availability")).toHaveText("Offline");
+    await expect(viewerPage.getByTestId("node-availability")).toHaveText("Не на зв’язку");
     await expect(viewerPage.getByTestId("node-actions")).toHaveCount(0);
     await viewerContext.close();
 

@@ -18,6 +18,7 @@ class ProductionChannel:
     profile_version: str
     register_key: str
     register_address: int
+    analog_mode: int | None = None
 
     @property
     def identity(self) -> tuple[str, str, str, str]:
@@ -30,6 +31,7 @@ class ProductionChannel:
             "profile_version": self.profile_version,
             "register_key": self.register_key,
             "register_address": self.register_address,
+            **({"analog_mode": self.analog_mode} if self.analog_mode is not None else {}),
         }
 
 

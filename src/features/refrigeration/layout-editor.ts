@@ -16,7 +16,14 @@ export type MovePlacementCommand = {
   after: NormalizedPoint;
 };
 
-export type LayoutCommand = MovePlacementCommand;
+/** Replaces every placement at once (#1918: «Скинути позиції» is undoable instead of clearing the history). */
+export type ReplacePlacementsCommand = {
+  type: "replace-placements";
+  before: LayoutPlacement[];
+  after: LayoutPlacement[];
+};
+
+export type LayoutCommand = MovePlacementCommand | ReplacePlacementsCommand;
 
 export type CommandHistory = {
   past: LayoutCommand[];
@@ -103,6 +110,7 @@ export function executeCommand(
   placements: readonly LayoutPlacement[],
   command: LayoutCommand,
 ): LayoutPlacement[] {
+  if (command.type === "replace-placements") return command.after.map((placement) => ({ ...placement }));
   return movePlacement(placements, command.sensorId, command.after);
 }
 
@@ -110,6 +118,7 @@ export function undoCommand(
   placements: readonly LayoutPlacement[],
   command: LayoutCommand,
 ): LayoutPlacement[] {
+  if (command.type === "replace-placements") return command.before.map((placement) => ({ ...placement }));
   return movePlacement(placements, command.sensorId, command.before);
 }
 

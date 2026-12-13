@@ -2,6 +2,7 @@ import type { EquipmentImageMetadata, RefrigerationEquipment, SensorSide } from 
 
 import { equipmentEtag, parseEquipment } from "./equipment-repository";
 import { draftEtag, type RefrigerationLayoutDraft } from "./layout-repository";
+import { layoutDisplayPayload, parseLayoutDisplay, type LayoutDisplaySettings } from "./marker-size";
 
 export type EquipmentNodeOption = {
   nodeId: string;
@@ -30,11 +31,16 @@ export type SensorBinding = {
 export type AvailableSensor = {
   channelId: string;
   inventoryNumber?: string | null;
+  controllerLabel?: string | null;
+  displayName?: string | null;
+  inputNumber?: number | null;
+  selectable?: boolean;
   metric: string;
   unit: string;
   latestValue: number | null;
   quality: string;
   capturedAt: string;
+  sampleValidUntil?: string | null;
   isBound: boolean;
   boundEquipmentId: string | null;
   boundSlotKey: string | null;
@@ -74,13 +80,20 @@ export interface EquipmentLifecycleRepository {
     imageId: string,
     expectedEquipmentVersion: number,
   ): Promise<EquipmentImageMetadata>;
-  listBindings(equipmentId: string, includeHistory?: boolean): Promise<SensorBinding[]>;
+  /** #2173: `options.fresh` reads the server's current bindings past every client cache. */
+  listBindings(
+    equipmentId: string,
+    includeHistory?: boolean,
+    options?: { fresh?: boolean },
+  ): Promise<SensorBinding[]>;
   listAvailableSensors(equipmentId: string): Promise<AvailableSensor[]>;
   replaceSensorConfiguration(
     equipmentId: string,
     expectedEquipmentVersion: number,
     expectedDraftVersion: number,
     bindings: readonly SensorConfigurationItem[],
+    /** #2274: the scheme's marker display settings; omitted keeps the stored ones. */
+    display?: LayoutDisplaySettings,
   ): Promise<SensorConfigurationMutation>;
   bindSensor(
     equipmentId: string,
@@ -180,6 +193,7 @@ export class HttpEquipmentLifecycleRepository implements EquipmentLifecycleRepos
     expectedEquipmentVersion: number,
     expectedDraftVersion: number,
     bindings: readonly SensorConfigurationItem[],
+    display?: LayoutDisplaySettings,
   ): Promise<SensorConfigurationMutation> {
     const payload = asRecord(
       await this.json(`/api/v1/equipment/${encodeURIComponent(equipmentId)}/sensor-configuration`, {
@@ -201,6 +215,7 @@ export class HttpEquipmentLifecycleRepository implements EquipmentLifecycleRepos
             x: item.x,
             y: item.y,
           })),
+          ...(display ? { display: layoutDisplayPayload(display) } : {}),
         }),
       }),
     );
@@ -392,6 +407,7 @@ function parseDraft(value: unknown, equipmentId: string): RefrigerationLayoutDra
     imageId: image?.id ?? null,
     image,
     placements,
+    ...(record.display !== undefined ? { display: parseLayoutDisplay(record.display) } : {}),
     createdAt,
     updatedAt,
   };
@@ -458,6 +474,7 @@ function parseAvailableSensor(value: unknown): AvailableSensor {
   return {
     channelId,
     inventoryNumber: readOptionalString(record?.inventory_number),
+    displayName: readOptionalString(record?.display_name),
     metric,
     unit,
     latestValue: readNullableNumber(record?.latest_value),

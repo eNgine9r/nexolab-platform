@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from xjp60d_sections import section_channel_equipment_id, read_section, SOURCE as SECTION_SOURCE
+
 import logging
 import os
 import signal
@@ -24,6 +26,7 @@ from main import (
     Settings,
     TelemetryRecord,
     run_agent_with_health_server,
+    with_declared_freshness,
 )
 from managed_main import LOG
 from modbus_rtu import ModbusError
@@ -188,7 +191,7 @@ class AdaptiveRegistryDeviceAgent(RegistryManagedDeviceAgent):
     @staticmethod
     def _source_for(target: SchedulerTarget) -> str:
         if target.device_family == "xjp60d":
-            return "dixell-xjp60d"
+            return SECTION_SOURCE if target.key.startswith("section-") else "dixell-xjp60d"
         if target.device_family == "le01mp":
             return "f-and-f-le-01mp"
         if target.device_family == "sdm120":
@@ -204,12 +207,18 @@ class AdaptiveRegistryDeviceAgent(RegistryManagedDeviceAgent):
     @staticmethod
     def _equipment_for(target: SchedulerTarget) -> str:
         if target.device_family == "xjp60d":
+            if target.key.startswith("section-"):
+                return section_channel_equipment_id(target.bus_id, target.telemetry_channel_id)
             return f"K{target.unit_id}"
         if target.device_family == "le01mp":
             return f"LE01MP-{target.unit_id}"
         if target.device_family == "sdm120":
+            if target.device_id.startswith("sdm120-commissioning-"):
+                return f"SDM120M:{target.bus_id}:{target.unit_id}"
             return f"SDM120M-{target.unit_id}"
         if target.device_family == "waveshare_8ai":
+            if target.device_id.startswith("waveshare-8ai-commissioning-"):
+                return f"WAVESHARE-8AI:{target.bus_id}:{target.unit_id}"
             return f"WAVESHARE-8AI-{target.unit_id}"
         if target.device_family == "embraco":
             return f"EMBRACO-{target.unit_id}"
@@ -238,13 +247,10 @@ class AdaptiveRegistryDeviceAgent(RegistryManagedDeviceAgent):
                         raise RuntimeError(
                             "XJP60D reader was not initialized"
                         )
-                    channel = int(
-                        target.key.removeprefix("channel-")
-                    )
-                    reading = self.xjp60d_reader.read_channel(
-                        target.unit_id,
-                        channel,
-                    )
+                    section = target.key.startswith("section-")
+                    channel = int(target.key.split("-")[-1])
+                    reading = (read_section(self.xjp60d_reader, target.unit_id, channel) if section
+                               else self.xjp60d_reader.read_channel(target.unit_id, channel))
                     record = TelemetryRecord(
                         event_id=str(uuid.uuid4()),
                         node_id=self.settings.node_id,
@@ -483,8 +489,8 @@ class AdaptiveRegistryDeviceAgent(RegistryManagedDeviceAgent):
         target: SchedulerTarget,
         result: ScheduledResult,
     ) -> None:
-        del target
-        record = result.record
+        # #1991: declare the freshness deadline from this target's real poll interval
+        record = with_declared_freshness(result.record, target.interval_seconds)
         with self._publish_lock:
             publish_ok = self._publish_scheduled_record(record)
             errors = [
@@ -577,6 +583,7 @@ class AdaptiveRegistryDeviceAgent(RegistryManagedDeviceAgent):
                 self.modbus_client.close()
             if self.operational is not None and self.state.mqtt_connected:
                 self.operational.publish_graceful_offline()
+            self.stop_committed_receipts()
             self.client.disconnect()
             self.client.loop_stop()
 

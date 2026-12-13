@@ -76,13 +76,13 @@ describe("EquipmentDiscoveryInbox scan reconciliation", () => {
     };
 
     render(<EquipmentDiscoveryInbox repository={repository} canManage assets={[]} />);
-    await screen.findByRole("button", { name: "Запустити scan" });
+    await screen.findByRole("button", { name: "Запустити пошук" });
 
-    fireEvent.click(screen.getByRole("button", { name: "Запустити scan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Запустити пошук" }));
 
     await waitFor(() => expect(startScan).toHaveBeenCalledTimes(1));
-    await screen.findByText("Scan виконується");
-    expect(screen.getByRole("button", { name: "Скасувати scan" })).toBeEnabled();
+    await screen.findByText("Пошук триває");
+    expect(screen.getByRole("button", { name: "Зупинити пошук" })).toBeEnabled();
     expect(screen.getByText("refresh failed")).toBeInTheDocument();
   });
 });

@@ -162,7 +162,7 @@ function LayoutSummary({ items, refreshing }: { items: LayoutCatalogItem[]; refr
       <div className="mt-3 flex items-center justify-between gap-3 text-[9px] text-slate-500">
         <span className="inline-flex items-center gap-1.5">
           {refreshing ? <LoaderCircle className="h-3 w-3 animate-spin text-cyan-300" /> : null}
-          {refreshing ? "Оновлення локального каталогу…" : "Дані зі сховища схем, без Modbus-операцій"}
+          {refreshing ? "Оновлення локального каталогу…" : "Дані зі сховища схем; прилади не опитуються"}
         </span>
         <OverviewLayoutsLink />
       </div>
@@ -229,7 +229,7 @@ function DemoLabMap() {
     <div className="p-3 sm:p-4">
       <div className="mb-2 flex items-center justify-between gap-3 text-[8px] text-blue-200">
         <span className="rounded-full border border-blue-300/15 bg-blue-400/[0.06] px-2 py-1 font-semibold tracking-[0.12em] uppercase">
-          Demo mode
+          Демо-режим
         </span>
         <span>Ілюстративна схема, не лабораторні дані</span>
       </div>

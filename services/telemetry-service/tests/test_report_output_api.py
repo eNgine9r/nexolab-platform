@@ -73,6 +73,24 @@ def test_render_state_replay_and_exact_download(tmp_path: Path) -> None:
         headers={**headers(), "Idempotency-Key": "render-xlsx-1"},
         json={"expected_manifest_sha256": manifest_sha},
     )
+    # #1935: the protocol is issued under an approval, so it is rendered after the report is approved
+    early_pdf = client.post(
+        f"/api/v1/reports/{report_id}/renders/pdf",
+        headers={**headers(), "Idempotency-Key": "render-pdf-early"},
+        json={"expected_manifest_sha256": manifest_sha},
+    )
+    assert early_pdf.status_code == 409, early_pdf.text
+    assert early_pdf.json()["detail"]["code"] == "report_not_approved"
+    approved = client.post(
+        f"/api/v1/reports/{report_id}/approve",
+        headers={**headers(role=Role.LABORATORY_MANAGER), "Idempotency-Key": "approve-before-pdf"},
+        json={
+            "expected_manifest_sha256": manifest_sha,
+            "reason": "Independent review before the protocol",
+            "occurred_at": datetime.now(UTC).isoformat(),
+        },
+    )
+    assert approved.status_code == 201, approved.text
     pdf = client.post(
         f"/api/v1/reports/{report_id}/renders/pdf",
         headers={**headers(), "Idempotency-Key": "render-pdf-1"},
@@ -91,7 +109,7 @@ def test_render_state_replay_and_exact_download(tmp_path: Path) -> None:
         headers=headers(role=Role.VIEWER),
     )
     assert state.status_code == 200, state.text
-    assert state.json()["approval"]["state"] == "generated"
+    assert state.json()["approval"]["state"] == "approved"
     assert {item["format"] for item in state.json()["renders"]} == {"xlsx", "pdf"}
 
     render = xlsx.json()

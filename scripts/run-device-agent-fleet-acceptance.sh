@@ -399,6 +399,18 @@ BEGIN
   IF invalid_sequences <> 0 THEN
     RAISE EXCEPTION 'invalid telemetry cursor state';
   END IF;
+
+  -- #1991: every reading carries the freshness deadline declared by the agent from its poll interval
+  SELECT count(*) INTO node_count
+  FROM telemetry_latest
+  WHERE node_id IN ('edge-01', 'edge-02');
+  SELECT count(*) INTO invalid_sequences
+  FROM telemetry_latest
+  WHERE node_id IN ('edge-01', 'edge-02')
+    AND (stale_after_seconds IS NULL OR stale_after_seconds < 30);
+  IF node_count = 0 OR invalid_sequences <> 0 THEN
+    RAISE EXCEPTION 'agent freshness deadline missing: % of % latest rows', invalid_sequences, node_count;
+  END IF;
 END
 $$;
 SQL
