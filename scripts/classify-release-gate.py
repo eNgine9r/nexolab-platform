@@ -1370,6 +1370,10 @@ def _header_calls(statement) -> list:
         expressions = [item.context_expr for item in statement.items]
     elif type(statement).__name__ == "Match":
         expressions = [statement.subject]
+        # #2361 review: the guard of the first case that can run is evaluated whenever its pattern matches for sure
+        cases = _reachable_cases(statement)
+        if cases and cases[0].guard is not None and _certain_match(cases[0].pattern, statement.subject):
+            expressions.append(cases[0].guard)
     elif isinstance(statement, (ast.Expr, ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign)):
         expressions = [statement.value]
     elif isinstance(statement, ast.Raise):
