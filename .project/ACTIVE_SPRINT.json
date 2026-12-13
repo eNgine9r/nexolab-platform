@@ -14416,6 +14416,26 @@
         ".github/workflows/refrigeration-browser-acceptance.yml",
         ".project/"
       ]
+    },
+    {
+      "issue": 2385,
+      "title": "Private Google association for individually approved colleagues",
+      "lifecycle": "needs_validation",
+      "scope": "Preserve named admission, existing roles and offline local access. No service switch or live enrollment.",
+      "branch": "feat/2385-google-team-enrollment",
+      "depends_on": [
+        2382,
+        1523
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/owner-enrollment.mjs",
+        "infrastructure/external-access/team-enrollment.mjs",
+        "infrastructure/external-access/team-enrollment.test.mjs",
+        "infrastructure/external-access/team-rehearsal.mjs",
+        "infrastructure/external-access/oauth2-proxy-google.example.cfg",
+        "docs/operations/google-single-sign-on.md",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [
