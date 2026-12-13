@@ -121,6 +121,22 @@ class RevisionTests(unittest.TestCase):
                                                '    with op.batch_alter_table("t") as b:\n        b.drop_column("c")'))
         self.assertEqual(batch, [])
 
+    def test_mutated_sql_objects_lose_trust(self) -> None:
+        """#2361 review: `SQL.text = "DROP" + …` changes a trusted sa.text() object."""
+        prelude = 'SQL = sa.text("SELECT 1")\n'
+        for statement in ('SQL.text = "DROP" + " TABLE old_data"\n', 'setattr(SQL, "text", build())\n',
+                          'SQLS = ("SELECT 1",)\nSQLS[0].x = build()\n'):
+            with self.subTest(statement=statement):
+                name = "SQLS[0]" if "SQLS" in statement else "SQL"
+                found = crg.revision_findings(revision(f"    op.execute({name})", '    op.create_table("old_data")',
+                                                       prelude + statement))
+                self.assertIn("upgrade() executes an expression that cannot be inspected", found)
+        in_function = crg.revision_findings(revision(
+            '    SQL.text = "DROP" + " TABLE old_data"\n    op.execute(SQL)', '    op.create_table("old_data")', prelude))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", in_function)
+        untouched = crg.revision_findings(revision("    op.execute(SQL)", '    op.execute("SELECT 2")', prelude))
+        self.assertEqual(untouched, [])
+
     def test_match_captures_and_star_imports_rebind_names(self) -> None:
         """#2361 review: `case SQL:` rebinds SQL; `from x import *` can rebind anything."""
         prelude = 'SQL = "SELECT 1"\n'

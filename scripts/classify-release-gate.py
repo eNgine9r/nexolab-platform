@@ -547,6 +547,38 @@ def _literal_sql(value: ast.AST) -> bool:
     return False
 
 
+def _root_name(node: ast.AST) -> str | None:
+    """The variable at the root of an attribute/subscript chain: `SQL` for `SQL.text` or `SQL[0].x`."""
+    while isinstance(node, (ast.Attribute, ast.Subscript, ast.Starred)):
+        node = node.value
+    return node.id if isinstance(node, ast.Name) else None
+
+
+def _mutated_roots(scope: ast.AST) -> set[str]:
+    """Names whose attributes or items are assigned or deleted inside ``scope``, or passed to setattr/delattr."""
+    roots: set[str] = set()
+    for node in ast.walk(scope):
+        targets: list = []
+        if isinstance(node, (ast.Assign, ast.Delete)):
+            targets = list(node.targets)
+        elif isinstance(node, (ast.AugAssign, ast.AnnAssign)):
+            targets = [node.target]
+        elif isinstance(node, (ast.For, ast.AsyncFor, ast.comprehension)):
+            targets = [node.target]
+        elif isinstance(node, (ast.With, ast.AsyncWith)):
+            targets = [item.optional_vars for item in node.items if item.optional_vars is not None]
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("setattr", "delattr")
+              and node.args):
+            targets = [ast.Attribute(value=node.args[0], attr="_", ctx=ast.Store())]
+        for target in targets:
+            for element in ([target] if not isinstance(target, (ast.Tuple, ast.List)) else ast.walk(target)):
+                if isinstance(element, (ast.Attribute, ast.Subscript)):
+                    root = _root_name(element)
+                    if root:
+                        roots.add(root)
+    return roots
+
+
 def _local_bindings(function, constants: set[str], values: dict[str, list[str]], loops: dict,
                     sink: list[str]) -> tuple[set[str], dict[str, list[str]]]:
     """#2361 review: a local assignment or a parameter shadows a module constant. A shadowed name stays trusted only
@@ -561,7 +593,7 @@ def _local_bindings(function, constants: set[str], values: dict[str, list[str]],
     # never interpolated, so no shadowed or reordered value can be rendered wrongly.
     shadowed = {name for name in bound if name not in loops}
     local_values = {name: options for name, options in values.items() if name not in shadowed}
-    local_constants = set(constants) - shadowed
+    local_constants = set(constants) - shadowed - _mutated_roots(function)
     for name in shadowed:
         # only literal text is trusted locally: an alias (`statement = SQL`), a subscript or a tuple is not
         if all(value is not None and _literal_sql(value) and _inspectable(value, local_constants, loops, local_values,
@@ -734,6 +766,9 @@ def revision_findings(source: str) -> list[str]:
             for name in node.names:
                 constants.discard(name)
                 values.pop(name, None)
+    # #2361 review: an object whose attribute or item is assigned or deleted anywhere (`SQL.text = …`,
+    # `SQL[0] = …`, setattr(SQL, …)) no longer holds the text it was trusted with
+    forget(_mutated_roots(tree))
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
