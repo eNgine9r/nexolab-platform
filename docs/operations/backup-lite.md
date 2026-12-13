@@ -71,11 +71,9 @@ The first real run (2026-12-13, run `20261213T055151Z-1ef742`) ended `FAILED_RES
 
 ## Equipment photos through the restored API (#2391)
 
-The check `object_storage.images_served_by_api` fetches every equipment photo of the restore-check account's organization through `GET /api/v1/equipment/{id}/images/{image}/content` on the restored API. Each must return HTTP 200 and the exact bytes the restored database records. The API refuses a stored photo above `EQUIPMENT_IMAGE_MAX_BYTES` with 503. The restored service therefore gets the production value, which the installer derives.
+The check `object_storage.images_served_by_api` fetches a sample of up to 16 photos through `GET /api/v1/equipment/{id}/images/{image}/content`. The installer derives the starting limit from the running service. The owner run after #2389 failed this check because some historical images exceed even the live limit, which equals the 1.5 MiB default. The deployed API rejects reads above that threshold with HTTP 503.
 
-The second real run (2026-12-13, run `20261213T062628Z-cec37c`) failed this check. All other checks passed. The restored service had been started with the application default (1.5 MiB) instead of the site's setting.
-
-A failed run now explains itself in the journal: the runner's reason carries a compact detail of every failed check, and the image probes record the API's error code and message. The CI workflow `backup-lite-restore` repeats the whole photo path with real Docker, using the telemetry service and VersityGW built from the backend deployed on the Pi:
+The journal includes a compact summary for each failed check. For local image responses it reports aggregate counts only. The CI workflow `backup-lite-restore` repeats the whole photo path with real Docker, using the telemetry service and VersityGW built from the backend deployed on the Pi:
 
 1. upload through the API;
 2. DR-A's `capture_directory()`;
@@ -100,6 +98,14 @@ The token reaches the restored API on stdin only. The token and the key are neve
 Production accounts, keys and the production API are never used: everything above happens in the `nx-dr-lite-<run>` copy, which teardown removes.
 
 The configuration accepts no `restore.local_auth.username`, `password_file` or `organization_id` any more. A config that still has them is refused with a message; re-run the installer. Only `restore.local_auth.issuer` and `audience` may be set; the defaults are `urn:nexolab:local` and `nexolab-api`, the same values for the token and the restored service. The #1632 `site` and `rehearsal` modes keep their password login unchanged.
+
+## Existing equipment images (#2390)
+
+The telemetry API applies its upload limit on reads too. In local mode the restore check selects up to 16 images in database order for the restored account's organization. It compares every referenced object's size and SHA-256 against the restored tree, including objects outside that sample.
+
+When a sampled image exceeds the configured limit (default 1.5 MiB), only the disposable telemetry container gets an increased `EQUIPMENT_IMAGE_MAX_BYTES`. The value is the largest sampled size, up to 2 MiB. The archive tree, object references and preceding object checks must pass first. Invalid sizes and samples above that ceiling stop verification. The private receipt records any change in `local_image_read_limit`. The probe performs reads only. Site and rehearsal modes keep their existing configuration.
+
+Every requested image must return HTTP 200 exactly once with its original SHA-256. The failure summary reports counts by status without identifiers or file contents. Local success with the adjusted limit leaves rendering in the live application unverified. Production limits, uploads and stored files are unchanged.
 
 ## Retention
 

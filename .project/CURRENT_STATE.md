@@ -1,3 +1,8 @@
+## 2026-12-13 — Backup Lite image verification (#2390, #1428)
+
+- The owner installed #2389. Capture and stream authentication passed. The local restore reported only the image API check as failed. MQTT no longer failed.
+- Reproduced the read limit with a synthetic PNG against deployed telemetry code. #2390 bounds the disposable API allowance and requires the complete selected sample. Local validation on the target is pending. The timer and Google sign-in activation remain separate.
+
 ## 2026-12-13 (34) — Backup Lite and its one-command installer merged; owner package staged
 
 - **Merged:**

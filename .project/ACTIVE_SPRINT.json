@@ -14512,6 +14512,20 @@
         "infrastructure/offline/",
         "tests/"
       ]
+    },
+    {
+      "issue": 2390,
+      "title": "Verify existing equipment images in the disposable local restore",
+      "lifecycle": "needs_validation",
+      "scope": "Bound the isolated read allowance to verified sample sizes and require exact API responses. Owner validation pending.",
+      "branch": "fix/2390-isolated-image-verification",
+      "depends_on": [],
+      "permitted_paths": [
+        "scripts/nexolab-dr-isolated-restore.py",
+        "tests/test_ci_dr_isolated_restore.py",
+        "docs/operations/backup-lite.md",
+        ".project/"
+      ]
     }
   ],
   "maintenance_actions": [

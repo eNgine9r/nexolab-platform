@@ -3,9 +3,15 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T01:30:00Z",
+  "timestamp": "2026-12-13T06:39:20Z",
   "actor": "codex",
-  "event": "Checkpoint (34). Backup Lite (#2373) and its one-command installer (#2384) merged; owner package ~/owner-outbox/backup-lite-3a1027fd6287 (SHA256SUMS cae42717) verified; log limits #2370, activation plan #2377, broker 1.20.1 source #2375, AI-03b results #2369 merged. One frontend on HTTPS and LAN (42cb3a3a) in observation until 2026-12-19. ADR 0014 #2361 in review.",
+  "event": "Backup Lite #2390. The #2389 owner run failed only the image API check. The next package needs a fresh owner run.",
+  "image_restore_2390": {
+    "branch": "fix/2390-isolated-image-verification",
+    "status": "needs_validation",
+    "evidence": "Synthetic FastAPI test reproduced 503 above the default and 200 with matching digest at the exact allowance. Isolated restore unit tests use fake Docker.",
+    "next": "After merge verify the pinned package and request a single local owner run. No timer or production changes."
+  },
   "team_association_2385": {
     "date": "2026-12-13",
     "branch": "feat/2385-google-team-enrollment",
