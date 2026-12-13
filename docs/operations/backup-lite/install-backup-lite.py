@@ -18,6 +18,9 @@ Steps. Steps 1 to 4 only read; any refusal there changes nothing on the host:
    * the DR config path from the installed nexolab-dr-backup.service (default /etc/nexolab/dr-backup.json), and the
      PostgreSQL user and database from its pg_dump command;
    * the object storage bucket (only the OBJECT_STORAGE_BUCKET entry is read from the container environment);
+   * the MQTT broker mode (#2388) from the mosquitto.conf mounted into the running mqtt container: "persistence"
+     (no dynamic-security plugin, persistence true in /mosquitto/data/) or "dynamic-security". Static password or
+     ACL files, include_dir, an unknown plugin or persistence off refuse: the restore check would not verify them;
    * template defaults for the rest. A missing or ambiguous value refuses;
 5. install the scripts and units root:root (0755 scripts, 0644 data and units), write the config 0600 root:root.
    An identical file is left alone; a differing existing config is first backed up next to it, and its owner-set
@@ -92,6 +95,19 @@ INSPECT_FORMAT = (
     '"project":{{json (index .Config.Labels "com.docker.compose.project")}},'
     '"service":{{json (index .Config.Labels "com.docker.compose.service")}}}'
 )
+# #2388: the host path of the config file mounted at /mosquitto/config/mosquitto.conf (one JSON string per mount).
+MQTT_CONFIG_DESTINATION = "/mosquitto/config/mosquitto.conf"
+MQTT_CONFIG_FORMAT = ('{{range .Mounts}}{{if eq .Destination "' + MQTT_CONFIG_DESTINATION + '"}}{{json .Source}}'
+                      '{{println}}{{end}}{{end}}')
+MQTT_DATA = "/mosquitto/data"
+MQTT_KNOWN_DIRECTIVES = frozenset({
+    "persistence", "persistence_location", "persistence_file", "autosave_interval", "autosave_on_changes",
+    "persistent_client_expiration", "log_dest", "log_type", "log_timestamp", "log_timestamp_format",
+    "connection_messages", "listener", "allow_anonymous", "per_listener_settings", "socket_domain", "protocol",
+    "max_packet_size", "max_queued_messages", "max_queued_bytes", "max_inflight_messages", "max_inflight_bytes",
+    "max_connections", "max_keepalive", "message_size_limit", "retain_available", "set_tcp_nodelay", "sys_interval",
+    "upgrade_outgoing_qos", "queue_qos0_messages", "user", "plugin", "global_plugin", "allow_zero_length_clientid",
+})
 # Only the OBJECT_STORAGE_BUCKET entry leaves the Docker daemon; no other environment value is read.
 BUCKET_FORMAT = ('{{range .Config.Env}}{{if eq (index (split . "=") 0) "OBJECT_STORAGE_BUCKET"}}{{println .}}'
                  '{{end}}{{end}}')
@@ -413,6 +429,58 @@ def object_storage_bucket(host: Host, telemetry_container: str, default: str) ->
     return values[0]
 
 
+def mqtt_broker(host: Host, container: str) -> dict[str, str]:
+    """#2388: how the running central broker keeps its state, read from its mounted mosquitto.conf. The restore
+    check verifies exactly that; it is never inferred from a backup."""
+    result = host.run(["docker", "inspect", "--type", "container", "--format", MQTT_CONFIG_FORMAT, "--", container], 60)
+    if result.returncode != 0:
+        raise Refused("DOCKER_INSPECT_FAILED", result.stderr.strip()[-200:])
+    try:
+        sources = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    except ValueError as exc:
+        raise Refused("DOCKER_INSPECT_FAILED", "unexpected docker inspect output") from exc
+    if len(sources) != 1 or not isinstance(sources[0], str) or not sources[0].startswith("/"):
+        raise Refused("MQTT_CONFIG_UNKNOWN", f"{container} has no single {MQTT_CONFIG_DESTINATION} bind mount")
+    try:
+        text = read_regular(host.path(sources[0]), MiB).decode("utf-8")
+    except (OSError, ValueError, UnicodeError) as exc:
+        raise Refused("MQTT_CONFIG_UNREADABLE", f"{sources[0]}: {type(exc).__name__}") from None
+    return parse_mosquitto_config(text)
+
+
+def parse_mosquitto_config(text: str) -> dict[str, str]:
+    directives: list[tuple[str, str]] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#"):
+            key, _, value = stripped.partition(" ")
+            directives.append((key, value.strip()))
+    keys = {key for key, _ in directives}
+    last = {key: value for key, value in directives}
+    # Only directives whose effect the restore check covers. Anything else (include_dir, static credential or ACL
+    # files, TLS files, bridges, an auth plugin) lives outside the captured data volume or changes what it holds,
+    # so the installer refuses instead of guessing.
+    unknown = sorted(key for key in keys if key not in MQTT_KNOWN_DIRECTIVES and not key.startswith("plugin_opt_"))
+    if unknown:
+        raise Refused("MQTT_TOPOLOGY_UNSUPPORTED", f"directive(s) the restore check does not cover: {', '.join(unknown)}")
+    plugins = [value for key, value in directives if key in ("plugin", "global_plugin")]
+    if plugins:
+        if len(plugins) == 1 and "dynamic_security" in plugins[0] and last.get("plugin_opt_config_file", "") \
+                .startswith(MQTT_DATA + "/"):
+            return {"broker": "dynamic-security"}
+        raise Refused("MQTT_TOPOLOGY_UNSUPPORTED", "a plugin other than dynamic security with its file in "
+                                                   f"{MQTT_DATA}/")
+    if last.get("persistence", "").lower() != "true":
+        raise Refused("MQTT_TOPOLOGY_UNSUPPORTED", "persistence is off: the captured store holds no broker state "
+                                                   "for the restore check to verify")
+    if last.get("persistence_location", "").rstrip("/") != MQTT_DATA:
+        raise Refused("MQTT_TOPOLOGY_UNSUPPORTED", f"persistence_location is not {MQTT_DATA}/ (the captured volume)")
+    name = last.get("persistence_file", "mosquitto.db")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name):
+        raise Refused("MQTT_TOPOLOGY_UNSUPPORTED", "persistence_file is not a plain file name")
+    return {"broker": "persistence", "persistence_file": name}
+
+
 def production_hosts(host: Host) -> list[str]:
     result = host.run(["ip", "-j", "address", "show", "scope", "global"], 30)
     try:
@@ -467,7 +535,7 @@ def existing_config(host: Host) -> dict[str, Any] | None:
 
 def derive_config(template: dict[str, Any], *, commit: str, dr_config: str, postgres: dict[str, str],
                   images: dict[str, dict[str, str]], bucket: str, hosts: list[str],
-                  existing: dict[str, Any] | None) -> dict[str, Any]:
+                  existing: dict[str, Any] | None, mqtt: dict[str, str]) -> dict[str, Any]:
     config = json.loads(json.dumps(template))  # deep copy, template key order kept
     config["_comment"] = (f"#2376 written by install-backup-lite.py from the running host (source commit {commit}). "
                           "Re-run the installer after a release that changes an image. The only hand-set key it "
@@ -479,6 +547,7 @@ def derive_config(template: dict[str, Any], *, commit: str, dr_config: str, post
     restore["production_hosts"] = hosts
     restore["postgres"] = dict(postgres)
     restore["object_storage"] = {**(restore.get("object_storage") or {}), "bucket": bucket}
+    restore["mqtt"] = dict(mqtt)  # #2388: derived from the running broker, never from the template
     restore.pop("local_auth", None)  # #2376: no restore-check password
     if existing is not None and isinstance(existing.get("offdevice_copy"), dict):
         config["offdevice_copy"] = existing["offdevice_copy"]  # an owner decision (enrolled medium), kept
@@ -567,8 +636,10 @@ def install(package: Path, sums_sha256: str, host: Host) -> int:
         bucket = object_storage_bucket(host, images["telemetry"]["container"], default_bucket)
         hosts = production_hosts(host)
         host.out(f"PRODUCTION_HOSTS {' '.join(hosts)}")
+        mqtt = mqtt_broker(host, images["mqtt"]["container"])
+        host.out("MQTT_BROKER " + " ".join(f"{key}={value}" for key, value in mqtt.items()))
         config = derive_config(template, commit=commit, dr_config=dr_config, postgres=postgres, images=images,
-                               bucket=bucket, hosts=hosts, existing=existing_config(host))
+                               bucket=bucket, hosts=hosts, existing=existing_config(host), mqtt=mqtt)
         if "offdevice_copy" in config:
             host.out("KEPT offdevice_copy from the existing config")
         data = (json.dumps(config, indent=2) + "\n").encode("utf-8")

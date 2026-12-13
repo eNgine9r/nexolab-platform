@@ -1,0 +1,59 @@
+name: Backup Lite MQTT restore
+
+# #2388: the Raspberry Pi's central MQTT store (eclipse-mosquitto:2.0.22, mosquitto.central.conf: anonymous,
+# persistence-only), captured and restored with real Docker by the isolated restore tool's own helper and config.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/nexolab-dr-isolated-restore.py"
+      - "scripts/nexolab-volume-archive.py"
+      - "scripts/nexolab-backup-lite.py"
+      - "docs/operations/backup-lite/**"
+      - "infrastructure/compose/mosquitto.central.conf"
+      - "infrastructure/systemd/nexolab-backup-lite.example.json"
+      - "tests/test_ci_backup_lite_mqtt_restore.py"
+      - "tests/test_ci_mqtt_persistence_restore_docker.py"
+      - ".github/workflows/backup-lite-mqtt-restore.yml"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/nexolab-dr-isolated-restore.py"
+      - "infrastructure/compose/mosquitto.central.conf"
+      - "tests/test_ci_mqtt_persistence_restore_docker.py"
+      - ".github/workflows/backup-lite-mqtt-restore.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-lite-mqtt-restore-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mqtt-restore:
+    name: Pi MQTT store restore (real Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies
+        run: python -m pip install cryptography==48.0.1
+
+      - name: Unit tests (helper, config, required checks)
+        run: python -m unittest -v tests.test_ci_backup_lite_mqtt_restore
+
+      - name: Real Docker restore of the Pi's MQTT store
+        env:
+          NEXOLAB_DOCKER_MQTT_TEST: "1"
+        run: python -m unittest -v tests.test_ci_mqtt_persistence_restore_docker

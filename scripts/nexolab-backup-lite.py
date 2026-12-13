@@ -100,6 +100,7 @@ TOP_LEVEL_KEYS = frozenset({
 RESTORE_KEYS = frozenset({
     "images", "approved_image_ids", "production_hosts", "production_probe_ports", "internet_probes", "postgres",
     "object_storage", "local_auth", "objectives_file", "ready_timeout_seconds", "local_resources",
+    "mqtt",  # #2388: the site's MQTT broker mode, derived by the installer
 })
 DEFAULT_TIMEOUTS = {"capture": 7200, "authenticate": 3600, "restore": 10800, "offdevice_copy": 7200}
 # #2376: the restore check uses no password; these #2360 fields are refused with a clear message.

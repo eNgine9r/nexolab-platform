@@ -56,6 +56,19 @@ Added for the same host:
 
 A guard refusal ends the run with exit 78 (`BLOCKED_RESTORE`). The bundle is kept as an unverified set.
 
+## MQTT store check (#2388)
+
+The store `mqtt-dynamic-security` is the central broker's data volume (`nexolab-central-mqtt-data`). What the restore check verifies depends on how that broker keeps its state. The installer reads the mode from the running broker's config, so it is never inferred from a backup.
+
+| `restore.mqtt.broker` | Site                                                                                                                                                        | Required check                  | What passes                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `persistence`         | `nexolab-edge-01`: `eclipse-mosquitto:2.0.22` with `mosquitto.central.conf`, which is anonymous, has `persistence true` in `/mosquitto/data/` and no plugin | `mqtt.persistence_restored`     | The restored tree equals the archive. `mosquitto.db` (or the configured `persistence_file`) is present with the Mosquitto persistence header. The archive holds **no** `dynamic-security.json`. The broker starts on the restored data with persistence on (generated read-only config, no listener) and reports `running`. Mosquitto refuses a file it cannot load |
+| `dynamic-security`    | The reference architecture (`compose.central-mqtt-security.yaml`)                                                                                           | `mqtt.dynamic_security_present` | `dynamic-security.json` with at least one client and one role; the broker starts. A missing file is a failed check with a reason                                                                                                                                                                                                                                    |
+
+Nothing is created to make a check pass, and no MQTT check is waived. A `dynamic-security.json` in a persistence-mode archive means the site's broker changed: the run fails, and the owner re-runs the installer so the mode is derived again. The installer refuses topologies the check does not cover: `include_dir`, static credential, ACL or TLS files, another plugin, or persistence off.
+
+The first real run (2026-12-13, run `20261213T055151Z-1ef742`) ended `FAILED_RESTORE` because the tool assumed `dynamic-security` on this persistence-only broker. The CI workflow `backup-lite-mqtt-restore` reproduces the Pi's broker with real Docker. It publishes a retained message, archives the volume like the capture, then restores it with the tool's own helper and config. The restored broker must serve that message, and a corrupt persistence file must never pass.
+
 ## Restore-check sign-in (no password)
 
 In `mode=local` the restore check needs no account, no password and no password file (#2376). After the restored Telemetry Service is ready, it:
@@ -122,6 +135,7 @@ The copy into a private temporary directory keeps the files from changing after 
    - `production_hosts`: this host's name and its global addresses (`ip -j address`), without Docker bridges, loopback, link-local or temporary addresses;
    - `dr_config`: the `--config` of the installed `nexolab-dr-backup.service` (default `/etc/nexolab/dr-backup.json`). Its `output_dir` must be `/var/backups/nexolab/dr` and its key file must exist; the key is never opened. The PostgreSQL user and database come from its `pg_dump` command;
    - the object storage bucket: only the `OBJECT_STORAGE_BUCKET` entry is read from the telemetry container;
+   - `restore.mqtt` (#2388): the MQTT broker mode, read from the `mosquitto.conf` bind-mounted into the running `mqtt` container. See [MQTT store check](#mqtt-store-check-2388);
    - the template defaults for everything else.
 
    Docker is used with `ps` and `inspect` only, through format templates that return the named fields and no secret. Steps 1 to 4 only read; a refusal there changes nothing;
