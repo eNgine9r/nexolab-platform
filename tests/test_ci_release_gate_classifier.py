@@ -420,7 +420,9 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    result = 1 + _fail()',
                      '    op.rename_table("readings_v2", "readings")\n    return True and _fail()',
                      '    op.rename_table("readings_v2", "readings")\n    return False or _fail()',
-                     '    op.rename_table("readings_v2", "readings")\n    return _fail() if True else None'):
+                     '    op.rename_table("readings_v2", "readings")\n    return _fail() if True else None',
+                     '    op.rename_table("readings_v2", "readings")\n    match 1:\n        case 0:\n            return\n'
+                     '        case _:\n            raise RuntimeError("unsupported")'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() raises", crg.revision_findings(revision(rename, body, failing)))
         for body in ('    op.rename_table("readings_v2", "readings")\n    if flag:\n        raise RuntimeError()',

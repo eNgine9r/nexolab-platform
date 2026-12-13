@@ -1190,7 +1190,7 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
                     branches = [statement.body, statement.orelse, statement.finalbody] + \
                         [handler.body for handler in statement.handlers]
             elif type(statement).__name__ == "Match":
-                branches = [case.body for case in statement.cases]
+                branches = [case.body for case in _reachable_cases(statement)]
             else:
                 branches = []
             if any(may_return(branch) for branch in branches):
@@ -1426,7 +1426,7 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
     if type(statement).__name__ == "Match":
         # #2361 review: a match ends when a case is certainly taken (an irrefutable pattern, or a literal equal to a
         # constant subject, with no guard) and every case up to it ends: an earlier case may be the one taken
-        for case in statement.cases:
+        for case in _reachable_cases(statement):
             if not _block_ends(case.body, raises, **rest):
                 return False
             if case.guard is None and _certain_match(case.pattern, statement.subject):
@@ -1439,6 +1439,35 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
             _block_ends(statement.body, raises, truth=truth, sequences=sequences, loops=False, returns=returns,
                         ends_call=ends_call)
     return False
+
+
+def _certain_mismatch(pattern, subject) -> bool:
+    """The subject is a constant the pattern can never match (`match 1: case 0`)."""
+    if not isinstance(subject, ast.Constant):
+        return False
+    name = type(pattern).__name__
+    if name == "MatchValue" and isinstance(pattern.value, ast.Constant):
+        return not (type(pattern.value.value) is type(subject.value) and pattern.value.value == subject.value)
+    if name == "MatchSingleton":
+        return pattern.value is not subject.value
+    if name == "MatchOr":
+        return all(_certain_mismatch(option, subject) for option in pattern.patterns)
+    if name in ("MatchSequence", "MatchMapping", "MatchClass", "MatchStar"):
+        return isinstance(subject.value, (int, float, complex, bool, type(None))) and name != "MatchClass"
+    return False
+
+
+def _reachable_cases(statement) -> list:
+    """The cases of a match that may run (#2361 review): never one that cannot match a constant subject, and none
+    after a case that is certainly taken."""
+    cases = []
+    for case in statement.cases:
+        if _certain_mismatch(case.pattern, statement.subject):
+            continue
+        cases.append(case)
+        if case.guard is None and _certain_match(case.pattern, statement.subject):
+            break
+    return cases
 
 
 def _certain_match(pattern, subject) -> bool:
