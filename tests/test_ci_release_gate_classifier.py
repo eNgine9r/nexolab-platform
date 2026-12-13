@@ -412,6 +412,7 @@ class RevisionTests(unittest.TestCase):
                      '    fail = getattr(sys, "exit")\n    fail()\n    op.rename_table("readings_v2", "readings")',
                      '    for _ in _fail():\n        pass\n    op.rename_table("readings_v2", "readings")',
                      '    op.execute(_fail())',
+                     '    op.execute(sys.exit(1))',
                      '    _check()\n    op.rename_table("readings_v2", "readings")'):
             with self.subTest(body=body):
                 found = crg.revision_findings(revision(
@@ -430,6 +431,8 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    return True and _fail()',
                      '    op.rename_table("readings_v2", "readings")\n    return False or _fail()',
                      '    op.rename_table("readings_v2", "readings")\n    return _fail() if True else None',
+                     '    op.rename_table("readings_v2", "readings")\n    return sys.exit("unsupported")',
+                     '    op.rename_table("readings_v2", "readings")\n    result = os._exit(1)',
                      '    op.rename_table("readings_v2", "readings")\n    match 1:\n        case 0:\n            return\n'
                      '        case _:\n            raise RuntimeError("unsupported")',
                      '    op.rename_table("readings_v2", "readings")\n    match 1:\n        case _ if False:\n            return\n'

@@ -1152,6 +1152,8 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
     aliases = _local_aliases(function)
 
     def ends_call(call) -> bool:
+        if isinstance(call, ast.Call) and _process_exit(call):
+            return True
         if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
             return False
         name = _resolve_alias(call.func.id, aliases)  # `fail = _unsupported; fail()` (#2361 review)
@@ -1256,6 +1258,8 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         """A call to a local helper that raises or exits on every path, directly or through another such helper,
         also through an alias (`fail = _unsupported; fail()`, #2361 review). A call to any other locally bound name
         (a parameter, a computed callable) may never return either, so no later rollback work counts after it."""
+        if isinstance(call, ast.Call) and _process_exit(call):
+            return True  # op.execute(sys.exit()) never reaches the operation
         if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
             return False
         resolved = _resolve_alias(call.func.id, aliases)
@@ -1391,6 +1395,16 @@ def _header_calls(statement) -> list:
     return [call for expression in expressions for call in _evaluated_calls(expression)]
 
 
+def _process_exit(call) -> str | None:
+    """'hard' for os._exit()/os.abort() (the process ends, nothing can catch it), 'raise' for sys.exit()/exit()/quit()
+    (SystemExit), None for any other call."""
+    callee = call.func
+    name = callee.id if isinstance(callee, ast.Name) else \
+        f"{callee.value.id}.{callee.attr}" if isinstance(callee, ast.Attribute) and isinstance(callee.value, ast.Name) \
+        else None
+    return "hard" if name in ("os._exit", "os.abort") else "raise" if name in ("sys.exit", "exit", "quit") else None
+
+
 def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: dict | None = None,
               loops: bool = True, returns: bool = True, ends_call=None) -> bool:
     """Nothing after this statement in its block ever runs: it returns, raises, breaks or continues on every path,
@@ -1411,15 +1425,12 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
     # and os.abort() end the process and cannot be caught
     if isinstance(statement, ast.Assert):
         return raises and truth(statement.test) is False
-    if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
-        callee = statement.value.func
-        name = callee.id if isinstance(callee, ast.Name) else \
-            f"{callee.value.id}.{callee.attr}" if isinstance(callee, ast.Attribute) and \
-            isinstance(callee.value, ast.Name) else None
-        if name in ("os._exit", "os.abort"):
-            return True
-        if name in ("sys.exit", "exit", "quit"):
-            return raises
+    # a process exit anywhere the statement always evaluates (`sys.exit()`, `return sys.exit(...)`, #2361 review)
+    exits = {_process_exit(call) for call in _header_calls(statement)}
+    if "hard" in exits:
+        return True
+    if "raise" in exits:
+        return raises
     rest = dict(truth=truth, sequences=sequences, loops=loops, returns=returns, ends_call=ends_call)
     if isinstance(statement, ast.If):
         known = truth(statement.test)
