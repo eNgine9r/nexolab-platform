@@ -54,7 +54,66 @@ type Statistics = {
   };
 };
 
-type ToolList<T> = { status: "available" | "unavailable"; reason?: string; items: T[] };
+type ToolList<T> = {
+  status: "available" | "unavailable";
+  reason?: string;
+  items: T[];
+  /** #2423 review: sensors a server without aggregated history could not read; named, never dropped silently. */
+  notReadOnThisServer?: string[];
+  /** #2423 review: a family of a per-family question that was refused (too many readings, a server limitation). */
+  refusedFamilies?: { family: string; reason: string }[];
+};
+
+// the statistics tool's reasons in the operator's words (#2283: a server without aggregated history reads raw
+// readings, and a period too long for one answer is said as such)
+const STATISTICS_REASONS_UK: Record<string, string> = {
+  "no stored readings in the period": "немає записів",
+  "too many readings in the period for one answer; choose a shorter period":
+    "забагато показів для однієї відповіді — оберіть коротший період",
+  "the sensors were bound to this equipment after the period":
+    "датчики прив’язано до обладнання вже після цього періоду",
+  "no bound sensor of this kind": "немає прив’язаного датчика цього виду",
+  "no stored telemetry series for these sensors": "для цих датчиків немає збережених рядів",
+  "this server has no aggregated history, and these sensors are not read raw":
+    "на цьому сервері немає агрегованої історії, а ці датчики не читаються напряму",
+};
+
+function statisticsReason(reason: string | undefined, lang: "uk" | "en"): string {
+  const key = reason ?? "";
+  if (lang === "en") return key || "no records";
+  return STATISTICS_REASONS_UK[key] ?? (key || "немає записів");
+}
+
+/** #2423 review: a refusal (too many readings, a server limitation) is not an empty period. */
+function refusedReason(list: ToolList<unknown>): string | null {
+  if (list.status === "available" || !list.reason) return null;
+  return list.reason === "no stored readings in the period" ? null : list.reason;
+}
+
+function refusedFamilyLines(list: ToolList<unknown>, lang: "uk" | "en"): string[] {
+  const names: Record<string, [string, string]> = {
+    temperature: ["температура", "temperature"],
+    pressure: ["тиск", "pressure"],
+  };
+  return (list.refusedFamilies ?? []).map(({ family, reason }) => {
+    const name = names[family]?.[lang === "uk" ? 0 : 1] ?? family;
+    return lang === "uk"
+      ? `Не перевірено (${name}): ${statisticsReason(reason, lang)}.`
+      : `Not checked (${name}): ${statisticsReason(reason, lang)}.`;
+  });
+}
+
+function notReadLine(list: ToolList<unknown>, lang: "uk" | "en"): string[] {
+  const refused = refusedFamilyLines(list, lang);
+  const names = list.notReadOnThisServer ?? [];
+  if (!names.length) return refused;
+  return [
+    ...refused,
+    lang === "uk"
+      ? `Не перевірено (на цьому сервері немає агрегованої історії): ${names.join(", ")}.`
+      : `Not checked (this server has no aggregated history): ${names.join(", ")}.`,
+  ];
+}
 
 // #2283 (AI-06): defrost cycles are answered from the controller's confirmed state (`get_defrost_cycles`)
 // #2283 (AI-06): energy is answered from the cabinet's linked meters (get_energy_consumption)
@@ -1081,12 +1140,19 @@ export async function answerPlan(
         parts.push(part);
       }
       // #2279 review: a family without a valid sample still reports its invalid counts, coverage and gaps
+      // #2423 review: a refused family keeps its reason next to the other family's results
+      const refusedFamilies = perFamily.flatMap((family, index) => {
+        const reason = refusedReason(parts[index]);
+        return reason ? [{ family, reason }] : [];
+      });
+      const notRead = [...new Set(parts.flatMap((part) => part.notReadOnThisServer ?? []))];
+      const reason = refusedFamilies[0]?.reason ?? parts[0]?.reason;
       result = {
         status: parts.some((part) => part.status === "available") ? "available" : "unavailable",
-        ...(parts.every((part) => part.status !== "available") && parts[0]?.reason
-          ? { reason: parts[0].reason }
-          : {}),
+        ...(parts.every((part) => part.status !== "available") && reason ? { reason } : {}),
         items: parts.flatMap((part) => part.items ?? []),
+        ...(refusedFamilies.length ? { refusedFamilies } : {}),
+        ...(notRead.length ? { notReadOnThisServer: notRead } : {}),
       };
     } else {
       result = await run(tool, params);
@@ -1116,6 +1182,28 @@ export async function answerPlan(
 
   if (tool === "compare_periods") {
     const comparison = result as { first: ToolList<Statistics>; second: ToolList<Statistics> };
+    const notRead = [
+      ...new Set([
+        ...(comparison.first.notReadOnThisServer ?? []),
+        ...(comparison.second.notReadOnThisServer ?? []),
+      ]),
+    ];
+    const notReadLines = notReadLine({ status: "available", items: [], notReadOnThisServer: notRead }, lang);
+    // #2423 review: a refused period (too many readings, a server limitation) gives its reason, not «no data»
+    const refused = refusedReason(comparison.first) ?? refusedReason(comparison.second);
+    if (refused) {
+      return answer(
+        "unavailable",
+        plan,
+        [
+          lang === "uk"
+            ? `${header}\nПорівняння неможливе: ${statisticsReason(refused, lang)}. Значення не вигадується.`
+            : `${header}\nNo comparison is possible: ${statisticsReason(refused, lang)}. No value is made up.`,
+          ...notReadLines,
+        ].join("\n"),
+        evidence,
+      );
+    }
     // #2279 review: a period without data is said so, never shown as an empty comparison
     const missing = (part: ToolList<Statistics>) =>
       part.status !== "available" || !part.items.some((item) => item.validCount > 0);
@@ -1137,9 +1225,12 @@ export async function answerPlan(
       return answer(
         "unavailable",
         plan,
-        lang === "uk"
-          ? `${header}\nДаних ${which} немає — порівняння неможливе. Значення не вигадується.`
-          : `${header}\nNo data ${which} — no comparison is possible. No value is made up.`,
+        [
+          lang === "uk"
+            ? `${header}\nДаних ${which} немає — порівняння неможливе. Значення не вигадується.`
+            : `${header}\nNo data ${which} — no comparison is possible. No value is made up.`,
+          ...notReadLines,
+        ].join("\n"),
         evidence,
       );
     }
@@ -1160,21 +1251,22 @@ export async function answerPlan(
           : "previous period";
       return `${now_}\n  ${secondLabel} — ${then}`;
     });
-    return answer("answer", plan, [header, ...lines].join("\n"), evidence);
+    return answer("answer", plan, [header, ...lines, ...notReadLines].join("\n"), evidence);
   }
 
   const statistics = result as ToolList<Statistics>;
   if (plan.intent === "data_quality" && statistics.items.length) {
     // #2279 review: every series is kept (a sensor with no valid reading is the answer), with invalid counts and gaps
     const lines = statistics.items.map((item) => qualityLine(item, lang));
-    return answer("answer", plan, [header, ...lines].join("\n"), evidence);
+    return answer("answer", plan, [header, ...lines, ...notReadLine(statistics, lang)].join("\n"), evidence);
   }
   if (statistics.status !== "available") {
     const text =
       lang === "uk"
-        ? `${header}\nДаних за цей період немає (${statistics.reason ?? "немає записів"}). Значення не вигадується.`
-        : `${header}\nNo data for this period (${statistics.reason ?? "no records"}). No value is made up.`;
-    return answer("unavailable", plan, text, evidence);
+        ? `${header}\nДаних за цей період немає (${statisticsReason(statistics.reason, lang)}). Значення не вигадується.`
+        : `${header}\nNo data for this period (${statisticsReason(statistics.reason, lang)}). No value is made up.`;
+    const notRead = notReadLine(statistics, lang);
+    return answer("unavailable", plan, [text, ...notRead].join("\n"), evidence);
   }
   let items = statistics.items.filter((item) => item.validCount > 0);
   if (!plan.sensorRef && plan.aggregation.length === 1) {
@@ -1210,7 +1302,11 @@ export async function answerPlan(
   return answer(
     "answer",
     plan,
-    [header, ...items.map((item) => statisticsLine(item, plan.aggregation, lang))].join("\n"),
+    [
+      header,
+      ...items.map((item) => statisticsLine(item, plan.aggregation, lang)),
+      ...notReadLine(statistics, lang),
+    ].join("\n"),
     evidence,
   );
 }

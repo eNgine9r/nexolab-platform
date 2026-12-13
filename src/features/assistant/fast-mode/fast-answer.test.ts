@@ -852,6 +852,87 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(limited.calls.map((call) => call.name)).not.toContain("get_energy_consumption");
   });
 
+  it("names the sensors a server without aggregated history could not read (#2423 review)", async () => {
+    const period = { from: "2026-12-12T12:00:00.000Z", to: "2026-12-13T12:00:00.000Z", label: "24 h" };
+    const probe = {
+      channelId: "rs485:1-S01",
+      label: "Датчик 115-1",
+      compactLabel: "115-1",
+      unit: "degC",
+      minimum: 2,
+      maximum: 6,
+      average: 4,
+      validCount: 1440,
+      invalidCount: 0,
+      provenance: { period, recordCount: 1440, coveragePercent: 100, gapCount: 0, gapTotalSeconds: 0 },
+    };
+    const partial = fakeTools({
+      get_data_quality: () => ({
+        status: "available",
+        items: [probe],
+        notReadOnThisServer: ["115-H"],
+      }),
+    });
+    const reply = await answerFastQuery("Яка якість даних датчиків вітрини за добу?", partial.run, OPTIONS);
+    expect(reply.text).toContain("Не перевірено (на цьому сервері немає агрегованої історії): 115-H.");
+
+    const none = fakeTools({
+      get_temperature_statistics: () => ({
+        status: "unavailable",
+        reason: "this server has no aggregated history, and these sensors are not read raw",
+        items: [],
+        notReadOnThisServer: ["115-H"],
+      }),
+    });
+    const empty = await answerFastQuery("Яка максимальна температура вітрини за добу?", none.run, OPTIONS);
+    expect(empty.mode).toBe("unavailable");
+    expect(empty.text).toContain("ці датчики не читаються напряму");
+    expect(empty.text).not.toContain("немає записів");
+    expect(empty.text).toContain("115-H");
+
+    // a comparison refused for its size says so, not «no data» (#2423 review)
+    const tooLong = fakeTools({
+      compare_periods: () => ({
+        status: "unavailable",
+        first: {
+          status: "unavailable",
+          reason: "too many readings in the period for one answer; choose a shorter period",
+          items: [],
+        },
+        second: { status: "available", items: [probe] },
+      }),
+    });
+    const compared = await answerFastQuery(
+      "Порівняй температуру CoolesSlim сьогодні і вчора",
+      tooLong.run,
+      OPTIONS,
+    );
+    expect(compared.mode).toBe("unavailable");
+    expect(compared.text).toContain("оберіть коротший період");
+    expect(compared.text).not.toContain("Даних");
+
+    // data quality of two families: a refused family is named with its reason next to the other's results
+    const twoFamilies = fakeTools({
+      get_data_quality: (params) =>
+        (params as { metric?: string }).metric === "pressure"
+          ? {
+              status: "unavailable",
+              reason: "too many readings in the period for one answer; choose a shorter period",
+              items: [],
+            }
+          : { status: "available", items: [probe] },
+    });
+    const quality = await answerFastQuery(
+      "Яка якість даних температури і тиску вітрини за добу?",
+      twoFamilies.run,
+      OPTIONS,
+    );
+    expect(quality.text).toContain("115-1");
+    expect(quality.text).toContain(
+      "Не перевірено (тиск): забагато показів для однієї відповіді — оберіть коротший період.",
+    );
+  });
+
   it("answers defrost cycles only from the controller state, or says why there are none (#2283, AI-06)", async () => {
     const cycles = {
       status: "available",

@@ -41,12 +41,22 @@ import {
 } from "@/features/refrigeration/structural-snapshot-repository";
 import { AlertApiClient } from "@/lib/alerts/api-client";
 import { loadTelemetryHistorySlices, TelemetryHistoryVolumeError } from "@/lib/telemetry/history";
-import type { HistoryAggregateSeries, HistorySeriesKey } from "@/lib/telemetry/history-aggregate";
+import {
+  isAggregateUnsupported,
+  type HistoryAggregateSeries,
+  type HistorySeriesKey,
+} from "@/lib/telemetry/history-aggregate";
 import { TelemetryRestClient } from "@/lib/telemetry/rest-client";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 import { defrostEndState, summarizeDefrost } from "./defrost-cycles";
-import { AssistantToolError, createReadOnlyFetch, type AssistantCredentials } from "./read-only-fetch";
+import { rawStatisticsSeries } from "./raw-statistics";
+import {
+  AssistantToolError,
+  createReadOnlyFetch,
+  isRawHistoryMetric,
+  type AssistantCredentials,
+} from "./read-only-fetch";
 import { resolveTimeRange, type ResolvedTimeRange } from "./time-range";
 import { seriesPoints, type SeriesPoint } from "./series-points";
 
@@ -315,6 +325,12 @@ async function sensorsOf(
 
 /** `history/aggregate` accepts at most this many series in one request. */
 const AGGREGATE_SERIES_LIMIT = 24;
+/**
+ * #2283 (AI-06): raw readings read for statistics on a backend without the aggregated history, every series of one
+ * answer together (a quarter of the raw-history page's own bound); a larger read is refused with «choose a shorter
+ * period», never truncated.
+ */
+export const RAW_STATISTICS_MAX_ROWS = 125_000;
 
 /** The Telemetry API pages its latest-sample catalog; at most this many pages are read for one answer. */
 const CATALOG_PAGE_SIZE = 1000;
@@ -455,6 +471,53 @@ export async function getStatistics(context: ToolContext, params: Record<string,
       bucketMs: number;
       toMs: number;
     }[] = [];
+    // #2283 (AI-06): set once the backend answers that it has no aggregated history; every group then reads raw
+    let rawOnly = false;
+    let rawRows = 0;
+    let rawTooLarge = false;
+    const notReadRaw: string[] = [];
+    const readRaw = async (group: HistorySeriesKey[], seriesRange: ResolvedTimeRange) => {
+      notReadRaw.push(...group.filter((key) => !isRawHistoryMetric(key.metric)).map((key) => key.channel_id));
+      // #2283: one series per raw read (the server filters by channel), so only the asked series' rows travel
+      for (const key of group.filter((entry) => isRawHistoryMetric(entry.metric))) {
+        if (rawTooLarge) return;
+        const samples: TelemetrySample[] = [];
+        try {
+          await loadTelemetryHistorySlices(
+            api.telemetry as unknown as Parameters<typeof loadTelemetryHistorySlices>[0],
+            {
+              node_id: key.node_id,
+              equipment_id: key.equipment_id,
+              channel_id: key.channel_id,
+              metric: key.metric,
+            },
+            // #2423 review: the raw API excludes `to`, the aggregate includes it; one millisecond more, then filtered
+            { from: seriesRange.from, to: new Date(seriesRange.to.getTime() + 1) },
+            { signal: context.signal, maxRows: Math.max(1, RAW_STATISTICS_MAX_ROWS - rawRows) },
+            (rows) => {
+              for (const row of rows) samples.push(row as unknown as TelemetrySample);
+            },
+          );
+        } catch (error) {
+          if (!(error instanceof TelemetryHistoryVolumeError)) throw error;
+          rawTooLarge = true;
+          return;
+        }
+        rawRows += samples.length;
+        answered.push({
+          item: rawStatisticsSeries(key, samples, {
+            fromMs: seriesRange.from.getTime(),
+            toMs: seriesRange.to.getTime(),
+          }),
+          range: seriesRange,
+          boundedSince:
+            seriesRange.from.getTime() > range.from.getTime() ? seriesRange.from.toISOString() : null,
+          fromMs: seriesRange.from.getTime(),
+          bucketMs: 0,
+          toMs: seriesRange.to.getTime(),
+        });
+      }
+    };
     for (const [fromMs, group] of [...groups.entries()].sort(([a], [b]) => a - b)) {
       const bounded = fromMs > range.from.getTime();
       const seriesRange: ResolvedTimeRange = bounded
@@ -464,18 +527,29 @@ export async function getStatistics(context: ToolContext, params: Record<string,
             label: `${range.label}, з ${new Date(fromMs).toISOString()}`,
           }
         : range;
+      if (rawOnly) {
+        await readRaw(group, seriesRange);
+        continue;
+      }
       // #2278 review: the API takes at most 24 series per request; a scheme may bind 48, none is dropped
       for (let start = 0; start < group.length; start += AGGREGATE_SERIES_LIMIT) {
-        const response = await api.telemetry.historyAggregate(
-          {
-            from: seriesRange.from,
-            to: seriesRange.to,
-            series: group.slice(start, start + AGGREGATE_SERIES_LIMIT),
-            buckets: 60,
-            statistics: true,
-          },
-          context.signal,
-        );
+        let response;
+        try {
+          response = await api.telemetry.historyAggregate(
+            {
+              from: seriesRange.from,
+              to: seriesRange.to,
+              series: group.slice(start, start + AGGREGATE_SERIES_LIMIT),
+              buckets: 60,
+              statistics: true,
+            },
+            context.signal,
+          );
+        } catch (error) {
+          if (!isAggregateUnsupported(error) || start > 0) throw error;
+          rawOnly = true;
+          break;
+        }
         for (const item of response.series) {
           answered.push({
             item,
@@ -487,6 +561,7 @@ export async function getStatistics(context: ToolContext, params: Record<string,
           });
         }
       }
+      if (rawOnly) await readRaw(group, seriesRange);
     }
     const byChannel = new Map(chosen.map((sensor) => [sensor.channelId, sensor]));
     const items: SeriesStatistics[] = answered.map(
@@ -511,7 +586,10 @@ export async function getStatistics(context: ToolContext, params: Record<string,
           series: seriesPoints(item, fromMs, bucketMs, toMs),
           seriesMode: item.mode,
           provenance: {
-            source: "GET /api/v1/telemetry/history/aggregate",
+            source:
+              item.mode === "raw" && rawOnly
+                ? "GET /api/v1/telemetry/history (raw readings; this server has no aggregated history)"
+                : "GET /api/v1/telemetry/history/aggregate",
             period: {
               from: seriesRange.from.toISOString(),
               to: seriesRange.to.toISOString(),
@@ -528,6 +606,20 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         };
       },
     );
+    if (rawTooLarge) {
+      return {
+        status: "unavailable" as ToolStatus,
+        reason: "too many readings in the period for one answer; choose a shorter period",
+        equipmentId,
+        items: [],
+        joinedAfterPeriod: joinedLater,
+      };
+    }
+    // #2423 review: on a server without aggregated history, the series not read (other than temperatures and
+    // pressures) are named in the answer, never dropped silently, and «not readable» is not «no readings»
+    const notRead = [...new Set(notReadRaw)].map((channelId) =>
+      compactSensorLabel(byChannel.get(channelId)?.label ?? channelId),
+    );
     // #2278 review: an entry with no readings is not an answer; it stays in `items` for data-quality reporting
     const measured = items.some((item) => item.validCount > 0);
     return {
@@ -536,10 +628,13 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         ? undefined
         : joinedLater.length && !items.length
           ? "the sensors were bound to this equipment after the period"
-          : "no stored readings in the period",
+          : notRead.length && !items.length
+            ? "this server has no aggregated history, and these sensors are not read raw"
+            : "no stored readings in the period",
       equipmentId,
       items,
       joinedAfterPeriod: joinedLater,
+      ...(notRead.length ? { notReadOnThisServer: notRead } : {}),
     };
   });
 }

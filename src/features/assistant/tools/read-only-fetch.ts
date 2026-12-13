@@ -65,11 +65,26 @@ export const RAW_HISTORY_METRICS: ReadonlySet<string> = new Set([
   // #2283 (AI-06): a linked meter's cumulative energy counter, read at the period's edges and checkpoints only
   "electrical.energy.active",
 ]);
+/**
+ * #2283 (AI-06): a backend without the aggregated history API (#1811, e.g. the deployed 75ceb465) has statistics only
+ * from raw readings; temperatures and pressures of one device may then be read raw, under the same bounds.
+ */
+export const RAW_HISTORY_METRIC_FAMILIES: readonly string[] = ["temperature", "pressure"];
+
+export function isRawHistoryMetric(metric: string): boolean {
+  return (
+    RAW_HISTORY_METRICS.has(metric) ||
+    RAW_HISTORY_METRIC_FAMILIES.some((family) => metric === family || metric.startsWith(`${family}.`))
+  );
+}
+
 export const RAW_HISTORY_MAX_DAYS = 31;
 export const RAW_HISTORY_MAX_PAGE = 1000;
 const RAW_HISTORY_KEYS: ReadonlySet<string> = new Set([
   "node_id",
   "equipment_id",
+  // #2283 (AI-06): optional; it only narrows the read to one series (statistics without aggregated history)
+  "channel_id",
   "metric",
   "from",
   "to",
@@ -83,10 +98,11 @@ export function isAllowedRawHistoryRequest(url: URL): boolean {
   if (url.pathname !== RAW_HISTORY_PATH) return false;
   const params = url.searchParams;
   const keys = [...params.keys()];
-  // one value per key and nothing outside the list: no channel, quality or alarm filters, no second metric
+  // one value per key and nothing outside the list: no quality or alarm filters, no second metric or channel
   if (keys.some((key) => !RAW_HISTORY_KEYS.has(key) || params.getAll(key).length !== 1)) return false;
+  if (params.has("channel_id") && !params.get("channel_id")) return false;
   if (RAW_HISTORY_REQUIRED.some((key) => !params.get(key))) return false;
-  if (!RAW_HISTORY_METRICS.has(params.get("metric") as string)) return false;
+  if (!isRawHistoryMetric(params.get("metric") as string)) return false;
   const from = Date.parse(params.get("from") as string);
   const to = Date.parse(params.get("to") as string);
   if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return false;
