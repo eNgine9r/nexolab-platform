@@ -1,3 +1,10 @@
+## 2026-12-12 (23:40 EET) — owner decisions open after the autonomous-mode directive
+
+- **Unified frontend:** done on 2026-12-12 (HTTPS deploy and LAN switch). The retirement of `:3104` and of the Docker dashboard waits for seven days of observation, until 2026-12-19, and the owner's approval per step (#2366).
+- **DR #1428.** The owner's steps remain: step 7 `verify` with the key, then B, C and D. Under ADR 0014, B (key custody) stays an owner step even after Backup Lite.
+- **AI Lite.** No model fits the Pi. A LAN inference node for Qwen3-1.7B Q3_K_M is the owner's hardware decision.
+- **#2357.** Remote access (Desktop Commander) on demand, and the desktop session: owner decisions.
+
 ## 2026-12-13 — team sign-in needs private site evidence (#2385)
 
 The controlled checks used synthetic identities. No real association was installed. Supervised proof of identity and same-session renewal, active admission evidence, protected keys and matching service views remain outstanding. A compatible dashboard, telemetry release, recovery acceptance under #1428 and approval for a site switch are required. Do not retry the historic admission migration.
