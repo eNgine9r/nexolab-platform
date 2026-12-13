@@ -618,11 +618,14 @@ def _always_raises(function, helpers: dict, seen: frozenset = frozenset()) -> bo
     """A statement at the function's top level raises, directly or in a local helper that always raises."""
     if id(function) in seen:
         return False
+    # #2361 review: functions defined in this body are helpers too, as in _does_nothing()
+    scope = {**helpers, **{node.name: node for node in function.body
+                           if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
     for statement in function.body:
         if isinstance(statement, ast.Raise):
             return True
-        helper = _called_helper(statement, helpers)
-        if helper is not None and _always_raises(helper, helpers, seen | {id(function)}):
+        helper = _called_helper(statement, scope)
+        if helper is not None and _always_raises(helper, scope, seen | {id(function)}):
             return True
     return False
 

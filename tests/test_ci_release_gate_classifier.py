@@ -121,6 +121,13 @@ class RevisionTests(unittest.TestCase):
                                                '    with op.batch_alter_table("t") as b:\n        b.drop_column("c")'))
         self.assertEqual(batch, [])
 
+    def test_a_called_nested_helper_that_raises_is_found(self) -> None:
+        """#2361 review: downgrade() defines reverse() that raises, calls it, then an unreachable operation."""
+        body = ('    def reverse():\n        raise NotImplementedError("one way")\n'
+                '    reverse()\n    op.rename_table("readings_v2", "readings")')
+        found = crg.revision_findings(revision('    op.rename_table("readings", "readings_v2")', body))
+        self.assertIn("downgrade() raises", found)
+
     def test_an_uncalled_nested_rollback_does_nothing(self) -> None:
         """#2361 review: defining reverse() inside downgrade() without calling it reverses nothing."""
         rename = '    op.rename_table("readings", "readings_v2")'
