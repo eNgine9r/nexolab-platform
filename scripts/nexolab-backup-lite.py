@@ -101,6 +101,7 @@ RESTORE_KEYS = frozenset({
     "images", "approved_image_ids", "production_hosts", "production_probe_ports", "internet_probes", "postgres",
     "object_storage", "local_auth", "objectives_file", "ready_timeout_seconds", "local_resources",
     "mqtt",  # #2388: the site's MQTT broker mode, derived by the installer
+    "telemetry_settings",  # #2391: allow-listed production settings of the restored API, derived by the installer
 })
 DEFAULT_TIMEOUTS = {"capture": 7200, "authenticate": 3600, "restore": 10800, "offdevice_copy": 7200}
 # #2376: the restore check uses no password; these #2360 fields are refused with a clear message.
@@ -216,7 +217,12 @@ def _reason(result: "CommandResult") -> str:
     reason = data.get("reason") or data.get("failed_checks") or data.get("status") or "no diagnostics"
     if isinstance(reason, (dict, list)):
         reason = json.dumps(reason, sort_keys=True)
-    return f"exit {result.returncode}: {str(reason)[:300]}"
+    text = f"exit {result.returncode}: {str(reason)[:300]}"
+    detail = data.get("failed_detail")
+    if isinstance(detail, dict) and detail:
+        # #2391: the restore tool's compact detail of each failed check, so the journal alone explains a failure
+        text += " detail: " + json.dumps(detail, sort_keys=True)[:1200]
+    return text
 
 
 # ----------------------------------------------------------------- commands
