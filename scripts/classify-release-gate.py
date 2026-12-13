@@ -222,7 +222,9 @@ def _unknown_select_function(text: str) -> str | None:
 def _known_function(qualified: str) -> bool:
     """A built-in by name, either unqualified or in pg_catalog; `maintenance.lower` is not the built-in lower
     (#2361 review)."""
-    parts = [part.strip('"').replace('""', '"').lower() for part in re.findall(_IDENT, qualified)]
+    # unquoted identifiers fold to lower case; quoted ones keep their case, so "LOWER" is not lower (#2361 review)
+    parts = [part[1:-1].replace('""', '"') if part.startswith('"') else part.lower()
+             for part in re.findall(_IDENT, qualified)]
     if not parts:
         return False
     if len(parts) > 1 and parts[:-1] != ["pg_catalog"]:

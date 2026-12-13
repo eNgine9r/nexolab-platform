@@ -752,6 +752,11 @@ class RevisionTests(unittest.TestCase):
         quoted = crg.revision_findings(revision("    op.execute('SELECT \"maintenance\".\"lower\"(1)')",
                                                 '    op.execute("SELECT 1")'))
         self.assertTrue(any("cannot be inspected" in f for f in quoted), quoted)
+        upper = crg.revision_findings(revision("    op.execute('SELECT \"LOWER\"(1)')", '    op.execute("SELECT 1")'))
+        self.assertTrue(any("cannot be inspected" in f for f in upper), upper)
+        folded = crg.revision_findings(revision("    op.execute('SELECT LOWER(1), \"lower\"(2), PG_CATALOG.Lower(3)')",
+                                                '    op.execute("SELECT 1")'))
+        self.assertEqual(folded, [])
         catalog = crg.revision_findings(revision("    op.execute('SELECT \"pg_catalog\".\"lower\"(1)')",
                                                  '    op.execute("SELECT 1")'))
         self.assertEqual(catalog, [])
