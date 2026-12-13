@@ -400,11 +400,19 @@ class RevisionTests(unittest.TestCase):
         helper = crg.revision_findings(revision(
             rename, '    _undo()', 'def _undo():\n    op.rename_table("readings_v2", "readings")\n'))
         self.assertEqual(helper, [])
+        rebound_alias = crg.revision_findings(revision(
+            rename, '    undo("readings_v2", "readings")', 'undo = op.rename_table\nundo = print\n'))
+        self.assertIn("downgrade() does nothing", rebound_alias)
+        single_alias = crg.revision_findings(revision(
+            rename, '    undo("readings_v2", "readings")', 'undo = op.rename_table\n'))
+        self.assertEqual(single_alias, [])
         failing = 'def _fail():\n    if True:\n        raise NotImplementedError("one way")\n\n\n'
         for body in ('    _fail()\n    op.rename_table("readings_v2", "readings")',
                      '    if _fail():\n        pass\n    op.rename_table("readings_v2", "readings")',
                      '    match 1:\n        case _ if _fail():\n            pass\n    op.rename_table("readings_v2", "readings")',
                      '    def helper(value=_fail()):\n        pass\n    op.rename_table("readings_v2", "readings")',
+                     '    _fail().value = 1\n    op.rename_table("readings_v2", "readings")',
+                     '    data = {}\n    data[_fail()] = 1\n    op.rename_table("readings_v2", "readings")',
                      '    class Hooks(_fail()):\n        pass\n    op.rename_table("readings_v2", "readings")',
                      '    class Hooks:\n        _fail()\n    op.rename_table("readings_v2", "readings")',
                      '    fail = _fail\n    fail()\n    op.rename_table("readings_v2", "readings")',

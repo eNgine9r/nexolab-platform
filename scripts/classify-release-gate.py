@@ -1206,7 +1206,8 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset(),
 
 
 def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
-                    callables: dict[str, set[str]] | None = None, seen: frozenset = frozenset()) -> bool:
+                    callables: dict[str, set[str]] | None = None, seen: frozenset = frozenset(),
+                    bound: dict[str, int] | None = None) -> bool:
     """Positive evidence that the function runs an Alembic operation or SQL every time it completes (#2361 review).
 
     Only straight-line code counts: an operation called as a statement (or returned or assigned), inside `with` or
@@ -1247,11 +1248,15 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         if isinstance(call.func, ast.Name):
             resolved = _resolve_alias(call.func.id, aliases)
             if resolved in scope:
-                return _runs_operation(scope[resolved], helpers, sequences, callables, inner)
+                return _runs_operation(scope[resolved], helpers, sequences, callables, inner, bound)
             if call.func.id in local:
                 return False  # rebound here: whatever it was imported or defined as no longer applies
-            return any(name in ALEMBIC_OPERATIONS or _executes(name)
-                       for name in {call.func.id} | (callables or {}).get(call.func.id, set()))
+            # #2361 review: a module-level name is evidence only when it is bound exactly once and everything it may
+            # stand for is an operation (`undo = op.rename_table` then `undo = print` is not)
+            if bound is None or bound.get(call.func.id, 0) != 1:
+                return False
+            names = (callables or {}).get(call.func.id) or {call.func.id}
+            return all(name in ALEMBIC_OPERATIONS or _executes(name) for name in names)
         return False
 
     def ends_call(call) -> bool:
@@ -1380,6 +1385,12 @@ def _header_calls(statement) -> list:
             expressions.append(cases[0].guard)
     elif isinstance(statement, (ast.Expr, ast.Return, ast.Assign, ast.AnnAssign, ast.AugAssign)):
         expressions = [statement.value]
+        # #2361 review: attribute and subscript targets evaluate their receiver and index (`_fail().value = 1`)
+        targets = statement.targets if isinstance(statement, ast.Assign) else \
+            [statement.target] if isinstance(statement, (ast.AnnAssign, ast.AugAssign)) else []
+        expressions += [t for t in targets if not isinstance(t, ast.Name)]
+    elif isinstance(statement, ast.Delete):
+        expressions = [t for t in statement.targets if not isinstance(t, ast.Name)]
     elif isinstance(statement, ast.Raise):
         expressions = [statement.exc]
     elif isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -1770,7 +1781,8 @@ def revision_findings(source: str) -> list[str]:
                                                               callables=callable_names,
                                                               sequences=_module_sequences(tree)):
         findings.append("downgrade() raises")
-    elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names) and not (
+    elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names,
+                             bound=_binding_counts(tree)) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     # a helper registered by a decorator (`@event.listens_for(…)`) or by module code (`sa.event.listen(metadata,
