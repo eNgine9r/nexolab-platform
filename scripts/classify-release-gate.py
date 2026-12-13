@@ -716,7 +716,8 @@ def _own_nodes(function):
     while stack:
         node = stack.pop()
         yield node
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+        # a generator expression is deferred like a lambda: building one runs none of its body (#2361 review)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef, ast.GeneratorExp)):
             continue
         children: list = []
         for _field, value in ast.iter_fields(node):
@@ -828,8 +829,9 @@ def revision_findings(source: str) -> list[str]:
     forget(_mutated_roots(tree))
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
-    imported_modules = _imported_modules(tree)
-    # #2361 review: `worker = legacy_migrations` (anywhere) makes `worker` the same module; aliases of aliases too
+    # every module a name may stand for; `worker = legacy_migrations` (anywhere, aliases of aliases too) adds to it.
+    # The sets only grow over a finite set of modules, so the loop always ends (#2361 review).
+    imported_modules: dict[str, set[str]] = {name: {module} for name, module in _imported_modules(tree).items()}
     changed = True
     while changed:
         changed = False
@@ -837,11 +839,13 @@ def revision_findings(source: str) -> list[str]:
             if isinstance(node, ast.Assign) and isinstance(node.value, (ast.Name, ast.Attribute)):
                 root = _root_name(node.value)
                 if root in imported_modules:
-                    module = imported_modules[root] if isinstance(node.value, ast.Name) else f"{imported_modules[root]}.*"
+                    # an attribute of a module (legacy.worker) is no known safe module
+                    modules = imported_modules[root] if isinstance(node.value, ast.Name) else {"<attribute of a module>"}
                     for target in node.targets:
                         for name in _target_names(target):
-                            if imported_modules.get(name) != module:
-                                imported_modules[name] = module
+                            known = imported_modules.setdefault(name, set())
+                            if not modules <= known:
+                                known |= modules
                                 changed = True
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
     if downgrade is None:
@@ -863,7 +867,7 @@ def revision_findings(source: str) -> list[str]:
                 # this scan cannot read, unless the module is one of the known operation or utility modules
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                         and _root_name(node.func) in imported_modules
-                        and imported_modules[_root_name(node.func)] not in SAFE_MODULES
+                        and not imported_modules[_root_name(node.func)] <= SAFE_MODULES
                         and not node.func.attr in ALEMBIC_OPERATIONS):
                     findings.append(f"upgrade() calls an imported helper that cannot be inspected: "
                                     f"{_root_name(node.func)}.{node.func.attr}")

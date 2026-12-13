@@ -162,6 +162,30 @@ class RevisionTests(unittest.TestCase):
                                                 '    return op.rename_table("readings_v2", "readings")\n    yield'))
         self.assertIn("downgrade() does nothing", hidden)
 
+    def test_alias_tracking_ends_and_generator_expressions_are_deferred(self) -> None:
+        """#2361 review: reassigned aliases must not loop forever; an unconsumed genexp runs nothing."""
+        import signal
+        def timeout(*_):
+            raise TimeoutError("alias propagation did not converge")
+        previous = signal.signal(signal.SIGALRM, timeout)
+        signal.alarm(10)
+        try:
+            for prelude in ("import legacy, other\nworker = legacy\nworker = other\n",
+                            "import legacy\nworker = legacy\nworker = legacy.worker\n"):
+                with self.subTest(prelude=prelude):
+                    found = crg.revision_findings(revision("    worker.run()", '    op.execute("SELECT 1")', prelude))
+                    self.assertTrue(any(f.startswith("upgrade() calls an imported helper") for f in found), found)
+        finally:
+            signal.alarm(0)
+            signal.signal(signal.SIGALRM, previous)
+        rename = '    op.rename_table("readings", "readings_v2")'
+        deferred = crg.revision_findings(revision(
+            rename, '    reversals = (op.rename_table("readings_v2", "readings") for _ in (1,))'))
+        self.assertIn("downgrade() does nothing", deferred)
+        consumed = crg.revision_findings(revision(
+            rename, '    [op.rename_table("readings_v2", "readings") for _ in (1,)]'))
+        self.assertEqual(consumed, [])
+
     def test_a_migration_needs_a_reviewer_confirmation(self) -> None:
         report = crg.classify([("A", REVISION)], lambda _p: REVERSIBLE)
         self.assertTrue(any(g.startswith("a reviewer reads every revision") for g in gates(report)))
