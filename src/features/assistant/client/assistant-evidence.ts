@@ -56,6 +56,7 @@ const TABLE_TITLE: Record<string, string> = {
   get_pressure_statistics: "Статистика тиску",
   get_data_quality: "Якість даних",
   get_compressor_runtime: "Робочий час компресора",
+  get_defrost_cycles: "Цикли відтайки",
   get_refrigeration_metrics: "Термодинаміка контуру",
 };
 
@@ -70,6 +71,19 @@ type RefrigerationMetrics = {
       effectiveAt?: string | null;
     }[];
   }[];
+};
+
+type DefrostCycles = {
+  status?: string;
+  runCount?: number | null;
+  confirmedStarts?: number | null;
+  unconfirmedRuns?: number | null;
+  defrostSeconds?: number | null;
+  measuredRuns?: number | null;
+  longestRunSeconds?: number | null;
+  averageRunSeconds?: number | null;
+  coveragePercent?: number | null;
+  provenance?: { period?: { label?: string }; recordCount?: number; boundToEquipmentSince?: string | null };
 };
 
 type CompressorRuntime = {
@@ -199,6 +213,30 @@ export function evidenceTables(
           ["Пусків", count(runtime.startCount)],
           ["Розривів даних", count(runtime.continuityBreaks)],
           ["Записів", count(runtime.provenance?.recordCount)],
+        ],
+      });
+      return;
+    }
+    if (tool === "get_defrost_cycles") {
+      // #2283 (AI-06): counts and durations from the controller's reported state; the raw states are never shown
+      const defrost = (result ?? {}) as DefrostCycles;
+      if (defrost.status !== "available") return;
+      const period = defrost.provenance?.period?.label ?? "";
+      const since = time(defrost.provenance?.boundToEquipmentSince, timeZone);
+      tables.push({
+        ...(period ? { period } : {}),
+        title: [title, period, since ? `з ${since}` : ""].filter(Boolean).join(" · "),
+        columns: ["Показник", "Значення"],
+        rows: [
+          ["Відтайок (зі станом контролера)", count(defrost.runCount)],
+          ["Початок підтверджено", count(defrost.confirmedStarts)],
+          ["Початок не видно (на межі періоду чи після розриву)", count(defrost.unconfirmedRuns)],
+          ["Час у відтайці, с", count(defrost.defrostSeconds)],
+          ["З виміряною тривалістю", count(defrost.measuredRuns)],
+          ["Найдовша, с", count(defrost.longestRunSeconds)],
+          ["Середня, с", count(defrost.averageRunSeconds)],
+          ["Покриття станом, %", number(defrost.coveragePercent)],
+          ["Записів", count(defrost.provenance?.recordCount)],
         ],
       });
       return;

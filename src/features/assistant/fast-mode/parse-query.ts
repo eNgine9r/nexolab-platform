@@ -1784,7 +1784,11 @@ function metricIntent(
   if (COMPRESSOR.test(text) && (RUNTIME.test(text) || COUNT.test(text)) && !TEMPERATURE.test(text)) {
     return "compressor_runtime";
   }
-  if (DEFROST.test(text)) return "defrost_events";
+  // #2283 review: «average temperature during defrost» or «energy during defrost» is that quantity restricted to an
+  // operating state (refused below or not in Fast Mode), never a count of defrost cycles
+  if (DEFROST.test(text) && !TEMPERATURE.test(text) && !WARMEST.test(text) && !ENERGY.test(text)) {
+    return "defrost_events";
+  }
   if (ENERGY.test(text)) return "energy_statistics";
   if (TEMPERATURE.test(text) || WARMEST.test(text)) {
     if (currentExtreme(text, aggregations, period)) return null;
@@ -1848,6 +1852,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // cycle (or a minimum, maximum or average of anything else) is not, and is never answered with the period's duty
     (result.intent === "compressor_runtime" &&
       aggregationsOf(text).some((aggregation) => aggregation !== "count" && aggregation !== "current")) ||
+    // #2283 review: defrost cycles give a count, the total, the longest and the average measured duration; a minimum
+    // or a range is not computed and is never answered with them
+    (result.intent === "defrost_events" &&
+      (aggregationsOf(text).some((aggregation) => aggregation === "minimum" || aggregation === "range") ||
+        stems("найкоротш", "коротш", "shortest").test(text))) ||
     // #2283 review: superheat, subcooling and saturation temperatures are read for the present moment; any named
     // statistic («minimum, maximum and average», «statistics of …») is a historical calculation, not that value
     (["superheat", "subcooling", "refrigeration_metrics"].includes(result.intent) &&
@@ -1861,6 +1870,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const stateCondition =
     // #2283 review: the compressor's duty «during defrost» or «while the door is open» would be the whole period's
     (result.intent === "compressor_runtime" && (DEFROST.test(text) || doorOrFan.test(text))) ||
+    // #2283 review: defrosts «while the door is open» or «while the compressor runs» would be the whole period's
+    (result.intent === "defrost_events" && (COMPRESSOR.test(text) || doorOrFan.test(text))) ||
     // #2283 (AI-06): a derived value «during defrost» or «while the compressor runs» is not the present value
     (["superheat", "subcooling", "refrigeration_metrics"].includes(result.intent) &&
       (DEFROST.test(text) || COMPRESSOR.test(text) || doorOrFan.test(text))) ||
@@ -2077,7 +2088,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
         compared === "active_alerts" ||
         compared === "alert_history" ||
         compared === "data_quality" ||
-        compared === "compressor_runtime"
+        compared === "compressor_runtime" ||
+        // #2283 review: defrost cycles are counted for one period only, never compared through one period's answer
+        compared === "defrost_events"
       ) {
         return plan({
           intent: "analysis",
@@ -2087,7 +2100,9 @@ function parsePlan(question: string, context: ParseContext): FastPlan {
           reason:
             compared === "compressor_runtime"
               ? "Порівняння робочого часу компресора між періодами швидкий режим не виконує."
-              : "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
+              : compared === "defrost_events"
+                ? "Порівняння відтайок між періодами швидкий режим не виконує."
+                : "Порівняння тривог чи якості даних між періодами швидкий режим не виконує.",
         });
       }
       return plan({ intent: compared, lang, equipmentRef: equipmentRef ?? previous?.equipmentRef ?? null });

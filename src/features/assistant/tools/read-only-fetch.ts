@@ -56,7 +56,11 @@ export function isAllowedAssistantPath(pathname: string): boolean {
  * inside the tool that computes the result; a language model never receives them.
  */
 export const RAW_HISTORY_PATH = "/api/v1/telemetry/history";
-export const RAW_HISTORY_METRICS: ReadonlySet<string> = new Set(["compressor.speed"]);
+export const RAW_HISTORY_METRICS: ReadonlySet<string> = new Set([
+  "compressor.speed",
+  // #2283 (AI-06): the controller's reported state, for defrost cycles from confirmed states only
+  "refrigeration.control_state",
+]);
 export const RAW_HISTORY_MAX_DAYS = 31;
 export const RAW_HISTORY_MAX_PAGE = 1000;
 const RAW_HISTORY_KEYS: ReadonlySet<string> = new Set([
