@@ -734,6 +734,18 @@ class RevisionTests(unittest.TestCase):
             '    op.execute("INSERT INTO audit DEFAULT VALUES")', '    op.drop_table("audit")',
             'DEFAULT = sa.text("reset_readings()")\n'))
         self.assertIn("upgrade() passes a database expression that cannot be inspected", named)
+        nested = crg.revision_findings(revision(
+            '    op.create_table("audit", sa.Column("t", sa.Integer(), '
+            'server_default=sa.func.coalesce(sa.literal_column("reset_readings()"), 0)))', '    op.drop_table("audit")'))
+        self.assertTrue(any("cannot be inspected" in f for f in nested), nested)
+        aliased = crg.revision_findings(revision(
+            '    op.create_table("audit", sa.Column("v", sa.Integer()), CC("reset_readings() = 1"))',
+            '    op.drop_table("audit")', "from sqlalchemy import CheckConstraint as CC\n"))
+        self.assertIn("upgrade() evaluates a function that cannot be inspected: reset_readings", aliased)
+        raw = crg.revision_findings(revision(
+            '    op.add_column("r", sa.Column("t", sa.Integer(), server_default=sa.literal_column("now()")))',
+            '    op.drop_column("r", "t")'))
+        self.assertEqual(raw, [])
         rendered = crg.revision_findings(revision(
             '    op.add_column("r", sa.Column("t", sa.Integer(), server_default=CAPACITY))', '    op.drop_column("r", "t")',
             'CAPACITY = "48"\n'))

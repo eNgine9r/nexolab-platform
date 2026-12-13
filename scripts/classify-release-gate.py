@@ -558,7 +558,8 @@ def _plain_expression(expression: ast.AST) -> bool:
         return True
     if isinstance(expression, ast.Call) and isinstance(expression.func, ast.Attribute):
         name = expression.func.attr
-        if name in ("true", "false", "null", "literal", "literal_column") and \
+        # literal_column("…") is raw SQL: it is rendered and scanned, never accepted as plain (#2361 review)
+        if name in ("true", "false", "null", "literal") and \
                 all(isinstance(arg, ast.Constant) for arg in expression.args):
             return True
         receiver = expression.func.value
@@ -575,21 +576,23 @@ def _rendered_expression(expression: ast.AST, values: dict[str, list[str]], loop
         node = node.func.value
     while isinstance(node, ast.Call):  # text(str(X)), text(f"…"), str(48)
         name = node.func.id if isinstance(node.func, ast.Name) else getattr(node.func, "attr", "")
-        if name in ("text", "str") and len(node.args) == 1 and not node.keywords:
+        if name in ("text", "str", "literal_column") and len(node.args) == 1 and not node.keywords:
             node = node.args[0]
         else:
             return []
     return _strings(node, values, loops) or []
 
 
-def _expression_arguments(call: ast.Call) -> list[ast.AST]:
+def _expression_arguments(call: ast.Call, callables: dict[str, set[str]] | None = None) -> list[ast.AST]:
     """Arguments holding SQL expressions the database evaluates (defaults, check conditions, computed columns,
-    partial-index predicates)."""
+    partial-index predicates). An aliased constructor (`CheckConstraint as CC`) is resolved to its originals."""
     found = [keyword.value for keyword in call.keywords if keyword.arg in EXPRESSION_KEYWORDS]
     name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", None)
-    position = EXPRESSION_CALLS.get(name)
-    if position is not None and len(call.args) > position:
-        found.append(call.args[position])
+    names = {name} | ((callables or {}).get(name, set()) if isinstance(call.func, ast.Name) else set())
+    for original in sorted(n for n in names if n in EXPRESSION_CALLS):
+        position = EXPRESSION_CALLS[original]
+        if len(call.args) > position and call.args[position] not in found:
+            found.append(call.args[position])
     return found
 
 
@@ -1065,7 +1068,7 @@ def revision_findings(source: str) -> list[str]:
                 # #2361 review: expressions the database evaluates for existing rows, given as Alembic/SQLAlchemy
                 # arguments (server_default=, CheckConstraint("…"), Computed("…"), postgresql_where=, …)
                 if isinstance(node, ast.Call):
-                    for expression in _expression_arguments(node):
+                    for expression in _expression_arguments(node, callable_names):
                         texts = _complete_literals([expression]) or _rendered_expression(expression, local_values,
                                                                                          loops)
                         if not texts and not _plain_expression(expression):
