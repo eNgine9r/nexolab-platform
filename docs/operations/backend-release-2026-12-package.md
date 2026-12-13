@@ -93,7 +93,8 @@ B0. **Stage the tool for the operator, then the read-only preflight** (any time)
 
 ```bash
 P=/home/nexolab-dev/owner-outbox/backend-window-0c784d156c0a; H=0ccb7770ca1ad3457623c90b18e67b6efa9c220c0e7a46a1cab20cb65dbb7078
-W=$HOME/backend-window-0c784d156c0a; mkdir -p "$W" && sudo install -m 0644 -o "$(id -un)" "$P"/* "$W"/ && cd "$W" && echo "$H  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
+W=$HOME/backend-window-0c784d156c0a; mkdir -p "$W" && for f in nexolab-backend-window.py wp2c-stage3-backend.py README.md SOURCE_COMMIT SHA256SUMS; do sudo install -m 0644 -o "$(id -un)" "$P/$f" "$W/$f" || break; done
+cd "$W" && echo "$H  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
 REV=0c784d156c0a9c98bd91bb5a8024db058826194c
 IMG=nexolab/telemetry-service:recovery-0c784d156c0a-tooling-0c784d156c0a-arm64; ID=$(docker image inspect --format '{{.Id}}' "$IMG")     # as checked in A2
 python3 -B "$W/nexolab-backend-window.py" plan --candidate-image "$IMG" --candidate-image-id "$ID" --candidate-revision "$REV" --measure-backlog
