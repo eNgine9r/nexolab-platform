@@ -347,6 +347,21 @@ class FlowTests(unittest.TestCase):
 
 
 class GuardTests(unittest.TestCase):
+    def test_heads_are_read_only_from_alembic_head_records(self) -> None:
+        """#2413 review: Compose progress («Container … Creating/Created») is never taken for a revision."""
+        noisy = " Container nexolab-central-telemetry-service-run-1  Creating\n Container x  Created\n20261211_0046 (head)\n"
+        with mock.patch.object(bw, "compose_run", lambda *a, **k: (0.1, noisy)):
+            self.assertEqual(bw.heads(Path("/w/runs/R/c.yaml")), ["20261211_0046"])
+        with mock.patch.object(bw, "compose_run", lambda *a, **k: (0.1, "Created\n")):
+            with self.assertRaisesRegex(bw.Stop, "ALEMBIC_HEADS_NOT_FOUND"):
+                bw.heads(Path("/w/runs/R/c.yaml"))
+
+    def test_one_shot_output_excludes_compose_diagnostics(self) -> None:
+        result = SimpleNamespace(returncode=0, stdout=b"20261211_0046 (head)\n", stderr=b" Container x  Created\n")
+        with mock.patch.object(s3, "run", lambda *a, **k: result):
+            _, output = bw.compose_run(Path("/w/runs/R/c.yaml"), "alembic", "heads", timeout=5, purpose="heads")
+        self.assertEqual(output, "20261211_0046 (head)\n")
+
     def test_a_timed_out_one_shot_is_named_stopped_and_reported(self) -> None:
         argvs = []
 

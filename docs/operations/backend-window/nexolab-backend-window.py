@@ -267,14 +267,21 @@ def compose_run(document: Path, *command: str, timeout: int, purpose: str) -> tu
         stop_one_shots()
         raise Stop(f"ONE_SHOT_TIMEOUT {purpose} after {timeout}s (its container was stopped)") from error
     seconds = round(time.monotonic() - started, 2)
-    output = (result.stdout + result.stderr).decode(errors="replace")
-    need(result.returncode == 0, f"ONE_SHOT_FAILED {' '.join(command)[:60]} exit={result.returncode}: {output[-600:]}")
-    return seconds, output
+    diagnostics = (result.stdout + result.stderr).decode(errors="replace")
+    need(result.returncode == 0,
+         f"ONE_SHOT_FAILED {' '.join(command)[:60]} exit={result.returncode}: {diagnostics[-600:]}")
+    return seconds, result.stdout.decode(errors="replace")  # the command's own output; Compose progress is stderr
+
+
+HEAD_LINE = re.compile(r"^([0-9A-Za-z_]{1,64}) \(head\)(?: \(effective head\))?$")
 
 
 def heads(document: Path) -> list[str]:
+    """Only complete «<revision> (head)» records of ``alembic heads``; any other line is never a revision."""
     _, output = compose_run(document, "alembic", "heads", timeout=300, purpose="heads")
-    return sorted(token for token in output.split() if REVISION.match(token) and token != "head")
+    found = sorted({match.group(1) for line in output.splitlines() if (match := HEAD_LINE.match(line.strip()))})
+    need(found, f"ALEMBIC_HEADS_NOT_FOUND {output[-300:]!r}")
+    return found
 
 
 # ---------------------------------------------------------------- backup gate
