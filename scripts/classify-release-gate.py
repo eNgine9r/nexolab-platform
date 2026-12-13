@@ -550,6 +550,9 @@ def _as_text(value: str | bytes) -> str:
 EXPRESSION_KEYWORDS = {"server_default", "server_onupdate", "postgresql_where", "sqlite_where", "postgresql_using",
                        "sqltext", "condition"}
 EXPRESSION_CALLS = {"CheckConstraint": 0, "Computed": 0, "create_check_constraint": 2, "DefaultClause": 0}
+# the same argument given by keyword (#2361 review: DefaultClause(arg=sa.text(…)))
+EXPRESSION_CALL_KEYWORDS = {"CheckConstraint": {"sqltext"}, "Computed": {"sqltext"},
+                            "create_check_constraint": {"condition"}, "DefaultClause": {"arg"}}
 # index expressions are evaluated for every existing row when the index is built (#2361 review)
 INDEX_CALLS = {"Index", "create_index"}
 EXPRESSION_BEARING = {"Column", "Index", "create_index", "CheckConstraint", "Computed", "create_check_constraint",
@@ -611,6 +614,8 @@ def _expression_arguments(call: ast.Call, callables: dict[str, set[str]] | None 
         position = EXPRESSION_CALLS[original]
         if len(call.args) > position and call.args[position] not in found:
             found.append(call.args[position])
+        found += [keyword.value for keyword in call.keywords
+                  if keyword.arg in EXPRESSION_CALL_KEYWORDS[original] and keyword.value not in found]
     if names & INDEX_CALLS:
         elements = [element for arg in call.args
                     for element in (arg.elts if isinstance(arg, (ast.List, ast.Tuple)) else [arg])]

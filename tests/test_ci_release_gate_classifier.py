@@ -756,6 +756,8 @@ class RevisionTests(unittest.TestCase):
                                                  '    op.execute("SELECT 1")'))
         self.assertEqual(catalog, [])
         for call in ('op.create_table("audit", sa.Column("v", sa.Integer(), sa.DefaultClause(sa.text("reset_readings()"))))',
+                     'op.create_table("audit", sa.Column("v", sa.Integer(), sa.DefaultClause(arg=sa.text("reset_readings()"))))',
+                     'op.create_table("audit", sa.Column("v", sa.Integer()), sa.CheckConstraint(sqltext="audit(v) > 0"))',
                      'op.create_index("ix", "readings", [sa.text("reset_readings()")])',
                      'sa.Index("ix", sa.text("stamp(v)"))'):
             with self.subTest(call=call):
