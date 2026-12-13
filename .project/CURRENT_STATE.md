@@ -1,3 +1,16 @@
+## 2026-12-13 — ADR 0014 release-gate classifier merged (#2361); Backup Lite fixes consolidated (#2389, #2392)
+
+- **ADR 0014 merged (#2361).** It adds `scripts/classify-release-gate.py` with the conservative static revision analysis behind it:
+  - more than 60 Codex review rounds, each finding fixed with a test;
+  - the migration history is unchanged, with the pinned flagged revisions as before;
+  - the ADR states the scope: an aid against accidental and moderately obscured patterns. Code written to evade it is caught by the mandatory reviewer gate of `postgres-migration`.
+- **Follow-up #2397** collects further hardening.
+- **Backup Lite.**
+  - The MQTT persistence-only broker (#2389) and the site telemetry settings with failure diagnostics (#2392) are merged.
+  - #2393, from another session, merged #2392 into its own fix. The owner installed #2393, and the target journal reached VERIFIED.
+  - The agent's package `~/owner-outbox/backup-lite-65440131e138` is superseded. It carries `SUPERSEDED.txt`, so the installer refuses it.
+- Nothing changed on the host by the agent.
+
 ## 2026-12-13 — Local restore verified and private session rehearsal (#1428, #2387, #2395)
 
 - The owner installed #2393. The target journal ended with VERIFIED after capture, authentication, isolated restore, verification marker and retention. No sets were deleted. The timer remains disabled by owner decision. The owner confirmed separate encrypted key and passphrase storage. No independent recovery or off-device bundle was verified.
