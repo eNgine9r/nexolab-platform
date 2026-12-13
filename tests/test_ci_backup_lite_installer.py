@@ -85,6 +85,7 @@ class FakeSystem:
                                 "image_id": "sha256:" + "9" * 64, "running": True, "project": "nexolab-central",
                                 "service": "dashboard"})
         self.tags = {ref: image_id for ref, image_id, _ in RUNNING.values()}
+        self.missing_ids: set[str] = set()
         self.bucket_env = ["OBJECT_STORAGE_BUCKET=nexolab-equipment-images"]
         self.interfaces: list[dict] = [
             {"ifname": "lo", "addr_info": [{"family": "inet", "local": "127.0.0.1", "scope": "host"}]},
@@ -135,6 +136,10 @@ class FakeSystem:
             reference = argv[-1]
             if reference in self.tags:
                 return result(0, self.tags[reference] + "\n", "")
+            # an image id names itself while the image is in the local store
+            known = {image_id for _, image_id, _ in RUNNING.values()} - self.missing_ids
+            if reference in known:
+                return result(0, reference + "\n", "")
             return result(1, "", "No such image")
         if argv[:2] == ["ip", "-j"]:
             return result(0, json.dumps(self.interfaces), "")
@@ -332,10 +337,9 @@ class InstallTests(Fixture):
         self.assertNotIn("CONFIRM-", path.read_text(encoding="utf-8"))
         config = self.config()
         restore = config["restore"]
-        self.assertEqual(restore["images"], {"telemetry": "nexolab-telemetry-service:2026.12.1",
-                                             "postgres": "postgres:16-alpine",
-                                             "object_storage": "nexolab/object-storage:versitygw-v1.8.0",
-                                             "mqtt": "eclipse-mosquitto:2.0.22"})
+        # the running images by their immutable ids, never by tags that a bundle load can re-point
+        self.assertEqual(restore["images"], {"telemetry": "sha256:" + "1" * 64, "postgres": "sha256:" + "2" * 64,
+                                             "object_storage": "sha256:" + "3" * 64, "mqtt": "sha256:" + "4" * 64})
         self.assertEqual(restore["approved_image_ids"], ["sha256:" + c * 64 for c in "1234"])
         # this host's name and global addresses; container plumbing, loopback, link-local and privacy addresses left out
         self.assertEqual(restore["production_hosts"], ["nexolab-edge-01", "192.168.10.20", "192.168.10.21",
@@ -485,9 +489,6 @@ class RefusalTests(Fixture):
         def second_postgres(system):
             system.containers.append(dict(system.containers[1], id="e" * 64, name="/nexolab-central-postgres-2"))
 
-        def tag_moved(system):
-            system.tags["postgres:16-alpine"] = "sha256:" + "8" * 64
-
         def no_address(system):
             system.interfaces = [i for i in system.interfaces if i["ifname"] in ("lo", "docker0")]
 
@@ -503,7 +504,7 @@ class RefusalTests(Fixture):
         cases = {"CONTAINER_MISSING no running nexolab-central 'telemetry-service'": drop_telemetry,
                  "CONTAINER_MISSING no running nexolab-central 'mqtt'": stop_mqtt,
                  "CONTAINER_AMBIGUOUS 2 running 'postgres' containers": second_postgres,
-                 "IMAGE_REFERENCE_MOVED postgres:16-alpine": tag_moved, "HOST_ADDRESS_MISSING": no_address,
+                 "HOST_ADDRESS_MISSING": no_address,
                  "BUCKET_AMBIGUOUS": bad_bucket, "BACKUP_LITE_RUNNING": running, "DOCKER_UNAVAILABLE": docker_down}
         for code, mutate in cases.items():
             with self.subTest(code=code):
@@ -513,6 +514,23 @@ class RefusalTests(Fixture):
                 self.assertEqual(self.install(), inst.EXIT_REFUSED)
                 self.assert_refused(code, before)
                 self.assertNotIn(["systemctl", "daemon-reload"], self.system.calls)
+
+    def test_a_tag_moved_by_a_bundle_load_changes_nothing(self) -> None:
+        """2026-12-13: `docker load` of the release bundle re-pointed postgres:16-alpine and eclipse-mosquitto:2.0.22;
+        the install refused IMAGE_REFERENCE_MOVED. The running images are now named by their immutable ids."""
+        self.system.tags["postgres:16-alpine"] = "sha256:" + "8" * 64
+        self.system.tags["eclipse-mosquitto:2.0.22"] = "sha256:" + "9" * 64
+        self.assertEqual(self.install(), inst.EXIT_OK)
+        restore = self.config()["restore"]
+        self.assertEqual((restore["images"]["postgres"], restore["images"]["mqtt"]),
+                         ("sha256:" + "2" * 64, "sha256:" + "4" * 64))
+        self.assertEqual(restore["approved_image_ids"], ["sha256:" + c * 64 for c in "1234"])
+
+    def test_a_running_image_missing_from_the_store_refuses(self) -> None:
+        before = self.snapshot()
+        self.system.missing_ids = {"sha256:" + "2" * 64}
+        self.assertEqual(self.install(), inst.EXIT_REFUSED)
+        self.assert_refused("IMAGE_ID_UNAVAILABLE", before)
 
     def test_dr_config_problems_refuse_before_any_change(self) -> None:
         cases = {
