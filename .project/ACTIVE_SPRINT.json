@@ -14516,14 +14516,30 @@
     {
       "issue": 2390,
       "title": "Verify existing equipment images in the disposable local restore",
-      "lifecycle": "needs_validation",
-      "scope": "Bound the isolated read allowance to verified sample sizes and require exact API responses. Owner validation pending.",
+      "lifecycle": "completed",
+      "scope": "Bound the isolated read allowance to verified sample sizes and require exact API responses. Target manual restore VERIFIED after #2393. No timer or site switch.",
       "branch": "fix/2390-isolated-image-verification",
       "depends_on": [],
       "permitted_paths": [
         "scripts/nexolab-dr-isolated-restore.py",
         "tests/test_ci_dr_isolated_restore.py",
         "docs/operations/backup-lite.md",
+        ".project/"
+      ]
+    },
+    {
+      "issue": 2395,
+      "title": "Verify same-session renewal in the private Google enrollment adapter",
+      "lifecycle": "needs_validation",
+      "scope": "Supervised proposal-only flow. Real account, host and release checks remain under #2387.",
+      "branch": "feat/2395-private-session-renewal",
+      "depends_on": [
+        2385
+      ],
+      "permitted_paths": [
+        "infrastructure/external-access/private-session.mjs",
+        "infrastructure/external-access/private-session.test.mjs",
+        "docs/operations/google-single-sign-on.md",
         ".project/"
       ]
     }

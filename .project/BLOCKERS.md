@@ -1,6 +1,8 @@
-## 2026-12-13 — Backup Lite and release readiness (#1428, #2390)
+## 2026-12-13 — Site activation remains pending (#1428, #2387)
 
-The last owner run failed the image API check. Require a fresh verified local run after #2390 before considering the timer. A local restore does not establish off-device recovery or live rendering of historical images. Production image reads require separate review. Keep the current sign-in route until its release gates pass.
+#2393 resolved the manual local restore failure. The owner chose manual runs only. Do not count the manual run as nightly evidence or an independent recovery. The encrypted key copy is owner-confirmed. An off-device archive and independent restore remain unverified. See #2394 for live image reads.
+
+Google session activation still needs the private supervised callback and profile checks, a compatible dashboard, a protected API route, matching read-only trust views, and release and rollback evidence. The isolated tests do not establish a live association. Keep the existing entrance and local fallback.
 
 ## 2026-12-12 (23:40 EET) — owner decisions open after the autonomous-mode directive
 
