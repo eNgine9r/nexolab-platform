@@ -742,6 +742,19 @@ class RevisionTests(unittest.TestCase):
             '    op.create_table("audit", sa.Column("v", sa.Integer()), CC("reset_readings() = 1"))',
             '    op.drop_table("audit")', "from sqlalchemy import CheckConstraint as CC\n"))
         self.assertIn("upgrade() evaluates a function that cannot be inspected: reset_readings", aliased)
+        unpacked = crg.revision_findings(revision(
+            '    op.create_table("audit", sa.Column("v", sa.Integer(), **{"server_default": sa.text("reset_readings()")}))',
+            '    op.drop_table("audit")'))
+        self.assertIn("upgrade() evaluates a function that cannot be inspected: reset_readings", unpacked)
+        opaque = crg.revision_findings(revision('    op.create_table("audit", sa.Column("v", sa.Integer(), **options))',
+                                                '    op.drop_table("audit")'))
+        self.assertIn("upgrade() passes a database expression that cannot be inspected", opaque)
+        quoted = crg.revision_findings(revision("    op.execute('SELECT \"maintenance\".\"lower\"(1)')",
+                                                '    op.execute("SELECT 1")'))
+        self.assertTrue(any("cannot be inspected" in f for f in quoted), quoted)
+        catalog = crg.revision_findings(revision("    op.execute('SELECT \"pg_catalog\".\"lower\"(1)')",
+                                                 '    op.execute("SELECT 1")'))
+        self.assertEqual(catalog, [])
         raw = crg.revision_findings(revision(
             '    op.add_column("r", sa.Column("t", sa.Integer(), server_default=sa.literal_column("now()")))',
             '    op.drop_column("r", "t")'))

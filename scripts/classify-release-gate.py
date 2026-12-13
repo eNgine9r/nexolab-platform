@@ -193,7 +193,8 @@ KNOWN_SQL_FUNCTIONS = {
     "procedure", "btree", "gist", "gin", "hash", "brin", "spgist", "tsvector", "to_tsvector", "clock_timestamp",
     "statement_timestamp", "transaction_timestamp", "localtimestamp", "current_date", "current_time",
     "char_length", "octet_length", "jsonb_path_exists", "array_position", "cardinality", "nullif", "sign"}
-SQL_CALL = re.compile(r'("?)([^\W\d][\w$.]*)\1\s*\(', re.UNICODE)
+# the whole qualified name, each part quoted or not (#2361 review: "maintenance"."lower"( is not pg lower)
+SQL_CALL = re.compile(r"(\B|\b)(" + _QUALIFIED + r")\s*\(", re.UNICODE)
 # every data statement runs the functions it names (#2361 review: VALUES (reset_readings()) inside an INSERT too)
 SELECT_STATEMENT = re.compile(r"\b(?:SELECT|PERFORM|INSERT|UPDATE|DELETE|MERGE|VALUES|RETURNING)\b[^;]*",
                               re.IGNORECASE | re.DOTALL)
@@ -221,7 +222,9 @@ def _unknown_select_function(text: str) -> str | None:
 def _known_function(qualified: str) -> bool:
     """A built-in by name, either unqualified or in pg_catalog; `maintenance.lower` is not the built-in lower
     (#2361 review)."""
-    parts = qualified.lower().split(".")
+    parts = [part.strip('"').replace('""', '"').lower() for part in re.findall(_IDENT, qualified)]
+    if not parts:
+        return False
     if len(parts) > 1 and parts[:-1] != ["pg_catalog"]:
         return False
     return parts[-1] in KNOWN_SQL_FUNCTIONS
@@ -547,6 +550,9 @@ def _as_text(value: str | bytes) -> str:
 EXPRESSION_KEYWORDS = {"server_default", "server_onupdate", "postgresql_where", "sqlite_where", "postgresql_using",
                        "sqltext", "condition"}
 EXPRESSION_CALLS = {"CheckConstraint": 0, "Computed": 0, "create_check_constraint": 2}
+EXPRESSION_BEARING = {"Column", "Index", "create_index", "CheckConstraint", "Computed", "create_check_constraint",
+                      "alter_column", "add_column", "UniqueConstraint", "create_unique_constraint", "ExcludeConstraint",
+                      "create_exclude_constraint", "Identity", "Sequence"}
 
 
 def _plain_expression(expression: ast.AST) -> bool:
@@ -586,9 +592,19 @@ def _rendered_expression(expression: ast.AST, values: dict[str, list[str]], loop
 def _expression_arguments(call: ast.Call, callables: dict[str, set[str]] | None = None) -> list[ast.AST]:
     """Arguments holding SQL expressions the database evaluates (defaults, check conditions, computed columns,
     partial-index predicates). An aliased constructor (`CheckConstraint as CC`) is resolved to its originals."""
-    found = [keyword.value for keyword in call.keywords if keyword.arg in EXPRESSION_KEYWORDS]
     name = call.func.attr if isinstance(call.func, ast.Attribute) else getattr(call.func, "id", None)
     names = {name} | ((callables or {}).get(name, set()) if isinstance(call.func, ast.Name) else set())
+    found = [keyword.value for keyword in call.keywords if keyword.arg in EXPRESSION_KEYWORDS]
+    # **{"server_default": …}: a literal dict is read key by key; any other unpacking is opaque on a constructor that
+    # takes database expressions (#2361 review)
+    bearing = bool(names & EXPRESSION_BEARING)
+    for keyword in call.keywords:
+        if keyword.arg is not None or not bearing:
+            continue
+        if isinstance(keyword.value, ast.Dict) and all(isinstance(k, ast.Constant) for k in keyword.value.keys):
+            found += [v for k, v in zip(keyword.value.keys, keyword.value.values) if k.value in EXPRESSION_KEYWORDS]
+        else:
+            found.append(ast.Call(func=ast.Name(id="__opaque_keywords__", ctx=ast.Load()), args=[], keywords=[]))
     for original in sorted(n for n in names if n in EXPRESSION_CALLS):
         position = EXPRESSION_CALLS[original]
         if len(call.args) > position and call.args[position] not in found:
