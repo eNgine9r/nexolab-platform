@@ -1,4 +1,6 @@
 name: Frontend Release Artifact
+# AI-11 (#2288): the assistant switch is visible on every run (the artifact format stays unchanged)
+run-name: "Frontend Release Artifact ${{ inputs.source_ref }} assistant=${{ inputs.assistant }}"
 
 on:
   workflow_dispatch:

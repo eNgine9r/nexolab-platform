@@ -17,13 +17,27 @@ class AssistantSwitchTests(unittest.TestCase):
         self.assertEqual(workflow.count('--assistant "$ASSISTANT"'), 2)
         self.assertEqual(workflow.count("ASSISTANT: ${{ inputs.assistant }}"), 2)
 
-    def test_the_build_validates_passes_and_records_the_switch(self) -> None:
+    def test_the_build_validates_and_passes_the_switch(self) -> None:
         script = (ROOT / "scripts/build-frontend-release-artifact.sh").read_text(encoding="utf-8")
         self.assertIn("ASSISTANT=off", script)
         self.assertRegex(script, r'\[\[ "\$ASSISTANT" == on \|\| "\$ASSISTANT" == off \]\]')
         self.assertIn('--build-arg "NEXT_PUBLIC_NEXOLAB_ASSISTANT=$ASSISTANT"', script)
-        contract = script[script.index('cat > "$OUTPUT/frontend-runtime-contract.txt"'):]
-        self.assertIn("assistant=$ASSISTANT", contract[: contract.index("EOF\n", 60)])
+
+    def test_the_artifact_format_is_unchanged_for_the_installed_deploy_tools(self) -> None:
+        """#2424 review: wp2c-stage2, the protected package and the Pi release library require the exact contract fields
+        and file set; the switch never adds a field or a file."""
+        script = (ROOT / "scripts/build-frontend-release-artifact.sh").read_text(encoding="utf-8")
+        start = script.index('cat > "$OUTPUT/frontend-runtime-contract.txt" <<EOF\n')
+        body = script[start:script.index("\nEOF\n", start)].splitlines()[1:]
+        self.assertEqual(
+            [line.split("=", 1)[0] for line in body],
+            ["runtime_mode", "api_base_url", "websocket_url", "auth_provider", "organization_id", "external_https_stage"],
+        )
+        self.assertNotIn("assistant", script[script.index("sha256sum \\\n"):])
+
+    def test_the_run_name_records_the_switch(self) -> None:
+        workflow = (ROOT / ".github/workflows/frontend-release-artifact.yml").read_text(encoding="utf-8")
+        self.assertIn("run-name: \"Frontend Release Artifact ${{ inputs.source_ref }} assistant=${{ inputs.assistant }}\"", workflow)
 
     def test_the_image_is_off_unless_the_build_says_on(self) -> None:
         dockerfile = (ROOT / "infrastructure/offline/Dockerfile.dashboard").read_text(encoding="utf-8")

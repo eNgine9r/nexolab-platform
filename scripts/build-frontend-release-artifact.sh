@@ -24,7 +24,9 @@ AUTH_PROVIDER=""
 ORGANIZATION_ID=""
 OUTPUT=""
 EXTERNAL_HTTPS_STAGE=false
-# AI-11 (#2288): the «AI Асистент» is off unless the release turns it on (an owner-approved build)
+# AI-11 (#2288): the «AI Асистент» is off unless the release turns it on (an owner-approved build). It is a build
+# input only: the artifact's files and runtime contract keep their exact set, which the installed deploy tools require
+# (#2424 review); the workflow run records the choice in its name.
 ASSISTANT=off
 
 while (($#)); do
@@ -200,7 +202,6 @@ websocket_url=$WEBSOCKET_URL
 auth_provider=$AUTH_PROVIDER
 organization_id=$ORGANIZATION_ID
 external_https_stage=$EXTERNAL_HTTPS_STAGE
-assistant=$ASSISTANT
 EOF
 printf '%s\n' "$PLATFORM" > "$OUTPUT/frontend-platform.txt"
 printf '%s\n' "$NODE_VERSION" > "$OUTPUT/frontend-node-version.txt"

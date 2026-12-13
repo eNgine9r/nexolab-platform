@@ -10,7 +10,7 @@ The assistant is **off unless the frontend build sets `NEXT_PUBLIC_NEXOLAB_ASSIS
 - cabinets have no «Запитати AI»;
 - `/assistant` only says the assistant is off and reads nothing.
 
-The release build has an explicit switch: `frontend-release-artifact.yml` input `assistant` (`off` by default, `on` for an owner-approved release) passes `--assistant` to `build-frontend-release-artifact.sh`. The artifact records it in `frontend-runtime-contract.txt` as `assistant=on|off`. Turning it on in production is a separate frontend release that needs the owner's approval (AI-11 #2288).
+The release build has an explicit switch: `frontend-release-artifact.yml` input `assistant` (`off` by default, `on` for an owner-approved release) passes `--assistant` to `build-frontend-release-artifact.sh`. The artifact format is unchanged (the installed deploy tools require its exact contract fields and file set); the workflow run's name records the choice (`assistant=on|off`). Turning it on in production is a separate frontend release that needs the owner's approval (AI-11 #2288).
 
 ## Access
 
