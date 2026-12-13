@@ -1267,10 +1267,12 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         (a parameter, a computed callable) may never return either, so no later rollback work counts after it."""
         if isinstance(call, ast.Call) and _process_exit(call):
             return True  # op.execute(sys.exit()) never reaches the operation
-        # #2361 review: a module-level class (instantiated, or a method called through it) runs code this check does
-        # not follow, which may never return: no later rollback work counts after it
-        if isinstance(call, ast.Call) and (_root_name(call.func) if isinstance(call.func, ast.Attribute)
-                                           else getattr(call.func, "id", None)) in classes:
+        # #2361 review: a module-level class or any other module-level object (instantiated, called, or a method
+        # called through it, also through an alias such as `rollback = Rollback`) runs code this check does not
+        # follow, which may never return: no later rollback work counts after it
+        root = _root_name(call.func) if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) \
+            else getattr(getattr(call, "func", None), "id", None)
+        if isinstance(call, ast.Call) and root in classes and root not in local:
             return True
         if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)):
             return False
@@ -1346,6 +1348,26 @@ def _returns_within(statement, truth=_constant_truth) -> bool:
             if _must_end(inner, truth=truth):
                 break
     return False
+
+
+def _opaque_module_names(tree: ast.Module, callables: dict[str, set[str]]) -> frozenset:
+    """Module-level names a call through which runs code the rollback check does not follow: classes, and names
+    bound to anything but a literal or an Alembic/SQL operation alias (`rollback = Rollback`, `hooks = Hooks()`)."""
+    names = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
+    literal = (ast.Constant, ast.Tuple, ast.List, ast.Dict, ast.Set)
+    for node in tree.body:
+        if not isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
+            continue
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+        for target in targets:
+            for name in (t.id for t in ast.walk(target) if isinstance(t, ast.Name)):
+                originals = callables.get(name) or set()
+                if originals and all(o in ALEMBIC_OPERATIONS or _executes(o) for o in originals):
+                    continue  # an operation alias (`undo = op.rename_table`), judged by operation()
+                if isinstance(node.value, literal):
+                    continue
+                names.add(name)
+    return frozenset(names)
 
 
 def _empty_iterable(node) -> bool:
@@ -1843,7 +1865,7 @@ def revision_findings(source: str) -> list[str]:
         findings.append("downgrade() raises")
     elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names,
                              bound=_binding_counts(tree),
-                             classes=frozenset(n.name for n in tree.body if isinstance(n, ast.ClassDef))) and not (
+                             classes=_opaque_module_names(tree, callable_names)) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     # a helper registered by a decorator (`@event.listens_for(…)`) or by module code (`sa.event.listen(metadata,

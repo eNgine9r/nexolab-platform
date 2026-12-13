@@ -410,10 +410,14 @@ class RevisionTests(unittest.TestCase):
         self.assertEqual(helper, [])
         rollback_class = ('class Rollback:\n    @staticmethod\n    def unsupported():\n        if True:\n'
                           '            raise RuntimeError("unsupported")\n')
-        for body in ('    Rollback.unsupported()\n    op.rename_table("readings_v2", "readings")',
-                     '    Rollback()\n    op.rename_table("readings_v2", "readings")'):
+        for body, extra in (('    Rollback.unsupported()\n    op.rename_table("readings_v2", "readings")', ''),
+                            ('    Rollback()\n    op.rename_table("readings_v2", "readings")', ''),
+                            ('    rollback.unsupported()\n    op.rename_table("readings_v2", "readings")',
+                             'rollback = Rollback\n'),
+                            ('    hooks.run()\n    op.rename_table("readings_v2", "readings")', 'hooks = Rollback()\n')):
             with self.subTest(body=body):
-                self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body, rollback_class)))
+                self.assertIn("downgrade() does nothing",
+                              crg.revision_findings(revision(rename, body, rollback_class + extra)))
         rebound_alias = crg.revision_findings(revision(
             rename, '    undo("readings_v2", "readings")', 'undo = op.rename_table\nundo = print\n'))
         self.assertIn("downgrade() does nothing", rebound_alias)
