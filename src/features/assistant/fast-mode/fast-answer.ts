@@ -60,6 +60,8 @@ type ToolList<T> = {
   items: T[];
   /** #2423 review: sensors a server without aggregated history could not read; named, never dropped silently. */
   notReadOnThisServer?: string[];
+  /** #2423 review: a family of a per-family question that was refused (too many readings, a server limitation). */
+  refusedFamilies?: { family: string; reason: string }[];
 };
 
 // the statistics tool's reasons in the operator's words (#2283: a server without aggregated history reads raw
@@ -88,10 +90,25 @@ function refusedReason(list: ToolList<unknown>): string | null {
   return list.reason === "no stored readings in the period" ? null : list.reason;
 }
 
+function refusedFamilyLines(list: ToolList<unknown>, lang: "uk" | "en"): string[] {
+  const names: Record<string, [string, string]> = {
+    temperature: ["температура", "temperature"],
+    pressure: ["тиск", "pressure"],
+  };
+  return (list.refusedFamilies ?? []).map(({ family, reason }) => {
+    const name = names[family]?.[lang === "uk" ? 0 : 1] ?? family;
+    return lang === "uk"
+      ? `Не перевірено (${name}): ${statisticsReason(reason, lang)}.`
+      : `Not checked (${name}): ${statisticsReason(reason, lang)}.`;
+  });
+}
+
 function notReadLine(list: ToolList<unknown>, lang: "uk" | "en"): string[] {
+  const refused = refusedFamilyLines(list, lang);
   const names = list.notReadOnThisServer ?? [];
-  if (!names.length) return [];
+  if (!names.length) return refused;
   return [
+    ...refused,
     lang === "uk"
       ? `Не перевірено (на цьому сервері немає агрегованої історії): ${names.join(", ")}.`
       : `Not checked (this server has no aggregated history): ${names.join(", ")}.`,
@@ -1123,12 +1140,19 @@ export async function answerPlan(
         parts.push(part);
       }
       // #2279 review: a family without a valid sample still reports its invalid counts, coverage and gaps
+      // #2423 review: a refused family keeps its reason next to the other family's results
+      const refusedFamilies = perFamily.flatMap((family, index) => {
+        const reason = refusedReason(parts[index]);
+        return reason ? [{ family, reason }] : [];
+      });
+      const notRead = [...new Set(parts.flatMap((part) => part.notReadOnThisServer ?? []))];
+      const reason = refusedFamilies[0]?.reason ?? parts[0]?.reason;
       result = {
         status: parts.some((part) => part.status === "available") ? "available" : "unavailable",
-        ...(parts.every((part) => part.status !== "available") && parts[0]?.reason
-          ? { reason: parts[0].reason }
-          : {}),
+        ...(parts.every((part) => part.status !== "available") && reason ? { reason } : {}),
         items: parts.flatMap((part) => part.items ?? []),
+        ...(refusedFamilies.length ? { refusedFamilies } : {}),
+        ...(notRead.length ? { notReadOnThisServer: notRead } : {}),
       };
     } else {
       result = await run(tool, params);

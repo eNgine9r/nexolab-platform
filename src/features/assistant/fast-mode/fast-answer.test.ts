@@ -910,6 +910,27 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(compared.mode).toBe("unavailable");
     expect(compared.text).toContain("оберіть коротший період");
     expect(compared.text).not.toContain("Даних");
+
+    // data quality of two families: a refused family is named with its reason next to the other's results
+    const twoFamilies = fakeTools({
+      get_data_quality: (params) =>
+        (params as { metric?: string }).metric === "pressure"
+          ? {
+              status: "unavailable",
+              reason: "too many readings in the period for one answer; choose a shorter period",
+              items: [],
+            }
+          : { status: "available", items: [probe] },
+    });
+    const quality = await answerFastQuery(
+      "Яка якість даних температури і тиску вітрини за добу?",
+      twoFamilies.run,
+      OPTIONS,
+    );
+    expect(quality.text).toContain("115-1");
+    expect(quality.text).toContain(
+      "Не перевірено (тиск): забагато показів для однієї відповіді — оберіть коротший період.",
+    );
   });
 
   it("answers defrost cycles only from the controller state, or says why there are none (#2283, AI-06)", async () => {
