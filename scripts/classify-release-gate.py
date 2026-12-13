@@ -1174,6 +1174,19 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
         return loops  # inside a loop body being checked for leaving the function, they only end the iteration
     if isinstance(statement, ast.Raise):
         return raises
+    # `assert False` raises AssertionError (#2361 review); sys.exit()/exit()/quit() raise SystemExit; os._exit()
+    # and os.abort() end the process and cannot be caught
+    if isinstance(statement, ast.Assert):
+        return raises and truth(statement.test) is False
+    if isinstance(statement, ast.Expr) and isinstance(statement.value, ast.Call):
+        callee = statement.value.func
+        name = callee.id if isinstance(callee, ast.Name) else \
+            f"{callee.value.id}.{callee.attr}" if isinstance(callee, ast.Attribute) and \
+            isinstance(callee.value, ast.Name) else None
+        if name in ("os._exit", "os.abort"):
+            return True
+        if name in ("sys.exit", "exit", "quit"):
+            return raises
     rest = dict(truth=truth, sequences=sequences, loops=loops)
     if isinstance(statement, ast.If):
         known = truth(statement.test)

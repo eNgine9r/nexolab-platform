@@ -316,6 +316,10 @@ class RevisionTests(unittest.TestCase):
                      '    while True:\n        op.rename_table("readings_v2", "readings")\n        break',
                      '    if flag:\n        op.rename_table("readings_v2", "readings")',
                      '    for _ in (1,):\n        return\n    op.rename_table("readings_v2", "readings")',
+                     '    assert False, "rollback is unsupported"\n    op.rename_table("readings_v2", "readings")',
+                     '    assert not True\n    op.rename_table("readings_v2", "readings")',
+                     '    sys.exit(1)\n    op.rename_table("readings_v2", "readings")',
+                     '    os._exit(1)\n    op.rename_table("readings_v2", "readings")',
                      '    try:\n        x = 1\n    except Exception:\n        return\n    else:\n        return\n'
                      '    op.rename_table("readings_v2", "readings")',
                      '    for _ in (1,):\n        if flag:\n            return\n        else:\n            raise RuntimeError()\n'
@@ -355,6 +359,7 @@ class RevisionTests(unittest.TestCase):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
         for body in ('    for _ in (1,):\n        break\n    op.rename_table("readings_v2", "readings")',
+                     '    assert flag\n    op.rename_table("readings_v2", "readings")',
                      '    try:\n        x = 1\n    except Exception:\n        pass\n    else:\n        return\n'
                      '    op.rename_table("readings_v2", "readings")',
                      '    for _ in TABLES:\n        return\n    op.rename_table("readings_v2", "readings")',
