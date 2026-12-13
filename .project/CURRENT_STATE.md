@@ -1,3 +1,14 @@
+## 2026-12-13 — Stage A of the backend package PASS on the Pi (owner)
+
+- **Rehearsal:** run `20261213T165441Z-f29274`, candidate `0c784d156c0a`.
+  - `release_rehearsal` `PASS`, no failed checks: upgrade 0039 → 0046 in 4.232 s, downgrade in 3.341 s.
+  - `run_end` `VERIFIED`, exit 0.
+  - Afterwards 13 main containers ran, the restore containers were removed and the production backend was unchanged (owner).
+- **Free space:** 45 GiB on the SSD.
+- **Tag drift:** the bundle load moved the postgres and mqtt tags. The owner pinned those two images in the Backup Lite config to their ids; #2418 makes the installer use immutable ids.
+- **Off-device copy C:** a two-command wrapper (#2419).
+- **Next:** B0 (read-only plan as the operator) and C (owner), then the single approval command for B3. The Backup Lite timer stays off.
+
 ## 2026-12-13 — Consolidated backend release package prepared (owner approval pending)
 
 - **Candidate:** `main` `0c784d156c0a` (required checks GREEN). arm64 Offline Bundle run `49098978837` GREEN: build, load, disconnected runtime, update and rollback. Archive SHA-256 `d886ef9b…3de6`, manifest head `20261211_0046`, upgrade from `0039`. Classifier: `critical-infra` (compose changed); every revision 0040–0046 statically reversible; backup gate `backup-lite`.
