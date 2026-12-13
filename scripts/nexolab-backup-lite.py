@@ -5,7 +5,9 @@ One run (root, under systemd, one at a time):
 1. capture with the existing #1630 tool and the existing DR config. Only ``lock_file`` is moved into
    this unit's runtime directory, because ``ProtectSystem=strict`` keeps ``/run`` read-only;
 2. authenticate the whole stream with the key file (``nexolab-dr-stream.py verify``);
-3. restore it on this host with ``nexolab-dr-isolated-restore.py`` in ``mode=local``;
+3. restore it on this host with ``nexolab-dr-isolated-restore.py`` in ``mode=local``. No restore-check
+   password (#2376): the restore signs a short-lived token with the restored key for an account read from
+   the restored database;
 4. write ``<bundle-stem>.verified.json`` (hashes and timestamps, never the key);
 5. copy it off the device with the existing #1631 tool, only when the config names a target;
 6. apply retention to this runner's own sets in the backup directory;
@@ -100,6 +102,8 @@ RESTORE_KEYS = frozenset({
     "object_storage", "local_auth", "objectives_file", "ready_timeout_seconds", "local_resources",
 })
 DEFAULT_TIMEOUTS = {"capture": 7200, "authenticate": 3600, "restore": 10800, "offdevice_copy": 7200}
+# #2376: the restore check uses no password; these #2360 fields are refused with a clear message.
+PASSWORD_AUTH_KEYS = frozenset({"username", "password_file", "organization_id"})
 VOLATILE_ROOTS = (Path("/tmp"), Path("/var/tmp"), Path("/run"), Path("/dev/shm"))
 
 
@@ -355,14 +359,18 @@ def load_config(path: Path) -> Config:
 
     restore = raw.get("restore")
     if not isinstance(restore, dict):
-        raise Blocked("restore must describe the same-host restore check (images, local_auth, ...)")
+        raise Blocked("restore must describe the same-host restore check (images, approved_image_ids, ...)")
     extra = sorted(set(restore) - RESTORE_KEYS)
     if extra:
         raise Blocked(f"restore keys not accepted (the runner sets them): {', '.join(extra)}")
     local_auth = restore.get("local_auth")
-    if not isinstance(local_auth, dict):
-        raise Blocked("restore.local_auth is required (restore-check account, password file, organization)")
-    _absolute(local_auth.get("password_file"), "restore.local_auth.password_file")
+    if local_auth is not None and not isinstance(local_auth, dict):
+        raise Blocked("restore.local_auth must be absent or an object with issuer/audience only")
+    stale = sorted(PASSWORD_AUTH_KEYS & set(local_auth or {}))
+    if stale:
+        raise Blocked("the restore check needs no password (#2376): it signs a short-lived token with the restored "
+                      "key for an account read from the restored database; remove restore.local_auth."
+                      + ", restore.local_auth.".join(stale) + " (re-run install-backup-lite.py to rewrite the config)")
     _absolute(restore.get("objectives_file"), "restore.objectives_file")
 
     copy = raw.get("offdevice_copy")
@@ -663,8 +671,6 @@ class Runner:
         restore = self.config.restore
         if not Path(restore["objectives_file"]).is_file():
             raise Blocked("restore.objectives_file does not exist")
-        if not Path(restore["local_auth"]["password_file"]).is_file():
-            raise Blocked("restore.local_auth.password_file does not exist")
 
     def check_capacity(self) -> int:
         config = self.config

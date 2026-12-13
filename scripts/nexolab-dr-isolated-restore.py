@@ -27,6 +27,11 @@ Safety contract (enforced in code, covered by tests):
   a resource guard refuses to start without memory, load and disk headroom, and a memory watch
   aborts and cleans up when MemAvailable falls below the reserve. The status is
   LOCAL_RESTORE_VERIFIED, never PASS, and the receipt says it is not off-device DR evidence.
+  #2376: ``mode=local`` needs no restore-check password. It reads an active local account and its
+  organization from the RESTORED database, adds a short-lived session row to the RESTORED database,
+  signs an access token with the RESTORED private key (kept in memory only) and calls the restored
+  API with it. The token and the key are never written, logged or printed; the receipt records only
+  that the check passed and the claim names. site and rehearsal keep their password login unchanged.
 
 Exit codes: 0 verified, 1 restore/verification failed, 78 refused (isolation,
 custody, configuration).
@@ -52,6 +57,7 @@ import sys
 import tarfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -113,6 +119,20 @@ LOCAL_STATEMENT = (
 )
 # Production is this host: these two proofs cannot be meaningful. Recorded as not applicable, never waived.
 LOCAL_NOT_APPLICABLE = frozenset({"isolation.production_unreachable", "isolation.internet_disconnected"})
+# #2376 mode=local: no restore-check password. The access token carries exactly the claims the Telemetry Service
+# issues for a local login (app/security/local_service.py _token_pair, without the optional email/name) and
+# verifies (app/security/authentication.py: RS256, iss, aud, required exp/iat/sub, nbf; then
+# validate_access_claims: typ == "access" and sid naming an active session of that subject).
+LOCAL_TOKEN_CHECK = "local_auth.restored_key_token_accepted"
+LOCAL_TOKEN_CLAIMS = ("iss", "aud", "sub", "iat", "nbf", "exp", "jti", "sid", "typ")
+LOCAL_TOKEN_SECONDS = 300
+LOCAL_SESSION_SECONDS = 600
+LOCAL_AUTH_PROVIDER = "nexolab-local"
+LOCAL_SESSION_USER_AGENT = "nexolab-dr-restore-check"
+LOCAL_PASSWORD_KEYS = frozenset({"username", "password_file", "organization_id"})
+DEFAULT_ORGANIZATION_ID = "00000000-0000-0000-0000-000000000001"
+SAFE_ID = re.compile(r"^[A-Za-z0-9-]{1,64}$")
+AUTH_VALUE = re.compile(r"^[!-~]{1,255}$")  # printable ASCII without spaces (written into an env file)
 MiB = 1024**2
 GiB = 1024**3
 DISK_RESERVE_BYTES = 20 * GiB
@@ -308,13 +328,31 @@ def load_config(path: Path) -> Config:
     if not BUCKET.fullmatch(str(bucket)):
         raise Refused("object_storage.bucket is invalid")
     local_auth = raw.get("local_auth")
-    if not isinstance(local_auth, dict):
-        raise Refused("local_auth (username, password_file, organization_id) is required")
-    if not isinstance(local_auth.get("username"), str) or not local_auth["username"]:
-        raise Refused("local_auth.username is required")
-    _abs(local_auth.get("password_file"), "local_auth.password_file")
-    if not UUID.fullmatch(str(local_auth.get("organization_id", ""))):
-        raise Refused("local_auth.organization_id must be a UUID")
+    if mode == "local":
+        # #2376: no password. The restore check signs its own short-lived token with the restored key for an
+        # active account and organization read from the restored database (Restore.select_check_account).
+        local_auth = {} if local_auth is None else local_auth
+        if not isinstance(local_auth, dict):
+            raise Refused("local_auth must be an object; local mode accepts only issuer and audience")
+        stale = sorted(LOCAL_PASSWORD_KEYS & set(local_auth))
+        if stale:
+            raise Refused("local mode uses no restore-check password: it signs a short-lived token with the restored "
+                          "key for an active account read from the restored database; remove local_auth."
+                          + ", local_auth.".join(stale))
+        unknown = sorted(set(local_auth) - {"issuer", "audience"})
+        if unknown:
+            raise Refused(f"local mode accepts only local_auth.issuer and local_auth.audience, not: {', '.join(unknown)}")
+        for name in ("issuer", "audience"):
+            if name in local_auth and not AUTH_VALUE.fullmatch(str(local_auth[name])):
+                raise Refused(f"local_auth.{name} must be printable text without spaces")
+    else:
+        if not isinstance(local_auth, dict):
+            raise Refused("local_auth (username, password_file, organization_id) is required")
+        if not isinstance(local_auth.get("username"), str) or not local_auth["username"]:
+            raise Refused("local_auth.username is required")
+        _abs(local_auth.get("password_file"), "local_auth.password_file")
+        if not UUID.fullmatch(str(local_auth.get("organization_id", ""))):
+            raise Refused("local_auth.organization_id must be a UUID")
     verification = raw.get("verification", {})
     observation = verification.get("source_observation")
     dashboards = verification.get("dashboards", [])
@@ -357,13 +395,16 @@ def load_config(path: Path) -> Config:
         pg_user=str(pg_user),
         pg_database=str(pg_db),
         bucket=str(bucket),
-        local_auth={
+        local_auth=({
+            "issuer": str(local_auth.get("issuer", "urn:nexolab:local")),
+            "audience": str(local_auth.get("audience", "nexolab-api")),
+        } if mode == "local" else {
             "username": local_auth["username"],
             "password_file": _abs(local_auth["password_file"], "local_auth.password_file"),
             "organization_id": local_auth["organization_id"],
             "issuer": str(local_auth.get("issuer", "urn:nexolab:local")),
             "audience": str(local_auth.get("audience", "nexolab-api")),
-        },
+        }),
         source_observation=_abs(observation, "verification.source_observation") if observation else None,
         dashboards=tuple({"id": d["id"], "from": d["from"], "to": d["to"],
                           "timezone": str(d.get("timezone", "UTC"))} for d in dashboards),
@@ -976,7 +1017,8 @@ REQUIRED_CHECKS = (
 # container limits and the memory watch are required; the two same-host proofs are not applicable.
 LOCAL_REQUIRED_CHECKS = tuple(
     {"custody.verified": "local.backup_receipt_verified",
-     "stream.matches_custody_manifest": "stream.matches_backup_receipt"}.get(name, name)
+     "stream.matches_custody_manifest": "stream.matches_backup_receipt",
+     "local_auth.login_with_restored_keys": LOCAL_TOKEN_CHECK}.get(name, name)
     for name in REQUIRED_CHECKS
 ) + ("isolation.internet_disconnected", "resources.preflight", "resources.container_limits",
      "resources.memory_watch")
@@ -1262,6 +1304,107 @@ if status == 200:
 print(json.dumps(out))
 '''
 
+# #2376 mode=local: the token arrives on stdin (never argv, never stdout) and nothing printed contains it.
+TOKEN_PROBE = r'''
+import hashlib, json, sys, urllib.error, urllib.parse, urllib.request
+cfg = json.loads(sys.stdin.read())
+base = "http://127.0.0.1:8082"
+def call(path, token=None):
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+        headers["X-Organization-ID"] = cfg["organization_id"]
+    request = urllib.request.Request(base + path, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, response.read()
+    except urllib.error.HTTPError as error:
+        return error.code, error.read()
+def parse(body):
+    try:
+        value = json.loads(body or b"{}")
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+token, forged = cfg.pop("token"), cfg.pop("forged_token")
+out = {}
+status, body = call("/health/ready")
+out["ready"] = {"status_code": status, "body": parse(body)}
+out["forged_status"] = call("/api/v1/auth/session", forged)[0]
+status, body = call("/api/v1/auth/session", token)
+out["session_status"] = status
+session = parse(body)
+identity = session.get("identity") if isinstance(session.get("identity"), dict) else {}
+memberships = session.get("memberships") if isinstance(session.get("memberships"), list) else []
+out["session_provider"] = identity.get("provider")
+out["session_subject_matches"] = identity.get("subject") == cfg["subject"]
+out["session_member_of_organization"] = any(isinstance(m, dict) and m.get("organization_id") == cfg["organization_id"]
+                                            for m in memberships)
+out["authorized_status"] = call("/api/v1/telemetry/latest?limit=1", token)[0]
+dashboards = []
+for item in cfg["dashboards"]:
+    record = {"id": item["id"], "from": item["from"], "to": item["to"], "timezone": item["timezone"]}
+    status, body = call("/api/v1/live-dashboards/" + item["id"], token)
+    record["get_status"] = status
+    if status == 200:
+        dashboard = json.loads(body)
+        record["view_settings_sha256"] = hashlib.sha256(json.dumps(dashboard.get("view_settings"), sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        record["items"] = len(dashboard.get("items", []))
+        record["view_settings_present"] = dashboard.get("view_settings") is not None
+    query = urllib.parse.urlencode({"from": item["from"], "to": item["to"], "timezone": item["timezone"]})
+    status, body = call("/api/v1/live-dashboards/" + item["id"] + "/telemetry.csv?" + query, token)
+    record["csv_status"] = status
+    if status == 200:
+        record["csv_sha256"] = hashlib.sha256(body).hexdigest()
+        record["csv_rows"] = max(body.count(b"\n") - 1, 0)
+    dashboards.append(record)
+out["dashboards"] = dashboards
+images = []
+for image in cfg.get("images", []):
+    status, body = call("/api/v1/equipment/" + urllib.parse.quote(image["equipment_id"], safe="") + "/images/" + image["id"] + "/content", token)
+    images.append({"id": image["id"], "status": status, "sha256": hashlib.sha256(body).hexdigest() if status == 200 else None})
+out["image_content"] = images
+del token, forged
+print(json.dumps(out))
+'''
+
+# #2376 mode=local: an active local account with an active membership (with a role) in an active organization that
+# may read telemetry and dashboards: the administrator role, or explicit telemetry.read and dashboard.read grants.
+# Least privilege first, then the oldest organization, then the username. Read from the RESTORED database only.
+CHECK_ACCOUNT_SQL = """SELECT COALESCE((
+SELECT json_build_object('account_id', a.id, 'subject', i.subject, 'organization_id', o.id)::text
+FROM security_local_accounts a
+JOIN security_identities i ON i.id = a.identity_id
+JOIN security_organization_memberships m ON m.identity_id = i.id
+JOIN security_organizations o ON o.id = m.organization_id
+WHERE a.is_active AND i.is_active AND i.provider = 'nexolab-local' AND m.is_active AND o.is_active
+  AND EXISTS (SELECT 1 FROM security_membership_roles r WHERE r.membership_id = m.id)
+  AND (EXISTS (SELECT 1 FROM security_membership_roles r WHERE r.membership_id = m.id AND r.role = 'administrator')
+       OR (EXISTS (SELECT 1 FROM security_membership_permissions p
+                   WHERE p.membership_id = m.id AND p.permission = 'telemetry.read')
+           AND EXISTS (SELECT 1 FROM security_membership_permissions p
+                       WHERE p.membership_id = m.id AND p.permission = 'dashboard.read')))
+ORDER BY EXISTS (SELECT 1 FROM security_membership_roles r WHERE r.membership_id = m.id AND r.role = 'administrator'),
+         o.created_at, o.id, a.username
+LIMIT 1), '');"""
+
+
+def session_insert_sql(session_id: str, account_id: str, refresh_hash: str) -> str:
+    """mode=local: a short-lived session row in the RESTORED database (its refresh token is never known)."""
+    if not (UUID.fullmatch(session_id) and SAFE_ID.fullmatch(account_id) and SHA256.fullmatch(refresh_hash)):
+        raise RestoreFailed("restore-check session values are not safe identifiers")
+    return ("INSERT INTO security_local_sessions (id, account_id, refresh_token_hash, created_at, last_refreshed_at, "
+            f"expires_at, revoked_at, source_ip, user_agent) VALUES ('{session_id}', '{account_id}', '{refresh_hash}', "
+            f"now(), now(), now() + interval '{LOCAL_SESSION_SECONDS} seconds', NULL, NULL, "
+            f"'{LOCAL_SESSION_USER_AGENT}') RETURNING id;")
+
+
+def session_revoke_sql(session_id: str) -> str:
+    if not UUID.fullmatch(session_id):
+        raise RestoreFailed("restore-check session id is not a UUID")
+    return f"UPDATE security_local_sessions SET revoked_at = now() WHERE id = '{session_id}';"
+
+
 S3_HEAD_PROBE = r'''
 import json, os, sys
 import boto3
@@ -1325,6 +1468,44 @@ def verify_rs256(token: str, public_pem: bytes) -> dict[str, Any]:
     return {"verified": True, "issuer": payload.get("iss"), "audience": payload.get("aud")}
 
 
+def load_signing_key(private_pem: bytes) -> Any:
+    """mode=local (#2376): the restored private key as an in-memory object; it is never written anywhere."""
+    from cryptography.hazmat.primitives import serialization
+
+    return serialization.load_pem_private_key(private_pem, password=None)
+
+
+def _b64url(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+
+def sign_rs256(claims: dict[str, Any], private_key: Any) -> str:
+    """A compact RS256 JWT as PyJWT encodes it in the Telemetry Service (PKCS#1 v1.5 with SHA-256)."""
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.asymmetric import padding, rsa
+
+    if not isinstance(private_key, rsa.RSAPrivateKey):
+        raise RestoreFailed("the restored local-auth private key is not an RSA key (RS256)")
+    header = _b64url(json.dumps({"alg": "RS256", "typ": "JWT"}, separators=(",", ":")).encode("utf-8"))
+    payload = _b64url(json.dumps(claims, separators=(",", ":")).encode("utf-8"))
+    signature = private_key.sign(f"{header}.{payload}".encode("ascii"), padding.PKCS1v15(), hashes.SHA256())
+    return f"{header}.{payload}.{_b64url(signature)}"
+
+
+def local_access_claims(*, issuer: str, audience: str, subject: str, session_id: str, now: int,
+                        lifetime: int = LOCAL_TOKEN_SECONDS) -> dict[str, Any]:
+    """The claims LocalAuthService._token_pair issues for an access token (optional email/name left out)."""
+    return {"iss": issuer, "aud": audience, "sub": subject, "iat": now, "nbf": now, "exp": now + lifetime,
+            "jti": str(uuid.uuid4()), "sid": session_id, "typ": "access"}
+
+
+def control_signing_key() -> Any:
+    """A throwaway key: a token signed with it must be refused, proving that the API checks the signature."""
+    from cryptography.hazmat.primitives.asymmetric import rsa
+
+    return rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
 def keypair_matches(private_pem: bytes, public_pem: bytes) -> dict[str, Any]:
     from cryptography.hazmat.primitives import serialization
 
@@ -1382,6 +1563,9 @@ class Restore:
         }
         self.containers = {name: f"{prefix}-{name}" for name in ("postgres", "object-storage", "mqtt", "telemetry")}
         self.secrets_dir = config.work_dir / "runtime-secrets"
+        # mode=local (#2376): the restored signing key (memory only) and the restore-check account.
+        self._signing_key: Any = None
+        self.check_account: dict[str, str] | None = None
 
     # -- isolation ---------------------------------------------------------
     def preflight(self) -> dict[str, Any]:
@@ -1869,6 +2053,9 @@ class Restore:
         public_pem = (plaintext / entries["local-auth-public-key"]["path"]).read_bytes()
         self.public_pem = public_pem
         pair = keypair_matches(private_pem, public_pem)
+        if self.config.local:
+            # #2376: kept in memory only, to sign the restore-check token once the restored API is ready.
+            self._signing_key = load_signing_key(private_pem)
         del private_pem
         self.checks.add("local_auth.keypair_matches", pair["matches"], {"public_key_sha256": pair["public_key_sha256"]})
         volume = self.volumes["local-auth"]
@@ -1878,8 +2065,23 @@ class Restore:
                              "name": "public.pem", "uid": 10001, "gid": 10001, "mode": "0444"}, plaintext)
         return pair
 
+    def select_check_account(self) -> dict[str, str] | None:
+        """mode=local (#2376): an active local account and its organization from the RESTORED database."""
+        raw = self.psql(CHECK_ACCOUNT_SQL)
+        if not raw:
+            return None
+        account = json.loads(raw)
+        if not (isinstance(account, dict) and isinstance(account.get("subject"), str) and account["subject"]
+                and SAFE_ID.fullmatch(str(account.get("account_id", "")))
+                and SAFE_ID.fullmatch(str(account.get("organization_id", "")))):
+            raise RestoreFailed("the restored database returned an unexpected restore-check account row")
+        return {"account_id": account["account_id"], "subject": account["subject"],
+                "organization_id": account["organization_id"]}
+
     def start_telemetry(self) -> None:
         auth = self.config.local_auth
+        organization = ((self.check_account or {}).get("organization_id", DEFAULT_ORGANIZATION_ID)
+                        if self.config.local else auth["organization_id"])
         env = self._env_file("telemetry.env", {
             "DATABASE_URL": self._database_url(), "DATABASE_CONNECT_TIMEOUT_SECONDS": "3",
             "MQTT_ENABLED": "false", "BROKER_CONTROL_ENABLED": "false", "RETENTION_ENABLED": "false",
@@ -1888,7 +2090,7 @@ class Restore:
             "OBJECT_STORAGE_PUBLIC_ENDPOINT_URL": f"http://{self.containers['object-storage']}:9000",
             "OBJECT_STORAGE_REGION": "us-east-1", "OBJECT_STORAGE_ACCESS_KEY_ID": self.os_access,
             "OBJECT_STORAGE_SECRET_ACCESS_KEY": self.os_secret, "OBJECT_STORAGE_FORCE_PATH_STYLE": "true",
-            "AUTH_MODE": "jwt", "AUTH_DEFAULT_ORGANIZATION_ID": auth["organization_id"], "AUTH_LOCAL_ENABLED": "true",
+            "AUTH_MODE": "jwt", "AUTH_DEFAULT_ORGANIZATION_ID": organization, "AUTH_LOCAL_ENABLED": "true",
             "AUTH_LOCAL_PRIVATE_KEY_FILE": "/run/secrets/local-auth/private.pem",
             "AUTH_LOCAL_PUBLIC_KEY_FILE": "/run/secrets/local-auth/public.pem",
             "AUTH_LOCAL_ISSUER": auth["issuer"], "AUTH_LOCAL_AUDIENCE": auth["audience"],
@@ -1947,6 +2149,8 @@ class Restore:
         return sorted({str(c["Gateway"]) for c in configs if isinstance(c, dict) and _is_ip(str(c.get("Gateway", "")))})
 
     def probe_application(self, dashboards: list[dict[str, str]]) -> dict[str, Any]:
+        if self.config.local:
+            return self.probe_with_restored_key(dashboards)
         password = self.config.local_auth["password_file"].read_text(encoding="utf-8").strip()
         payload = json.dumps({"username": self.config.local_auth["username"], "password": password,
                               "organization_id": self.config.local_auth["organization_id"],
@@ -1969,6 +2173,73 @@ class Restore:
                             all(i["status"] == 200 and i["sha256"] == expected.get(i["id"]) for i in images),
                             images)
         data["token_signature"] = signature
+        return data
+
+    def probe_with_restored_key(self, dashboards: list[dict[str, str]]) -> dict[str, Any]:
+        """mode=local (#2376): no password. A short-lived session row for an account of the RESTORED database, an
+        access token signed with the RESTORED private key, and the restored API must accept it (session, an
+        organization-scoped read) and refuse the same claims signed with a throwaway key. The token and the key stay
+        in memory: the token reaches the probe on stdin only, and the receipt records names, statuses and booleans."""
+        key, self._signing_key = self._signing_key, None
+        account = self.check_account
+        detail: dict[str, Any] = {
+            "method": "access token signed with the restored local-auth private key (no password)",
+            "claims_checked": list(LOCAL_TOKEN_CLAIMS), "token_lifetime_seconds": LOCAL_TOKEN_SECONDS,
+            "account_source": "restored database: active local account allowed to read telemetry and dashboards",
+            "session_row": "added to the restored database only, revoked after the probe",
+            "token_signature": {"verified": False},
+        }
+        if account is None or key is None:
+            detail["reason"] = ("no active local account allowed to read telemetry and dashboards in an active "
+                                "organization of the restored database" if account is None
+                                else "the restored local-auth private key is not available")
+            self.checks.add(LOCAL_TOKEN_CHECK, False, detail)
+            return {"token_check": "failed", "dashboards": []}
+        session_id = str(uuid.uuid4())
+        inserted = self.psql(session_insert_sql(session_id, account["account_id"],
+                                                hashlib.sha256(secrets.token_bytes(32)).hexdigest()))
+        try:
+            if inserted.strip() != session_id:
+                raise RestoreFailed("the restore-check session row was not added to the restored database")
+            claims = local_access_claims(issuer=self.config.local_auth["issuer"],
+                                         audience=self.config.local_auth["audience"], subject=account["subject"],
+                                         session_id=session_id, now=int(self.clock().timestamp()))
+            payload = {"token": sign_rs256(claims, key), "forged_token": sign_rs256(claims, control_signing_key()),
+                       "subject": account["subject"], "organization_id": account["organization_id"],
+                       "dashboards": dashboards,
+                       "images": [{"id": r["id"], "equipment_id": r["equipment_id"]}
+                                  for r in getattr(self, "image_rows", [])[:16]]}
+            del key, claims
+            signature = verify_rs256(payload["token"], self.public_pem)
+            stdin = json.dumps(payload).encode()
+            payload.clear()
+            result = self.docker("exec", "-i", self.containers["telemetry"], "python", "-c", TOKEN_PROBE,
+                                 input_bytes=stdin)
+            del stdin
+        finally:
+            with contextlib.suppress(RestoreFailed):
+                self.psql(session_revoke_sql(session_id))
+        data = json.loads(result.stdout.decode().strip().splitlines()[-1])
+        detail.update({
+            "token_signature": {"verified": bool(signature.get("verified"))},
+            "forged_token_status": data.get("forged_status"), "session_status": data.get("session_status"),
+            "session_provider": data.get("session_provider"),
+            "session_subject_matches": data.get("session_subject_matches") is True,
+            "session_member_of_organization": data.get("session_member_of_organization") is True,
+            "authorized_request_status": data.get("authorized_status"),
+        })
+        passed = (detail["token_signature"]["verified"] and data.get("forged_status") == 401
+                  and data.get("session_status") == 200 and data.get("session_provider") == LOCAL_AUTH_PROVIDER
+                  and detail["session_subject_matches"] and detail["session_member_of_organization"]
+                  and data.get("authorized_status") == 200)
+        self.checks.add(LOCAL_TOKEN_CHECK, passed, detail)
+        images = data.get("image_content", [])
+        expected = {r["id"]: r["sha256"] for r in getattr(self, "image_rows", [])}
+        if images:
+            self.checks.add("object_storage.images_served_by_api",
+                            all(i["status"] == 200 and i["sha256"] == expected.get(i["id"]) for i in images),
+                            images)
+        data["token_signature"] = detail["token_signature"]
         return data
 
     # -- run ------------------------------------------------------------------
@@ -2037,6 +2308,8 @@ class Restore:
             receipt["postgresql_migration"] = self.migrate()
             self.start_object_storage()
             receipt["object_storage_s3"] = self.check_s3()
+            if config.local:
+                self.check_account = self.select_check_account()
             self.start_telemetry()
             ready_at, ready = self.wait_ready()
             receipt["ready_at"] = iso(ready_at)
@@ -2052,9 +2325,10 @@ class Restore:
             app = self.probe_application(dashboards)
             receipt["application"] = app
             receipt["dashboards"] = self._compare_dashboards(app.get("dashboards", []), observation)
-            login = next(i for i in self.checks.items if i["name"] == "local_auth.login_with_restored_keys")
-            auth_block = {"keypair": pair, "login": {"passed": login["passed"],
-                                                     "token_signature": login["detail"]["token_signature"]}}
+            auth_name = LOCAL_TOKEN_CHECK if config.local else "local_auth.login_with_restored_keys"
+            login = next(i for i in self.checks.items if i["name"] == auth_name)
+            auth_block = {"keypair": pair, ("token" if config.local else "login"): {
+                "passed": login["passed"], "token_signature": login["detail"]["token_signature"]}}
             for store_id in ("local-auth-private-key", "local-auth-public-key"):
                 receipt["stores"][store_id] = store_verification_block(
                     "local-auth-keypair", auth_block, self._passed("local_auth."))
@@ -2081,6 +2355,7 @@ class Restore:
             receipt["plaintext_removed_after_failure"] = not plaintext_dir.exists()
             raise
         finally:
+            self._signing_key = None
             if self.watch is not None:
                 self.watch.stop()
                 if self.watch.armed:
