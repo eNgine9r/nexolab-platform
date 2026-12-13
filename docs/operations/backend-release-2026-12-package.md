@@ -88,10 +88,12 @@ The measured `upgrade_seconds` is the planned stop of the Telemetry Service in S
 
 ## 5. Stage B — the window (separate owner approval; operator account `nexolab`, not root)
 
-B0. **Read-only preflight** (any time):
+B0. **Stage the tool for the operator, then the read-only preflight** (any time). The package is copied into the operator's own home and checked against its hash; the tool and its companion `wp2c-stage3-backend.py` run from there:
 
 ```bash
-W=/home/nexolab-dev/owner-outbox/backend-window-0c784d156c0a; REV=0c784d156c0a9c98bd91bb5a8024db058826194c
+P=/home/nexolab-dev/owner-outbox/backend-window-0c784d156c0a; H=0ccb7770ca1ad3457623c90b18e67b6efa9c220c0e7a46a1cab20cb65dbb7078
+W=$HOME/backend-window-0c784d156c0a; mkdir -p "$W" && cp -a "$P"/. "$W"/ && cd "$W" && echo "$H  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
+REV=0c784d156c0a9c98bd91bb5a8024db058826194c
 IMG=nexolab/telemetry-service:recovery-0c784d156c0a-tooling-0c784d156c0a-arm64; ID=$(docker image inspect --format '{{.Id}}' "$IMG")     # as checked in A2
 python3 -B "$W/nexolab-backend-window.py" plan --candidate-image "$IMG" --candidate-image-id "$ID" --candidate-revision "$REV" --measure-backlog
 timedatectl show -p NTPSynchronized -p TimeUSec      # M6: the server clock is the reference for session and report commands
@@ -111,7 +113,8 @@ B1. **Off-device copy (C)** of the newest verified set, by the owner (#1631 proc
 B2. **Backup ≤ 26 h**: the newest `.verified.json` from Stage A or a manual run, copied for the operator account:
 
 ```bash
-S=$(sudo ls -1t /var/backups/nexolab/dr/*.verified.json | head -1); mkdir -p ~/backend-window && sudo install -m 0644 -o nexolab "$S" ~/backend-window/
+S=$(sudo sh -c 'ls -1t /var/backups/nexolab/dr/*.verified.json 2>/dev/null | head -1'); test -n "$S" || echo "STOP no verified set"
+mkdir -p ~/backend-window && sudo install -m 0644 -o nexolab "$S" ~/backend-window/
 ```
 
 B3. **Execute** (the measured upgrade time plus about two minutes of the Telemetry Service stopped):
