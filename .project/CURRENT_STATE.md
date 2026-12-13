@@ -1,3 +1,82 @@
+## 2026-12-13 (34) — Backup Lite and its one-command installer merged; owner package staged
+
+- **Merged:**
+  - Backup Lite runner #2373;
+  - one-command installer #2384, with no restore-check password: local mode signs a short-lived token with the restored key;
+  - Docker log limits #2370;
+  - backend activation plan under ADR 0014 #2377;
+  - broker 1.20.1 source #2375 (`docker.container` with bind mounts; not installed);
+  - AI-03b results #2369.
+- **Owner package:** `~/owner-outbox/backup-lite-3a1027fd6287` (`SHA256SUMS` `cae42717…`).
+  - The installer's own `verify_package()` passed with 15 files.
+  - The DR-A tools on the Pi are byte-identical to the package copies.
+  - One owner command installs and runs the first verified backup; the timer stays a separate decision (#2376).
+- **ADR 0014 (#2361)** is still in review. Codex keeps finding static-analysis edge cases. As a backstop, every migration release now needs a reviewer to confirm that no data is lost.
+- **Unified frontend:** in observation until 2026-12-19.
+
+## 2026-12-12 (33) — one frontend on HTTPS and LAN: `main` `42cb3a3a` (owner-approved)
+
+- **HTTPS (`:3105`).** The agent deployed with the owner's approval in words, through the Operator Broker.
+  - `deploy.https-frontend prepare`: receipt 1113, `PREPARE_PASS`.
+  - `execute`: receipt 1114, 21:46:18–21:46:29 UTC, `HTTPS_FRONTEND_GREEN`.
+  - Artifact: same-origin ZIP `93f4261b…`, build `YHcuSbhGBQwkBfBFAvrcn`.
+  - Previous: `ce27c7ff` / `3NNd0NPE…`; rollback is `phase=rollback`.
+- **LAN gateway.** The owner ran `lan-gateway-upstream.py switch --execute` from the checksum-pinned package `~/owner-outbox/lan-gateway-switch-42cb3a3a` (`SHA256SUMS` `609833f7…`). Result: `SWITCHED_VERIFIED` to `127.0.0.1:3105`. The Docker dashboard stays running as the instant rollback (`rollback --execute`).
+- **Agent checks after the deploy:**
+  - LAN and `:3105` report the same identity;
+  - gateway health OK;
+  - the public link redirects to the Google sign-in;
+  - pages 200;
+  - API without a session 401, WebSocket handshake 101;
+  - the Smart Layout chunk is served.
+- **Owner checks:** 13 containers running, 53 GiB free, 1708 MiB RAM available.
+- **Observation:** seven days, until 2026-12-19. Then the retirement plan (#2366): `:3104`, then the Docker dashboard and old builds.
+
+## 2026-12-12 (32) — Owner directive «FULL AUTONOMOUS ENGINEERING MODE»: Backup Lite, release gates, AI-03b, retention, unified frontend package
+
+**Backup Lite and release gates (priority 1)**
+
+- **ADR 0014** (#2359, PR #2361 in review) defines:
+  - the data classes; session-evidence telemetry is protected;
+  - the Backup Lite pipeline;
+  - the five release-gate categories, and `scripts/classify-release-gate.py` to classify a release into them.
+- **Classifier rules:**
+  - it classifies per component and fails closed;
+  - it analyses revisions with `ast`, following helpers, SQLAlchemy deletes and opaque executes.
+- **#1428 gate:** unchanged until the transition criteria are met on the Pi.
+- **Backup Lite runner** (#2360): in progress, source only.
+
+**Retention (priority 4)**
+
+- #2364 merged (`c12b5591`). Retention also keeps samples inside a session channel binding's window. Deletion stays off by default.
+- #2368, PR #2370: bounded Docker logs (json-file 10m × 5). `daemon.json` had no limits; journald was already bounded.
+
+**AI Lite (priority 6)**
+
+- **#2363 merged** (`5c997059`): seven more candidates and measured server peak memory.
+- **Runs** 49026714565–49026753339, explain mode:
+  - only Qwen3-1.7B (IQ3_M, Q3_K_M) keeps every number, at about 1.5 GiB measured peak;
+  - Gemma 3 1B, Llama 3.2 1B and Qwen2.5 invent numbers;
+  - measured peaks are well above the size × 1.3 estimate.
+- **Decision:** no model fits the Pi; Fast Engineering Mode stays. Results in PR #2369.
+
+**Unified frontend (priority 2)**
+
+- **Compatibility.** The API diff of the deployed backend `75ceb465` against `main` shows 8 new endpoints. All of them are already called by the deployed frontend `ce27c7ff`, with designed fallbacks. New request fields are ignored by the old backend, and the features that need them are hidden there. Recorded on #2330.
+- **Artifact.** Frontend Release Artifact run 49027256790 at `main` `42cb3a3a`:
+  - same-origin ZIP `93f4261b…`, build `YHcuSbhGBQwkBfBFAvrcn`;
+  - it carries Smart Layout SL-01, SL-03 and SL-04; SL-02's scheme size waits for migration 0046;
+  - the ZIP is staged in the broker inbox; the CI artifact expires 2026-12-19.
+- **Retirement plan** (#2366, PR #2367).
+
+**Resources (#2357)**
+
+- Measured per-container cgroup memory: 526 MiB private in total. The Telemetry Service is 150 MiB, Grafana 128 MiB, PostgreSQL only 19 MiB (the old RSS sum double-counted shared buffers).
+- The two Desktop Commander processes are one remote-access service, not a duplicate.
+- Grafana's plugin backends are about 12 MiB.
+
+**Owner next step:** approve the same-origin `:3105` deploy, then the LAN switch.
+
 ## 2026-12-13 — team sign-in rehearsal (#2385)
 
 The private helper extends an approved owner proposal one colleague at a time. It checks both accounts in a single query, independently checks for administrator roles elsewhere, compares the protected views and named roster, and preserves existing bindings. A six-person synthetic exercise reached the isolated service with separate permissions. Foreign sessions and replay were refused. Local sessions worked with the gateway stopped. The production entrance still requires separate local authentication.
