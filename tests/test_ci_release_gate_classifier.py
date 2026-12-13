@@ -402,7 +402,9 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    try:\n        return\n'
                      '    finally:\n        raise RuntimeError("x")',
                      '    op.rename_table("readings_v2", "readings")\n'
-                     '    if op.get_bind().dialect.name == "postgresql":\n        raise RuntimeError("x")\n    return'):
+                     '    if op.get_bind().dialect.name == "postgresql":\n        raise RuntimeError("x")\n    return',
+                     '    op.rename_table("readings_v2", "readings")\n    return _fail()',
+                     '    op.rename_table("readings_v2", "readings")\n    result = 1 + _fail()'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() raises", crg.revision_findings(revision(rename, body, failing)))
         for body in ('    op.rename_table("readings_v2", "readings")\n    if flag:\n        raise RuntimeError()',
@@ -413,6 +415,9 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    if flag:\n        _fail()'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
+        short_circuit = crg.revision_findings(revision(
+            rename, '    op.rename_table("readings_v2", "readings")\n    return flag and _fail()', failing))
+        self.assertEqual(short_circuit, [])
         returning = crg.revision_findings(revision(
             rename, '    _note()\n    op.rename_table("readings_v2", "readings")',
             'def _note():\n    if True:\n        return\n'))

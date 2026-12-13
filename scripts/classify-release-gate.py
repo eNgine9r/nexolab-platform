@@ -1115,7 +1115,8 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> boo
         """A return is reachable in this block: before anything that raises on every path."""
         for statement in statements:
             if isinstance(statement, ast.Return):
-                return True
+                # `return _unsupported()` raises before it returns when the helper never returns (#2361 review)
+                return not any(ends_call(call) for call in _evaluated_calls(statement.value))
             if isinstance(statement, ast.If):
                 known = truth(statement.test)
                 branches = [statement.body] if known else [statement.orelse] if known is False else \
@@ -1262,6 +1263,25 @@ def _breaks(statements: list) -> bool:
     return False
 
 
+def _evaluated_calls(expression) -> list:
+    """The calls an expression always makes: not those behind a short-circuit, the untaken side of a conditional
+    expression, a lambda or a comprehension's element (#2361 review: `return _unsupported()`, `x = 1 + _fail()`)."""
+    calls, stack = [], [expression] if expression is not None else []
+    while stack:
+        node = stack.pop()
+        if isinstance(node, ast.Call):
+            calls.append(node)
+        if isinstance(node, ast.BoolOp):
+            stack.append(node.values[0])  # only the first operand always runs
+        elif isinstance(node, ast.IfExp):
+            stack.append(node.test)
+        elif isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+            stack.append(node.generators[0].iter)
+        elif not isinstance(node, ast.Lambda):
+            stack.extend(ast.iter_child_nodes(node))
+    return calls
+
+
 def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: dict | None = None,
               loops: bool = True, returns: bool = True, ends_call=None) -> bool:
     """Nothing after this statement in its block ever runs: it returns, raises, breaks or continues on every path,
@@ -1270,7 +1290,7 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
     `returns=False` asks whether the code leaves its caller too (a helper's return does not); `ends_call` says
     whether a call never returns (a helper that raises on every path, #2361 review)."""
     if isinstance(statement, ast.Return):
-        if ends_call is not None and isinstance(statement.value, ast.Call) and ends_call(statement.value):
+        if ends_call is not None and any(ends_call(call) for call in _evaluated_calls(statement.value)):
             return raises
         return returns
     if isinstance(statement, (ast.Break, ast.Continue)):
@@ -1291,7 +1311,7 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
         if name in ("sys.exit", "exit", "quit"):
             return raises
     if isinstance(statement, (ast.Expr, ast.Assign, ast.AnnAssign, ast.AugAssign)) and ends_call is not None and \
-            isinstance(statement.value, ast.Call) and ends_call(statement.value):
+            any(ends_call(call) for call in _evaluated_calls(statement.value)):
         return raises
     rest = dict(truth=truth, sequences=sequences, loops=loops, returns=returns, ends_call=ends_call)
     if isinstance(statement, ast.If):
