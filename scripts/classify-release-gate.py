@@ -1123,8 +1123,14 @@ def _never_returns(function, scope: dict, stack: frozenset = frozenset()) -> boo
             elif isinstance(statement, (ast.With, ast.AsyncWith)):
                 branches = [statement.body]
             elif isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
-                branches = [statement.body, statement.orelse, statement.finalbody] + \
-                    [handler.body for handler in statement.handlers]
+                # a finally that raises on every path overrides any return in the body, handlers or else (#2361
+                # review: `try: return` / `finally: raise …`)
+                if _block_ends(statement.finalbody, returns=False, ends_call=ends_call) and \
+                        not may_return(statement.finalbody):
+                    branches = [statement.finalbody]
+                else:
+                    branches = [statement.body, statement.orelse, statement.finalbody] + \
+                        [handler.body for handler in statement.handlers]
             elif type(statement).__name__ == "Match":
                 branches = [case.body for case in statement.cases]
             else:

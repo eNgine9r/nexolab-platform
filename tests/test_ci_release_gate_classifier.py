@@ -398,10 +398,14 @@ class RevisionTests(unittest.TestCase):
         for body in ('    op.rename_table("readings_v2", "readings")\n    if True:\n        raise NotImplementedError("x")',
                      '    op.rename_table("readings_v2", "readings")\n    _fail()',
                      '    op.rename_table("readings_v2", "readings")\n    try:\n        raise RuntimeError()\n'
-                     '    except RuntimeError:\n        raise'):
+                     '    except RuntimeError:\n        raise',
+                     '    op.rename_table("readings_v2", "readings")\n    try:\n        return\n'
+                     '    finally:\n        raise RuntimeError("x")'):
             with self.subTest(body=body):
                 self.assertIn("downgrade() raises", crg.revision_findings(revision(rename, body, failing)))
         for body in ('    op.rename_table("readings_v2", "readings")\n    if flag:\n        raise RuntimeError()',
+                     '    op.rename_table("readings_v2", "readings")\n    try:\n        return\n    finally:\n        if flag:\n'
+                     '            raise RuntimeError("x")',
                      '    op.rename_table("readings_v2", "readings")\n    if flag:\n        _fail()'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
