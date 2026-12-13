@@ -14183,8 +14183,8 @@
     {
       "issue": 2288,
       "title": "AI-11 AI Lite: release readiness, documentation, disable switch, update and rollback",
-      "lifecycle": "queued",
-      "scope": "Part 1 merged #2316 dc14c05a (2026-12-12): build switch NEXT_PUBLIC_NEXOLAB_ASSISTANT=on; off by default in release builds (no menu, no cabinet entry, /assistant reads nothing); update package plan S2 «off in S1». Remaining: admin status, model/runtime status, guarded installation; activation needs owner approval after AI-10 (#2287, Pi acceptance).",
+      "lifecycle": "review",
+      "scope": "Part 1 merged #2316 dc14c05a (2026-12-12): build switch NEXT_PUBLIC_NEXOLAB_ASSISTANT=on; off by default in release builds (no menu, no cabinet entry, /assistant reads nothing); update package plan S2 «off in S1». Remaining: admin status, model/runtime status, guarded installation; activation needs owner approval after AI-10 (#2287, Pi acceptance). Part 2 merged #2424 (2026-12-13): workflow input `assistant` (off by default), recorded in the run name; artifact format unchanged. Activation package docs/operations/ai-lite-activation-package.md: 41f3377e, ZIP afc2d400…, build r_AR-CcWRBWsv4LfvZXzv, staged; waiting for the owner's approval.",
       "branch": "feat/2288-assistant-disable-switch",
       "depends_on": [
         2286
@@ -14202,7 +14202,7 @@
       "issue": 2283,
       "title": "AI-06 AI Lite: engineering analytics",
       "lifecycle": "review",
-      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329. Kwork merged #2329 5d9cf93d; superheat/subcooling/saturation (point in time) in PR #2334. Superheat/subcooling/saturation merged #2334 b631abac. Energy waits for backend migration 0044 (after DR #1428).",
+      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329. Kwork merged #2329 5d9cf93d; superheat/subcooling/saturation (point in time) in PR #2334. Superheat/subcooling/saturation merged #2334 b631abac. Energy waits for backend migration 0044 (after DR #1428). Statistics, comparisons, charts and data quality on a backend without aggregated history (75ceb465): raw history with the server's interval_statistics, per series, ≤ 125 000 rows per answer; merged #2423 41f3377e. Remaining: rule-based conclusions with causes, superheat/subcooling over a period.",
       "branch": "feat/2283-ai-analytics",
       "depends_on": [
         2282
@@ -14541,6 +14541,15 @@
         "infrastructure/external-access/private-session.test.mjs",
         "docs/operations/google-single-sign-on.md",
         ".project/"
+      ]
+    },
+    {
+      "issue": 2287,
+      "title": "AI-10 AI Lite: offline, resource and endurance acceptance on the Raspberry Pi",
+      "lifecycle": "hardware_validation",
+      "scope": "Fast Engineering Mode runs in the browser; on the Pi only bounded Telemetry API reads are added. Acceptance after the activation: the operator's eight questions in docs/operations/ai-lite-activation-package.md, numbers against the cabinet charts, resource baseline before and after (system.summary, docker.containers). No model or AI runtime is installed. A6 without WAN unverified.",
+      "depends_on": [
+        2288
       ]
     }
   ],

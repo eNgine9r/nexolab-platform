@@ -57,7 +57,8 @@ assistant:
 - `/assistant` only says the assistant is off and reads nothing.
 
 **Turning it on** is a separate frontend build and a separate owner decision. It belongs to AI-11 (#2288), which also
-needs AI-10, the Pi resource acceptance (#2287).
+needs AI-10, the Pi resource acceptance (#2287). Since 2026-12-13 the build has an explicit `assistant` input (#2424),
+and the activation package is `ai-lite-activation-package.md`.
 
 - AI Lite has no backend part, no migration, no model file and no new API. It reads through the existing Telemetry API
   with the user's own credentials (`docs/architecture/ai-lite-security-acceptance.md`).
