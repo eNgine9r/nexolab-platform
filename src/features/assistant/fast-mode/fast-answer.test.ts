@@ -852,6 +852,45 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(limited.calls.map((call) => call.name)).not.toContain("get_energy_consumption");
   });
 
+  it("names the sensors a server without aggregated history could not read (#2423 review)", async () => {
+    const period = { from: "2026-12-12T12:00:00.000Z", to: "2026-12-13T12:00:00.000Z", label: "24 h" };
+    const probe = {
+      channelId: "rs485:1-S01",
+      label: "Датчик 115-1",
+      compactLabel: "115-1",
+      unit: "degC",
+      minimum: 2,
+      maximum: 6,
+      average: 4,
+      validCount: 1440,
+      invalidCount: 0,
+      provenance: { period, recordCount: 1440, coveragePercent: 100, gapCount: 0, gapTotalSeconds: 0 },
+    };
+    const partial = fakeTools({
+      get_data_quality: () => ({
+        status: "available",
+        items: [probe],
+        notReadOnThisServer: ["115-H"],
+      }),
+    });
+    const reply = await answerFastQuery("Яка якість даних датчиків вітрини за добу?", partial.run, OPTIONS);
+    expect(reply.text).toContain("Не перевірено (на цьому сервері немає агрегованої історії): 115-H.");
+
+    const none = fakeTools({
+      get_temperature_statistics: () => ({
+        status: "unavailable",
+        reason: "this server has no aggregated history, and these sensors are not read raw",
+        items: [],
+        notReadOnThisServer: ["115-H"],
+      }),
+    });
+    const empty = await answerFastQuery("Яка максимальна температура вітрини за добу?", none.run, OPTIONS);
+    expect(empty.mode).toBe("unavailable");
+    expect(empty.text).toContain("ці датчики не читаються напряму");
+    expect(empty.text).not.toContain("немає записів");
+    expect(empty.text).toContain("115-H");
+  });
+
   it("answers defrost cycles only from the controller state, or says why there are none (#2283, AI-06)", async () => {
     const cycles = {
       status: "available",

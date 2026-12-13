@@ -611,6 +611,11 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         joinedAfterPeriod: joinedLater,
       };
     }
+    // #2423 review: on a server without aggregated history, the series not read (other than temperatures and
+    // pressures) are named in the answer, never dropped silently, and «not readable» is not «no readings»
+    const notRead = [...new Set(notReadRaw)].map((channelId) =>
+      compactSensorLabel(byChannel.get(channelId)?.label ?? channelId),
+    );
     // #2278 review: an entry with no readings is not an answer; it stays in `items` for data-quality reporting
     const measured = items.some((item) => item.validCount > 0);
     return {
@@ -619,12 +624,13 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         ? undefined
         : joinedLater.length && !items.length
           ? "the sensors were bound to this equipment after the period"
-          : "no stored readings in the period",
+          : notRead.length && !items.length
+            ? "this server has no aggregated history, and these sensors are not read raw"
+            : "no stored readings in the period",
       equipmentId,
       items,
       joinedAfterPeriod: joinedLater,
-      // #2283 (AI-06): on a server without aggregated history, series other than temperatures and pressures
-      ...(notReadRaw.length ? { notReadOnThisServer: notReadRaw } : {}),
+      ...(notRead.length ? { notReadOnThisServer: notRead } : {}),
     };
   });
 }

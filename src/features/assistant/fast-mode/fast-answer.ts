@@ -54,7 +54,23 @@ type Statistics = {
   };
 };
 
-type ToolList<T> = { status: "available" | "unavailable"; reason?: string; items: T[] };
+type ToolList<T> = {
+  status: "available" | "unavailable";
+  reason?: string;
+  items: T[];
+  /** #2423 review: sensors a server without aggregated history could not read; named, never dropped silently. */
+  notReadOnThisServer?: string[];
+};
+
+function notReadLine(list: ToolList<unknown>, lang: "uk" | "en"): string[] {
+  const names = list.notReadOnThisServer ?? [];
+  if (!names.length) return [];
+  return [
+    lang === "uk"
+      ? `Не перевірено (на цьому сервері немає агрегованої історії): ${names.join(", ")}.`
+      : `Not checked (this server has no aggregated history): ${names.join(", ")}.`,
+  ];
+}
 
 // #2283 (AI-06): defrost cycles are answered from the controller's confirmed state (`get_defrost_cycles`)
 // #2283 (AI-06): energy is answered from the cabinet's linked meters (get_energy_consumption)
@@ -1167,7 +1183,7 @@ export async function answerPlan(
   if (plan.intent === "data_quality" && statistics.items.length) {
     // #2279 review: every series is kept (a sensor with no valid reading is the answer), with invalid counts and gaps
     const lines = statistics.items.map((item) => qualityLine(item, lang));
-    return answer("answer", plan, [header, ...lines].join("\n"), evidence);
+    return answer("answer", plan, [header, ...lines, ...notReadLine(statistics, lang)].join("\n"), evidence);
   }
   if (statistics.status !== "available") {
     // the tool's reasons in the operator's words (#2283: a server without aggregated history reads raw readings,
@@ -1180,13 +1196,16 @@ export async function answerPlan(
         "датчики прив’язано до обладнання вже після цього періоду",
       "no bound sensor of this kind": "немає прив’язаного датчика цього виду",
       "no stored telemetry series for these sensors": "для цих датчиків немає збережених рядів",
+      "this server has no aggregated history, and these sensors are not read raw":
+        "на цьому сервері немає агрегованої історії, а ці датчики не читаються напряму",
     };
     const reason = statistics.reason ?? "";
     const text =
       lang === "uk"
         ? `${header}\nДаних за цей період немає (${reasonsUk[reason] ?? (reason || "немає записів")}). Значення не вигадується.`
         : `${header}\nNo data for this period (${reason || "no records"}). No value is made up.`;
-    return answer("unavailable", plan, text, evidence);
+    const notRead = notReadLine(statistics, lang);
+    return answer("unavailable", plan, [text, ...notRead].join("\n"), evidence);
   }
   let items = statistics.items.filter((item) => item.validCount > 0);
   if (!plan.sensorRef && plan.aggregation.length === 1) {
@@ -1222,7 +1241,11 @@ export async function answerPlan(
   return answer(
     "answer",
     plan,
-    [header, ...items.map((item) => statisticsLine(item, plan.aggregation, lang))].join("\n"),
+    [
+      header,
+      ...items.map((item) => statisticsLine(item, plan.aggregation, lang)),
+      ...notReadLine(statistics, lang),
+    ].join("\n"),
     evidence,
   );
 }
