@@ -1,0 +1,177 @@
+"""The off-device copy C in two commands (prepare once, copy each time) around the #1631 tool."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("nexolab_dr_copy_c", ROOT / "docs/operations/backup-lite/nexolab-dr-copy-c.py")
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+cc = _load()
+
+
+class FakeHost:
+    """lsblk/findmnt/mount/mkfs and the #1631 tool, recorded; /dev/sda holds /, the backups and the key."""
+
+    def __init__(self, serial: str = "USB123", fail: str | None = None) -> None:
+        self.calls: list[list[str]] = []
+        self.serial = serial
+        self.fail = fail
+        self.mounted = False
+        self.partition_mounted = False
+
+    def __call__(self, argv, timeout=600, check=True):
+        self.calls.append(list(argv))
+        out, code = "", 0
+        if argv[:3] == ["lsblk", "-no", "PKNAME"]:
+            out = {"/dev/sdb1": "sdb", "/dev/sda2": "sda"}.get(argv[3], "")
+        elif argv[:3] == ["findmnt", "-n", "-o"]:
+            out = "/dev/sda2"
+        elif argv[:3] == ["lsblk", "-dno", "SERIAL"]:
+            out = self.serial
+        elif argv[:3] == ["lsblk", "-no", "MOUNTPOINTS"]:
+            out = "/media/x" if self.partition_mounted else ""
+        elif argv[:2] == ["findmnt", "-n"]:
+            out = str(cc.MOUNTPOINT) if self.mounted else ""
+        elif argv[0] == "mount":
+            self.mounted = True
+        elif argv[0] == "umount":
+            self.mounted = False
+        elif len(argv) > 4 and argv[3] == str(cc.COPY_TOOL):
+            command = argv[4]
+            if self.fail == command:
+                code, out = 1, ""
+            else:
+                out = json.dumps({"command": command, "status": "OK"})
+        result = subprocess.CompletedProcess(argv, code, out + "\n", "boom" if code else "")
+        if check and code:
+            raise cc.StepFailed(f"{argv[0]} exited {code}")
+        return result
+
+    def tool_commands(self) -> list[str]:
+        return [c[4] for c in self.calls if len(c) > 4 and c[3] == str(cc.COPY_TOOL)]
+
+
+class Fixture(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        tmp = Path(self._tmp.name)
+        self.backups = tmp / "dr"
+        self.backups.mkdir()
+        self.labels = tmp / "by-label"
+        self.labels.mkdir()
+        patches = [mock.patch.object(cc, "BACKUP_DIR", self.backups), mock.patch.object(cc, "LABEL_DIR", self.labels),
+                   mock.patch.object(cc, "MOUNTPOINT", tmp / "mnt"), mock.patch.object(cc, "RECEIPTS_DIR", tmp / "rc"),
+                   mock.patch.object(cc, "COPY_TOOL", tmp / "nexolab-dr-offdevice-copy.py")]
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        (tmp / "nexolab-dr-offdevice-copy.py").write_text("", encoding="utf-8")
+        self.addCleanup(self._tmp.cleanup)
+
+    def set_(self, stem: str, verified_at: str, status: str = "LOCAL_RESTORE_VERIFIED", bundle: bool = True) -> None:
+        if bundle:
+            (self.backups / f"{stem}.nxs").write_bytes(b"x")
+        (self.backups / f"{stem}.receipt.json").write_text("{}", encoding="utf-8")
+        (self.backups / f"{stem}.verified.json").write_text(json.dumps(
+            {"status": status, "verified_at": verified_at, "bundle": {"file": f"{stem}.nxs"}}), encoding="utf-8")
+
+
+class SelectionTests(Fixture):
+    def test_the_newest_verified_set_with_its_files_is_chosen(self) -> None:
+        self.set_("nexolab-dr-20261212T070408Z-a", "2026-12-12T07:20:00Z")
+        self.set_("nexolab-dr-20261213T165441Z-b", "2026-12-13T17:10:00Z")
+        self.set_("nexolab-dr-20261213T180000Z-c", "2026-12-13T18:30:00Z", status="FAILED_RESTORE")
+        self.set_("nexolab-dr-20261213T190000Z-d", "2026-12-13T19:30:00Z", bundle=False)
+        bundle, receipt, _ = cc.newest_verified_set(self.backups)
+        self.assertEqual(bundle.name, "nexolab-dr-20261213T165441Z-b.nxs")
+        self.assertEqual(receipt.name, "nexolab-dr-20261213T165441Z-b.receipt.json")
+
+    def test_no_verified_set_refuses(self) -> None:
+        with self.assertRaises(cc.Refused):
+            cc.newest_verified_set(self.backups)
+
+
+class PrepareTests(Fixture):
+    def test_the_system_disk_and_a_wrong_serial_are_refused_before_formatting(self) -> None:
+        host = FakeHost()
+        with mock.patch.object(cc, "run", host):
+            with self.assertRaisesRegex(cc.Refused, "holds the root file system"):
+                cc.prepare("/dev/sda2", "USB123")
+            with self.assertRaisesRegex(cc.Refused, "nothing was formatted"):
+                cc.prepare("/dev/sdb1", "OTHER")
+            host.partition_mounted = True
+            with self.assertRaisesRegex(cc.Refused, "is mounted"):
+                cc.prepare("/dev/sdb1", "USB123")
+        self.assertFalse(any(c[0] == "mkfs.ext4" for c in host.calls))
+
+    def test_prepare_formats_enrols_and_unmounts(self) -> None:
+        host = FakeHost()
+        with mock.patch.object(cc, "run", host):
+            result = cc.prepare("/dev/sdb1", "USB123")
+        self.assertEqual(result["status"], "C_MEDIUM_READY")
+        self.assertIn(["mkfs.ext4", "-F", "-q", "-L", "nexolab-dr-c", "/dev/sdb1"], host.calls)
+        self.assertEqual(host.tool_commands(), ["enroll"])
+        enroll = next(c for c in host.calls if len(c) > 4 and c[4] == "enroll")
+        self.assertEqual(enroll[enroll.index("--kind") + 1], "dedicated_media")
+        self.assertFalse(host.mounted)
+
+
+class CopyTests(Fixture):
+    def test_copy_authenticates_reads_back_reports_retention_and_unmounts(self) -> None:
+        self.set_("nexolab-dr-20261213T165441Z-b", "2026-12-13T17:10:00Z")
+        (self.labels / "nexolab-dr-c").write_text("", encoding="utf-8")
+        host = FakeHost()
+        with mock.patch.object(cc, "run", host):
+            result = cc.copy()
+        self.assertEqual(result["status"], "C_COPY_OK")
+        self.assertEqual(host.tool_commands(), ["copy", "verify-destination", "retention"])
+        copy = next(c for c in host.calls if len(c) > 4 and c[4] == "copy")
+        self.assertTrue(copy[copy.index("--source-receipt") + 1].endswith("165441Z-b.receipt.json"))
+        retention = next(c for c in host.calls if len(c) > 4 and c[4] == "retention")
+        self.assertNotIn("--apply", retention)  # nothing is deleted on the medium
+        mount = next(c for c in host.calls if c[0] == "mount")
+        self.assertEqual(mount[1:3], ["-o", "nodev,nosuid,noexec"])
+        self.assertFalse(host.mounted)
+
+    def test_a_failed_copy_still_unmounts_and_reports(self) -> None:
+        self.set_("nexolab-dr-20261213T165441Z-b", "2026-12-13T17:10:00Z")
+        (self.labels / "nexolab-dr-c").write_text("", encoding="utf-8")
+        host = FakeHost(fail="copy")
+        with mock.patch.object(cc, "run", host), mock.patch.object(cc.os, "geteuid", return_value=0), \
+                mock.patch("builtins.print") as printed:
+            self.assertEqual(cc.main(["copy"]), 1)
+        self.assertIn("C_FAILED", printed.call_args.args[0])
+        self.assertFalse(host.mounted)
+        self.assertEqual(host.tool_commands(), ["copy"])
+
+    def test_without_the_medium_or_as_non_root_nothing_happens(self) -> None:
+        host = FakeHost()
+        with mock.patch.object(cc, "run", host), mock.patch.object(cc.os, "geteuid", return_value=0), \
+                mock.patch("builtins.print") as printed:
+            self.assertEqual(cc.main(["copy"]), 2)
+        self.assertIn("no medium labelled", printed.call_args.args[0])
+        with mock.patch.object(cc, "run", host), mock.patch.object(cc.os, "geteuid", return_value=1000), \
+                mock.patch("builtins.print") as printed:
+            self.assertEqual(cc.main(["copy"]), 2)
+        self.assertIn("run as root", printed.call_args.args[0])
+        self.assertEqual(host.calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
