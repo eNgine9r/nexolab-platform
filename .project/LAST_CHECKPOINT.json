@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T07:15:26Z",
-  "actor": "codex",
-  "event": "Owner confirmed key custody and manual mode. Local Backup Lite verified. Private Google session adapter rehearsed without a site switch.",
+  "timestamp": "2026-12-13T08:30:00Z",
+  "actor": "claude",
+  "event": "ADR 0014 release-gate classifier merged (#2361) after the Codex review loop; follow-up hardening #2397. Backup Lite fixes #2389/#2392 are in #2393, which the owner installed (VERIFIED).",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -6851,5 +6851,16 @@
     "legacy_lab_source": "08f1c8a4ed9212c25697d338583845bed5218ee5",
     "next": "#2330 requires the same-origin artifact and gateway verification. Resolve network recovery, Stage 3, Compose and rollback checks before retiring the Docker dashboard.",
     "retention": "Keep 13496544 for rollback. Hold the 6d782e2d manifest pending reference review against receipt 235. No release, image or backup removed."
+  },
+  "adr_0014_2361": {
+    "branch": "feat/2359-adr-backup-lite-release-gates",
+    "status": "completed",
+    "evidence": "Merged 4c24be04 after GREEN CI and a clean Codex round; 65 tests, 320 subtests; history unchanged.",
+    "next": "#2397 for further hardening findings; the reviewer gate stays mandatory for postgres-migration releases."
+  },
+  "backup_lite_fixes_2388_2391": {
+    "status": "completed",
+    "evidence": "#2389 (MQTT persistence-only) and #2392 (telemetry settings, failed-check detail, real-Docker CI against the deployed backend) merged; included in #2393, installed by the owner, VERIFIED.",
+    "superseded_package": "~/owner-outbox/backup-lite-65440131e138 (SUPERSEDED.txt makes the installer refuse it)"
   }
 }
