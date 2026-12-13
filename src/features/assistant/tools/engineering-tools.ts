@@ -10,7 +10,6 @@ import { cabinetSeriesBounds, cabinetSeriesKeys } from "@/features/refrigeration
 import { calculateCompressorRuntimeDuty } from "@/features/refrigeration/compressor-runtime";
 import { HttpRefrigerationControllerBindingRepository } from "@/features/refrigeration/controller-binding-repository";
 import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
-import { buildDefrostTimeline } from "@/features/refrigeration/controller-timeline";
 import {
   HttpRefrigerationThermodynamicsRepository,
   type DerivedThermodynamicMetric,
@@ -33,7 +32,7 @@ import type { HistoryAggregateSeries, HistorySeriesKey } from "@/lib/telemetry/h
 import { TelemetryRestClient } from "@/lib/telemetry/rest-client";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
-import { defrostEndState, startsAtLastPoll, summarizeDefrost } from "./defrost-cycles";
+import { defrostEndState, summarizeDefrost } from "./defrost-cycles";
 import { AssistantToolError, createReadOnlyFetch, type AssistantCredentials } from "./read-only-fetch";
 import { resolveTimeRange, type ResolvedTimeRange } from "./time-range";
 import { seriesPoints, type SeriesPoint } from "./series-points";
@@ -785,8 +784,7 @@ export async function getDefrostCycles(
       }
       throw error;
     }
-    const timeline = buildDefrostTimeline(samples, analysed);
-    const summary = summarizeDefrost(timeline, startsAtLastPoll(samples, timeline));
+    const summary = summarizeDefrost(samples, analysed);
     const requestedMs = analysed.to.getTime() - analysed.from.getTime();
     const seconds = (ms: number | null) => (ms === null ? null : Math.round(ms / 1000));
     const coverage = requestedMs > 0 ? Math.round((summary.knownMs / requestedMs) * 1000) / 10 : null;

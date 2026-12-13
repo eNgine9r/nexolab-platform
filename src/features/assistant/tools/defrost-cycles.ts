@@ -1,4 +1,4 @@
-import type { TimelineInterval } from "@/features/refrigeration/controller-timeline";
+import { controlStateObservations } from "@/features/refrigeration/controller-timeline";
 import type { TelemetrySample } from "@/lib/telemetry/types";
 
 /** The controller's reported defrost state code (`refrigeration.control_state`), as the controller screen reads it. */
@@ -28,97 +28,70 @@ export function defrostEndState(
 
 /**
  * #2283 (AI-06): defrost cycles of a controller, only from its confirmed control state (`refrigeration.control_state`,
- * code 3 = defrost, as the controller screen shows it). The intervals come from `buildDefrostTimeline`: one per pair of
- * consecutive valid polls within the cadence tolerance, so an interval is a state the controller reported, never an
- * inference. A gap or an invalid poll is simply not an interval.
+ * code 3 = defrost, as the controller screen shows it). Counting works over the polls themselves
+ * (`controlStateObservations`), so an observed transition is never lost because a gap, an invalid poll or the end of the
+ * data follows it. Durations come only from contiguous pairs of valid polls, as on the controller screen's timeline.
  *
- * - A **run** is a maximal sequence of contiguous ON intervals.
- * - A run is a **confirmed start** only when a contiguous OFF interval comes right before it. A run at the start of
- *   the period, or right after a gap, may have begun earlier, so it is counted, but as unconfirmed.
+ * - A **run** is a maximal sequence of defrost polls, each contiguous with the previous one.
+ * - A run is a **confirmed start** only when the poll right before it is contiguous and reported another state. A run at
+ *   the start of the period, or right after a gap or an invalid poll, may have begun earlier: counted, but unconfirmed.
+ * - A run's **measured duration** covers only its contiguous pairs; a run seen at one poll has none, and the longest and
+ *   average durations are taken over measured runs only.
  * - Nothing is estimated: without a valid state the answer says so.
  */
 export type DefrostSummary = {
   status: "available" | "unavailable";
-  /** Time with a known state (ON or OFF) in the period. */
+  /** Time with a known state (defrost or another state) in the period. */
   knownMs: number;
-  /** Time in defrost. */
+  /** Measured time in defrost. */
   defrostMs: number;
-  /** Maximal contiguous defrost runs in the period. */
+  /** Maximal contiguous defrost runs in the period, including runs seen at a single poll. */
   runCount: number;
   /** Runs that a reported non-defrost state comes right before: a defrost seen to begin. */
   confirmedStarts: number;
-  /** Runs at the start of the period or after a gap: their beginning was not seen. */
+  /** Runs at the start of the period or after a gap or an invalid poll: their beginning was not seen. */
   unconfirmedRuns: number;
   longestRunMs: number | null;
   averageRunMs: number | null;
 };
 
-/**
- * #2283 review: a defrost that begins at the newest poll has no interval yet (an interval needs the next poll), but
- * its start was observed: the previous valid poll reported another state, right before it within the cadence (the
- * timeline has a non-defrost interval ending exactly there). It counts as a confirmed start with no duration.
- */
-export function startsAtLastPoll(
+export function summarizeDefrost(
   samples: readonly TelemetrySample[],
-  timeline: readonly TimelineInterval[],
-): boolean {
-  const valid = samples
-    .map((sample) => ({ atMs: Date.parse(sample.captured_at), value: sample.value, quality: sample.quality }))
-    .filter(
-      (item) =>
-        item.quality === "valid" &&
-        item.value !== null &&
-        Number.isFinite(item.value) &&
-        Number.isFinite(item.atMs),
-    )
-    .sort((a, b) => a.atMs - b.atMs);
-  const last = valid.at(-1);
-  const previous = valid.at(-2);
-  if (!last || !previous) return false;
-  if (
-    Math.trunc(last.value as number) !== DEFROST_STATE_CODE ||
-    Math.trunc(previous.value as number) === DEFROST_STATE_CODE
-  ) {
-    return false;
-  }
-  return timeline.some(
-    (interval) => interval.kind !== "unknown" && !interval.active && interval.toMs === last.atMs,
-  );
-}
-
-export function summarizeDefrost(timeline: readonly TimelineInterval[], startsAtEnd = false): DefrostSummary {
-  const known = [...timeline]
-    .filter((interval) => interval.kind !== "unknown")
-    .sort((a, b) => a.fromMs - b.fromMs);
-  const knownMs = known.reduce((total, interval) => total + (interval.toMs - interval.fromMs), 0);
-  const runs: { fromMs: number; toMs: number; confirmed: boolean }[] = [];
-  let previous: TimelineInterval | null = null;
-  for (const interval of known) {
-    const contiguous = previous !== null && previous.toMs === interval.fromMs;
-    if (interval.active) {
-      const last = runs.at(-1);
-      if (contiguous && previous?.active && last) {
-        last.toMs = interval.toMs;
-      } else {
-        runs.push({
-          fromMs: interval.fromMs,
-          toMs: interval.toMs,
-          // a defrost seen to begin: the controller reported a non-defrost state right before it
-          confirmed: contiguous && previous !== null && !previous.active,
-        });
-      }
+  range: { from: Date; to: Date },
+): DefrostSummary {
+  const observations = controlStateObservations(samples, range);
+  const fromBound = range.from.getTime();
+  const toBound = range.to.getTime();
+  const span = (fromMs: number, toMs: number) =>
+    Math.max(0, Math.min(toBound, toMs) - Math.max(fromBound, fromMs));
+  let knownMs = 0;
+  const runs: { confirmed: boolean; measuredMs: number }[] = [];
+  observations.forEach((observation, index) => {
+    const previous = index > 0 ? observations[index - 1] : undefined;
+    const next = observations[index + 1];
+    const measured = next?.linkedToPrevious ? span(observation.atMs, next.atMs) : 0;
+    knownMs += measured;
+    if (observation.state !== DEFROST_STATE_CODE) return;
+    const continues = observation.linkedToPrevious && previous?.state === DEFROST_STATE_CODE;
+    const run = runs.at(-1);
+    if (continues && run) {
+      run.measuredMs += measured;
+    } else {
+      // a defrost seen to begin: the contiguous poll right before it reported another known state
+      runs.push({ confirmed: observation.linkedToPrevious, measuredMs: measured });
     }
-    previous = interval;
-  }
-  const defrostMs = runs.reduce((total, run) => total + (run.toMs - run.fromMs), 0);
-  const durations = runs.map((run) => run.toMs - run.fromMs);
-  const finalStart = startsAtEnd ? 1 : 0; // observed, with no duration yet: durations stay those of the runs
+  });
+  const defrostMs = runs.reduce((total, run) => total + run.measuredMs, 0);
+  const durations = runs.map((run) => run.measuredMs).filter((duration) => duration > 0);
   return {
-    status: knownMs > 0 ? "available" : "unavailable",
+    status:
+      knownMs > 0 || observations.some((observation) => observation.state !== null)
+        ? "available"
+        : "unavailable",
     knownMs,
     defrostMs,
-    runCount: runs.length + finalStart,
-    confirmedStarts: runs.filter((run) => run.confirmed).length + finalStart,
+    runCount: runs.length,
+    confirmedStarts: runs.filter((run) => run.confirmed).length,
     unconfirmedRuns: runs.filter((run) => !run.confirmed).length,
     longestRunMs: durations.length ? Math.max(...durations) : null,
     averageRunMs: durations.length

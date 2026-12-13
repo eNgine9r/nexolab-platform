@@ -112,6 +112,44 @@ export function buildCompressorTimeline(
   );
 }
 
+/** #2283 (AI-06): one controller poll of the state metric, in time order. */
+export type StateObservation = {
+  atMs: number;
+  /** The reported state when the poll is valid and the code is a known state; otherwise null (never inferred). */
+  state: number | null;
+  /** Contiguous with the previous poll by the same rule as the intervals: both known, within the cadence tolerance. */
+  linkedToPrevious: boolean;
+};
+
+/**
+ * #2283 review: the polls of `refrigeration.control_state` inside the range, with the same validity and contiguity
+ * rules as `buildDefrostTimeline`. Unlike the intervals, a poll followed by a gap, by an invalid poll or by the end of
+ * the data is kept, so a transition observed between two polls is never lost because nothing follows it.
+ */
+export function controlStateObservations(
+  samples: readonly TelemetrySample[],
+  range: { from: Date; to: Date },
+): StateObservation[] {
+  const ordered = orderedEvidence(samples);
+  const threshold = sourceGapMs(ordered);
+  const fromBound = range.from.getTime();
+  const toBound = range.to.getTime();
+  const result: StateObservation[] = [];
+  let previous: { atMs: number; state: number | null } | null = null;
+  for (const sample of ordered) {
+    const code = sample.usable && sample.value !== null ? Math.trunc(sample.value) : null;
+    const state = code !== null && Object.hasOwn(EMBRACO_CONTROL_STATE_LABELS, code) ? code : null;
+    const gapMs = previous ? sample.capturedAtMs - previous.atMs : 0;
+    const linkedToPrevious =
+      previous !== null && previous.state !== null && state !== null && gapMs > 0 && gapMs <= threshold;
+    if (sample.capturedAtMs >= fromBound && sample.capturedAtMs <= toBound) {
+      result.push({ atMs: sample.capturedAtMs, state, linkedToPrevious });
+    }
+    previous = { atMs: sample.capturedAtMs, state };
+  }
+  return result;
+}
+
 export function buildDefrostTimeline(
   samples: readonly TelemetrySample[],
   range: { from: Date; to: Date },
