@@ -47,12 +47,13 @@ P=/home/nexolab-dev/owner-outbox/backup-lite-0c784d156c0a; H=3f1bec1314bc7f5475e
 sudo cp -a "$P"/. "$T"/ && cd "$T" && echo "$H  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS && sudo python3 -I -B install-backup-lite.py --sums-sha256 "$H"
 ```
 
-A2. **Load the candidate image** from the bundle. This only adds images; no container is changed.
+A2. **Load the candidate image** from the bundle, as the operator account (docker group). The archive is copied into the operator's home with `sudo` and checked there. This only adds images; no container is changed.
 
 ```bash
 B=/home/nexolab-dev/owner-outbox/bundle-0c784d156c0a/dist/offline; F=nexolab-offline-recovery-0c784d156c0a-tooling-0c784d156c0a-arm64.tar.gz
-cd "$B" && sha256sum -c "$F.sha256" && mkdir -p ~/nexolab-bundle-0c784d156c0a && tar -xzf "$F" -C ~/nexolab-bundle-0c784d156c0a
-cd ~/nexolab-bundle-0c784d156c0a/nexolab-offline-recovery-0c784d156c0a-tooling-0c784d156c0a-arm64 && python3 scripts/verify-offline-bundle.py . && docker load -i images/nexolab-images.tar
+X=$HOME/nexolab-bundle-0c784d156c0a; mkdir -p "$X" && sudo install -m 0644 -o "$(id -un)" "$B/$F" "$B/$F.sha256" "$X"/
+cd "$X" && sha256sum -c "$F.sha256" && tar -xzf "$F"
+cd "$X/nexolab-offline-recovery-0c784d156c0a-tooling-0c784d156c0a-arm64" && python3 scripts/verify-offline-bundle.py . && docker load -i images/nexolab-images.tar
 IMG=nexolab/telemetry-service:recovery-0c784d156c0a-tooling-0c784d156c0a-arm64
 ID=$(docker image inspect --format '{{.Id}}' "$IMG"); case "$ID" in sha256:758e0316a22cdfaa5cb153d0cbd37cacc123272cdffb8b50f66a4a5493e5c0d3|sha256:5027cc4460ab45b015a5c79e23317f3db07538080ae184c387cd1f02fc9b71a1) echo "ID_OK $ID";; *) echo "STOP unexpected image id $ID";; esac
 ```
@@ -92,7 +93,7 @@ B0. **Stage the tool for the operator, then the read-only preflight** (any time)
 
 ```bash
 P=/home/nexolab-dev/owner-outbox/backend-window-0c784d156c0a; H=0ccb7770ca1ad3457623c90b18e67b6efa9c220c0e7a46a1cab20cb65dbb7078
-W=$HOME/backend-window-0c784d156c0a; mkdir -p "$W" && cp -a "$P"/. "$W"/ && cd "$W" && echo "$H  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
+W=$HOME/backend-window-0c784d156c0a; mkdir -p "$W" && sudo install -m 0644 -o "$(id -un)" "$P"/* "$W"/ && cd "$W" && echo "$H  SHA256SUMS" | sha256sum -c - && sha256sum -c SHA256SUMS
 REV=0c784d156c0a9c98bd91bb5a8024db058826194c
 IMG=nexolab/telemetry-service:recovery-0c784d156c0a-tooling-0c784d156c0a-arm64; ID=$(docker image inspect --format '{{.Id}}' "$IMG")     # as checked in A2
 python3 -B "$W/nexolab-backend-window.py" plan --candidate-image "$IMG" --candidate-image-id "$ID" --candidate-revision "$REV" --measure-backlog
