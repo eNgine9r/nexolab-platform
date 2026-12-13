@@ -1,7 +1,11 @@
 """Policy tests; no live Google/OAuth/Tailscale requests or secrets."""
 from __future__ import annotations
 
+import contextlib
 import copy
+import io
+import tempfile
+from unittest.mock import patch
 import importlib.util
 import pathlib
 import tomllib
@@ -37,6 +41,21 @@ class GoogleOAuthReadinessTests(unittest.TestCase):
             with self.assertRaises(GATE.GoogleOAuthGateError):
                 GATE.verify_handoff(settings, expected_origin=ORIGIN)
 
+    def test_cli_rejects_malformed_approval_without_echoing_identities(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            approved = pathlib.Path(directory) / "approved"
+            actual = pathlib.Path(directory) / "actual"
+            names = "one@example.test\ntwo@example.test\n"
+            actual.write_text(names, encoding="utf-8")
+            argv = ["gate", "--config", str(CFG), "--expected-origin", ORIGIN,
+                    "--allowlist", str(actual), "--expected-email-file", str(approved)]
+            for contents, expected in [(names, 0), (" " + names, 1), (names + "\n", 1)]:
+                approved.write_text(contents, encoding="utf-8")
+                log = io.StringIO()
+                with patch("sys.argv", argv), contextlib.redirect_stdout(log):
+                    self.assertEqual(GATE.main(), expected)
+                self.assertNotIn("@", log.getvalue())
+
     def test_only_exact_email_allowed(self) -> None:
         GATE.verify_allowlist("approved@example.com\n", expected_email="approved@example.com")
 
@@ -48,6 +67,24 @@ class GoogleOAuthReadinessTests(unittest.TestCase):
 
     def test_multiple_emails_denied(self) -> None:
         self.assert_reject_allowlist("approved@example.com\nother@example.com\n", "approved@example.com")
+
+    def test_exact_multiple_approved_emails_allowed(self) -> None:
+        GATE.verify_allowlist(
+            "approved@example.com\nother@example.com\n",
+            expected_email="approved@example.com\nother@example.com",
+        )
+
+    def test_duplicates_are_denied(self) -> None:
+        self.assert_reject_allowlist(
+            "approved@example.com\napproved@example.com\n",
+            "approved@example.com\napproved@example.com",
+        )
+
+    def test_unapproved_addition_is_rejected_even_with_multiple_approved(self) -> None:
+        self.assert_reject_allowlist(
+            "approved@example.com\nother@example.com\nextra@example.com\n",
+            "approved@example.com\nother@example.com",
+        )
 
     def test_missing_identity_denied(self) -> None:
         self.assert_reject_allowlist("", "approved@example.com")

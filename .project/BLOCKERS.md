@@ -1,3 +1,7 @@
+## 2026-12-13 — independent team identities (#1523)
+
+The current launcher supports named users. Its installed hash does not establish the contents of the active list or identify a local account. Keep the existing list, LAN access and per-user roles. The verified Google association, site acceptance and recovery gates remain separate.
+
 ## 2026-12-13 — first association still offline (#2382)
 
 The real enrollment requires a trusted private adapter, owner confirmation in person, a compatible dashboard and telemetry route, protected material and a separate site decision. The deployed presentation update in #2380 passed HTTPS checks. The historical post-login 403 remains unverified.
