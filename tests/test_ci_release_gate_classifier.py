@@ -172,6 +172,11 @@ class RevisionTests(unittest.TestCase):
                                                 '    import json as helper\n    op.execute("SELECT 1")',
                                                 "import legacy_migrations as helper\n"))
         self.assertTrue(any(f.startswith("upgrade() calls an imported helper") for f in scoped), scoped)
+        for name in ("alter_column", "bulk_insert", "execute"):
+            with self.subTest(name=name):
+                named = crg.revision_findings(revision(f"    legacy_migrations.{name}(op.get_bind())",
+                                                       '    op.execute("SELECT 1")', "import legacy_migrations\n"))
+                self.assertTrue(any(f.startswith("upgrade() calls an imported helper") for f in named), named)
         cyclic = crg.revision_findings(revision("    for x in (x,):\n        op.execute(x)", "    pass"))
         self.assertIn("upgrade() executes an expression that cannot be inspected", cyclic)
 

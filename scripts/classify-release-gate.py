@@ -873,8 +873,9 @@ def revision_findings(source: str) -> list[str]:
                 # this scan cannot read, unless the module is one of the known operation or utility modules
                 if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
                         and _root_name(node.func) in imported_modules
-                        and not imported_modules[_root_name(node.func)] <= SAFE_MODULES
-                        and not node.func.attr in ALEMBIC_OPERATIONS):
+                        # no exemption by operation name: `legacy.alter_column(...)` is still the legacy module
+                        # (#2361 review)
+                        and not imported_modules[_root_name(node.func)] <= SAFE_MODULES):
                     findings.append(f"upgrade() calls an imported helper that cannot be inspected: "
                                     f"{_root_name(node.func)}.{node.func.attr}")
                 # #2361 review: a call whose target is computed (getattr(op, "execute")(…), ops["x"](…), a lambda or a
