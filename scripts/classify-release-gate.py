@@ -955,6 +955,23 @@ def _constant_truth(node) -> bool | None:
         return None
 
 
+def _bound_once(helpers: dict, tree: ast.Module) -> dict:
+    """The module helpers whose name is bound nowhere else in the module: a helper rebound by an assignment, an
+    import, another definition or a `global` write is not known to be the code that runs (#2361 review)."""
+    counts: dict[str, int] = {}
+    for node in ast.walk(tree):
+        names: list[str] = []
+        if isinstance(node, ast.Name) and isinstance(node.ctx, (ast.Store, ast.Del)):
+            names = [node.id]
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            names = [node.name]
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [(alias.asname or alias.name).split(".")[0] for alias in node.names]
+        for name in names:
+            counts[name] = counts.get(name, 0) + 1
+    return {name: helper for name, helper in helpers.items() if counts.get(name) == 1}
+
+
 def _module_sequences(tree: ast.Module) -> dict[str, ast.AST]:
     """Module constants bound exactly once, at module level, to a tuple literal (immutable: a list could be emptied by
     `.clear()`, #2361 review)."""
@@ -1030,12 +1047,10 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
     — do not count, and nothing after a statement that always leaves the block counts."""
     if id(function) in seen or _is_lazy(function):
         return False
-    scope = {**helpers, **{node.name: node for node in function.body
-                           if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}}
     dialects = _dialect_names(function)
     inner = seen | {id(function)}
-    # a parameter or any name bound in the function shadows the module tuple of the same name (#2361 review:
-    # `_undo(tables)` called as `_undo(())`)
+    # a parameter or any name bound in the function shadows the module tuple or helper of the same name (#2361
+    # review: `_undo(tables)` called as `_undo(())`; `_undo = lambda: None; _undo()`)
     arguments = function.args
     local = {arg.arg for arg in arguments.posonlyargs + arguments.args + arguments.kwonlyargs}
     local |= {arg.arg for arg in (arguments.vararg, arguments.kwarg) if arg is not None}
@@ -1049,6 +1064,9 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         elif isinstance(node, ast.arg):
             local.add(node.arg)
     visible = {name: value for name, value in sequences.items() if name not in local}
+    scope = {**{name: helper for name, helper in helpers.items() if name not in local},
+             **{node.name: node for node in function.body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in local}}
 
     def operation(call) -> bool:
         if not isinstance(call, ast.Call):
@@ -1058,6 +1076,8 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         if isinstance(call.func, ast.Name):
             if call.func.id in scope:
                 return _runs_operation(scope[call.func.id], helpers, sequences, callables, inner)
+            if call.func.id in local:
+                return False  # rebound here: whatever it was imported or defined as no longer applies
             return any(name in ALEMBIC_OPERATIONS or _executes(name)
                        for name in {call.func.id} | (callables or {}).get(call.func.id, set()))
         return False
@@ -1344,7 +1364,7 @@ def revision_findings(source: str) -> list[str]:
         findings.append("no downgrade()")
     elif _always_raises(downgrade, helpers):
         findings.append("downgrade() raises")
-    elif not _runs_operation(downgrade, helpers, _module_sequences(tree), callable_names) and not (
+    elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
     if upgrade is None:

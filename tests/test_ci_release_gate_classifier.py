@@ -367,6 +367,16 @@ class RevisionTests(unittest.TestCase):
             rename, '    _undo(())', 'tables = ("readings_v2",)\n\n\ndef _undo(tables):\n'
                                     '    for table in tables:\n        op.rename_table(table, "readings")\n'))
         self.assertIn("downgrade() does nothing", shadowed)
+        for body, prelude in (('    _undo = lambda: None\n    _undo()', ''),
+                              ('    _undo()', '_undo = print\n'),
+                              ('    _undo()', 'from os import getcwd as _undo\n')):
+            with self.subTest(body=body, prelude=prelude):
+                found = crg.revision_findings(revision(
+                    rename, body, 'def _undo():\n    op.rename_table("readings_v2", "readings")\n\n\n' + prelude))
+                self.assertIn("downgrade() does nothing", found)
+        helper = crg.revision_findings(revision(
+            rename, '    _undo()', 'def _undo():\n    op.rename_table("readings_v2", "readings")\n'))
+        self.assertEqual(helper, [])
         constant = crg.revision_findings(revision(rename, '    for table in TABLES:\n        op.rename_table(table, "readings")',
                                                   'TABLES = ("readings_v2",)\n'))
         self.assertEqual(constant, [])
