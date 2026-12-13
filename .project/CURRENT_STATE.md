@@ -1,3 +1,22 @@
+## 2026-12-13 — Consolidated backend release package prepared (owner approval pending)
+
+- **Candidate:** `main` `0c784d156c0a` (required checks GREEN). arm64 Offline Bundle run `49098978837` GREEN: build, load, disconnected runtime, update and rollback. Archive SHA-256 `d886ef9b…3de6`, manifest head `20261211_0046`, upgrade from `0039`. Classifier: `critical-infra` (compose changed); every revision 0040–0046 statically reversible; backup gate `backup-lite`.
+- **Independent review** of `75ceb465..main`: no blockers.
+  - Fixed: M4 channel-list 404 (#2408), M1 0043 full-scan lock (#2410, NOT VALID key), M8 silent bus move (#2412).
+  - M2 and M3 are covered by the window's pins and mirrored settings. M5 does not apply (one container recreated). M6 and M7 are operator checks. M9 does not apply (agent not switched in this window).
+- **New tooling (merged):**
+  - #2406, release rehearsal on the Backup Lite restored copy (candidate upgrade, API, downgrade, previous image), with the `nexolab-backup-lite-rehearsal.service` unit;
+  - #2414, backend-only window tool: Telemetry Service image switch from `docker inspect`, migration, verification, and automatic and explicit verified rollback.
+  - CI's real-Docker round trip passes: deployed `75ceb465` DB → candidate 0046 → downgrade 0039 → deployed backend serves.
+- **Also merged:** AI-06 defrost cycles (#2403; frontend, next frontend release).
+- **Owner packages** (`~/owner-outbox`):
+  - `backup-lite-0c784d156c0a` (`SHA256SUMS` `3f1bec13…462f`);
+  - `backend-window-0c784d156c0a` (`0ccb7770…7078`);
+  - `bundle-0c784d156c0a`.
+  - `backup-lite-0c784d156c0a-INCOMPLETE-do-not-install` is a mis-staged copy without the rehearsal unit; its installer refuses it.
+- **Package doc:** `docs/operations/backend-release-2026-12-package.md`. Stage A is the rehearsal (no production change). Stage B is the window, a separate approval. The off-device copy (C) is required.
+- **Not done:** no install, no rehearsal run, no production change, timer off.
+
 ## 2026-12-13 — ADR 0014 transition recorded; Backup Lite is the backup gate (critical-infra keeps C)
 
 - The owner confirmed two consecutive manual Backup Lite runs `VERIFIED`: `20261213T070408Z-e5406c` and `20261213T083655Z-27926f`.

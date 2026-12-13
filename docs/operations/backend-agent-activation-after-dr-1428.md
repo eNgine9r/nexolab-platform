@@ -1,9 +1,10 @@
 # Backend and Device Agent activation after DR #1428 (#2004)
 
-Status: **prepared; not started** (updated 2026-12-13). Owner-run on `nexolab-edge-01`. Target source: `main`
-`0f810ee5074a352cdb5ccd9e1f8ee8b78b539171` (#2241, #2245, #2264, #2266 merged after exact-head GREEN); arm64 offline
-bundle built in CI from that SHA (Offline Bundle run `48808672202`, upgrade path from `20261116_0039`). Nothing here may
-start before every gate below is green. No Modbus write, no poll-cadence change, no hardware change.
+> **2026-12-13: superseded for the backend by the consolidated package** [`backend-release-2026-12-package.md`](backend-release-2026-12-package.md): candidate `main` `0c784d156c0a`, rehearsal on the Backup Lite restored copy (#2405), backend-only window tool with verified rollback (#2413), and the independent review's fixes (#2408, #2410, #2412). This page stays the background: schema table, operator-data rollback rules and the later Device Agent and Dixell steps.
+
+Status: **prepared; not started** (updated 2026-12-13). Owner-run on `nexolab-edge-01`. Earlier target source: `main`
+`0f810ee5074a352cdb5ccd9e1f8ee8b78b539171` (Offline Bundle run `48808672202`); replaced by the package above. Nothing here may
+start before every gate is green. No Modbus write, no poll-cadence change, no hardware change.
 
 ## What is activated
 
