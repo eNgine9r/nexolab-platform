@@ -1562,11 +1562,17 @@ def revision_findings(source: str) -> list[str]:
     else:
         # #2361 review: an operation moved into a local helper still runs on upgrade; follow the helpers that
         # upgrade() reaches, and flag calls to names that are neither local helpers nor known-safe callables
-        # a decorated helper nothing refers to is registered by its decorator (`@event.listens_for(…)`) and may run
-        # during the upgrade: it is inspected with it, unless downgrade() reaches it
+        # a helper registered by a decorator (`@event.listens_for(…)`) or by module code (`sa.event.listen(metadata,
+        # "after_create", _rewrite)` at module scope, a class attribute) runs when the framework fires the event during
+        # the upgrade: it is inspected with upgrade(), unless downgrade() reaches it (#2361 review)
         downgrade_reached = {id(f) for f in _reachable(downgrade, helpers)} if downgrade else set()
-        registered = tuple(helper for helper in helpers.values()
-                           if helper.decorator_list and id(helper) not in downgrade_reached)
+        module_code = [node for statement in tree.body
+                       for node in ([statement] if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+                                    else statement.decorator_list)]
+        referenced = {node.id for code in module_code for node in ast.walk(code)
+                      if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+        registered = tuple(helper for name, helper in helpers.items()
+                           if (helper.decorator_list or name in referenced) and id(helper) not in downgrade_reached)
         for function in _reachable(upgrade, helpers, registered):
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)

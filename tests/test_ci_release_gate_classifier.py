@@ -425,7 +425,9 @@ class RevisionTests(unittest.TestCase):
         for body, prelude in (('    sa.event.listen(metadata, "after_create", _rewrite)\n    metadata.create_all(op.get_bind())',
                                callback),
                               ('    metadata.create_all(op.get_bind())',
-                               '@sa.event.listens_for(metadata, "after_create")\n' + callback)):
+                               '@sa.event.listens_for(metadata, "after_create")\n' + callback),
+                              ('    metadata.create_all(op.get_bind())',
+                               callback + '\n\nsa.event.listen(metadata, "after_create", _rewrite)\n')):
             with self.subTest(body=body):
                 found = crg.revision_findings(revision(body, '    op.drop_table("audit")', prelude))
                 self.assertIn("upgrade() executes an expression that cannot be inspected", found)
