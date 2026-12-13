@@ -1322,11 +1322,16 @@ class CommandLineTests(unittest.TestCase):
             target.write_text(revision('    op.drop_table("old")', "    pass"), encoding="utf-8")
             report = self.run_main(["--repo", directory, "--paths", REVISION])
         self.assertEqual(report["category"], "irreversible-data")
-        self.assertEqual(report["backup_gate"]["source"], "dr-1428")
+        # ADR 0014 transition recorded on 2026-12-13: Backup Lite is the default backup gate
+        self.assertEqual(report["backup_gate"]["source"], "backup-lite")
 
     def test_the_backup_gate_names_its_source(self) -> None:
         report = self.run_main(["--paths", "services/telemetry-service/app/main.py", "--backup-gate", "backup-lite"])
         self.assertIn("LOCAL_RESTORE_VERIFIED", report["backup_gate"]["meaning"])
+        # a same-host restore is never presented as independent recovery
+        self.assertIn("not independent recovery", report["backup_gate"]["meaning"])
+        previous = self.run_main(["--paths", "services/telemetry-service/app/main.py", "--backup-gate", "dr-1428"])
+        self.assertEqual(previous["backup_gate"]["source"], "dr-1428")
         frontend = self.run_main(["--paths", "src/a.ts"])
         self.assertNotIn("backup_gate", frontend)
 
