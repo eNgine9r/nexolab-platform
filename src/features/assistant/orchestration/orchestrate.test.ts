@@ -221,6 +221,14 @@ describe("AI Lite orchestration (#2282, AI-05)", () => {
     );
     expect(reply.facts.join("\n")).toContain("115-2: мін -0.6 °C");
     expect(reply.text).toContain("115-2: мін -0.6 °C");
+    // #2283 (AI-06): the rule-based conclusion from the same measurements follows the facts
+    const conclusion = reply.text.slice(reply.text.indexOf("Інженерний висновок за правилами"));
+    expect(conclusion).toContain("1. Дані за період неповні.");
+    expect(conclusion).toContain("115-1: покриття 99%, пропусків 2 (разом 2 хв 0 с)");
+    expect(conclusion).toContain("Можливі причини:");
+    expect(conclusion).toContain("Різниця середніх температур між датчиками 0.5 K.");
+    // the conclusion is not a fact: the facts list stays the measurements only
+    expect(reply.facts.join("\n")).not.toContain("Можливі причини");
     // only read tools, scoped to the equipment and the period
     const read = new Set([
       "list_equipment",

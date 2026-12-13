@@ -17,6 +17,7 @@ import {
 
 import { previousPlan, rememberTurn, restoreConversation, type ConversationState } from "./conversation";
 import { checkExplanation, type ExplanationCheck } from "./numeric-fidelity";
+import { ruleConclusionLines } from "./rule-conclusions";
 
 /**
  * #2282 (AI-05): intent and tool orchestration. Owner rule 2026-12-11: Fast Mode is the planner and the guard — it
@@ -474,13 +475,20 @@ export async function answerQuestion(
       text: facts.join("\n"),
     });
   }
+  // #2283 (AI-06): without a model's explanation, an analysis or a conclusion carries the rule-based findings built
+  // from the same measurements (observation → data → causes → confidence → checks → actions); no number is added
+  const conclusions = ruleConclusionLines(evidence, lang);
   const factsReply = (fallback: FallbackReason) =>
     reply(withFacts, conversation, {
       mode: "answer",
       source: "facts",
       facts,
       fallback,
-      text: [FACTS_HEADER[fallback][lang], ...facts].join("\n"),
+      text: [
+        FACTS_HEADER[fallback][lang],
+        ...facts,
+        ...(conclusions.length ? ["", ...conclusions] : []),
+      ].join("\n"),
     });
 
   const explainer = dependencies.explainer;

@@ -646,7 +646,7 @@ function statisticsLine(item: Statistics, aggregations: FastPlan["aggregation"],
   }${coverageText}${since})`;
 }
 
-function duration(seconds: number, lang: "uk" | "en"): string {
+export function duration(seconds: number, lang: "uk" | "en"): string {
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const rest = Math.round(seconds % 60);
