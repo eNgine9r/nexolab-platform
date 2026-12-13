@@ -22,6 +22,7 @@ question ─► answerQuestion ─► restoreConversation (validatePlan, cap, ex
                                │  (an unknown sensor, a missing period or an unsupported calculation is the answer)
                                ▼
                 facts (deterministic lines) ─► no explainer ─► reply (source: facts, fallback: no_explainer)
+                               │                 + the rule-based conclusion (rule-conclusions.ts, #2283)
                                │
                            explainer.explain(request, signal) with a timeout
                                │
@@ -29,6 +30,23 @@ question ─► answerQuestion ─► restoreConversation (validatePlan, cap, ex
                                │
                              passes ─► reply (source: model): explanation + the same facts
 ```
+
+## Rule-based conclusion without a model (#2283, AI-06)
+
+When no model explains the facts, an analysis or a conclusion also gets a rule-based engineering conclusion (`rule-conclusions.ts`). It is built only from the measurements the analysis read; the facts list stays the measurements alone.
+
+Each finding follows the brief's structure: observation → data → possible causes → confidence → what to check → recommended actions. The rules:
+
+| Rule               | When                                         | Possible causes (hypotheses)                                                                                                              |
+| ------------------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| no valid reading   | a sensor has no valid reading in the period  | the sensor is disconnected or faulty, the channel was bound later, no communication with the controller                                   |
+| incomplete data    | any gap, or coverage below 95 %              | every sensor: a common cause (Device Agent link, RS-485 bus, power, restart); some sensors: those sensors, their channels or their wiring |
+| invalid readings   | any invalid reading                          | an open or shorted sensor, a value out of range, communication errors                                                                     |
+| spread of averages | at least two temperature sensors in one unit | sensor positions, uneven cold distribution, doors or loading                                                                              |
+
+- **Numbers.** Every number is a measurement or the difference of two averages as the answer shows them, so «4.0 − 3.5 = 0.5» always agrees.
+- **No regime judgement.** The assistant has no configured limits (setpoints, alarm limits), so it never calls a temperature too high or too low.
+- **No action on the equipment.** The recommended actions are checks only.
 
 ## Code (`src/features/assistant/orchestration/`)
 
