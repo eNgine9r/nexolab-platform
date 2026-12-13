@@ -788,7 +788,9 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(result.mode).toBe("answer");
     expect(result.text).toContain("Лічильник 1: 4.25 kWh");
     expect(result.text).toContain("Лічильник 2: 8.25 kWh");
-    expect(result.text).toContain("Разом: 12.5 kWh.");
+    expect(result.text).toContain("Разом за лічильниками, прив’язаними зараз: 12.5 kWh.");
+    // #2283 review: never presented as the cabinet's whole total (unlinked meters are not listed by the server)
+    expect(result.text).toContain("Враховано лише лічильники, прив’язані до вітрини зараз.");
     expect(both.calls.at(-1)).toEqual({
       name: "get_energy_consumption",
       params: { equipmentId: "cab-1", timeRange: { type: "relative", hours: 24 } },

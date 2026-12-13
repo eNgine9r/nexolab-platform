@@ -349,7 +349,11 @@ function energyConsumptionText(
     return { mode: "unavailable", text: lines.join("\n") };
   }
   if (result.totalKwh !== null && result.meters.length > 1) {
-    lines.push(lang === "uk" ? `Разом: ${kwh(result.totalKwh)} kWh.` : `Total: ${kwh(result.totalKwh)} kWh.`);
+    lines.push(
+      lang === "uk"
+        ? `Разом за лічильниками, прив’язаними зараз: ${kwh(result.totalKwh)} kWh.`
+        : `Total of the meters linked now: ${kwh(result.totalKwh)} kWh.`,
+    );
   } else if (result.totalKwh === null && result.meters.length > 1) {
     lines.push(
       lang === "uk"
@@ -357,6 +361,12 @@ function energyConsumptionText(
         : "No total is given: not every meter has readings for the whole period.",
     );
   }
+  // #2283 review: the server lists current links only; a meter unlinked since then is not counted
+  lines.push(
+    lang === "uk"
+      ? "Враховано лише лічильники, прив’язані до вітрини зараз."
+      : "Only the meters linked to the cabinet now are counted.",
+  );
   return { mode: "answer", text: lines.join("\n") };
 }
 

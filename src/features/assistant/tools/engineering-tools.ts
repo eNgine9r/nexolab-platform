@@ -730,8 +730,12 @@ export type EnergyConsumptionResult = {
   status: ToolStatus;
   reason?: string;
   equipmentId: string;
-  /** Only when every linked meter has a counter difference for the whole asked period. */
+  /**
+   * The meters linked to the cabinet NOW, each with a counter difference for the whole asked period. The server lists
+   * only current links, so a meter unlinked since then is not included: this is never called the cabinet's total.
+   */
   totalKwh: number | null;
+  scope: "currently_linked_meters";
   meters: EnergyMeterConsumption[];
   provenance: Provenance;
 };
@@ -761,6 +765,7 @@ export async function getEnergyConsumption(
     reason,
     equipmentId,
     totalKwh: null,
+    scope: "currently_linked_meters",
     meters,
     provenance,
   });
@@ -857,6 +862,7 @@ export async function getEnergyConsumption(
       totalKwh: whole
         ? Math.round(ready.reduce((sum, item) => sum + (item.kwh ?? 0), 0) * 1000) / 1000
         : null,
+      scope: "currently_linked_meters",
       meters,
       provenance,
     };
