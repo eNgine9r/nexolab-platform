@@ -69,6 +69,8 @@ TEMPLATE = "nexolab-backup-lite.example.json"
 ORCHESTRATOR = "nexolab-backup-lite.py"
 SERVICE = "nexolab-backup-lite.service"
 TIMER = "nexolab-backup-lite.timer"
+# #2405: started by hand only, for a release rehearsal; never enabled, no timer
+REHEARSAL_SERVICE = "nexolab-backup-lite-rehearsal.service"
 # (package file, target directory, mode); every target is owned by root:root.
 INSTALL = (
     (ORCHESTRATOR, LIB_DIR, 0o755),
@@ -79,6 +81,7 @@ INSTALL = (
     ("disaster-recovery-assets.json", LIB_DIR, 0o644),
     (SERVICE, UNIT_DIR, 0o644),
     (TIMER, UNIT_DIR, 0o644),
+    (REHEARSAL_SERVICE, UNIT_DIR, 0o644),
 )
 # Installed by DR-A (#1786); only compared, never written.
 DR_A_TOOLS = ("nexolab-dr-scheduled-backup.py", "nexolab-dr-stream.py", "nexolab-volume-archive.py")
@@ -641,7 +644,8 @@ def last_json(text: str) -> dict[str, Any]:
 
 
 def verify_units(host: Host) -> None:
-    units = [str(host.path(UNIT_DIR) / SERVICE), str(host.path(UNIT_DIR) / TIMER)]
+    units = [str(host.path(UNIT_DIR) / SERVICE), str(host.path(UNIT_DIR) / TIMER),
+             str(host.path(UNIT_DIR) / REHEARSAL_SERVICE)]
     result = host.run(["systemd-analyze", "verify", *units], 120)
     if result.returncode != 0:
         tail = " | ".join(line.strip() for line in (result.stderr or result.stdout).strip().splitlines()[-3:])

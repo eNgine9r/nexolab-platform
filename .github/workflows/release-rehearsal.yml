@@ -1,0 +1,104 @@
+name: Release rehearsal
+
+# #2405: the release rehearsal of the Telemetry Service against the backend deployed on the Raspberry Pi.
+# - unit tests of the Backup Lite --release-rehearsal stage (upgrade, candidate API, downgrade, previous image);
+# - a real-Docker round trip with the real images: the deployed backend's database (DEPLOYED_BACKEND_REF) upgraded by
+#   the candidate built from this tree, served, downgraded to the deployed head and served by the deployed backend.
+# The Pi run on the restored copy of the site's own data stays the owner's step (Backup Lite --release-rehearsal).
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "services/telemetry-service/migrations/**"
+      - "services/telemetry-service/alembic.ini"
+      - "services/telemetry-service/Dockerfile"
+      - "scripts/nexolab-dr-isolated-restore.py"
+      - "scripts/nexolab-backup-lite.py"
+      - "infrastructure/systemd/nexolab-backup-lite-rehearsal.service"
+      - "tests/test_ci_release_rehearsal.py"
+      - "tests/test_ci_release_rehearsal_docker.py"
+      - "tests/test_ci_object_storage_restore_docker.py"
+      - ".github/workflows/release-rehearsal.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/telemetry-service/migrations/**"
+      - "tests/test_ci_release_rehearsal_docker.py"
+      - ".github/workflows/release-rehearsal.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-rehearsal-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # the backend running on nexolab-edge-01 and its migration head
+  DEPLOYED_BACKEND_REF: 75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045
+  DEPLOYED_SCHEMA_HEAD: "20261116_0039"
+
+jobs:
+  unit:
+    name: Release rehearsal stage (unit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies
+        run: python -m pip install cryptography==48.0.1
+
+      - name: Unit tests
+        run: python -m unittest -v tests.test_ci_release_rehearsal
+
+  round-trip:
+    name: Candidate upgrade, downgrade and deployed backend (real Docker)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Checkout the deployed backend
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ env.DEPLOYED_BACKEND_REF }}
+          path: deployed
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install test dependencies
+        run: python -m pip install cryptography==48.0.1
+
+      - name: Build the deployed and the candidate images
+        run: |
+          docker build --quiet -t nexolab-ci/telemetry-service:deployed deployed/services/telemetry-service
+          docker build --quiet -t nexolab-ci/object-storage:deployed deployed/infrastructure/object-storage
+          docker build --quiet -t nexolab-ci/telemetry-service:candidate services/telemetry-service
+          docker pull --quiet postgres:16-alpine
+
+      - name: Upgrade, serve, downgrade and serve with the deployed backend
+        env:
+          NEXOLAB_DOCKER_REHEARSAL_TEST: "1"
+          NEXOLAB_TELEMETRY_IMAGE: nexolab-ci/telemetry-service:deployed
+          NEXOLAB_CANDIDATE_IMAGE: nexolab-ci/telemetry-service:candidate
+          NEXOLAB_OBJECT_STORAGE_IMAGE: nexolab-ci/object-storage:deployed
+          NEXOLAB_ROLLBACK_TO: ${{ env.DEPLOYED_SCHEMA_HEAD }}
+        run: python -m unittest -v tests.test_ci_release_rehearsal_docker

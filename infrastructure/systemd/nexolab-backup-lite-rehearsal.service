@@ -1,0 +1,73 @@
+# NEXOLAB Backup Lite release rehearsal (#2405). Started by hand only: no timer, never enabled.
+#
+# One normal Backup Lite run (capture, authenticate, same-host restore check, mark verified, retention) with the
+# same sandbox and the same lock as nexolab-backup-lite.service, so it never overlaps a nightly run. After the
+# restore check passed, on the same disposable restored copy only: the candidate Telemetry Service image's
+# `alembic upgrade head` (timed), its API, `alembic downgrade` to the deployed head (timed), and the previous
+# (production) image's API. /etc/nexolab/release-rehearsal.json names candidate_image, candidate_image_id (the
+# exact sha256 image id) and rollback_to. No production container, volume or service is changed.
+#
+# Exit 0: verified and rehearsal PASS. Exit 3: the set is verified, the rehearsal did not pass. See
+# docs/operations/backup-lite.md, «Release rehearsal (#2405)».
+[Unit]
+Description=NEXOLAB Backup Lite release rehearsal: one verified run, then the candidate's upgrade, API, downgrade and the previous image on the restored copy
+Documentation=https://github.com/eNgine9r/nexolab-platform/issues/2360
+Documentation=https://github.com/eNgine9r/nexolab-platform/issues/2405
+After=docker.service
+Requires=docker.service
+ConditionPathExists=/etc/nexolab/backup-lite.json
+ConditionPathExists=/etc/nexolab/release-rehearsal.json
+
+[Service]
+Type=oneshot
+# Root is required for Docker, the root-only key and the container-owned volumes; capabilities are reduced below.
+User=root
+ExecStart=/usr/bin/python3 -I -B /usr/local/lib/nexolab-dr/nexolab-backup-lite.py --config /etc/nexolab/backup-lite.json --release-rehearsal /etc/nexolab/release-rehearsal.json
+# 75 = another run holds the lock (skipped), not a unit failure.
+SuccessExitStatus=75
+# Lowest CPU and I/O priority so acquisition, MQTT and PostgreSQL keep precedence. The restored containers
+# run outside this cgroup and carry their own --memory/--cpus/--pids-limit (local_resources).
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+CPUWeight=10
+IOWeight=10
+CPUQuota=60%
+# The orchestrator and its steps only; SQLite stores are captured in memory (capped in the #1630 tool).
+MemoryMax=768M
+MemoryHigh=512M
+TimeoutStartSec=5h
+# SIGTERM lets the restore remove its plaintext staging and its own labelled nx-dr- resources.
+TimeoutStopSec=4min
+RuntimeDirectory=nexolab-backup-lite
+RuntimeDirectoryMode=0700
+StateDirectory=nexolab-backup-lite
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+# DAC_READ_SEARCH: read container-owned volume files. DAC_OVERRIDE: SQLite read-only WAL access
+# needs the -shm file in container-owned volume directories, and the textfile directory is owned by nexolab.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_DAC_OVERRIDE
+AmbientCapabilities=
+# Writable: the backup directory, the textfile directory, /run/nexolab-backup-lite and
+# /var/lib/nexolab-backup-lite (restore staging, visible to the Docker daemon). An off-device copy
+# destination is added by the owner's drop-in (docs/operations/backup-lite/20-offdevice-copy.conf).
+ReadWritePaths=/var/backups/nexolab/dr -/home/nexolab/nexolab-platform/runtime/observability

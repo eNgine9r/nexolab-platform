@@ -53,6 +53,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 EXIT_OK, EXIT_FAILED, EXIT_OVERLAP, EXIT_BLOCKED = 0, 1, 75, 78
+# #2405: the set was verified, but the release rehearsal on its restored copy did not pass
+EXIT_REHEARSAL_FAILED = 3
 GiB = 1024**3
 MiB = 1024**2
 MIN_RESERVE_BYTES = 20 * GiB
@@ -637,10 +639,27 @@ class Bundle:
         return self.path.name[: -len(".nxs")]
 
 
+def load_release_rehearsal(path: Path) -> dict[str, Any]:
+    """#2405: the candidate image (by its exact image id) and the revision to roll back to, for one run only. The
+    restore tool validates the content; the runner only requires a private JSON object."""
+    try:
+        info = path.lstat()
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        raise Blocked(f"release rehearsal file is unreadable or invalid JSON: {path}") from exc
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        raise Blocked("release rehearsal file must be a regular file")
+    if not isinstance(raw, dict):
+        raise Blocked("release rehearsal file must hold a JSON object")
+    return raw
+
+
 class Runner:
-    def __init__(self, config: Config, deps: Deps) -> None:
+    def __init__(self, config: Config, deps: Deps, release_rehearsal: dict[str, Any] | None = None) -> None:
         self.config = config
         self.deps = deps
+        self.release_rehearsal = release_rehearsal
+        self.rehearsal_result: dict[str, Any] | None = None
         started = deps.now()
         self.started_at = iso(started)
         self.run_id = f"{started.strftime('%Y%m%dT%H%M%SZ')}-{deps.token()}"
@@ -696,6 +715,7 @@ class Runner:
                       "backup_receipt": str(config.backup_dir / f"{stem}.receipt.json")},
             "key_file": str(config.key_file), "work_dir": str(self.stage), "evidence_dir": str(self.evidence),
             "resource_prefix": self.prefix, **config.restore,
+            **({"release_rehearsal": self.release_rehearsal} if self.release_rehearsal is not None else {}),
         }
 
     def validate_restore_config(self) -> None:
@@ -823,9 +843,12 @@ class Runner:
             raise StepFailed("restore", "restore receipt is not a consistent LOCAL_RESTORE_VERIFIED receipt")
         if (receipt.get("inputs") or {}).get("bundle_sha256") != bundle.sha256:
             raise StepFailed("restore", "restore receipt names another bundle")
-        return {"file": f"{bundle.stem}.local-restore.json", "sha256": check["sha256"], "status": receipt["status"],
-                "evidence_class": receipt["evidence_class"], "completed_at": receipt.get("completed_at"),
-                "resource_prefix": self.prefix}
+        restored = {"file": f"{bundle.stem}.local-restore.json", "sha256": check["sha256"], "status": receipt["status"],
+                    "evidence_class": receipt["evidence_class"], "completed_at": receipt.get("completed_at"),
+                    "resource_prefix": self.prefix}
+        if self.release_rehearsal is not None:
+            self.rehearsal_result = rehearsal_summary(receipt.get("release_rehearsal"))
+        return restored
 
     def cleanup_run_dir(self) -> list[str]:
         """Removes this run's directories with unlink/rmdir only; anything left over is reported."""
@@ -906,6 +929,12 @@ class Runner:
             config.backup_dir, config.keep_verified, self.deps.log))
         self.status = "VERIFIED"
         self.write_run_record(self.status)
+        if self.release_rehearsal is not None:
+            # #2405: the set stays verified; the rehearsal's own result decides only this run's exit code
+            result = self.rehearsal_result or {"status": "MISSING"}
+            self.log("release_rehearsal", **result)
+            if result.get("status") != "PASS":
+                return EXIT_REHEARSAL_FAILED
         return EXIT_OK
 
     # -- metrics ---------------------------------------------------------------
@@ -938,8 +967,20 @@ class Runner:
         ]
 
 
-def plan(config: Config, deps: Deps) -> dict[str, Any]:
-    runner = Runner(config, deps)
+def rehearsal_summary(block: Any) -> dict[str, Any]:
+    """#2405: what the journal needs from the receipt's release_rehearsal block; the full block stays in the
+    set's .local-restore.json."""
+    if not isinstance(block, dict):
+        return {"status": "MISSING", "reason": "the restore receipt has no release_rehearsal block"}
+    upgrade, downgrade = block.get("upgrade") or {}, block.get("downgrade") or {}
+    return {"status": block.get("status"), "failed_checks": block.get("failed_checks") or [],
+            "candidate_image_id": block.get("candidate_image_id"), "rollback_to": block.get("rollback_to"),
+            "upgrade_seconds": upgrade.get("seconds"), "revision_after_upgrade": upgrade.get("revision_after"),
+            "downgrade_seconds": downgrade.get("seconds"), "reason": block.get("reason")}
+
+
+def plan(config: Config, deps: Deps, release_rehearsal: dict[str, Any] | None = None) -> dict[str, Any]:
+    runner = Runner(config, deps, release_rehearsal)
     runner.check_tools()
     available = runner.check_capacity()
     runner.validate_restore_config()
@@ -948,25 +989,28 @@ def plan(config: Config, deps: Deps) -> dict[str, Any]:
     return {"status": "PLAN_OK", "free_bytes": available, "reserve_free_bytes": config.reserve_free_bytes,
             "keep_verified": config.keep_verified, "offdevice_copy": config.offdevice_destination is not None,
             "retention_preview": [{k: d[k] for k in ("set", "decision", "reason")} for d in preview["decisions"]],
+            "release_rehearsal": release_rehearsal is not None,
             "note": "nothing captured, restored or deleted"}
 
 
-def execute(config_path: Path, *, plan_only: bool = False, deps: Deps | None = None) -> int:
+def execute(config_path: Path, *, plan_only: bool = False, deps: Deps | None = None,
+            release_rehearsal: Path | None = None) -> int:
     deps = deps or Deps()
     started = time.monotonic()
     try:
         config = load_config(config_path)
+        rehearsal = load_release_rehearsal(release_rehearsal) if release_rehearsal is not None else None
     except Blocked as exc:
         deps.log({"event": "run_end", "status": "BLOCKED_CONFIG", "reason": str(exc)[:400]})
         return EXIT_BLOCKED
     if plan_only:
         try:
-            deps.log({"event": "plan", **plan(config, deps)})
+            deps.log({"event": "plan", **plan(config, deps, rehearsal)})
         except Blocked as exc:
             deps.log({"event": "plan", "status": exc.status, "reason": str(exc)[:400]})
             return EXIT_BLOCKED
         return EXIT_OK
-    runner = Runner(config, deps)
+    runner = Runner(config, deps, rehearsal)
     code = EXIT_FAILED
     try:
         with single_run_lock(config.lock_file):
@@ -992,7 +1036,9 @@ def execute(config_path: Path, *, plan_only: bool = False, deps: Deps | None = N
         return EXIT_OVERLAP
     runner.log("run_end", status=runner.status, exit_code=code,
                retention_deleted=runner.retention.get("deleted", []),
-               note="all existing sets kept" if code != EXIT_OK else STATEMENT)
+               **({"release_rehearsal": (runner.rehearsal_result or {}).get("status", "NOT_RUN")}
+                  if rehearsal is not None else {}),
+               note=STATEMENT if code in (EXIT_OK, EXIT_REHEARSAL_FAILED) else "all existing sets kept")
     return code
 
 
@@ -1006,10 +1052,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--plan", action="store_true",
                         help="validate configuration, tools, capacity and the restore config; preview retention. "
                              "Captures, restores and deletes nothing")
+    parser.add_argument("--release-rehearsal", type=Path,
+                        help="#2405: for this run only, after the restore check passed, rehearse a release on the "
+                             "disposable restored copy: the candidate image's upgrade and API, the downgrade and the "
+                             "previous image. JSON: candidate_image, candidate_image_id, rollback_to")
     args = parser.parse_args(argv)
     with contextlib.suppress(ValueError):
         signal.signal(signal.SIGTERM, _terminate)
-    return execute(args.config, plan_only=args.plan)
+    return execute(args.config, plan_only=args.plan, release_rehearsal=args.release_rehearsal)
 
 
 if __name__ == "__main__":

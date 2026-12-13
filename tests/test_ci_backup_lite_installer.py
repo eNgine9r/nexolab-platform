@@ -352,7 +352,8 @@ class InstallTests(Fixture):
             self.assertEqual(config[key], template[key], key)
         self.assertEqual(self.chowns, [(self.host.uid, self.host.gid)] * (len(inst.INSTALL) + 1))
         self.assertIn(["systemctl", "daemon-reload"], self.system.calls)
-        self.assertIn(["systemd-analyze", "verify", str(self.units / inst.SERVICE), str(self.units / inst.TIMER)],
+        self.assertIn(["systemd-analyze", "verify", str(self.units / inst.SERVICE), str(self.units / inst.TIMER),
+                       str(self.units / inst.REHEARSAL_SERVICE)],
                       self.system.calls)
         plan = [c for c in self.system.calls if c[-1] == "--plan"]
         self.assertEqual(plan, [[inst.PYTHON, "-I", "-B", str(self.root / "usr/local/lib/nexolab-dr" / inst.ORCHESTRATOR),
@@ -608,7 +609,8 @@ class ContractTests(unittest.TestCase):
         for name, directory, mode in inst.INSTALL:
             self.assertEqual(mode, 0o755 if name.endswith(".py") else 0o644, name)
             self.assertIn(directory, (inst.LIB_DIR, inst.UNIT_DIR))
-        self.assertEqual({name for name, d, _ in inst.INSTALL if d == inst.UNIT_DIR}, {inst.SERVICE, inst.TIMER})
+        self.assertEqual({name for name, d, _ in inst.INSTALL if d == inst.UNIT_DIR},
+                         {inst.SERVICE, inst.TIMER, inst.REHEARSAL_SERVICE})
         self.assertEqual(set(inst.DR_A_TOOLS) & {name for name, _, _ in inst.INSTALL}, set())
         restore_needs = {*bl.TOOLS.values(), *bl.RESTORE_SUPPORT_FILES} - set(inst.DR_A_TOOLS)
         self.assertLessEqual(restore_needs, {name for name, directory, _ in inst.INSTALL if directory == inst.LIB_DIR})

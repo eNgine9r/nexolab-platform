@@ -220,6 +220,36 @@ Expected:
 
 Any other result: keep everything as it is and share the journal lines.
 
+## Release rehearsal (#2405; owner, by hand)
+
+Before a backend release, one run of `nexolab-backup-lite-rehearsal.service` rehearses the release on a fresh restored copy of the site's own data. It is a normal Backup Lite run with the same sandbox and lock. After the restore check passed, the same disposable copy goes through:
+
+1. the candidate Telemetry Service image's `alembic upgrade head`, timed;
+2. the candidate API: ready, then the restore check's own token, organization-scoped read and image probes;
+3. the candidate's `alembic downgrade <rollback_to>`, timed. Every table of the archive must have its row count again, and the newest reading per channel must be unchanged;
+4. the previous (production) image: ready and the same probes on the downgraded copy.
+
+The stage never changes the backup's own verification. It never touches a production container, volume or service. Its checks, timings and status are kept in the set's `.local-restore.json` under `release_rehearsal`.
+
+`/etc/nexolab/release-rehearsal.json` (root, 0600) names the candidate. The candidate image must already be loaded from the release's Offline Bundle; its id must match exactly, or the restore is refused before anything starts:
+
+```json
+{
+  "candidate_image": "<the bundle's telemetry image reference>",
+  "candidate_image_id": "sha256:<64 hex>",
+  "rollback_to": "20261116_0039"
+}
+```
+
+```bash
+sudo systemctl start nexolab-backup-lite-rehearsal.service    # returns when the run ends
+sudo journalctl -u nexolab-backup-lite-rehearsal.service -o cat --no-pager | grep -E '"release_rehearsal"|"run_end"'
+```
+
+Expected: a `"event": "release_rehearsal"` line with `"status": "PASS"` and the upgrade and downgrade times, then `run_end` with `"status": "VERIFIED"`, exit 0. Exit 3 means the set is verified but the rehearsal did not pass. The failed check names are in the same line. The unit has no timer and is never enabled. The off-device copy drop-in applies only to the nightly unit.
+
+CI runs the same round trip with real Docker on every migration change (`release-rehearsal.yml`). There, the database of the deployed backend is upgraded by the candidate, served, downgraded and served by the deployed backend.
+
 ## Timer (separate approval, after a good first run)
 
 ```bash
