@@ -41,6 +41,7 @@ const TOOL_LABEL: Record<string, string> = {
   get_alert_history: "Історія тривог",
   compare_periods: "Порівняння періодів",
   get_compressor_runtime: "Робочий час компресора",
+  get_defrost_cycles: "Цикли відтайки",
   get_refrigeration_metrics: "Термодинаміка контуру",
 };
 
