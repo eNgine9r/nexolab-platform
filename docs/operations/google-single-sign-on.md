@@ -63,6 +63,19 @@ SELECT a.id, i.subject, i.provider, o.id AS "organizationId",
  WHERE a.id=$1 AND o.id=$2
 ```
 
+### Supervised session adapter (#2395)
+
+Use `prepareSupervisedOwner(options, host)` from `infrastructure/external-access/private-session.mjs` for the first proposal. Use `prepareSupervisedColleague(options, host)` for subsequent individual proposals. Pass the options of the corresponding enrollment helper without `privateAuth`. The adapter provides that function, owns the private session for one attempt and returns only the frozen proposal to the trusted operator process.
+
+The protected host integration under #2387 must provide both of these methods before an operator can use the adapter.
+
+- `profileRevision()` must independently validate the effective restrictive handoff profile, approved roster, client, proxy instance, protected paths and exact callback routing every time. Return the same 64-character lowercase hexadecimal SHA-256 of the approved configuration and instance identity while all checks hold. Refuse unknown state. Never use a constant, a browser assertion or a template hash as site evidence. Run with a clean environment and direct loopback transport, without HTTP tracing or forwarding proxies.
+- `openGoogle(url, signal)` must supervise one interactive authorization in the owner's private browser and return the exact callback URL in memory from the approved HTTPS terminator. The browser follows the Google action only. Bind this callback to the operator's single outstanding transaction. On abort, discard the pending action. Never ask a user to copy a URL, token or cookie. Do not log requests, route the callback to the ordinary gateway first or expose an enrollment endpoint. The public gateway does not implement this integration.
+
+The adapter pins one proxy start, checks the Google destination, offline authorization request, client, scopes and state, and gives the operator five minutes to complete the interaction. It passes only the matched code and state plus the proxy's own CSRF cookie back to the fixed loopback callback. It retains the issued session privately for both authorization checks. It waits 901 seconds for the configured 15-minute refresh interval. The second response must rotate the cookie and supply a newly issued, independently verified ID token for the same subject. An unchanged cookie split into different parts is insufficient. Profile drift or any failed check discards the proposal. No second interactive login can substitute for renewal.
+
+Run `node_modules/.bin/vitest run infrastructure/external-access/private-session.test.mjs` with synthetic keys and a simulated clock. Passing tests do not establish that the deployed provider renews ID tokens. The operator must still witness login and renewal, confirm the pairing, and verify both views under the release lock. This adapter does not mount keys, modify an account or start a listener.
+
 ### Repeat the software check
 
 Use an isolated development checkout with dependencies already installed. The Vitest fixture uses generated keys, simulated time and a local replacement for the public-key fetch. Only synthetic associations are written to a temporary directory. The service tests use temporary SQLite databases. Neither test suite proves actual Google sign-in, renewal or recovery.

@@ -3,14 +3,20 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T06:39:20Z",
+  "timestamp": "2026-12-13T07:15:26Z",
   "actor": "codex",
-  "event": "Backup Lite #2390. The #2389 owner run failed only the image API check. The next package needs a fresh owner run.",
+  "event": "Owner confirmed key custody and manual mode. Local Backup Lite verified. Private Google session adapter rehearsed without a site switch.",
+  "private_session_2395": {
+    "branch": "feat/2395-private-session-renewal",
+    "status": "needs_validation",
+    "evidence": "Synthetic session continuation, drift, refusal and redaction checks. Isolated proxy start only. Live callback missing and telemetry loopback unavailable.",
+    "next": "#2387 needs an approved private host integration, signed renewal and individual enrollment. Preserve the existing route."
+  },
   "image_restore_2390": {
     "branch": "fix/2390-isolated-image-verification",
-    "status": "needs_validation",
-    "evidence": "Synthetic FastAPI test reproduced 503 above the default and 200 with matching digest at the exact allowance. Isolated restore unit tests use fake Docker.",
-    "next": "After merge verify the pinned package and request a single local owner run. No timer or production changes."
+    "status": "completed",
+    "evidence": "Owner installed #2393. Target journal VERIFIED, zero deletions. Off-device copy skipped. Manual mode retained.",
+    "next": "Independent recovery and release evidence under #1428. No automatic schedule authorized."
   },
   "team_association_2385": {
     "date": "2026-12-13",
@@ -30,7 +36,7 @@
     "date": "2026-12-13",
     "branch": "ops/google-owner-enrollment",
     "status": "needs_validation",
-    "evidence": "Owner step 7 VERIFIED on the A2 capture (#1428). A second key copy is unconfirmed. #2380 is live and still uses the existing session checks. The first association was rehearsed with synthetic identities only.",
+    "evidence": "Owner step 7 VERIFIED on the A2 capture (#1428). A separate encrypted key copy was subsequently confirmed by the owner. #2380 is live and still uses the existing session checks. The first association was rehearsed with synthetic identities only.",
     "next": "Keep the presentation gateway. Obtain separate key custody and recovery evidence. Review the private site adapter and verify supervised Google login and renewal before a separate activation decision."
   },
   "raspberry_entry_2380": {

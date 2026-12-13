@@ -1,3 +1,8 @@
+## 2026-12-13 — Local restore verified and private session rehearsal (#1428, #2387, #2395)
+
+- The owner installed #2393. The target journal ended with VERIFIED after capture, authentication, isolated restore, verification marker and retention. No sets were deleted. The timer remains disabled by owner decision. The owner confirmed separate encrypted key and passphrase storage. No independent recovery or off-device bundle was verified.
+- The current entrance and local sign-in responded. The callback page was missing and the candidate telemetry loopback route refused connections. Existing services remained unchanged. #2395 adds a private supervised session adapter for isolated testing. #2387 stays open for trusted host integration and actual owner evidence.
+
 ## 2026-12-13 — Backup Lite image verification (#2390, #1428)
 
 - The owner installed #2389. Capture and stream authentication passed. The local restore reported only the image API check as failed. MQTT no longer failed.
