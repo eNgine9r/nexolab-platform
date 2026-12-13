@@ -1302,6 +1302,10 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
             if isinstance(statement, (ast.For, ast.AsyncFor)) and _non_empty_iterable(statement.iter, visible) \
                     and block(statement.body):
                 return True
+            # #2361 review: the evidence is for every completion, so a return reachable before any operation (`if skip:
+            # return` in a helper called with skip=True) is a completion without rollback work
+            if _returns_within(statement, lambda test: _branch_truth(test, dialects)):
+                return False
             # a branch the production dialect takes ends the block too (#2361 review: `if dialect == "postgresql":
             # return` before the reverse rename)
             if _must_end(statement, truth=lambda test: _branch_truth(test, dialects), sequences=visible,
@@ -1310,6 +1314,36 @@ def _runs_operation(function, helpers: dict, sequences: dict[str, ast.AST],
         return False
 
     return block(function.body)
+
+
+def _returns_within(statement, truth=_constant_truth) -> bool:
+    """A return statement can run inside this statement: in a branch that may be taken, before anything that ends
+    that branch (nested functions, lambdas and classes return to someone else)."""
+    if isinstance(statement, ast.Return):
+        return True
+    if isinstance(statement, ast.If):
+        known = truth(statement.test)
+        branches = [statement.body] if known else [statement.orelse] if known is False else \
+            [statement.body, statement.orelse]
+    elif isinstance(statement, (ast.For, ast.AsyncFor)):
+        branches = [statement.orelse] if _empty_iterable(statement.iter) else [statement.body, statement.orelse]
+    elif isinstance(statement, ast.While):
+        branches = [statement.orelse] if truth(statement.test) is False else [statement.body, statement.orelse]
+    elif isinstance(statement, (ast.With, ast.AsyncWith)):
+        branches = [statement.body]
+    elif isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
+        branches = [statement.body, statement.orelse, statement.finalbody, *(h.body for h in statement.handlers)]
+    elif type(statement).__name__ == "Match":
+        branches = [case.body for case in _reachable_cases(statement)]
+    else:
+        return False
+    for branch in branches:
+        for inner in branch:
+            if _returns_within(inner, truth):
+                return True
+            if _must_end(inner, truth=truth):
+                break
+    return False
 
 
 def _empty_iterable(node) -> bool:
@@ -1408,7 +1442,13 @@ def _header_calls(statement) -> list:
                        *([statement.returns] if statement.returns is not None else [])]
     elif isinstance(statement, ast.ClassDef):
         expressions = [*statement.decorator_list, *statement.bases, *(k.value for k in statement.keywords)]
-    return [call for expression in expressions for call in _evaluated_calls(expression)]
+    calls = [call for expression in expressions for call in _evaluated_calls(expression)]
+    if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+        # #2361 review: `@_fail` calls _fail(function) when the definition runs; a bare decorator name or attribute
+        # is that implicit call
+        calls += [ast.Call(func=decorator, args=[], keywords=[]) for decorator in statement.decorator_list
+                  if isinstance(decorator, (ast.Name, ast.Attribute))]
+    return calls
 
 
 def _process_exit(call) -> str | None:
@@ -1499,13 +1539,25 @@ def _pattern_equal(value, subject) -> bool:
         return False
 
 
+def _literal(node) -> ast.Constant | None:
+    """A constant, or a signed numeric literal (`-1` is UnaryOp(USub, 1) in the AST, #2361 review)."""
+    if isinstance(node, ast.Constant):
+        return node
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)) and \
+            isinstance(node.operand, ast.Constant) and type(node.operand.value) in (int, float, complex):
+        value = node.operand.value
+        return ast.Constant(value=-value if isinstance(node.op, ast.USub) else value)
+    return None
+
+
 def _certain_mismatch(pattern, subject) -> bool:
     """The subject is a constant the pattern can never match (`match 1: case 0`)."""
-    if not isinstance(subject, ast.Constant):
+    subject = _literal(subject)
+    if subject is None:
         return False
     name = type(pattern).__name__
-    if name == "MatchValue" and isinstance(pattern.value, ast.Constant):
-        return not _pattern_equal(pattern.value.value, subject.value)
+    if name == "MatchValue" and _literal(pattern.value) is not None:
+        return not _pattern_equal(_literal(pattern.value).value, subject.value)
     if name == "MatchSingleton":
         return pattern.value is not subject.value
     if name == "MatchOr":
@@ -1537,9 +1589,10 @@ def _certain_match(pattern, subject) -> bool:
         return pattern.pattern is None or _certain_match(pattern.pattern, subject)
     if name == "MatchOr":
         return any(_certain_match(option, subject) for option in pattern.patterns)
-    if isinstance(subject, ast.Constant):
-        if name == "MatchValue" and isinstance(pattern.value, ast.Constant):
-            return _pattern_equal(pattern.value.value, subject.value)
+    subject = _literal(subject)
+    if subject is not None:
+        if name == "MatchValue" and _literal(pattern.value) is not None:
+            return _pattern_equal(_literal(pattern.value).value, subject.value)
         if name == "MatchSingleton":
             return pattern.value is subject.value
     return False

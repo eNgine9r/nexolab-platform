@@ -342,12 +342,29 @@ class RevisionTests(unittest.TestCase):
                 self.assertTrue({"downgrade() does nothing", "downgrade() raises"} & set(found), found)
         returned = crg.revision_findings(revision(rename, '    return op.rename_table("readings_v2", "readings")'))
         self.assertEqual(returned, [])
+        # a possible return before the rollback is a completion without rollback work (#2361 review: `if skip:
+        # return` in a helper called with skip=True)
         conditional = crg.revision_findings(revision(
             rename, '    if flag:\n        return\n    op.rename_table("readings_v2", "readings")'))
-        self.assertEqual(conditional, [])
+        self.assertIn("downgrade() does nothing", conditional)
+        for body in ('    while flag:\n        return\n    op.rename_table("readings_v2", "readings")',
+                     '    for name in names:\n        if name:\n            break\n    else:\n        return\n'
+                     '    op.rename_table("readings_v2", "readings")',
+                     '    match flag:\n        case 1:\n            return\n    op.rename_table("readings_v2", "readings")',
+                     '    match 1:\n        case 1 if flag:\n            return\n    op.rename_table("readings_v2", "readings")',
+                     '    match flag:\n        case 1:\n            pass\n        case _:\n            return\n'
+                     '    op.rename_table("readings_v2", "readings")',
+                     '    try:\n        x = 1\n    except Exception:\n        pass\n    else:\n        return\n'
+                     '    op.rename_table("readings_v2", "readings")',
+                     '    for _ in TABLES:\n        return\n    op.rename_table("readings_v2", "readings")'):
+            with self.subTest(body=body):
+                self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, body)))
+        helper_skip = crg.revision_findings(revision(
+            rename, '    _undo(True)', 'def _undo(skip):\n    if skip:\n        return\n'
+                                      '    op.rename_table("readings_v2", "readings")\n'))
+        self.assertIn("downgrade() does nothing", helper_skip)
         for body in ('    with suppress(Exception):\n        raise RuntimeError()\n    op.rename_table("readings_v2", "readings")',
-                     '    try:\n        raise RuntimeError()\n    except RuntimeError:\n        pass\n    op.rename_table("readings_v2", "readings")',
-                     '    while flag:\n        return\n    op.rename_table("readings_v2", "readings")'):
+                     '    try:\n        raise RuntimeError()\n    except RuntimeError:\n        pass\n    op.rename_table("readings_v2", "readings")'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
         index_sql = crg.revision_findings(revision(
@@ -368,15 +385,6 @@ class RevisionTests(unittest.TestCase):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
         for body in ('    for _ in (1,):\n        break\n    op.rename_table("readings_v2", "readings")',
                      '    assert flag\n    op.rename_table("readings_v2", "readings")',
-                     '    for name in names:\n        if name:\n            break\n    else:\n        return\n'
-                     '    op.rename_table("readings_v2", "readings")',
-                     '    match flag:\n        case 1:\n            return\n    op.rename_table("readings_v2", "readings")',
-                     '    match 1:\n        case 1 if flag:\n            return\n    op.rename_table("readings_v2", "readings")',
-                     '    match flag:\n        case 1:\n            pass\n        case _:\n            return\n'
-                     '    op.rename_table("readings_v2", "readings")',
-                     '    try:\n        x = 1\n    except Exception:\n        pass\n    else:\n        return\n'
-                     '    op.rename_table("readings_v2", "readings")',
-                     '    for _ in TABLES:\n        return\n    op.rename_table("readings_v2", "readings")',
                      '    for _ in (1,):\n        continue\n    op.rename_table("readings_v2", "readings")'):
             with self.subTest(body=body):
                 self.assertEqual(crg.revision_findings(revision(rename, body)), [])
@@ -417,6 +425,7 @@ class RevisionTests(unittest.TestCase):
                      '    if _fail():\n        pass\n    op.rename_table("readings_v2", "readings")',
                      '    match 1:\n        case _ if _fail():\n            pass\n    op.rename_table("readings_v2", "readings")',
                      '    def helper(value=_fail()):\n        pass\n    op.rename_table("readings_v2", "readings")',
+                     '    @_fail\n    def inner():\n        pass\n    op.rename_table("readings_v2", "readings")',
                      '    _fail().value = 1\n    op.rename_table("readings_v2", "readings")',
                      '    data = {}\n    data[_fail()] = 1\n    op.rename_table("readings_v2", "readings")',
                      '    class Hooks(_fail()):\n        pass\n    op.rename_table("readings_v2", "readings")',
@@ -449,6 +458,8 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    result = os._exit(1)',
                      '    op.rename_table("readings_v2", "readings")\n    match 1:\n        case 0:\n            return\n'
                      '        case _:\n            raise RuntimeError("unsupported")',
+                     '    op.rename_table("readings_v2", "readings")\n    match -1:\n        case -1:\n'
+                     '            raise RuntimeError("unsupported")\n        case _:\n            return',
                      '    op.rename_table("readings_v2", "readings")\n    match 1:\n        case _ if False:\n            return\n'
                      '        case _:\n            raise RuntimeError("unsupported")'):
             with self.subTest(body=body):
