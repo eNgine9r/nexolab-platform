@@ -53,7 +53,40 @@ export type DefrostSummary = {
   averageRunMs: number | null;
 };
 
-export function summarizeDefrost(timeline: readonly TimelineInterval[]): DefrostSummary {
+/**
+ * #2283 review: a defrost that begins at the newest poll has no interval yet (an interval needs the next poll), but
+ * its start was observed: the previous valid poll reported another state, right before it within the cadence (the
+ * timeline has a non-defrost interval ending exactly there). It counts as a confirmed start with no duration.
+ */
+export function startsAtLastPoll(
+  samples: readonly TelemetrySample[],
+  timeline: readonly TimelineInterval[],
+): boolean {
+  const valid = samples
+    .map((sample) => ({ atMs: Date.parse(sample.captured_at), value: sample.value, quality: sample.quality }))
+    .filter(
+      (item) =>
+        item.quality === "valid" &&
+        item.value !== null &&
+        Number.isFinite(item.value) &&
+        Number.isFinite(item.atMs),
+    )
+    .sort((a, b) => a.atMs - b.atMs);
+  const last = valid.at(-1);
+  const previous = valid.at(-2);
+  if (!last || !previous) return false;
+  if (
+    Math.trunc(last.value as number) !== DEFROST_STATE_CODE ||
+    Math.trunc(previous.value as number) === DEFROST_STATE_CODE
+  ) {
+    return false;
+  }
+  return timeline.some(
+    (interval) => interval.kind !== "unknown" && !interval.active && interval.toMs === last.atMs,
+  );
+}
+
+export function summarizeDefrost(timeline: readonly TimelineInterval[], startsAtEnd = false): DefrostSummary {
   const known = [...timeline]
     .filter((interval) => interval.kind !== "unknown")
     .sort((a, b) => a.fromMs - b.fromMs);
@@ -79,12 +112,13 @@ export function summarizeDefrost(timeline: readonly TimelineInterval[]): Defrost
   }
   const defrostMs = runs.reduce((total, run) => total + (run.toMs - run.fromMs), 0);
   const durations = runs.map((run) => run.toMs - run.fromMs);
+  const finalStart = startsAtEnd ? 1 : 0; // observed, with no duration yet: durations stay those of the runs
   return {
     status: knownMs > 0 ? "available" : "unavailable",
     knownMs,
     defrostMs,
-    runCount: runs.length,
-    confirmedStarts: runs.filter((run) => run.confirmed).length,
+    runCount: runs.length + finalStart,
+    confirmedStarts: runs.filter((run) => run.confirmed).length + finalStart,
     unconfirmedRuns: runs.filter((run) => !run.confirmed).length,
     longestRunMs: durations.length ? Math.max(...durations) : null,
     averageRunMs: durations.length

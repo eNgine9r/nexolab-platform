@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { TimelineInterval } from "@/features/refrigeration/controller-timeline";
 
-import { defrostEndState, summarizeDefrost } from "./defrost-cycles";
+import { buildDefrostTimeline } from "@/features/refrigeration/controller-timeline";
+
+import { defrostEndState, startsAtLastPoll, summarizeDefrost } from "./defrost-cycles";
 
 const MIN = 60_000;
 
@@ -74,5 +76,27 @@ describe("summarizeDefrost (#2283, AI-06)", () => {
     expect(defrostEndState([poll(30_000, null, "communication_error"), poll(500_000, 3)], end)).toBe(
       "unknown",
     );
+  });
+
+  it("counts a defrost that begins at the newest poll as a confirmed start (#2283 review)", () => {
+    const base = Date.parse("2026-12-13T12:00:00Z");
+    const poll = (index: number, value: number) =>
+      ({
+        event_id: `e${index}`,
+        captured_at: new Date(base + index * 30_000).toISOString(),
+        value,
+        quality: "valid",
+      }) as never;
+    const samples = [poll(0, 0), poll(1, 0), poll(2, 3)];
+    const range = { from: new Date(base), to: new Date(base + 120_000) };
+    const timeline = buildDefrostTimeline(samples, range);
+    expect(startsAtLastPoll(samples, timeline)).toBe(true);
+    const summary = summarizeDefrost(timeline, startsAtLastPoll(samples, timeline));
+    expect(summary.runCount).toBe(1);
+    expect(summary.confirmedStarts).toBe(1);
+    expect(summary.defrostMs).toBe(0); // no duration is invented after the newest poll
+    // a defrost already reported at the previous poll is not a new start
+    const continuing = [poll(0, 0), poll(1, 3), poll(2, 3)];
+    expect(startsAtLastPoll(continuing, buildDefrostTimeline(continuing, range))).toBe(false);
   });
 });
