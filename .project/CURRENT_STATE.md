@@ -1,3 +1,18 @@
+## 2026-12-13 (late night) — engineering conclusion merged; activation candidate `f896f8b2`
+
+- **#2426 (AI-06):** without a model, an analysis or a conclusion ends with a rule-based engineering conclusion.
+  - Structure: observation → data → possible causes → confidence → what to check → recommended actions.
+  - Findings: sensors without data, incomplete data, invalid readings, bindings inside the period, the spread of averages.
+  - «Complete» only with measured coverage of the whole period.
+  - No judgement of the regime: no limits are configured for the assistant.
+  - Actions are checks only.
+- **Candidate:** `f896f8b2`, run 49157771032 (`assistant=on`), ZIP `d6cb02fc…` (equals the GitHub digest), build `DAzOp9KloHNSRkmgqe5Ox`.
+  - Verified: 12 checksums, `linux/arm64`, same-origin/local contract, assistant on, and the conclusion in the bundle.
+  - Staged. `main` CI 49157719557 GREEN.
+  - It supersedes `41f3377e`.
+- **Redesign:** the same release carries the redesign of `main` for the site acceptance sheet (A3–A6, A8–A11). #1923 and #1963 have no remaining software scope; only site evidence and owner decisions remain.
+- **Next:** the owner's approval in words, then `deploy.https-frontend` prepare/execute and the post-checks.
+
 ## 2026-12-13 (night) — AI Assistant activation package ready (owner approval pending)
 
 **Owner priority change.** AI Assistant activation comes first: Fast Engineering Mode as the first release, with no model, read-only and no invented numbers.
