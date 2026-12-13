@@ -1655,9 +1655,18 @@ def revision_findings(source: str) -> list[str]:
                             if not modules <= known:
                                 known |= modules
                                 changed = True
+    # #2361 review: a decorator may replace the function Alembic calls (a wrapper that never calls the body), and a
+    # second binding of the name replaces it outright; then the body read here is not the code that runs
+    counts = _binding_counts(tree)
+    replaced = {name for name, function in (("upgrade", upgrade), ("downgrade", downgrade)) if function is not None
+                and (function.decorator_list or counts is None or counts.get(name, 0) != 1)}
+    for name in sorted(replaced):
+        findings.append(f"{name}() is decorated or rebound: the code that runs cannot be inspected")
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
     if downgrade is None:
         findings.append("no downgrade()")
+    elif "downgrade" in replaced:
+        pass  # already reported: no evidence from a body that may not run
     elif _always_raises(downgrade, helpers) or _never_returns(downgrade, _bound_once(helpers, tree),
                                                               callables=callable_names,
                                                               sequences=_module_sequences(tree)):

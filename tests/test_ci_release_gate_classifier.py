@@ -474,6 +474,15 @@ class RevisionTests(unittest.TestCase):
             '    sa.event.listen(metadata, "after_create", sa.DDL(make_sql()))\n    metadata.create_all(op.get_bind())',
             '    op.drop_table("audit")'))
         self.assertIn("upgrade() executes an expression that cannot be inspected", opaque_ddl)
+        decorated = crg.revision_findings(revision(
+            '    op.rename_table("readings", "readings_v2")', '    op.rename_table("readings_v2", "readings")',
+            'def _skip(function):\n    def wrapped():\n        return None\n    return wrapped\n'
+        ).replace("def downgrade()", "@_skip\ndef downgrade()"))
+        self.assertIn("downgrade() is decorated or rebound: the code that runs cannot be inspected", decorated)
+        rebound = crg.revision_findings(revision(
+            '    op.rename_table("readings", "readings_v2")', '    op.rename_table("readings_v2", "readings")')
+            + "\n\ndowngrade = print\n")
+        self.assertIn("downgrade() is decorated or rebound: the code that runs cannot be inspected", rebound)
         unregistered = crg.revision_findings(revision(
             '    metadata.create_all(op.get_bind())', '    sa.event.remove(metadata, "after_create", _rewrite)\n'
             '    op.drop_table("audit")', callback + '\n\nsa.event.listen(metadata, "after_create", _rewrite)\n'))
@@ -497,7 +506,11 @@ class RevisionTests(unittest.TestCase):
                         'import sys\nTABLES = ("readings_v2",)\nsetattr(sys.modules[__name__], "TABLES", ())\n',
                         'TABLES = ("readings_v2",)\ntry:\n    pass\nexcept Exception as TABLES:\n    pass\n'):
             with self.subTest(prelude=prelude):
-                self.assertIn("downgrade() does nothing", crg.revision_findings(revision(rename, loop_body, prelude)))
+                found = crg.revision_findings(revision(rename, loop_body, prelude))
+                # dynamic rebinding (globals(), setattr on the module) also means downgrade() itself may be replaced
+                self.assertTrue({"downgrade() does nothing",
+                                 "downgrade() is decorated or rebound: the code that runs cannot be inspected"}
+                                & set(found), found)
         constant = crg.revision_findings(revision(rename, '    for table in TABLES:\n        op.rename_table(table, "readings")',
                                                   'TABLES = ("readings_v2",)\n'))
         self.assertEqual(constant, [])
