@@ -377,6 +377,16 @@ class RevisionTests(unittest.TestCase):
             rename, '    _undo(True)', 'def _undo(skip):\n    if skip:\n        raise RuntimeError("unsupported")\n'
             '    op.rename_table("readings_v2", "readings")\n'))
         self.assertTrue({"downgrade() raises", "downgrade() does nothing"} & set(raising_skip), raising_skip)
+        for call, signature in (("_undo()", "skip=True"), ("_undo()", "*, skip=True"), ("_undo(1)", "a, skip=True")):
+            with self.subTest(call=call, signature=signature):
+                found = crg.revision_findings(revision(
+                    rename, f"    {call}", f"def _undo({signature}):\n    if skip:\n        raise RuntimeError('x')\n"
+                    '    op.rename_table("readings_v2", "readings")\n'))
+                self.assertTrue({"downgrade() raises", "downgrade() does nothing"} & set(found), found)
+        overridden = crg.revision_findings(revision(
+            rename, '    _undo(skip=False)', "def _undo(skip=True):\n    if skip:\n        raise RuntimeError('x')\n"
+            '    op.rename_table("readings_v2", "readings")\n'))
+        self.assertEqual(overridden, [])
         working = crg.revision_findings(revision(
             rename, '    _undo(False)', 'def _undo(skip):\n    if skip:\n        raise RuntimeError("unsupported")\n'
             '    op.rename_table("readings_v2", "readings")\n'))

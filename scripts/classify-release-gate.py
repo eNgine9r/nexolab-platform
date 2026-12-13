@@ -1145,6 +1145,17 @@ def _specialize(function, call):
     arguments = function.args
     positional = [a.arg for a in arguments.posonlyargs + arguments.args]
     values: dict[str, ast.Constant] = {}
+    # literal defaults first (#2361 review: `_undo()` with `def _undo(skip=True)`), then the call's own arguments
+    for name, default in zip(positional[len(positional) - len(arguments.defaults):], arguments.defaults):
+        if _literal(default) is not None:
+            values[name] = _literal(default)
+    for arg, default in zip(arguments.kwonlyargs, arguments.kw_defaults):
+        if default is not None and _literal(default) is not None:
+            values[arg.arg] = _literal(default)
+    given = {name for name, _ in zip(positional, call.args)} | {k.arg for k in call.keywords if k.arg}
+    if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
+        values = {}  # *args / **kwargs may bind any parameter: no default is known to apply
+    values = {k: v for k, v in values.items() if k not in given}
     for name, value in zip(positional, call.args):
         if isinstance(value, ast.Starred):
             break
