@@ -435,6 +435,10 @@ class RevisionTests(unittest.TestCase):
         after = crg.revision_findings(revision(
             rename, '    op.rename_table("readings_v2", "readings")\n    Rollback.unsupported()', rollback_class))
         self.assertIn("downgrade() calls code that cannot be inspected: Rollback", after)
+        callback = crg.revision_findings(revision(
+            rename, '    _undo(Rollback.unsupported)', rollback_class + '\n\ndef _undo(finish):\n'
+            '    op.rename_table("readings_v2", "readings")\n    finish()\n'))
+        self.assertIn("downgrade() calls code that cannot be inspected: finish", callback)
         external = crg.revision_findings(revision(
             rename, '    op.rename_table("readings_v2", "readings")\n    legacy.finish()', "import legacy\n"))
         self.assertIn("downgrade() calls code that cannot be inspected: legacy", external)
@@ -480,6 +484,8 @@ class RevisionTests(unittest.TestCase):
                      '    op.rename_table("readings_v2", "readings")\n    return _fail() if True else None',
                      '    op.rename_table("readings_v2", "readings")\n    return sys.exit("unsupported")',
                      '    op.rename_table("readings_v2", "readings")\n    stop = sys.exit\n    stop("unsupported")',
+                     '    with op.batch_alter_table("readings_v2"):\n        raise RuntimeError("unsupported")\n'
+                     '    op.rename_table("readings_v2", "readings")',
                      '    op.rename_table("readings_v2", "readings")\n    try:\n        raise RuntimeError("unsupported")\n'
                      '    except ValueError:\n        return',
                      '    op.rename_table("readings_v2", "readings")\n    result = os._exit(1)',

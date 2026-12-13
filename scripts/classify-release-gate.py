@@ -1562,6 +1562,20 @@ def _handler_may_catch(handler, raised: type) -> bool:
     return False
 
 
+NON_SUPPRESSING_MANAGERS = {"batch_alter_table", "nullcontext", "open"}
+
+
+def _may_suppress(statement) -> bool:
+    """Some context manager of the with statement may swallow an exception: any but known non-suppressing ones."""
+    for item in statement.items:
+        expr = item.context_expr
+        name = expr.func.attr if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute) else \
+            expr.func.id if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Name) else None
+        if name not in NON_SUPPRESSING_MANAGERS:
+            return True
+    return False
+
+
 def _process_exit(call) -> str | None:
     """'hard' for os._exit()/os.abort() (the process ends, nothing can catch it), 'raise' for sys.exit()/exit()/quit()
     (SystemExit), None for any other call."""
@@ -1605,7 +1619,9 @@ def _must_end(statement, raises: bool = True, truth=_constant_truth, sequences: 
             return _block_ends(statement.body if known else statement.orelse, raises, **rest)
         return _block_ends(statement.body, raises, **rest) and _block_ends(statement.orelse, raises, **rest)
     if isinstance(statement, (ast.With, ast.AsyncWith)):
-        return _block_ends(statement.body, False, **rest)
+        # a raise inside `with` may be suppressed by the context manager, unless every manager is known not to
+        # suppress (#2361 review: op.batch_alter_table re-raises)
+        return _block_ends(statement.body, raises and not _may_suppress(statement), **rest)
     if isinstance(statement, ast.Try) or type(statement).__name__ == "TryStar":
         if _block_ends(statement.finalbody, raises, **rest):
             return True
@@ -1966,11 +1982,15 @@ def revision_findings(source: str) -> list[str]:
         imported = _imported_modules(tree)
         uninspected = set()
         for function in _reachable(downgrade, helpers):
+            # #2361 review: a callable received as a parameter (`_undo(finish)` then `finish()`) is unresolved
+            parameters = {a.arg for a in function.args.posonlyargs + function.args.args + function.args.kwonlyargs
+                          + [function.args.vararg, function.args.kwarg] if a is not None} \
+                if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) else set()
             for node in ast.walk(function):
                 if not isinstance(node, ast.Call):
                     continue
                 root = _root_name(node.func) if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", None)
-                if root in opaque or (root in imported and not imported[root] <= SAFE_MODULES):
+                if root in opaque or root in parameters or (root in imported and not imported[root] <= SAFE_MODULES):
                     uninspected.add(root)
         for name in sorted(uninspected):
             findings.append(f"downgrade() calls code that cannot be inspected: {name}")
