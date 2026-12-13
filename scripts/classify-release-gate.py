@@ -559,6 +559,30 @@ def _literal_sql(value: ast.AST) -> bool:
     return False
 
 
+# Modules whose functions build SQL objects or values and do not touch the database by themselves; Alembic's `op`
+# is checked call by call (operations, execute) elsewhere
+SAFE_MODULES = {
+    "alembic.op", "sqlalchemy", "sqlalchemy.dialects.postgresql", "sqlalchemy.dialects.sqlite", "sqlalchemy.sql",
+    "sqlalchemy.types", "sqlalchemy.schema", "json", "datetime", "uuid", "re", "logging", "warnings", "enum",
+    "decimal", "typing", "hashlib", "base64", "textwrap", "string", "math", "collections", "collections.abc"}
+
+
+def _imported_modules(tree: ast.Module) -> dict[str, str]:
+    """Local name → fully qualified module (or `module.name` for `from module import name`), for every import."""
+    names: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                names[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            for alias in node.names:
+                qualified = f"{node.module}.{alias.name}"
+                # `from alembic import op`, `from sqlalchemy.dialects import postgresql`: the name is a module
+                names[alias.asname or alias.name] = qualified if qualified in SAFE_MODULES else (
+                    node.module if node.module in SAFE_MODULES else qualified)
+    return names
+
+
 def _root_name(node: ast.AST) -> str | None:
     """The variable at the root of an attribute/subscript chain: `SQL` for `SQL.text` or `SQL[0].x`."""
     while isinstance(node, (ast.Attribute, ast.Subscript, ast.Starred)):
@@ -785,6 +809,7 @@ def revision_findings(source: str) -> list[str]:
     forget(_mutated_roots(tree))
     helpers = {node.name: node for node in tree.body
                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name not in ("upgrade", "downgrade")}
+    imported_modules = _imported_modules(tree)
     # #2361 review: a downgrade that delegates to a helper which does nothing or always raises does not work either
     if downgrade is None:
         findings.append("no downgrade()")
@@ -801,6 +826,14 @@ def revision_findings(source: str) -> list[str]:
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
             for node in ast.walk(function):
+                # #2361 review: a function reached through an imported module (`legacy.backfill(bind)`) runs code
+                # this scan cannot read, unless the module is one of the known operation or utility modules
+                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                        and _root_name(node.func) in imported_modules
+                        and imported_modules[_root_name(node.func)] not in SAFE_MODULES
+                        and not node.func.attr in ALEMBIC_OPERATIONS):
+                    findings.append(f"upgrade() calls an imported helper that cannot be inspected: "
+                                    f"{_root_name(node.func)}.{node.func.attr}")
                 # #2361 review: a call whose target is computed (getattr(op, "execute")(…), ops["x"](…), a lambda or a
                 # call's result) cannot be resolved, so its effect cannot be inspected
                 if isinstance(node, ast.Call) and not isinstance(node.func, (ast.Name, ast.Attribute)):

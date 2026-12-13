@@ -150,6 +150,21 @@ class RevisionTests(unittest.TestCase):
         inline = crg.revision_findings(revision('    op.execute(sa.text("SELECT 1"))', '    op.execute("SELECT 2")'))
         self.assertEqual(inline, [])
 
+    def test_imported_module_helpers_are_opaque(self) -> None:
+        """#2361 review: `legacy_migrations.backfill(op.get_bind())` runs code the scan cannot read."""
+        for prelude, call in (("import legacy_migrations\n", "legacy_migrations.backfill(op.get_bind())"),
+                              ("from app import maintenance as m\n", "m.reset(op.get_bind())"),
+                              ("import app.data.cleanup\n", "app.data.cleanup.run()")):
+            with self.subTest(call=call):
+                found = crg.revision_findings(revision(f"    {call}", '    op.execute("SELECT 1")', prelude))
+                self.assertTrue(any(f.startswith("upgrade() calls an imported helper") for f in found), found)
+        safe = crg.revision_findings(revision(
+            '    op.add_column("t", sa.Column("c", sa.DateTime(), server_default=sa.text("now()")))\n'
+            '    stamp = datetime.datetime.now()\n    payload = json.dumps({"a": 1})',
+            '    op.drop_column("t", "c")',
+            "import datetime\nimport json\nimport sqlalchemy as sa\nfrom alembic import op\n"))
+        self.assertEqual(safe, [])
+
     def test_anonymous_blocks_are_opaque(self) -> None:
         """#2361 review: DO $$ BEGIN CALL purge_readings(); END $$ runs code that cannot be read."""
         for statement in ("DO $$ BEGIN CALL purge_readings(); END $$;", "DO $$ BEGIN PERFORM purge(); END $$",
