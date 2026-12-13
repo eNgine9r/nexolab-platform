@@ -422,6 +422,10 @@ class RevisionTests(unittest.TestCase):
             rename, '    op.rename_table("readings_v2", "readings")\n    return flag and _fail()', failing))
         self.assertEqual(short_circuit, [])
         callback = 'def _rewrite(target, connection, **kw):\n    connection.execute(readings.update().values(value=0))\n'
+        unregistered = crg.revision_findings(revision(
+            '    metadata.create_all(op.get_bind())', '    sa.event.remove(metadata, "after_create", _rewrite)\n'
+            '    op.drop_table("audit")', callback + '\n\nsa.event.listen(metadata, "after_create", _rewrite)\n'))
+        self.assertIn("upgrade() executes an expression that cannot be inspected", unregistered)
         for body, prelude in (('    sa.event.listen(metadata, "after_create", _rewrite)\n    metadata.create_all(op.get_bind())',
                                callback),
                               ('    metadata.create_all(op.get_bind())',

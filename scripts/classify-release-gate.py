@@ -1557,22 +1557,21 @@ def revision_findings(source: str) -> list[str]:
     elif not _runs_operation(downgrade, _bound_once(helpers, tree), _module_sequences(tree), callable_names) and not (
             upgrade is not None and _does_nothing(upgrade, helpers, callables=callable_names)):
         findings.append("downgrade() does nothing")  # a merge revision does nothing both ways
+    # a helper registered by a decorator (`@event.listens_for(…)`) or by module code (`sa.event.listen(metadata,
+    # "after_create", _rewrite)` at module scope, a class attribute) runs when the framework fires the event during
+    # the upgrade: it is inspected with upgrade(), even when downgrade() refers to it too (unregistering it there
+    # does not undo what it did, #2361 review)
+    module_code = [node for statement in tree.body
+                   for node in ([statement] if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
+                                else statement.decorator_list)]
+    referenced = {node.id for code in module_code for node in ast.walk(code)
+                  if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+    registered = tuple(helper for name, helper in helpers.items() if helper.decorator_list or name in referenced)
     if upgrade is None:
         findings.append("no upgrade()")
     else:
         # #2361 review: an operation moved into a local helper still runs on upgrade; follow the helpers that
         # upgrade() reaches, and flag calls to names that are neither local helpers nor known-safe callables
-        # a helper registered by a decorator (`@event.listens_for(…)`) or by module code (`sa.event.listen(metadata,
-        # "after_create", _rewrite)` at module scope, a class attribute) runs when the framework fires the event during
-        # the upgrade: it is inspected with upgrade(), unless downgrade() reaches it (#2361 review)
-        downgrade_reached = {id(f) for f in _reachable(downgrade, helpers)} if downgrade else set()
-        module_code = [node for statement in tree.body
-                       for node in ([statement] if not isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef))
-                                    else statement.decorator_list)]
-        referenced = {node.id for code in module_code for node in ast.walk(code)
-                      if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
-        registered = tuple(helper for name, helper in helpers.items()
-                           if (helper.decorator_list or name in referenced) and id(helper) not in downgrade_reached)
         for function in _reachable(upgrade, helpers, registered):
             loops = _loop_bindings(function)
             local_constants, local_values = _local_bindings(function, constants, values, loops, rendered)
@@ -1647,7 +1646,7 @@ def revision_findings(source: str) -> list[str]:
                     findings.append(f"upgrade() calls an uninspected helper: {node.func.id}")
     # SQL text anywhere except in downgrade() and in helpers only downgrade() reaches: module constants are
     # often executed by upgrade()
-    upgrade_side = {id(function) for function in _reachable(upgrade, helpers)} if upgrade else set()
+    upgrade_side = {id(function) for function in _reachable(upgrade, helpers, registered)} if upgrade else set()
     downgrade_only = [function for function in (_reachable(downgrade, helpers) if downgrade else [])
                       if id(function) not in upgrade_side]
     skip = {id(node) for function in downgrade_only for node in ast.walk(function)}
