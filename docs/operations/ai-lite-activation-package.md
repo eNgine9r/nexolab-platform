@@ -17,15 +17,15 @@ The same frontend serves LAN and `:443` (ADR 0013), so both entrances get the as
 
 ## Candidate
 
-| Item             | Value                                                                                                                                                                                                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source           | `main` `41f3377ecba2c53d4b5554dc1fb8616054401ba0`                                                                                                                                                                                                                                     |
-| Build            | Frontend Release Artifact run `49153753440` («… assistant=on»)                                                                                                                                                                                                                        |
-| Build inputs     | `api_base_url=same-origin`, `websocket_url=same-origin`, `auth_provider=local`, `assistant=on`, no `external_origin`                                                                                                                                                                  |
-| Artifact         | `nexolab-frontend-release-41f3377ecba2c53d4b5554dc1fb8616054401ba0-arm64` (artifact 16693255859, 232.6 MB), ZIP SHA-256 `afc2d40076f5cd05f82bac752d27d5791c9e078f56d67524ec0b9b7deb6131de` (equals the GitHub digest)                                                                 |
-| Build ID         | `r_AR-CcWRBWsv4LfvZXzv`                                                                                                                                                                                                                                                               |
-| CI               | `main` run 49153651267 GREEN on the exact head                                                                                                                                                                                                                                        |
-| Verified locally | ZIP digest and CRC, all 12 internal checksums, `linux/arm64`, Node 22.23.1, runtime contract same-origin / local / `external_https_stage=false`, public contract `PASS` (`no-absolute-host-origin`), source and build ID; the compiled client chunks carry `assistantEnabled(e="on")` |
+| Item             | Value                                                                                                                                                                                                                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source           | `main` `f896f8b20d0faef8e3a1c1d5327a07d3802cffba`                                                                                                                                                                                                                                                                   |
+| Build            | Frontend Release Artifact run `49157771032` («… assistant=on»)                                                                                                                                                                                                                                                      |
+| Build inputs     | `api_base_url=same-origin`, `websocket_url=same-origin`, `auth_provider=local`, `assistant=on`, no `external_origin`                                                                                                                                                                                                |
+| Artifact         | `nexolab-frontend-release-f896f8b20d0faef8e3a1c1d5327a07d3802cffba-arm64` (artifact 16694527623, 232.7 MB), ZIP SHA-256 `d6cb02fc3e4e6085d99591339a53f90ac9e609585dbbbfe1c219757add3162b9` (equals the GitHub digest)                                                                                               |
+| Build ID         | `DAzOp9KloHNSRkmgqe5Ox`                                                                                                                                                                                                                                                                                             |
+| CI               | `main` run 49157719557 GREEN on the exact head                                                                                                                                                                                                                                                                      |
+| Verified locally | ZIP digest and CRC, all 12 internal checksums, `linux/arm64`, Node 22.23.1, runtime contract same-origin / local / `external_https_stage=false`, public contract `PASS` (`no-absolute-host-origin`), source and build ID; the compiled client chunks carry `assistantEnabled(e="on")` and the rule-based conclusion |
 
 **Changes since the live frontend `42cb3a3a`** (only frontend code ships):
 
@@ -33,7 +33,8 @@ The same frontend serves LAN and `:443` (ADR 0013), so both entrances get the as
   - defrost cycles (#2403);
   - energy (#2421), which needs the new backend;
   - statistics on the current backend (#2423);
-  - the build switch (#2424).
+  - the build switch (#2424);
+  - the rule-based engineering conclusion (#2426).
 - **Sign-in:**
   - the redesigned login page (#2379, #2381);
   - the opt-in Google entry for named users, on its own page `/login/google` (#2371, #2386), which reports «вимкнено» while the backend does not offer it;
@@ -41,25 +42,25 @@ The same frontend serves LAN and `:443` (ADR 0013), so both entrances get the as
 
 ## What works on the deployed backend `75ceb465`
 
-| Question (examples)                                                | On `75ceb465` now                                                                      | After the backend release (`0c784d15`) |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | -------------------------------------- |
-| «Яка зараз температура у вітрині К.115?»                           | yes (`telemetry/latest`)                                                               | yes                                    |
-| «Мінімальна, максимальна, середня температура за добу», «розкид»   | yes: raw history, server algorithm ported (#2423), at most 125 000 readings per answer | yes, aggregated history                |
-| «Порівняй температуру сьогодні і вчора»                            | yes (raw history)                                                                      | yes                                    |
-| «Побудуй графік температури за 6 годин»                            | yes (raw history, ≤ 240 points)                                                        | yes                                    |
-| «Якість даних датчиків за добу» (coverage, gaps, invalid readings) | temperatures and pressures; other sensors named as not checked                         | all sensors                            |
-| «Робочий цикл компресора», «скільки пусків», «напрацювання»        | yes (`compressor.speed`)                                                               | yes                                    |
-| «Тиск кипіння / конденсації за добу»                               | yes (raw pressure history)                                                             | yes                                    |
-| «Перегрів, переохолодження, температури насичення зараз»           | yes (refrigeration circuits, the existing thermodynamic engine)                        | yes                                    |
-| «Скільки було відтайок за добу»                                    | yes (controller state)                                                                 | yes                                    |
-| «Скільки електроенергії спожила вітрина»                           | **no:** answers that the meter links arrive with the backend update                    | yes (migration `0044`)                 |
-| «Напиши інженерний висновок»                                       | the measured facts only, under «Модель недоступна»                                     | same                                   |
+| Question (examples)                                                | On `75ceb465` now                                                                                                                                                                                                                                | After the backend release (`0c784d15`) |
+| ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| «Яка зараз температура у вітрині К.115?»                           | yes (`telemetry/latest`)                                                                                                                                                                                                                         | yes                                    |
+| «Мінімальна, максимальна, середня температура за добу», «розкид»   | yes: raw history, server algorithm ported (#2423), at most 125 000 readings per answer                                                                                                                                                           | yes, aggregated history                |
+| «Порівняй температуру сьогодні і вчора»                            | yes (raw history)                                                                                                                                                                                                                                | yes                                    |
+| «Побудуй графік температури за 6 годин»                            | yes (raw history, ≤ 240 points)                                                                                                                                                                                                                  | yes                                    |
+| «Якість даних датчиків за добу» (coverage, gaps, invalid readings) | temperatures and pressures; other sensors named as not checked                                                                                                                                                                                   | all sensors                            |
+| «Робочий цикл компресора», «скільки пусків», «напрацювання»        | yes (`compressor.speed`)                                                                                                                                                                                                                         | yes                                    |
+| «Тиск кипіння / конденсації за добу»                               | yes (raw pressure history)                                                                                                                                                                                                                       | yes                                    |
+| «Перегрів, переохолодження, температури насичення зараз»           | yes (refrigeration circuits, the existing thermodynamic engine)                                                                                                                                                                                  | yes                                    |
+| «Скільки було відтайок за добу»                                    | yes (controller state)                                                                                                                                                                                                                           | yes                                    |
+| «Скільки електроенергії спожила вітрина»                           | **no:** answers that the meter links arrive with the backend update                                                                                                                                                                              | yes (migration `0044`)                 |
+| «Напиши інженерний висновок»                                       | the measured facts and a rule-based conclusion (#2426): sensors without data, incomplete data, invalid readings, late bindings, the spread of averages, each with causes as hypotheses and checks; no regime judgement without configured limits | same                                   |
 
 Not offered by Fast Mode:
 
 - superheat or subcooling over a period;
 - a breakdown by hour or day;
-- conclusions with causes.
+- a judgement of the regime against limits (none are configured for the assistant).
 
 Asked for these, the assistant says so and substitutes nothing.
 
@@ -91,7 +92,7 @@ The assistant is read-only (AI-09, `docs/architecture/ai-lite-security-acceptanc
 
 ## Release gates (ADR 0014, `scripts/classify-release-gate.py`)
 
-`--component frontend --from 42cb3a3a --to 41f3377ecba2c53d4b5554dc1fb8616054401ba0 --backend-deployed 75ceb465` reports **critical-infra**.
+`--component frontend --from 42cb3a3a --to f896f8b20d0faef8e3a1c1d5327a07d3802cffba --backend-deployed 75ceb465` reports **critical-infra**.
 
 - **Where it comes from.** The category comes only from five Compose files and `offline-bundle.yml` (#2370, Docker log limits). The classifier counts Compose for every component. This artifact does not contain them, and `deploy.https-frontend` does not apply them: they ship with the backend window.
 - **Frontend paths alone.** The paths this artifact contains classify as `frontend`:
@@ -106,8 +107,8 @@ The assistant is read-only (AI-09, `docs/architecture/ai-lite-security-acceptanc
 
 ## Steps (the agent runs them through the Operator Broker after the owner's approval in words)
 
-1. Stage the ZIP as `~/operator-inbox/afc2d40076f5cd05f82bac752d27d5791c9e078f56d67524ec0b9b7deb6131de.zip` (mode 444): **done** 2026-12-13.
-2. Run `deploy.https-frontend phase=prepare artifact_sha256=afc2d40076f5cd05f82bac752d27d5791c9e078f56d67524ec0b9b7deb6131de expect_source=41f3377ecba2c53d4b5554dc1fb8616054401ba0 expect_build=r_AR-CcWRBWsv4LfvZXzv`. It expects `PREPARE_PASS`.
+1. Stage the ZIP as `~/operator-inbox/d6cb02fc3e4e6085d99591339a53f90ac9e609585dbbbfe1c219757add3162b9.zip` (mode 444): **done** 2026-12-13. The first candidate `41f3377e` (ZIP `afc2d400…`, without #2426) is superseded; its staged ZIP is unused.
+2. Run `deploy.https-frontend phase=prepare artifact_sha256=d6cb02fc3e4e6085d99591339a53f90ac9e609585dbbbfe1c219757add3162b9 expect_source=f896f8b20d0faef8e3a1c1d5327a07d3802cffba expect_build=DAzOp9KloHNSRkmgqe5Ox`. It expects `PREPARE_PASS`.
 3. Run `deploy.https-frontend phase=execute` with the same arguments, plus `expect_current_source=42cb3a3a8adf4aeac2420b763e3ab09a2377ffef` and `expect_current_build=YHcuSbhGBQwkBfBFAvrcn`. It expects `HTTPS_FRONTEND_GREEN`. A failed check rolls back by itself.
 4. Agent checks:
    - LAN and `:3105` report the same identity;
@@ -122,7 +123,7 @@ The assistant is read-only (AI-09, `docs/architecture/ai-lite-security-acceptanc
 ## Rollback
 
 - **Automatic.** `execute` rolls back by itself on a failed check.
-- **Manual.** `deploy.https-frontend phase=rollback expect_current_source=41f3377ecba2c53d4b5554dc1fb8616054401ba0 expect_current_build=r_AR-CcWRBWsv4LfvZXzv` returns `:3105` (LAN and `:443`) to `42cb3a3a` / `YHcuSbhGBQwkBfBFAvrcn`, whose ZIP `93f4261b…` and release directory are present.
+- **Manual.** `deploy.https-frontend phase=rollback expect_current_source=f896f8b20d0faef8e3a1c1d5327a07d3802cffba expect_current_build=DAzOp9KloHNSRkmgqe5Ox` returns `:3105` (LAN and `:443`) to `42cb3a3a` / `YHcuSbhGBQwkBfBFAvrcn`, whose ZIP `93f4261b…` and release directory are present.
 - **Turning the assistant off** is the same rollback, or a later build with `assistant=off`.
 - **Nothing else to undo.** No backend, database or agent state changes.
 

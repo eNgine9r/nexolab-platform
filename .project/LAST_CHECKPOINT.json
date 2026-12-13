@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T19:50:00Z",
+  "timestamp": "2026-12-13T20:45:00Z",
   "actor": "claude",
-  "event": "Owner priority change: AI Assistant activation. #2423 (statistics on the deployed backend 75ceb465 from raw history) and #2424 (release switch) merged; same-origin frontend 41f3377e with the assistant on built (run 49153753440), verified and staged; activation waits for the owner's approval in words.",
+  "event": "AI-06 rule-based engineering conclusion merged (#2426); the AI Lite activation candidate is now f896f8b2 (run 49157771032, ZIP d6cb02fc…, build DAzOp9KloHNSRkmgqe5Ox), verified and staged; it supersedes 41f3377e. Activation waits for the owner's approval in words.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Owner: approve in words the AI Lite activation (41f3377e, ZIP afc2d400…, build r_AR-CcWRBWsv4LfvZXzv); agent then runs deploy.https-frontend prepare/execute and the post-checks. Backend: B0 plan and copy C (owner), then the single B3 command; the Stage A set is fresh until ~2026-12-14 19:00 UTC.",
+  "next_action": "Owner: approve in words the AI Lite activation (f896f8b2, ZIP d6cb02fc…, build DAzOp9KloHNSRkmgqe5Ox); agent then runs deploy.https-frontend prepare/execute and the post-checks; the same release carries the redesign for the site acceptance sheet (A3–A6, A8–A11). Backend: B0 plan and copy C (owner), then the single B3 command; the Stage A set is fresh until ~2026-12-14 19:00 UTC.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6891,11 +6891,11 @@
   },
   "ai_activation_2288": {
     "date": "2026-12-13",
-    "source": "41f3377ecba2c53d4b5554dc1fb8616054401ba0",
-    "build": "r_AR-CcWRBWsv4LfvZXzv",
-    "zip_sha256": "afc2d40076f5cd05f82bac752d27d5791c9e078f56d67524ec0b9b7deb6131de",
-    "workflow_run": 49153753440,
-    "main_ci_run": 49153651267,
+    "source": "f896f8b20d0faef8e3a1c1d5327a07d3802cffba",
+    "build": "DAzOp9KloHNSRkmgqe5Ox",
+    "zip_sha256": "d6cb02fc3e4e6085d99591339a53f90ac9e609585dbbbfe1c219757add3162b9",
+    "workflow_run": 49157771032,
+    "main_ci_run": 49157719557,
     "staged": "~/operator-inbox/<zip_sha256>.zip (mode 444)",
     "rollback_to": {
       "source": "42cb3a3a8adf4aeac2420b763e3ab09a2377ffef",
@@ -6903,6 +6903,10 @@
     },
     "release_gate": "classifier critical-infra only from five Compose files and offline-bundle.yml (#2370), not in this artifact and not applied by deploy.https-frontend; the shipped paths classify as frontend; owner decides",
     "package": "docs/operations/ai-lite-activation-package.md",
-    "status": "waiting_for_owner_approval"
+    "status": "waiting_for_owner_approval",
+    "superseded": {
+      "source": "41f3377ecba2c53d4b5554dc1fb8616054401ba0",
+      "zip_sha256": "afc2d40076f5cd05f82bac752d27d5791c9e078f56d67524ec0b9b7deb6131de"
+    }
   }
 }
