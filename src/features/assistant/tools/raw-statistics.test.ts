@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { HistoryAggregateRawRow } from "@/lib/telemetry/history-aggregate";
 
-import { intervalStatistics, rawStatisticsSeries } from "./raw-statistics";
+import { epochMicroseconds, epochMsHalfUp, intervalStatistics, rawStatisticsSeries } from "./raw-statistics";
 
 const row = (ms: number, value: number | null, quality = "valid"): HistoryAggregateRawRow => [
   ms,
@@ -88,5 +88,40 @@ describe("statistics from raw readings, as the server computes them (#2283, AI-0
     expect(series.unit).toBe("degC");
     expect(series.raw.map(([, value]) => value)).toEqual([3, 5]);
     expect(series.statistics).toMatchObject({ minimum: 3, maximum: 5, valid_count: 2 });
+  });
+
+  it("rounds and orders readings as the server does, and includes the period's end (#2423 review)", () => {
+    expect(epochMicroseconds("2026-12-11T10:00:00.000600Z") % 1_000_000).toBe(600);
+    expect(epochMicroseconds("2026-12-11T12:00:00.000600+02:00")).toBe(
+      epochMicroseconds("2026-12-11T10:00:00.000600Z"),
+    );
+    expect(epochMsHalfUp(epochMicroseconds("2026-12-11T10:00:00.000600Z")) % 1000).toBe(1);
+    expect(epochMsHalfUp(epochMicroseconds("2026-12-11T10:00:00.000499Z")) % 1000).toBe(0);
+    const at = (iso: string, value: number, id: string) =>
+      ({
+        event_id: id,
+        node_id: "edge-01",
+        equipment_id: "dev",
+        channel_id: "S01",
+        metric: "temperature",
+        unit: "degC",
+        captured_at: iso,
+        value,
+        quality: "valid",
+        alarm: null,
+      }) as never;
+    const key = { node_id: "edge-01", equipment_id: "dev", channel_id: "S01", metric: "temperature" };
+    const toMs = Date.parse("2026-12-11T10:00:00.002Z");
+    const series = rawStatisticsSeries(
+      key,
+      [
+        at("2026-12-11T10:00:00.001100Z", 10, "b"), // the same server millisecond (1), but later: not counted
+        at("2026-12-11T10:00:00.000600Z", 4, "a"), // rounds half up to millisecond 1, first in exact time
+        at("2026-12-11T10:00:00.002000Z", 5, "c"), // exactly at the end: included, as the aggregate API does
+        at("2026-12-11T10:00:00.002001Z", 99, "d"), // after the end: excluded
+      ],
+      { fromMs: Date.parse("2026-12-11T10:00:00Z"), toMs },
+    );
+    expect(series.statistics).toMatchObject({ valid_count: 2, minimum: 4, maximum: 5, valid_sum: 9 });
   });
 });

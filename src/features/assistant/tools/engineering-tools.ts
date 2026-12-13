@@ -491,7 +491,8 @@ export async function getStatistics(context: ToolContext, params: Record<string,
               channel_id: key.channel_id,
               metric: key.metric,
             },
-            { from: seriesRange.from, to: seriesRange.to },
+            // #2423 review: the raw API excludes `to`, the aggregate includes it; one millisecond more, then filtered
+            { from: seriesRange.from, to: new Date(seriesRange.to.getTime() + 1) },
             { signal: context.signal, maxRows: Math.max(1, RAW_STATISTICS_MAX_ROWS - rawRows) },
             (rows) => {
               for (const row of rows) samples.push(row as unknown as TelemetrySample);
@@ -504,7 +505,10 @@ export async function getStatistics(context: ToolContext, params: Record<string,
         }
         rawRows += samples.length;
         answered.push({
-          item: rawStatisticsSeries(key, samples),
+          item: rawStatisticsSeries(key, samples, {
+            fromMs: seriesRange.from.getTime(),
+            toMs: seriesRange.to.getTime(),
+          }),
           range: seriesRange,
           boundedSince:
             seriesRange.from.getTime() > range.from.getTime() ? seriesRange.from.toISOString() : null,

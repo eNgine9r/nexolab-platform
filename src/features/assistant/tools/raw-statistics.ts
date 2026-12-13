@@ -71,10 +71,36 @@ export function intervalStatistics(rows: readonly HistoryAggregateRawRow[]): His
   };
 }
 
-/** The raw readings of one series as the server's raw-mode series: rows in captured order and their statistics. */
+const TIMESTAMP = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})$/i;
+
+/**
+ * #2423 review: a timestamp in exact microseconds since the epoch (PostgreSQL keeps microseconds; `Date.parse` drops
+ * them), or NaN.
+ */
+export function epochMicroseconds(value: string): number {
+  const match = TIMESTAMP.exec(value);
+  if (!match) return Number.NaN;
+  const seconds = Date.parse(`${match[1]}${match[3].toUpperCase() === "Z" ? "Z" : match[3]}`);
+  if (!Number.isFinite(seconds)) return Number.NaN;
+  const fraction = Number((match[2] ?? "").slice(0, 6).padEnd(6, "0"));
+  return seconds * 1000 + fraction;
+}
+
+/** The server's `epoch_ms`: milliseconds rounded half up from exact microseconds. */
+export function epochMsHalfUp(microseconds: number): number {
+  return Math.floor((microseconds + 500) / 1000);
+}
+
+/**
+ * The raw readings of one series as the server's raw-mode series: rows in captured order and their statistics.
+ * #2423 review: the period is the aggregate API's, `from <= captured_at <= to` (the raw history API excludes `to`, so the
+ * caller reads one millisecond past it), and readings are ordered and rounded as the server does (exact time, then
+ * event id; milliseconds half up), so the first reading of a millisecond is the server's.
+ */
 export function rawStatisticsSeries(
   key: HistorySeriesKey,
   samples: readonly TelemetrySample[],
+  period?: { fromMs: number; toMs: number },
 ): HistoryAggregateSeries {
   const own = samples
     .filter(
@@ -84,9 +110,18 @@ export function rawStatisticsSeries(
         sample.channel_id === key.channel_id &&
         sample.metric === key.metric,
     )
-    .map((sample) => ({ sample, ms: Date.parse(sample.captured_at) }))
-    .filter(({ ms }) => Number.isFinite(ms))
-    .sort((a, b) => a.ms - b.ms || a.sample.event_id.localeCompare(b.sample.event_id));
+    .map((sample) => ({ sample, micros: epochMicroseconds(sample.captured_at) }))
+    .filter(
+      ({ micros }) =>
+        Number.isFinite(micros) &&
+        (!period || (micros >= period.fromMs * 1000 && micros <= period.toMs * 1000)),
+    )
+    .sort(
+      (a, b) =>
+        a.micros - b.micros ||
+        (a.sample.event_id < b.sample.event_id ? -1 : a.sample.event_id > b.sample.event_id ? 1 : 0),
+    )
+    .map(({ sample, micros }) => ({ sample, ms: epochMsHalfUp(micros) }));
   const raw: HistoryAggregateRawRow[] = own.map(({ sample, ms }) => [
     ms,
     typeof sample.value === "number" && Number.isFinite(sample.value) ? sample.value : null,
