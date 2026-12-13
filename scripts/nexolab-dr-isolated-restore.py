@@ -2645,7 +2645,7 @@ class Restore:
             receipt["rpo_rto"] = compute_rpo_rto(backup_created_at=backup_created, restore_started_at=restore_started,
                                                  ready_at=ready_at, newest_data_at=newest, objectives=objectives)
             if config.release_rehearsal is not None:
-                receipt["release_rehearsal"] = self.rehearse_release(dashboards)
+                receipt["release_rehearsal"] = self.rehearse_release(dashboards, app.get("dashboards", []))
         except BaseException as exc:
             receipt["error"] = {"type": type(exc).__name__, "message": str(exc)[:500]}
             receipt["plaintext_removed_after_failure"] = not plaintext_dir.exists()
@@ -2680,8 +2680,13 @@ class Restore:
         self.docker(*self._alembic_base(image), "alembic", *args, timeout=3600)
         return round(time.monotonic() - started, 3)
 
-    def _staged_probe(self, prefix: str, dashboards: list[dict[str, str]], into: Checks) -> dict[str, Any]:
-        """The backup check's own API probes, recorded under ``prefix`` in the rehearsal's checks only."""
+    def _staged_probe(self, prefix: str, dashboards: list[dict[str, str]], into: Checks,
+                      baseline: list[dict[str, Any]], exact: bool) -> dict[str, Any]:
+        """The backup check's own API probes, recorded under ``prefix`` in the rehearsal's checks only.
+
+        #2405 review: every dashboard the verified restore served must be served again. The candidate must answer
+        each read and CSV export with 200 and the same number of rows (its CSV format may differ); the previous image
+        on the downgraded copy must return byte-identical CSV and view settings."""
         stage = Checks()
         self.checks = stage
         try:
@@ -2692,11 +2697,23 @@ class Restore:
             into.items.append({**item, "name": prefix + item["name"]})
         if not stage.items:
             into.add(prefix + "probes_recorded", False, "the API probes recorded no result")
-        return {"dashboards": [{"id": d.get("id"), "status": d.get("status")} for d in data.get("dashboards", [])
-                               if isinstance(d, dict)],
-                "checks": [prefix + item["name"] for item in stage.items]}
+        fields = ("get_status", "csv_status", "csv_rows", "csv_sha256", "view_settings_sha256")
+        served = {d.get("id"): {k: d.get(k) for k in fields} for d in data.get("dashboards", []) if isinstance(d, dict)}
+        compared = []
+        for reference in baseline:
+            got = served.get(reference.get("id")) or {}
+            same = (got.get("csv_sha256") == reference.get("csv_sha256")
+                    and got.get("view_settings_sha256") == reference.get("view_settings_sha256")) if exact else \
+                got.get("csv_rows") == reference.get("csv_rows")
+            compared.append({"id": reference.get("id"), **got, "baseline_csv_rows": reference.get("csv_rows"),
+                             "passed": got.get("get_status") == 200 and got.get("csv_status") == 200 and same})
+        if baseline:
+            into.add(prefix + ("dashboards_identical_to_baseline" if exact else "dashboards_served_like_baseline"),
+                     all(item["passed"] for item in compared), compared)
+        return {"dashboards": compared, "checks": [prefix + item["name"] for item in stage.items]}
 
-    def rehearse_release(self, dashboards: list[dict[str, str]]) -> dict[str, Any]:
+    def rehearse_release(self, dashboards: list[dict[str, str]],
+                         baseline_dashboards: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         """#2405: on the same disposable restored copy, after the restore check passed:
 
         1. the candidate image's ``alembic upgrade head``, timed; row-count changes are recorded;
@@ -2709,6 +2726,7 @@ class Restore:
         """
         spec = self.config.release_rehearsal
         assert spec is not None
+        baseline_dashboards = [d for d in (baseline_dashboards or []) if isinstance(d, dict)]
         block: dict[str, Any] = {
             "issue": 2405, "statement": RELEASE_REHEARSAL_STATEMENT, "status": "FAIL",
             "candidate_image": spec["candidate_image"], "candidate_image_id": spec["candidate_image_id"],
@@ -2744,7 +2762,8 @@ class Restore:
             self.start_telemetry(spec["candidate_image"])
             _, ready = self.wait_ready()
             rehearsal.add("release.candidate_ready", ready.get("database") == "ready", ready)
-            block["candidate_application"] = self._staged_probe("release.candidate.", dashboards, rehearsal)
+            block["candidate_application"] = self._staged_probe("release.candidate.", dashboards, rehearsal,
+                                                                baseline_dashboards, exact=False)
             self._stop_telemetry()
             downgrade_seconds = self._timed_alembic(spec["candidate_image"], "downgrade", spec["rollback_to"])
             downgraded_to = self._revision()
@@ -2766,7 +2785,8 @@ class Restore:
             self.start_telemetry(self.config.images["telemetry"])
             _, ready = self.wait_ready()
             rehearsal.add("release.previous_image_ready", ready.get("database") == "ready", ready)
-            block["previous_application"] = self._staged_probe("release.previous.", dashboards, rehearsal)
+            block["previous_application"] = self._staged_probe("release.previous.", dashboards, rehearsal,
+                                                               baseline_dashboards, exact=True)
         except (RestoreFailed, Refused, OSError, ValueError, KeyError, IndexError) as exc:
             rehearsal.add("release.completed", False, {"error": type(exc).__name__, "message": str(exc)[:400]})
         finally:

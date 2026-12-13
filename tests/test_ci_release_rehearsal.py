@@ -220,6 +220,48 @@ class StageTests(Fixture):
         block = self.rehearsal(cls=cls).run()["release_rehearsal"]
         self.assertEqual(block["failed_checks"], ["release.downgrade_restores_row_counts"])
 
+    def test_dashboards_are_served_again_like_the_verified_restore(self) -> None:
+        """#2405 review: a dashboard read or CSV export failing on the candidate or the previous image fails the
+        rehearsal; the previous image must return the identical CSV."""
+        def board(get=200, csv=200, rows=3, sha="a" * 64):
+            return {"id": "d1", "from": "f", "to": "t", "get_status": get, "csv_status": csv, "csv_rows": rows,
+                    "csv_sha256": sha, "view_settings_sha256": "v"}
+
+        def with_answers(*answers):
+            class Boards(RehearsingRestore):
+                def _compare_dashboards(self, restored, observation):  # the source comparison is not under test
+                    return {"compared": []}
+
+                def probe_application(self, dashboards):
+                    super().probe_application(dashboards)
+                    index = sum(1 for event in self.events if event == ("probe",)) - 1
+                    return {"dashboards": [answers[index]]}
+            return Boards
+
+        good = self.rehearsal(cls=with_answers(board(), board(sha="b" * 64), board())).run()["release_rehearsal"]
+        self.assertEqual(good["status"], "PASS", good["failed_checks"])  # the candidate's CSV format may differ
+        self.assertTrue(good["candidate_application"]["dashboards"][0]["passed"])
+
+    def test_a_failing_candidate_dashboard_fails_the_rehearsal(self) -> None:
+        def board(get=200, csv=200, rows=3, sha="a" * 64):
+            return {"id": "d1", "from": "f", "to": "t", "get_status": get, "csv_status": csv, "csv_rows": rows,
+                    "csv_sha256": sha, "view_settings_sha256": "v"}
+
+        class Boards(RehearsingRestore):
+            answers = (board(), board(csv=500), board(sha="c" * 64))
+
+            def _compare_dashboards(self, restored, observation):
+                return {"compared": []}
+
+            def probe_application(self, dashboards):
+                super().probe_application(dashboards)
+                index = sum(1 for event in self.events if event == ("probe",)) - 1
+                return {"dashboards": [self.answers[index]]}
+
+        block = self.rehearsal(cls=Boards).run()["release_rehearsal"]
+        self.assertEqual(sorted(block["failed_checks"]), ["release.candidate.dashboards_served_like_baseline",
+                                                          "release.previous.dashboards_identical_to_baseline"])
+
     def test_a_failing_upgrade_is_contained_and_reported(self) -> None:
         cls = type("FailingUpgrade", (RehearsingRestore,), {"upgrade_fails": True})
         restore = self.rehearsal(cls=cls)
