@@ -888,20 +888,24 @@ def revision_findings(source: str) -> list[str]:
                         or (isinstance(node, ast.Attribute) and ORM_ATTRIBUTES.match(node.attr))):
                     findings.append("upgrade() writes through an ORM session that cannot be inspected")
                 # #2361 review: a column type change can rewrite or truncate every stored value
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                        and node.func.attr == "alter_column"
+                # the called name, whether written op.drop_table(...) or drop_table(...) after
+                # `from alembic.op import drop_table` (#2361 review): every operation check applies to both
+                callee = (node.func.attr if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                          else node.func.id if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) else None)
+                if (callee == "alter_column"
                         and any(k.arg in ("type_", "postgresql_using") or k.arg is None for k in node.keywords)):
                     findings.append("upgrade() changes a column type (values may be rewritten)")
                 if isinstance(node, ast.Attribute) and (node.attr in DESTRUCTIVE_OPS or (
                         DESTRUCTIVE_VERB.search(_snake(node.attr)) and _snake(node.attr) not in SCHEMA_ONLY_DROPS)):
                     findings.append(f"upgrade() calls {node.attr}")
-                if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
-                        and _executes(node.func.attr)
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and (callee in DESTRUCTIVE_OPS or (
+                        DESTRUCTIVE_VERB.search(_snake(callee)) and _snake(callee) not in SCHEMA_ONLY_DROPS)):
+                    findings.append(f"upgrade() calls {callee}")
+                if (callee is not None and _executes(callee)
                         and not all(_inspectable(sql, local_constants, loops, local_values, rendered)
                                     for sql in _sql_arguments(node))):
                     findings.append("upgrade() executes an expression that cannot be inspected")
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
-                        _executes(node.func.attr):
+                if callee is not None and _executes(callee):
                     rendered.extend(_complete_literals(_sql_arguments(node)))
                 # #2361 review: an imported name is judged by where it comes from, before any safe-name exemption
                 # (`from legacy import backfill as text` is not sqlalchemy's text)

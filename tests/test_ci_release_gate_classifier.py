@@ -181,6 +181,16 @@ class RevisionTests(unittest.TestCase):
         safe_text = crg.revision_findings(revision('    op.execute(text("SELECT 1"))', '    op.execute("SELECT 2")',
                                                    "from sqlalchemy import text\n"))
         self.assertEqual(safe_text, [])
+        for prelude, call, finding in (
+                ("from alembic.op import drop_table\n", 'drop_table("old_data")', "upgrade() calls drop_table"),
+                ("from alembic.op import execute\n", 'execute("DROP" + " TABLE x")',
+                 "upgrade() executes an expression that cannot be inspected"),
+                ("from alembic.op import execute\n", 'execute("DELETE FROM t")', "destructive SQL outside downgrade(): DELETE FROM"),
+                ("from alembic.op import alter_column\n", 'alter_column("t", "c", type_=sa.Integer())',
+                 "upgrade() changes a column type (values may be rewritten)")):
+            with self.subTest(call=call):
+                found = crg.revision_findings(revision(f"    {call}", '    op.create_table("old_data")', prelude))
+                self.assertIn(finding, found)
         for name in ("alter_column", "bulk_insert", "execute"):
             with self.subTest(name=name):
                 named = crg.revision_findings(revision(f"    legacy_migrations.{name}(op.get_bind())",
