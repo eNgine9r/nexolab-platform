@@ -832,6 +832,9 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     for (const question of [
       // #2283 review: a temperature statistic restricted to defrost is not a count of defrosts
       "Average temperature of CoolesSlim during defrost yesterday",
+      "Energy consumed by CoolesSlim during defrost yesterday",
+      "Minimum defrost duration of CoolesSlim yesterday",
+      "Найкоротша відтайка вітрини за добу",
       "Середня температура вітрини під час відтайки вчора",
       "Compare defrosts of CoolesSlim yesterday and today",
       "How many defrosts of CoolesSlim yesterday while the door is open?",
