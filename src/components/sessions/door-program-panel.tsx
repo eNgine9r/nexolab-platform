@@ -3,6 +3,7 @@
 import { ChevronDown, DoorOpen, Wifi } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { usePlatformAccount } from "@/components/dashboard/platform-account-boundary";
+import { isLeaveConfirmed, useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 import { hasPermission } from "@/features/security/security-session";
 import { createSessionApiClient } from "@/lib/sessions/api-client";
 import {
@@ -10,12 +11,15 @@ import {
   canPrepareProgram,
   doorTiming,
   isDoorProgram,
+  startStillValid,
+  standStart,
   sameProgram,
   savedProgram,
   type DoorProgram,
 } from "@/lib/sessions/door-program";
 import { SessionClientError } from "@/lib/sessions/runtime-config";
 import type { LaboratorySession } from "@/lib/sessions/types";
+import { DoorReviewFields } from "./door-review-fields";
 import { useDoorKiosk } from "./use-door-kiosk";
 
 const fields = [
@@ -26,9 +30,30 @@ const fields = [
 ] as const;
 const control =
   "min-h-10 w-full min-w-0 rounded-lg border border-slate-400/25 bg-[#0b203b] px-3 py-2 text-sm text-white focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:text-slate-300";
-const number = new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 1 });
+const seconds = new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 1 });
+const number = new Intl.NumberFormat("uk-UA", { maximumFractionDigits: 2 });
 
-type Props = { session: LaboratorySession; busy: boolean; offline: boolean; refresh: () => void };
+type Props = {
+  session: LaboratorySession;
+  busy: boolean;
+  offline: boolean;
+  refresh: () => void;
+  standalone?: { template: DoorProgram | null; kiosk: ReturnType<typeof useDoorKiosk> };
+};
+
+export function useDoorDraft(dirty: boolean) {
+  useUnsavedChanges(dirty);
+  useEffect(() => {
+    if (!dirty) return;
+    function warn(event: BeforeUnloadEvent) {
+      if (isLeaveConfirmed()) return;
+      event.preventDefault();
+      event.returnValue = true;
+    }
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+}
 
 export function DoorProgramPanel(props: Props) {
   const account = usePlatformAccount();
@@ -59,6 +84,7 @@ export function DoorProgramPanel(props: Props) {
 type Draft = { version: number; value: DoorProgram };
 function ProgramEditor({
   session: snapshot,
+  standalone,
   busy,
   offline,
   refresh,
@@ -82,15 +108,37 @@ function ProgramEditor({
   const { organization_id: organization, lock_version: version } = session;
   const removing = removeVersion === version;
   const saved = savedProgram(session);
-  const kiosk = useDoorKiosk(canSend ? organization : "");
-  const value = draft?.value ?? saved ?? DEFAULT_PROGRAM;
+  const localKiosk = useDoorKiosk(!standalone && canSend ? organization : "");
+  const kiosk = standalone?.kiosk ?? localKiosk;
+  const value: DoorProgram = draft?.value ?? saved ?? DEFAULT_PROGRAM;
+  const [now, setNow] = useState(() => Date.now());
+  const startAt = value.review?.start_local ? standStart(value.review.start_local) : null;
+  useEffect(() => {
+    if (startAt === null || now >= startAt) return;
+    const update = () => setNow(Date.now());
+    const clock = window.setTimeout(update, Math.min(2_147_483_647, Math.max(0, startAt - Date.now())));
+    window.addEventListener("focus", update);
+    return () => {
+      window.clearTimeout(clock);
+      window.removeEventListener("focus", update);
+    };
+  }, [startAt, now]);
   const stale = draft !== null && draft.version !== version;
   const valid = isDoorProgram(value);
-  const disabled = busy || pending || offline || saved === undefined || kiosk.status === "sending";
+  const expired = startAt !== null && now >= startAt;
+  const disabled =
+    busy ||
+    pending ||
+    offline ||
+    saved === undefined ||
+    kiosk.status === "sending" ||
+    (Boolean(standalone) && kiosk.status === "received");
   const changed = !sameProgram(saved ?? null, value);
+  useDoorDraft(Boolean(draft && changed));
   const paired = canSend && kiosk.status === "ready";
 
   function edit(next: DoorProgram) {
+    setNow(Date.now());
     setDraft({ version: draft?.version ?? version, value: next });
     setFailure("");
     setRemoveVersion(null);
@@ -106,6 +154,10 @@ function ProgramEditor({
       (action === "send" ? !paired || !saved || changed : !editable)
     )
       return;
+    if (action !== "clear" && !startStillValid(value, Date.now())) {
+      setNow(Date.now());
+      return;
+    }
     const controller = new AbortController();
     request.current = controller;
     const release = begin();
@@ -134,7 +186,10 @@ function ProgramEditor({
         return;
       }
       if (action === "send") {
-        if (!plan) return;
+        if (!plan || !startStillValid(plan, Date.now())) {
+          setNow(Date.now());
+          return;
+        }
         setSentVersion(version);
         kiosk.send({
           organization_id: organization,
@@ -169,7 +224,11 @@ function ProgramEditor({
   }
 
   return (
-    <details data-testid="door-program" className="group/program panel min-w-0 text-xs text-slate-300">
+    <details
+      open={standalone ? true : undefined}
+      data-testid="door-program"
+      className="group/program panel min-w-0 text-xs text-slate-300"
+    >
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 focus-visible:outline-2 focus-visible:outline-cyan-300 sm:px-5">
         <DoorOpen className="size-5 shrink-0 text-cyan-300" aria-hidden />
         <span className="flex flex-1 flex-wrap items-center gap-x-3 gap-y-1">
@@ -197,44 +256,20 @@ function ProgramEditor({
           <p role="alert">Формат програми невідомий. Редагування та передавання заблоковано.</p>
         ) : (
           <>
-            <fieldset
+            <DoorProgramFields
+              value={value}
               disabled={!editable || disabled || stale}
-              className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-5"
-            >
-              <label className="col-span-2 grid content-between gap-1.5 lg:col-span-1">
-                Профіль
-                <select
-                  className={control}
-                  data-testid="door-mode"
-                  value={value.mode}
-                  onChange={(e) => edit({ ...value, mode: e.target.value === "MT" ? "MT" : "LT" })}
-                >
-                  <option value="MT">MT · середня</option>
-                  <option value="LT">LT · низька</option>
-                </select>
-              </label>
-              {fields.map(([key, label, min, max, step, id]) => (
-                <label key={key} className="grid min-w-0 content-between gap-1.5">
-                  {label}
-                  <input
-                    data-testid={id}
-                    type="number"
-                    className={control}
-                    min={min}
-                    max={max}
-                    step={step}
-                    value={Number.isFinite(value[key]) ? value[key] : ""}
-                    required
-                    onChange={(e) => edit({ ...value, [key]: e.target.valueAsNumber })}
-                  />
-                </label>
-              ))}
-            </fieldset>
-            {valid ? (
-              <ProgramPreview program={value} />
-            ) : (
-              <p role="alert" className="text-amber-300">
-                Вкажіть 1–5 дверей, 1–168 цілих годин і час руху 0–60 с із кроком 0,1 с.
+              edit={edit}
+              sessionOptions
+            />
+            {value.review && standalone?.template && editable && (
+              <p className="text-slate-400">
+                Шаблон змінює лише п’ять основних полів. Перевірте додаткові налаштування цієї сесії окремо.
+              </p>
+            )}
+            {expired && canPrepareProgram(session) && (
+              <p className="text-amber-200" role="alert">
+                Запланований час минув. Укажіть майбутній час за Києвом або вимкніть відкладений старт.
               </p>
             )}
             <div className="flex flex-wrap items-center gap-2">
@@ -243,10 +278,23 @@ function ProgramEditor({
                   type="button"
                   className="primary-button"
                   data-testid="door-save"
-                  disabled={disabled || !valid || stale || !changed}
+                  disabled={disabled || !valid || expired || stale || !changed}
                   onClick={() => void perform("save")}
                 >
                   Зберегти програму
+                </button>
+              )}
+              {editable && standalone?.template && (
+                <button
+                  type="button"
+                  className="secondary-button"
+                  data-testid="door-apply-template"
+                  disabled={disabled || stale || Boolean(draft && changed)}
+                  onClick={() => {
+                    if (standalone.template) edit({ ...value, ...standalone.template });
+                  }}
+                >
+                  Застосувати шаблон
                 </button>
               )}
               {draft && (
@@ -288,7 +336,7 @@ function ProgramEditor({
                   type="button"
                   className="primary-button"
                   data-testid="door-send"
-                  disabled={disabled || stale || changed || removing}
+                  disabled={disabled || expired || stale || changed || removing}
                   onClick={() => void perform("send")}
                 >
                   Передати в кіоск
@@ -317,7 +365,7 @@ function ProgramEditor({
             <div className="flex items-start gap-2 leading-5 text-slate-400">
               <Wifi className="mt-0.5 size-4 shrink-0 text-cyan-300" aria-hidden />
               <div>
-                {canSend && kiosk.status === "received" && (
+                {canSend && sentVersion !== null && kiosk.status === "received" && (
                   <p role="status" className="text-cyan-200">
                     Кіоск отримав версію {sentVersion} для перегляду. Поверніться до кіоску й звірте
                     параметри.
@@ -331,18 +379,20 @@ function ProgramEditor({
                     Доставку не підтверджено. Повторно відкрийте вибір програми зі стенда.
                   </p>
                 )}
-                {canSend && ["ready", "received", "expired", "failed"].includes(kiosk.status) && (
-                  <button
-                    type="button"
-                    className="secondary-button my-2"
-                    disabled={pending || Boolean(draft && changed)}
-                    onClick={() => {
-                      if (window.opener) window.close();
-                    }}
-                  >
-                    Повернутися на стенд
-                  </button>
-                )}
+                {!standalone &&
+                  canSend &&
+                  ["ready", "received", "expired", "failed"].includes(kiosk.status) && (
+                    <button
+                      type="button"
+                      className="secondary-button my-2"
+                      disabled={pending || Boolean(draft && changed)}
+                      onClick={() => {
+                        if (window.opener) window.close();
+                      }}
+                    >
+                      Повернутися на стенд
+                    </button>
+                  )}
                 {canSend && kiosk.status === "unavailable" && (
                   <p>
                     На Raspberry Pi стенда підключіться до Wi-Fi лабораторії. У кіоску натисніть «Вибрати
@@ -359,28 +409,98 @@ function ProgramEditor({
   );
 }
 
+export function DoorProgramFields({
+  value,
+  disabled,
+  edit,
+  sessionOptions = false,
+}: {
+  value: DoorProgram;
+  sessionOptions?: boolean;
+  disabled: boolean;
+  edit: (value: DoorProgram) => void;
+}) {
+  const invalidStart = value.review?.start_local && !startStillValid(value, 0);
+  return (
+    <div className="@container space-y-4">
+      <fieldset disabled={disabled} className="grid min-w-0 grid-cols-2 gap-3 @2xl:grid-cols-5">
+        <label className="col-span-2 grid content-between gap-1.5 @2xl:col-span-1">
+          Профіль
+          <select
+            className={control}
+            data-testid="door-mode"
+            value={value.mode}
+            onChange={(e) => edit({ ...value, mode: e.target.value === "MT" ? "MT" : "LT" })}
+          >
+            <option value="MT">MT · середня</option>
+            <option value="LT">LT · низька</option>
+          </select>
+        </label>
+        {fields.map(([key, label, min, max, step, id]) => (
+          <label key={key} className="grid min-w-0 content-between gap-1.5">
+            {label}
+            <input
+              data-testid={id}
+              type="number"
+              inputMode={step === 1 ? "numeric" : "decimal"}
+              className={control}
+              min={min}
+              max={max}
+              step={step}
+              value={Number.isFinite(value[key]) ? value[key] : ""}
+              required
+              onChange={(e) => edit({ ...value, [key]: e.target.valueAsNumber })}
+            />
+          </label>
+        ))}
+      </fieldset>
+      {sessionOptions && <DoorReviewFields value={value} disabled={disabled} edit={edit} />}
+      {isDoorProgram(value) ? (
+        <ProgramPreview program={value} />
+      ) : (
+        <p role="alert" className="text-amber-300">
+          {invalidStart
+            ? "Укажіть коректний час за Києвом поза пропущеною або повторною годиною під час зміни часу."
+            : "Вкажіть 1–5 дверей, 1–168 цілих годин і час руху 0–60 с із кроком 0,1 с."}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ProgramPreview({ program }: { program: DoorProgram }) {
   const { hold, nominal, period, spacing, startupMinutes } = doorTiming(program);
   return (
     <div className="space-y-3 rounded-xl border border-cyan-300/10 bg-[#08182b] p-3 leading-5 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <p className="font-medium text-white">Перші відкривання основної фази</p>
-        <p className="text-slate-400">Підготовка {startupMinutes} хв входить у тривалість тесту</p>
+        <p className="text-slate-400">
+          Підготовка {number.format(startupMinutes)} хв входить у тривалість тесту
+        </p>
       </div>
-      <ol className="flex min-w-0 gap-1.5">
+      {program.review?.debug_10x && (
+        <p className="text-amber-200">
+          Налагодження ×10 · тривалість {program.test_duration_hours * 6} хв · рух{" "}
+          {number.format(program.door_open_time_sec / 10)} с /{" "}
+          {number.format(program.door_close_time_sec / 10)} с
+        </p>
+      )}
+      <ol className="flex min-w-0 gap-1 sm:gap-1.5">
         {Array.from({ length: program.door_count }, (_, i) => (
           <li
             key={i}
-            className="min-w-0 flex-1 rounded-md border-l-2 border-cyan-300 bg-cyan-300/[0.07] px-1 py-2 text-center tabular-nums"
+            className="min-w-0 flex-1 rounded-md border-l-2 border-cyan-300 bg-cyan-300/[0.07] py-2 text-center tabular-nums sm:px-1"
           >
             <span className="block text-[11px] text-cyan-200">Д{i + 1}</span>
-            <span className="text-[10px] text-white sm:text-xs">{number.format(spacing * i)} с</span>
+            <span className="text-[10px] whitespace-nowrap text-white sm:text-xs">
+              {(program.review?.debug_10x ? number : seconds).format(spacing * i)} с
+            </span>
           </li>
         ))}
       </ol>
       <p>
-        Утримання відкритими <strong className="text-white">{hold} с</strong> · Між відкриваннями тих самих
-        дверей <strong className="text-white">{number.format(period)} с</strong>
+        Утримання відкритими <strong className="text-white">{number.format(hold)} с</strong> · Між
+        відкриваннями тих самих дверей <strong className="text-white">{number.format(period)} с</strong>
       </p>
       {period !== nominal && (
         <p className="text-amber-200">

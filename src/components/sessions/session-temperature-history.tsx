@@ -25,12 +25,15 @@ export function SessionTemperatureHistory({
   session,
   now,
   historyWindow,
+  snapshot = false,
 }: {
   samples: readonly TelemetrySample[];
   session?: Pick<LaboratorySession, "id" | "organization_id" | "state">;
   /** Requested history window; becomes the x domain so silent edges stay visible. */
   historyWindow?: SessionHistoryWindow | null;
   now?: number;
+  /** Manual /doors snapshots keep the journal and temperature on the same fixed interval. */
+  snapshot?: boolean;
 }) {
   const [hiddenSeriesKeys, setHiddenSeriesKeys] = useState<Set<string>>(() => new Set());
   const [soloSeriesKey, setSoloSeriesKey] = useState<string | null>(null);
@@ -40,9 +43,10 @@ export function SessionTemperatureHistory({
   const security = usePlatformAccount()?.security;
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
+    if (snapshot) return;
     const timer = globalThis.setInterval(() => setClock(Date.now()), 30_000);
     return () => globalThis.clearInterval(timer);
-  }, []);
+  }, [snapshot]);
   const effectiveNow = now ?? clock;
 
   const resetDomain = useMemo<ChartXDomain | null>(
@@ -70,12 +74,13 @@ export function SessionTemperatureHistory({
         ? buildOverviewChartGroups({
             samples,
             status,
+            historical: snapshot,
             xDomain: viewportDomain ?? resetDomain,
             hiddenSeriesKeys,
             soloSeriesKey,
           })
         : [],
-    [hiddenSeriesKeys, resetDomain, samples, soloSeriesKey, status, viewportDomain],
+    [hiddenSeriesKeys, resetDomain, samples, snapshot, soloSeriesKey, status, viewportDomain],
   );
 
   const stand =
@@ -89,7 +94,8 @@ export function SessionTemperatureHistory({
       <DoorStandPanel
         key={JSON.stringify([security.session.identity.id, session.organization_id, session.id])}
         organization={session.organization_id}
-        ongoing={session.state === "running" || session.state === "paused"}
+        embedded={snapshot}
+        ongoing={!snapshot && (session.state === "running" || session.state === "paused")}
         range={historyWindow}
         viewport={viewportDomain}
         onZoom={setViewportDomain}
@@ -101,16 +107,18 @@ export function SessionTemperatureHistory({
   if (!resetDomain || groups.length === 0) {
     return (
       <div className="space-y-3 p-3">
+        {snapshot && stand}
         <p className="p-4 text-xs text-slate-400" data-testid="session-temperature-history-empty">
           Для цієї сесії ще немає збережених вимірювань температури.
         </p>
-        {stand}
+        {!snapshot && stand}
       </div>
     );
   }
 
   return (
     <div className="space-y-3 p-3" data-testid="session-temperature-history">
+      {snapshot && stand}
       {groups.map((group) => (
         <OverviewChartPanel
           key={group.id}
@@ -139,7 +147,7 @@ export function SessionTemperatureHistory({
           }
         />
       ))}
-      {stand}
+      {!snapshot && stand}
       <DashboardIntervalStatistics
         rows={overviewStatisticsRows(groups, samples, viewportDomain ?? resetDomain)}
         fromMs={(viewportDomain ?? resetDomain).fromMs}

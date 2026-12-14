@@ -3,8 +3,15 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T18:17:52Z",
+  "timestamp": "2026-12-14T19:13:00Z",
   "actor": "Codex",
+  "door_workspace_2469": {
+    "branch": "feat/2469-door-opening-workspace",
+    "controller_source": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
+    "kiosk_sha256": "aa2acfefa328a3ab2c482b1e2b6c3d4bbff46d5d48fabc1561aa7b8e8b0379e2",
+    "verification": "2910 frontend and kiosk tests, 255 focused tests, lint, TypeScript, production build q7LsXmSolOLZQT4zf_ImG. 222 session/API tests including PostgreSQL. Four isolated TLS browser flows with the real session router and database.",
+    "next": "Exact-head CI and review before merge. Verify both access points, offline local HTTPS, same-origin API, correct time, kiosk preflight, ARM64 bundles and rollback before approved site activation (#2467). Hardware still unverified."
+  },
   "door_program_2466": {
     "verification_followup": "PR #2468. 2855 frontend tests. TLS 1.3 browser-to-session-router and PostgreSQL verified on isolated fixtures. Kiosk-only changes require all three default external lanes. Missing path registration corrected and regression tested.",
     "branch": "feat/2466-door-program",
@@ -20,7 +27,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Verified session door programme preparation and kiosk form handoff (#2466). Hardware unverified.",
+  "event": "Verified the standalone door opening workspace and optional local review settings (#2469). No site or hardware acceptance.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",

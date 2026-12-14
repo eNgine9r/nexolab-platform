@@ -1,3 +1,11 @@
+## 2026-12-14 — Door opening workspace (#2469)
+
+The session programme from #2466 merged in #2468, including the three kiosk CI paths. The **Випробування → Відкривання дверей** workspace at `/doors` brings together the five-field browser template, explicit session selection and creation, editing, kiosk review, dual Wi-Fi instructions, and on-demand journal and temperature history. Existing session entry points still work. An optional session-only review adds Kyiv start time, post-test light delay and debug ×10. These settings need extra local confirmation. No start or controller command. See the [operator runbook](../docs/operations/iso23953-door-program.md).
+
+- 2910 frontend and kiosk tests, 255 focused tests, lint, TypeScript, production build q7LsXmSolOLZQT4zf_ImG. 222 session/API tests including PostgreSQL. Four isolated TLS browser flows with the real session router and database.
+- With upstream d7f21ce form assets and simulated idle status, manager PATCH and operator recheck succeeded, a viewer received 403. One audited change per scenario, five-field and extended transfers survived two status refreshes at desktop and phone widths. Local tests used synthetic identities and data. No site or compliance evidence.
+- No site change. The wired monitor remains on Ethernet. Verify the two approved wireless networks separately on the offline Pi under #2467. The journal acceptance remains #2464. Protected deployment, rollback and owner approval are outstanding.
+
 ## 2026-12-14 — Door programme in NEXOLAB sessions (#2466)
 
 The #2463 journal comparison landed via #2465. Draft and ready sessions can now store an audited, versioned MT/LT programme. A user on the stand can fetch it over the approved wireless LAN using the local browser and review it before explicit form fill. See [programme and Wi-Fi runbook](../docs/operations/iso23953-door-program.md). No actuator commands or production activation.

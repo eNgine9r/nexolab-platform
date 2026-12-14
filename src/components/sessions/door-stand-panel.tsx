@@ -29,8 +29,18 @@ type Reading = { journal: DoorJournal; readAt: number } | { error: string };
 const control =
   "min-h-9 min-w-0 rounded-lg border border-slate-400/25 bg-[#0b203b] px-2 py-1.5 text-xs text-slate-100 focus-visible:outline-2 focus-visible:outline-cyan-300";
 
-export function DoorStandPanel(props: PanelProps) {
+export function DoorStandPanel(props: PanelProps & { embedded?: boolean }) {
   const [open, setOpen] = useState(false);
+  if (props.embedded) {
+    return (
+      <div
+        className="min-w-0 rounded-2xl border border-cyan-300/15 bg-[#08182b] pt-4 text-xs text-slate-300 print:hidden"
+        data-testid="door-stand"
+      >
+        <StandSources {...props} />
+      </div>
+    );
+  }
   return (
     <details
       className="group/stand mt-3 min-w-0 rounded-2xl border border-cyan-300/15 bg-[#08182b] text-xs text-slate-300 print:hidden"

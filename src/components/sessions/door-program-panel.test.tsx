@@ -1,6 +1,14 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_PROGRAM, doorTiming, isDoorProgram } from "@/lib/sessions/door-program";
+import {
+  DEFAULT_PROGRAM,
+  doorTiming,
+  isDoorProgram,
+  isDoorTemplate,
+  sameProgram,
+  standStart,
+  startStillValid,
+} from "@/lib/sessions/door-program";
 import type { LaboratorySession } from "@/lib/sessions/types";
 import { DoorProgramPanel } from "./door-program-panel";
 
@@ -214,5 +222,103 @@ describe("saved programmes", () => {
       lock_version: 1,
       program: mt,
     });
+  });
+});
+
+describe("session-only stand options", () => {
+  const review = { debug_10x: true, start_local: "2099-01-07T13:40", light_delay_minutes: 4379 };
+  const full = { ...mt, review };
+  it("scales actual movement, hold, preparation, interval and duration without changing the inputs", () => {
+    expect(isDoorProgram(full)).toBe(true);
+    expect(isDoorTemplate(full)).toBe(false);
+    expect(isDoorTemplate(DEFAULT_PROGRAM)).toBe(true);
+    expect(doorTiming(full)).toMatchObject({ period: 39.2, nominal: 36, hold: 1.5, startupMinutes: 1.4 });
+    expect(doorTiming({ ...full, mode: "LT" })).toMatchObject({ period: 61.4, hold: 0.6 });
+    expect(sameProgram(full, { ...full, review: { ...review } })).toBe(true);
+    expect(sameProgram(full, { ...full, review: { ...review, debug_10x: false } })).toBe(false);
+    expect(sameProgram(full, { ...full, review: { ...review, light_delay_minutes: null } })).toBe(false);
+    expect(sameProgram(full, mt)).toBe(false);
+  });
+  it("rejects partial, ambiguous, out-of-range and unknown settings", () => {
+    for (const invalid of [
+      null,
+      undefined,
+      {},
+      true,
+      [],
+      { debug_10x: true },
+      { ...review, command: "x" },
+      { ...review, debug_10x: 1 },
+      { ...review, start_local: null },
+      { ...review, light_delay_minutes: -1 },
+      { ...review, light_delay_minutes: 4380 },
+      { ...review, light_delay_minutes: 1.5 },
+      { ...review, light_delay_minutes: "0" },
+      { debug_10x: false, light_delay_minutes: null, start_local: "" },
+    ]) {
+      expect(isDoorProgram({ ...mt, review: invalid })).toBe(false);
+    }
+    expect(
+      isDoorProgram({ ...mt, review: { debug_10x: false, light_delay_minutes: 0, start_local: "" } }),
+    ).toBe(true);
+    for (const start_local of [
+      "2024-02-30T14:00",
+      "2023-03-26T03:25",
+      "2023-10-29T03:05",
+      "2026-11-01T24:00",
+      "2024-01-25T14:00Z",
+      "1999-01-01T11:00",
+    ]) {
+      expect(standStart(start_local)).toBeNull();
+      expect(isDoorProgram({ ...mt, review: { ...review, start_local } })).toBe(false);
+    }
+    expect(standStart("2024-02-29T15:00")).toBe(Date.UTC(2024, 1, 29, 13));
+    expect(standStart("2024-07-08T15:00")).toBe(Date.UTC(2024, 6, 8, 12));
+    const time = standStart(review.start_local)!;
+    expect(startStillValid(full, time - 1)).toBe(true);
+    expect(startStillValid(full, time)).toBe(false);
+  });
+  it("requires a real future start and saves the current planned settings in a single versioned patch", async () => {
+    mock.fetch.mockResolvedValueOnce(Response.json(session(full, 2)));
+    render(panel(session(mt)));
+    fireEvent.click(screen.getByTestId("door-review-toggle"));
+    fireEvent.click(screen.getByTestId("door-schedule"));
+    expect(screen.getByTestId("door-save")).toBeDisabled();
+    change("door-start", "2001-03-05T11:30");
+    expect(screen.getByTestId("door-save")).toBeDisabled();
+    expect(screen.getByText(/Запланований час минув/)).toBeInTheDocument();
+    change("door-start", review.start_local);
+    fireEvent.click(screen.getByTestId("door-debug"));
+    expect(screen.getByText(/тривалість 72 хв/)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("door-light"));
+    expect(screen.getByText(/одразу після/)).toBeInTheDocument();
+    change("door-light-hours", "72");
+    change("door-light-minutes", "59");
+    expect(mock.fetch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("door-save"));
+    await screen.findByText(/версія сесії 2/);
+    expect(JSON.parse(mock.fetch.mock.calls[0][1].body)).toEqual({
+      expected_lock_version: 1,
+      door_program: full,
+    });
+    expect(mock.send).not.toHaveBeenCalled();
+  });
+  it("removes all disabled settings and never hands off an expired or changed plan", async () => {
+    const past = { ...full, review: { ...review, start_local: "2021-11-04T15:10" } };
+    const view = render(panel(session(past)));
+    expect(screen.getByTestId("door-send")).toBeDisabled();
+    view.rerender(panel(session(full, 2)));
+    mock.fetch.mockResolvedValueOnce(
+      Response.json(session({ ...full, review: { ...review, debug_10x: false } }, 2)),
+    );
+    fireEvent.click(screen.getByTestId("door-send"));
+    await screen.findByText(/Версію програми не підтверджено/);
+    expect(mock.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId("door-review-toggle"));
+    for (const id of ["door-debug", "door-light", "door-schedule"]) fireEvent.click(screen.getByTestId(id));
+    mock.fetch.mockResolvedValueOnce(Response.json(session(mt, 3)));
+    fireEvent.click(screen.getByTestId("door-save"));
+    await screen.findByText(/версія сесії 3/);
+    expect(JSON.parse(mock.fetch.mock.calls[1][1].body).door_program).toEqual(mt);
   });
 });

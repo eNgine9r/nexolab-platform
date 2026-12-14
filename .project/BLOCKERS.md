@@ -1,3 +1,7 @@
+## 2026-12-14 — Door opening workspace (#2469)
+
+No software dependency on live equipment. #2467 is still blocked on the second Pi and separately approved site work. Verify each approved access point independently from the stand, including DHCP, local HTTPS trust, clock and Kyiv time zone, sign-in without WAN, reconnect, controller revision, paired release and tested rollback. The browser check covers only that browser. The new review format needs compatible telemetry service, dashboard and kiosk overlay. Do not downgrade with unresolved extended plans. The laboratory journal remains unverified in #2464. No hardware writes, timer activation, radio changes or production cutover in #2469.
+
 ## 2026-12-14 — Wi-Fi programme handoff (#2466, #2467)
 
 The second Pi is offline. The wired monitor's radio is off and saved Wi-Fi profiles are clients. Local HTTP reachability from the monitor does not verify a working trusted HTTPS endpoint or login from the stand with WAN down. Require real WLAN and kiosk evidence, two-part release verification, backup, rollback and explicit owner authorization before site installation. A received programme is a snapshot for review only. A later edit requires a new transfer. Do not infer actuator state, timing compliance or hardware acceptance. The independent telemetry TLS listener is still unverified for #2464.
