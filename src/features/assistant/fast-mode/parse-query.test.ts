@@ -2124,6 +2124,30 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       timeRange: { label: "10.12.2026 08:00–10:00" },
       predicate: { comparator: "gt", value: 5 },
     });
+    // #2447 review: the postfix words the condition reads are never named as unread
+    for (const [question, comparator] of [
+      ["How many temperature readings of CoolesSlim were 5 °C and down yesterday?", "lte"],
+      ["How many temperature readings of CoolesSlim were 5 °C and upwards yesterday?", "gte"],
+      ["How many temperature readings of CoolesSlim were 5 °C and hotter yesterday?", "gte"],
+      ["How many temperature readings of CoolesSlim were 2 °C and cooler yesterday?", "lte"],
+    ] as const) {
+      const read = parseQuery(question, CONTEXT);
+      expect([question, read.unsupported ?? [], read.predicate?.comparator]).toEqual([
+        question,
+        [],
+        comparator,
+      ]);
+    }
+    // #2447 review: a follow-up that names only a new period continues the count, with or without «And»
+    for (const followUp of ["Today?", "For the last hour?", "Сьогодні?", "За останню годину?"]) {
+      const read = parseQuery(followUp, { ...CONTEXT, previous: aboveFive });
+      expect([followUp, read.aggregation, read.unsupported ?? [], read.predicate?.value]).toEqual([
+        followUp,
+        ["count"],
+        [],
+        5,
+      ]);
+    }
     for (const followUp of ["What about yesterday?", "А за 6 годин?"]) {
       const read = parseQuery(followUp, { ...CONTEXT, previous: aboveFive });
       expect([followUp, read.unsupported ?? [], read.predicate?.value]).toEqual([followUp, [], 5]);

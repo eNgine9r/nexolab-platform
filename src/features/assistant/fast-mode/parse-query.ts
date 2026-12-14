@@ -1887,6 +1887,31 @@ function withoutValueRange(question: string): string {
   return withoutValueRanges(question);
 }
 
+/** The words of a period the period parser reads («today», «for the last hour», «з 8 ранку», «за вчора»). */
+const PERIOD_VOCABULARY = String.raw`last|past|previous|next|yesterday|today|tonight|period|whole|entire|days?|hours?|h|hrs?|minutes?|mins?|weeks?|months?|years?|остан\p{L}*|минул\p{L}*|попередн\p{L}*|вчора|учора|сьогодн\p{L}*|доб\p{L}*|дн\p{L}*|день|годин\p{L}*|год|хвилин\p{L}*|хв|тиж\p{L}*|тиждень|місяц\p{L}*|рік|року|since|from|until|till|before|after|о|об|після|починаючи|am|pm|a|p|m|o'clock|oclock|ранку|вечора|ночі|пополудні|протягом|during|over|within|ago|тому|назад|now|зараз|нині|тепер|time|час\p{L}*|період\p{L}*|весь|всю|увесь|ціл\p{L}*`;
+/** The joining words a follow-up that names only a period may hold («For the last hour?», «А за вчора?»). */
+const PERIOD_FOLLOW_UP_WORD = new RegExp(
+  `^(?:${PERIOD_VOCABULARY}|for|in|the|a|an|of|on|at|за|у|в|на|з|із|зі|по|протягом|and|а|і|й|та|what|about|then|тоді)$`,
+  "iu",
+);
+const PERIOD_WORD_ONLY = new RegExp(`^(?:${PERIOD_VOCABULARY})$`, "iu");
+
+/**
+ * #2447 review: a follow-up of a count that names only a new period («Today?», «For the last hour?», «Сьогодні?»)
+ * continues the count, with or without «And» / «А».
+ */
+function periodOnlyFollowUp(question: string): boolean {
+  const words =
+    withoutValueWords(question)
+      .replace(SPELLED_PERIOD, " ")
+      .match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
+  if (!words.length) return /\d{1,2}[.:]\d{1,2}/u.test(question);
+  return (
+    words.every((word) => PERIOD_FOLLOW_UP_WORD.test(word)) &&
+    words.some((word) => PERIOD_WORD_ONLY.test(word))
+  );
+}
+
 /**
  * #2447 review: the words a count question may hold beside what the condition grammar reads, the target named in the
  * context and the numbers: the count and the readings, the quantity, the target, the period, the condition's own words
@@ -1899,8 +1924,8 @@ const COUNT_VOCABULARY = new RegExp(
     String.raw`замір\p{L}*|вимір\p{L}*|показ\p{L}*|readings?|measurements?|samples?|records?|values?|значен\p{L}*|points?|data|дан\p{L}*|запис\p{L}*|entries|точ(?:ок|ки|ка|ці)|recorded|logged|taken|made|captured|collected|registered|зафікс\p{L}*|записа\p{L}*|зробле\p{L}*|отрима\p{L}*|зібра\p{L}*|зареєстр\p{L}*`,
     String.raw`темп\p{L}*|temperatures?|t|тиск\p{L}*|pressures?`,
     String.raw`вітрин\p{L}*|cabinets?|showcases?|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|equipment|холодильник\p{L}*|датчик\p{L}*|sensors?|probes?|канал\p{L}*|channels?|вхід|входу|inputs?|all|усі|всі|усіх|всіх|кожн\p{L}*|each|every|this|цієї|цій|цього|цей|ця|цю|k|к|current|поточн\p{L}*|прилад\p{L}*|devices?|пристр\p{L}*|units?|контролер\p{L}*|controllers?`,
-    String.raw`last|past|previous|next|yesterday|today|tonight|period|whole|entire|days?|hours?|h|hrs?|minutes?|mins?|weeks?|months?|years?|остан\p{L}*|минул\p{L}*|попередн\p{L}*|вчора|учора|сьогодн\p{L}*|доб\p{L}*|дн\p{L}*|день|годин\p{L}*|год|хвилин\p{L}*|хв|тиж\p{L}*|тиждень|місяц\p{L}*|рік|року|since|from|until|till|before|after|о|об|після|починаючи|am|pm|a|p|m|o'clock|oclock|ранку|вечора|ночі|пополудні|протягом|during|over|within|ago|тому|назад|now|зараз|нині|тепер|time|час\p{L}*|період\p{L}*|весь|всю|увесь|ціл\p{L}*`,
-    String.raw`умов\p{L}*|conditions?|градус\p{L}*|degrees?|deg|celsius|цельсія|c|с|between|між|діапазон\p{L}*|range|межах|inclusive|exclusive|включно|строго|strictly|ніж|than|exactly|точно|equal\p{L}*|more|less|higher|lower|greater|fewer|warmer|colder|up|least|most|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|no|not|не|ні|never|when|whenever|while|if|коли|поки|доки|якщо|\p{L}+n't`,
+    PERIOD_VOCABULARY,
+    String.raw`умов\p{L}*|conditions?|градус\p{L}*|degrees?|deg|celsius|цельсія|c|с|between|між|діапазон\p{L}*|range|межах|inclusive|exclusive|включно|строго|strictly|ніж|than|exactly|точно|equal\p{L}*|more|less|higher|lower|greater|fewer|warmer|colder|hotter|cooler|up|upwards?|down|downwards?|least|most|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|no|not|не|ні|never|when|whenever|while|if|коли|поки|доки|якщо|\p{L}+n't`,
     String.raw`was|were|is|are|be|been|being|did|do|does|have|has|had|got|get|there|був|була|було|були|є|буде|the|a|an|of|in|on|at|for|by|to|with|without|без|за|у|в|на|з|із|зі|по|до|від|при|для|which|that|які|що|яких|котр\p{L}*|and|і|й|та|а|also|ще|please|будь|ласка|me|мені|show|покажи|скажи|tell|give|дай|can|could|would|will|you|ви|ти|it|its|вона|воно|вони|її|них|їх|його|them|those|these|ці|цих|серед|among|only|лише|тільки|виключно|what|about|яка|який|яке|які|частк\p{L}*|відсот\p{L}*|share|percent\p{L}*|so|then|тоді|ж|же|ok|okay|гаразд|разом|together|ма(?:є|ла|ли|ло|ють)|went|go|goes|going|gone|came|come|fell|rose|dropped|потрап\p{L}*|same|too|again|знову|теж|також|саме|те|так|під|підкаж\p{L}*|скаж\p{L}*|покаж\p{L}*|дай\p{L}*|назв\p{L}*|визнач\p{L}*|перевір\p{L}*|знайд\p{L}*|хочу|хотів\p{L}*|можеш|можете|можна|треба|потрібно|цікавить|мене|нам|нас|i|we|us|let|find|check|determine|need|want|know|знати|сум\p{L}*|sum|систем\p{L}*|system|nexolab|stored|saved|збережен\p{L}*`,
   ].join("|")})$`,
   "iu",
@@ -2039,7 +2064,7 @@ function sampleCountPlan(
   const followUp =
     isSampleCount(previous) &&
     previous?.intent === "temperature_statistics" &&
-    FOLLOW_UP_START.test(text) &&
+    (FOLLOW_UP_START.test(text) || periodOnlyFollowUp(question)) &&
     !aggregationsOf(withoutCondition).filter((aggregation) => aggregation !== "count").length &&
     !STATISTICS.test(withoutCondition) &&
     !asksNow &&
@@ -2262,7 +2287,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   // defrost cycles from 10 to 12» keeps its clock range
   const countQuestion =
     ((COUNT_ASK.test(normalized) || SHARE_ASK.test(normalized)) && SAMPLE_WORDS.test(normalized)) ||
-    (isSampleCount(context.previous) && FOLLOW_UP_START.test(normalized));
+    (isSampleCount(context.previous) && (FOLLOW_UP_START.test(normalized) || periodOnlyFollowUp(question)));
   const forPlan = countQuestion ? withoutValueRange(question) : question;
   const parsed = withQuantities(parsePlan(forPlan, context), forPlan, context);
   // #2440: a count's condition belongs to counts only; any other plan that inherited it is restricted by it (below)
