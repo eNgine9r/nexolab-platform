@@ -3,15 +3,25 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T20:18:46Z",
+  "timestamp": "2026-12-14T21:00:57Z",
   "actor": "Codex",
   "door_install_2471": {
     "kiosk_sha256": "4b935adbbfca50598e5e7611ecb359299726ba5ff9ba37733a1c0d10513112a9",
-    "branch": "fix/2472-door-kiosk-release",
+    "branch": "docs/2471-doors-installation-checkpoint",
     "shipping_ui_base": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
     "arm64_bundle_run": 49380681156,
-    "verification": "74 focused tests including re-entry, cancellation and receipt. Both public contracts passed without changing the scanner. Use the overlay from the reviewed PR head, separate from the UI-only candidate 6f302437.",
-    "site_gate": "Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN."
+    "verification": "74 focused tests. 2,928 integrated and 2,889 isolated tests. Exact UI and rollback ZIPs verified on host. ARM64 schema and program validation passed with network disabled. No live switch.",
+    "site_gate": "Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN.",
+    "ui_source": "f28456d8a1de909bc1d857d9a4df216c0b757858",
+    "ui_run": 49386186857,
+    "ui_build": "SG9lEGodrgerwVgLkp0rl",
+    "ui_zip_sha256": "841ebb25bc31aeecd7824e45f0792deb5d88a9500e36eb5bed8c5115104d2a32",
+    "ui_rollback_build": "tPrfbFJF51dWu7K69_eRA",
+    "ui_rollback_zip_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
+    "bundle_source": "d2f8a457b8da5e98efbc0a3586a0a8bec3645f1c",
+    "bundle_archive_sha256": "36ec5938362f8501dc4896e38148580510b2ca5b300e99d5f5a550bda7832003",
+    "telemetry_image_id": "sha256:85a95132e7a26a4b947c8c23467c3a044bb467dc9d5168e7bcdda5df62958177",
+    "plan": "0039 to 0046, no operator rows blocking rollback. No independent backup medium present. Recheck capacity and custody before the release window."
   },
   "door_workspace_2469": {
     "follow_up": "PR #2470. Preserve local edits read-only across a concurrent start until explicit discard. 257 focused tests, typecheck, touched lint and build 4NN_oG4O7hO0ubHf50mZt passed.",
@@ -36,7 +46,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Prepared the local kiosk handoff correction (#2472). Release #2471 still needs the site gates.",
+  "event": "Monitoring installation #2471 staged after #2473. Waiting for fresh site recovery evidence before switching. No physical commissioning.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",

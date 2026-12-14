@@ -1,3 +1,12 @@
+## 2026-12-14 — Monitoring Pi staging (#2471)
+
+**Staged, no switch.** PR #2473 merged as b3e7ca6a. The operator approved the monitoring installation and deferred physical commissioning. The running UI remains 052e4b49, the server remains 75ceb465 at schema 0039, and the Device Agent is unchanged. [Issue #2471](https://github.com/eNgine9r/nexolab-platform/issues/2471) records the package identities and recovery steps.
+
+- The approved scope excludes unrelated assistant changes. Use only the isolated UI f28456d8 (ci/doors-2472-4), build SG9lEGodrgerwVgLkp0rl. Run 49386186857 passed. The host verified both this ZIP and the rollback ZIP, 12 entries per manifest, identical public settings and same-origin runtime contracts. Earlier UI trials, including 6f302437, are superseded.
+- All active checks passed for the integrated head, the isolated candidate and the post-merge source. 2,928 integrated tests and 2,889 on the release line. Each UI passed four Chromium TLS flows with synthetic sign-in, a real session API and PostgreSQL, including discovery after a redirect and reload.
+- The server runtime in b3e7ca6a matches d2f8a457. Offline Bundle run 49380681156 passed disconnected startup, update and rollback. The host verified all six images and loaded only the telemetry image, preserving every existing tag and all 13 running containers. Its read-only ARM64 validation with networking disabled passed MT, LT, Kyiv time and four rejection checks. The reviewed backend preflight confirmed 0039, zero rollback-blocking operator rows and retention deletion disabled.
+- The seven migrations classify as critical infrastructure. No site database migration, live release, access point change, controller installation or hardware action took place.
+
 ## 2026-12-14 — Shared door release (#2471, #2472)
 
 The ARM64 public contract failed at d2f8a457 in run 49381342647 because the kiosk origin appeared in compiled browser chunks. Bind the opener by its exact kiosk origin. After login redirects the kiosk sends an invitation with no parameters on existing fresh idle polls. Recheck source, sender, organization, challenge and expiry. No fallback target, new network call or persisted pairing. Direct visits keep editing rights but cannot transfer.
