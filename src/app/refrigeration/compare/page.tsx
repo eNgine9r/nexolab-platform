@@ -1,16 +1,11 @@
 import { Suspense } from "react";
 
+import { EntryLoadingScreen } from "@/components/security/login-card";
 import { CabinetComparisonScreen } from "@/components/refrigeration/cabinet-comparison-screen";
 
 export default function RefrigerationComparisonPage() {
   return (
-    <Suspense
-      fallback={
-        <main className="grid min-h-screen place-items-center bg-[#06142a] text-sm text-slate-400">
-          Підготовка порівняння вітрин…
-        </main>
-      }
-    >
+    <Suspense fallback={<EntryLoadingScreen title="Підготовка порівняння вітрин…" />}>
       <CabinetComparisonScreen />
     </Suspense>
   );

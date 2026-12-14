@@ -6,7 +6,8 @@ import { runtimeAuthProvider } from "@/features/security/auth-runtime";
 import { exchangeGoogleSession, type GoogleSessionResult } from "@/features/security/local-auth";
 import { replaceAfterLogin } from "@/features/security/login-navigation";
 import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
-import { LoginCard } from "./login-card";
+import { EntryStatus, LoginCard } from "./login-card";
+import styles from "./login-card.module.css";
 
 type Failure = Extract<GoogleSessionResult, { ok: false }>["reason"];
 
@@ -54,43 +55,35 @@ export function GoogleSessionHandoff() {
     setAttempt((previous) => previous + 1);
   }
 
-  const primaryButton =
-    "min-h-12 w-full rounded-xl bg-white px-5 text-sm font-semibold text-[#06142a] hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300";
   return (
     <LoginCard>
-      <div className="mt-7 text-center">
-        <h1 className="sr-only">Вхід через Google</h1>
-        {failure ? (
-          <div className="space-y-6">
-            <p role="alert" className="text-base leading-6 text-slate-200">
-              {messages[failure]}
-            </p>
+      {failure ? (
+        <>
+          <h1>Вхід через Google</h1>
+          <p role="alert" className={styles.intro}>
+            {messages[failure]}
+          </p>
+          <div className={styles.actions}>
             {failure === "expired" || failure === "forbidden" ? (
               <form action="/auth/google/switch" method="post">
-                <button type="submit" className={primaryButton}>
+                <button type="submit" className={styles.primary}>
                   {failure === "expired" ? "Увійти знову" : "Вибрати інший обліковий запис"}
                 </button>
               </form>
             ) : failure === "disabled" ? (
-              <a href="/login" className="inline-flex min-h-12 items-center text-cyan-200 hover:underline">
+              <a href="/login" className={styles.primary}>
                 До сторінки входу
               </a>
             ) : (
-              <button type="button" className={primaryButton} onClick={retry}>
+              <button type="button" className={styles.primary} onClick={retry}>
                 Спробувати ще раз
               </button>
             )}
           </div>
-        ) : (
-          <div role="status" className="text-sm text-slate-300">
-            <div
-              aria-hidden="true"
-              className="mx-auto mb-4 h-0.5 w-28 rounded-full bg-cyan-300 motion-safe:animate-pulse"
-            />
-            Завершуємо вхід…
-          </div>
-        )}
-      </div>
+        </>
+      ) : (
+        <EntryStatus title="Завершуємо вхід…" pending />
+      )}
     </LoginCard>
   );
 }

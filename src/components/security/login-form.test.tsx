@@ -47,6 +47,25 @@ describe("operator login form", () => {
     }
   });
 
+  it("shows the pending signal only while the real submission is outstanding", async () => {
+    const pending = Promise.withResolvers<{ ok: false; status: number }>();
+    state.signIn.mockReturnValueOnce(pending.promise);
+    render(<LoginForm />);
+    fillCredentials();
+    const submit = screen.getByRole("button", { name: "Увійти" });
+    fireEvent.click(submit);
+    expect(submit).toBeDisabled();
+    expect(submit).toHaveAccessibleName("Перевірка…");
+    expect(submit.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    fireEvent.click(submit);
+    expect(state.signIn).toHaveBeenCalledOnce();
+    pending.resolve({ ok: false, status: 401 });
+    await screen.findByRole("alert");
+    expect(submit).toBeEnabled();
+    expect(submit.querySelector("svg")).toBeNull();
+    expect(submit).toHaveAccessibleName("Увійти");
+  });
+
   it("temporarily reveals the same password through a non-submit accessible button", () => {
     render(<LoginForm returnTo="/settings" />);
     fillCredentials();

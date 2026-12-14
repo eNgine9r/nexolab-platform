@@ -1,5 +1,6 @@
 "use client";
 
+import { SignalLoader } from "@/components/security/signal-loader";
 import { formatRelativeAge } from "@/features/display-time/relative-age";
 import { formatOperationalTimestamp } from "@/features/display-time/format";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
@@ -162,11 +163,11 @@ export function TelemetryStatusBar({
             compactHealthy ? "h-6 w-6 rounded-lg" : "h-9 w-9 rounded-xl"
           }`}
         >
-          <Icon
-            className={`${compactHealthy ? "h-3.5 w-3.5" : "h-4 w-4"} ${
-              status === "connecting" || status === "reconnecting" ? "animate-spin" : ""
-            }`}
-          />
+          {status === "connecting" || status === "reconnecting" ? (
+            <SignalLoader compact />
+          ) : (
+            <Icon className={compactHealthy ? "h-3.5 w-3.5" : "h-4 w-4"} />
+          )}
         </span>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">

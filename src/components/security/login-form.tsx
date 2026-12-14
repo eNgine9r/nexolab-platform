@@ -1,12 +1,14 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { Eye, EyeOff, LoaderCircle } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 
 import { signInWithPassword } from "@/features/security/auth-runtime";
 import { replaceAfterLogin, safeLocalReturnTo } from "@/features/security/login-navigation";
 import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
 import { LoginCard } from "./login-card";
+import styles from "./login-card.module.css";
+import { SignalLoader } from "./signal-loader";
 
 function loginFailure(status: number | null) {
   switch (status) {
@@ -52,8 +54,8 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
 
   return (
     <LoginCard>
-      <h1 className="mt-7 text-center text-2xl font-semibold tracking-tight text-white">Вхід оператора</h1>
-      <form className="mt-6 space-y-5" onSubmit={submit}>
+      <h1>Вхід оператора</h1>
+      <form className="mt-6 space-y-5 text-left" onSubmit={submit}>
         <label className="block">
           <span className="mb-2 block text-sm text-slate-200">Логін або email</span>
           <input
@@ -64,7 +66,6 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
             required
             value={identifier}
             onChange={(event) => setIdentifier(event.target.value)}
-            className="min-h-12 w-full rounded-xl border border-slate-600 bg-[#06142a] px-3 text-white outline-none focus:border-cyan-300"
           />
         </label>
         <div>
@@ -80,7 +81,6 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
               minLength={8}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="min-h-12 w-full rounded-xl border border-slate-600 bg-[#06142a] pr-12 pl-3 text-white outline-none focus:border-cyan-300"
             />
             <button
               type="button"
@@ -104,15 +104,9 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
             {error}
           </p>
         ) : null}
-        <button
-          type="submit"
-          disabled={submitting}
-          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 font-semibold text-[#06142a] hover:bg-cyan-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:opacity-60"
-        >
-          {submitting ? (
-            <LoaderCircle aria-hidden="true" className="size-4 motion-safe:animate-spin" />
-          ) : null}
-          {submitting ? "Перевірка…" : "Увійти"}
+        <button type="submit" disabled={submitting} className={styles.primary}>
+          {submitting && <SignalLoader compact />}
+          <span aria-live="polite">{submitting ? "Перевірка…" : "Увійти"}</span>
         </button>
       </form>
     </LoginCard>

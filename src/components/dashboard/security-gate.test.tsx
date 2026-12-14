@@ -82,9 +82,32 @@ describe("SecurityGate", () => {
       />,
     );
     expect(screen.getByRole("heading", { name: "Перевіряємо доступ" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Перевіряємо доступ");
     expect(screen.queryByRole("button")).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
     expect(document.body.textContent).not.toMatch(/API|JWT|Server error|192\.168/);
+  });
+
+  it("keeps the same paused waves when the check ends and a retry starts", () => {
+    const props = { error: null, errorCode: null, diagnostics: null, onRetry: vi.fn() };
+    const view = render(<SecurityGate {...props} state="loading" />);
+    const status = screen.getByRole("status");
+    expect(status.querySelector("svg")).not.toBeNull();
+    const toggle = view.container.querySelector("summary")!;
+    fireEvent.click(toggle);
+    expect(toggle.parentElement).toHaveAttribute("open");
+    view.rerender(<SecurityGate {...props} state="error" />);
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("Не вдалося перевірити доступ");
+    expect(status.querySelector("svg")).toBeNull();
+    expect(view.container.querySelector("summary")).toBe(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Повторити перевірку" }));
+    expect(props.onRetry).toHaveBeenCalledOnce();
+    view.rerender(<SecurityGate {...props} state="loading" />);
+    expect(screen.getByRole("status")).toBeVisible();
+    expect(view.container.querySelector("details")).toHaveAttribute("open");
+    fireEvent.click(toggle);
+    expect(toggle.parentElement).not.toHaveAttribute("open");
   });
 
   it("offers a local sign-in without printing the server's 401 error", () => {

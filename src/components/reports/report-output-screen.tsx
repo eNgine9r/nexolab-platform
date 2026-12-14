@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { AlertTriangle, FileCheck2, LoaderCircle, LogIn, RotateCcw } from "lucide-react";
 
-import { LoginReturnLink } from "@/components/security/login-return-link";
+import { SecurityGate } from "@/components/dashboard/security-gate";
+import { LoginCard } from "@/components/security/login-card";
+import styles from "@/components/security/login-card.module.css";
 import { Sidebar } from "@/components/dashboard/sidebar";
 import { Topbar } from "@/components/dashboard/topbar";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
@@ -18,11 +19,10 @@ export function ReportOutputScreen({ reportId }: { reportId: string }) {
 
   if (security.mode === "demo") {
     return (
-      <OutputSecurityGate
-        state="configuration"
-        error="Готові звіти доступні лише в робочому режимі з локальним API."
-        onRetry={() => undefined}
-      />
+      <LoginCard>
+        <h1>Деталі звіту недоступні</h1>
+        <p className={styles.intro}>Готові звіти доступні лише в робочому режимі з локальним API.</p>
+      </LoginCard>
     );
   }
 
@@ -32,7 +32,15 @@ export function ReportOutputScreen({ reportId }: { reportId: string }) {
     security.state === "forbidden" ||
     security.state === "error"
   ) {
-    return <OutputSecurityGate state={security.state} error={security.error} onRetry={security.retry} />;
+    return (
+      <SecurityGate
+        state={security.state}
+        error={security.error}
+        errorCode={security.errorCode}
+        diagnostics={security.diagnostics}
+        onRetry={security.retry}
+      />
+    );
   }
 
   return (
@@ -68,68 +76,5 @@ export function ReportOutputScreen({ reportId }: { reportId: string }) {
         </main>
       </div>
     </div>
-  );
-}
-
-function OutputSecurityGate({
-  state,
-  error,
-  onRetry,
-}: {
-  state: "loading" | "unauthenticated" | "forbidden" | "error" | "configuration";
-  error: string | null;
-  onRetry: () => void;
-}) {
-  const loading = state === "loading";
-  const unauthenticated = state === "unauthenticated";
-  return (
-    <main className="grid min-h-screen place-items-center bg-[#06142a] p-4 text-slate-100">
-      <section className="w-full max-w-lg rounded-3xl border border-cyan-400/15 bg-[#091a31]/95 p-6 shadow-2xl shadow-black/30">
-        <div className="flex items-start gap-3">
-          <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-cyan-300/20 bg-cyan-400/10">
-            {loading ? (
-              <LoaderCircle className="h-6 w-6 animate-spin text-cyan-300" />
-            ) : state === "configuration" ? (
-              <FileCheck2 className="h-6 w-6 text-cyan-300" />
-            ) : (
-              <AlertTriangle className="h-6 w-6 text-amber-300" />
-            )}
-          </div>
-          <div>
-            <p className="text-xs tracking-[0.2em] text-cyan-300 uppercase">NEXOLAB · доступ до звітів</p>
-            <h1 className="mt-1 text-xl font-semibold text-white">
-              {loading
-                ? "Перевірка захищеної сесії"
-                : unauthenticated
-                  ? "Потрібен вхід до системи"
-                  : "Деталі звіту недоступні"}
-            </h1>
-          </div>
-        </div>
-        <p className="mt-5 text-sm leading-6 text-slate-400">
-          {loading
-            ? "Система перевіряє JWT, членство в організації та право reports.read."
-            : (error ?? "Поточна сесія не має доступу до цього звіту.")}
-        </p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          {unauthenticated ? (
-            <LoginReturnLink className="inline-flex items-center gap-2 rounded-xl bg-blue-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-blue-400">
-              <LogIn className="h-4 w-4" />
-              Увійти
-            </LoginReturnLink>
-          ) : null}
-          {!loading && state !== "configuration" ? (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-sm text-slate-200 hover:border-cyan-300/30"
-            >
-              <RotateCcw className="h-4 w-4" />
-              Повторити перевірку
-            </button>
-          ) : null}
-        </div>
-      </section>
-    </main>
   );
 }

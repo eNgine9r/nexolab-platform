@@ -162,6 +162,21 @@
   },
   "work_packages": [
     {
+      "issue": 2437,
+      "title": "Match access and loading states to the Google entry",
+      "branch": "feat/2437-unified-entry-motion",
+      "lifecycle": "needs_validation",
+      "scope": "One monitoring entry surface, loading signal, local operator form, Google completion, access recovery, six route fallbacks and compact connection state. Site acceptance remains separate.",
+      "evidence": {
+        "source_tree": "687dbd0784a5cad2d9b3e93f2924651ea025fbc5",
+        "checks": {
+          "targeted": "133 tests passed",
+          "production": "Next.js 16.3.6, Node 22.23.1, live same-origin local provider, assistant on",
+          "browser": "Chromium 158 on loopback, synthetic auth responses, 320/390/1440 px, keyboard pause and resume, reduced motion, no remote requests."
+        }
+      }
+    },
+    {
       "issue": 2273,
       "title": "SL-01 Smart Layout: compact sensor label and two-line marker",
       "branch": "feat/2273-compact-sensor-label",

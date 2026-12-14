@@ -1,0 +1,52 @@
+.signal {
+  width: min(100%, 228px);
+  margin: 24px auto 0;
+  color: #49cfff;
+  mask-image: linear-gradient(90deg, transparent, black 18% 82%, transparent);
+}
+
+.compact {
+  width: 24px;
+  height: 22px;
+  flex: none;
+}
+
+.trail {
+  stroke-dasharray: 21 79;
+  --offset: -40px;
+}
+
+.signal .trail {
+  filter: drop-shadow(0 0 4px #00b9ff);
+}
+
+.point {
+  stroke: #dcffff;
+  stroke-width: 5;
+  stroke-dasharray: 0.1 99.9;
+  --offset: -61px;
+  filter: drop-shadow(0 0 4px #00d9ff);
+}
+
+.trail,
+.point {
+  stroke-dashoffset: var(--offset);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .trail,
+  .point {
+    animation: sweep 2.25s linear infinite;
+    animation-play-state: var(--entry-motion, running);
+  }
+
+  .compact .trail {
+    animation-duration: 1.35s;
+  }
+}
+
+@keyframes sweep {
+  to {
+    stroke-dashoffset: calc(var(--offset) - 100px);
+  }
+}
