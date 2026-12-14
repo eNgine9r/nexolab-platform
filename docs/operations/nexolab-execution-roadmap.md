@@ -218,6 +218,27 @@ if monitoring degrades.
 
 Coordination parent: #2272. Added 2026-12-11; the snapshot above remains the dated 2026-11-19 inventory.
 
+### E11 — Product Owner priority: NEXOLAB Contextual AI Assistant (2026-12-14)
+
+**Goal.** A full local engineering assistant on every authorised NEXOLAB page. It understands the page, the equipment, the sensors, the selected parameters and the period of analysis, and answers mathematical, statistical, conditional and contextual questions in Ukrainian correctly, not with template answers.
+
+**Constraints.**
+
+- The existing AI Lite architecture is used.
+- No number is invented: Fast Engineering Mode stays authoritative for every calculation.
+- A local language model is connected only after real accuracy and resource acceptance. The Resource Governor limits are not loosened.
+- If no model passes the Raspberry Pi limits, a LAN inference option is prepared for separate approval.
+- The result is one verified update package; nothing reaches the installation without the owner's approval.
+- Independent backup tasks wait.
+
+| Step | Work Package                                                     | State on 2026-12-14                                                                                                       |
+| ---- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Current Work Package: superheat and subcooling over a period     | merged #2438 (`db17ee8e`)                                                                                                 |
+| 1    | #2440 Conditional measurement counts                             | PR #2447: explicit conditions, raw-reading counts with the server's identity and time rules, follow-ups; in CI and review |
+| 2    | #2441 Global contextual assistant panel                          | next: launcher and side panel in the authenticated shell, typed allow-listed page context                                 |
+| 3    | #2442 Local model through an authenticated same-origin explainer | after #2441: truthful runtime status; no model accepted on the Pi yet; LAN inference option for separate approval         |
+| 4    | One verified update package                                      | after #2440–#2442: a frontend artifact with its gates, rollback and the owner's approval                                  |
+
 ### E10 — Product Owner priority change: AI Assistant activation (2026-12-13)
 
 **Goal.** Open NEXOLAB, go to «AI Асистент», ask in Ukrainian and get a reliable answer about real refrigeration equipment.
