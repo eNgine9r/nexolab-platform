@@ -1989,9 +1989,10 @@ function sampleCountPlan(
   const equipmentRef = result.equipmentRef ?? (followUp ? (previous?.equipmentRef ?? null) : null);
   const ownPeriod = periodOf(question, context);
   const ownRange = ownPeriod && ownPeriod.type !== "invalid_date" ? result.timeRange : null;
-  const timeRange: PlanTimeRange = ownRange ??
-    (followUp ? (previous?.timeRange ?? null) : null) ??
-    result.timeRange ?? { type: "relative", hours: 24 };
+  // the question's own period, else the period a follow-up keeps, else the parser's (the last 24 hours by default)
+  let timeRange: PlanTimeRange = result.timeRange ?? { type: "relative", hours: 24 };
+  if (followUp && previous?.timeRange) timeRange = previous.timeRange;
+  if (ownRange) timeRange = ownRange;
   const assumedPeriod = ownRange
     ? false
     : followUp && previous?.timeRange
