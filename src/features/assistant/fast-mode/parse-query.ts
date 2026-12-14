@@ -2006,7 +2006,8 @@ function sampleCountPlan(
     result.sensorRef ??
     (followUp && !result.equipmentRef && !ALL_SENSORS.test(text) ? (previous?.sensorRef ?? null) : null);
   const equipmentRef = result.equipmentRef ?? (followUp ? (previous?.equipmentRef ?? null) : null);
-  const ownPeriod = periodOf(question, context);
+  // a value range is the condition, never the period
+  const ownPeriod = periodOf(withoutValueRange(question), context);
   const ownRange = ownPeriod && ownPeriod.type !== "invalid_date" ? result.timeRange : null;
   // the question's own period, else the period a follow-up keeps, else the parser's (the last 24 hours by default)
   let timeRange: PlanTimeRange = result.timeRange ?? { type: "relative", hours: 24 };
@@ -2098,7 +2099,11 @@ function followsCountCondition(question: string, text: string, context: ParseCon
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
   // #2447 review: a value range in °C («між 2 і 4 °C вчора») is a condition of a count, never a period; the period is
   // read from the rest of the question
-  const forPlan = COUNT_ASK.test(normalizeQuery(question)) ? withoutValueRange(question) : question;
+  // a count's follow-up («And between 2 and 4 °C yesterday?») changes its condition the same way
+  const normalized = normalizeQuery(question);
+  const countQuestion =
+    COUNT_ASK.test(normalized) || (isSampleCount(context.previous) && FOLLOW_UP_START.test(normalized));
+  const forPlan = countQuestion ? withoutValueRange(question) : question;
   const parsed = withQuantities(parsePlan(forPlan, context), forPlan, context);
   // #2440: a count's condition belongs to counts only; any other plan that inherited it is restricted by it (below)
   const { unsupported: _previousUnsupported, predicate: inheritedPredicate, ...result } = parsed;

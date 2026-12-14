@@ -1821,6 +1821,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       expect(range.timeRange).toMatchObject({ type: "absolute", label: "вчора" });
       expect(range.predicate).toMatchObject({ comparator: "between", low: 2, high: 4 });
     }
+    // #2447 review: a count's follow-up with a value range changes the condition, the day is still read
+    const above = parseQuery(
+      "How many temperature readings of CoolesSlim above 5 °C in the last 6 hours?",
+      CONTEXT,
+    );
+    const rangeFollowUp = parseQuery("And between 2 and 4 °C yesterday?", { ...CONTEXT, previous: above });
+    expect(rangeFollowUp).toMatchObject({
+      intent: "temperature_statistics",
+      aggregation: ["count"],
+      timeRange: { type: "absolute", label: "вчора" },
+      predicate: { comparator: "between", low: 2, high: 4 },
+    });
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

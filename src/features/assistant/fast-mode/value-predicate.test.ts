@@ -116,6 +116,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "problem:complex",
     );
     expect(text("скільки замірів нижче 0 °C і при 4 °C")).toBe("problem:complex");
+    // #2447 review: two stated values are two clauses
+    expect(text("How many temperature readings of CoolesSlim at 2 °C or at 4 °C yesterday?")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів при 2 °C і при 4 °C")).toBe("problem:complex");
     // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
     expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");

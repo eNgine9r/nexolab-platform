@@ -184,15 +184,21 @@ function hasOtherCondition(text: string, start: number, length: number): boolean
 }
 
 /** «була 25 градусів», «was 25 °C»: a stated value needs a temperature unit when no comparator names it. */
-function statedValue(text: string): Bound | null {
+function statedValues(text: string): Bound[] {
   const regex = new RegExp(
     String.raw`(?<![\p{L}])(?:був|була|було|були|становив\p{L}*|склад\p{L}*|температур\p{L}*|temperature|is|was|were|of|at|при|на\s+рівні)\s+(${NUMBER})(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`,
-    "iu",
+    "giu",
   );
-  const match = regex.exec(text);
-  if (!match) return null;
-  const value = parseNumber(match[1]);
-  return value === null ? null : { kind: "equal", value, inclusive: true, at: match.index ?? 0 };
+  const found: Bound[] = [];
+  for (const match of text.matchAll(regex)) {
+    const value = parseNumber(match[1]);
+    if (value !== null) found.push({ kind: "equal", value, inclusive: true, at: match.index ?? 0 });
+  }
+  return found;
+}
+
+function statedValue(text: string): Bound | null {
+  return statedValues(text)[0] ?? null;
 }
 
 function between(
@@ -290,6 +296,8 @@ export function extractValuePredicate(question: string): PredicateResult {
   if (leftover) return { problem: bounds.length || negated ? "complex" : "unreadable" };
   // #2447 review: a stated value beside a bound («below 0 °C or at 4 °C») is a second clause, never dropped
   if (bounds.length && statedValue(rest) !== null) return { problem: "complex" };
+  // #2447 review: «at 2 °C or at 4 °C» states two values; one of them alone is never the condition
+  if (!bounds.length && statedValues(text).length > 1) return { problem: "complex" };
   const stated = bounds.length ? null : statedValue(text);
   const all = stated ? [stated] : bounds;
   if (!all.length) {
