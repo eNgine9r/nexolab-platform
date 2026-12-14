@@ -2249,6 +2249,16 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       const read = parseQuery(question, CONTEXT);
       expect([question, read.aggregation, read.unsupported ?? []]).toEqual([question, ["count"], []]);
     }
+    // #2441: a count asked about the page it is asked on reads the page as its target
+    const onPage = { ...CONTEXT, currentEquipment: "CoolesSlim VCC L1250" };
+    for (const question of [
+      "Скільки замірів вище 5 °C на цій сторінці за вчора?",
+      "How many readings above 5 °C here yesterday?",
+      "How many readings above 5 °C on this page yesterday?",
+    ]) {
+      const read = parseQuery(question, onPage);
+      expect([question, read.unsupported ?? [], read.predicate?.comparator]).toEqual([question, [], "gt"]);
+    }
     // #2447 review: episodes and excursions are asked about with or without a threshold, never counted as readings
     for (const question of [
       "How many temperature excursions of CoolesSlim yesterday?",
