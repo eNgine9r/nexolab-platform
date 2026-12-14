@@ -495,7 +495,7 @@ export function DashboardShell() {
   return (
     <div className="min-h-screen bg-[#07111f] text-slate-100">
       <Sidebar security={security} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <Topbar
           showAlerts={security.mode === "demo" ? true : undefined}
           title="Огляд"

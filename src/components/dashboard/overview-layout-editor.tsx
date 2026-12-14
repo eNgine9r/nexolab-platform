@@ -297,7 +297,7 @@ export function OverviewEditorSaveBar({
   return (
     <div
       data-testid="overview-editor-savebar"
-      className="fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-end gap-2 border-t border-cyan-300/20 bg-[#07172e]/95 px-3 py-2.5 text-xs font-semibold backdrop-blur sm:px-5 lg:left-[264px] lg:px-6"
+      className="overview-save-bar fixed inset-x-0 bottom-0 z-40 flex flex-wrap items-center justify-end gap-2 border-t border-cyan-300/20 bg-[#07172e]/95 px-3 py-2.5 text-xs font-semibold backdrop-blur sm:px-5 lg:left-(--sidebar-width) lg:px-6"
     >
       {/* on a phone the two buttons need the row; the state of the draft stays for a screen reader */}
       <span className="sr-only mr-auto font-normal text-slate-300 sm:not-sr-only" role="status">

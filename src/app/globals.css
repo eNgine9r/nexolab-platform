@@ -259,6 +259,41 @@ button {
     center;
 }
 
+/* The desktop frame and its fixed editor bar share one offset. Mobile uses an overlay. */
+.platform-sidebar,
+.platform-content {
+  --sidebar-width: 264px;
+}
+
+.platform-sidebar {
+  width: var(--sidebar-width);
+}
+
+@media screen and (min-width: 64rem) {
+  .platform-sidebar[data-compact="true"],
+  .platform-sidebar[data-compact="true"] + .platform-content {
+    --sidebar-width: 76px;
+  }
+
+  .platform-content {
+    padding-left: var(--sidebar-width);
+  }
+}
+
+@media screen and (min-width: 64rem) and (prefers-reduced-motion: no-preference) {
+  .platform-sidebar[data-resized] {
+    transition: width 180ms ease-out;
+  }
+
+  .platform-sidebar[data-resized] + .platform-content {
+    transition: padding-left 180ms ease-out;
+  }
+
+  .platform-sidebar[data-resized] + .platform-content .overview-save-bar {
+    transition: left 180ms ease-out;
+  }
+}
+
 .scrollbar-thin {
   scrollbar-width: thin;
   scrollbar-color: rgba(100, 116, 139, 0.28) transparent;
@@ -325,10 +360,6 @@ button {
   * {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
-  }
-
-  [class*="lg:pl-[264px]"] {
-    padding-left: 0 !important;
   }
 
   section,
