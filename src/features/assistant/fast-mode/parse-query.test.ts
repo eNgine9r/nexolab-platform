@@ -2259,6 +2259,17 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       const read = parseQuery(question, onPage);
       expect([question, read.unsupported ?? [], read.predicate?.comparator]).toEqual([question, [], "gt"]);
     }
+    // #2447 review: two periods are asked about, never counted over one of them
+    for (const question of [
+      "How many temperature readings of CoolesSlim above 5 °C in the last hour and the last 10 minutes?",
+      "Скільки замірів температури CoolesSlim за добу за останню годину?",
+      "Скільки замірів температури CoolesSlim вище 5 °C вчора за останні 6 годин?",
+    ]) {
+      expect([
+        question,
+        ["clarify", "unavailable_or_invalid"].includes(parseQuery(question, CONTEXT).intent),
+      ]).toEqual([question, true]);
+    }
     // #2447 review: episodes and excursions are asked about with or without a threshold, never counted as readings
     for (const question of [
       "How many temperature excursions of CoolesSlim yesterday?",

@@ -1864,6 +1864,9 @@ const DURATION_ASK = stems(
   "percent(?:age)? of (?:the )?time",
 );
 const EPISODE_WORDS = stems("епізод", "випадк", "перевищен", "episode", "event", "excursion");
+/** A relative period of a count («the last hour», «last 6 hours», «за добу», «за останню годину», «over 6 hours»). */
+const PERIOD_EXPRESSION =
+  /(?<![\p{L}])(?:(?:last|past|previous|остан\p{L}*|минул\p{L}*|попередн\p{L}*)\s+(?:\d+(?:[.,]\d+)?\s*)?|(?:за|протягом|in|over|for|within)\s+(?:(?:the|a|an)\s+)?(?:\d+(?:[.,]\d+)?\s*)?)(?:hours?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тиж\p{L}*|тиждень|місяц\p{L}*)(?![\p{L}])/giu;
 /** #2447 review: «consecutive readings», «поспіль», «підряд» ask for a run of readings, not for a count of them. */
 const CONSECUTIVE = stems("поспіль", "підряд", "послідовн", "consecutive", "in a row", "back-to-back");
 const SHARE_ASK = stems("відсот", "частк", "percent", "share");
@@ -2152,6 +2155,21 @@ function plannedSampleCount(
     });
   }
   if (!samples && !followUp && !(SHARE_ASK.test(text) && conditionNamed)) return null;
+  // #2447 review: two periods («the last hour and the last 10 minutes», «за добу за останню годину», «today in the
+  // last hour») are never counted over one of them
+  const periods =
+    (text.match(PERIOD_EXPRESSION) ?? []).length +
+    dayMentions(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv");
+  if (periods > 1) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "Fast Mode counts over one period. Please name one («in the last 4 hours», «yesterday»)."
+          : "Швидкий режим рахує один період. Назвіть, будь ласка, один («за останні 4 години», «за вчора»).",
+    });
+  }
   if (CONSECUTIVE.test(text)) {
     return plan({
       intent: "clarify",
