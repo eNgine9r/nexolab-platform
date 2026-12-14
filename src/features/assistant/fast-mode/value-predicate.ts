@@ -464,7 +464,14 @@ function extractFromText(text: string): PredicateResult {
       String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`,
       "iu",
     );
-    return bareValue.test(text) ? { problem: "complex" } : null;
+    if (bareValue.test(text)) return { problem: "complex" };
+    // #2447 review: a value stated without a unit («were 5 yesterday», «були 5 за вчора», «при 5») asks for its unit,
+    // never becomes an unconditional count («at 5» may be a clock time and is left to the period)
+    const unitless = new RegExp(
+      String.raw`(?<![\p{L}])(?:був|була|було|були|становив\p{L}*|склад\p{L}*|is|was|were|equals?|equal\s+to|дорівнює|дорівнювала|при|на\s+рівні)\s+${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])`,
+      "iu",
+    );
+    return unitless.test(text) ? { problem: "unit" } : null;
   }
   if (disjunction && all.length > 1) return { problem: "complex" };
   // #2447 review: more temperature values with a unit than the clauses read («at 2 °C or 4 °C») leave a clause unread;

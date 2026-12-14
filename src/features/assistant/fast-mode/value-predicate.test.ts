@@ -200,6 +200,10 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       text("How many temperature readings of CoolesSlim between 2 and 4 °C from 10 to 12 yesterday?"),
     ).toBe("2 ≤ t ≤ 4 °C");
     expect(text("Скільки замірів 25 ± 0,5 °C з 10 до 12 вчора?")).toBe("25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)");
+    // #2447 review: a value stated without a unit asks for the unit
+    expect(text("How many temperature readings of CoolesSlim were 5 yesterday?")).toBe("problem:unit");
+    expect(text("Скільки замірів температури CoolesSlim були 5 за вчора?")).toBe("problem:unit");
+    expect(text("How many temperature readings of CoolesSlim were there in the last 5 hours?")).toBe("none");
     // #2447 review: every hour-only clock the period parser reads is the period's, never a value
     for (const clock of [
       "How many temperature readings of CoolesSlim above 5 °C from 10 today?",
