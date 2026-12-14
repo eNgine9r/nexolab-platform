@@ -1936,6 +1936,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         plan.intent === "clarify" || plan.unsupported?.includes("grouping") === true,
       ]).toEqual([question, true]);
     }
+    // #2447 review: «minus 18 °C» is a negative threshold, not a minimum
+    for (const question of [
+      "How many temperature readings of CoolesSlim below minus 18 °C yesterday?",
+      "Скільки замірів температури CoolesSlim нижче мінус 18 °C за вчора?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT)]).toMatchObject([
+        question,
+        {
+          intent: "temperature_statistics",
+          aggregation: ["count"],
+          predicate: { comparator: "lt", value: -18 },
+        },
+      ]);
+    }
     // #2447 review: a whole period named with «a» is the period, not a breakdown
     for (const question of [
       "Average temperature of CoolesSlim for a day?",

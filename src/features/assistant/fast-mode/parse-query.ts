@@ -1924,7 +1924,10 @@ function sampleCountPlan(
   const previous = context.previous ?? null;
   const asksNow = stems("поточн", "зараз", "now", "current", "нині", "актуальн").test(text);
   // #2447 review: «in the range 2–4 °C», «у діапазоні 2–4 °C» name the condition, not a «range» statistic
-  const withoutCondition = normalizeQuery(withoutValueRanges(question));
+  // (#2447 review: a sign word before a number, «нижче мінус 18 °C», is the threshold's sign, never «min»)
+  const withoutCondition = normalizeQuery(
+    withoutValueRanges(question).replace(/(?<![\p{L}])(?:minus|мінус|negative|plus|плюс)(?=\s*\d)/giu, " "),
+  );
   // a short follow-up of a count («А вчора?», «А для 115-2?», «А вище 5?») changes only the period, sensor,
   // equipment or condition
   // #2447 review: repeating «how many readings» in a continuation («And how many readings yesterday?») still counts
