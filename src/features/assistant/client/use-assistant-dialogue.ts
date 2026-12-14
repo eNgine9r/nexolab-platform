@@ -7,6 +7,8 @@ import type { SecurityCredentialProvider } from "@/features/security/security-se
 import { resolvePublicApiBaseUrl } from "@/lib/runtime/public-endpoints";
 
 import { contextChips, contextKey, type PageContext } from "../context/page-context";
+import { EXPLAIN_CLIENT_TIMEOUT_MS } from "../orchestration/explain-contract";
+import type { AssistantRuntimeStatus } from "../runtime/runtime-status";
 import type { ToolRunner } from "../fast-mode/fast-answer";
 import {
   emptyConversation,
@@ -25,6 +27,7 @@ import {
   parserEquipmentFor,
   type RememberedCabinet,
 } from "./assistant-dialogue";
+import { createRuntimeExplainer, readAssistantRuntime } from "./runtime-client";
 
 /**
  * #2284 (AI-07): one dialogue of the «AI Асистент» page. Every question goes through the AI-05 orchestrator with the
@@ -75,6 +78,19 @@ async function toolContext(
   return { apiBaseUrl, credentials, signal };
 }
 
+/** #2442: the user's own credentials for the same-origin assistant routes (the session the tools use). */
+async function runtimeHeaders(
+  signal: AbortSignal,
+  organizationId: string | null,
+  credentialProvider: CredentialProviderFactory,
+): Promise<Record<string, string>> {
+  const context = await toolContext(signal, organizationId, credentialProvider);
+  const headers: Record<string, string> = {};
+  if (context?.credentials.authorization) headers.Authorization = context.credentials.authorization;
+  if (context?.credentials.organizationId) headers["X-Organization-ID"] = context.credentials.organizationId;
+  return headers;
+}
+
 /**
  * The dialogue of one user and organization: the page mounts it with a key per user and organization, so a change of
  * either starts a new dialogue and a new equipment list.
@@ -88,6 +104,12 @@ export function useAssistantDialogue(options: {
   lazyEquipment?: boolean;
   /** #2453 review: the operator's display time zone; calendar words («сьогодні», «вчора») are read in it. */
   timeZone?: string;
+  /**
+   * #2442: the same-origin fetch for the local model's status and explanations; tests replace it. The full page reads
+   * the status when it opens; the page panel only with its first question.
+   */
+  runtimeFetch?: typeof fetch;
+  readRuntimeOnOpen?: boolean;
 }) {
   const createRunner = options.createRunner ?? defaultToolRunnerFactory;
   const credentialProvider = options.credentialProvider ?? createRuntimeCredentialProvider;
@@ -111,6 +133,30 @@ export function useAssistantDialogue(options: {
   const contextGeneration = useRef(0);
   const lazyEquipment = options.lazyEquipment === true;
   const displayTimeZone = options.timeZone ?? "Europe/Kyiv";
+  const runtimeFetch = options.runtimeFetch;
+  // #2442: the truthful state of the local model; «ready» only for an accepted model that may run now
+  const [runtimeStatus, setRuntimeStatus] = useState<AssistantRuntimeStatus | null>(null);
+  const runtimeCheckedAt = useRef(0);
+  const fetchRuntime = useCallback(
+    (signal: AbortSignal): Promise<AssistantRuntimeStatus> =>
+      readAssistantRuntime(
+        () => runtimeHeaders(signal, organizationId, credentialProvider),
+        signal,
+        runtimeFetch ?? globalThis.fetch.bind(globalThis),
+      ),
+    [credentialProvider, organizationId, runtimeFetch],
+  );
+  const readRuntimeOnOpen = options.readRuntimeOnOpen === true;
+  useEffect(() => {
+    if (!readRuntimeOnOpen) return;
+    const controller = new AbortController();
+    fetchRuntime(controller.signal).then((status) => {
+      if (controller.signal.aborted) return;
+      runtimeCheckedAt.current = Date.now();
+      setRuntimeStatus(status);
+    });
+    return () => controller.abort();
+  }, [fetchRuntime, readRuntimeOnOpen]);
 
   useEffect(() => {
     if (lazyEquipment) return;
@@ -255,9 +301,28 @@ export function useAssistantDialogue(options: {
       try {
         const context = await toolContext(controller.signal, organizationId, credentialProvider);
         if (!context) throw new AssistantToolError("unavailable", "The API address is not configured");
+        // #2442: a model explains the checked facts only when its status says it may (read at most once a minute)
+        let status = runtimeStatus;
+        if (!status || Date.now() - runtimeCheckedAt.current >= 60_000) {
+          status = await fetchRuntime(controller.signal);
+          if (!controller.signal.aborted) {
+            runtimeCheckedAt.current = Date.now();
+            setRuntimeStatus(status);
+          }
+        }
+        // #2455 review: «Зупинити» and «Новий діалог» end the explain request too, never only the wait for it
+        const explainer =
+          status.state === "ready"
+            ? createRuntimeExplainer(
+                () => runtimeHeaders(controller.signal, organizationId, credentialProvider),
+                runtimeFetch ?? globalThis.fetch.bind(globalThis),
+                controller.signal,
+              )
+            : null;
         const reply = await answerQuestion(
           question,
-          { run: createRunner(context) },
+          // #2455 review: long enough for a cold start and a full generation
+          { run: createRunner(context), explainer, explainTimeoutMs: EXPLAIN_CLIENT_TIMEOUT_MS },
           {
             equipment: parserEquipmentFor(question, known),
             currentEquipment: current?.name ?? null,
@@ -303,9 +368,12 @@ export function useAssistantDialogue(options: {
       credentialProvider,
       displayTimeZone,
       equipment,
+      fetchRuntime,
       lazyEquipment,
       loaded,
       organizationId,
+      runtimeFetch,
+      runtimeStatus,
       selected,
     ],
   );
@@ -321,5 +389,7 @@ export function useAssistantDialogue(options: {
     stop,
     newDialogue,
     forgetContext,
+    /** #2442: the local model's state as last read; null until it is read. */
+    runtimeStatus,
   };
 }

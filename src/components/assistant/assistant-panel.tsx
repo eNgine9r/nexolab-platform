@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent 
 import { AlertTriangle, Bot, Info, Maximize2, Plus, Send, Square, X } from "lucide-react";
 
 import { MAX_QUESTION_LENGTH } from "@/features/assistant/client/assistant-dialogue";
+import { runtimeStatusText } from "@/features/assistant/client/runtime-client";
 import {
   useAssistantDialogue,
   type CredentialProviderFactory,
@@ -203,7 +204,10 @@ export function AssistantPanel({
           </p>
         ) : null}
         <p className="text-xs text-slate-500" data-testid="assistant-panel-status">
-          Швидкий режим: розрахунки за даними NEXOLAB, без мовної моделі й без інтернету. Лише читання.
+          {/* #2442: the model's state is read with the first question, never before */}
+          {dialogue.runtimeStatus
+            ? runtimeStatusText(dialogue.runtimeStatus)
+            : "Швидкий режим: розрахунки за даними NEXOLAB, без мовної моделі й без інтернету. Лише читання."}
         </p>
       </section>
 

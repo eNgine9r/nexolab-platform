@@ -29,12 +29,15 @@ export function AssistantScreen({
   initialEquipmentId = null,
   createRunner,
   credentialProvider,
+  runtimeFetch,
 }: {
   initialEquipmentId?: string | null;
   /** Tests replace the tool runner; the page uses the read-only tools. */
   createRunner?: ToolRunnerFactory;
   /** Tests replace the credential provider; the page uses the runtime one. */
   credentialProvider?: CredentialProviderFactory;
+  /** #2442: tests replace the same-origin fetch of the local model's routes. */
+  runtimeFetch?: typeof fetch;
 }) {
   const router = useRouter();
   const security = useDashboardSecurity();
@@ -122,6 +125,7 @@ export function AssistantScreen({
             initialEquipmentId={initialEquipmentId}
             createRunner={createRunner}
             credentialProvider={credentialProvider}
+            runtimeFetch={runtimeFetch}
           />
         </main>
       </div>
