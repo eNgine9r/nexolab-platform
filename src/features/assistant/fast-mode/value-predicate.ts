@@ -550,17 +550,28 @@ const EXCLUDED_VALUE = new RegExp(
 );
 /** The text without the period words, durations and period prepositions («in the last 24 hours», «за добу»). */
 function withoutPeriods(text: string): string {
-  return text
-    .replace(SPELLED_PERIOD, " ")
-    .replace(
-      new RegExp(
-        String.raw`\d+(?:[.,]\d+)?\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день)`,
-        "giu",
-      ),
-      " ",
-    )
-    .replace(new RegExp(PERIOD_WORD, "giu"), " ")
-    .replace(/(?<![\p{L}])(?:in|over|during|for|within|of|за|протягом|у|в|на)(?![\p{L}])/giu, " ");
+  return (
+    text
+      .replace(SPELLED_PERIOD, " ")
+      .replace(
+        new RegExp(
+          String.raw`\d+(?:[.,]\d+)?\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день)`,
+          "giu",
+        ),
+        " ",
+      )
+      .replace(new RegExp(PERIOD_WORD, "giu"), " ")
+      .replace(/(?<![\p{L}])(?:in|over|during|for|within|of|за|протягом|у|в|на)(?![\p{L}])/giu, " ")
+      // a clock window whose times were removed («from 08:00 to 10:00» → «from to»), or a clock preposition left bare
+      .replace(
+        /(?<![\p{L}])(?:from|з|із|від|between|між)\s+(?:to|until|till|до|по|and|і|й|та)(?![\p{L}])/giu,
+        " ",
+      )
+      .replace(
+        /(?<![\p{L}])(?:since|after|before|until|till|at|о|об|з|із|від|після|до|по)\s*(?=(?:(?:and|і|й|та|but|але)(?![\p{L}])|,|$))/giu,
+        " ",
+      )
+  );
 }
 /** What may stand between the two bounds of one range: the unit, a comma and a plain conjunction. */
 const BOUND_JOIN =
