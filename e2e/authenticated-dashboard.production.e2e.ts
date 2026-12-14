@@ -1347,7 +1347,9 @@ test("grouped navigation shows destinations allowed for the viewer", async ({ br
     "/live",
     "/alerts",
     "/energy",
-    // #2288: the AI assistant is off in builds that do not turn it on (release builds pass no switch)
+    // #2288: the AI assistant is listed only in builds that turn it on; #2441: this acceptance build does, as the
+    // installation does, and the viewer has its permissions
+    ...(process.env.NEXT_PUBLIC_NEXOLAB_ASSISTANT?.trim().toLowerCase() === "on" ? ["/assistant"] : []),
     "/sessions",
     "/reports",
     "/nodes",

@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 
-import { AssistantLauncher } from "@/components/assistant/assistant-launcher";
+import { AssistantPanelHost } from "@/components/assistant/assistant-launcher";
 import { TelemetryStateProvider } from "@/components/providers/telemetry-state-provider";
 
 import "./globals.css";
@@ -23,8 +23,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body className="min-h-full bg-[#06142a] font-sans">
         <TelemetryStateProvider>
           {children}
-          {/* #2441: the assistant of every authorised page; it hides itself elsewhere */}
-          <AssistantLauncher />
+          {/* #2441: the assistant panel of every authorised page, opened from the top bar; hidden elsewhere */}
+          <AssistantPanelHost />
         </TelemetryStateProvider>
       </body>
     </html>

@@ -2,7 +2,7 @@
 
 ## What the operator gets
 
-- **Launcher.** Every authorised NEXOLAB page has an «AI Асистент» button in the lower right corner. It opens a side panel; `/assistant` stays the full-page view.
+- **Launcher.** Every authorised NEXOLAB page has an «AI Асистент» button in its top bar, next to the alerts bell, so it never covers a control of the page. It opens a side panel; `/assistant` stays the full-page view.
 - **Panel.** It knows the page's cabinet and the period the chart shows, so «проаналізуй ці дані», «що тут не так?» or «побудуй графік» need no repeated choice of cabinet.
 - **Context chips.** The panel shows what it takes from the page, for example «Вітрина · CoolesSlim VCC L1250 · період сторінки 10.12, 14:00 — 11.12, 14:00».
   - «Враховувати цю сторінку» turns the page context off.

@@ -9,7 +9,9 @@ import type {
 import type { PageContextInput } from "@/features/assistant/context/page-context";
 import { resetPageContext, useAssistantPageContext } from "@/features/assistant/context/page-context-store";
 
-import { AssistantLauncher } from "./assistant-launcher";
+import { closeAssistantPanel } from "@/features/assistant/context/assistant-panel-store";
+
+import { AssistantLauncherButton, AssistantPanelHost } from "./assistant-launcher";
 
 const security = vi.hoisted(() => ({ value: {} as Record<string, unknown> }));
 const route = vi.hoisted(() => ({ pathname: "/" }));
@@ -81,6 +83,18 @@ const credentials: CredentialProviderFactory = () => () => ({
   organizationId: "lab-a",
 });
 
+/** What every authorised page has: the top bar's button and the root layout's panel. */
+function AssistantLauncher(props: Parameters<typeof AssistantPanelHost>[0]) {
+  return (
+    <>
+      <header>
+        <AssistantLauncherButton />
+      </header>
+      <AssistantPanelHost {...props} />
+    </>
+  );
+}
+
 /** A page that registers what it shows, as the real screens do. */
 function Page({ input }: { input: PageContextInput | null }) {
   useAssistantPageContext(input);
@@ -95,6 +109,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  closeAssistantPanel();
   vi.unstubAllEnvs();
   resetPageContext();
 });
