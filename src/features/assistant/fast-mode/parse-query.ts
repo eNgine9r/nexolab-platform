@@ -1974,7 +1974,8 @@ function sampleCountPlan(
     !asksNow &&
     !PRESSURE.test(text);
   // «скільки часу», «how long … above 8 °C»: a duration, asked about even without a count word
-  if (DURATION_ASK.test(text) && conditionNamed) {
+  // #2447 review: «And how long yesterday?» after a conditional count asks for a duration of the inherited condition
+  if (DURATION_ASK.test(text) && (conditionNamed || (followUp && previous?.predicate !== undefined))) {
     return plan({
       intent: "clarify",
       lang,
