@@ -1,3 +1,21 @@
+## 2026-12-14 — Operator profile and organization context (#2450)
+
+The header groups initials with the signed-in name and Ukrainian role. The exit stays visible. The placeholder is omitted from the profile, operator details and layout access panel. A native selector retains verified IDs for multiple memberships. No role assignment, stored organization, gateway, dependency or hardware change.
+
+- PR #2451. Targeted Vitest passed 57 tests, the release line passed 2,746 tests, and the integrated tree passed 2757. Checked formatting, lint, types and production builds.
+- Loopback Chromium used synthetic sessions at eight widths from 320 to 1920 px. Checked long names, keyboard order, real and seeded labels, switching by ID, phone targets and no horizontal header overflow or external requests. This does not prove live identity enrollment or physical offline operation.
+- Isolated source `c97d16c9ac6a963fbb6eaec93611e3da68dabfa2` builds on `ad41bb32` without the assistant changes in #2438. Source CI run 49244371597 and ARM64 run 49244419054 passed. Verified package 16729619550 for build `AIMkWFI58z2hZ09x2omDA`. The release hash and manifest evidence are in LAST_CHECKPOINT. See the PR for final integration checks.
+
+## 2026-12-14 — Shared monitoring entry deployed (#2444)
+
+The owner approved both entrances after verification. The Google gateway keeps its public page. Its protected dashboard and the LAN fallback now serve the same entry and loading UI.
+
+- PR #2443 supplied the presentation. The first ARM64 run failed before upload. PR #2446 moved the contract test beside its template without changing the delivered UI. CI passed on both reviewed PR heads and the release commit.
+- Actions run 49236026782 produced ARM64 artifact 16727475982 for `ad41bb325ba5618b541b6dcb20d683c33088de47` with the assistant enabled. This tested revision predates the unrelated changes from #2438. The ZIP SHA-256 `19bfb4edc6380a0644f2484690a1a00835b08afe5b6995a740908b8743761927`, 12 internal checksums, local same-origin contract, platform and build ID matched.
+- The installed Operator Broker returned HTTPS_FRONTEND_PREPARE_PASS (receipt 1174) and HTTPS_FRONTEND_GREEN (receipt 1175). Both LAN and the loopback frontend reported `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp`. The retained rollback release and verified archive are `f896f8b2` / `DAzOp9KloHNSRkmgqe5Ox`.
+- The login and monitoring routes and local assets returned 200. The entry waves and loading signal are present. Anonymous LAN session returned 401. Public Google entry returned 200 and protected addresses redirected to OAuth. The local WebSocket handshake returned 101. The device agent remained connected to MQTT and telemetry reported ready.
+- Loopback browser checks used synthetic sessions. On the live protected origin, an existing session opened the dashboard. Chrome showed a 452 px operator card and both waves switched from running to paused and back. No fresh Google login, account enrollment, backend update, device write or WAN disconnection. This release does not close the separate SSO acceptance work.
+
 ## 2026-12-14 — Entry release build (#2445)
 
 PR #2443 merged after green checks. ARM64 run 49233557419 then failed because a test under `src/` imported a gateway file outside the Docker context. The reduced file set reproduced TS2307. Moving the parity test beside the Google gateway template preserved the 55-contour comparison and the dashboard-only production build passed. No runtime code changed. The owner approved an update of both entries subject to verification under #2444.

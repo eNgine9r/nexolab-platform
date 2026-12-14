@@ -327,6 +327,74 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     expect(unavailable).toEqual([]);
   });
 
+  it("shows derived values over a period as the statistics of the server's moments (#2283, AI-06)", () => {
+    const result = {
+      status: "available",
+      stepMinutes: 30,
+      provenance: { period: { label: "останні 24 години" } },
+      items: [
+        {
+          circuit: "Контур A",
+          metrics: [
+            {
+              metric: "refrigeration.superheat",
+              unit: "K",
+              minimum: 5.1,
+              maximum: 9.84,
+              average: 7.234,
+              availableMoments: 47,
+              moments: 49,
+            },
+            {
+              metric: "refrigeration.subcooling",
+              unit: "K",
+              minimum: null,
+              maximum: null,
+              average: null,
+              availableMoments: 0,
+              moments: 49,
+            },
+          ],
+        },
+      ],
+    };
+    const [table] = evidenceTables(
+      reply([
+        {
+          tool: "get_refrigeration_metrics_period",
+          params: { equipmentId: "cab-1", timeRange: { type: "relative", hours: 24 } },
+          result,
+        },
+      ]),
+    );
+    expect(table.title).toBe("Термодинаміка контуру за період · останні 24 години · крок 30 хв");
+    expect(table.columns).toEqual([
+      "Контур",
+      "Величина",
+      "Мін",
+      "Макс",
+      "Середнє",
+      "Одиниця",
+      "Моменти зі значенням",
+    ]);
+    expect(table.rows).toEqual([
+      ["Контур A", "Перегрів", "5.1", "9.8", "7.2", "K", "47 з 49"],
+      // no value at any moment: empty cells, never a number
+      ["Контур A", "Переохолодження", "", "", "", "K", "0 з 49"],
+    ]);
+    expect(
+      evidenceTables(
+        reply([
+          {
+            tool: "get_refrigeration_metrics_period",
+            params: { equipmentId: "cab-1" },
+            result: { status: "unavailable", items: [] },
+          },
+        ]),
+      ),
+    ).toEqual([]);
+  });
+
   it("adds no period column when no row reports a period", () => {
     const [table] = evidenceTables(
       reply([
