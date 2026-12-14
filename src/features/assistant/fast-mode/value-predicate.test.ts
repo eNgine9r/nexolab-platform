@@ -702,6 +702,10 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "скільки замірів вище 5 °C протягом щонайменше 10 хвилин за останню годину",
       "скільки замірів вище 5 °C довше 10 хвилин",
       "скільки замірів вище 5 °C 10 хвилин і довше",
+      // #2447 review: how long a condition held after a verb of lasting is not the period
+      "How many temperature readings of CoolesSlim when the temperature remained above 5 °C for 10 minutes?",
+      "how many readings that stayed above 5 °C for ten minutes",
+      "скільки замірів, коли температура трималась вище 5 °C протягом 10 хвилин",
     ]) {
       expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }

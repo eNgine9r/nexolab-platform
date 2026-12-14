@@ -2263,6 +2263,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     for (const question of [
       "How many temperature readings of CoolesSlim above 5 °C in the last hour and the last 10 minutes?",
       "Скільки замірів температури CoolesSlim за добу за останню годину?",
+      "How many temperature readings of CoolesSlim were above 5 °C for ten minutes in the last hour?",
+      "How many temperature readings of CoolesSlim were above 5 °C for 10 minutes in the last hour?",
       "Скільки замірів температури CoolesSlim вище 5 °C вчора за останні 6 годин?",
     ]) {
       expect([

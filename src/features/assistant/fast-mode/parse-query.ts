@@ -2158,9 +2158,10 @@ function plannedSampleCount(
   // #2447 review: two periods («the last hour and the last 10 minutes», «за добу за останню годину», «today in the
   // last hour») are never counted over one of them
   const periods =
-    (text.match(PERIOD_EXPRESSION) ?? []).length +
+    // (a period in words counts too: «for ten minutes in the last hour»)
+    (text.replace(SPELLED_PERIOD, " за 1 годину ").match(PERIOD_EXPRESSION) ?? []).length +
     dayMentions(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv");
-  if (periods > 1) {
+  if (periods > 1 && !GROUPING.test(text)) {
     return plan({
       intent: "clarify",
       lang,

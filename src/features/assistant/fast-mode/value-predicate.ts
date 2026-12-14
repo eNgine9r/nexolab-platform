@@ -481,7 +481,7 @@ export function extractValuePredicate(question: string): PredicateResult {
   if (TEMPORAL_VALUE_CLAUSE.test(text)) return { problem: "complex" };
   // #2447 review: a duration the condition must last («for at least 10 minutes», «довше 10 хвилин», «10 хвилин і
   // довше», «lasting an hour») is an episode condition the count does not apply, never a period
-  if (DURATION_QUALIFIER.test(text)) return { problem: "complex" };
+  if (DURATION_QUALIFIER.test(text) || SUSTAINED_FOR.test(text)) return { problem: "complex" };
   // #2447 review: a «when», «while», «коли», «якщо» clause is a condition: it is applied only when it states the value
   // condition that was read («коли температура була вище 5 °C»); one about anything else («коли вітрина була
   // завантажена», «when the light was on») refuses the count's condition, never drops it
@@ -607,6 +607,14 @@ const CARDINAL_WORD = String.raw`(?:one|two|three|four|five|six|seven|eight|nine
 const DURATION_UNIT = String.raw`(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|h|days?|секунд\p{L}*|сек|хвилин\p{L}*|хв|годин\p{L}*|год|доб\p{L}*|дн\p{L}*)`;
 const DURATION_QUALIFIER = new RegExp(
   String.raw`(?<![\p{L}])(?:(?:at\s+least|at\s+most|no\s+(?:less|more)\s+than|(?:more|less|fewer|longer|shorter)\s+than|longer|shorter|up\s+to|lasting|щонайменше|щонайбільше|принаймні|не\s+менше|не\s+більше|не\s+довше|більше|менше|довше|коротше|тривал\p{L}*)\s+(?:(?:ніж|за|than|of|for)\s+)?(?:\d+(?:[.,]\d+)?|${CARDINAL_WORD}|a|an|half|пів|півтор\p{L}*)\s*${DURATION_UNIT}|\d+(?:[.,]\d+)?\s*${DURATION_UNIT}\s+(?:і|й|та|або|чи|and|or)\s+(?:довше|більше|longer|more))(?![\p{L}])`,
+  "iu",
+);
+/**
+ * #2447 review: a duration after a verb of lasting («remained above 5 °C for 10 minutes», «трималась вище 5 °C протягом
+ * 10 хвилин») is how long the condition must hold, never the period; «stayed below 5 °C for the last 6 hours» is.
+ */
+const SUSTAINED_FOR = new RegExp(
+  String.raw`(?<![\p{L}])(?:remain\p{L}*|stay\p{L}*|kept|held|persist\p{L}*|трима\p{L}*|протрима\p{L}*|залиша\p{L}*|утриму\p{L}*)(?![\p{L}])[^,;?!]*?(?<![\p{L}])(?:for|during|протягом|впродовж)\s+(?:(?:the|a|an)\s+)?(?:\d+(?:[.,]\d+)?|${CARDINAL_WORD}|a|an|half|пів)\s*${DURATION_UNIT}(?![\p{L}])`,
   "iu",
 );
 const SAMPLE_NOUN = String.raw`(?:замір\p{L}*|вимір\p{L}*|показ\p{L}*|запис\p{L}*|значен\p{L}*|readings?|measurements?|samples?|records?|values?)`;
