@@ -37,6 +37,7 @@ import {
   alertValueText,
 } from "@/lib/alerts/operator-copy";
 import type { AlertInstance, AlertSeverity, AlertState, AlertTransition } from "@/lib/alerts/types";
+import { useAssistantPageContext } from "@/features/assistant/context/page-context-store";
 
 const STATE_FILTERS: Array<{ value: "all" | AlertState; label: string }> = [
   { value: "all", label: "Усі" },
@@ -133,6 +134,13 @@ export function AlertsWorkspace({
   });
   const [stateFilter, setStateFilter] = useState<"all" | AlertState>("all");
   const [severityFilter, setSeverityFilter] = useState<"all" | AlertSeverity>("all");
+  // #2441: the filters the alert list shows (data only, never instructions)
+  useAssistantPageContext({
+    filters: {
+      ...(stateFilter !== "all" ? { state: stateFilter } : {}),
+      ...(severityFilter !== "all" ? { severity: severityFilter } : {}),
+    },
+  });
   const [query, setQuery] = useState("");
   // #2092: the typed reason belongs to the alert it was typed for; a poll that changes the selection drops it
   const [reasonDraft, setReasonDraft] = useState<{ alertId: string | null; text: string }>({

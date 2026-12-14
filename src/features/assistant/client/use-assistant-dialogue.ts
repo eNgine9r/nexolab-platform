@@ -6,6 +6,7 @@ import { createRuntimeCredentialProvider } from "@/features/security/auth-runtim
 import type { SecurityCredentialProvider } from "@/features/security/security-session";
 import { resolvePublicApiBaseUrl } from "@/lib/runtime/public-endpoints";
 
+import { contextChips, contextKey, type PageContext } from "../context/page-context";
 import type { ToolRunner } from "../fast-mode/fast-answer";
 import {
   emptyConversation,
@@ -39,6 +40,8 @@ export type DialogueEntry = {
   reply: AssistantReply | null;
   error: string | null;
   pending: boolean;
+  /** #2441: the page context the question was asked in (identity and chips), when it was asked from a page. */
+  context?: { key: string; chips: string[] };
 };
 
 /** Builds the tool runner of one request; replaced in tests. */
@@ -81,6 +84,8 @@ export function useAssistantDialogue(options: {
   initialEquipmentId?: string | null;
   createRunner?: ToolRunnerFactory;
   credentialProvider?: CredentialProviderFactory;
+  /** #2441: the page panel reads nothing until the first question; the equipment list is read then. */
+  lazyEquipment?: boolean;
 }) {
   const createRunner = options.createRunner ?? defaultToolRunnerFactory;
   const credentialProvider = options.credentialProvider ?? createRuntimeCredentialProvider;
@@ -98,8 +103,12 @@ export function useAssistantDialogue(options: {
   const namedByCode = useRef<RememberedCabinet | null>(null);
   const active = useRef<AbortController | null>(null);
   const nextId = useRef(1);
+  // #2441: the cabinet of the page the previous question was asked on; another one starts a new conversation
+  const lastPageEquipment = useRef<string | null | undefined>(undefined);
+  const lazyEquipment = options.lazyEquipment === true;
 
   useEffect(() => {
+    if (lazyEquipment) return;
     const controller = new AbortController();
     // the API address is resolved in the browser; without it there is nothing to read
     toolContext(controller.signal, organizationId, credentialProvider)
@@ -121,7 +130,7 @@ export function useAssistantDialogue(options: {
         if (!controller.signal.aborted) setLoaded({ state: "error", items: [] });
       });
     return () => controller.abort();
-  }, [createRunner, credentialProvider, organizationId]);
+  }, [createRunner, credentialProvider, lazyEquipment, organizationId]);
 
   const equipment = useMemo(() => loaded?.items ?? [], [loaded]);
   const equipmentState: "loading" | "ready" | "error" = loaded?.state ?? "loading";
@@ -166,27 +175,65 @@ export function useAssistantDialogue(options: {
   );
 
   const ask = useCallback(
-    async (rawQuestion: string) => {
+    async (rawQuestion: string, pageContext: PageContext | null = null) => {
       const question = rawQuestion.trim().slice(0, MAX_QUESTION_LENGTH);
       if (!question || active.current) return;
       const controller = new AbortController();
       active.current = controller;
       const id = nextId.current++;
-      setEntries((current) => [...current, { id, question, reply: null, error: null, pending: true }]);
+      const asked = pageContext
+        ? { key: contextKey(pageContext), chips: contextChips(pageContext) }
+        : undefined;
+      setEntries((current) => [
+        ...current,
+        { id, question, reply: null, error: null, pending: true, ...(asked ? { context: asked } : {}) },
+      ]);
       const settle = (patch: Partial<DialogueEntry>) =>
         setEntries((current) =>
           current.map((entry) => (entry.id === id ? { ...entry, ...patch, pending: false } : entry)),
         );
+      // #2441: the page panel reads the equipment list with the first question, never before
+      let known = equipment;
+      if (lazyEquipment && loaded === null) {
+        try {
+          const listContext = await toolContext(controller.signal, organizationId, credentialProvider);
+          const result = listContext ? await createRunner(listContext)("list_equipment", {}) : null;
+          known = ((result as { items?: AssistantEquipment[] } | null)?.items ?? []).map((item) => ({
+            id: item.id,
+            name: item.name,
+            code: item.code ?? null,
+          }));
+          if (!controller.signal.aborted) setLoaded({ state: "ready", items: known });
+        } catch {
+          // without the list the question is still asked: the tools look the cabinet up themselves
+          known = [];
+        }
+      }
+      // #2441: a question asked on another cabinet's page never continues the previous cabinet's conversation
+      if (pageContext) {
+        if (
+          lastPageEquipment.current !== undefined &&
+          lastPageEquipment.current !== pageContext.equipmentId
+        ) {
+          conversation.current = emptyConversation();
+          namedByCode.current = null;
+        }
+        lastPageEquipment.current = pageContext.equipmentId;
+      }
+      const pageEquipment = pageContext?.equipmentId
+        ? (known.find((item) => item.id === pageContext.equipmentId) ?? null)
+        : null;
+      const current = pageEquipment ?? (pageContext ? null : selected);
       // a code in the question identifies its cabinet; otherwise the cabinet a previous question named by code, then the
       // selected one, settles several items with the same name
-      const explicit = equipmentNamedByCode(question, equipment);
+      const explicit = equipmentNamedByCode(question, known);
       // #2284 review: the remembered cabinet counts only while its turn is still in the valid, unexpired context
       const remembered = namedByCode.current;
       const liveTurns = restoreConversation(conversation.current, new Date()).turns;
       const rememberedId =
         remembered && liveTurns.some((turn) => turn.at === remembered.at) ? remembered.id : null;
       if (!rememberedId) namedByCode.current = null;
-      const preferredId = explicit ?? rememberedId ?? selected?.id ?? null;
+      const preferredId = explicit ?? rememberedId ?? current?.id ?? null;
       try {
         const context = await toolContext(controller.signal, organizationId, credentialProvider);
         if (!context) throw new AssistantToolError("unavailable", "The API address is not configured");
@@ -194,11 +241,13 @@ export function useAssistantDialogue(options: {
           question,
           { run: createRunner(context) },
           {
-            equipment: parserEquipmentFor(question, equipment),
-            currentEquipment: selected?.name ?? null,
+            equipment: parserEquipmentFor(question, known),
+            currentEquipment: current?.name ?? null,
             // #2284 review: names are not unique; the cabinet is read by its id
             currentEquipmentId: preferredId,
-            timeZone: "Europe/Kyiv",
+            timeZone: pageContext?.range?.timeZone ?? "Europe/Kyiv",
+            // #2441: a question that names no period is about the period the page shows
+            ...(pageContext?.range ? { pageRange: pageContext.range } : {}),
             conversation: conversation.current,
           },
         );
@@ -225,7 +274,7 @@ export function useAssistantDialogue(options: {
         if (active.current === controller) active.current = null;
       }
     },
-    [createRunner, credentialProvider, equipment, organizationId, selected],
+    [createRunner, credentialProvider, equipment, lazyEquipment, loaded, organizationId, selected],
   );
 
   return {

@@ -1,6 +1,8 @@
 import { DERIVED_METRIC_LABELS, derivedReasonText } from "@/features/refrigeration/thermodynamics-labels";
 import type { DerivedThermodynamicMetric } from "@/features/refrigeration/thermodynamics-repository";
 
+import { pageRangeLabel, type PageRange } from "../context/page-context";
+
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
 import { parseQuery } from "./parse-query";
 
@@ -865,7 +867,23 @@ export type FastAnswerOptions = ParseContext & {
   timeZone?: string;
   /** #2284 review: the id of the selected equipment, which settles several items with the same name. */
   currentEquipmentId?: string | null;
+  /** #2441: the period the operator's page shows; a question that names no period is about it. */
+  pageRange?: PageRange | null;
 };
+
+/**
+ * #2441 (AI UX): a question asked on a page that shows a period, and that names none itself, is about that period
+ * («проаналізуй ці дані» on a chart), labelled as the page's period, instead of the last 24 hours. A named period, a
+ * follow-up's inherited period and a present-time question are left as they are.
+ */
+export function withPageRange(plan: FastPlan, pageRange: PageRange | null | undefined): FastPlan {
+  if (!pageRange || !plan.assumedPeriod || !plan.timeRange) return plan;
+  return {
+    ...plan,
+    timeRange: { type: "absolute", from: pageRange.from, to: pageRange.to, label: pageRangeLabel(pageRange) },
+    assumedPeriod: false,
+  };
+}
 
 /** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
 export async function answerFastQuery(
@@ -873,7 +891,7 @@ export async function answerFastQuery(
   run: ToolRunner,
   options: FastAnswerOptions = {},
 ): Promise<FastAnswer> {
-  return answerPlan(parseQuery(question, options), run, options);
+  return answerPlan(withPageRange(parseQuery(question, options), options.pageRange), run, options);
 }
 
 /**

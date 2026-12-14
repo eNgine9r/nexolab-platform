@@ -68,6 +68,7 @@ import type { LiveHistoryRange, LiveTelemetryModel, LiveTelemetryStatus } from "
 import type { TelemetryQuality, TelemetrySample } from "@/lib/telemetry/types";
 import { describeHistoryLoadError } from "@/lib/telemetry/history";
 import { mergeViewportDetail } from "@/features/live/live-aggregate-history";
+import { useAssistantPageContext } from "@/features/assistant/context/page-context-store";
 
 const QUALITY_VALUES: TelemetryQuality[] = ["valid", "sensor_error", "communication_error", "unknown"];
 const QUALITY_FILTER_LABELS: Readonly<Record<string, string>> = {
@@ -432,6 +433,19 @@ export function LiveTelemetryExplorer({
     [customFromMs, customToMs, historyToMs, range],
   );
   const effectiveDomain = liveFollow && range === "live" ? resetDomain : (viewportDomain ?? resetDomain);
+  // #2441: the period the chart shows is the assistant's period on this page; a live view that keeps moving has none
+  const assistantRange =
+    !(liveFollow && range === "live") &&
+    Number.isFinite(effectiveDomain.fromMs) &&
+    Number.isFinite(effectiveDomain.toMs) &&
+    effectiveDomain.fromMs < effectiveDomain.toMs
+      ? {
+          from: new Date(effectiveDomain.fromMs).toISOString(),
+          to: new Date(effectiveDomain.toMs).toISOString(),
+          timeZone: displayTimeZone,
+        }
+      : null;
+  useAssistantPageContext(assistantRange ? { range: assistantRange } : { filters: { workspace: "live" } });
   useEffect(() => {
     onVisibleDomainChange?.({ fromMs: effectiveDomain.fromMs, toMs: effectiveDomain.toMs });
   }, [effectiveDomain.fromMs, effectiveDomain.toMs, onVisibleDomainChange]);

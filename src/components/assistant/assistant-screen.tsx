@@ -13,13 +13,12 @@ import type {
   CredentialProviderFactory,
   ToolRunnerFactory,
 } from "@/features/assistant/client/use-assistant-dialogue";
-import { assistantEnabled } from "@/features/assistant/client/assistant-availability";
+import { assistantEnabled, canUseAssistant } from "@/features/assistant/client/assistant-availability";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 
 import { AssistantWorkspace } from "./assistant-workspace";
 
-/** The permissions every assistant tool needs: equipment and telemetry are read with the user's own access. */
-export const ASSISTANT_PERMISSIONS = ["dashboard.read", "telemetry.read"] as const;
+export { ASSISTANT_PERMISSIONS } from "@/features/assistant/client/assistant-availability";
 
 /**
  * #2284 (AI-07): the «AI Асистент» page. Read-only: the assistant answers from NEXOLAB data with the user's own
@@ -82,7 +81,7 @@ export function AssistantScreen({
   }
 
   const permissions = security.membership?.permissions ?? [];
-  if (!ASSISTANT_PERMISSIONS.every((permission) => permissions.includes(permission))) {
+  if (!canUseAssistant(permissions)) {
     return (
       <AssistantGate
         title="Немає доступу до AI Асистента"

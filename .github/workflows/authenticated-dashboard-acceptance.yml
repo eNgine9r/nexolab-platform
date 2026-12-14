@@ -14,6 +14,7 @@ on:
       - ".github/workflows/authenticated-dashboard-acceptance.yml"
       - "docs/authenticated-live-telemetry.md"
       - "e2e/authenticated-dashboard.production.e2e.ts"
+      - "e2e/assistant-panel.production.e2e.ts"
       - "e2e/energy.production.e2e.ts"
       - "e2e/equipment*.production.e2e.ts"
       - "e2e/live.production.e2e.ts"
