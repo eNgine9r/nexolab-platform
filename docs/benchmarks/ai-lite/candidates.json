@@ -114,6 +114,66 @@
       "sha256": "d544d30dbb7b2f608775d69c939a9b8d89c45df2be1a5ad1390ddc1bd7f8d6f5",
       "bytes": 1073242528,
       "fits_pi_budget": false
+    },
+    {
+      "id": "qwen3-1.7b-unsloth-q3_k_m",
+      "licence": "apache-2.0",
+      "source": "unsloth/Qwen3-1.7B-GGUF (quantisation of Qwen/Qwen3-1.7B)",
+      "file": "Qwen3-1.7B-Q3_K_M.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q3_K_M.gguf",
+      "sha256": "8070f21b9763ef653289e20252592d0aab6680948f36eb5b4362d403fef09170",
+      "bytes": 939539008,
+      "fits_pi_budget": false
+    },
+    {
+      "id": "qwen3-1.7b-unsloth-q3_k_s",
+      "licence": "apache-2.0",
+      "source": "unsloth/Qwen3-1.7B-GGUF (quantisation of Qwen/Qwen3-1.7B)",
+      "file": "Qwen3-1.7B-Q3_K_S.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q3_K_S.gguf",
+      "sha256": "b6afc9f02da55f66c086ac00bc4483b7bb89bbfad87fc93602d359151362bf2d",
+      "bytes": 867252800,
+      "fits_pi_budget": false
+    },
+    {
+      "id": "qwen3-1.7b-unsloth-ud-q2_k_xl",
+      "licence": "apache-2.0",
+      "source": "unsloth/Qwen3-1.7B-GGUF (quantisation of Qwen/Qwen3-1.7B)",
+      "file": "Qwen3-1.7B-UD-Q2_K_XL.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-UD-Q2_K_XL.gguf",
+      "sha256": "4a76542930ebab924832e9fe5d1970122564c026411162ee48a4d503b1a16f5f",
+      "bytes": 797866560,
+      "fits_pi_budget": false
+    },
+    {
+      "id": "qwen3-1.7b-unsloth-q2_k",
+      "licence": "apache-2.0",
+      "source": "unsloth/Qwen3-1.7B-GGUF (quantisation of Qwen/Qwen3-1.7B)",
+      "file": "Qwen3-1.7B-Q2_K.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q2_K.gguf",
+      "sha256": "62b3fb705434cb57fabc59d59aa7b4c6fb558fff7c7c4b2ce67456373bc30fd3",
+      "bytes": 777796160,
+      "fits_pi_budget": false
+    },
+    {
+      "id": "qwen3-1.7b-unsloth-ud-iq3_xxs",
+      "licence": "apache-2.0",
+      "source": "unsloth/Qwen3-1.7B-GGUF (quantisation of Qwen/Qwen3-1.7B)",
+      "file": "Qwen3-1.7B-UD-IQ3_XXS.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-UD-IQ3_XXS.gguf",
+      "sha256": "7727d3c027da39d72f846038cad89456cab0866ee4a5328f9aced19e3d850e86",
+      "bytes": 765174336,
+      "fits_pi_budget": false
+    },
+    {
+      "id": "qwen3-1.7b-unsloth-ud-iq2_m",
+      "licence": "apache-2.0",
+      "source": "unsloth/Qwen3-1.7B-GGUF (quantisation of Qwen/Qwen3-1.7B)",
+      "file": "Qwen3-1.7B-UD-IQ2_M.gguf",
+      "url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-UD-IQ2_M.gguf",
+      "sha256": "0616ab2f6543a28e119bf3e7a24c5c7686b86b16fae69bea81b457c30506d358",
+      "bytes": 708715072,
+      "fits_pi_budget": false
     }
   ]
 }
