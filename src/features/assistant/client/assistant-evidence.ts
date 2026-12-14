@@ -59,6 +59,25 @@ const TABLE_TITLE: Record<string, string> = {
   get_defrost_cycles: "Цикли відтайки",
   get_energy_consumption: "Споживання енергії",
   get_refrigeration_metrics: "Термодинаміка контуру",
+  get_refrigeration_metrics_period: "Термодинаміка контуру за період",
+};
+
+type RefrigerationMetricsPeriod = {
+  status?: string;
+  stepMinutes?: number | null;
+  provenance?: { period?: { label?: string } };
+  items?: {
+    circuit?: string;
+    metrics?: {
+      metric: DerivedThermodynamicMetric;
+      unit?: string | null;
+      minimum?: number | null;
+      maximum?: number | null;
+      average?: number | null;
+      availableMoments?: number;
+      moments?: number;
+    }[];
+  }[];
 };
 
 type RefrigerationMetrics = {
@@ -199,6 +218,33 @@ export function evidenceTables(
         tables.push({
           title,
           columns: ["Контур", "Величина", "Значення", "Одиниця", "Стан", "Станом на"],
+          rows,
+        });
+      return;
+    }
+    if (tool === "get_refrigeration_metrics_period") {
+      // #2283 (AI-06): the statistics of the server's values at evenly spaced moments, with how many had a value
+      const derived = (result ?? {}) as RefrigerationMetricsPeriod;
+      if (derived.status !== "available") return;
+      const period = derived.provenance?.period?.label ?? "";
+      const step = derived.stepMinutes ? `крок ${derived.stepMinutes} хв` : "";
+      const rows =
+        derived.items?.flatMap((item) =>
+          (item.metrics ?? []).map((metric) => [
+            item.circuit ?? "",
+            DERIVED_METRIC_LABELS[metric.metric] ?? metric.metric,
+            number(metric.minimum),
+            number(metric.maximum),
+            number(metric.average),
+            unitText(metric.unit),
+            `${metric.availableMoments ?? 0} з ${metric.moments ?? 0}`,
+          ]),
+        ) ?? [];
+      if (rows.length)
+        tables.push({
+          ...(period ? { period } : {}),
+          title: [title, period, step].filter(Boolean).join(" · "),
+          columns: ["Контур", "Величина", "Мін", "Макс", "Середнє", "Одиниця", "Моменти зі значенням"],
           rows,
         });
       return;

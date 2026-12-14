@@ -148,6 +148,65 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     expect(screen.queryByTestId("assistant-workspace")).not.toBeInTheDocument();
   });
 
+  it("shows the local model's real state and lets an accepted, ready model only explain checked facts (#2442)", async () => {
+    const { createRunner } = fakeRunner();
+    const explanations = ["Температура трималася від 2.1 до 6.8 °C.", "Температура сягала 99 °C."];
+    const requests: { url: string; init?: RequestInit }[] = [];
+    const runtimeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      requests.push({ url: String(url), init });
+      if (String(url) === "/api/assistant/runtime") {
+        return Response.json({
+          state: "ready",
+          runtimeVersion: "nexolab-ai-runtime/2",
+          engine: "llama.cpp llama-server",
+          model: { file: "candidate.gguf", sha256: "a".repeat(64), sizeBytes: 1024, accepted: true },
+          reasons: [],
+          checkedAt: "2026-12-14T10:00:00.000Z",
+        });
+      }
+      return Response.json({ text: explanations.shift() });
+    }) as typeof fetch;
+    render(
+      <AssistantWorkspace
+        permissions={["dashboard.read", "telemetry.read"]}
+        organizationId="lab-a"
+        credentialProvider={credentials}
+        initialEquipmentId="cab-1"
+        createRunner={createRunner}
+        runtimeFetch={runtimeFetch}
+      />,
+    );
+    await waitFor(() => expect(screen.getByLabelText("Обладнання")).toHaveValue("cab-1"));
+    await waitFor(() =>
+      expect(screen.getByTestId("assistant-status")).toHaveTextContent("Локальна модель готова"),
+    );
+    expect(screen.getByTestId("assistant-status")).toHaveTextContent("candidate.gguf");
+
+    const ask = () => {
+      fireEvent.change(screen.getByLabelText("Запитання"), {
+        target: { value: "Проаналізуй температуру вітрини за добу" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    };
+    ask();
+    await screen.findByText(/Пояснення згенеровано локальною моделлю/u, undefined, { timeout: 10_000 });
+    const explain = requests.find((request) => request.url === "/api/assistant/explain");
+    expect(explain?.init?.method).toBe("POST");
+    expect((explain?.init?.headers as Record<string, string>).Authorization).toBe("Bearer token");
+    // the model receives the checked facts and the fixed instructions only, never tools or credentials in the body
+    const body = JSON.parse(String(explain?.init?.body)) as Record<string, unknown>;
+    expect(Object.keys(body).sort()).toEqual(["facts", "instructions", "lang", "question"]);
+
+    // an explanation with a number that is not in the facts is never shown: the facts are
+    ask();
+    await waitFor(() => expect(screen.getAllByTestId("assistant-reply")).toHaveLength(2), {
+      timeout: 10_000,
+    });
+    const second = screen.getAllByTestId("assistant-reply")[1];
+    await waitFor(() => expect(second).toHaveTextContent("Факти з інструментів"));
+    expect(second).not.toHaveTextContent("99 °C");
+  });
+
   it("keeps the dialogue while the same session is revalidated (#2284 review)", async () => {
     const { createRunner } = fakeRunner();
     const ready = {

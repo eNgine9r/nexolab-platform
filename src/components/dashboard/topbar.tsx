@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Bell, LogOut, Menu, Plus, ShieldCheck } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
+import { AssistantLauncherButton } from "@/components/assistant/assistant-launcher";
 import { organizationLabel, roleLabels } from "@/features/security/account-labels";
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import type { SecurityMembership, SecuritySession } from "@/features/security/security-session";
@@ -107,6 +108,8 @@ export function Topbar({
 
       <div className="flex shrink-0 items-center gap-2">
         {pageAction}
+        {/* #2441: the assistant of this page; it shows itself only where the user may use it */}
+        <AssistantLauncherButton />
         {alertsVisible ? (
           <Link
             href="/alerts"

@@ -1,3 +1,68 @@
+## 2026-12-14 — Compact desktop navigation (#2457)
+
+PR #2459 switches between 264 px and 76 px for desktops from 64 rem. The preference stays in this browser. The mobile drawer remains full width. The main content and fixed editor bar use the same offset. Roles, unsaved-work guards, printing and runtime dependencies are unchanged.
+
+- Passed 90 focused tests, 2750 release-line tests and 2789 integrated tests. Lint, types, changed-file formatting and clean production builds passed. Chromium on loopback used simulated sessions and nine sizes from 320 to 1920 px. Verified the 188 px gain, keyboard and pointer use, storage failures, mobile, role restrictions, print and reduced motion with zero external requests.
+- Release source 052e4b498cb82937cd02be48e9070bd4e621ddbb on c97d16c9 excludes assistant work in main, including already merged #2453 and #2455. Workflow 49287720757, artifact 16752680235, build tPrfbFJF51dWu7K69_eRA passed ARM64, SHA-256, 12 manifest and runtime contract checks. This does not claim a new live deployment or a physical WAN isolation test.
+
+The initial isolated PR revision 8f1d3bcb did not pass the gate. A tip-to-tip comparison counted assistant API files on main that were absent from the merge-base diff. The path filter therefore skipped the required Offline Bundle run. Added the disconnected sidebar check to the installation runbook and rebuilt the release. No workflow changes. Archive 16751481633 is superseded and must not be activated.
+
+## 2026-12-14 — Operator profile released (#2452)
+
+The owner approved the shared frontend switch after verification. Profile PR #2451 and its isolated source `c97d16c9ac6a963fbb6eaec93611e3da68dabfa2` passed CI. The release is based on `ad41bb32` and excludes unrelated assistant changes.
+
+- ARM64 workflow 49244419054, artifact 16729619550, build `AIMkWFI58z2hZ09x2omDA`. Verified the SHA-256 digest, all 12 manifest entries, runtime and public contracts, retained archive and previous build. Preview receipt 1177 and activation receipt 1178 passed.
+- LAN and the frontend behind Google reported the same new identity. Entry, login and settings routes responded. Anonymous access remained protected. Collector and telemetry health passed. Chrome confirmed the initials, Ukrainian role and sign-out action without the placeholder on the live dashboard using an existing signed-in session.
+- No change to authentication, memberships, gateway, hardware, database or collector. No fresh Google sign-in, physical WAN isolation or rollback drill was performed.
+
+## 2026-12-14 — Operator profile and organization context (#2450)
+
+The header groups initials with the signed-in name and Ukrainian role. The exit stays visible. The placeholder is omitted from the profile, operator details and layout access panel. A native selector retains verified IDs for multiple memberships. No role assignment, stored organization, gateway, dependency or hardware change.
+
+- PR #2451. Targeted Vitest passed 57 tests, the release line passed 2,746 tests, and the integrated tree passed 2757. Checked formatting, lint, types and production builds.
+- Loopback Chromium used synthetic sessions at eight widths from 320 to 1920 px. Checked long names, keyboard order, real and seeded labels, switching by ID, phone targets and no horizontal header overflow or external requests. This does not prove live identity enrollment or physical offline operation.
+- Isolated source `c97d16c9ac6a963fbb6eaec93611e3da68dabfa2` builds on `ad41bb32` without the assistant changes in #2438. Source CI run 49244371597 and ARM64 run 49244419054 passed. Verified package 16729619550 for build `AIMkWFI58z2hZ09x2omDA`. The release hash and manifest evidence are in LAST_CHECKPOINT. See the PR for final integration checks.
+
+## 2026-12-14 (09:30 UTC) — new priority: NEXOLAB Contextual AI Assistant
+
+- **Owner decision.** The Team Lead's issues #2440, #2441 and #2442 come first, in that order. The target is a local engineering assistant on every authorised page that understands the page context and answers mathematical, statistical, conditional and contextual questions correctly.
+  - A local model is connected only after measured accuracy and resource acceptance. The Resource Governor is not loosened, and a LAN inference option is prepared for approval if no Pi model passes.
+  - Independent backup tasks wait.
+- **#2438 merged** (`db17ee8e`): superheat, subcooling and saturation temperatures over a period. Three Codex findings were fixed before the merge:
+  - multi-circuit 31-day periods;
+  - a present-time wording with a named statistic;
+  - inheritance only for real follow-ups.
+- **#2440 in PR #2447.** «Порахуй скільки замірів було за 24 години і з них температура була 25 градусів» was answered with minimum, maximum and average. It is now a measurement count:
+  - the condition exactly as written;
+  - raw readings with the server's identity and time rules;
+  - totals and matches per sensor and overall;
+  - «скільки разів» and durations asked about, not estimated.
+- **Backlog #2439.** The daily report scheduler retries a retired cabinet's profile every minute with a traceback (seen in the service log, read-only). It is a backend fix for the next backend window.
+- **#2441 merged** (#2453, `23dc1581`, 17/17 checks, Codex review clean on `0103dd4c`):
+  - the «AI Асистент» button sits in the shared top bar of every authorised page (never over a page's controls);
+  - a side panel with the page's context chips (page, cabinet, sensors, period, metric) and a switch to ignore them;
+  - no assistant request before the first question;
+  - a page-derived period is named «період сторінки …»; a context change never continues the previous cabinet's conversation.
+- **#2440 still in PR #2447.** Codex review rounds keep finding condition edge cases. Each one is fixed to refuse or ask rather than give a wrong number: quality filters, a statistic beside a count, clock windows, range wording.
+- **#2442 in PR #2455:**
+  - a truthful model status (absent, no model, refused, busy, ready);
+  - an authenticated same-origin explainer used only for an accepted, ready model.
+  - No model is accepted for the Pi. The LAN option is a proposal for the owner (`docs/operations/ai-runtime/lan-inference-option.md`).
+- **On the installation:** `c97d16c9` / `AIMkWFI58z2hZ09x2omDA` (profile release #2452 by another session, assistant on; `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp` is its rollback). It contains none of #2438, #2440, #2441, #2442.
+- **Next:**
+  - merge #2447 and #2455;
+  - then one verified frontend update package built from `main` with the assistant on, for the owner's approval.
+
+## 2026-12-14 — Shared monitoring entry deployed (#2444)
+
+The owner approved both entrances after verification. The Google gateway keeps its public page. Its protected dashboard and the LAN fallback now serve the same entry and loading UI.
+
+- PR #2443 supplied the presentation. The first ARM64 run failed before upload. PR #2446 moved the contract test beside its template without changing the delivered UI. CI passed on both reviewed PR heads and the release commit.
+- Actions run 49236026782 produced ARM64 artifact 16727475982 for `ad41bb325ba5618b541b6dcb20d683c33088de47` with the assistant enabled. This tested revision predates the unrelated changes from #2438. The ZIP SHA-256 `19bfb4edc6380a0644f2484690a1a00835b08afe5b6995a740908b8743761927`, 12 internal checksums, local same-origin contract, platform and build ID matched.
+- The installed Operator Broker returned HTTPS_FRONTEND_PREPARE_PASS (receipt 1174) and HTTPS_FRONTEND_GREEN (receipt 1175). Both LAN and the loopback frontend reported `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp`. The retained rollback release and verified archive are `f896f8b2` / `DAzOp9KloHNSRkmgqe5Ox`.
+- The login and monitoring routes and local assets returned 200. The entry waves and loading signal are present. Anonymous LAN session returned 401. Public Google entry returned 200 and protected addresses redirected to OAuth. The local WebSocket handshake returned 101. The device agent remained connected to MQTT and telemetry reported ready.
+- Loopback browser checks used synthetic sessions. On the live protected origin, an existing session opened the dashboard. Chrome showed a 452 px operator card and both waves switched from running to paused and back. No fresh Google login, account enrollment, backend update, device write or WAN disconnection. This release does not close the separate SSO acceptance work.
+
 ## 2026-12-14 — Entry release build (#2445)
 
 PR #2443 merged after green checks. ARM64 run 49233557419 then failed because a test under `src/` imported a gateway file outside the Docker context. The reduced file set reproduced TS2307. Moving the parity test beside the Google gateway template preserved the 55-contour comparison and the dashboard-only production build passed. No runtime code changed. The owner approved an update of both entries subject to verification under #2444.

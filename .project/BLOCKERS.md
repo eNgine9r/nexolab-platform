@@ -1,3 +1,19 @@
+## 2026-12-14 — Shared sidebar release gate (#2457)
+
+The owner approved the shared UI update after checks. Require green integrated PR #2459, the verified ARM64 archive, the retained c97d16c9 build and archive, and a successful preview against the unchanged site. No backend or collector switch.
+
+## 2026-12-14 — Profile release completed (#2452)
+
+The #2450 release gate is resolved. The previous shared UI `ad41bb32` build `h3EZdJmhdfh0MZyxPTphp` remains available for rollback. No outstanding profile blocker.
+
+## 2026-12-14 — Profile release gate (#2450)
+
+No open software defect in the reviewed profile. The owner authorized the shared UI update subject to successful checks. Before switching, confirm the merged PR checks, verified ARM64 package and retained `ad41bb32` rollback identity. Keep the collector, Google gateway and database unchanged.
+
+## 2026-12-14 — Entry artifact and site checks resolved (#2444)
+
+The packaging blocker in #2445 is resolved. Release `ad41bb32` passed preparation, activation and the two gateway checks. Retain the previous frontend for rollback. Actual Google identity enrollment and independent recovery remain outside this release.
+
 ## 2026-12-14 — Entry release build (#2445)
 
 The first ARM64 build of #2443 failed before upload. The restricted build now succeeds locally. The initial integration path lacked triggers for the three required workflows. The test now lives next to the gateway template so all three can run. Verify the replacement artifact and rollback before release #2444. The site still has the previous frontend.
