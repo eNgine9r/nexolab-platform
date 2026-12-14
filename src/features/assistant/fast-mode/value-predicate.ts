@@ -398,6 +398,15 @@ function extractFromText(text: string): PredicateResult {
   if (new RegExp(String.raw`(?<![\p{L}])${NUMBER_WORD}${CELSIUS}(?![\p{L}])`, "iu").test(text)) {
     return { problem: "unreadable" };
   }
+  // #2447 review: any temperature unit without digits before it («at sixty °C», «при дев'яноста градусах») states a
+  // value in words the list above may not know; it is refused, never dropped
+  if (
+    /(?<![\d.,]\s*)(?<!(?:degrees?|градус\p{L}*)\s+)(?:°|℃|градус\p{L}*|degrees?|celsius|цельсія)/iu.test(
+      text,
+    )
+  ) {
+    return { problem: "unreadable" };
+  }
   // #2447 review: «або», «поза» join or exclude conditions; one of them alone is never the answer
   const disjunction = /(?<![\p{L}])(?:або|or|поза|outside|за\s+межами)(?![\p{L}])/u.test(text);
   // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5» (#2447 review: the width is a whole number, never a duration, «within 6 hours», «within 12 hours»)
