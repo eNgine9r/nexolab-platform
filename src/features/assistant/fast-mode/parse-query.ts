@@ -2037,7 +2037,12 @@ function sampleCountPlan(
   }
   // #2447 review: a count together with a statistic («… above 5 °C and their average») is two answers; neither is
   // given in part
-  if (aggregationsOf(text).some((aggregation) => aggregation !== "count") || STATISTICS.test(text)) {
+  if (
+    aggregationsOf(text).some((aggregation) => aggregation !== "count") ||
+    STATISTICS.test(text) ||
+    // #2447 review: a median, percentile or deviation too
+    hasUnsupportedAggregation(question)
+  ) {
     return plan({
       intent: "clarify",
       lang,

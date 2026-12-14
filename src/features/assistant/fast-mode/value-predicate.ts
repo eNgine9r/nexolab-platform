@@ -349,7 +349,10 @@ function extractFromText(text: string): PredicateResult {
     if (!range[5]) {
       const blanked = `${text.slice(0, range.index)}${" ".repeat(range[0].length)}${text.slice(range.index + range[0].length)}`;
       const other = extractFromText(blanked);
-      return other ?? { problem: "unit" };
+      if (other) return other;
+      // #2447 review: «від 10 до 12», «from 10 to 12» name a clock window the period parser reads; with no other
+      // condition the count is unconditional over it. «між 2 і 4» without a unit may be degrees: the unit is asked for
+      return /^(?:від|from)$/iu.test(range[1] ?? "") ? null : { problem: "unit" };
     }
     // #2447 review: «2 °C and 4 °C» without «між», «від», «between» or «from» may list two values; it is never read as
     // the range between them

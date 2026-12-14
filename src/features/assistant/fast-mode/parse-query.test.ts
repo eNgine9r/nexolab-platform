@@ -1888,9 +1888,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "How many invalid temperature readings of CoolesSlim yesterday?",
       "Скільки недійсних замірів вітрини за добу?",
       "How many temperature readings of CoolesSlim above 5 °C and their average yesterday?",
+      "How many temperature readings of CoolesSlim above 5 °C and their median yesterday?",
     ]) {
       expect([question, parseQuery(question, CONTEXT).intent]).toEqual([question, "clarify"]);
     }
+    // #2447 review: an unconditional count over a clock window is counted, not refused
+    const window = parseQuery(
+      "How many temperature readings of CoolesSlim from 10 to 12 yesterday?",
+      CONTEXT,
+    );
+    expect(window).toMatchObject({ intent: "temperature_statistics", aggregation: ["count"] });
+    expect(window.predicate).toBeUndefined();
+    expect(window.unsupported).toBeUndefined();
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

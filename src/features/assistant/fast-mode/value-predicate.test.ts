@@ -146,6 +146,8 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     );
     expect(text("скільки замірів вище 8 °C або 10 °C")).toBe("problem:complex");
     expect(text("скільки замірів між 2 і 4")).toBe("problem:unit");
+    // #2447 review: «from 10 to 12» alone is the clock window of an unconditional count
+    expect(text("How many temperature readings of CoolesSlim from 10 to 12 yesterday?")).toBe("none");
     // #2447 review: an alternative without its unit is still an alternative
     expect(text("How many temperature readings of CoolesSlim at 2 °C or 4 yesterday?")).toBe(
       "problem:complex",
