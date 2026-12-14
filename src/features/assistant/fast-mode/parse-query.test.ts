@@ -130,6 +130,9 @@ const CASES: [string, FastIntent, Partial<FastPlan>?][] = [
   ["Який зараз перегрів вітрини?", "superheat", { aggregation: ["current"] }],
   ["Перегрів вітрини за останні 6 годин", "superheat", { aggregation: ["minimum", "maximum", "average"] }],
   ["Розкид перегріву вітрини за добу", "superheat", { aggregation: ["range"] }],
+  // #2438 review: a present-time request stays the present value even with a named statistic
+  ["Який максимальний поточний перегрів вітрини?", "superheat", { aggregation: ["current"] }],
+  ["minimum superheat of CoolesSlim right now", "superheat", { aggregation: ["current"] }],
   ["show superheat of CoolesSlim for the last 24 h", "superheat"],
   ["average subcooling of CoolesSlim yesterday", "subcooling"],
   // compressor, energy, defrost
@@ -1671,6 +1674,22 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     }
     const perQuestionMs = (performance.now() - started) / (20 * CASES.length);
     expect(perQuestionMs).toBeLessThan(5);
+  });
+
+  it("keeps a derived statistic only for a follow-up, not for a question naming equipment (#2438 review)", () => {
+    const context: ParseContext = {
+      ...CONTEXT,
+      equipment: [...(CONTEXT.equipment ?? []), { name: "CoolJet KK2", aliases: ["CoolJet"] }],
+    };
+    const first = parseQuery("average superheat of CoolesSlim yesterday", context);
+    expect(first.aggregation).toEqual(["average"]);
+    const followUp = parseQuery("and today?", { ...context, previous: first });
+    expect(followUp.intent).toBe("superheat");
+    expect(followUp.aggregation).toEqual(["average"]);
+    const other = parseQuery("superheat of CoolJet today", { ...context, previous: first });
+    expect(other.intent).toBe("superheat");
+    expect(other.equipmentRef).toBe("CoolJet KK2");
+    expect(other.aggregation).toEqual(["minimum", "maximum", "average"]);
   });
 
   it("normalises case, apostrophes, dashes and spaces", () => {

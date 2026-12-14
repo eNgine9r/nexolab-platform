@@ -1829,22 +1829,28 @@ function derivedAggregation(
 ): Aggregation[] {
   // a comparison of two periods keeps its plan without a period; the answer refuses it
   if (COMPARE.test(text)) return result.aggregation;
+  const ownPeriod = periodOf(question, context);
+  // #2438 review: «maximum current superheat», «minimum superheat right now» ask for the present value; a named
+  // statistic never turns them into the last 24 hours
+  if (!ownPeriod && stems("поточн", "зараз", "now", "current", "live", "актуальн", "нині").test(text)) {
+    return ["current"];
+  }
   const named = aggregationsOf(text).filter((aggregation) => DERIVED_STATISTICS.includes(aggregation));
   if (named.length) return named;
   if (STATISTICS.test(text)) return ["minimum", "maximum", "average"];
-  const ownPeriod = periodOf(question, context);
-  if (
-    result.assumedPeriod ||
-    !result.timeRange ||
-    (!ownPeriod && stems("поточн", "зараз", "now", "current", "live", "актуальн", "нині").test(text))
-  ) {
-    return ["current"];
-  }
+  if (result.assumedPeriod || !result.timeRange) return ["current"];
+  // #2438 review: only a follow-up keeps the previous calculation; a question naming its own equipment or sensor
+  // starts afresh
   const previous = context.previous;
-  const kept =
-    previous && DERIVED_INTENTS.has(previous.intent) && !sensorReference(question)
-      ? previous.aggregation.filter((aggregation) => DERIVED_STATISTICS.includes(aggregation))
-      : [];
+  const followUp =
+    previous !== null &&
+    previous !== undefined &&
+    DERIVED_INTENTS.has(previous.intent) &&
+    !sensorReference(question) &&
+    !equipmentReferences(text, context).length;
+  const kept = followUp
+    ? previous.aggregation.filter((aggregation) => DERIVED_STATISTICS.includes(aggregation))
+    : [];
   return kept.length ? kept : ["minimum", "maximum", "average"];
 }
 
