@@ -188,6 +188,33 @@ describe("the assistant on every authorised page (#2441)", () => {
     expect(screen.getByTestId("assistant-context")).toHaveTextContent("Cabinet B");
   });
 
+  it("does not let a follow-up keep the page's cabinet once the page is turned off (#2453 review)", async () => {
+    const { createRunner, calls } = fakeRunner();
+    route.pathname = "/refrigeration/cab-a";
+    render(
+      <>
+        <Page input={{ equipmentId: "cab-a", equipmentName: "Cabinet A", range: RANGE }} />
+        <AssistantLauncher createRunner={createRunner} credentialProvider={credentials} />
+      </>,
+    );
+    fireEvent.click(screen.getByTestId("assistant-launcher"));
+    await screen.findByTestId("assistant-panel");
+    fireEvent.change(screen.getByLabelText("Запитання"), { target: { value: "Яка зараз температура?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    await screen.findByText(/115-1: 4.2 °C/u);
+    const readsBefore = calls.filter((call) => call.name === "get_current_readings").length;
+
+    fireEvent.click(screen.getByLabelText("Враховувати цю сторінку"));
+    fireEvent.change(screen.getByLabelText("Запитання"), { target: { value: "А зараз?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    // without the page and without the previous turn there is no cabinet: the assistant asks, it reads nothing for A
+    await waitFor(() => expect(screen.getAllByTestId("assistant-panel-entry")).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getAllByTestId("assistant-panel-entry")[1]).not.toHaveTextContent("Асистент читає дані"),
+    );
+    expect(calls.filter((call) => call.name === "get_current_readings")).toHaveLength(readsBefore);
+  });
+
   it("forgets a page's context when the page goes, and on «Очистити контекст»", async () => {
     route.pathname = "/refrigeration/cab-a";
     const { rerender } = render(

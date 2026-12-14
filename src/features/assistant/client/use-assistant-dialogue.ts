@@ -165,6 +165,14 @@ export function useAssistantDialogue(options: {
     setEntries([]);
   }, []);
 
+  // #2453 review: the next question starts without the previous turns (their cabinet, sensor and period), while the
+  // answers already shown stay on screen — used when the operator stops using the page's context
+  const forgetContext = useCallback(() => {
+    conversation.current = emptyConversation();
+    namedByCode.current = null;
+    lastPageEquipment.current = undefined;
+  }, []);
+
   // #2284 review: a follow-up never carries the previous cabinet (or its sensor) over to a newly selected one; a request
   // still reading about the previous cabinet is stopped, so its late answer cannot restore that cabinet's context
   const selectEquipment = useCallback(
@@ -299,5 +307,6 @@ export function useAssistantDialogue(options: {
     ask,
     stop,
     newDialogue,
+    forgetContext,
   };
 }

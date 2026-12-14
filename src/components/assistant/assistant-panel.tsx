@@ -151,7 +151,11 @@ export function AssistantPanel({
             type="checkbox"
             className="h-4 w-4"
             checked={usePage}
-            onChange={(event) => setUsePage(event.target.checked)}
+            onChange={(event) => {
+              setUsePage(event.target.checked);
+              // #2453 review: turning the page on or off never lets a follow-up keep the other context's cabinet or period
+              dialogue.forgetContext();
+            }}
           />
           <label htmlFor={usePageId} className="text-slate-200">
             Враховувати цю сторінку
