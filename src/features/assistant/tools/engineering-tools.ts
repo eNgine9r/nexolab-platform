@@ -401,7 +401,7 @@ function celsiusCount(
   samples: readonly TelemetrySample[],
   range: ResolvedTimeRange,
   predicate: ValuePredicate | null,
-): SampleCount {
+): { counts: SampleCount; countedSeries: HistoryAggregateSeries } {
   const period = { fromMs: range.from.getTime(), toMs: range.to.getTime() };
   const all = rawStatisticsSeries(key, samples, period);
   const celsius = rawStatisticsSeries(
@@ -409,7 +409,14 @@ function celsiusCount(
     samples.filter((sample) => sample.unit === "degC"),
     period,
   );
-  return { ...countSamples(celsius.raw, predicate), otherUnitRecords: all.raw.length - celsius.raw.length };
+  return {
+    counts: {
+      ...countSamples(celsius.raw, predicate),
+      otherUnitRecords: all.raw.length - celsius.raw.length,
+    },
+    // #2447 review: the coverage of a count is that of the readings it counted, never of rows in another unit
+    countedSeries: celsius,
+  };
 }
 
 /**
@@ -509,6 +516,7 @@ export async function getStatistics(
       bucketMs: number;
       toMs: number;
       counts?: SampleCount;
+      countedSeries?: HistoryAggregateSeries;
     }[] = [];
     // #2283 (AI-06): set once the backend answers that it has no aggregated history; every group then reads raw
     // #2440: a measurement count always reads raw
@@ -556,7 +564,7 @@ export async function getStatistics(
           fromMs: seriesRange.from.getTime(),
           bucketMs: 0,
           toMs: seriesRange.to.getTime(),
-          ...(counting ? { counts: celsiusCount(key, samples, seriesRange, counting.predicate) } : {}),
+          ...(counting ? celsiusCount(key, samples, seriesRange, counting.predicate) : {}),
         });
       }
     };
@@ -607,7 +615,7 @@ export async function getStatistics(
     }
     const byChannel = new Map(chosen.map((sensor) => [sensor.channelId, sensor]));
     const items: SeriesStatistics[] = answered.map(
-      ({ item, range: seriesRange, boundedSince, fromMs, bucketMs, toMs, counts }) => {
+      ({ item, range: seriesRange, boundedSince, fromMs, bucketMs, toMs, counts, countedSeries }) => {
         const sensor = byChannel.get(item.channel_id);
         const statistics = item.statistics;
         const label = sensor?.label ?? item.channel_id;
@@ -642,7 +650,7 @@ export async function getStatistics(
             },
             boundToEquipmentSince: boundedSince,
             recordCount: item.count,
-            coveragePercent: coveragePercent(item, seriesRange),
+            coveragePercent: coveragePercent(countedSeries ?? item, seriesRange),
             gapCount: statistics?.gap_count ?? 0,
             gapTotalSeconds: Math.round((statistics?.gap_total_ms ?? 0) / 1000),
             algorithm: TOOL_ALGORITHM_VERSION,

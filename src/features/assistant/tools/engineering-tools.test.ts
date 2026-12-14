@@ -1239,6 +1239,31 @@ describe("measurement counts from raw readings (#2440, AI-06)", () => {
       predicate: null,
     });
     expect([relabelled.items[0].counts?.valid, relabelled.items[0].unit]).toEqual([1, "degC"]);
+
+    // #2447 review: the coverage of a count is that of the °C readings it counted
+    const celsiusOnly = sixSensors({
+      "/api/v1/telemetry/history": history((channel) =>
+        channel === CHANNELS[0]
+          ? [
+              { at: at(10), value: 4 },
+              { at: at(20), value: 6 },
+            ]
+          : [],
+      ),
+    });
+    const mixed = await countTemperatureSamples(api.context, {
+      equipmentId,
+      channelIds: [CHANNELS[0]],
+      timeRange: { type: "relative", hours: 24 },
+      predicate: null,
+    });
+    const counted = await countTemperatureSamples(celsiusOnly.context, {
+      equipmentId,
+      channelIds: [CHANNELS[0]],
+      timeRange: { type: "relative", hours: 24 },
+      predicate: null,
+    });
+    expect(mixed.items[0].provenance.coveragePercent).toBe(counted.items[0].provenance.coveragePercent);
   });
 
   it("refuses a period with more than 125 000 readings instead of a partial count", async () => {
