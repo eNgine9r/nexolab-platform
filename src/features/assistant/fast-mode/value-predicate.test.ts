@@ -679,6 +679,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "скільки замірів вище 5 °C, поки температура не стала нижче 10 °C",
       "how many readings above 5 °C before it dropped",
       "how many readings above 5 °C until it went down",
+      // #2447 review: a temporal link to a clause about the value is an event, never the condition
+      "How many temperature readings of CoolesSlim before the temperature was above 5 °C yesterday?",
+      "how many readings after it was above 5 °C",
+      "скільки замірів після того, як температура була вище 5 °C",
+      "скільки замірів, доки температура була нижче 0 °C",
     ]) {
       expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }

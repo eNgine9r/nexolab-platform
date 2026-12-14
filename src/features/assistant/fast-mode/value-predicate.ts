@@ -469,6 +469,10 @@ export function extractValuePredicate(question: string): PredicateResult {
   ) {
     return { problem: "complex" };
   }
+  // #2447 review: a temporal link to a clause about the value («before the temperature was above 5 °C», «after it
+  // rose», «після того як температура …», «доки температура …») asks for readings around an event, never for those
+  // matching the clause; «since yesterday», «before 10» name the period
+  if (TEMPORAL_VALUE_CLAUSE.test(text)) return { problem: "complex" };
   // #2447 review: a «when», «while», «коли», «якщо» clause is a condition: it is applied only when it states the value
   // condition that was read («коли температура була вище 5 °C»); one about anything else («коли вітрина була
   // завантажена», «when the light was on») refuses the count's condition, never drops it
@@ -498,9 +502,11 @@ export function extractValuePredicate(question: string): PredicateResult {
   return result;
 }
 
+const TEMPORAL_VALUE_CLAUSE =
+  /(?<![\p{L}])(?:(?:before|after|until|till|since|once)\s+(?:the\s+)?(?:temperatures?|temp|it|its|readings?|values?)|(?:доки|відколи)\s+(?:температур\p{L}*|вона|воно|вони|показ\p{L}*|значен\p{L}*|замір\p{L}*)|(?:після|до|перед)\s+(?:того|тим),?\s+як)(?![\p{L}])/iu;
 /** The clause after «when», «while», «коли», «якщо», up to a punctuation mark that is not a decimal separator. */
 const CONDITION_CLAUSE =
-  /(?<![\p{L}])(?:when(?:ever)?|while|if(?!\s+any(?![\p{L}]))|коли|поки|доки|якщо)(?![\p{L}])((?:[^,;.?!]|(?<=\d)[.,](?=\d))*)/giu;
+  /(?<![\p{L}])(?:when(?:ever)?|while|if(?!\s+any(?![\p{L}]))|коли|поки|якщо)(?![\p{L}])((?:[^,;.?!]|(?<=\d)[.,](?=\d))*)/giu;
 /** The words a clause that states only the value condition may contain beside the condition and the period. */
 const CLAUSE_WORD =
   /^(?:вітрин\p{L}*|cabinets?|showcases?|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|equipment|холодильник\p{L}*|more|less|higher|lower|greater|fewer|warmer|colder|hotter|cooler|up|upwards?|down|downwards?|least|most|equal\p{L}*|exactly|точно|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|no|not|не|ні|\p{L}+n't|am|pm|a|p|m|o'clock|oclock|ранку|вечора|ночі|пополудні|since|until|till|before|after|о|об|після|починаючи|протягом|during|ago|тому|now|зараз|hours?|h|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|sensors?|probes?|датчик\p{L}*|температур\p{L}*|temperatures?|temp|it|its|вона|воно|вони|її|значенн\p{L}*|values?|readings?|замір\p{L}*|показ\p{L}*|was|were|is|are|been|be|being|stayed|remained|kept|був|була|було|були|є|становил\p{L}*|трима\p{L}*|залишал\p{L}*|the|a|an|of|at|in|on|for|during|over|за|у|в|на|при|протягом|під|час|з|із|than|ніж|degrees?|градус\p{L}*|celsius|цельсія|c|с|and|і|й|та|між|between|від|from|до|to|по|межах|range|діапазон\p{L}*|within|включно|inclusive|exclusive|строго|strictly|still|ще)$/iu;
