@@ -1,6 +1,7 @@
 import { dixellCompactLabel } from "@/features/refrigeration/compact-sensor-label";
 
 import { withHourOnlyClocks } from "./clock-words";
+import { SENSOR_INVENTORY_SOURCE, SENSOR_MARKING_SOURCE, SENSOR_SPACED_SOURCE } from "./sensor-markings";
 import {
   extractValuePredicate,
   withoutValueRanges,
@@ -410,12 +411,9 @@ function withoutTimes(text: string): string {
 
 function sensorReference(original: string): string | null {
   const text = withoutTimes(original.normalize("NFKC"));
-  const inventory = /DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/iu.exec(text);
+  const inventory = new RegExp(SENSOR_INVENTORY_SOURCE, "iu").exec(text);
   if (inventory) return dixellCompactLabel(inventory[0]);
-  const marking =
-    /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/iu.exec(
-      text,
-    );
+  const marking = new RegExp(SENSOR_MARKING_SOURCE, "iu").exec(text);
   if (marking) return dixellCompactLabel(marking[0]);
   // not a date («2026-12-11») and not a period («6-12 годин»)
   const compact =
@@ -423,7 +421,7 @@ function sensorReference(original: string): string | null {
       text,
     );
   if (compact) return `${Number(compact[1])}-${Number(compact[2])}`;
-  const spaced = /(?:датчик\p{L}*|sensor|сенсор\p{L}*)\s+(\d{2,4})\s+(\d{1,2})(?![\p{N}])/iu.exec(text);
+  const spaced = new RegExp(SENSOR_SPACED_SOURCE, "iu").exec(text);
   if (spaced) return `${Number(spaced[1])}-${Number(spaced[2])}`;
   const bare = /^(?:\p{L}+\s+){0,3}(\d{3})\s+(\d{1,2})$/u.exec(normalizeQuery(text).replace(/[?.!]/gu, ""));
   if (bare) return `${Number(bare[1])}-${Number(bare[2])}`;
@@ -434,22 +432,17 @@ function sensorReference(original: string): string | null {
 function sensorReferenceCount(original: string): number {
   const text = withoutTimes(original.normalize("NFKC"));
   const found = new Set<string>();
-  for (const match of text.matchAll(/DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/giu)) {
+  for (const match of text.matchAll(new RegExp(SENSOR_INVENTORY_SOURCE, "giu"))) {
     const label = dixellCompactLabel(match[0]);
     if (label) found.add(label);
   }
-  for (const match of text.matchAll(
-    /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/giu,
-  )) {
+  for (const match of text.matchAll(new RegExp(SENSOR_MARKING_SOURCE, "giu"))) {
     const label = dixellCompactLabel(match[0]);
     if (label) found.add(label);
   }
   const stripped = text
-    .replace(/DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/giu, " ")
-    .replace(
-      /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/giu,
-      " ",
-    );
+    .replace(new RegExp(SENSOR_INVENTORY_SOURCE, "giu"), " ")
+    .replace(new RegExp(SENSOR_MARKING_SOURCE, "giu"), " ");
   for (const match of stripped.matchAll(
     // #2279 review: a comma directly before a reference is a list separator («115-1,115-2»), not a decimal mark
     /(?<![\p{L}\p{N}.\-])(\d{2,4})\s*[-–—]\s*(\d{1,2})(?![\p{N}]|[-–—]\d|\s*(?:год|hour|h\b|доб|дн|day|хв|min))/giu,
@@ -457,9 +450,7 @@ function sensorReferenceCount(original: string): number {
     found.add(`${Number(match[1])}-${Number(match[2])}`);
   }
   // «датчик 115 1 і датчик 115 2»: the spaced form that sensorReference accepts
-  for (const match of stripped.matchAll(
-    /(?:датчик\p{L}*|sensor|сенсор\p{L}*)\s+(\d{2,4})\s+(\d{1,2})(?![\p{N}])/giu,
-  )) {
+  for (const match of stripped.matchAll(new RegExp(SENSOR_SPACED_SOURCE, "giu"))) {
     found.add(`${Number(match[1])}-${Number(match[2])}`);
   }
   return found.size;

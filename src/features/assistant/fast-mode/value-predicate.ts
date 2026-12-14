@@ -1,4 +1,5 @@
 import { withHourOnlyClocks } from "./clock-words";
+import { withoutSensorMarkings } from "./sensor-markings";
 
 /**
  * #2440 (AI-06): the value condition of a sample count — «з них температура була 25 градусів», «вище 5,5 °C»,
@@ -73,8 +74,8 @@ function lower(text: string): string {
   // #2447 review: the hour-only clock times the period parser reads («from 10 today», «8 вечора») become «HH:00» and
   // are removed with the other times below, never read as a temperature value
   return (
-    withHourOnlyClocks(text)
-      .normalize("NFKC")
+    // #2447 review: the sensor markings the target parser reads («К.115 вхід 1», «sensor 115 1») are not values
+    withoutSensorMarkings(withHourOnlyClocks(text).normalize("NFKC"))
       .toLowerCase()
       // #2447 review: every apostrophe is the plain one («weren’t», «п’яти»), so «n't» negations are always seen
       .replace(/[\u2018\u2019\u02bc\u0060\u00b4]/gu, "'")

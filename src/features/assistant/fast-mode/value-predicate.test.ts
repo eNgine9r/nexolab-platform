@@ -248,6 +248,15 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("Скільки замірів між 2 і 4 °C за 12.12?")).toBe("2 ≤ t ≤ 4 °C");
     expect(text("How many readings above 12.12 °C?")).toBe("t > 12.12 °C");
     expect(text("Скільки замірів між 4.2 і 5.5 °C за 12.12?")).toBe("4.2 ≤ t ≤ 5.5 °C");
+    // #2447 review: a sensor marking is the target, never a value
+    for (const marked of [
+      "Скільки замірів температури К.115 вхід 1 вище 5 °C за вчора?",
+      "How many readings of sensor K.115 input 1 above 5 °C yesterday?",
+      "How many readings of sensor 115 1 above 5 °C yesterday?",
+      "Скільки замірів DIX-115-T01 вище 5 °C?",
+    ]) {
+      expect([marked, text(marked)]).toEqual([marked, "t > 5 °C"]);
+    }
     // #2447 review: a value stated without a unit asks for the unit
     expect(text("How many temperature readings of CoolesSlim were 5 yesterday?")).toBe("problem:unit");
     expect(text("Скільки замірів температури CoolesSlim були 5 за вчора?")).toBe("problem:unit");
