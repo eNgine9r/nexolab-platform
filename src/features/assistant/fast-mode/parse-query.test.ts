@@ -2096,6 +2096,26 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         comparator,
       ]);
     }
+    // #2447 review: the meridiem words of a clock window the period parser reads are the period's
+    for (const question of [
+      "How many temperature readings of CoolesSlim today from 8 AM to 10 AM?",
+      "How many temperature readings of CoolesSlim yesterday from 8 a.m. to 10 a.m.?",
+      "How many temperature readings of CoolesSlim yesterday from 8pm to 10pm?",
+      "Скільки замірів температури CoolesSlim сьогодні з 8 ранку до 10 ранку?",
+      "Скільки замірів температури CoolesSlim вчора з 8 вечора до 10 вечора?",
+      "Скільки замірів температури CoolesSlim вчора з 1 ночі до 3 ночі?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).unsupported ?? []]).toEqual([question, []]);
+    }
+    expect(
+      parseQuery(
+        "How many temperature readings of CoolesSlim yesterday from 8 AM to 10 AM above 5 °C?",
+        CONTEXT,
+      ),
+    ).toMatchObject({
+      timeRange: { label: "10.12.2026 08:00–10:00" },
+      predicate: { comparator: "gt", value: 5 },
+    });
     for (const followUp of ["What about yesterday?", "А за 6 годин?"]) {
       const read = parseQuery(followUp, { ...CONTEXT, previous: aboveFive });
       expect([followUp, read.unsupported ?? [], read.predicate?.value]).toEqual([followUp, [], 5]);
