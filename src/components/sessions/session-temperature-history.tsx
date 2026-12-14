@@ -100,12 +100,12 @@ export function SessionTemperatureHistory({
 
   if (!resetDomain || groups.length === 0) {
     return (
-      <>
+      <div className="space-y-3 p-3">
         <p className="p-4 text-xs text-slate-400" data-testid="session-temperature-history-empty">
           Для цієї сесії ще немає збережених вимірювань температури.
         </p>
         {stand}
-      </>
+      </div>
     );
   }
 

@@ -252,8 +252,15 @@ function DoorTimeline({
   const events = filter ? visible.filter((e) => e.door === filter) : visible;
   const selected = events.find((e) => e.id === chosen) ?? events.at(-1);
   const nearby = selected ? nearbyTemperatures(samples, selected.at, range) : [];
+  const tied =
+    selected &&
+    inRange.some(
+      (e) =>
+        e.id !== selected.id && e.at === selected.at && e.door === selected.door && e.open === selected.open,
+    );
   const previous =
     selected &&
+    !tied &&
     inRange.findLast((e) => e.at < selected.at && e.door === selected.door && e.open === selected.open);
   const position = (at: number) => (100 * (at - view.fromMs)) / (view.toMs - view.fromMs);
   return (
@@ -405,6 +412,11 @@ function DoorTimeline({
               На графіку ±2 хв
             </button>
           </div>
+          {tied && (
+            <p className="text-[11px] text-amber-200">
+              Кілька однакових команд за одну секунду. Інтервал невідомий.
+            </p>
+          )}
           {previous && (
             <p className="text-[11px] text-slate-300">
               Від попередньої команди «{selected.open ? "Відкрити" : "Закрити"}» для цих дверей у журналі ·{" "}

@@ -19,6 +19,9 @@ vi.mock("@/components/dashboard/platform-account-boundary", () => ({
     },
   }),
 }));
+vi.mock("@/components/dashboard/overview-chart-panel", () => ({
+  OverviewChartPanel: () => <div>Перший вимір</div>,
+}));
 vi.mock("@/lib/sessions/api-client", () => ({
   createSessionCredentialProvider: (organizationId: string) => async () => ({
     organizationId,
@@ -118,6 +121,33 @@ describe("session door comparison", () => {
     ui.rerender(view("session-b"));
     expect(screen.queryByTestId("door-timeline")).toBeNull();
     expect(fetch).not.toHaveBeenCalled();
+  });
+  it("keeps an open archive when the first sample arrives and flags identical commands within one second", async () => {
+    const ui = render(view());
+    await expand();
+    const repeated = { door: "door1", action: "open", timestamp: "14/12/26 08:06:32" };
+    const data = JSON.parse(snapshot);
+    data.events.push(repeated, repeated);
+    selectFile(JSON.stringify(data));
+    await screen.findByText("162");
+    expect(screen.queryByText(/Від попередньої команди/)).toBeNull();
+    expect(screen.getByText(/Кілька однакових команд/)).toBeVisible();
+    const sample = {
+      ...row,
+      channel_id: "106-01",
+      equipment_id: "K106",
+      source: "xjp60d",
+      node_id: "edge-01",
+      metric: "temperature.probe",
+      quality: "valid" as const,
+      unit: "degC",
+      captured_at: "2026-12-14T08:06:34Z",
+      value: 2.5,
+    };
+    ui.rerender(<SessionTemperatureHistory session={session} samples={[sample]} historyWindow={range} />);
+    expect(screen.getByText("Перший вимір")).toBeVisible();
+    expect(screen.getByText("162")).toBeVisible();
+    expect(screen.getByText("+2 с")).toBeVisible();
   });
   it("uses authenticated history for only the selected stand, pins snapshot, deduplicates and handles denied access", async () => {
     vi.stubEnv("NEXT_PUBLIC_NEXOLAB_DATA_MODE", "live");
