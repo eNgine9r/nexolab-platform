@@ -1,6 +1,6 @@
 # AI Lite activation package: «AI Асистент» in Fast Engineering Mode (AI-11, #2288)
 
-Status on 2026-12-13: **built and verified, staged in the broker inbox, not deployed.** It needs one approval from the Product Owner, given in words for this exact artifact.
+Status on 2026-12-14: **deployed.** The owner approved this exact artifact in words. It went live on LAN and `:443` through the Operator Broker 1.20.1 (prepare receipt 1165, execute receipt 1166, `HTTPS_FRONTEND_GREEN`), and the post-checks passed. Operator acceptance on the installation (below) is pending.
 
 ## What changes for the operator
 

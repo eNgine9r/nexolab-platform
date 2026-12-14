@@ -1,3 +1,28 @@
+## 2026-12-14 (06:45 UTC) — AI Assistant activated: `f896f8b2` live on LAN and `:443`
+
+- **Broker upgrade.** The owner installed `broker-1.20.1-gate-097af75a`: `broker.list` reports 1.20.1 (receipt 1164), deploy tool sha256 `3c507d9e…` (the #2429 pin).
+- **Pre-check:**
+  - staged ZIP digest `d6cb02fc…` verified;
+  - live `42cb3a3a` / `YHcuSbhGBQwkBfBFAvrcn`;
+  - 43 GiB free, 1436 MiB available.
+- **`prepare`:** `HTTPS_FRONTEND_PREPARE_PASS` (receipt 1165).
+- **`execute`:** `HTTPS_FRONTEND_GREEN source=f896f8b2 build=DAzOp9KloHNSRkmgqe5Ox` (receipt 1166). No rollback needed.
+- **Post-checks (all PASS):**
+  - identity `f896f8b2` / `DAzOp9KloHNSRkmgqe5Ox` on LAN (gateway) and `:3105`;
+  - `/`, `/login`, `/live`, `/assistant`, `/settings` and a chunk 200;
+  - the bundle has `assistantEnabled` defaulting to `"on"` and the «AI Асистент» / «Запитати AI» strings;
+  - LAN: session 401, `telemetry/latest` 400 without an organization, Google session 404 (disabled), WebSocket `/api/v1/telemetry/live` 101;
+  - `:443`: `/` 200 (entry page); `/assistant`, `/api/runtime-identity`, `/api/v1/auth/session` 302 to `/oauth2/start`;
+  - containers healthy (dashboard, telemetry-service, device agent, both MQTT, PostgreSQL, Telegram, Grafana, Prometheus; MinIO up);
+  - device agent: MQTT connected, queue 1, last sample at the check time;
+  - Pi: load 0.94, 1471 MiB available, 44 GiB free, 50.1 °C, `throttled=0x0`, no failed units (receipt 1168).
+- **Unchanged:** backend `75ceb465`, Docker Compose, PostgreSQL and Device Agent.
+- **Rollback stays ready:** `deploy.https-frontend phase=rollback` returns to `42cb3a3a`; its ZIP `93f4261b…` is in the inbox.
+- **Next:**
+  - operator acceptance on site: the eight assistant questions in `docs/operations/ai-lite-activation-package.md` and the redesign sheet (A3–A6, A8–A11) on the live release;
+  - AI-10 (#2287): resource and endurance baseline after the switch;
+  - AI Assistant development continues.
+
 ## 2026-12-13 (23:00) — approved activation of `f896f8b2` rolled back by the tool's outdated gate check
 
 - **Approval.** The owner approved the frontend-only release of `f896f8b2` through the Operator Broker. Package contents confirmed: only `.next`, `node_modules`, `public` and metadata.
