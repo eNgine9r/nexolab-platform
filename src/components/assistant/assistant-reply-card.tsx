@@ -45,6 +45,7 @@ const TOOL_LABEL: Record<string, string> = {
   get_energy_consumption: "Споживання енергії",
   get_refrigeration_metrics: "Термодинаміка контуру",
   get_refrigeration_metrics_period: "Термодинаміка контуру за період",
+  count_temperature_samples: "Кількість замірів температури",
 };
 
 async function copyText(text: string): Promise<boolean> {

@@ -1,5 +1,18 @@
 import { dixellCompactLabel } from "@/features/refrigeration/compact-sensor-label";
 
+import { withHourOnlyClocks } from "./clock-words";
+import { SENSOR_INVENTORY_SOURCE, SENSOR_MARKING_SOURCE, SENSOR_SPACED_SOURCE } from "./sensor-markings";
+import {
+  extractValuePredicate,
+  statesValueSign,
+  withoutValueRanges,
+  withoutValueSigns,
+  withoutValueWords,
+  SPELLED_PERIOD,
+  type PredicateProblem,
+  type ValuePredicate,
+} from "./value-predicate";
+
 /**
  * #2279 (AI-02): Fast Engineering Mode — deterministic understanding of a question, without a language model.
  *
@@ -71,6 +84,11 @@ export type FastPlan = {
    * statistics.
    */
   unsupported?: Array<"aggregation" | "condition" | "grouping">;
+  /**
+   * #2440 (AI-06): the value condition of a measurement count (`temperature_statistics` with aggregation `["count"]`),
+   * exactly as the question states it; kept by follow-ups that only change the period, sensor or equipment.
+   */
+  predicate?: ValuePredicate;
 };
 
 export type ParseContext = {
@@ -397,12 +415,9 @@ function withoutTimes(text: string): string {
 
 function sensorReference(original: string): string | null {
   const text = withoutTimes(original.normalize("NFKC"));
-  const inventory = /DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/iu.exec(text);
+  const inventory = new RegExp(SENSOR_INVENTORY_SOURCE, "iu").exec(text);
   if (inventory) return dixellCompactLabel(inventory[0]);
-  const marking =
-    /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/iu.exec(
-      text,
-    );
+  const marking = new RegExp(SENSOR_MARKING_SOURCE, "iu").exec(text);
   if (marking) return dixellCompactLabel(marking[0]);
   // not a date («2026-12-11») and not a period («6-12 годин»)
   const compact =
@@ -410,7 +425,7 @@ function sensorReference(original: string): string | null {
       text,
     );
   if (compact) return `${Number(compact[1])}-${Number(compact[2])}`;
-  const spaced = /(?:датчик\p{L}*|sensor|сенсор\p{L}*)\s+(\d{2,4})\s+(\d{1,2})(?![\p{N}])/iu.exec(text);
+  const spaced = new RegExp(SENSOR_SPACED_SOURCE, "iu").exec(text);
   if (spaced) return `${Number(spaced[1])}-${Number(spaced[2])}`;
   const bare = /^(?:\p{L}+\s+){0,3}(\d{3})\s+(\d{1,2})$/u.exec(normalizeQuery(text).replace(/[?.!]/gu, ""));
   if (bare) return `${Number(bare[1])}-${Number(bare[2])}`;
@@ -421,22 +436,17 @@ function sensorReference(original: string): string | null {
 function sensorReferenceCount(original: string): number {
   const text = withoutTimes(original.normalize("NFKC"));
   const found = new Set<string>();
-  for (const match of text.matchAll(/DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/giu)) {
+  for (const match of text.matchAll(new RegExp(SENSOR_INVENTORY_SOURCE, "giu"))) {
     const label = dixellCompactLabel(match[0]);
     if (label) found.add(label);
   }
-  for (const match of text.matchAll(
-    /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/giu,
-  )) {
+  for (const match of text.matchAll(new RegExp(SENSOR_MARKING_SOURCE, "giu"))) {
     const label = dixellCompactLabel(match[0]);
     if (label) found.add(label);
   }
   const stripped = text
-    .replace(/DIX[-_\s]?\d{1,4}[-_\s]?T[-_\s]?\d{1,2}/giu, " ")
-    .replace(
-      /[КK]\s*\.?\s*\d{1,4}(?:\s*[·•,\-–—/]\s*|\s+)(?:(?:вхід|вх\.?|input|in|канал|ch\.?)\s*)?(?:№\s*)?\d{1,2}/giu,
-      " ",
-    );
+    .replace(new RegExp(SENSOR_INVENTORY_SOURCE, "giu"), " ")
+    .replace(new RegExp(SENSOR_MARKING_SOURCE, "giu"), " ");
   for (const match of stripped.matchAll(
     // #2279 review: a comma directly before a reference is a list separator («115-1,115-2»), not a decimal mark
     /(?<![\p{L}\p{N}.\-])(\d{2,4})\s*[-–—]\s*(\d{1,2})(?![\p{N}]|[-–—]\d|\s*(?:год|hour|h\b|доб|дн|day|хв|min))/giu,
@@ -444,9 +454,7 @@ function sensorReferenceCount(original: string): number {
     found.add(`${Number(match[1])}-${Number(match[2])}`);
   }
   // «датчик 115 1 і датчик 115 2»: the spaced form that sensorReference accepts
-  for (const match of stripped.matchAll(
-    /(?:датчик\p{L}*|sensor|сенсор\p{L}*)\s+(\d{2,4})\s+(\d{1,2})(?![\p{N}])/giu,
-  )) {
+  for (const match of stripped.matchAll(new RegExp(SENSOR_SPACED_SOURCE, "giu"))) {
     found.add(`${Number(match[1])}-${Number(match[2])}`);
   }
   return found.size;
@@ -556,6 +564,8 @@ export function hasValueCondition(text: string): boolean {
   // «outside 2 to 8 °C», «поза 2–8 °C» exclude a range: a condition as well
   const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from|outside(?:\s+of)?|поза(?:\s+межами)?|за\s+межами)\s+${value}(?:${unit})?\s*(?:\s(?:and|to|і|й|та|до|по)\s|[-–—])\s*${value}${unit}`;
   return (
+    // #2447 review: the sign of the value said in words («negative readings», «мінусові заміри») is a condition too
+    statesValueSign(text) ||
     new RegExp(
       String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?(?:(?:negative|minus|plus|мінус|плюс)\s+)?${number}(?![\p{N}]|[.,]\p{N})${notDuration}`,
       "iu",
@@ -760,44 +770,6 @@ function relativeStartOf(
     word: match[1].toLowerCase(),
     index: match.index,
   };
-}
-
-/**
- * #2279 review: an hour without minutes and with a meridiem («8 AM», «10 p.m.», «8 вечора») is the clock time on the
- * hour; it is never skipped in favour of the whole day. («дня» is left alone: «1 дня» is also «one day».)
- */
-function withHourOnlyClocks(original: string): string {
-  // #2279 review: bare hours bounding a range on a named day («today from 8 to 10», «сьогодні з 8 до 10») are clock
-  // times; with a value or duration unit after them they stay numbers («from 8 to 10 °C»)
-  const namedDay =
-    /(?<![\p{L}])(?:today|yesterday|сьогодн\p{L}*|вчора|учора)(?![\p{L}])|\d{4}-\d{2}-\d{2}|\d{1,2}\.\d{1,2}/iu.test(
-      original,
-    );
-  const text = namedDay
-    ? original
-        .replace(
-          /(?<![\p{L}])(from|since|з|із|від)\s+(\d{1,2})\s+(to|until|till|до|по)\s+(\d{1,2})(?![\p{N}:.,]|\s*(?:°|℃|bar|бар|kpa|кпа|mpa|мпа|psi|%|k(?![\p{L}])|к(?![\p{L}])|degrees?|град|hours?|hrs?|h(?![\p{L}])|год|годин|minutes?|mins?|хв|days?|доб|дн|тижн|weeks?|місяц|months?|тому|ago))/giu,
-          "$1 $2:00 $3 $4:00",
-        )
-        // an end-only bare hour on a named day («until 8 today», «сьогодні до 8») is a clock time too
-        .replace(
-          /(?<![\p{L}])(until|till|before|up\s+to|до|по|раніше)\s+(\d{1,2})(?![\p{N}:.,]|\s*(?:°|℃|bar|бар|kpa|кпа|mpa|мпа|psi|%|k(?![\p{L}])|к(?![\p{L}])|degrees?|град|hours?|hrs?|h(?![\p{L}])|год|годин|minutes?|mins?|хв|days?|доб|дн|тижн|weeks?|місяц|months?|тому|ago))/giu,
-          "$1 $2:00",
-        )
-        // a single open-ended hour on a named day («since 8 today», «сьогодні з 8») is a clock time too
-        .replace(
-          /(?<![\p{L}])(since|from|after|з|із|від|після)\s+(\d{1,2})(?![\p{N}:.,]|\s*(?:°|℃|bar|бар|kpa|кпа|mpa|мпа|psi|%|k(?![\p{L}])|к(?![\p{L}])|degrees?|град|hours?|hrs?|h(?![\p{L}])|год|годин|minutes?|mins?|хв|days?|доб|дн|тижн|weeks?|місяц|months?|тому|ago)|\s+(?:to|until|till|до|по|and|і|й|та)\s)/giu,
-          "$1 $2:00",
-        )
-    : original;
-  return (
-    text
-      // #2279 review: named clock bounds («since midnight», «з полудня») are clock times too
-      .replace(/(?<![\p{L}])(?:midnight|опівночі|півночі|північ)(?![\p{L}])/giu, "00:00")
-      .replace(/(?<![\p{L}])(?:noon|midday|полудня|полудень|опівдні)(?![\p{L}])/giu, "12:00")
-      .replace(/(?<![\p{N}:.,])(\d{1,2})\s*(a\.?\s?m\.?|p\.?\s?m\.?)(?![\p{L}])/giu, "$1:00 $2")
-      .replace(/(?<![\p{N}:.,])(\d{1,2})\s+(ранку|вечора|ночі)(?![\p{L}])/giu, "$1:00 $2")
-  );
 }
 
 function clockPeriod(original: string, now: Date, timeZone: string): PlanTimeRange | InvalidDate | null {
@@ -1391,7 +1363,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     };
   }
   const unreadPeriod =
-    /(?<![\p{L}])(?:\d{1,2}\s+(?:march|may)|(?:march|may)\s+\d{1,2}(?![\p{N}:.])|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
+    /(?<![\p{L}])(?:\d{1,2}\s+(?:march|may)|(?:march|may)\s+\d{1,2}(?![\p{N}:.])|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|at night|overnight|during the night|night-?time|in the morning|in the afternoon|in the evening|daytime|(?:the\s+)?first\s+(?:\d+\s+)?(?:hours?|minutes?)|перш\p{L}*\s+(?:\d+\s+)?(?:годин\p{L}*|хвилин\p{L}*)|week-?days?|work(?:ing)?\s*days?|business days?|будн\p{L}*|робоч\p{L}*\s+дн\p{L}*|вдень|удень|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
       text,
     );
   if (unreadPeriod) {
@@ -1854,12 +1826,544 @@ function derivedAggregation(
   return kept.length ? kept : ["minimum", "maximum", "average"];
 }
 
+// #2447 review: every time unit, from seconds to years, and a rate («per minute», «на годину») is a breakdown too;
+// «for a day», «over a week», «на добу» name the period and are not one
+const GROUPING =
+  /(?<![\p{L}])(?:(?:per|each|every|by)\s+(?:the\s+)?(?:second|minute|hour|day|shift|week|month|quarter|year)|minutely|hourly|daily|weekly|monthly|quarterly|yearly|annually|щосекунди|щохвилини|щодня|щогодини|щопівгодини|кожн\p{L}*\s+півгодини|every\s+half[\s-]hour|щотижня|щомісяця|щороку|похвилинн\p{L}*|посекундн\p{L}*|погодинн\p{L}*|подобов\p{L}*|помісячн\p{L}*|по\s+(?:секундах|хвилинах|годинах|днях|добах|змінах|тижнях|місяцях|роках)|(?:per|each|every|by|(?:за\s+)?кожн\p{L}*)\s+(?:\d+(?:[.,]\d+)?|(?:(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|half|quarter|одн\p{L}*|дв\p{L}*|три|трьох|чотир\p{L}*|п'ят\p{L}*|шіст\p{L}*|шість|сім|вісім|дев'ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|пів|півтор\p{L}*|чверт\p{L}*|of|and)[\s-]+)+)\s*(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|h|days?|weeks?|секунд\p{L}*|сек|хвилин\p{L}*|хв|годин\p{L}*|год|дн\p{L}*|день|доб\p{L}*|тижн\p{L}*)|\d+(?:[.,]\d+)?[\s-]*(?:second|minute|min|hour|day|секундн\p{L}*|хвилинн\p{L}*|годинн\p{L}*|денн\p{L}*)\p{L}*\s+(?:intervals?|buckets?|steps?|windows?|bins?|slots?|інтервал\p{L}*|крок\p{L}*|проміж\p{L}*|вікн\p{L}*)|(?:intervals?|buckets?|steps?|bins?|інтервал\p{L}*|крок\p{L}*|проміжк\p{L}*)\s+(?:of\s+|по\s+|у\s+|в\s+)?\d+|(?:за\s+)?кожн\p{L}*\s+(?:секунд\p{L}*|хвилин\p{L}*|годин\p{L}*|дн\p{L}*|день|доб\p{L}*|змін\p{L}*|тиж\p{L}*|тиждень|місяц\p{L}*|рок\p{L}*|рік)|(?:в|на)\s+(?:секунду|хвилину|годину))(?![\p{L}])/iu;
+
+// ---- #2440 (AI-06): measurement counts ---------------------------------------------------------------------------
+
+/** Nouns of stored readings («замірів», «показань», «readings»), never verbs («скільки показує датчик»). */
+const SAMPLE_WORDS =
+  /(?<![\p{L}])(?:замір\p{L}*|вимірюван\p{L}*|вимір(?:и|ів|ах|ам)?|показ(?:и|ів|ах|ам|ань|ання|ання)|запис(?:и|ів|ах|ам)?|значень|readings?|measurements?|samples?|records?|values)(?![\p{L}])/iu;
+const COUNT_ASK = stems(
+  "скільки",
+  "how many",
+  "кількість",
+  "порахуй",
+  "підрахуй",
+  "порахувати",
+  "підрахувати",
+  "count",
+  "number of",
+);
+const TIMES_ASK = stems("скільки раз", "how many times", "how often", "як часто");
+const DURATION_ASK = stems(
+  "скільки часу",
+  "як довго",
+  "тривал",
+  "how long",
+  "duration",
+  "скільки годин",
+  "скільки хвилин",
+  "time spent",
+  "how much time",
+  "частк\\p{L}* часу",
+  "відсот\\p{L}* часу",
+  "share of (?:the )?time",
+  "percent(?:age)? of (?:the )?time",
+);
+const EPISODE_WORDS = stems("епізод", "випадк", "перевищен", "episode", "event", "excursion");
+/** A relative period of a count («the last hour», «last 6 hours», «за добу», «за останню годину», «over 6 hours»). */
+const PERIOD_EXPRESSION =
+  /(?<![\p{L}])(?:(?:last|past|previous|остан\p{L}*|минул\p{L}*|попередн\p{L}*)\s+(?:\d+(?:[.,]\d+)?\s*)?|(?:за|протягом|in|over|for|within)\s+(?:(?:the|a|an)\s+)?(?:\d+(?:[.,]\d+)?\s*)?)(?:hours?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тиж\p{L}*|тиждень|місяц\p{L}*)(?![\p{L}])/giu;
+/** #2447 review: «consecutive readings», «поспіль», «підряд» ask for a run of readings, not for a count of them. */
+const CONSECUTIVE = stems("поспіль", "підряд", "послідовн", "consecutive", "in a row", "back-to-back");
+const SHARE_ASK = stems("відсот", "частк", "percent", "share");
+// #2447 review: lighting, load, night covers, power, switching and modes are operating states as well
+const STATE_RESTRICTION =
+  /(?<![\p{L}])(?:fans?|вентилятор\p{L}*|doors?|двер\p{L}*|lights?|lighting|lamps?|світл\p{L}*|освітлен\p{L}*|ламп\p{L}*|load(?:ed|ing)?|завантаж\p{L}*|навантаж\p{L}*|curtains?|blinds?|covers?|covered|lids?|штор\p{L}*|жалюз\p{L}*|кришк\p{L}*|power(?:ed)?|живлен\p{L}*|(?:switched|turned)\s+(?:on|off)|увімкн\p{L}*|ввімкн\p{L}*|вимкн\p{L}*|modes?|режим\p{L}*)(?![\p{L}])/iu;
+const STATE_REASON =
+  "Підрахунок замірів за станом обладнання (двері, вентилятор, освітлення, завантаження, шторки, живлення, режим, компресор, відтайка) асистент ще не виконує. Загальна кількість замість нього не підставляється.";
+const ALL_SENSORS =
+  /(?<![\p{L}])(?:all|every|усі|всі|усіх|всіх|кожн\p{L}*)\s+(?:the\s+)?(?:sensors?|probes?|temperatures?|readings?|channels?|датчик\p{L}*|температур\p{L}*|показ\p{L}*|канал\p{L}*)/iu;
+const FOLLOW_UP_START = /^(?:а|і|й|та|ну а|and|what about|how about)(?![\p{L}])/iu;
+const COUNTABLE_INTENTS = new Set<FastIntent>([
+  "temperature_statistics",
+  "pressure_statistics",
+  "current_reading",
+  "current_readings",
+]);
+
+/** The question without the value ranges of a count's condition (the same grammar the condition is read with). */
+function withoutValueRange(question: string): string {
+  return withoutValueRanges(question);
+}
+
+/** The words of a period the period parser reads («today», «for the last hour», «з 8 ранку», «за вчора»). */
+const PERIOD_VOCABULARY = String.raw`last|past|previous|next|yesterday|today|tonight|period|whole|entire|days?|hours?|h|hrs?|minutes?|mins?|weeks?|months?|years?|остан\p{L}*|минул\p{L}*|попередн\p{L}*|вчора|учора|сьогодн\p{L}*|доб\p{L}*|дн\p{L}*|день|годин\p{L}*|год|хвилин\p{L}*|хв|тиж\p{L}*|тиждень|місяц\p{L}*|рік|року|since|from|until|till|before|after|о|об|після|починаючи|am|pm|a|p|m|o'clock|oclock|ранку|вечора|ночі|пополудні|протягом|during|over|within|ago|тому|назад|now|зараз|нині|тепер|період\p{L}*|весь|всю|увесь|ціл\p{L}*`;
+/** The joining words a follow-up that names only a period may hold («For the last hour?», «А за вчора?»). */
+const PERIOD_FOLLOW_UP_WORD = new RegExp(
+  `^(?:${PERIOD_VOCABULARY}|for|in|the|a|an|of|on|at|за|у|в|на|з|із|зі|по|протягом|and|а|і|й|та|what|about|then|тоді)$`,
+  "iu",
+);
+const PERIOD_WORD_ONLY = new RegExp(`^(?:${PERIOD_VOCABULARY})$`, "iu");
+
+/**
+ * #2447 review: a follow-up of a count that names only a new period («Today?», «For the last hour?», «Сьогодні?»)
+ * continues the count, with or without «And» / «А».
+ */
+function periodOnlyFollowUp(question: string): boolean {
+  const words =
+    withoutValueWords(question)
+      .replace(SPELLED_PERIOD, " ")
+      .match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
+  if (!words.length) return /\d{1,2}[.:]\d{1,2}/u.test(question);
+  return (
+    words.every((word) => PERIOD_FOLLOW_UP_WORD.test(word)) &&
+    words.some((word) => PERIOD_WORD_ONLY.test(word))
+  );
+}
+
+/**
+ * #2447 review: the words a count question may hold beside what the condition grammar reads, the target named in the
+ * context and the numbers: the count and the readings, the quantity, the target, the period, the condition's own words
+ * and joining words. Any other word restricts the readings in a way the count cannot apply («unless», «during
+ * maintenance», «air readings», «every 10th»); the condition is refused and the word named, never dropped.
+ */
+const COUNT_VOCABULARY = new RegExp(
+  `^(?:${[
+    String.raw`скільки|how|many|much|count\p{L}*|порахуй\p{L}*|порахува\p{L}*|підрахуй\p{L}*|підрахува\p{L}*|кількість|кількості|number|total|overall|усього|всього|загалом|altogether|сумарн\p{L}*`,
+    String.raw`valid|дійсн\p{L}*|raw|сир\p{L}*|individual|окрем\p{L}*|actual|фактичн\p{L}*|real|реальн\p{L}*|замір\p{L}*|вимір\p{L}*|показ\p{L}*|readings?|measurements?|samples?|records?|values?|значен\p{L}*|points?|data|дан\p{L}*|запис\p{L}*|entries|точ(?:ок|ки|ка|ці)|recorded|logged|taken|made|captured|collected|registered|зафікс\p{L}*|записа\p{L}*|зробле\p{L}*|отрима\p{L}*|зібра\p{L}*|зареєстр\p{L}*`,
+    String.raw`темп\p{L}*|temperatures?|t|тиск\p{L}*|pressures?`,
+    String.raw`вітрин\p{L}*|cabinets?|showcases?|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|equipment|холодильник\p{L}*|датчик\p{L}*|sensors?|probes?|канал\p{L}*|channels?|вхід|входу|inputs?|all|усі|всі|усіх|всіх|кожн\p{L}*|each|every|this|цієї|цій|цього|цей|ця|цю|k|к|current|поточн\p{L}*|pages?|сторін\p{L}*|here|тут|прилад\p{L}*|devices?|пристр\p{L}*|units?|контролер\p{L}*|controllers?`,
+    PERIOD_VOCABULARY,
+    String.raw`умов\p{L}*|conditions?|градус\p{L}*|degrees?|deg|celsius|цельсія|c|с|between|між|діапазон\p{L}*|range|межах|inclusive|exclusive|включно|строго|strictly|ніж|than|exactly|точно|equal\p{L}*|more|less|higher|lower|greater|fewer|warmer|colder|hotter|cooler|up|upwards?|down|downwards?|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|ні|when|whenever|while|if|коли|поки|доки|якщо`,
+    String.raw`was|were|is|are|be|been|being|did|do|does|have|has|had|got|get|there|був|була|було|були|є|буде|становил\p{L}*|становить|складал\p{L}*|складає|the|a|an|of|in|on|at|for|by|to|with|without|без|за|у|в|на|з|із|зі|по|до|від|при|для|which|that|які|що|яких|котр\p{L}*|and|і|й|та|а|but|але|though|stayed|remained|kept|трима\p{L}*|залишал\p{L}*|also|ще|please|будь|ласка|me|мені|show|покажи|скажи|tell|give|дай|can|could|would|will|you|ви|ти|it|its|вона|воно|вони|її|них|їх|його|them|those|these|ці|цих|серед|among|only|лише|тільки|виключно|what|about|яка|який|яке|які|частк\p{L}*|відсот\p{L}*|share|percent\p{L}*|so|then|тоді|ж|же|ok|okay|гаразд|разом|together|ма(?:є|ла|ли|ло|ють)|went|go|goes|going|gone|came|come|fell|rose|dropped|потрап\p{L}*|same|too|теж|також|саме|те|так|під|підкаж\p{L}*|скаж\p{L}*|покаж\p{L}*|дай\p{L}*|назв\p{L}*|визнач\p{L}*|перевір\p{L}*|знайд\p{L}*|хочу|хотів\p{L}*|можеш|можете|можна|треба|потрібно|цікавить|мене|нам|нас|i|we|us|let|find|check|determine|need|want|know|знати|сум\p{L}*|sum|систем\p{L}*|system|nexolab|stored|saved|збережен\p{L}*`,
+  ].join("|")})$`,
+  "iu",
+);
+/** An ordinal («every 10th», «кожен 10-й»): a selection of readings, not a count of them. */
+const ORDINAL = /\d\s*-?\s*(?:й|ий|ій|го|ого|му|ому|th|st|nd|rd)(?![\p{L}])/iu;
+
+/**
+ * The question without the equipment names and aliases of the context, longest first («CoolJet 2» before «CoolJet»),
+ * and without the context's compact sensor names («12-1», «115-1», «1234-2»); a sensor name followed by a temperature
+ * unit or after a sign («2-4 °C», «-100–50 °C») is a range and stays.
+ */
+function withoutEquipmentNames(question: string, context: ParseContext): string {
+  const names = [
+    ...(context.equipment ?? []).flatMap((item) => [item.name, ...(item.aliases ?? [])]),
+    context.currentEquipment ?? "",
+  ]
+    .map((name) => name.normalize("NFKC").trim())
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  let text = question.normalize("NFKC");
+  for (const name of names) {
+    const source = name
+      .split(/\s+/u)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&"))
+      .join(String.raw`[\s-]+`);
+    text = text.replace(new RegExp(String.raw`(?<![\p{L}\p{N}])${source}(?![\p{L}\p{N}])`, "giu"), " ");
+  }
+  for (const sensor of [...(context.sensors ?? [])].sort((a, b) => b.length - a.length)) {
+    const parts = /^(\d{1,4})-(\d{1,2})$/u.exec(sensor);
+    if (!parts) continue;
+    text = text.replace(
+      new RegExp(
+        String.raw`(?<![\p{L}\p{N}.,\-−+])${parts[1]}\s*-\s*${parts[2]}(?![\p{L}\p{N}.,])(?!\s*(?:°|℃|град|degree|celsius|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])))`,
+        "gu",
+      ),
+      " ",
+    );
+  }
+  return text;
+}
+
+/**
+ * #2447 review: the negated comparisons the condition grammar reads as a bound («not below», «no more than», «did not
+ * exceed», «не нижче», «не перевищували»); any other negation («not in the last hour», «не за вчора») restricts the
+ * count in a way it cannot apply and is named as unread.
+ */
+const SUPPORTED_NEGATED_COMPARISON =
+  /(?<![\p{L}])(?:(?:not|no)\s+(?:below|under|above|over|less|more|lower|higher|colder|warmer|greater|fewer)(?:\s+than)?|(?:did\s+)?not\s+exceed\p{L}*|didn['’]t\s+exceed\p{L}*|не\s+(?:нижче|менше|вище|більше|тепліше|холодніше|перевищ\p{L}*))(?![\p{L}])/giu;
+
+/** #2447 review: the per-sensor breakdown a count answer always gives («per sensor», «по датчиках»). */
+const PER_SENSOR =
+  /(?<![\p{L}])(?:(?:per|by|for\s+(?:each|every))\s+(?:sensors?|probes?|channels?)|(?:по|для)\s+(?:кожн\p{L}*\s+)?(?:датчик\p{L}*|канал\p{L}*)|окремо\s+(?:для|по)\s+(?:кожн\p{L}*\s+)?датчик\p{L}*)(?![\p{L}])/giu;
+
+/** The words of a count question the plan does not read, in the order they first appear. */
+function unreadCountWords(question: string, context: ParseContext): string[] {
+  const names = new Set(
+    [
+      ...(context.equipment ?? []).flatMap((item) => [item.name, ...(item.aliases ?? [])]),
+      context.currentEquipment ?? "",
+    ]
+      .join(" ")
+      .normalize("NFKC")
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean),
+  );
+  if (ORDINAL.test(question)) return [ORDINAL.exec(question)?.[0] ?? "ordinal"];
+  const words =
+    withoutValueWords(
+      withoutEquipmentNames(question, context)
+        .replace(SUPPORTED_NEGATED_COMPARISON, " ")
+        .replace(PER_SENSOR, " "),
+    )
+      .replace(SPELLED_PERIOD, " ")
+      .match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
+  return [...new Set(words.filter((word) => !names.has(word) && !COUNT_VOCABULARY.test(word)))];
+}
+
+/** A plan that counts measurements. */
+export function isSampleCount(plan: FastPlan | null | undefined): boolean {
+  return (
+    !!plan &&
+    (plan.intent === "temperature_statistics" || plan.intent === "pressure_statistics") &&
+    plan.aggregation.length === 1 &&
+    plan.aggregation[0] === "count"
+  );
+}
+
+const PROBLEM_REASON: Record<PredicateProblem, string> = {
+  unit: "Умову підрахунку асистент застосовує лише в градусах Цельсія (°C). Вкажіть поріг у °C.",
+  complex:
+    "Таку умову (кілька порогів, «або», «поза діапазоном») асистент ще не застосовує. Поставте одну умову: поріг або діапазон.",
+  unreadable: "Поріг умови не вдалося прочитати як число. Напишіть його цифрами, наприклад «вище 8 °C».",
+};
+
+/** #2447 review: the measurement-count plans the count planner validated; no other plan executes as a count. */
+const VALIDATED_COUNTS = new WeakSet<FastPlan>();
+
+/**
+ * #2440 (AI-06): «Скільки замірів було за 24 години і з них температура була 25 градусів» counts stored readings, and
+ * those that satisfy the stated condition; it is never answered with minimum, maximum and average. «Скільки разів»
+ * (readings or episodes?) and «скільки часу» (a duration) mean something else and are asked about, not guessed.
+ * Returns null when the question is not a measurement count.
+ */
+function sampleCountPlan(
+  result: FastPlan,
+  question: string,
+  text: string,
+  context: ParseContext,
+): FastPlan | null {
+  const planned = plannedSampleCount(result, question, text, context);
+  if (planned) VALIDATED_COUNTS.add(planned);
+  return planned;
+}
+
+function plannedSampleCount(
+  result: FastPlan,
+  question: string,
+  text: string,
+  context: ParseContext,
+): FastPlan | null {
+  if (!COUNTABLE_INTENTS.has(result.intent) && result.intent !== "clarify") return null;
+  const lang = result.lang;
+  // #2447 review: a number in a resolved equipment name («CoolJet 2») is the name's, never a value of the condition
+  const extracted = extractValuePredicate(withoutEquipmentNames(question, context));
+  const conditionNamed = extracted !== null || hasValueCondition(question);
+  const samples = SAMPLE_WORDS.test(text);
+  const asksCount = COUNT_ASK.test(text) || (SHARE_ASK.test(text) && conditionNamed);
+  // #2447 review: «how many distinct values», «скільки різних значень» ask for something else than a reading count
+  if (
+    (asksCount || samples) &&
+    /(?<![\p{L}])(?:distinct|unique|different|різн\p{L}*|унікальн\p{L}*|неповторн\p{L}*)\s+(?:\p{L}+\s+)?(?:values?|значен\p{L}*|показ\p{L}*|readings?)(?![\p{L}])/iu.test(
+      text,
+    )
+  ) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "The assistant counts readings, not distinct values; ask «how many readings …» or for the minimum and maximum."
+          : "Асистент рахує заміри, а не різні значення; запитайте «скільки замірів …» або про мінімум і максимум.",
+    });
+  }
+  const previous = context.previous ?? null;
+  const asksNow = stems("поточн", "зараз", "now", "current", "нині", "актуальн").test(text);
+  // #2447 review: «in the range 2–4 °C», «у діапазоні 2–4 °C» name the condition, not a «range» statistic
+  // (#2447 review: a sign word before a number, «нижче мінус 18 °C», is the threshold's sign, never «min»)
+  const withoutCondition = normalizeQuery(
+    // #2447 review: so is a sign said in words («мінусові», «negative» readings): a condition, never «min»
+    withoutValueSigns(withoutValueRanges(question)).replace(
+      /(?<![\p{L}])(?:minus|мінус|negative|plus|плюс)(?=\s*\d)/giu,
+      " ",
+    ),
+  );
+  // a short follow-up of a count («А вчора?», «А для 115-2?», «А вище 5?») changes only the period, sensor,
+  // equipment or condition
+  // #2447 review: repeating «how many readings» in a continuation («And how many readings yesterday?») still counts
+  // the readings asked about; «усього», «in total» or «без умови» ask for all of them
+  // #2447 review: «усього», «in total», «без умови» keep the count's cabinet, sensor and period and clear its condition
+  const resetsCondition =
+    /(?<![\p{L}])(?:усього|всього|загалом|без\s+умов\p{L}*|in\s+total|total|altogether|all\s+readings|without\s+(?:a\s+|the\s+)?condition)(?![\p{L}])/iu.test(
+      text,
+    );
+  const followUp =
+    isSampleCount(previous) &&
+    previous?.intent === "temperature_statistics" &&
+    (FOLLOW_UP_START.test(text) || periodOnlyFollowUp(question)) &&
+    !aggregationsOf(withoutCondition).filter((aggregation) => aggregation !== "count").length &&
+    !STATISTICS.test(withoutCondition) &&
+    !asksNow &&
+    !PRESSURE.test(text);
+  // «скільки часу», «how long … above 8 °C»: a duration, asked about even without a count word
+  // #2447 review: «And how long yesterday?» after any count (with or without a condition) asks for a duration
+  if (DURATION_ASK.test(text) && (conditionNamed || followUp)) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "The assistant counts readings, not time: a duration in a range is not computed, and readings × interval is not given instead. Ask, for example, «how many readings were above 8 °C in the last 24 hours»."
+          : "Асистент рахує заміри, а не час: тривалість у діапазоні не обчислюється, і кількість замірів × інтервал її не замінює. Запитайте, наприклад, «скільки замірів було вище 8 °C за добу».",
+    });
+  }
+  if (!asksCount && !followUp) return null;
+  // #2447 review: a follow-up that only changes the condition («А нижче 0?») continues the count; one that names
+  // sensors (an exclusion, several sensors) keeps the parser's clarification instead of inheriting the old target
+  // #2447 review: a genuinely condition-only follow-up names no sensor, no equipment and no exclusion; one that does
+  // keeps the parser's scope clarification
+  // #2447 review: nor a period the parser cannot read as one window (two days, a duration range): its clarification
+  // stays, never a count of one of the days
+  const unreadablePeriod =
+    dayMentions(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv") >= 2 ||
+    periodOf(withoutValueRange(question), context)?.type === "invalid_date";
+  const conditionOnlyFollowUp =
+    followUp &&
+    (extracted !== null || ALL_SENSORS.test(text) || resetsCondition) &&
+    !unreadablePeriod &&
+    sensorReferenceCount(question) === 0 &&
+    equipmentReferences(text, context).length === 0 &&
+    !/(?<![\p{L}])(?:крім|окрім|за\s+винятком|except|excluding|apart\s+from)(?![\p{L}])/iu.test(text) &&
+    // «without» clears the condition only as «without (a) condition»
+    !/(?<![\p{L}])without(?!\s+(?:a\s+|the\s+)?condition)(?![\p{L}])/iu.test(text);
+  if (result.intent === "clarify" && !conditionOnlyFollowUp) {
+    // the parser asks already (no quantity, no target); a condition it cannot apply gets its own reason
+    if (!followUp && samples && extracted !== null && "problem" in extracted) {
+      return plan({ intent: "clarify", lang, reason: PROBLEM_REASON[extracted.problem] });
+    }
+    return null;
+  }
+  // #2447 review: a follow-up of any count (with or without a condition) asking for episodes or «how many times» is
+  // asked about too
+  // #2447 review: episodes and excursions («How many temperature excursions …?») are asked about with or without a
+  // threshold; a count of readings never answers them
+  if (!samples && ((TIMES_ASK.test(text) && (conditionNamed || followUp)) || EPISODE_WORDS.test(text))) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "«How many times» can mean readings or separate episodes. The assistant counts readings: ask «how many readings were above 8 °C». Episodes are not counted yet."
+          : "«Скільки разів» може означати кількість замірів або кількість окремих епізодів. Асистент рахує заміри: запитайте «скільки замірів було вище 8 °C». Епізоди поки не рахуються.",
+    });
+  }
+  if (!samples && !followUp && !(SHARE_ASK.test(text) && conditionNamed)) return null;
+  // #2447 review: two periods («the last hour and the last 10 minutes», «за добу за останню годину», «today in the
+  // last hour») are never counted over one of them
+  const periods =
+    // (a period in words counts too: «for ten minutes in the last hour»)
+    (text.replace(SPELLED_PERIOD, " за 1 годину ").match(PERIOD_EXPRESSION) ?? []).length +
+    dayMentions(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv");
+  if (periods > 1 && !GROUPING.test(text)) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "Fast Mode counts over one period. Please name one («in the last 4 hours», «yesterday»)."
+          : "Швидкий режим рахує один період. Назвіть, будь ласка, один («за останні 4 години», «за вчора»).",
+    });
+  }
+  if (CONSECUTIVE.test(text)) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "The assistant counts readings, not runs of consecutive readings. Ask «how many readings were above 8 °C»; the longest run is not computed yet."
+          : "Асистент рахує заміри, а не серії замірів поспіль. Запитайте «скільки замірів було вище 8 °C»; найдовша серія поки не обчислюється.",
+    });
+  }
+  // #2447 review: «скільки недійсних замірів», «how many invalid readings» ask for the records a count excludes; they are
+  // named in the count's «Відкинуто» line, never answered with the valid readings
+  if (
+    // #2447 review: so do sensor and communication errors («had sensor errors», «зі збоями зв'язку»), which the
+    // count excludes as well
+    /(?<![\p{L}])(?:недійсн\p{L}*|помилков\p{L}*|з\s+помилкою|застаріл\p{L}*|invalid|erroneous|bad|stale|faulty|errors?|faults?|failures?|failed|помилк\p{L}*|збо[їйя]\p{L}*|несправн\p{L}*|обрив\p{L}*|без\s+зв['ʼ’]?язку|втрат\p{L}*\s+зв['ʼ’]?язку|lost|missing|offline|disconnect\p{L}*|пропущен\p{L}*)(?![\p{L}])/iu.test(
+      text,
+    )
+  ) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "The assistant counts valid readings; the invalid records it excludes are listed in the answer to «how many readings …» and are not counted separately."
+          : "Асистент рахує дійсні заміри; недійсні записи він показує у відповіді на «скільки замірів …» як відкинуті й окремо не рахує.",
+    });
+  }
+  // #2447 review: a count together with a statistic («… above 5 °C and their average») is two answers; neither is
+  // given in part
+  if (
+    aggregationsOf(withoutCondition).some((aggregation) => aggregation !== "count") ||
+    STATISTICS.test(withoutCondition) ||
+    // #2447 review: a median, percentile or deviation too
+    hasUnsupportedAggregation(question)
+  ) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "Please ask for the number of readings and for the statistic (average, minimum, maximum) in separate questions."
+          : "Запитайте, будь ласка, окремо про кількість замірів і окремо про статистику (середнє, мінімум, максимум).",
+    });
+  }
+  // #2447 review: «А всі датчики?» widens the count to the cabinet; the previous sensor is not inherited
+  const sensorRef =
+    result.sensorRef ??
+    (followUp && !result.equipmentRef && !ALL_SENSORS.test(text) ? (previous?.sensorRef ?? null) : null);
+  // #2447 review: a follow-up naming another sensor («And for sensor 115-2?») looks the sensor up on every cabinet, as
+  // the parser does; the previous cabinet is inherited only when no new sensor is named
+  const equipmentRef =
+    result.equipmentRef ?? (followUp && !result.sensorRef ? (previous?.equipmentRef ?? null) : null);
+  // a value range is the condition, never the period
+  const ownPeriod = periodOf(withoutValueRange(question), context);
+  const ownRange = ownPeriod && ownPeriod.type !== "invalid_date" ? result.timeRange : null;
+  // the question's own period, else the period a follow-up keeps, else the parser's (the last 24 hours by default)
+  let timeRange: PlanTimeRange = result.timeRange ?? { type: "relative", hours: 24 };
+  if (followUp && previous?.timeRange) timeRange = previous.timeRange;
+  if (ownRange) timeRange = ownRange;
+  const assumedPeriod = ownRange
+    ? false
+    : followUp && previous?.timeRange
+      ? previous.assumedPeriod
+      : // #2447 review: the parser's own default (the last 24 hours) stays assumed, so the page's range replaces it
+        !result.timeRange || result.assumedPeriod;
+  const pressureOnly = PRESSURE.test(text) && !TEMPERATURE.test(text);
+  const temperature =
+    TEMPERATURE.test(text) ||
+    (extracted !== null && "predicate" in extracted) ||
+    result.metric === "temperature" ||
+    sensorRef !== null ||
+    followUp;
+  if (!pressureOnly && !temperature) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "Which readings should be counted: temperature? Please name the quantity."
+          : "Заміри якої величини порахувати: температури? Уточніть, будь ласка, величину.",
+    });
+  }
+  const base = plan({
+    intent: pressureOnly ? "pressure_statistics" : "temperature_statistics",
+    lang,
+    sensorRef,
+    equipmentRef,
+    timeRange,
+    assumedPeriod,
+    aggregation: ["count"],
+    metric: pressureOnly ? "pressure" : "temperature",
+  });
+  // #2447 review: a breakdown the previous count asked for stays asked for in a follow-up that changes only the
+  // period, target or condition; one overall count is never its answer
+  const unsupported: Array<"aggregation" | "condition" | "grouping"> =
+    GROUPING.test(text) || (followUp && previous?.unsupported?.includes("grouping")) ? ["grouping"] : [];
+  // #2447 review: «while the door is open», «during defrost», «while the compressor runs» restrict the readings to an
+  // operating state the tools cannot filter by; the count is refused, never answered for every state
+  if (STATE_RESTRICTION.test(text) || DEFROST.test(text) || COMPRESSOR.test(text)) {
+    return { ...base, reason: STATE_REASON, unsupported: [...unsupported, "condition"] };
+  }
+  if (extracted !== null && "problem" in extracted) {
+    return { ...base, reason: PROBLEM_REASON[extracted.problem], unsupported: [...unsupported, "condition"] };
+  }
+  if (conditionNamed && extracted === null) {
+    return { ...base, reason: PROBLEM_REASON.unreadable, unsupported: [...unsupported, "condition"] };
+  }
+  // #2447 review: a condition the previous count could not apply stays unapplied for a follow-up that changes only the
+  // period or the target; the follow-up is refused for the same reason, never counted without it
+  if (followUp && !resetsCondition && extracted === null && previous?.unsupported?.includes("condition")) {
+    return {
+      ...base,
+      reason: previous.reason ?? PROBLEM_REASON.complex,
+      unsupported: [...unsupported, "condition"],
+    };
+  }
+  // #2447 review: a word the plan does not read restricts the readings in a way the count cannot apply; the count is
+  // refused and the word named, never answered without it
+  const unread = unsupported.length ? [] : unreadCountWords(question, context);
+  if (unread.length) {
+    const named = unread.map((word) => `«${word}»`).join(", ");
+    return {
+      ...base,
+      reason:
+        lang === "en"
+          ? `The assistant did not read ${named} as part of a count it can apply, so no count is given. Ask with one condition: a threshold or a range in °C.`
+          : `Асистент не розпізнав ${named} як частину умови, яку він застосовує до підрахунку, тому кількість не наводиться. Поставте одну умову: поріг або діапазон у °C.`,
+      unsupported: [...unsupported, "condition"],
+    };
+  }
+  const predicate =
+    (extracted !== null && "predicate" in extracted ? extracted.predicate : undefined) ??
+    (followUp && !resetsCondition ? previous?.predicate : undefined);
+  return {
+    ...base,
+    ...(predicate ? { predicate } : {}),
+    ...(unsupported.length ? { unsupported } : {}),
+  };
+}
+
+/**
+ * #2447 review: «А середня температура?» after «скільки замірів вище 5,5 °C» is a statistic of those readings too, even
+ * though naming the quantity makes the parser start a fresh plan; a follow-up that names no sensor or equipment of its
+ * own keeps the condition, and the conditional statistic is refused, never answered unconditionally.
+ */
+function followsCountCondition(question: string, text: string, context: ParseContext): boolean {
+  const previous = context.previous;
+  return (
+    previous?.predicate !== undefined &&
+    isSampleCount(previous) &&
+    FOLLOW_UP_START.test(text) &&
+    !sensorReference(question) &&
+    !equipmentReferences(text, context).length
+  );
+}
+
 /** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
-  const parsed = withQuantities(parsePlan(question, context), question, context);
-  const { unsupported: _previousUnsupported, ...result } = parsed;
+  const planned = parseQueryPlan(question, context);
+  // #2447 review: a plan that counts readings without having passed the count planner's checks (a question without
+  // a reading noun, «How many temperature excursions …?») never executes as a measurement count
+  if (isSampleCount(planned) && !VALIDATED_COUNTS.has(planned) && !planned.unsupported?.length) {
+    return {
+      ...planned,
+      intent: "clarify",
+      reason:
+        planned.lang === "en"
+          ? "The assistant counts stored readings: ask «how many readings …». Episodes, excursions and other events are not counted."
+          : "Асистент рахує збережені заміри: запитайте «скільки замірів …». Епізоди, перевищення та інші події не рахуються.",
+    };
+  }
+  return planned;
+}
+
+function parseQueryPlan(question: string, context: ParseContext = {}): FastPlan {
+  // #2447 review: a value range in °C («між 2 і 4 °C вчора») is a condition of a count, never a period; the period is
+  // read from the rest of the question
+  // a count's follow-up («And between 2 and 4 °C yesterday?») changes its condition the same way
+  const normalized = normalizeQuery(question);
+  // #2447 review: only a measurement count (readings, or a count's follow-up) has a value condition; «how many
+  // defrost cycles from 10 to 12» keeps its clock range
+  const countQuestion =
+    ((COUNT_ASK.test(normalized) || SHARE_ASK.test(normalized)) && SAMPLE_WORDS.test(normalized)) ||
+    (isSampleCount(context.previous) && (FOLLOW_UP_START.test(normalized) || periodOnlyFollowUp(question)));
+  const forPlan = countQuestion ? withoutValueRange(question) : question;
+  const parsed = withQuantities(parsePlan(forPlan, context), forPlan, context);
+  // #2440: a count's condition belongs to counts only; any other plan that inherited it is restricted by it (below)
+  const { unsupported: _previousUnsupported, predicate: inheritedPredicate, ...result } = parsed;
   void _previousUnsupported;
   const text = normalizeQuery(question);
+  const counted = sampleCountPlan(result, question, text, context);
+  if (counted) return counted;
   // #2283 review: a derived value (superheat, subcooling, boiling or condensation temperature) together with another
   // quantity or a named sensor is two answers from two sources; the derived value alone is never the whole answer.
   // «Показати» or «reading» only asks to show the value and is not a second quantity.
@@ -1892,12 +2396,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const inherited = followUp ? (previous?.unsupported ?? []) : [];
   const unsupported: Array<"aggregation" | "condition" | "grouping"> = [];
   // #2279 review: a breakdown («per day over the last week», «погодинно», «по днях») is not one overall statistic
-  if (
-    /(?<![\p{L}])(?:(?:per|each|every|by)\s+(?:the\s+)?(?:hour|day|week|month)|hourly|daily|weekly|monthly|щодня|щогодини|щотижня|щомісяця|погодинн\p{L}*|подобов\p{L}*|по\s+(?:днях|годинах|тижнях|добах)|за\s+кожн\p{L}*\s+(?:день|годину|добу|тиждень))(?![\p{L}])/iu.test(
-      text,
-    ) ||
-    inherited.includes("grouping")
-  ) {
+  if (GROUPING.test(text) || inherited.includes("grouping")) {
     unsupported.push("grouping");
   }
   if (
@@ -1954,7 +2453,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // a threshold count records its condition too, so a follow-up that changes the aggregation keeps it
     hasValueCondition(question) ||
     stateCondition ||
-    (inherited.includes("condition") && !hasValueCondition(question))
+    (inherited.includes("condition") && !hasValueCondition(question)) ||
+    // #2440: «А середня?» after «скільки замірів вище 5,5 °C» asks for a statistic of those readings only, which is
+    // never answered unconditionally; a present reading does not depend on it
+    ((inheritedPredicate !== undefined || followsCountCondition(question, text, context)) &&
+      !["current_reading", "current_readings"].includes(result.intent))
   ) {
     unsupported.push("condition");
   }

@@ -4,7 +4,8 @@ import type { DerivedThermodynamicMetric } from "@/features/refrigeration/thermo
 import { PAGE_RANGE_PREFIX, pageRangeLabel, type PageRange } from "../context/page-context";
 
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
-import { parseQuery } from "./parse-query";
+import { isSampleCount, parseQuery } from "./parse-query";
+import { sampleCountText, type SampleCountResult } from "./sample-count-answer";
 
 /**
  * #2279 (AI-02): Fast Engineering Mode — answers simple questions from the read-only tools of AI-01 with fixed
@@ -994,13 +995,33 @@ export async function answerPlan(
         : "The assistant cannot compute medians, percentiles or deviations yet. No other statistic is given instead.",
     );
   }
+  // #2440 (AI-06): a measurement count whose condition cannot be applied exactly says why, and counts nothing else
+  if (isSampleCount(plan) && plan.unsupported?.includes("condition")) {
+    return answer(
+      "not_supported",
+      plan,
+      plan.reason ??
+        (lang === "uk"
+          ? "Цю умову асистент не може застосувати точно. Кількість без умови замість неї не підставляється."
+          : "The assistant cannot apply this condition exactly. A count without it is not given instead."),
+    );
+  }
+  if (isSampleCount(plan) && plan.intent === "pressure_statistics") {
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Підрахунок замірів асистент поки виконує лише для температури (°C). Заміри тиску не підраховано, інша величина не підставляється."
+        : "The assistant counts temperature readings (°C) only for now. Pressure readings are not counted, and no other quantity is given instead.",
+    );
+  }
   // #2279 review: a value condition is refused on every path; readings are never listed unfiltered for it either
   // (a threshold count keeps its own, more specific answer below)
   const thresholdCount =
     plan.aggregation.includes("count") &&
-    (plan.intent === "temperature_statistics" ||
-      plan.intent === "pressure_statistics" ||
-      plan.intent === "compare_periods");
+    (plan.intent === "compare_periods" ||
+      ((plan.intent === "temperature_statistics" || plan.intent === "pressure_statistics") &&
+        !isSampleCount(plan)));
   if (plan.unsupported?.includes("condition") && !thresholdCount) {
     // #2279 review: «average when above 8 °C» is a conditional statistic; the unconditional one is not its answer
     return answer(
@@ -1011,12 +1032,7 @@ export async function answerPlan(
         : "The assistant cannot compute a statistic restricted by a value condition yet. No unconditional value is given instead.",
     );
   }
-  if (
-    plan.aggregation.includes("count") &&
-    (plan.intent === "temperature_statistics" ||
-      plan.intent === "pressure_statistics" ||
-      plan.intent === "compare_periods")
-  ) {
+  if (thresholdCount) {
     // #2279 review: «how many times did it exceed 8 °C» is a threshold count; summary statistics are not its answer
     return answer(
       "not_supported",
@@ -1279,6 +1295,57 @@ export async function answerPlan(
       [target.equipment.name, ...(lines.length ? lines : [empty])].join("\n"),
       evidence,
     );
+  }
+
+  if (isSampleCount(plan)) {
+    // #2440 (AI-06): the stored readings of the cabinet's (or the named sensor's) temperature sensors, and those that
+    // satisfy the condition, from the raw readings; never minimum, maximum and average in their place
+    const countRange = plan.timeRange ?? { type: "relative" as const, hours: 24 };
+    const countParams: Record<string, unknown> = {
+      equipmentId: target.equipment.id,
+      ...(target.reading ? { channelIds: [target.reading.channelId] } : {}),
+      timeRange: countRange,
+      ...(plan.predicate ? { predicate: plan.predicate } : {}),
+    };
+    let counted: SampleCountResult & { joinedAfterPeriod?: string[] };
+    try {
+      counted = (await run("count_temperature_samples", countParams)) as typeof counted;
+    } catch (error) {
+      if ((error as { code?: unknown } | null)?.code === "invalid_parameters") {
+        return answer(
+          "unavailable",
+          plan,
+          lang === "uk"
+            ? `Такий запит асистент не виконує: ${(error as Error).message}.`
+            : `The assistant cannot run this request: ${(error as Error).message}.`,
+          evidence,
+        );
+      }
+      throw error;
+    }
+    evidence.push({ tool: "count_temperature_samples", params: countParams, result: counted });
+    // sensors bound after the period are named by the names the operator sees
+    const labelOf = new Map(target.readings.map((reading) => [reading.channelId, reading.compactLabel]));
+    const reply = sampleCountText(
+      {
+        ...counted,
+        joinedAfterPeriod: (counted.joinedAfterPeriod ?? []).map((id) => labelOf.get(id) ?? id),
+      },
+      plan.predicate ?? null,
+      [
+        target.equipment.name,
+        ...(target.reading ? [target.reading.compactLabel] : []),
+        `${periodText(countRange, lang)}${
+          plan.assumedPeriod
+            ? lang === "uk"
+              ? " (період не вказано — показано останні 24 години)"
+              : " (no period given — last 24 hours shown)"
+            : ""
+        }`,
+      ].join(" · "),
+      lang,
+    );
+    return answer(reply.mode, plan, reply.text, evidence);
   }
 
   // statistics: temperature, pressure, data quality, comparison
