@@ -61,8 +61,12 @@ export function sampleCountText(
   // only readings in °C are counted together; another unit is named, never added in
   // the counts hold the °C readings only (rows in another unit are counted apart); a series with no °C reading at all
   // is named outside the total
-  const comparable = counted.filter((item) => item.unit === "degC" || item.counts.valid > 0);
-  const otherUnit = counted.filter((item) => item.unit !== "degC" && item.counts.valid === 0);
+  // #2447 review: a series is in another unit when it has no °C reading and its rows were counted apart, whatever the
+  // label of the item (a count is labelled with the unit it counted)
+  const inOtherUnit = (item: (typeof counted)[number]) =>
+    item.counts.valid === 0 && ((item.counts.otherUnitRecords ?? 0) > 0 || item.unit !== "degC");
+  const comparable = counted.filter((item) => !inOtherUnit(item));
+  const otherUnit = counted.filter(inOtherUnit);
   const valid = comparable.reduce((sum, item) => sum + item.counts.valid, 0);
   if (result.status !== "available" || !valid) {
     const why =

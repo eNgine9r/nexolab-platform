@@ -48,9 +48,10 @@ describe("the answer to a measurement count (#2440, AI-06)", () => {
           item("115-1", 8638, null, {
             counts: { records: 8645, valid: 8638, invalidRecords: 5, duplicateRecords: 2, matches: null },
           }),
-          // #2447 review: a series stored in another unit has no °C reading to count; its rows are counted apart
+          // #2447 review: a series stored in another unit has no °C reading to count; its rows are counted apart (the
+          // count is labelled with the unit it counted, °C)
           item("115-2", 0, null, {
-            unit: "K",
+            unit: "degC",
             counts: {
               records: 100,
               valid: 0,
