@@ -2229,6 +2229,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         false,
       ]);
     }
+    // #2447 review: «valid», «дійсних» name the readings the count already counts; «invalid» is asked about
+    for (const question of [
+      "How many valid temperature readings of CoolesSlim yesterday?",
+      "Скільки дійсних замірів температури CoolesSlim за вчора?",
+      "How many valid temperature readings of CoolesSlim above 5 °C yesterday?",
+      "Скільки сирих замірів температури CoolesSlim за вчора?",
+      "How many raw temperature readings of CoolesSlim yesterday?",
+    ]) {
+      const read = parseQuery(question, CONTEXT);
+      expect([question, read.aggregation, read.unsupported ?? []]).toEqual([question, ["count"], []]);
+    }
+    expect(parseQuery("Скільки недійсних замірів температури CoolesSlim за вчора?", CONTEXT).intent).toBe(
+      "clarify",
+    );
     // #2447 review: a negation the condition grammar does not read («not in the last hour») refuses the count
     for (const question of [
       "How many temperature readings of CoolesSlim were above 5 °C, not in the last hour?",

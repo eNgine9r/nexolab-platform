@@ -1921,7 +1921,7 @@ function periodOnlyFollowUp(question: string): boolean {
 const COUNT_VOCABULARY = new RegExp(
   `^(?:${[
     String.raw`скільки|how|many|much|count\p{L}*|порахуй\p{L}*|порахува\p{L}*|підрахуй\p{L}*|підрахува\p{L}*|кількість|кількості|number|total|overall|усього|всього|загалом|altogether|сумарн\p{L}*`,
-    String.raw`замір\p{L}*|вимір\p{L}*|показ\p{L}*|readings?|measurements?|samples?|records?|values?|значен\p{L}*|points?|data|дан\p{L}*|запис\p{L}*|entries|точ(?:ок|ки|ка|ці)|recorded|logged|taken|made|captured|collected|registered|зафікс\p{L}*|записа\p{L}*|зробле\p{L}*|отрима\p{L}*|зібра\p{L}*|зареєстр\p{L}*`,
+    String.raw`valid|дійсн\p{L}*|raw|сир\p{L}*|individual|окрем\p{L}*|actual|фактичн\p{L}*|real|реальн\p{L}*|замір\p{L}*|вимір\p{L}*|показ\p{L}*|readings?|measurements?|samples?|records?|values?|значен\p{L}*|points?|data|дан\p{L}*|запис\p{L}*|entries|точ(?:ок|ки|ка|ці)|recorded|logged|taken|made|captured|collected|registered|зафікс\p{L}*|записа\p{L}*|зробле\p{L}*|отрима\p{L}*|зібра\p{L}*|зареєстр\p{L}*`,
     String.raw`темп\p{L}*|temperatures?|t|тиск\p{L}*|pressures?`,
     String.raw`вітрин\p{L}*|cabinets?|showcases?|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|equipment|холодильник\p{L}*|датчик\p{L}*|sensors?|probes?|канал\p{L}*|channels?|вхід|входу|inputs?|all|усі|всі|усіх|всіх|кожн\p{L}*|each|every|this|цієї|цій|цього|цей|ця|цю|k|к|current|поточн\p{L}*|прилад\p{L}*|devices?|пристр\p{L}*|units?|контролер\p{L}*|controllers?`,
     PERIOD_VOCABULARY,
