@@ -209,6 +209,21 @@ const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+
  */
 const SIGN_SOURCE = String.raw`(?<![\p{L}])(?:(non[\s\-\u2010\u2011]?negative|не(?:від['ʼ’]?ємн|мінусов|негативн)\p{L}*)|(non[\s\-\u2010\u2011]?positive|не(?:додатн|плюсов|позитивн)\p{L}*)|(negative|від['ʼ’]?ємн\p{L}*|мінусов\p{L}*|негативн\p{L}*|sub[\s\-\u2010\u2011]?zero|(?:below|under)[\-\u2010\u2011]zero|(?:в|у)\s+мінус(?:і|ах)?)|(positive|додатн\p{L}*|плюсов\p{L}*|позитивн\p{L}*|(?:above|over)[\-\u2010\u2011]zero|(?:в|у)\s+плюс(?:і|ах)?))(?![\p{L}])(?!\s*(?:[-−+]?\d|[.,]\d))(?!\s+${NUMBER_WORD})`;
 
+/**
+ * #2447 review: the question in the condition's normal form without what the condition grammar reads (sign words,
+ * comparators, numbers with their unit, comparison signs), so a caller can check that nothing else restricts the
+ * readings.
+ */
+export function withoutValueWords(question: string): string {
+  return lower(question)
+    .replace(new RegExp(SIGN_SOURCE, "giu"), " ")
+    .replace(new RegExp(String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}(?![\p{L}])`, "giu"), " ")
+    .replace(new RegExp(String.raw`(?<![\p{L}\p{N}])${NUMBER}(?:${CELSIUS})?`, "giu"), " ")
+    .replace(/±|\+\s*\/\s*-|\+-|[<>=≥≤]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+}
+
 /** Whether the question states the sign of the value in words («were negative», «мінусові заміри»). */
 export function statesValueSign(text: string): boolean {
   return new RegExp(SIGN_SOURCE, "iu").test(text);
@@ -516,10 +531,11 @@ const QUALITATIVE_CONDITION = new RegExp(
 /**
  * #2447 review: a condition on the difference between readings («differ by more than 2 °C», «changed by 1 °C», «з
  * різницею понад 2 °C», «стрибки») or on several sensors at once («on at least 3 sensors», «одночасно на всіх
- * датчиках») is not a condition on each stored value; it is refused, never read as a threshold of the value.
+ * датчиках») or a rate («5 °C/h», «1 °C на годину», «швидкість») is not a condition on each stored value; it is refused,
+ * never read as a threshold of the value.
  */
 const BETWEEN_READINGS =
-  /(?<![\p{L}])(?:differ\p{L}*|difference\p{L}*|deltas?|chang(?:e|es|ed|ing)|variation\p{L}*|fluctuat\p{L}*|jumps?|spikes?|відрізн\p{L}*|різниц\p{L}*|перепад\p{L}*|змінил\p{L}*|змінюв\p{L}*|зміною|коливан\p{L}*|стрибк\p{L}*|сплеск\p{L}*|simultaneous\p{L}*|at\s+once|at\s+the\s+same\s+time|одночасн\p{L}*|водночас|(?:at\s+least|at\s+most|more\s+than|fewer\s+than|less\s+than|щонайменше|щонайбільше|принаймні|більше\s+(?:ніж\s+)?|менше\s+(?:ніж\s+)?|понад)\s*\d+\s+(?:sensors?|probes?|датчик\p{L}*))(?![\p{L}])/iu;
+  /(?:°\s*[cс]?|℃|градус\p{L}*|degrees?)\s*(?:\/|per|на)\s*(?:h|hrs?|hours?|min\p{L}*|годин\p{L}*|год|хвилин\p{L}*|хв|s|sec\p{L}*|сек\p{L}*)(?![\p{L}])|(?<![\p{L}])(?:rates?|швидкіст\p{L}*|differ\p{L}*|difference\p{L}*|deltas?|chang(?:e|es|ed|ing)|variation\p{L}*|fluctuat\p{L}*|jumps?|spikes?|відрізн\p{L}*|різниц\p{L}*|перепад\p{L}*|змінил\p{L}*|змінюв\p{L}*|зміною|коливан\p{L}*|стрибк\p{L}*|сплеск\p{L}*|simultaneous\p{L}*|at\s+once|at\s+the\s+same\s+time|одночасн\p{L}*|водночас|(?:at\s+least|at\s+most|more\s+than|fewer\s+than|less\s+than|щонайменше|щонайбільше|принаймні|більше\s+(?:ніж\s+)?|менше\s+(?:ніж\s+)?|понад)\s*\d+\s+(?:sensors?|probes?|датчик\p{L}*))(?![\p{L}])/iu;
 /** A value in percent («10%», «10 percent», «10 відсотків»). */
 const PERCENT_VALUE = new RegExp(
   String.raw`(?<![\p{L}\p{N}.,])${NUMBER}\s*(?:%|percent\p{L}*|per\s+cent|відсот\p{L}*)`,

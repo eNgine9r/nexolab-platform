@@ -7,6 +7,7 @@ import {
   statesValueSign,
   withoutValueRanges,
   withoutValueSigns,
+  withoutValueWords,
   type PredicateProblem,
   type ValuePredicate,
 } from "./value-predicate";
@@ -1885,6 +1886,51 @@ function withoutValueRange(question: string): string {
   return withoutValueRanges(question);
 }
 
+/**
+ * #2447 review: the words a count question may hold beside what the condition grammar reads, the target named in the
+ * context and the numbers: the count and the readings, the quantity, the target, the period, the condition's own words
+ * and joining words. Any other word restricts the readings in a way the count cannot apply («unless», «during
+ * maintenance», «air readings», «every 10th»); the condition is refused and the word named, never dropped.
+ */
+const COUNT_VOCABULARY = new RegExp(
+  `^(?:${[
+    String.raw`скільки|how|many|much|count\p{L}*|порахуй\p{L}*|порахува\p{L}*|підрахуй\p{L}*|підрахува\p{L}*|кількість|кількості|number|total|overall|усього|всього|загалом|altogether|сумарн\p{L}*`,
+    String.raw`замір\p{L}*|вимір\p{L}*|показ\p{L}*|readings?|measurements?|samples?|records?|values?|значен\p{L}*|points?|data|дан\p{L}*|запис\p{L}*|entries|точ(?:ок|ки|ка|ці)|recorded|logged|taken|made|captured|collected|registered|зафікс\p{L}*|записа\p{L}*|зробле\p{L}*|отрима\p{L}*|зібра\p{L}*|зареєстр\p{L}*`,
+    String.raw`темп\p{L}*|temperatures?|t|тиск\p{L}*|pressures?`,
+    String.raw`вітрин\p{L}*|cabinets?|showcases?|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|equipment|холодильник\p{L}*|датчик\p{L}*|sensors?|probes?|канал\p{L}*|channels?|вхід|входу|inputs?|all|усі|всі|усіх|всіх|кожн\p{L}*|each|every|this|цієї|цій|цього|цей|ця|цю|k|к|current|поточн\p{L}*|прилад\p{L}*|devices?|пристр\p{L}*|units?|контролер\p{L}*|controllers?`,
+    String.raw`last|past|previous|next|yesterday|today|tonight|period|whole|entire|days?|hours?|h|hrs?|minutes?|mins?|weeks?|months?|years?|остан\p{L}*|минул\p{L}*|попередн\p{L}*|вчора|учора|сьогодн\p{L}*|доб\p{L}*|дн\p{L}*|день|годин\p{L}*|год|хвилин\p{L}*|хв|тиж\p{L}*|тиждень|місяц\p{L}*|рік|року|since|from|until|till|before|after|о|об|після|починаючи|протягом|during|over|within|ago|тому|назад|now|зараз|нині|тепер|time|час\p{L}*|період\p{L}*|весь|всю|увесь|ціл\p{L}*`,
+    String.raw`умов\p{L}*|conditions?|градус\p{L}*|degrees?|deg|celsius|цельсія|c|с|between|між|діапазон\p{L}*|range|межах|inclusive|exclusive|включно|строго|strictly|ніж|than|exactly|точно|or|або|чи|no|not|не|ні|never|when|whenever|while|if|коли|поки|доки|якщо|\p{L}+n't`,
+    String.raw`was|were|is|are|be|been|being|did|do|does|have|has|had|got|get|there|був|була|було|були|є|буде|the|a|an|of|in|on|at|for|by|to|with|without|без|за|у|в|на|з|із|зі|по|до|від|при|для|which|that|які|що|яких|котр\p{L}*|and|і|й|та|а|also|ще|please|будь|ласка|me|мені|show|покажи|скажи|tell|give|дай|can|could|would|will|you|ви|ти|it|its|вона|воно|вони|її|них|їх|його|them|those|these|ці|цих|серед|among|only|лише|тільки|виключно|what|about|яка|який|яке|які|частк\p{L}*|відсот\p{L}*|share|percent\p{L}*|so|then|тоді|ж|же|ok|okay|гаразд|same|too|again|знову|теж|також|саме|те|так|під|підкаж\p{L}*|скаж\p{L}*|покаж\p{L}*|дай\p{L}*|назв\p{L}*|визнач\p{L}*|перевір\p{L}*|знайд\p{L}*|хочу|хотів\p{L}*|можеш|можете|можна|треба|потрібно|цікавить|мене|нам|нас|i|we|us|let|find|check|determine|need|want|know|знати|сум\p{L}*|sum|систем\p{L}*|system|nexolab|stored|saved|збережен\p{L}*`,
+  ].join("|")})$`,
+  "iu",
+);
+/** A period said in words («the last twenty hours», «за дві години»): the period parser reads it, not the condition. */
+const SPELLED_DURATION =
+  /(?<![\p{L}])(?:(?:a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|sixty|half|одн\p{L}*|дв\p{L}*|три|трьох|чотир\p{L}*|п'ят\p{L}*|шіст\p{L}*|шість|сім|сем\p{L}*|вісім|восьм\p{L}*|дев'ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|пів)[\s-]+)+(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*)(?![\p{L}])/giu;
+/** An ordinal («every 10th», «кожен 10-й»): a selection of readings, not a count of them. */
+const ORDINAL = /\d\s*-?\s*(?:й|ий|ій|го|ого|му|ому|th|st|nd|rd)(?![\p{L}])/iu;
+
+/** The words of a count question the plan does not read, in the order they first appear. */
+function unreadCountWords(question: string, context: ParseContext): string[] {
+  const names = new Set(
+    [
+      ...(context.equipment ?? []).flatMap((item) => [item.name, ...(item.aliases ?? [])]),
+      context.currentEquipment ?? "",
+    ]
+      .join(" ")
+      .normalize("NFKC")
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean),
+  );
+  if (ORDINAL.test(question)) return [ORDINAL.exec(question)?.[0] ?? "ordinal"];
+  const words =
+    withoutValueWords(question)
+      .replace(SPELLED_DURATION, " ")
+      .match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
+  return [...new Set(words.filter((word) => !names.has(word) && !COUNT_VOCABULARY.test(word)))];
+}
+
 /** A plan that counts measurements. */
 export function isSampleCount(plan: FastPlan | null | undefined): boolean {
   return (
@@ -2129,6 +2175,20 @@ function sampleCountPlan(
     return {
       ...base,
       reason: previous.reason ?? PROBLEM_REASON.complex,
+      unsupported: [...unsupported, "condition"],
+    };
+  }
+  // #2447 review: a word the plan does not read restricts the readings in a way the count cannot apply; the count is
+  // refused and the word named, never answered without it
+  const unread = unsupported.length ? [] : unreadCountWords(question, context);
+  if (unread.length) {
+    const named = unread.map((word) => `«${word}»`).join(", ");
+    return {
+      ...base,
+      reason:
+        lang === "en"
+          ? `The assistant did not read ${named} as part of a count it can apply, so no count is given. Ask with one condition: a threshold or a range in °C.`
+          : `Асистент не розпізнав ${named} як частину умови, яку він застосовує до підрахунку, тому кількість не наводиться. Поставте одну умову: поріг або діапазон у °C.`,
       unsupported: [...unsupported, "condition"],
     };
   }

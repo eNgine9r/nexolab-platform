@@ -2033,6 +2033,45 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(neither).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(neither.predicate).toBeUndefined();
+    // #2447 review: a word the count does not read refuses the condition and is named, never dropped
+    for (const [question, word] of [
+      ["How many temperature readings of CoolesSlim above 5 °C unless below 10 °C yesterday?", "unless"],
+      ["How many temperature readings of CoolesSlim above 5 °C during maintenance yesterday?", "maintenance"],
+      ["Скільки дублікатів замірів температури CoolesSlim за вчора?", "дублікатів"],
+      ["How many air temperature readings of CoolesSlim above 5 °C yesterday?", "air"],
+      ["Скільки замірів температури продукту CoolesSlim вище 5 °C за вчора?", "продукту"],
+      ["Скільки нічних замірів температури CoolesSlim вище 5 °C за вчора?", "нічних"],
+      ["Скільки з перших 10 замірів температури CoolesSlim були вище 5 °C за вчора?", "перших"],
+      ["How many of every 10th temperature reading of CoolesSlim were above 5 °C yesterday?", "0th"],
+    ] as const) {
+      const unread = parseQuery(question, CONTEXT);
+      expect([question, unread.unsupported, unread.predicate, unread.reason?.includes(`«${word}»`)]).toEqual([
+        question,
+        ["condition"],
+        undefined,
+        true,
+      ]);
+    }
+    // a rate is not a threshold of the value
+    for (const question of [
+      "How many temperature readings of CoolesSlim above 5 °C/h yesterday?",
+      "Скільки замірів температури CoolesSlim зі швидкістю понад 1 °C/год за вчора?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).unsupported]).toEqual([question, ["condition"]]);
+    }
+    // the words of an ordinary request, a follow-up or a spelled period are read
+    for (const question of [
+      "Підкажіть, будь ласка, скільки замірів температури CoolesSlim було вище 5 °C за вчора?",
+      "Can you tell me how many temperature readings of CoolesSlim were recorded above 5 °C yesterday?",
+      "How many temperature readings of CoolesSlim above 2 °C in the last twenty hours?",
+    ]) {
+      const read = parseQuery(question, CONTEXT);
+      expect([question, read.unsupported ?? [], read.predicate?.comparator]).toEqual([question, [], "gt"]);
+    }
+    for (const followUp of ["What about yesterday?", "А за 6 годин?"]) {
+      const read = parseQuery(followUp, { ...CONTEXT, previous: aboveFive });
+      expect([followUp, read.unsupported ?? [], read.predicate?.value]).toEqual([followUp, [], 5]);
+    }
     const butNot = parseQuery(
       "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
       CONTEXT,
