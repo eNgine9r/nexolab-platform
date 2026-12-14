@@ -9,6 +9,7 @@ import { useOperatorNameSources } from "@/features/charts/use-operator-names";
 import { hasPermission } from "@/features/security/security-session";
 import type { SessionAction } from "@/lib/sessions/types";
 import { ACTIONS_BY_STATE, SESSION_ACTION_LABELS } from "@/lib/sessions/view-model";
+import { useAssistantPageContext } from "@/features/assistant/context/page-context-store";
 
 import { useSessionWorkspace } from "./use-session-workspace";
 import { SessionReportAction } from "./session-report-action";
@@ -25,6 +26,8 @@ import {
 } from "./workspace-panels";
 
 export function SessionWorkspace({ sessionId }: { sessionId: string }) {
+  // #2441: the assistant panel on this page is about this test session
+  useAssistantPageContext({ sessionId });
   const account = usePlatformAccount();
   const canReadAudit = Boolean(
     account?.security.session &&

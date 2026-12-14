@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { createNodeApiClient, createNodeIdempotencyKey } from "@/lib/nodes/api-client";
+import { useAssistantPageContext } from "@/features/assistant/context/page-context-store";
 import type {
   CentralNode,
   NodeClockStatus,
@@ -83,6 +84,8 @@ export function NodesWorkspace({ canManage }: { canManage: boolean }) {
   const [nodes, setNodes] = useState<CentralNode[]>([]);
   const [operationalStates, setOperationalStates] = useState<Record<string, NodeOperationalState | null>>({});
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  // #2441: the node the operator selected, if any
+  useAssistantPageContext({ nodeId: selectedNodeId });
   const [loading, setLoading] = useState(true);
   const [action, setAction] = useState<string | null>(null);
   const [error, setError] = useState<Error | null>(null);
