@@ -242,12 +242,13 @@ export function withoutValueSigns(text: string): string {
 const COMPARATOR_WORD = String.raw`(?:не\s+нижче|не\s+менше|не\s+вище|не\s+більше|щонайменше|щонайбільше|принаймні|at\s+least|at\s+most|no\s+(?:less|more)\s+than|вище|нижче|більше|менше|понад|перевищ\p{L}*|тепліше|холодніше|above|over|under|below|greater\s+than|less\s+than|higher\s+than|lower\s+than|more\s+than|warmer\s+than|colder\s+than|exceed\p{L}*|дорівн\p{L}*|рівн\p{L}*|exactly|equal\p{L}*(?:\s+to)?|>=|<=|≥|≤|>|<|=)`;
 /**
  * #2447 review: a comparison phrase whose value was not read («below half», «less than half», «under half», «нижче
- * норми»): the next word is neither a number nor a period word («over the last day», «more than yesterday»), so the
- * clause is unread whatever word stands there. Every supported comparison phrase is covered.
+ * норми», «higher than the previous reading», «more than yesterday»): the next word is not a number, so the clause is
+ * unread whatever word stands there; only «over» / «понад» before a period word name the period («over the last day»,
+ * «понад добу»). Every supported comparison phrase is covered.
  */
 const PERIOD_WORD = String.raw`(?:last|past|previous|next|this|that|yesterday|today|tonight|period|time|whole|entire|days?|hours?|weeks?|months?|years?|night|остан\p{L}*|минул\p{L}*|попередн\p{L}*|наступн\p{L}*|цю|цей|цього|цієї|вчора|учора|сьогодн\p{L}*|доб\p{L}*|дн\p{L}*|день|годин\p{L}*|тиж\p{L}*|місяц\p{L}*|рок\p{L}*|ніч\p{L}*|час\p{L}*|період\p{L}*|весь|всю|увесь)(?![\p{L}])`;
 const DANGLING_COMPARISON = new RegExp(
-  String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}\s*(?!(?:(?:за|ніж|than|to)\s+)?(?:(?:the|a|an)\s+)?(?:[-−+]?\d|minus|мінус|plus|плюс|negative|zero|нул|${PERIOD_WORD}))\p{L}`,
+  String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))(?!(?:over|понад)\s+(?:(?:the|a|an)\s+)?${PERIOD_WORD})${COMPARATOR_WORD}\s*,?\s*(?!(?:(?:за|ніж|than|to)\s+)?(?:(?:the|a|an)\s+)?(?:[-−+]?\d|minus|мінус|plus|плюс|negative|zero|нул))\p{L}`,
   "iu",
 );
 

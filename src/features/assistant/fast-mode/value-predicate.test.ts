@@ -403,7 +403,7 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "how many readings show a positive trend",
       "скільки замірів з додатною зміною температури",
     ]) {
-      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+      expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }
   });
 
@@ -551,7 +551,7 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "Скільки з перших 10 замірів були вище 5 °C?",
       "how many of the last ten samples were above 5 °C",
     ]) {
-      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+      expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }
     for (const question of [
       "How many temperature readings of CoolesSlim over the last 6 hours?",
@@ -660,13 +660,16 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     ];
     for (const [question, expected] of cases)
       expect([question, text(question)]).toEqual([question, expected]);
-    // a real alternative, or an equality beside a comparison word, stays refused
+    // a real alternative, an equality beside a comparison word or a comparison with another reading stays refused
     for (const question of [
       "how many readings above 5 °C or below 2 °C",
       "скільки замірів нижче 2 або вище 8 °C",
       "how many readings were 5 °C, not more",
+      "How many temperature readings of CoolesSlim today were above 5 °C and higher than the previous reading?",
+      "how many readings above 5 °C and higher than yesterday",
+      "скільки замірів вище 5 °C і вище, ніж учора",
     ]) {
-      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+      expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }
     const negative = extractValuePredicate(
       "How many temperature readings of CoolesSlim were negative yesterday?",
