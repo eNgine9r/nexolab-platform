@@ -2027,6 +2027,12 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       const state = parseQuery(question, CONTEXT);
       expect([question, state.unsupported, state.predicate]).toEqual([question, ["condition"], undefined]);
     }
+    const neither = parseQuery(
+      "How many temperature readings of CoolesSlim were neither above 2 °C nor below 4 °C yesterday?",
+      CONTEXT,
+    );
+    expect(neither).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(neither.predicate).toBeUndefined();
     const butNot = parseQuery(
       "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
       CONTEXT,

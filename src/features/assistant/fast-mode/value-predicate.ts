@@ -436,7 +436,7 @@ export function extractValuePredicate(question: string): PredicateResult {
   }
   // #2447 review: an exclusion of a value in digits or words («but not ten», «але не десять», «а не 10», «except minus
   // five») is never dropped beside any form
-  if (EXCLUDED_VALUE.test(text)) return { problem: "complex" };
+  if (EXCLUDED_VALUE.test(text) || NEGATION_OR_HEDGE.test(text)) return { problem: "complex" };
   // #2447 review: an inclusion said for one endpoint («lower bound exclusive», «верхня межа включно»), in interval
   // notation («[2; 4)») or that does not fit the bounds read («вище 8 °C включно», «at least 8 exclusive», «25 ± 0,5
   // не включно») is refused, never applied to other bounds than stated
@@ -468,6 +468,12 @@ function clauseStatesValue(clause: string): boolean {
     .replace(new RegExp(PERIOD_WORD, "giu"), " ");
   return [...left.matchAll(/\p{L}+(?:'\p{L}+)?/gu)].every(([word]) => CLAUSE_WORD.test(word));
 }
+/**
+ * #2447 review: «neither … nor», «ні … ні», «ані … ані» negate both bounds; «failed to exceed» negates its bound;
+ * «hardly», «just above», «трохи вище», «майже» blur it. Each is refused, never read as the plain bounds.
+ */
+const NEGATION_OR_HEDGE =
+  /(?<![\p{L}])(?:neither|nor|(?:ні|ані)\s[\s\S]*?(?<![\p{L}])(?:ні|ані)|hardly|barely|scarcely|almost|nearly|ледве|ледь|майже|fail(?:s|ed|ing)?\s+to|не\s+змог\p{L}*|не\s+вдал\p{L}*|(?:just|slightly|a\s+bit|a\s+little|трохи|трішки|дещо|злегка)\s+(?:above|below|over|under|more|less|higher|lower|warmer|colder|вище|нижче|більше|менше|тепліше|холодніше))(?![\p{L}])/iu;
 const EXCLUDED_VALUE = new RegExp(
   String.raw`(?<![\p{L}])(?:not|except|excluding|other\s+than|apart\s+from|but|крім|окрім|за\s+винятком|виключаючи|не\s+включаючи|але|а|не)\s+(?:(?:not|не|for|для|at|при|the|a|of)\s+)*(?:${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])|${NUMBER_WORD})`,
   "iu",

@@ -532,6 +532,21 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     }
     expect(text("А вище 5?")).toBe("t > 5 °C");
     expect(text("А 6 годин?")).toBe("none");
+    // #2447 review: «neither … nor», «ні … ні», a failure verb or a hedge negates or blurs the bounds read
+    for (const question of [
+      "How many temperature readings of CoolesSlim were neither above 2 °C nor below 4 °C yesterday?",
+      "скільки замірів ні вище 2 °C, ні нижче 4 °C",
+      "скільки замірів ані вище 2 °C, ані нижче 4 °C",
+      "how many readings failed to exceed 5 °C",
+      "how many readings were hardly above 5 °C",
+      "how many readings were just above 5 °C",
+      "скільки замірів трохи вище 5 °C",
+      "скільки замірів майже 5 °C",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+    }
+    expect(text("Ні, а за вчора?")).toBe("none");
+    expect(text("скільки замірів не перевищували 5 °C")).toBe("t ≤ 5 °C");
   });
 
   it("refuses a «when» clause it does not read instead of counting every reading (#2447 review)", () => {
