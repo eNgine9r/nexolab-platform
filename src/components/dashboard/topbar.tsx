@@ -1,9 +1,10 @@
 "use client";
 import { useAccountOperationPending } from "@/features/security/account-operations";
 import Link from "next/link";
-import { Bell, LogOut, Menu, Plus } from "lucide-react";
+import { Bell, LogOut, Menu, Plus, ShieldCheck } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
+import { organizationLabel, roleLabels } from "@/features/security/account-labels";
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import type { SecurityMembership, SecuritySession } from "@/features/security/security-session";
 
@@ -22,6 +23,13 @@ interface TopbarProps {
   accountActionNotice?: string;
   /** #2224: the page's own action in the existing header row (the Overview: «Налаштувати Огляд»). */
   pageAction?: ReactNode;
+}
+
+function initials(label: string) {
+  const words = label.split("@")[0].trim().split(/\s+/);
+  const first = Array.from(words[0])[0] ?? "";
+  const last = words.length > 1 ? Array.from(words[words.length - 1])[0] : "";
+  return (first + last).toUpperCase();
 }
 
 export function Topbar({
@@ -64,6 +72,12 @@ export function Topbar({
       securitySession.identity.email ??
       securitySession.identity.subject)
     : null;
+  const roles = selectedMembership?.roles.map((role) => roleLabels[role]).join(", ");
+  const organization =
+    selectedMembership && securitySession
+      ? organizationLabel(selectedMembership, securitySession.memberships)
+      : null;
+  const canSwitch = onOrganizationChange && securitySession && securitySession.memberships.length > 1;
   const alertsVisible =
     showAlerts ??
     Boolean(
@@ -127,59 +141,84 @@ export function Topbar({
             </Link>
           )
         ) : null}
-        {onSignOut ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (confirmLeaveIfUnsaved()) onSignOut();
-            }}
-            disabled={accountActionsDisabled}
-            className="icon-button inline-grid disabled:cursor-wait disabled:opacity-50 max-lg:min-h-11 max-lg:min-w-11"
-            aria-label="Вийти з NEXOLAB"
-            title="Вийти з NEXOLAB"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-          </button>
-        ) : null}
       </div>
-      {securitySession ? (
+      {securitySession || onSignOut ? (
         <div
           data-organization-id={selectedMembership?.organizationId}
-          className="flex w-full min-w-0 items-center gap-3 md:w-auto"
+          className={
+            securitySession
+              ? "flex w-full min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-t border-white/10 pt-2 md:w-auto md:max-w-[53%] md:flex-nowrap md:gap-x-2 md:border-t-0 md:border-l md:pt-0 md:pl-2.5 xl:max-w-[56%] xl:gap-x-3 xl:pl-4"
+              : "flex shrink-0"
+          }
         >
-          <span className="min-w-0 flex-1 text-left md:max-w-36">
-            <span className="block truncate text-[11px] font-medium text-slate-100">{identityLabel}</span>
-            {selectedMembership ? (
-              <span className="block truncate text-[10px] text-slate-400">
-                {selectedMembership.roles.join(", ")}
+          {identityLabel ? (
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 md:flex-initial">
+              <span
+                aria-hidden="true"
+                className="grid size-10 shrink-0 place-items-center rounded-full border border-sky-300/30 bg-linear-to-br from-[#174d73] to-[#0c294d] text-sm font-semibold text-cyan-100"
+              >
+                {initials(identityLabel)}
               </span>
-            ) : null}
-          </span>
-          {selectedMembership ? (
-            onOrganizationChange && securitySession.memberships.length > 1 ? (
-              <label className="flex min-w-0 items-center">
-                <span className="sr-only">Організація</span>
-                <select
-                  value={selectedMembership.organizationId}
-                  disabled={accountActionsDisabled}
-                  onChange={(event) => {
-                    // the select is controlled, so a refused question leaves the current organization shown
-                    if (confirmLeaveIfUnsaved()) onOrganizationChange(event.target.value);
-                  }}
-                  className="h-10 max-w-48 rounded-xl border border-white/10 bg-[#07172e] px-2 text-xs text-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:opacity-50"
+              <div className="min-w-0 md:max-w-52">
+                <span
+                  className="block truncate text-[13px] leading-5 font-semibold text-slate-50"
+                  title={identityLabel}
                 >
-                  {securitySession.memberships.map((membership) => (
-                    <option key={membership.organizationId} value={membership.organizationId}>
-                      {membership.organizationName}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <span className="max-w-48 truncate text-xs text-slate-400">
-                {selectedMembership.organizationName}
-              </span>
-            )
+                  {identityLabel}
+                </span>
+                <div className="flex min-w-0 items-center gap-1.5 text-[11px] leading-4">
+                  {roles ? (
+                    <span className="flex min-w-0 items-center gap-1 text-sky-200" title={roles}>
+                      <ShieldCheck aria-hidden="true" className="size-3.5 shrink-0 text-cyan-300" />
+                      <span className="truncate">{roles}</span>
+                    </span>
+                  ) : null}
+                  {!canSwitch && organization ? (
+                    <span className="truncate text-slate-400" title={organization}>
+                      {roles ? (
+                        <span aria-hidden="true" className="mr-1.5">
+                          ·
+                        </span>
+                      ) : null}
+                      <span>{organization}</span>
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+          ) : null}
+          {onSignOut ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (confirmLeaveIfUnsaved()) onSignOut();
+              }}
+              disabled={accountActionsDisabled}
+              className="icon-button inline-grid shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:opacity-50 max-lg:min-h-11 max-lg:min-w-11"
+              aria-label="Вийти з NEXOLAB"
+              title="Вийти з NEXOLAB"
+            >
+              <LogOut className="size-[17px]" aria-hidden="true" />
+            </button>
+          ) : null}
+          {selectedMembership && canSwitch ? (
+            <label className="min-w-0 basis-full md:basis-auto md:text-xs">
+              <span className="sr-only">Організація</span>
+              <select
+                value={selectedMembership.organizationId}
+                disabled={accountActionsDisabled}
+                onChange={(event) => {
+                  if (confirmLeaveIfUnsaved()) onOrganizationChange(event.target.value);
+                }}
+                className="h-10 w-full max-w-full truncate rounded-xl border border-white/10 bg-[#07172e] px-2 text-xs text-slate-200 focus-visible:outline-2 focus-visible:outline-cyan-300 disabled:cursor-wait disabled:opacity-50 max-lg:min-h-11 md:max-w-40 xl:max-w-44"
+              >
+                {securitySession.memberships.map((membership) => (
+                  <option key={membership.organizationId} value={membership.organizationId}>
+                    {organizationLabel(membership, securitySession.memberships)}
+                  </option>
+                ))}
+              </select>
+            </label>
           ) : null}
         </div>
       ) : null}

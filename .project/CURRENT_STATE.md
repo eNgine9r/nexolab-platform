@@ -1,3 +1,11 @@
+## 2026-12-14 — Operator profile and organization context (#2450)
+
+The header groups initials with the signed-in name and Ukrainian role. The exit stays visible. The placeholder is omitted from the profile, operator details and layout access panel. A native selector retains verified IDs for multiple memberships. No role assignment, stored organization, gateway, dependency or hardware change.
+
+- PR #2451. Targeted Vitest passed 57 tests, the release line passed 2,746 tests, and the integrated tree passed 2757. Checked formatting, lint, types and production builds.
+- Loopback Chromium used synthetic sessions at eight widths from 320 to 1920 px. Checked long names, keyboard order, real and seeded labels, switching by ID, phone targets and no horizontal header overflow or external requests. This does not prove live identity enrollment or physical offline operation.
+- Isolated source `c97d16c9ac6a963fbb6eaec93611e3da68dabfa2` builds on `ad41bb32` without the assistant changes in #2438. Source CI run 49244371597 and ARM64 run 49244419054 passed. Verified package 16729619550 for build `AIMkWFI58z2hZ09x2omDA`. The release hash and manifest evidence are in LAST_CHECKPOINT. See the PR for final integration checks.
+
 ## 2026-12-14 (09:30 UTC) — new priority: NEXOLAB Contextual AI Assistant
 
 - **Owner decision.** The Team Lead's issues #2440, #2441 and #2442 come first, in that order. The target is a local engineering assistant on every authorised page that understands the page context and answers mathematical, statistical, conditional and contextual questions correctly.
