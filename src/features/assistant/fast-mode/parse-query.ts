@@ -1964,13 +1964,15 @@ function sampleCountPlan(
   // equipment or condition
   // #2447 review: repeating «how many readings» in a continuation («And how many readings yesterday?») still counts
   // the readings asked about; «усього», «in total» or «без умови» ask for all of them
+  // #2447 review: «усього», «in total», «без умови» keep the count's cabinet, sensor and period and clear its condition
+  const resetsCondition =
+    /(?<![\p{L}])(?:усього|всього|загалом|без\s+умов\p{L}*|in\s+total|total|altogether|all\s+readings|without\s+(?:a\s+|the\s+)?condition)(?![\p{L}])/iu.test(
+      text,
+    );
   const followUp =
     isSampleCount(previous) &&
     previous?.intent === "temperature_statistics" &&
     FOLLOW_UP_START.test(text) &&
-    !/(?<![\p{L}])(?:усього|всього|загалом|без\s+умов\p{L}*|in\s+total|total|altogether|all\s+readings|without\s+(?:a\s+|the\s+)?condition)(?![\p{L}])/iu.test(
-      text,
-    ) &&
     !aggregationsOf(withoutCondition).filter((aggregation) => aggregation !== "count").length &&
     !STATISTICS.test(withoutCondition) &&
     !asksNow &&
@@ -1992,12 +1994,20 @@ function sampleCountPlan(
   // sensors (an exclusion, several sensors) keeps the parser's clarification instead of inheriting the old target
   // #2447 review: a genuinely condition-only follow-up names no sensor, no equipment and no exclusion; one that does
   // keeps the parser's scope clarification
+  // #2447 review: nor a period the parser cannot read as one window (two days, a duration range): its clarification
+  // stays, never a count of one of the days
+  const unreadablePeriod =
+    dayMentions(text, context.now ?? new Date(), context.timeZone ?? "Europe/Kyiv") >= 2 ||
+    periodOf(withoutValueRange(question), context)?.type === "invalid_date";
   const conditionOnlyFollowUp =
     followUp &&
-    (extracted !== null || ALL_SENSORS.test(text)) &&
+    (extracted !== null || ALL_SENSORS.test(text) || resetsCondition) &&
+    !unreadablePeriod &&
     sensorReferenceCount(question) === 0 &&
     equipmentReferences(text, context).length === 0 &&
-    !/(?<![\p{L}])(?:крім|окрім|за\s+винятком|except|excluding|without|apart\s+from)(?![\p{L}])/iu.test(text);
+    !/(?<![\p{L}])(?:крім|окрім|за\s+винятком|except|excluding|apart\s+from)(?![\p{L}])/iu.test(text) &&
+    // «without» clears the condition only as «without (a) condition»
+    !/(?<![\p{L}])without(?!\s+(?:a\s+|the\s+)?condition)(?![\p{L}])/iu.test(text);
   if (result.intent === "clarify" && !conditionOnlyFollowUp) {
     // the parser asks already (no quantity, no target); a condition it cannot apply gets its own reason
     if (!followUp && samples && extracted !== null && "problem" in extracted) {
@@ -2116,7 +2126,7 @@ function sampleCountPlan(
   }
   // #2447 review: a condition the previous count could not apply stays unapplied for a follow-up that changes only the
   // period or the target; the follow-up is refused for the same reason, never counted without it
-  if (followUp && extracted === null && previous?.unsupported?.includes("condition")) {
+  if (followUp && !resetsCondition && extracted === null && previous?.unsupported?.includes("condition")) {
     return {
       ...base,
       reason: previous.reason ?? PROBLEM_REASON.complex,
@@ -2125,7 +2135,7 @@ function sampleCountPlan(
   }
   const predicate =
     (extracted !== null && "predicate" in extracted ? extracted.predicate : undefined) ??
-    (followUp ? previous?.predicate : undefined);
+    (followUp && !resetsCondition ? previous?.predicate : undefined);
   return {
     ...base,
     ...(predicate ? { predicate } : {}),

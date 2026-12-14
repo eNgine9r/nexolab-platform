@@ -1922,6 +1922,21 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("And below 0 °C?", { ...CONTEXT, previous: aboveFive }).equipmentRef).toBe(
       aboveFive.equipmentRef,
     );
+    // #2447 review: «all readings», «всього» clear the condition and keep the count's cabinet; two days are asked about
+    for (const reset of ["And all readings yesterday?", "А всього за вчора?"]) {
+      const cleared = parseQuery(reset, { ...CONTEXT, previous: aboveFive });
+      expect([reset, cleared.intent, cleared.aggregation, cleared.predicate, cleared.unsupported]).toEqual([
+        reset,
+        "temperature_statistics",
+        ["count"],
+        undefined,
+        undefined,
+      ]);
+      expect(cleared.equipmentRef).toBe(aboveFive.equipmentRef);
+    }
+    expect(
+      parseQuery("And above 2 °C today and yesterday?", { ...CONTEXT, previous: aboveFive }).intent,
+    ).toBe("clarify");
     // #2447 review: episodes after an unconditional count are asked about; a range condition in a follow-up is kept
     expect(parseQuery("And how many episodes yesterday?", { ...CONTEXT, previous: plain }).intent).toBe(
       "clarify",
