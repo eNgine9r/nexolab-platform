@@ -190,10 +190,30 @@
   },
   "work_packages": [
     {
+      "issue": 2472,
+      "title": "Restore same-origin compilation for the local door handoff",
+      "branch": "fix/2472-door-kiosk-release",
+      "lifecycle": "review",
+      "depends_on": [
+        2469
+      ],
+      "scope": "Require a trusted kiosk invitation when the referrer is unavailable. Preserve the strict sender, expiry and receipt checks and the installed assistant surface."
+    },
+    {
+      "issue": 2471,
+      "title": "Install the approved door feature on the monitoring host",
+      "lifecycle": "blocked",
+      "depends_on": [
+        2472
+      ],
+      "scope": "Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN."
+    },
+    {
       "issue": 2469,
       "title": "Standalone door opening workspace and both laboratory Wi-Fi paths",
       "branch": "feat/2469-door-opening-workspace",
-      "lifecycle": "review",
+      "lifecycle": "completed",
+      "pull_request": 2470,
       "depends_on": [
         2466
       ],

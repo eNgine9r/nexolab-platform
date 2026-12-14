@@ -3,7 +3,26 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { isDoorProgram, startStillValid, type DoorProgram } from "@/lib/sessions/door-program";
 
-const KIOSK = "http://127.0.0.1:5000";
+// Navigation can identify an older kiosk. After a login redirect, only an
+// origin supplied by the browser on a message from our opener can rebind it.
+function kioskOrigin(value: string): string | null {
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol === "http:" &&
+      url.hostname === "127.0.0.1" &&
+      url.port === "5000" &&
+      !url.username &&
+      !url.password &&
+      (url.href === value || url.origin === value)
+    )
+      return url.origin;
+  } catch {
+    // Direct navigation and privacy policies can leave the referrer empty.
+  }
+  return null;
+}
+
 const LIFETIME = 5 * 60_000;
 const ACK_TIMEOUT = 8_000;
 const isId = (id: string) =>
@@ -24,8 +43,11 @@ function kioskChannel(organizationId: string) {
   let transmit: ((plan: Plan) => void) | undefined;
 
   function subscribe(changed: () => void) {
-    const { origin, protocol } = window.location;
-    const secure = (protocol === "https:" && window.isSecureContext) || origin === "http://127.0.0.1:3000";
+    const { protocol, hostname, port } = window.location;
+    const secure =
+      (protocol === "https:" && window.isSecureContext) ||
+      (protocol === "http:" && hostname === "127.0.0.1" && port === "3000");
+    let targetOrigin = kioskOrigin(document.referrer);
     const opener: Window | null = window.opener;
     if (
       status !== "unavailable" ||
@@ -73,11 +95,31 @@ function kioskChannel(organizationId: string) {
       return false;
     }
 
+    function hello() {
+      if (!targetOrigin || !opener) return;
+      try {
+        opener.postMessage({ type: "nexolab.door.hello" }, targetOrigin);
+      } catch {
+        dispose();
+      }
+    }
+
     function receive(event: MessageEvent<unknown>) {
-      if (event.origin !== KIOSK || event.source !== opener || !check()) return;
+      if (event.source !== opener || !check()) return;
       const data = event.data;
-      if (!data || typeof data !== "object" || Array.isArray(data) || !("nonce" in data) || !("type" in data))
+      if (!data || typeof data !== "object" || Array.isArray(data) || !("type" in data)) return;
+      if (
+        !targetOrigin &&
+        status === "unavailable" &&
+        data.type === "nexolab.door.discover" &&
+        Object.keys(data).length === 1 &&
+        kioskOrigin(event.origin) === event.origin
+      ) {
+        targetOrigin = event.origin;
+        hello();
         return;
+      }
+      if (!targetOrigin || event.origin !== targetOrigin || !("nonce" in data)) return;
       if (
         status === "unavailable" &&
         data.type === "nexolab.door.ready" &&
@@ -100,7 +142,7 @@ function kioskChannel(organizationId: string) {
     }
 
     transmit = ({ organization_id, session_id, session_number, lock_version, program }) => {
-      if (status !== "ready" || !nonce || !check()) return;
+      if (status !== "ready" || !targetOrigin || !nonce || !check()) return;
       if (
         organization_id !== organizationId ||
         !isId(session_id) ||
@@ -127,7 +169,7 @@ function kioskChannel(organizationId: string) {
             lock_version,
             program,
           },
-          KIOSK,
+          targetOrigin,
         );
       } catch {
         update("failed");
@@ -135,11 +177,7 @@ function kioskChannel(organizationId: string) {
     };
     window.addEventListener("message", receive);
     window.addEventListener("pagehide", expire);
-    try {
-      opener.postMessage({ type: "nexolab.door.hello" }, KIOSK);
-    } catch {
-      dispose();
-    }
+    hello();
     return () => {
       dispose();
       if (status === "ready" || status === "sending") status = "expired";

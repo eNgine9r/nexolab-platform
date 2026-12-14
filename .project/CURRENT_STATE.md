@@ -1,3 +1,9 @@
+## 2026-12-14 — Shared door release (#2471, #2472)
+
+The ARM64 public contract failed at d2f8a457 in run 49381342647 because the kiosk origin appeared in compiled browser chunks. Bind the opener by its exact kiosk origin. After login redirects the kiosk sends an invitation with no parameters on existing fresh idle polls. Recheck source, sender, organization, challenge and expiry. No fallback target, new network call or persisted pairing. Direct visits keep editing rights but cannot transfer.
+
+Both the isolated UI based on 052e4b49 and the integrated UI passed a same-origin production build and the unchanged public contract. The isolated source reuses just the product changes from #2465, #2468 and #2470. The telemetry runtime is identical to d2f8a457. PR #2473 keeps kiosk discovery active on fresh idle updates until a plan arrives, the user cancels or the selection expires. Take the overlay from the final PR, not from the UI package. No site change or hardware acceptance.
+
 ## 2026-12-14 — Door opening workspace (#2469)
 
 The session programme from #2466 merged in #2468, including the three kiosk CI paths. The **Випробування → Відкривання дверей** workspace at `/doors` brings together the five-field browser template, explicit session selection and creation, editing, kiosk review, dual Wi-Fi instructions, and on-demand journal and temperature history. Existing session entry points still work. An optional session-only review adds Kyiv start time, post-test light delay and debug ×10. These settings need extra local confirmation. No start or controller command. See the [operator runbook](../docs/operations/iso23953-door-program.md).
