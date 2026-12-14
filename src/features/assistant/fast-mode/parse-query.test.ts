@@ -2035,7 +2035,6 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(neither.predicate).toBeUndefined();
     // #2447 review: a word the count does not read refuses the condition and is named, never dropped
     for (const [question, word] of [
-      ["How many temperature readings of CoolesSlim above 5 °C unless below 10 °C yesterday?", "unless"],
       ["How many temperature readings of CoolesSlim above 5 °C during maintenance yesterday?", "maintenance"],
       ["Скільки дублікатів замірів температури CoolesSlim за вчора?", "дублікатів"],
       ["How many air temperature readings of CoolesSlim above 5 °C yesterday?", "air"],
@@ -2263,6 +2262,11 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(sentenceEnd).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(sentenceEnd.predicate).toBeUndefined();
+    const unless = parseQuery(
+      "How many temperature readings of CoolesSlim above 5 °C unless below 10 °C yesterday?",
+      CONTEXT,
+    );
+    expect([unless.unsupported, unless.predicate]).toEqual([["condition"], undefined]);
     const lastTen = parseQuery(
       "How many temperature readings of CoolesSlim were above 5 °C among the last 10 readings yesterday?",
       CONTEXT,

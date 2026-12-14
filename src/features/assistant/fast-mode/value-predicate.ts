@@ -533,6 +533,9 @@ const EXCLUDED_VALUE = new RegExp(
   String.raw`(?<![\p{L}])(?:not|except|excluding|other\s+than|apart\s+from|but|крім|окрім|за\s+винятком|виключаючи|не\s+включаючи|але|а|не)\s+(?:(?:not|не|for|для|at|при|the|a|of)\s+)*(?:${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])|${NUMBER_WORD})`,
   "iu",
 );
+/** What may stand between the two bounds of one range: the unit, a comma and a plain conjunction. */
+const BOUND_JOIN =
+  /^(?:\s|,|;|°\s*[cс]?|℃|градус\p{L}*|degrees?|celsius|цельсія|c(?![\p{L}])|с(?![\p{L}])|and|і|й|та|but|але|а|though|the|it|temperature|температура|was|were|is|був|була|було|були)*$/iu;
 const INCLUSIVE_WORD =
   /(?<![\p{L}])(?<!(?:не|not)\s+)(?:inclusive(?:ly)?|included|including|включно|включаючи|включн\p{L}*|включен\p{L}*)(?![\p{L}])/iu;
 const EXCLUSIVE_WORD =
@@ -603,7 +606,7 @@ const TOLERANCE_MARK =
  * «rising»). A range that states its numbers («в межах 2–4 °C», «in the range 2-4 °C») is read as a range instead.
  */
 const QUALITATIVE_CONDITION = new RegExp(
-  String.raw`(?<![\p{L}])(?:норм\p{L}*|ненорм\p{L}*|допустим\p{L}*|недопустим\p{L}*|аномальн\p{L}*|підвищен\p{L}*|знижен\p{L}*|понижен\p{L}*|(?:за|поза)\s+межами|поза\s+діапазон\p{L}*|(?:в|у)\s+межах|normal(?:ly)?|abnormal(?:ly)?|norms?|anomal\p{L}*|elevated|(?:with)?in\s+(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|out(?:side)?\s+(?:of\s+)?(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|in[\s-]range|out[\s-]of[\s-]range|off[\s-]spec|зроста\p{L}*|зрос(?:ла|ли|ло)?|зріс|пада\p{L}*|впа(?:ла|в|ли|ло)|знижу\p{L}*|знизи\p{L}*|підвищу\p{L}*|підвищи\p{L}*|збільшу\p{L}*|зменшу\p{L}*|ris(?:e|es|ing)|rose|increas\p{L}*|decreas\p{L}*|fall(?:s|ing)?|fell|climb\p{L}*|grow(?:s|ing)?|grew|declin\p{L}*)(?![\p{L}])(?!\s*(?:(?:of|from|between|від|між|з|із)\s+)?[-−+]?\d)(?!\s+(?:below|under|above|over|beneath|нижче|вище|понад)(?![\p{L}]))`,
+  String.raw`(?<![\p{L}])(?:норм\p{L}*|ненорм\p{L}*|допустим\p{L}*|недопустим\p{L}*|аномальн\p{L}*|підвищен\p{L}*|знижен\p{L}*|понижен\p{L}*|(?:за|поза)\s+межами|поза\s+діапазон\p{L}*|(?:в|у)\s+межах|normal(?:ly)?|abnormal(?:ly)?|norms?|anomal\p{L}*|elevated|(?:with)?in\s+(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|out(?:side)?\s+(?:of\s+)?(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|in[\s-]range|out[\s-]of[\s-]range|off[\s-]spec|зроста\p{L}*|зрос(?:ла|ли|ло)?|зріс|пада\p{L}*|впа(?:ла|в|ли|ло)|знижу\p{L}*|знизи\p{L}*|підвищу\p{L}*|підвищи\p{L}*|збільшу\p{L}*|зменшу\p{L}*|ris(?:e|es|ing)|rose|increas\p{L}*|decreas\p{L}*|fall(?:s|ing)?|fell|climb\p{L}*|grow(?:s|ing)?|grew|declin\p{L}*|drop(?:s|ped|ping)?|(?:went|go(?:es)?|going|gone)\s+(?:up|down))(?![\p{L}])(?!\s*(?:(?:of|from|between|від|між|з|із)\s+)?[-−+]?\d)(?!\s+(?:below|under|above|over|beneath|нижче|вище|понад)(?![\p{L}]))`,
   "iu",
 );
 /**
@@ -817,6 +820,11 @@ function extractFromText(text: string): PredicateResult {
   // condition instead of applying its readable part
   if (leavesUnreadValue(remaining)) return { problem: "complex" };
   if (all.length === 1) return { predicate: single(all[0].kind, all[0].value, all[0].inclusive) };
+  // #2447 review: two bounds are one range only when plain conjunction joins them («above 2 °C and below 8 °C», «вище 2,
+  // але нижче 8»); a temporal or other link («above 5 °C before the temperature was below 10 °C») is refused, never
+  // intersected
+  if (all.length === 2 && !stated && !BOUND_JOIN.test(rest.slice(all[0].at, all[1].at)))
+    return { problem: "complex" };
   if (all.length === 2) {
     const lowerBound = all.find((bound) => bound.kind === "lower");
     const upperBound = all.find((bound) => bound.kind === "upper");

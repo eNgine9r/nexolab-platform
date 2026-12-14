@@ -650,6 +650,9 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ["how many readings greater than or equal to 2 °C and below 8 °C", "2 ≤ t < 8 °C"],
       ["how many readings 5 °C or more and below 10 °C", "5 ≤ t < 10 °C"],
       ["скільки замірів більше або дорівнює 2 і нижче 8 °C", "2 ≤ t < 8 °C"],
+      ["how many readings above 2 °C but below 8 °C", "2 < t < 8 °C"],
+      ["скільки замірів вище 2 °C, але нижче 8 °C", "2 < t < 8 °C"],
+      ["how many readings above 2 °C and the temperature below 8 °C", "2 < t < 8 °C"],
       // #2447 review: a comparison after the value in any supported word
       ["How many temperature readings of CoolesSlim were 5 °C and up yesterday?", "t ≥ 5 °C"],
       ["how many readings 5 °C and warmer", "t ≥ 5 °C"],
@@ -670,6 +673,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "How many temperature readings of CoolesSlim above 5 °C before the next reading yesterday?",
       "Скільки з останніх замірів температури CoolesSlim були вище 5 °C?",
       "скільки замірів вище 5 °C і вище, ніж учора",
+      // #2447 review: two bounds joined in time, or a trend after a bound, are never one value range
+      "How many temperature readings of CoolesSlim above 5 °C before the temperature was below 10 °C yesterday?",
+      "how many readings above 5 °C until it was below 10 °C",
+      "скільки замірів вище 5 °C, поки температура не стала нижче 10 °C",
+      "how many readings above 5 °C before it dropped",
+      "how many readings above 5 °C until it went down",
     ]) {
       expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }
