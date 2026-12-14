@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-13T21:15:00Z",
+  "timestamp": "2026-12-14T06:45:00Z",
   "actor": "claude",
-  "event": "Owner approved the frontend-only activation of f896f8b2. prepare PASS (receipt 1153); execute (receipt 1154) failed the pinned tool's OAuth check (anonymous public / answered 200: the #2380 entry page) and rolled back to 42cb3a3a by itself (ROLLED_BACK_VERIFIED). Gate intact (dashboard paths 302 to /oauth2/start). Tool fixed (#2429, probe /api/runtime-identity); owner broker upgrade package staged.",
+  "event": "AI Assistant activated: the owner-approved frontend-only release f896f8b2 / DAzOp9KloHNSRkmgqe5Ox (ZIP d6cb02fc…) is live on :3105, LAN and :443 after the owner installed broker 1.20.1 (tool 3c507d9e…). prepare PASS (receipt 1165), execute HTTPS_FRONTEND_GREEN (receipt 1166); post-checks PASS; no rollback needed.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Owner: install the broker upgrade package broker-1.20.1-gate-097af75a (installer upgrade; tool pin 3c507d9e…, broker 1.20.1). Agent then reruns deploy.https-frontend prepare/execute of the approved f896f8b2 and the post-checks; rollback to 42cb3a3a on failure.",
+  "next_action": "Operator acceptance on site: the eight assistant questions of docs/operations/ai-lite-activation-package.md and the redesign site sheet (A3–A6, A8–A11) on the live f896f8b2; AI-10 (#2287) resource and endurance baseline after the switch. Agent continues AI Assistant development (superheat/subcooling over a period, energy after the backend window, AI-03 LAN inference).",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6903,7 +6903,7 @@
     },
     "release_gate": "classifier critical-infra only from five Compose files and offline-bundle.yml (#2370), not in this artifact and not applied by deploy.https-frontend; the shipped paths classify as frontend; owner decides",
     "package": "docs/operations/ai-lite-activation-package.md",
-    "status": "approved_by_owner_waiting_for_broker_tool_upgrade",
+    "status": "deployed_2026-12-14",
     "superseded": {
       "source": "41f3377ecba2c53d4b5554dc1fb8616054401ba0",
       "zip_sha256": "afc2d40076f5cd05f82bac752d27d5791c9e078f56d67524ec0b9b7deb6131de"
@@ -6925,6 +6925,38 @@
       "after_rollback": "identities 42cb3a3a on :3105 and LAN; containers healthy; 43 GiB free; 1496 MiB available",
       "fix": "#2429 (097af75a): GATE_PROBE_PATH=/api/runtime-identity must answer 302/401/403 anonymously",
       "owner_package": "~/owner-outbox/broker-1.20.1-gate-097af75a (SHA256SUMS 3ff0c62c…)"
+    },
+    "deployment_2026_12_14": {
+      "broker": "1.20.1 (broker.list receipt 1164), deploy tool sha256 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856",
+      "zip_verified": "d6cb02fc3e4e6085d99591339a53f90ac9e609585dbbbfe1c219757add3162b9 (sha256sum of the staged copy)",
+      "pre_check": {
+        "identity": "42cb3a3a / YHcuSbhGBQwkBfBFAvrcn on LAN and :3105",
+        "free_gib": 43,
+        "available_mib": 1436
+      },
+      "prepare_receipt": 1165,
+      "execute_receipt": 1166,
+      "result": "HTTPS_FRONTEND_GREEN source=f896f8b2 build=DAzOp9KloHNSRkmgqe5Ox",
+      "post_checks": {
+        "identity": "f896f8b2 / DAzOp9KloHNSRkmgqe5Ox on LAN (gateway) and :3105",
+        "pages_200": [
+          "/",
+          "/login",
+          "/live",
+          "/assistant",
+          "/settings",
+          "a /_next chunk"
+        ],
+        "assistant": "bundle has assistantEnabled defaulting to \"on\" and the «AI Асистент» / «Запитати AI» strings",
+        "api_lan": "session 401, telemetry/latest 400 without organization, google/session 404 (disabled)",
+        "websocket_lan": "/api/v1/telemetry/live 101",
+        "public_443": "/ 200 (entry page), /assistant, /api/runtime-identity and /api/v1/auth/session 302 to /oauth2/start",
+        "containers": "dashboard, telemetry-service, device-agent, both MQTT, postgres, telegram, grafana, prometheus healthy; minio up",
+        "telemetry": "device agent mqtt_connected, queue 1, last_sample_at = check time (06:38:48Z)",
+        "pi": "uptime 2 d 21 h, load 0.94, 1471 MiB available, 44 GiB free, 50.1 °C, throttled=0x0, no failed units (system.summary receipt 1168)"
+      },
+      "rollback_ready": "deploy.https-frontend phase=rollback expect_current_source=f896f8b2… expect_current_build=DAzOp9KloHNSRkmgqe5Ox returns to 42cb3a3a; its ZIP 93f4261b… is in the inbox",
+      "unchanged": "backend 75ceb465, Docker Compose, PostgreSQL and Device Agent untouched"
     }
   }
 }

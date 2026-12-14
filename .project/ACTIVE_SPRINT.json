@@ -14183,8 +14183,8 @@
     {
       "issue": 2288,
       "title": "AI-11 AI Lite: release readiness, documentation, disable switch, update and rollback",
-      "lifecycle": "review",
-      "scope": "Part 1 merged #2316 dc14c05a (2026-12-12): build switch NEXT_PUBLIC_NEXOLAB_ASSISTANT=on; off by default in release builds (no menu, no cabinet entry, /assistant reads nothing); update package plan S2 «off in S1». Remaining: admin status, model/runtime status, guarded installation; activation needs owner approval after AI-10 (#2287, Pi acceptance). Part 2 merged #2424 (2026-12-13): workflow input `assistant` (off by default), recorded in the run name; artifact format unchanged. Activation package docs/operations/ai-lite-activation-package.md: f896f8b2, ZIP d6cb02fc…, build DAzOp9KloHNSRkmgqe5Ox, staged (supersedes 41f3377e); waiting for the owner's approval.",
+      "lifecycle": "needs_validation",
+      "scope": "Part 1 merged #2316 dc14c05a (2026-12-12): build switch NEXT_PUBLIC_NEXOLAB_ASSISTANT=on; off by default in release builds (no menu, no cabinet entry, /assistant reads nothing); update package plan S2 «off in S1». Remaining: admin status, model/runtime status, guarded installation; activation needs owner approval after AI-10 (#2287, Pi acceptance). Part 2 merged #2424 (2026-12-13): workflow input `assistant` (off by default), recorded in the run name; artifact format unchanged. Activation package docs/operations/ai-lite-activation-package.md: f896f8b2, ZIP d6cb02fc…, build DAzOp9KloHNSRkmgqe5Ox, staged (supersedes 41f3377e); waiting for the owner's approval. Activated 2026-12-14: frontend-only release f896f8b2 / DAzOp9KloHNSRkmgqe5Ox (assistant=on) live on LAN and :443 through the Operator Broker 1.20.1 (receipts 1165, 1166), post-checks PASS; operator acceptance on site pending.",
       "branch": "feat/2288-assistant-disable-switch",
       "depends_on": [
         2286
