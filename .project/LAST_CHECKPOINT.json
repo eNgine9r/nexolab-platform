@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T09:05:07Z",
+  "timestamp": "2026-12-14T12:42:47Z",
   "actor": "Codex",
-  "event": "Operator profile live on both frontend paths (#2452). The previous UI is retained for rollback.",
+  "event": "Desktop sidebar verified in development and ARM64 package checked for #2457. Integrated PR and shared frontend switch pending.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Profile #2450 is live under #2452. Retain the prior frontend. Assistant: merge #2447 after GREEN CI and Codex review; then #2441 (global contextual panel) and #2442 (model explainer, truthful status, LAN option for approval). Operator acceptance of the assistant on the shared UI at c97d16c9 (eight questions, redesign sheet) still pending on site. Other session: No remaining entry rollout step under #2444. Keep the retained rollback release. Signed-in Google association and the physical offline rehearsal remain separate. Continue the previously planned operator acceptance and AI-10 (#2287) on the current release.",
+  "next_action": "Verify the final checks on PR #2459 and merge. Confirm the retained frontend, grant, health and preview before the authorized UI-only update. Profile #2450 is live under #2452. Retain the prior frontend. Assistant: merge #2447 after GREEN CI and Codex review; then #2441 (global contextual panel) and #2442 (model explainer, truthful status, LAN option for approval). Operator acceptance of the assistant on the shared UI at c97d16c9 (eight questions, redesign sheet) still pending on site. Other session: No remaining entry rollout step under #2444. Keep the retained rollback release. Signed-in Google association and the physical offline rehearsal remain separate. Continue the previously planned operator acceptance and AI-10 (#2287) on the current release.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7023,5 +7023,16 @@
     "rollback_source": "ad41bb325ba5618b541b6dcb20d683c33088de47",
     "rollback_build": "h3EZdJmhdfh0MZyxPTphp",
     "scope": "Shared UI only. Chrome confirmed the initials, Ukrainian role and sign-out action without the placeholder on the live dashboard using an existing signed-in session. No new Google sign-in or physical network interruption."
+  },
+  "sidebar_2457": {
+    "source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "build_id": "tPrfbFJF51dWu7K69_eRA",
+    "package_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
+    "workflow_run": 49287720757,
+    "artifact": 16752680235,
+    "ci_run": 49287707064,
+    "installed_baseline": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+    "verification": "Verified ARM64, Node version, 12 manifest entries, digest, runtime and public contracts. Retained c97d16c9 archive and build checked. Confirm identity and preview before switching.",
+    "offline_bundle_run": 49287707234
   }
 }

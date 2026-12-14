@@ -1,3 +1,7 @@
+## 2026-12-14 — Shared sidebar release gate (#2457)
+
+The owner approved the shared UI update after checks. Require green integrated PR #2459, the verified ARM64 archive, the retained c97d16c9 build and archive, and a successful preview against the unchanged site. No backend or collector switch.
+
 ## 2026-12-14 — Profile release completed (#2452)
 
 The #2450 release gate is resolved. The previous shared UI `ad41bb32` build `h3EZdJmhdfh0MZyxPTphp` remains available for rollback. No outstanding profile blocker.

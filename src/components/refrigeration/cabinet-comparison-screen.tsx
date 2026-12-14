@@ -270,7 +270,7 @@ export function CabinetComparisonScreen() {
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <RefrigerationAccountTopbar title="Порівняння вітрин" onMenuOpen={() => setSidebarOpen(true)} />
         <main className="p-4 xl:p-6">
           <div className="mx-auto grid max-w-[1800px] min-w-0 gap-4 [&>*]:min-w-0">

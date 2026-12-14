@@ -123,7 +123,7 @@ function EquipmentRouteState({
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <RefrigerationAccountTopbar title="Холодильне обладнання" onMenuOpen={() => setSidebarOpen(true)} />
         <main className="grid min-h-[calc(100vh-72px)] place-items-center p-4">
           <section className="w-full max-w-md rounded-2xl border border-white/[0.08] bg-[#091a31]/90 p-8 text-center">

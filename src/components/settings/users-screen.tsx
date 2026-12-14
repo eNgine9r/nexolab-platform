@@ -323,7 +323,7 @@ export function UsersScreen() {
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <Topbar
           title="Користувачі та права"
           onMenuOpen={() => setSidebarOpen(true)}

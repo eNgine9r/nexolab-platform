@@ -383,7 +383,7 @@ export function RefrigerationCatalogScreen({
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <RefrigerationAccountTopbar title="Холодильне обладнання" onMenuOpen={() => setSidebarOpen(true)} />
         <main className="p-4 xl:p-6">
           <div className="mx-auto max-w-[1800px]">

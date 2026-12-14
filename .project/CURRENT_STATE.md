@@ -1,3 +1,12 @@
+## 2026-12-14 — Compact desktop navigation (#2457)
+
+PR #2459 switches between 264 px and 76 px for desktops from 64 rem. The preference stays in this browser. The mobile drawer remains full width. The main content and fixed editor bar use the same offset. Roles, unsaved-work guards, printing and runtime dependencies are unchanged.
+
+- Passed 90 focused tests, 2750 release-line tests and 2789 integrated tests. Lint, types, changed-file formatting and clean production builds passed. Chromium on loopback used simulated sessions and nine sizes from 320 to 1920 px. Verified the 188 px gain, keyboard and pointer use, storage failures, mobile, role restrictions, print and reduced motion with zero external requests.
+- Release source 052e4b498cb82937cd02be48e9070bd4e621ddbb on c97d16c9 excludes assistant work in main, including already merged #2453 and #2455. Workflow 49287720757, artifact 16752680235, build tPrfbFJF51dWu7K69_eRA passed ARM64, SHA-256, 12 manifest and runtime contract checks. This does not claim a new live deployment or a physical WAN isolation test.
+
+The initial isolated PR revision 8f1d3bcb did not pass the gate. A tip-to-tip comparison counted assistant API files on main that were absent from the merge-base diff. The path filter therefore skipped the required Offline Bundle run. Added the disconnected sidebar check to the installation runbook and rebuilt the release. No workflow changes. Archive 16751481633 is superseded and must not be activated.
+
 ## 2026-12-14 — Operator profile released (#2452)
 
 The owner approved the shared frontend switch after verification. Profile PR #2451 and its isolated source `c97d16c9ac6a963fbb6eaec93611e3da68dabfa2` passed CI. The release is based on `ad41bb32` and excludes unrelated assistant changes.

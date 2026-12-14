@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { platformNavGroups, platformNavItems, Sidebar } from "./sidebar";
 import type { SecurityMembership, SecuritySession } from "@/features/security/security-session";
@@ -218,4 +218,88 @@ it("keeps administrator-only placeholders and cameras hidden from other roles", 
   rerender(<Sidebar security={liveSecurity(["dashboard.read"])} open onClose={vi.fn()} />);
   expect(screen.queryByRole("link", { name: "Камери" })).not.toBeInTheDocument();
   expect(screen.queryByRole("link", { name: "Поштомати" })).not.toBeInTheDocument();
+});
+
+describe("desktop sidebar width", () => {
+  const collapse = "Згорнути бічну панель";
+  const expand = "Розгорнути бічну панель";
+  const key = "nexolab.sidebar.compact.v1";
+  const media = Object.assign(new EventTarget(), { matches: true });
+
+  beforeEach(() => {
+    media.matches = true;
+    vi.stubGlobal("matchMedia", () => media);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.removeItem(key);
+    act(() => window.dispatchEvent(new StorageEvent("storage", { key })));
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps a single accessible set of destinations, planned status and active page", () => {
+    const onClose = vi.fn();
+    render(<Sidebar security={demo} open={false} onClose={onClose} />);
+    const toggle = screen.getByRole("button", { name: collapse });
+    const nav = screen.getByRole("navigation", { name: "Головна навігація" });
+    const links = within(nav).getAllByRole("link");
+    expect(toggle).toHaveAttribute("aria-controls", nav.id);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAccessibleName(expand);
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(within(nav).getAllByRole("link")).toEqual(links);
+    expect(within(nav).getByRole("link", { name: "Холодильне обладнання" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const planned = within(nav).getByRole("link", { name: "Поштомати" });
+    expect(planned).toHaveAccessibleDescription("Заплановано");
+    fireEvent.mouseEnter(planned);
+    expect(screen.getByRole("tooltip")).toHaveTextContent(/Поштомати.*Заплановано/);
+    fireEvent.mouseLeave(planned);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("restores the desktop setting after navigation and leaves the mobile drawer expanded", () => {
+    const sidebar = <Sidebar security={demo} open onClose={vi.fn()} />;
+    const view = render(sidebar);
+    fireEvent.click(screen.getByRole("button", { name: collapse }));
+    expect(localStorage.getItem(key)).toBe("1");
+    view.unmount();
+    render(sidebar);
+    expect(screen.getByRole("button", { name: expand })).toBeInTheDocument();
+    media.matches = false;
+    act(() => media.dispatchEvent(new Event("change")));
+    expect(screen.getByRole("complementary")).toHaveAttribute("data-compact", "false");
+    media.matches = true;
+    act(() => media.dispatchEvent(new Event("change")));
+    fireEvent.click(screen.getByRole("button", { name: expand }));
+    expect(localStorage.getItem(key)).toBe("0");
+  });
+
+  it("dismisses keyboard hints and never describes revoked destinations", () => {
+    localStorage.setItem(key, "1");
+    const view = render(<Sidebar security={liveSecurity(["alerts.read"])} open onClose={vi.fn()} />);
+    const alerts = screen.getByRole("link", { name: "Тривоги" });
+    fireEvent.focus(alerts);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Тривоги");
+    fireEvent.keyDown(alerts, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.mouseEnter(alerts);
+    view.rerender(<Sidebar security={liveSecurity([])} open onClose={vi.fn()} />);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Тривоги" })).not.toBeInTheDocument();
+  });
+
+  it("supports both widths without browser storage", () => {
+    vi.spyOn(window, "localStorage", "get").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    render(<Sidebar security={demo} open onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: collapse }));
+    fireEvent.click(screen.getByRole("button", { name: expand }));
+    expect(screen.getByRole("button", { name: collapse })).toBeInTheDocument();
+  });
 });
