@@ -2,8 +2,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { entries } from "../../../infrastructure/external-access/entry.mjs";
-import { EntryLoadingScreen } from "./login-card";
+import { entries } from "./entry.mjs";
+import { EntryLoadingScreen } from "@/components/security/login-card";
 
 describe("monitoring entry", () => {
   it("shares the standalone Google gateway's wave geometry without loading a remote asset", () => {
