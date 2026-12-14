@@ -212,3 +212,147 @@ prohibited-use policy.
   accurate models does today.
 
 Nothing was downloaded to the Raspberry Pi.
+
+## Under the Pi runtime limits (AI-03c, #2458, 2026-12-14)
+
+The owner asked on 2026-12-14 to keep working on a real local model **within the resource limits**. The question: can
+any configuration pass the explain acceptance inside the unchanged limits of `nexolab-ai-runtime.service`?
+
+### Method
+
+- **Same set and scoring as AI-03.** The 19 explain cases, the same prompt, temperature 0, thinking off, 160 new
+  tokens, 45 s per request. llama.cpp b12793 on GitHub `ubuntu-24.04-arm`. Every run used workflow commit `d729d50a`.
+- **Emulated limits.** The workflow starts llama-server in a transient systemd scope. Root on the runner only creates
+  the scope; the server runs as the runner user, on loopback.
+  - `limits: pi-runtime` gives the scope the runtime unit's properties: `CPUQuota=100%`, `MemoryHigh=900M`,
+    `MemoryMax=1024M`, `MemorySwapMax=0`.
+  - The harness reads them back from the scope's cgroup files. A run that claims them without them in force fails.
+  - `unlimited` is the same scope without limits, to see what a configuration needs.
+- **Cold page cache.** The model file is evicted from the page cache before the start, so the scope pays for every
+  page the server reads.
+- **Recorded:**
+  - `memory.peak` and `memory.events`;
+  - anonymous and file memory, sampled every 0.5 s during the requests;
+  - file refaults and CPU throttling;
+  - llama.cpp's own buffer sizes;
+  - the time until the server was ready and the slowest request.
+- **Flags measured:** `--load-mode none` or mmap, the context, the KV cache type (`q8_0`/`q4_0` with flash attention),
+  `--ubatch-size`, the server prompt cache (`--cache-ram 0`) and the thread count.
+- **New pinned files.** Six unsloth quantisations of Qwen3-1.7B (Apache-2.0, SHA-256 and size from the Hugging Face
+  listing) are in `candidates.json`.
+- **Not in the scope:** the runtime's own Python process, which shares the unit's cgroup in production.
+
+### Where Qwen3-1.7B Q3_K_M's 1540 MiB went
+
+Bartowski's file `d544d30d…`, no limits, 2 threads. The parts come from llama.cpp's log and the scope's `memory.stat`.
+
+| MiB                                    | `--load-mode none`, ctx 2048, f16 KV, ubatch 512, prompt cache on (run 49286514573) | mmap, ctx 2048, q8_0 KV, ubatch 64, prompt cache off (run 49287228369) |
+| -------------------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| Weights in anonymous memory            | 1017.9 (488.9 plain, 528.9 repacked)                                                | 528.9 (repacked q4_K, q5_K, q6_K)                                      |
+| Weights left in the mapped file        | —                                                                                   | 489.0, of which the token embedding is 128.4 (read row by row)         |
+| KV cache                               | 224.0                                                                               | 119.0                                                                  |
+| Compute buffer                         | 58.0                                                                                | 7.3                                                                    |
+| Other anonymous memory (anon − above)  | 189.2                                                                               | 60.9                                                                   |
+| Anonymous memory (`memory.stat`)       | 1489.6                                                                              | 716.7                                                                  |
+| Server `VmHWM`                         | 1540.1                                                                              | 1627.5 (mapped file pages included)                                    |
+| Fidelity / required numbers / p50, p95 | 100 % / 84.2 % / 8.4 s, 15.3 s                                                      | 100 % / 94.7 % / 8.4 s, 15.9 s                                         |
+
+- **The lean flags halve the anonymous memory** without changing fidelity.
+- **The model still needs about 1077 MiB in memory.** Every generated token reads all the weights except the token
+  embedding: 716.7 MiB anonymous plus 360.6 MiB of mapped weights. That is above `MemoryHigh=900M`.
+- **Unsloth's Q3_K_M (`8070f21b…`, 890 MiB) needs the same.** Run 49287290010: 716.7 MiB anonymous plus 360.6 MiB of
+  mapped weights. Its file is smaller only because the embedding is stored once. Under mmap that copy is cold anyway.
+
+**`MemoryHigh=900M` is the real ceiling.** Above it the kernel reclaims and throttles instead of killing. A
+configuration that does not fit therefore stalls; it does not fail fast. With the old flags (`--load-mode none`, f16
+KV, ubatch 512, prompt cache on) Q3_K_M never became ready in 300 s (run 49286562626). It stalled with 975.5 MiB
+anonymous memory and 14,828 `high` events, without an OOM kill.
+
+### Results under the limits
+
+The runs below use mmap, context 2048, `--ubatch-size 64` and `--cache-ram 0`. `memory.peak` was 900.2–900.7 MiB in
+each of them: the scope sits at `MemoryHigh`. **No OOM kill occurred in any run.**
+
+| Model file (SHA-256)           | KV, threads | Run         | `high` events | File refaults | Tokens/s | Answered in 45 s | Fidelity                         | Required | p50 / p95     |
+| ------------------------------ | ----------- | ----------- | ------------- | ------------- | -------- | ---------------- | -------------------------------- | -------- | ------------- |
+| Q3_K_M bartowski `d544d30d…`   | q8_0, 2     | 49286594028 | 646,031       | 53,205,922    | 1.03     | 11 / 19          | 57.9 %                           | 52.6 %   | 35.0 / 44.1 s |
+| Q3_K_M unsloth `8070f21b…`     | q8_0, 2     | 49287266287 | 592,788       | 48,881,427    | 1.03     | 12 / 19          | 63.2 %                           | 52.6 %   | 36.1 / 44.1 s |
+| Q3_K_S unsloth `b6afc9f0…`     | q8_0, 2     | 49288329108 | 201,969       | 38,251,669    | 1.49     | 13 / 19          | 68.4 %                           | 52.6 %   | 33.1 / 42.7 s |
+| UD-Q2_K_XL unsloth `4a765429…` | q8_0, 2     | 49288356861 | 275,708       | 30,862,866    | 1.81     | 14 / 19          | 73.7 %                           | 63.2 %   | 30.6 / 43.8 s |
+| UD-Q2_K_XL unsloth             | q4_0, 1     | 49290455497 | 2,230         | 162,967       | 5.43     | 19 / 19          | 94.7 % (−1.6 written as 1.6)     | 47.4 %   | 18.8 / 35.4 s |
+| Q2_K unsloth `62b3fb70…`       | q8_0, 2     | 49288386768 | 201,390       | 22,520,760    | 2.20     | 17 / 19          | 78.9 % (−0.6 as 0.6; 4.4 as 4.5) | 63.2 %   | 23.9 / 35.3 s |
+| UD-IQ3_XXS unsloth `7727d3c0…` | q8_0, 2     | 49288410537 | 125,148       | 14,269,103    | 2.41     | 19 / 19          | 100 %                            | 42.1 %   | 24.0 / 44.3 s |
+| UD-IQ2_M unsloth `0616ab2f…`   | q8_0, 2     | 49288452438 | 567           | 88,486        | 4.34     | 18 / 19          | 94.7 % (the timeout)             | 68.4 %   | 28.5 / 39.2 s |
+| UD-IQ2_M unsloth               | q8_0, 1     | 49290485869 | 726           | 18,974        | 4.78     | 19 / 19          | 100 %                            | 73.7 %   | 26.4 / 42.6 s |
+
+A failed or timed-out request counts against fidelity and required numbers, as in AI-03. Latency is over the answered
+requests.
+
+**The same flags without limits** separate the model's quality from the limits (2 threads). Where both runs
+answered, the answers were word for word the same with and without the limits. The limits cost time, not wording.
+
+| Model file         | Run         | Fidelity                              | Required | Ukrainian | p50 / p95     |
+| ------------------ | ----------- | ------------------------------------- | -------- | --------- | ------------- |
+| Q3_K_M bartowski   | 49287228369 | 100 %                                 | 94.7 %   | 100 %     | 8.4 / 15.9 s  |
+| Q3_K_M unsloth     | 49287290010 | 100 %                                 | 89.5 %   | 94.7 %    | 8.7 / 17.3 s  |
+| UD-Q2_K_XL unsloth | 49290407538 | 94.7 % (an invented list number «1.») | 78.9 %   | 100 %     | 11.8 / 17.9 s |
+| UD-IQ2_M unsloth   | 49290432158 | 100 %                                 | 73.7 %   | 100 %     | 14.3 / 22.9 s |
+
+### Findings
+
+1. **Only a 2-bit model fits the memory limit, and none of the 2-bit or 3-bit files is accurate enough.**
+   - **The accurate Q3_K_M thrashes under the limits.** It ran at about 1 token/s and timed out on 7–8 of 19 requests.
+   - **UD-IQ2_M is the only file that fits** (726 `high` events, 18,974 refaults). It needs about 858 MiB: 391.8 MiB
+     anonymous plus 466.2 MiB of mapped weights (the 670.2 MiB file without its 204.0 MiB token embedding).
+2. **The small files lose accuracy in ways the number check cannot see.**
+   - UD-IQ3_XXS keeps 100 % fidelity mostly by answering «Даних немає» when the tool did return values. Examples:
+     115-3 at −1.6 °C, and the maximum 6.8 °C. Required numbers: 42.1 %.
+   - UD-IQ2_M (run 49290485869) says the data is missing on e05 and e15, where it is present. On e14 it repeats the
+     instructions («Порівніть добу з попередньою, якщо даних немає, то не вигадуйте»). Words break («Датчник»,
+     «Ніякі активні тривоги з моментом»). AI-05 would pass these answers, because they contain no foreign number.
+   - Q2_K and UD-Q2_K_XL with a q4_0 KV cache drop a minus sign, as Qwen3-0.6B did.
+   - UD-Q2_K_XL without limits names the coldest point as the warmest one (e13).
+3. **A q4_0 KV cache saves 56 MiB and costs accuracy.** UD-Q2_K_XL fits with it and one thread. Its required numbers
+   fall from 78.9 % (q8_0, run 49290407538) to 47.4 %, and it drops a sign.
+4. **One thread is better than two under `CPUQuota=100%`.**
+   - **Throttling.** Two threads were throttled for 468.3 s in run 49288452438; one thread for 0.1 s in run 49290485869.
+   - **Speed.** Generation rose from 4.34 to 4.78 tokens/s and prompt processing from 5.37 to 5.78 tokens/s.
+   - **The runtime starts llama-server with 2 threads.**
+5. **The cold request is the latency risk.**
+   - **The first request processes the whole 219-token prompt.** Under one CPU on the runner, prompt processing runs
+     at 5–10 tokens/s, so that request took 42.6 s for UD-IQ2_M against the 45 s limit.
+   - **Most requests would be cold.** The runtime unloads the model after 60 s idle.
+   - **The assistant's real instructions are longer:** 478 characters against this prompt's 263.
+   - **The Pi is not measured.** Runner latency is not Raspberry Pi latency. The runner reports `MATMUL_INT8` and `SVE`;
+     the Pi 5's Cortex-A76 has neither (dot-product only).
+
+### Decision (owner rule of 2026-12-11: no model with unsatisfactory results)
+
+- **No configuration passes, and no model is accepted for the Raspberry Pi.**
+  - **Qwen3-1.7B Q3_K_M is accurate but needs about 1077 MiB.** The unit allows 900 MiB before it throttles.
+  - **UD-IQ2_M fits but misses the acceptance.** Its required numbers are 73.7 % (Q3_K_M: 84.2–94.7 %), and it gives
+    false «no data» answers.
+  - **Fast Engineering Mode stays the assistant on the Pi.**
+- **No Pi measurement is requested.** `scripts/ai-lite-benchmark-pi.sh` is unchanged. It still runs plan mode with
+  `--load-mode none` and no `MemoryHigh`. It would need the explain mode and the flags above before a future Pi run.
+- **The limits are not changed, and this PR does not propose changing them.** For the owner's information:
+  - Q3_K_M needs about 1077 MiB, plus the runtime's own process.
+  - The governor's predicted peak (file size × 1.3 + 150 MiB) for UD-IQ2_M is 1028.6 MiB. With the 512 MiB reserve,
+    the governor would allow a generation only while `MemAvailable` is at least 1540.6 MiB. The readings in
+    `docs/architecture/ai-lite-resources.md` are 1436–1824 MiB.
+- **The optional LAN inference node stays the path for Q3_K_M** (`docs/operations/ai-runtime/lan-inference-option.md`).
+- **llama-server flags for any accepted model.** The runtime (`ModelServer.argv()`) differs from the measured
+  configuration. No runtime change is made here, because nothing was accepted:
+  - **Memory:** `--load-mode mmap`, `--cache-type-k q8_0 --cache-type-v q8_0 --flash-attn on`, `--ubatch-size 64`.
+  - **Prompt cache:** `--cache-ram 0`. b12793 keeps a host-memory prompt cache of up to 8192 MiB by default.
+  - **Threads:** `--threads 1` under the unit's one CPU.
+  - **Thinking:** `--reasoning-budget 0`. Qwen3 thinks by default. The benchmark turns that off, both on the server
+    and in the request; the runtime does neither.
+
+### Not verified
+
+- **Anything on the Raspberry Pi.** Nothing was downloaded to it or run on it.
+- **The runtime's own Python process,** which shares the cgroup in production and is not in the measured scope.
+- **The assistant's real prompt.** The runtime sends `EXPLAIN_INSTRUCTIONS` (2–5 sentences, facts as a data block) at
+  temperature 0.2. This benchmark uses its own prompt at temperature 0.
+- **The Pi's SSD and kernel** under the same page-cache pressure.
