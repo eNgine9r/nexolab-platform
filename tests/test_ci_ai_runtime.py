@@ -371,3 +371,48 @@ class ContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelIdentityTests(unittest.TestCase):
+    """#2442: the status names what serves, and only the pinned accepted model file may serve."""
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.model = Path(self.directory.name) / "candidate.gguf"
+        self.model.write_bytes(b"GGUF synthetic test weights")
+        self.digest = rt.file_sha256(str(self.model))
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def test_the_status_names_engine_model_digest_and_version(self) -> None:
+        server = rt.identify(rt.ModelServer(str(self.model), "/nonexistent/llama-server"), self.digest)
+        runtime = rt.Runtime(server, read=lambda _model: healthy_reading())
+        status = runtime.status()
+        self.assertEqual(status["runtime_version"], rt.RUNTIME_VERSION)
+        self.assertEqual(status["engine"], rt.ENGINE)
+        self.assertEqual(status["model"], {"file": "candidate.gguf", "sha256": self.digest,
+                                           "size_bytes": self.model.stat().st_size, "accepted": True})
+        self.assertIsNone(status["disabled"])
+
+    def test_a_model_without_a_pinned_or_with_another_digest_never_serves(self) -> None:
+        for pinned in ("", "0" * 64):
+            server = rt.identify(rt.ModelServer(str(self.model), "/nonexistent/llama-server"), pinned)
+            runtime = rt.Runtime(server, read=lambda _model: healthy_reading())
+            status = runtime.status()
+            self.assertFalse(status["model"]["accepted"])
+            self.assertIsNotNone(status["disabled"])
+            code, body = runtime.explain({"lang": "uk", "instructions": "x", "question": "q", "facts": ["f"]})
+            self.assertEqual(code, 503)
+            self.assertEqual(body["error"], "disabled")
+
+    def test_without_a_model_the_status_says_so(self) -> None:
+        status = rt.Runtime(None, read=lambda _model: healthy_reading()).status()
+        self.assertFalse(status["model_configured"])
+        self.assertIsNone(status["model"])
+        self.assertIsNone(status["engine"])
+        self.assertEqual(status["runtime_version"], rt.RUNTIME_VERSION)
+
+    def test_the_unit_pins_no_digest_by_default(self) -> None:
+        self.assertIn("Environment=NEXOLAB_AI_MODEL_SHA256=\n", UNIT.read_text(encoding="utf-8"))
+

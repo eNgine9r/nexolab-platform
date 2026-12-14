@@ -23,6 +23,7 @@ Standard library only; no internet; the model server binds 127.0.0.1 only.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -46,6 +47,11 @@ TELEMETRY_READY = os.environ.get("NEXOLAB_AI_TELEMETRY_READY_URL", "http://172.1
 AGENT_HEALTH = "http://127.0.0.1:8081/health"
 MODEL = os.environ.get("NEXOLAB_AI_MODEL", "")  # an accepted GGUF file; empty means no model
 MODEL_SERVER = os.environ.get("NEXOLAB_AI_LLAMA_SERVER", "")  # path to llama-server
+# #2442: the SHA-256 of the model file that passed acceptance (AI-03 #2280, AI-10 #2287). A model file with another
+# digest, or without a pinned one, never serves: the status says so instead of «ready».
+MODEL_SHA256 = os.environ.get("NEXOLAB_AI_MODEL_SHA256", "").strip().lower()
+RUNTIME_VERSION = "nexolab-ai-runtime/2"
+ENGINE = "llama.cpp llama-server"
 
 THREADS = 2
 CONTEXT = 2048
@@ -234,6 +240,10 @@ class ModelServer:
     last_used: float = 0.0
     failures: list[float] = field(default_factory=list)
     disabled_reason: str | None = None
+    # #2442: the model file's identity, measured once when the service starts
+    sha256: str = ""
+    size_bytes: int = 0
+    accepted: bool = False
 
     def argv(self) -> list[str]:
         return [self.binary, "--model", self.model, "--host", "127.0.0.1", "--port", str(self.port),
@@ -352,7 +362,13 @@ class Runtime:
 
     def status(self) -> dict:
         model = self.server.model if self.server else ""
-        return {"model_configured": bool(self.server), "model_server_running": bool(self.server and self.server.running()),
+        identity = None
+        if self.server:
+            # #2442: what actually serves (file, digest, size) and whether it is the accepted one
+            identity = {"file": Path(self.server.model).name, "sha256": self.server.sha256,
+                        "size_bytes": self.server.size_bytes, "accepted": self.server.accepted}
+        return {"runtime_version": RUNTIME_VERSION, "engine": ENGINE if self.server else None, "model": identity,
+                "model_configured": bool(self.server), "model_server_running": bool(self.server and self.server.running()),
                 "disabled": self.server.disabled_reason if self.server else None,
                 "start_failures": len(self.server.failures) if self.server else 0,
                 "busy": self.lock.locked(), "refusals": refusals(self.read(model), self.lock.locked())}
@@ -482,9 +498,32 @@ def make_handler(runtime: Runtime):
     return Handler
 
 
+def file_sha256(path: str) -> str:
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(MiB), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def identify(server: ModelServer, accepted_sha256: str) -> ModelServer:
+    """#2442: measure the model file once; a digest that is not the pinned accepted one disables the model server."""
+    server.size_bytes = Path(server.model).stat().st_size
+    server.sha256 = file_sha256(server.model)
+    server.accepted = bool(accepted_sha256) and server.sha256 == accepted_sha256
+    if not server.accepted:
+        server.disabled_reason = (
+            "no accepted model digest is pinned (NEXOLAB_AI_MODEL_SHA256)" if not accepted_sha256
+            else f"model digest {server.sha256[:12]}… is not the accepted one {accepted_sha256[:12]}…"
+        )
+    return server
+
+
 def main() -> int:
     server = ModelServer(MODEL, MODEL_SERVER) if MODEL and MODEL_SERVER and Path(MODEL).is_file() \
         and Path(MODEL_SERVER).is_file() else None
+    if server:
+        identify(server, MODEL_SHA256)
     runtime = Runtime(server)
     httpd = ThreadingHTTPServer(LISTEN, make_handler(runtime))
 
