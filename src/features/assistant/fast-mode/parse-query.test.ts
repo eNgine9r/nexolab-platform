@@ -2015,6 +2015,12 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(nonzero).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(nonzero.predicate).toBeUndefined();
+    const butNot = parseQuery(
+      "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
+      CONTEXT,
+    );
+    expect(butNot).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(butNot.predicate).toBeUndefined();
     // #2447 review: errors are excluded from the count, consecutive runs are not counted, and a time of day is not a
     // period the fast mode reads: each is asked about, never answered with a count of valid readings
     for (const question of [
@@ -2029,6 +2035,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     for (const question of [
       "How many temperature readings of CoolesSlim above 5 °C at night yesterday?",
       "How many temperature readings of CoolesSlim on weekdays?",
+      "How many temperature readings of CoolesSlim above 5 °C in the first hour yesterday?",
+      "Скільки замірів температури CoolesSlim вище 5 °C у першу годину за вчора?",
     ]) {
       const timeOfDay = parseQuery(question, CONTEXT);
       expect([question, timeOfDay.intent, timeOfDay.predicate]).toEqual([

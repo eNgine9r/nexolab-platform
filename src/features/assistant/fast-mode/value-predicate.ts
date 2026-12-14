@@ -424,10 +424,13 @@ export function extractValuePredicate(question: string): PredicateResult {
   // допуску») or a percentage beside the condition («at 5 °C within 10%») is never dropped while the rest is counted
   if (
     (TOLERANCE_MARK.test(text) && (result === null || result.predicate.tolerance === null)) ||
-    (result !== null && PERCENT_VALUE.test(text))
+    PERCENT_VALUE.test(text)
   ) {
     return { problem: "complex" };
   }
+  // #2447 review: an exclusion of a value in digits or words («but not ten», «але не десять», «а не 10», «except minus
+  // five») is never dropped beside any form
+  if (EXCLUDED_VALUE.test(text)) return { problem: "complex" };
   // #2447 review: an inclusion said for one endpoint («lower bound exclusive», «верхня межа включно»), in interval
   // notation («[2; 4)») or that does not fit the bounds read («вище 8 °C включно», «at least 8 exclusive», «25 ± 0,5
   // не включно») is refused, never applied to other bounds than stated
@@ -436,6 +439,10 @@ export function extractValuePredicate(question: string): PredicateResult {
   return result;
 }
 
+const EXCLUDED_VALUE = new RegExp(
+  String.raw`(?<![\p{L}])(?:not|except|excluding|other\s+than|apart\s+from|but|крім|окрім|за\s+винятком|виключаючи|не\s+включаючи|але|а|не)\s+(?:(?:not|не|for|для|at|при|the|a|of)\s+)*(?:${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])|${NUMBER_WORD})`,
+  "iu",
+);
 const INCLUSIVE_WORD =
   /(?<![\p{L}])(?<!(?:не|not)\s+)(?:inclusive(?:ly)?|included|including|включно|включаючи|включн\p{L}*|включен\p{L}*)(?![\p{L}])/iu;
 const EXCLUSIVE_WORD =
@@ -648,7 +655,7 @@ function extractFromText(text: string): PredicateResult {
     // #2447 review: a value stated without a unit («were 5 yesterday», «були 5 за вчора», «при 5») asks for its unit,
     // never becomes an unconditional count («at 5» may be a clock time and is left to the period)
     const unitless = new RegExp(
-      String.raw`(?<![\p{L}])(?:був|була|було|були|становив\p{L}*|склад\p{L}*|is|was|were|equals?|equal\s+to|дорівнює|дорівнювала|при|на\s+рівні)\s+${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])`,
+      String.raw`(?<![\p{L}])(?:був|була|було|були|становив\p{L}*|склад\p{L}*|is|was|were|equals?|equal\s+to|дорівнює|дорівнювала|при|на\s+рівні|values?(?:\s+of)?|valued\s+at|значенн\p{L}*)\s+${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])`,
       "iu",
     );
     return unitless.test(text) ? { problem: "unit" } : null;

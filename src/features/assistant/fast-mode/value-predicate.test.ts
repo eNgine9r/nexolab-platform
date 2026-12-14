@@ -512,6 +512,26 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       expect([question, text(question)]).toEqual([question, "problem:complex"]);
     }
     expect(text("how many readings below zero")).toBe("t < 0 °C");
+    // #2447 review: an exclusion of a value in words or digits beside any form refuses the whole condition
+    for (const question of [
+      "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
+      "скільки замірів вище 5 °C, але не десять",
+      "скільки замірів вище 5 °C, а не 10",
+      "how many readings above 5 °C except minus five",
+      "how many readings but not ten",
+      "How many temperature readings of CoolesSlim in the top 10% yesterday?",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+    }
+    // a value without a unit after «value», «значенням» asks for the unit
+    for (const question of [
+      "How many temperature readings of CoolesSlim with the value 4 yesterday?",
+      "Скільки замірів температури CoolesSlim зі значенням 4 за вчора?",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:unit"]);
+    }
+    expect(text("А вище 5?")).toBe("t > 5 °C");
+    expect(text("А 6 годин?")).toBe("none");
     // #2447 review: degrees of frost are below zero; the value is never read with the opposite sign
     for (const question of [
       "Скільки замірів температури CoolesSlim нижче 18 градусів морозу за вчора?",
