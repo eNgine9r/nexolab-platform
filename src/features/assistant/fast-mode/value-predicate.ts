@@ -379,6 +379,15 @@ export function extractValuePredicate(question: string): PredicateResult {
     ? `${rest.slice(0, stated.at)}${" ".repeat(stated.length ?? 0)}${rest.slice(stated.at + (stated.length ?? 0))}`
     : rest;
   if (/(?<![\p{L}])(?:або|or)(?![\p{L}])/iu.test(remaining)) return { problem: "complex" };
+  // #2447 review: another number joined to the clause («at 2 °C and 4», «вище 8 °C, 10») is an unread value
+  if (
+    new RegExp(
+      String.raw`(?:(?<![\p{L}])(?:і|й|та|and)|,)\s*${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}`,
+      "iu",
+    ).test(remaining)
+  ) {
+    return { problem: "complex" };
+  }
   if (all.length === 1) return { predicate: single(all[0].kind, all[0].value, all[0].inclusive) };
   if (all.length === 2) {
     const lowerBound = all.find((bound) => bound.kind === "lower");

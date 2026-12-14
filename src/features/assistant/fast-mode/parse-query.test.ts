@@ -1870,6 +1870,19 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     // #2447 review: a duration follow-up of a conditional count is asked about, never answered with a count
     const longFollowUp = parseQuery("And how long yesterday?", { ...CONTEXT, previous: conditional });
     expect(longFollowUp.intent).toBe("clarify");
+    // #2447 review: an episode follow-up is asked about; a share question with a range keeps its day
+    expect(parseQuery("And how many episodes yesterday?", { ...CONTEXT, previous: conditional }).intent).toBe(
+      "clarify",
+    );
+    const share = parseQuery(
+      "What percentage of temperature readings of CoolesSlim between 2 and 4 °C yesterday?",
+      CONTEXT,
+    );
+    expect(share).toMatchObject({
+      aggregation: ["count"],
+      predicate: { comparator: "between", low: 2, high: 4 },
+    });
+    expect(share.timeRange).toMatchObject({ label: "вчора" });
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

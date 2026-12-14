@@ -2003,7 +2003,12 @@ function sampleCountPlan(
     }
     return null;
   }
-  if (!samples && !followUp && (TIMES_ASK.test(text) || EPISODE_WORDS.test(text)) && conditionNamed) {
+  // #2447 review: a follow-up asking for episodes or «how many times» of an inherited condition is asked about too
+  if (
+    !samples &&
+    (TIMES_ASK.test(text) || EPISODE_WORDS.test(text)) &&
+    (conditionNamed || (followUp && previous?.predicate !== undefined))
+  ) {
     return plan({
       intent: "clarify",
       lang,
@@ -2117,7 +2122,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   // #2447 review: only a measurement count (readings, or a count's follow-up) has a value condition; «how many
   // defrost cycles from 10 to 12» keeps its clock range
   const countQuestion =
-    (COUNT_ASK.test(normalized) && SAMPLE_WORDS.test(normalized)) ||
+    ((COUNT_ASK.test(normalized) || SHARE_ASK.test(normalized)) && SAMPLE_WORDS.test(normalized)) ||
     (isSampleCount(context.previous) && FOLLOW_UP_START.test(normalized));
   const forPlan = countQuestion ? withoutValueRange(question) : question;
   const parsed = withQuantities(parsePlan(forPlan, context), forPlan, context);

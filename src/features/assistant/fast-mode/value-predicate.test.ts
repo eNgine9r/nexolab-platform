@@ -161,6 +161,13 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "t ≤ 4 °C",
     );
     expect(text("how many readings no lower than -2 °C")).toBe("t ≥ -2 °C");
+    // #2447 review: an enumerated second value without its unit is still a second value
+    expect(text("How many temperature readings of CoolesSlim at 2 °C and 4 yesterday?")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів вище 8 °C, 10")).toBe("problem:complex");
+    // a period after the clause is not a value
+    expect(text("скільки замірів вище 8 °C і за 6 годин")).toBe("t > 8 °C");
     // a comparator phrase with «або» is one clause
     expect(text("скільки замірів 8 °C або більше")).toBe("t ≥ 8 °C");
     expect(text("how many readings 8 °C or more")).toBe("t ≥ 8 °C");
