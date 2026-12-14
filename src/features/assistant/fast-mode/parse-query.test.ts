@@ -2259,6 +2259,16 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       const read = parseQuery(question, onPage);
       expect([question, read.unsupported ?? [], read.predicate?.comparator]).toEqual([question, [], "gt"]);
     }
+    // #2447 review: «most of the time», «again», «this time yesterday», «в цей час учора» carry a meaning the count
+    // does not apply; they are named as unread
+    for (const question of [
+      "How many temperature readings of CoolesSlim above 5 °C most of the time yesterday?",
+      "How many temperature readings of CoolesSlim above 5 °C again yesterday?",
+      "How many temperature readings of CoolesSlim above 5 °C at this time yesterday?",
+      "Скільки замірів температури CoolesSlim вище 5 °C в цей час учора?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).unsupported]).toEqual([question, ["condition"]]);
+    }
     // #2447 review: two periods are asked about, never counted over one of them
     for (const question of [
       "How many temperature readings of CoolesSlim above 5 °C in the last hour and the last 10 minutes?",
