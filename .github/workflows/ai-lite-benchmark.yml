@@ -153,7 +153,8 @@ jobs:
           if [ "$PROMPT_CACHE" = off ]; then args+=(--cache-ram 0); fi
           python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$server" "${args[@]}" > "$ai/server-argv.json"
           # the download left the model in the page cache, charged to this job's cgroup; evict it so that the scope is
-          # charged for every page the server reads (the runtime's own cgroup reads the file the same way)
+          # charged for every page the server reads (the runtime's own cgroup reads the file the same way). The
+          # scope's memory.stat «file» counter in the report shows the charge.
           python3 -I - "$model" <<'PY'
           import os, sys
           fd = os.open(sys.argv[1], os.O_RDONLY)
@@ -161,7 +162,6 @@ jobs:
           os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
           os.close(fd)
           PY
-          fincore "$model" || true
           # the scope outlives the server by a sleep, so that its counters (an OOM kill too) stay readable afterwards
           cat > "$ai/serve.sh" <<'SH'
           "$@" > "$AI_DIR/server.log" 2>&1 &

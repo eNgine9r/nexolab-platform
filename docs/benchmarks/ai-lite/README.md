@@ -229,7 +229,7 @@ any configuration pass the explain acceptance inside the unchanged limits of `ne
   - The harness reads them back from the scope's cgroup files. A run that claims them without them in force fails.
   - `unlimited` is the same scope without limits, to see what a configuration needs.
 - **Cold page cache.** The model file is evicted from the page cache before the start, so the scope pays for every
-  page the server reads.
+  page the server reads. In run 49286514573 the scope's file memory reached the whole file (1023.7 MiB).
 - **Recorded:**
   - `memory.peak` and `memory.events`;
   - anonymous and file memory, sampled every 0.5 s during the requests;
