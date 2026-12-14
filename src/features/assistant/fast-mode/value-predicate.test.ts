@@ -129,6 +129,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     ).toBe("problem:complex");
     expect(text("скільки замірів 25 ± 0,5 °C та 30 ± 1 °C")).toBe("problem:complex");
     expect(text("скільки замірів між 2 і 4 °C і 6 °C")).toBe("problem:complex");
+    // #2447 review: a negated stated value is the opposite subset
+    expect(text("How many temperature readings of CoolesSlim not at 4 °C yesterday?")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів не при 4 °C")).toBe("problem:complex");
     // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
     expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");

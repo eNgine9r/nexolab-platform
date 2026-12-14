@@ -1027,7 +1027,9 @@ describe("measurement counts from raw readings (#2440, AI-06)", () => {
 
   /** The raw history API: rows of the asked channel inside [from, to), newest first, `limit` per page. */
   function history(
-    rows: (channel: string) => { at: number; value: number | null; quality?: string; id?: string }[],
+    rows: (
+      channel: string,
+    ) => { at: number; value: number | null; quality?: string; id?: string; unit?: string }[],
   ) {
     return (url: URL) => {
       const from = Date.parse(url.searchParams.get("from") as string);
@@ -1041,6 +1043,7 @@ describe("measurement counts from raw readings (#2440, AI-06)", () => {
           captured_at: new Date(row.at).toISOString(),
           value: row.value,
           quality: row.quality ?? "valid",
+          unit: row.unit ?? "degC",
         }))
         .reverse();
       const limit = Number(url.searchParams.get("limit") ?? 1000);
@@ -1092,6 +1095,7 @@ describe("measurement counts from raw readings (#2440, AI-06)", () => {
         invalidRecords: 0,
         duplicateRecords: 0,
         matches: 0,
+        otherUnitRecords: 0,
       });
     }
     expect(result.items.reduce((sum, item) => sum + (item.counts?.valid ?? 0), 0)).toBe(51_840);
@@ -1182,7 +1186,40 @@ describe("measurement counts from raw readings (#2440, AI-06)", () => {
       invalidRecords: 2,
       duplicateRecords: 1,
       matches: 1,
+      otherUnitRecords: 0,
     });
+  });
+
+  it("applies a °C condition to °C readings only, naming readings in another unit (#2447 review)", async () => {
+    const at = (seconds: number) => DAY_START + 3_600_000 + seconds * 1000;
+    const api = sixSensors({
+      "/api/v1/telemetry/history": history((channel) =>
+        channel === CHANNELS[0]
+          ? [
+              { at: at(0), value: 40, unit: "degF" },
+              { at: at(10), value: 4 },
+              { at: at(20), value: 6 },
+            ]
+          : [],
+      ),
+    });
+    const result = await countTemperatureSamples(api.context, {
+      equipmentId,
+      channelIds: [CHANNELS[0]],
+      timeRange: { type: "relative", hours: 24 },
+      predicate: {
+        comparator: "gt",
+        value: 5,
+        low: null,
+        high: null,
+        lowInclusive: false,
+        highInclusive: false,
+        tolerance: null,
+        unit: "degC",
+      },
+    });
+    // 40 °F is neither counted nor compared with 5 °C
+    expect(result.items[0].counts).toMatchObject({ valid: 2, matches: 1, otherUnitRecords: 1 });
   });
 
   it("refuses a period with more than 125 000 readings instead of a partial count", async () => {

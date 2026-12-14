@@ -167,7 +167,7 @@ const NEGATED_COMPARATOR = new RegExp(
 );
 
 const NEGATED_EQUALITY = new RegExp(
-  String.raw`(?:(?<![\p{L}])(?:не\s+(?:дорівн\p{L}*|рівн\p{L}*|точно)|не\s+(?:був|була|було|були|становил\p{L}*|склад\p{L}*)\s+[-−+]?\d|not\s+(?:equal\p{L}*|exactly)|(?:was|were|is|are)\s+not\s+[-−+]?\d|(?:wasn't|weren't|isn't|aren't)\s+[-−+]?\d)|!=|≠|<>)`,
+  String.raw`(?:(?<![\p{L}])(?:не\s+(?:дорівн\p{L}*|рівн\p{L}*|точно)|не\s+(?:був|була|було|були|становил\p{L}*|склад\p{L}*)\s+[-−+]?\d|not\s+(?:equal\p{L}*|exactly|at\s+[-−+]?\d|of\s+[-−+]?\d)|не\s+(?:при|на\s+рівні|з\s+температурою)\s+[-−+]?\d|(?:was|were|is|are)\s+not\s+[-−+]?\d|(?:wasn't|weren't|isn't|aren't)\s+[-−+]?\d)|!=|≠|<>)`,
   "iu",
 );
 
@@ -305,6 +305,8 @@ export function extractValuePredicate(question: string): PredicateResult {
   // #2447 review: «at 2 °C or at 4 °C» states two values; one of them alone is never the condition
   if (!bounds.length && statedValues(text).length > 1) return { problem: "complex" };
   const stated = bounds.length ? null : statedValue(text);
+  // #2447 review: «not at 4 °C», «не при 4 °C» exclude the value; a stated value after a negation is refused
+  if (stated && negatedBefore(text, stated.at)) return { problem: "complex" };
   const all = stated ? [stated] : bounds;
   if (!all.length) {
     // #2447 review: a temperature value in the question that no form above reads («скільки замірів 4 °C») is a

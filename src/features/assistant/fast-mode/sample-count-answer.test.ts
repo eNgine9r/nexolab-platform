@@ -48,7 +48,18 @@ describe("the answer to a measurement count (#2440, AI-06)", () => {
           item("115-1", 8638, null, {
             counts: { records: 8645, valid: 8638, invalidRecords: 5, duplicateRecords: 2, matches: null },
           }),
-          item("115-2", 100, null, { unit: "K" }),
+          // #2447 review: a series stored in another unit has no °C reading to count; its rows are counted apart
+          item("115-2", 0, null, {
+            unit: "K",
+            counts: {
+              records: 100,
+              valid: 0,
+              invalidRecords: 0,
+              duplicateRecords: 0,
+              matches: null,
+              otherUnitRecords: 100,
+            },
+          }),
         ],
         joinedAfterPeriod: ["120-4"],
       },
@@ -59,7 +70,7 @@ describe("the answer to a measurement count (#2440, AI-06)", () => {
     expect(answer.text).not.toContain("Умова");
     expect(answer.text).toContain("Усього: 8638 дійсних замірів (1 датчик)");
     expect(answer.text).toContain(
-      "Відкинуто: недійсних записів 5 (не враховано); повторів тієї ж мітки часу 2 (кожна мітка рахується один раз)",
+      "Відкинуто: недійсних записів 5 (не враховано); повторів тієї ж мітки часу 2 (кожна мітка рахується один раз); записів в іншій одиниці 100 (не порівнювались з умовою в °C)",
     );
     // another unit is never added to the °C total
     expect(answer.text).toContain(

@@ -19,6 +19,8 @@ export type SampleCount = {
   duplicateRecords: number;
   /** Counted readings that satisfy the condition; null without a condition. */
   matches: number | null;
+  /** #2447 review: rows in a unit other than °C (a unit change inside the period); excluded, never compared in °C. */
+  otherUnitRecords?: number;
 };
 
 function isValid(quality: string, value: number | null): value is number {

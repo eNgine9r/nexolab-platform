@@ -15,6 +15,7 @@ export type SampleCountItem = {
     invalidRecords: number;
     duplicateRecords: number;
     matches: number | null;
+    otherUnitRecords?: number;
   };
   provenance?: { coveragePercent?: number | null; boundToEquipmentSince?: string | null };
 };
@@ -58,8 +59,10 @@ export function sampleCountText(
   if (predicate) lines.push(`${lang === "uk" ? "Умова" : "Condition"}: ${predicateText(predicate, lang)}`);
   const counted = countedItems(result);
   // only readings in °C are counted together; another unit is named, never added in
-  const comparable = counted.filter((item) => item.unit === "degC");
-  const otherUnit = counted.filter((item) => item.unit !== "degC");
+  // the counts hold the °C readings only (rows in another unit are counted apart); a series with no °C reading at all
+  // is named outside the total
+  const comparable = counted.filter((item) => item.unit === "degC" || item.counts.valid > 0);
+  const otherUnit = counted.filter((item) => item.unit !== "degC" && item.counts.valid === 0);
   const valid = comparable.reduce((sum, item) => sum + item.counts.valid, 0);
   if (result.status !== "available" || !valid) {
     const why =
@@ -105,16 +108,19 @@ export function sampleCountText(
   }
   const invalid = comparable.reduce((sum, item) => sum + item.counts.invalidRecords, 0);
   const duplicates = comparable.reduce((sum, item) => sum + item.counts.duplicateRecords, 0);
-  if (invalid || duplicates) {
+  const otherUnits = counted.reduce((sum, item) => sum + (item.counts.otherUnitRecords ?? 0), 0);
+  if (invalid || duplicates || otherUnits) {
     const parts =
       lang === "uk"
         ? [
             invalid ? `недійсних записів ${invalid} (не враховано)` : "",
             duplicates ? `повторів тієї ж мітки часу ${duplicates} (кожна мітка рахується один раз)` : "",
+            otherUnits ? `записів в іншій одиниці ${otherUnits} (не порівнювались з умовою в °C)` : "",
           ]
         : [
             invalid ? `${invalid} invalid records (excluded)` : "",
             duplicates ? `${duplicates} repeated timestamps (each counted once)` : "",
+            otherUnits ? `${otherUnits} records in another unit (not compared in °C)` : "",
           ];
     lines.push(`${lang === "uk" ? "Відкинуто" : "Excluded"}: ${parts.filter(Boolean).join("; ")}`);
   }

@@ -393,6 +393,26 @@ function coveragePercent(series: HistoryAggregateSeries, range: ResolvedTimeRang
 }
 
 /**
+ * #2447 review: a condition in °C is applied only to the readings stored in °C. A unit change inside the period
+ * (a reading in °F or K before one in °C) leaves those rows out of the count, named as excluded.
+ */
+function celsiusCount(
+  key: HistorySeriesKey,
+  samples: readonly TelemetrySample[],
+  range: ResolvedTimeRange,
+  predicate: ValuePredicate | null,
+): SampleCount {
+  const period = { fromMs: range.from.getTime(), toMs: range.to.getTime() };
+  const all = rawStatisticsSeries(key, samples, period);
+  const celsius = rawStatisticsSeries(
+    key,
+    samples.filter((sample) => sample.unit === "degC"),
+    period,
+  );
+  return { ...countSamples(celsius.raw, predicate), otherUnitRecords: all.raw.length - celsius.raw.length };
+}
+
+/**
  * #2440 (AI-06): a measurement count reads the raw readings of each series (never the aggregate, whose buckets hold no
  * single readings) and counts them with `countSamples`; the option is internal, a tool parameter cannot switch it on.
  */
@@ -536,7 +556,7 @@ export async function getStatistics(
           fromMs: seriesRange.from.getTime(),
           bucketMs: 0,
           toMs: seriesRange.to.getTime(),
-          ...(counting ? { counts: countSamples(item.raw, counting.predicate) } : {}),
+          ...(counting ? { counts: celsiusCount(key, samples, seriesRange, counting.predicate) } : {}),
         });
       }
     };
