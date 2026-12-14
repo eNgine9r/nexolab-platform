@@ -2070,7 +2070,8 @@ function sampleCountPlan(
     ? false
     : followUp && previous?.timeRange
       ? previous.assumedPeriod
-      : !result.timeRange;
+      : // #2447 review: the parser's own default (the last 24 hours) stays assumed, so the page's range replaces it
+        !result.timeRange || result.assumedPeriod;
   const pressureOnly = PRESSURE.test(text) && !TEMPERATURE.test(text);
   const temperature =
     TEMPERATURE.test(text) ||

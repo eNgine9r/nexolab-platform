@@ -1582,6 +1582,19 @@ describe("the page's period (#2441)", () => {
     expect(result.plan.assumedPeriod).toBe(false);
   });
 
+  it("counts readings over the page's period when the count names none (#2447 review)", async () => {
+    const { run, calls } = fakeTools({
+      count_temperature_samples: () => ({ status: "available", items: [], joinedAfterPeriod: [] }),
+    });
+    await answerFastQuery("How many temperature readings of CoolesSlim above 5 °C?", run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+    });
+    expect(calls.find((call) => call.name === "count_temperature_samples")?.params).toMatchObject({
+      timeRange: { type: "absolute", from: PAGE.from, to: PAGE.to },
+    });
+  });
+
   it("follows the page's range in a follow-up, and keeps a period the operator named (#2453 review)", async () => {
     const LATER = { ...PAGE, from: "2026-12-11T08:00:00.000Z", to: "2026-12-11T11:00:00.000Z" };
     const first = fakeTools();

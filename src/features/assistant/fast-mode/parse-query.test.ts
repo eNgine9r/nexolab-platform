@@ -1902,6 +1902,12 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         { comparator: "between", low: 2, high: 4 },
       ]);
     }
+    // #2447 review: a count without a period keeps the default 24 hours marked as assumed
+    const unstated = parseQuery("How many temperature readings of CoolesSlim above 5 °C?", CONTEXT);
+    expect(unstated).toMatchObject({ aggregation: ["count"], assumedPeriod: true });
+    expect(
+      parseQuery("How many temperature readings of CoolesSlim above 5 °C yesterday?", CONTEXT).assumedPeriod,
+    ).toBe(false);
     // #2447 review: an unconditional count over a clock window is counted, not refused
     const window = parseQuery(
       "How many temperature readings of CoolesSlim from 10 to 12 yesterday?",
