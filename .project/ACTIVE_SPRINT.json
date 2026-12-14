@@ -82,9 +82,10 @@
       "pull_request": 2447
     },
     "next_work_package": {
-      "issue": 2441,
-      "title": "[P0][AI UX] Global contextual assistant panel across authenticated NEXOLAB pages",
-      "branch": "feat/2441-contextual-assistant-panel"
+      "issue": 2442,
+      "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
+      "branch": "feat/2442-local-model-explainer",
+      "pull_request": 2455
     },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
@@ -199,15 +200,15 @@
       "issue": 2441,
       "title": "[P0][AI UX] Global contextual assistant panel across authenticated NEXOLAB pages",
       "branch": "feat/2441-contextual-assistant-panel",
-      "lifecycle": "ready",
-      "scope": "Launcher and lazy side panel in the authenticated shell; typed allow-listed PageContext registered by pages (route category, equipment/sensor IDs, range and time zone, filters, metric, context version); context chips; in-flight answers bound to their context; zero AI requests before a question; browser tests with synthetic fixtures."
+      "lifecycle": "completed",
+      "scope": "Merged #2453 (23dc1581): launcher in the shared top bar, lazy side panel, typed allow-listed PageContext (page, cabinet, sensors, range and time zone, metric), context chips and a switch to ignore them, no request before the first question, answers bound to their context. Not deployed."
     },
     {
       "issue": 2442,
       "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
       "branch": "feat/2442-local-model-explainer",
-      "lifecycle": "ready",
-      "scope": "Complete the existing runtime adapter (#2347/#2281/#2282): same-origin authenticated route, bounded verified facts only, truthful status (absent/no_model/ready/busy/refused/error), cancellation and fallback. No model is accepted on the Pi (AI-03 #2280); limits unchanged (1 core, MemoryMax 1 GiB, swap 0, reserve ≥ 512 MiB). Optional LAN inference path prepared for separate approval only."
+      "lifecycle": "review",
+      "scope": "PR #2455: truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only; explainer used only when ready; limits unchanged. No model accepted on the Pi (AI-03 #2280); LAN inference option drafted for separate approval only."
     },
     {
       "issue": 2452,

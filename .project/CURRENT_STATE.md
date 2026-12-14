@@ -29,8 +29,20 @@ The header groups initials with the signed-in name and Ukrainian role. The exit 
   - totals and matches per sensor and overall;
   - «скільки разів» and durations asked about, not estimated.
 - **Backlog #2439.** The daily report scheduler retries a retired cabinet's profile every minute with a traceback (seen in the service log, read-only). It is a backend fix for the next backend window.
-- **On the installation:** `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp` (entry release #2444, assistant on; `f896f8b2` is its rollback). It predates #2438, so neither #2438 nor #2440 is deployed.
-- **Next:** merge #2447, then #2441 and #2442; one verified update package after them.
+- **#2441 merged** (#2453, `23dc1581`, 17/17 checks, Codex review clean on `0103dd4c`):
+  - the «AI Асистент» button sits in the shared top bar of every authorised page (never over a page's controls);
+  - a side panel with the page's context chips (page, cabinet, sensors, period, metric) and a switch to ignore them;
+  - no assistant request before the first question;
+  - a page-derived period is named «період сторінки …»; a context change never continues the previous cabinet's conversation.
+- **#2440 still in PR #2447.** Codex review rounds keep finding condition edge cases. Each one is fixed to refuse or ask rather than give a wrong number: quality filters, a statistic beside a count, clock windows, range wording.
+- **#2442 in PR #2455:**
+  - a truthful model status (absent, no model, refused, busy, ready);
+  - an authenticated same-origin explainer used only for an accepted, ready model.
+  - No model is accepted for the Pi. The LAN option is a proposal for the owner (`docs/operations/ai-runtime/lan-inference-option.md`).
+- **On the installation:** `c97d16c9` / `AIMkWFI58z2hZ09x2omDA` (profile release #2452 by another session, assistant on; `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp` is its rollback). It contains none of #2438, #2440, #2441, #2442.
+- **Next:**
+  - merge #2447 and #2455;
+  - then one verified frontend update package built from `main` with the assistant on, for the owner's approval.
 
 ## 2026-12-14 — Shared monitoring entry deployed (#2444)
 

@@ -6992,12 +6992,14 @@
       2442
     ],
     "merged": {
-      "2438": "db17ee8e"
+      "2438": "db17ee8e",
+      "2441": "23dc1581 (PR #2453)"
     },
     "in_review": {
-      "2440": "PR #2447"
+      "2440": "PR #2447",
+      "2442": "PR #2455"
     },
-    "live_on_installation": "ad41bb32 / h3EZdJmhdfh0MZyxPTphp (entry release #2444, assistant on; rollback f896f8b2 / DAzOp9KloHNSRkmgqe5Ox); it predates #2438, so none of #2438, #2440 is deployed",
+    "live_on_installation": "c97d16c9 / AIMkWFI58z2hZ09x2omDA (profile release #2452, assistant on; rollback ad41bb32 / h3EZdJmhdfh0MZyxPTphp); none of #2438, #2440, #2441, #2442 is deployed",
     "model": "no model accepted on the Pi (AI-03 #2280); Qwen3-1.7B Q3_K_M is a LAN candidate only, not accepted"
   },
   "operator_profile_2450": {
