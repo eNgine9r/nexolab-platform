@@ -1,3 +1,7 @@
+## 2026-12-14 — Monitoring Pi staging (#2471)
+
+#2472 is resolved by #2473. #2471 remains blocked. The two verified software packages are staged. No independent backup medium or mounted share was available. The earlier rehearsal covered a different image. Before switching, obtain the protected Backup Lite plan, rehearse the exact candidate on a fresh restored copy and verify independent custody of that encrypted set under ADR 0014. Then recheck the backend window and old UI identity, activate only the server and verify ingestion before the shared UI preview and switch. Keep #2464 and #2467 separate.
+
 ## 2026-12-14 — Shared door release (#2471, #2472)
 
 Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN.
