@@ -211,6 +211,8 @@ function comparatorBounds(text: string): {
 
 /** A value in words («five», «п'ять», «мінус два»): never read as a number here, so a condition with it is refused. */
 // #2447 review: number words by their patterns too (-ty, -teen, -десят, -сот), so «below sixty» is never left unread
+/** The zero words the number reader (`NUMBER`) reads as 0: «zero», «нуль», «нуля». */
+const ZERO_WORD = String.raw`(?:zero|нул[ья])(?![\p{L}])`;
 const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|\p{L}+ty(?:-\p{L}+)?|hundred|thousand|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|дев['ʼ’]?ян\p{L}*|сто|ста|\p{L}*сот\p{L}*|тисяч\p{L}*)(?![\p{L}])`;
 /**
  * #2447 review: the sign of the value said in words is a comparison with 0 °C. Groups: 1 at or above it
@@ -754,15 +756,19 @@ function extractFromText(text: string): PredicateResult {
   }
   // #2447 review: a value written in words with a unit («at five °C», «при п'яти градусах») is not read; it is refused,
   // never dropped for an unconditional count
-  if (new RegExp(String.raw`(?<![\p{L}])${NUMBER_WORD}${CELSIUS}(?![\p{L}])`, "iu").test(text)) {
+  // (#2447 review: the zero words the number reader reads, «below zero °C», «нижче нуля градусів», are read)
+  if (
+    new RegExp(String.raw`(?<![\p{L}])(?!${ZERO_WORD})${NUMBER_WORD}${CELSIUS}(?![\p{L}])`, "iu").test(text)
+  ) {
     return { problem: "unreadable" };
   }
   // #2447 review: any temperature unit without digits before it («at sixty °C», «при дев'яноста градусах») states a
   // value in words the list above may not know; it is refused, never dropped
   if (
-    /(?<![\d.,]\s*)(?<!(?:degrees?|градус\p{L}*)\s+)(?:°|℃|градус\p{L}*|degrees?|celsius|цельсія)/iu.test(
-      text,
-    )
+    new RegExp(
+      String.raw`(?<![\d.,]\s*)(?<!(?<![\p{L}])${ZERO_WORD}\s*)(?<!(?:degrees?|градус\p{L}*)\s+)(?:°|℃|градус\p{L}*|degrees?|celsius|цельсія)`,
+      "iu",
+    ).test(text)
   ) {
     return { problem: "unreadable" };
   }

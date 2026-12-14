@@ -512,6 +512,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       expect([question, text(question)]).toEqual([question, "problem:complex"]);
     }
     expect(text("how many readings below zero")).toBe("t < 0 °C");
+    // #2447 review: a zero word with its unit is read
+    expect(text("How many temperature readings of CoolesSlim were below zero °C yesterday?")).toBe(
+      "t < 0 °C",
+    );
+    expect(text("скільки замірів нижче нуля градусів")).toBe("t < 0 °C");
+    expect(text("how many readings at five °C")).toBe("problem:unreadable");
     // #2447 review: an exclusion of a value in words or digits beside any form refuses the whole condition
     for (const question of [
       "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
