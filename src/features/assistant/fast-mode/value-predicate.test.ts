@@ -388,6 +388,13 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "скільки мінусових і плюсових замірів",
       "how many readings were negative or missing",
       "how many readings above negative yesterday",
+      // an exclusion beside the sign is never dropped
+      "How many temperature readings of CoolesSlim were negative but not -5 yesterday?",
+      "how many readings were negative except -5",
+      "how many readings were negative but not zero",
+      "скільки мінусових замірів, але не -5",
+      "скільки мінусових замірів, крім мінус п'яти",
+      "how many positive readings other than 4",
     ]) {
       expect([question, text(question)]).toEqual([question, "problem:complex"]);
     }

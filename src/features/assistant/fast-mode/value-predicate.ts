@@ -411,8 +411,14 @@ function extractFromText(text: string): PredicateResult {
     // another condition beside the sign («negative and below -5 °C», «мінусові і плюсові») is never dropped; «not
     // negative», «не мінусові» exclude it; «or missing» joins an alternative; «above negative» compares it
     if (other !== null) return "problem" in other ? other : { problem: "complex" };
+    // #2447 review: nor is what is left beside it: an unread value or comparison sign («negative but not -5», «except
+    // zero») or an exclusion or negation after it («крім мінус п'яти», «other than 4») refuses the whole condition
     if (
       negatedBefore(text, sign.index) ||
+      leavesUnreadValue(blanked) ||
+      /(?<![\p{L}])(?:not|never|except|excluding|without|apart\s+from|other\s+than|не|ні|крім|окрім|без|за\s+винятком|виключаючи)(?![\p{L}])|n't/u.test(
+        text.slice(sign.index + sign[0].length),
+      ) ||
       /(?<![\p{L}])(?:або|or|поза|outside)(?![\p{L}])/u.test(text) ||
       new RegExp(String.raw`${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+)?$`, "iu").test(
         text.slice(0, sign.index),

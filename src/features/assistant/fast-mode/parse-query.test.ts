@@ -1981,6 +1981,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ]) {
       expect([question, parseQuery(question, CONTEXT).unsupported ?? []]).toEqual([question, ["condition"]]);
     }
+    // #2447 review: an exclusion beside the sign refuses the whole condition, never counts all negative readings
+    const excluded = parseQuery(
+      "How many temperature readings of CoolesSlim were negative but not -5 yesterday?",
+      CONTEXT,
+    );
+    expect(excluded).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(excluded.predicate).toBeUndefined();
     // #2447 review: a whole period named with «a» is the period, not a breakdown
     for (const question of [
       "Average temperature of CoolesSlim for a day?",
