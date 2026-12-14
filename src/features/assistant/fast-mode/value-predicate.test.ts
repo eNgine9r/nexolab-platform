@@ -157,6 +157,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       text("How many temperature readings of CoolesSlim between 2 and 4 °C and at 277 K yesterday?"),
     ).toBe("problem:unit");
     expect(text("How many readings at 3 ± 1 °C and at 277 K?")).toBe("problem:unit");
+    // #2447 review: the unit may stand on the first endpoint of a range
+    expect(text("How many temperature readings of CoolesSlim between 2 °C and 4 yesterday?")).toBe(
+      "2 ≤ t ≤ 4 °C",
+    );
+    expect(text("Скільки замірів від 2 °C до 4 за добу?")).toBe("2 ≤ t ≤ 4 °C");
     // #2447 review: a negation a few words before a range negates it
     for (const negated of [
       "How many temperature readings of CoolesSlim not in the range 2–4 °C yesterday?",

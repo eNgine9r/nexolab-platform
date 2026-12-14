@@ -1922,6 +1922,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("And below 0 °C?", { ...CONTEXT, previous: aboveFive }).equipmentRef).toBe(
       aboveFive.equipmentRef,
     );
+    // #2447 review: «between 2 °C and 4» is a value range, not calendar boundaries
+    expect(
+      parseQuery("How many temperature readings of CoolesSlim between 2 °C and 4 yesterday?", CONTEXT),
+    ).toMatchObject({
+      intent: "temperature_statistics",
+      aggregation: ["count"],
+      predicate: { comparator: "between", low: 2, high: 4 },
+    });
     // #2447 review: «within 6 hours» is the period of a threshold count, not a tolerance
     expect(
       parseQuery("How many temperature readings of CoolesSlim above 5 °C within 6 hours?", CONTEXT),

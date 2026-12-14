@@ -184,16 +184,25 @@ const NEGATED_COMPARATOR = new RegExp(
  */
 const RANGE_SOURCE = String.raw`(?:(?<![\p{L}])(між|between|від|from|діапазон\p{L}*|range)\s+(?:з\s+|of\s+)?)?(?<![\p{L}\p{N}.,:])(${NUMBER})${CELSIUS}?\s*(\s(?:і|й|та|and|до|to|по)\s|[-–—]|\.\.\.?|…)\s*(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${CELSIUS})?(${OTHER_UNIT})?`;
 
+/** #2447 review: a range carries a temperature unit on either endpoint («2–4 °C», «between 2 °C and 4»). */
+function rangeHasUnit(match: RegExpExecArray | string[]): boolean {
+  if (match[5]) return true;
+  const low = new RegExp(String.raw`^(?:${NUMBER})${CELSIUS}`, "iu");
+  const text = match[0];
+  const start = text.indexOf(match[2] ?? "");
+  return start >= 0 && low.test(text.slice(start));
+}
+
 /**
  * #2447 review: the question without the value ranges the condition reads (a prefix or a unit makes it one), so the
  * period is parsed from the rest — one grammar for reading and removing them.
  */
 export function withoutValueRanges(question: string): string {
-  return question.replace(new RegExp(RANGE_SOURCE, "giu"), (match, prefix: string | undefined, ...groups) => {
-    // #2447 review: only a range with a temperature unit is a value range; «from 10 to 12» may be clock hours
-    const unit = groups[3] as string | undefined;
-    void prefix;
-    return unit ? " " : match;
+  return question.replace(new RegExp(RANGE_SOURCE, "giu"), (...args: unknown[]) => {
+    // #2447 review: only a range with a temperature unit (on either endpoint) is a value range; «from 10 to 12» may be
+    // clock hours
+    const groups = args.slice(0, 7).map((value) => (typeof value === "string" ? value : "")) as string[];
+    return rangeHasUnit(groups) ? " " : groups[0];
   });
 }
 
@@ -353,12 +362,13 @@ function extractFromText(text: string): PredicateResult {
   const exclusive = /(?:строго|не\s+включно|виключно\s+межі|exclusive|strictly)/u.test(text);
   // a range: «між 2 і 4 °C», «від 2 до 4 градусів», «between 2 and 4 °C», «2-4 °C», «у діапазоні 2…4 °C»
   const range = new RegExp(RANGE_SOURCE, "iu").exec(text);
-  if (range && (range[1] || range[5])) {
+  const rangeUnit = range ? rangeHasUnit(range) : false;
+  if (range && (range[1] || rangeUnit)) {
     if (range[6]) return { problem: "unit" };
     // #2447 review: «між 2 і 4», «from 10 to 12» without a unit may be clock hours or degrees. Beside another,
     // readable condition («above 5 °C from 10 to 12») it is the period and the condition is read without it; alone
     // the unit is asked for
-    if (!range[5]) {
+    if (!rangeUnit) {
       const blanked = `${text.slice(0, range.index)}${" ".repeat(range[0].length)}${text.slice(range.index + range[0].length)}`;
       const other = extractFromText(blanked);
       if (other) return other;
