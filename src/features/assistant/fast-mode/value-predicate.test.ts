@@ -200,6 +200,16 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       text("How many temperature readings of CoolesSlim between 2 and 4 °C from 10 to 12 yesterday?"),
     ).toBe("2 ≤ t ≤ 4 °C");
     expect(text("Скільки замірів 25 ± 0,5 °C з 10 до 12 вчора?")).toBe("25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)");
+    // #2447 review: every hour-only clock the period parser reads is the period's, never a value
+    for (const clock of [
+      "How many temperature readings of CoolesSlim above 5 °C from 10 today?",
+      "Скільки замірів вище 5 °C сьогодні від 8?",
+      "How many readings above 5 °C until 8 today?",
+      "How many readings above 5 °C since 8 pm yesterday?",
+      "Скільки замірів вище 5 °C з 8 вечора вчора?",
+    ]) {
+      expect([clock, text(clock)]).toEqual([clock, "t > 5 °C"]);
+    }
     // #2447 review: a decimal without its integer part is refused, never dropped
     expect(text("How many temperature readings of CoolesSlim at .5 °C yesterday?")).toBe(
       "problem:unreadable",

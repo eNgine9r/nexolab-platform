@@ -1,3 +1,5 @@
+import { withHourOnlyClocks } from "./clock-words";
+
 /**
  * #2440 (AI-06): the value condition of a sample count — «з них температура була 25 градусів», «вище 5,5 °C»,
  * «між 2 і 4 °C», «25 ± 0,5 °C». The condition is read exactly as written (comparator, threshold, unit, inclusive or
@@ -68,7 +70,9 @@ type Bound = {
  * 115-2» are never read as thresholds.
  */
 function lower(text: string): string {
-  return text
+  // #2447 review: the hour-only clock times the period parser reads («from 10 today», «8 вечора») become «HH:00» and
+  // are removed with the other times below, never read as a temperature value
+  return withHourOnlyClocks(text)
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[–—]/gu, "-")
