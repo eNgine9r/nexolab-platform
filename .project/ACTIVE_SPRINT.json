@@ -46,10 +46,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "h3EZdJmhdfh0MZyxPTphp",
-    "frontend_release": "Unified LAN and Google-protected frontend at ad41bb32 build h3EZdJmhdfh0MZyxPTphp (#2444)",
-    "frontend_rollback_release": "Previous unified frontend f896f8b20d0faef8e3a1c1d5327a07d3802cffba build DAzOp9KloHNSRkmgqe5Ox",
-    "frontend_runtime_evidence": "Operator Broker receipts 1174 (HTTPS_FRONTEND_PREPARE_PASS) and 1175 (HTTPS_FRONTEND_GREEN). LAN and loopback identity match. Anonymous protected requests redirect to OAuth. Checked 2026-12-14T07:59:12Z.",
+    "frontend_build_id": "AIMkWFI58z2hZ09x2omDA",
+    "frontend_release": "Operator profile on the shared LAN and Google-protected frontend at c97d16c9 build AIMkWFI58z2hZ09x2omDA (#2452)",
+    "frontend_rollback_release": "Previous shared UI ad41bb325ba5618b541b6dcb20d683c33088de47 build h3EZdJmhdfh0MZyxPTphp",
+    "frontend_runtime_evidence": "Operator Broker receipts 1177 (HTTPS_FRONTEND_PREPARE_PASS) and 1178 (HTTPS_FRONTEND_GREEN). Shared identity confirmed, anonymous boundaries retained, collector and telemetry healthy at 2026-12-14T09:05:07Z.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -69,10 +69,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "ad41bb325ba5618b541b6dcb20d683c33088de47",
-    "frontend_https_build_id": "h3EZdJmhdfh0MZyxPTphp",
+    "frontend_source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+    "frontend_https_build_id": "AIMkWFI58z2hZ09x2omDA",
     "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
-    "frontend_https_source_sha": "ad41bb325ba5618b541b6dcb20d683c33088de47"
+    "frontend_https_source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2"
   },
   "selection": {
     "active_work_package": {
@@ -210,10 +210,29 @@
       "scope": "Complete the existing runtime adapter (#2347/#2281/#2282): same-origin authenticated route, bounded verified facts only, truthful status (absent/no_model/ready/busy/refused/error), cancellation and fallback. No model is accepted on the Pi (AI-03 #2280); limits unchanged (1 core, MemoryMax 1 GiB, swap 0, reserve ≥ 512 MiB). Optional LAN inference path prepared for separate approval only."
     },
     {
+      "issue": 2452,
+      "title": "Release the operator profile on both gateways",
+      "branch": "docs/2452-profile-release-evidence",
+      "lifecycle": "completed",
+      "scope": "Owner-approved shared frontend activation and verification for #2450.",
+      "evidence": {
+        "source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+        "build_id": "AIMkWFI58z2hZ09x2omDA",
+        "package_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+        "workflow_run": 49244419054,
+        "artifact": 16729619550,
+        "prepare_receipt": 1177,
+        "execute_receipt": 1178,
+        "rollback_source": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+        "rollback_build": "h3EZdJmhdfh0MZyxPTphp",
+        "scope": "Shared UI only. Chrome confirmed the initials, Ukrainian role and sign-out action without the placeholder on the live dashboard using an existing signed-in session. No new Google sign-in or physical network interruption."
+      }
+    },
+    {
       "issue": 2450,
       "title": "Present the signed-in operator without the default organization placeholder",
       "branch": "feat/2450-operator-profile",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "scope": "Shared header identity and sign-out, settings, scheme access information, Ukrainian role labels and regression checks. Preserve real organizations, exact membership IDs and pending action guards.",
       "evidence": {
         "source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
@@ -224,7 +243,8 @@
         "ci_run": 49244371597,
         "installed_baseline": "ad41bb325ba5618b541b6dcb20d683c33088de47",
         "verification": "ARM64 source, build, SHA-256, 12 manifest items, public and same-origin runtime contracts verified. Rollback and live identity must match before site activation."
-      }
+      },
+      "release_issue": 2452
     },
     {
       "issue": 2444,
