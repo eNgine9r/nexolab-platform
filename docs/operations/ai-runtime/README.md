@@ -6,10 +6,10 @@ Status: **source and tests only; not installed on the Raspberry Pi.** It is opti
 
 `nexolab-ai-runtime.py` is a standard-library service bound to `127.0.0.1:8095`. It sits in front of an on-demand local model server (llama.cpp `llama-server` on `127.0.0.1:8096`). Two endpoints:
 
-| Endpoint           | Purpose                                                                                                                                                                                                            |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /status`      | runtime version, engine, the model file with its SHA-256, size and whether it is the accepted one, model configured or not, model server running, disabled reason, start failures, busy, current governor refusals |
-| `POST /v1/explain` | the assistant's `ExplainRequest` (`lang`, `instructions`, `question`, ≤ 40 facts of ≤ 300 characters) → `{text}`; the facts travel as a data block in the user message, never in the instructions                  |
+| Endpoint           | Purpose                                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /status`      | model configured or not, model server running, disabled reason, start failures, busy, current governor refusals                                                                                   |
+| `POST /v1/explain` | the assistant's `ExplainRequest` (`lang`, `instructions`, `question`, ≤ 40 facts of ≤ 300 characters) → `{text}`; the facts travel as a data block in the user message, never in the instructions |
 
 ## Resource Governor
 
@@ -51,10 +51,6 @@ None is accepted for the Pi (AI-03, #2280):
 
 Without `NEXOLAB_AI_MODEL` and `NEXOLAB_AI_LLAMA_SERVER`, both local files set in the unit, every request answers `no_model`. Nothing is downloaded at runtime; model weights never go into Git.
 
-**Digest pin (#2442).** The runtime measures the model file's SHA-256 once when it starts. Unless that digest equals `NEXOLAB_AI_MODEL_SHA256`, the accepted digest pinned after AI-03 and AI-10 acceptance, the model server is disabled and the status says why. A started service is never reported as a ready model.
-
-Because no model fits the Pi, the optional LAN inference node is described for the owner's decision in `lan-inference-option.md`.
-
 ## Owner installation (later, separate approval)
 
 1. Copy the script to `/usr/local/lib/nexolab-ai-runtime/` (root, 0755) and the unit to `/etc/systemd/system/`.
@@ -65,5 +61,5 @@ Because no model fits the Pi, the optional LAN inference node is described for t
 
 - The limits on the target host.
 - A model on the Pi.
-- The frontend adapter end to end on the Pi. #2442 adds the same-origin routes `GET /api/assistant/runtime` (truthful state) and `POST /api/assistant/explain`. Both check the session and both assistant permissions with the Telemetry API on every request, accept only the fixed instructions, a bounded question and at most 40 bounded facts, and reach this runtime over loopback only. They are covered by contract tests with synthetic data only.
+- The frontend adapter: a separate work package wires the assistant's `Explainer` to `/v1/explain` through a server-side route.
 - Offline and endurance acceptance (AI-10).

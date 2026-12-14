@@ -218,27 +218,6 @@ if monitoring degrades.
 
 Coordination parent: #2272. Added 2026-12-11; the snapshot above remains the dated 2026-11-19 inventory.
 
-### E11 — Product Owner priority: NEXOLAB Contextual AI Assistant (2026-12-14)
-
-**Goal.** A full local engineering assistant on every authorised NEXOLAB page. It understands the page, the equipment, the sensors, the selected parameters and the period of analysis, and answers mathematical, statistical, conditional and contextual questions in Ukrainian correctly, not with template answers.
-
-**Constraints.**
-
-- The existing AI Lite architecture is used.
-- No number is invented: Fast Engineering Mode stays authoritative for every calculation.
-- A local language model is connected only after real accuracy and resource acceptance. The Resource Governor limits are not loosened.
-- If no model passes the Raspberry Pi limits, a LAN inference option is prepared for separate approval.
-- The result is one verified update package; nothing reaches the installation without the owner's approval.
-- Independent backup tasks wait.
-
-| Step | Work Package                                                     | State on 2026-12-14                                                                                                        |
-| ---- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Current Work Package: superheat and subcooling over a period     | merged #2438 (`db17ee8e`)                                                                                                  |
-| 1    | #2440 Conditional measurement counts                             | PR #2447: explicit conditions, raw-reading counts with the server's identity and time rules, follow-ups; in CI and review  |
-| 2    | #2441 Global contextual assistant panel                          | merged #2453 (`23dc1581`): top-bar launcher, side panel, typed allow-listed page context, no request before a question     |
-| 3    | #2442 Local model through an authenticated same-origin explainer | PR #2455: truthful runtime status, explainer only for an accepted ready model; none accepted on the Pi; LAN option drafted |
-| 4    | One verified update package                                      | after #2440–#2442: a frontend artifact with its gates, rollback and the owner's approval                                   |
-
 ### E10 — Product Owner priority change: AI Assistant activation (2026-12-13)
 
 **Goal.** Open NEXOLAB, go to «AI Асистент», ask in Ukrainian and get a reliable answer about real refrigeration equipment.
@@ -251,15 +230,15 @@ Coordination parent: #2272. Added 2026-12-11; the snapshot above remains the dat
 
 **Package.** `docs/operations/ai-lite-activation-package.md`.
 
-| Step | Work Package                                                                               | State on 2026-12-13                                                                                                                                                                              |
-| ---- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1    | Compatibility with the deployed backend `75ceb465` (no aggregated history, no meter links) | done: statistics, comparisons, charts and data quality read raw history with the server's algorithm (#2423); energy says it arrives with the backend                                             |
-| 2    | Build switch in the release (AI-11)                                                        | done: `assistant` input of the Frontend Release Artifact workflow (#2424); the artifact format is unchanged                                                                                      |
-| 3    | Same-origin ARM64 frontend with the assistant on                                           | built and verified: `f896f8b2`, ZIP `d6cb02fc…`, build `DAzOp9KloHNSRkmgqe5Ox`, staged in the broker inbox (supersedes `41f3377e`)                                                               |
-| 4    | Activation (`deploy.https-frontend`, LAN and `:443` together)                              | waiting for the owner's approval in words                                                                                                                                                        |
-| 5    | AI-10 acceptance on the installation                                                       | after the switch: the operator's eight questions in the package, resource baseline before and after                                                                                              |
-| 6    | AI-06 remainder                                                                            | rule-based conclusion merged (#2426); superheat, subcooling and saturation temperatures over a period from the server's values at evenly spaced moments (#2283); energy after the backend window |
-| 7    | AI-03 / AI-04                                                                              | no model fits the Pi; the runtime and Resource Governor stay uninstalled; an optional LAN inference node (Qwen3-1.7B class) is a separate decision                                               |
+| Step | Work Package                                                                               | State on 2026-12-13                                                                                                                                  |
+| ---- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | Compatibility with the deployed backend `75ceb465` (no aggregated history, no meter links) | done: statistics, comparisons, charts and data quality read raw history with the server's algorithm (#2423); energy says it arrives with the backend |
+| 2    | Build switch in the release (AI-11)                                                        | done: `assistant` input of the Frontend Release Artifact workflow (#2424); the artifact format is unchanged                                          |
+| 3    | Same-origin ARM64 frontend with the assistant on                                           | built and verified: `f896f8b2`, ZIP `d6cb02fc…`, build `DAzOp9KloHNSRkmgqe5Ox`, staged in the broker inbox (supersedes `41f3377e`)                   |
+| 4    | Activation (`deploy.https-frontend`, LAN and `:443` together)                              | waiting for the owner's approval in words                                                                                                            |
+| 5    | AI-10 acceptance on the installation                                                       | after the switch: the operator's eight questions in the package, resource baseline before and after                                                  |
+| 6    | AI-06 remainder                                                                            | rule-based conclusion merged (#2426); superheat and subcooling over a period, energy after the backend window                                        |
+| 7    | AI-03 / AI-04                                                                              | no model fits the Pi; the runtime and Resource Governor stay uninstalled; an optional LAN inference node (Qwen3-1.7B class) is a separate decision   |
 
 ### E9 — Product Owner directive «FULL AUTONOMOUS ENGINEERING MODE» (2026-12-12)
 

@@ -6,11 +6,11 @@
   "timestamp": "2026-12-14T20:18:46Z",
   "actor": "Codex",
   "door_install_2471": {
-    "kiosk_sha256": "947d4d5a143ac3828e3056903156ab7657315f3b26bdb73d53c7cf4bc9700fa4",
+    "kiosk_sha256": "4b935adbbfca50598e5e7611ecb359299726ba5ff9ba37733a1c0d10513112a9",
     "branch": "fix/2472-door-kiosk-release",
     "shipping_ui_base": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
     "arm64_bundle_run": 49380681156,
-    "verification": "73 focused tests passed after the first-login correction. Recheck the same-origin public contract and protected builds. No change to the release scanner.",
+    "verification": "74 focused tests including re-entry, cancellation and receipt. Both public contracts passed without changing the scanner. Use the overlay from the reviewed PR head, separate from the UI-only candidate 6f302437.",
     "site_gate": "Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN."
   },
   "door_workspace_2469": {

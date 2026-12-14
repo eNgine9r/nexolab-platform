@@ -182,7 +182,7 @@ it("closes only a pending window on expiry, never the window that delivered a pr
   expect(popup.close).toHaveBeenCalledTimes(1);
 });
 
-it("announces a pending selection only on fresh idle polls until the popup replies", () => {
+it("keeps discovery available across a remount and stops after cancellation", () => {
   const { popup, report, click, send } = kiosk();
   report();
   click("open");
@@ -191,12 +191,28 @@ it("announces a pending selection only on fresh idle polls until the popup repli
   report();
   expect(popup.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "nexolab.door.discover" }, monitor);
   send(hello);
+  const challenge = popup.postMessage.mock.calls[1][0];
+  expect(challenge.type).toBe("nexolab.door.ready");
   report();
-  expect(popup.postMessage).toHaveBeenCalledTimes(2);
-  expect(popup.postMessage.mock.calls[1][0].type).toBe("nexolab.door.ready");
+  expect(popup.postMessage).toHaveBeenLastCalledWith({ type: "nexolab.door.discover" }, monitor);
+  send(hello);
+  expect(popup.postMessage).toHaveBeenLastCalledWith(challenge, monitor);
   click("cancel");
   report();
-  expect(popup.postMessage).toHaveBeenCalledTimes(2);
+  expect(popup.postMessage).toHaveBeenCalledTimes(4);
+});
+
+it("stops discovery after receipt even when the window is still open", () => {
+  const { popup, report, handshake, send } = kiosk();
+  const selected = handshake();
+  report();
+  send(selected);
+  report();
+  expect(popup.postMessage).toHaveBeenCalledTimes(3);
+  expect(popup.postMessage).toHaveBeenLastCalledWith(
+    { type: "nexolab.door.received", nonce: selected.nonce },
+    monitor,
+  );
 });
 
 it("binds a one-use challenge to the opened window, exact origin and organization", () => {
