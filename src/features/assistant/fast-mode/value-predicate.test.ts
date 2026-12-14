@@ -171,6 +171,9 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     );
     // #2447 review: «within 6 hours» is the period, never a tolerance width
     expect(text("How many temperature readings of CoolesSlim above 5 °C within 6 hours?")).toBe("t > 5 °C");
+    expect(text("How many temperature readings of CoolesSlim above 5 °C within 12 hours?")).toBe("t > 5 °C");
+    expect(text("Скільки замірів вище 5 °C протягом 24 годин?")).toBe("t > 5 °C");
+    expect(text("скільки замірів 25 ± 0,5 °C")).toBe("25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)");
     // #2447 review: «from 10 to 12» alone is the clock window of an unconditional count
     expect(text("How many temperature readings of CoolesSlim from 10 to 12 yesterday?")).toBe("none");
     // #2447 review: an alternative without its unit is still an alternative

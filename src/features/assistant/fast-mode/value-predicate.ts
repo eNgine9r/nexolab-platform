@@ -321,9 +321,9 @@ function extractFromText(text: string): PredicateResult {
   }
   // #2447 review: «або», «поза» join or exclude conditions; one of them alone is never the answer
   const disjunction = /(?<![\p{L}])(?:або|or|поза|outside|за\s+межами)(?![\p{L}])/u.test(text);
-  // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5» (#2447 review: the width is never a duration, «within 6 hours»)
+  // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5» (#2447 review: the width is a whole number, never a duration, «within 6 hours», «within 12 hours»)
   const tolerance = new RegExp(
-    String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${CELSIUS}?\s*(?:±|\+\/-|\+-|з\s+допуском|with\s+a\s+tolerance\s+of|within)\s*(\d+(?:[.,]\d+)?)${NOT_A_THRESHOLD}${CELSIUS}?(${OTHER_UNIT})?`,
+    String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${CELSIUS}?\s*(?:±|\+\/-|\+-|з\s+допуском|with\s+a\s+tolerance\s+of|within)\s*(\d+(?:[.,]\d+)?)(?![\d.,]*\d)${NOT_A_THRESHOLD}${CELSIUS}?(${OTHER_UNIT})?`,
     "iu",
   ).exec(text);
   if (tolerance) {
