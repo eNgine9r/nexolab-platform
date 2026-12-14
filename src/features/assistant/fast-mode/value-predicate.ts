@@ -162,7 +162,7 @@ function comparatorBounds(text: string): {
   }
   // «8 °C і вище», «8 or more»: the comparator after the number
   const after = new RegExp(
-    String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${NOT_A_THRESHOLD}(${CELSIUS})?\s+(?:і|й|та|або|чи|and|or)\s+(вище|більше|нижче|менше|above|more|higher|below|less|lower)(?![\p{L}])`,
+    String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${NOT_A_THRESHOLD}(${CELSIUS})?\s+(?:і|й|та|або|чи|and|or)\s+(вище|більше|тепліше|нижче|менше|холодніше|above|more|higher|greater|warmer|hotter|up|upwards?|over(?!\s+(?:the\s+)?(?:last|past|previous|\d))|below|less|lower|fewer|colder|cooler|down|downwards?|under)(?![\p{L}])`,
     "giu",
   );
   let postfixNegated = false;
@@ -186,7 +186,10 @@ function comparatorBounds(text: string): {
       rejected = true;
       continue;
     }
-    const up = /^(?:вище|більше|above|more|higher)$/u.test(match[3]);
+    // #2447 review: «and up», «and warmer», «і тепліше» are lower bounds; «and down», «and colder» upper ones
+    const up = /^(?:вище|більше|тепліше|above|more|higher|greater|warmer|hotter|up|upwards?|over)$/iu.test(
+      match[3],
+    );
     bounds.push({ kind: up ? "lower" : "upper", value, inclusive: true, at: start });
   }
   // #2447 review: a comparator left over after the readable bounds («… and below five °C») is a condition that
@@ -471,6 +474,18 @@ export function extractValuePredicate(question: string): PredicateResult {
   // #2447 review: an exclusion of a value in digits or words («but not ten», «але не десять», «а не 10», «except minus
   // five») is never dropped beside any form
   if (EXCLUDED_VALUE.test(text) || NEGATION_OR_HEDGE.test(text)) return { problem: "complex" };
+  // #2447 review: an equality read beside a comparison word the grammar did not take («were 5 °C, not more», «5 °C and
+  // up» before it was read) is never counted as the stated value alone; «over the last 6 hours» names the period
+  if (
+    result !== null &&
+    result.predicate.comparator === "eq" &&
+    result.predicate.tolerance === null &&
+    /(?<![\p{L}])(?:more|less|higher|lower|greater|fewer|warmer|colder|hotter|cooler|up|down|upwards?|downwards?|above|below|over|under|least|most|вище|нижче|більше|менше|тепліше|холодніше|понад|щонайменше|щонайбільше)(?![\p{L}])/iu.test(
+      text.replace(PERIOD_OVER, " "),
+    )
+  ) {
+    return { problem: "complex" };
+  }
   // #2447 review: an inclusion said for one endpoint («lower bound exclusive», «верхня межа включно»), in interval
   // notation («[2; 4)») or that does not fit the bounds read («вище 8 °C включно», «at least 8 exclusive», «25 ± 0,5
   // не включно») is refused, never applied to other bounds than stated

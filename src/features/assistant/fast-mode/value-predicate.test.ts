@@ -650,13 +650,21 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ["how many readings greater than or equal to 2 °C and below 8 °C", "2 ≤ t < 8 °C"],
       ["how many readings 5 °C or more and below 10 °C", "5 ≤ t < 10 °C"],
       ["скільки замірів більше або дорівнює 2 і нижче 8 °C", "2 ≤ t < 8 °C"],
+      // #2447 review: a comparison after the value in any supported word
+      ["How many temperature readings of CoolesSlim were 5 °C and up yesterday?", "t ≥ 5 °C"],
+      ["how many readings 5 °C and warmer", "t ≥ 5 °C"],
+      ["скільки замірів 5 °C і тепліше", "t ≥ 5 °C"],
+      ["how many readings 2 °C and colder", "t ≤ 2 °C"],
+      ["how many readings 2 °C and down", "t ≤ 2 °C"],
+      ["how many readings were 5 °C over the last 6 hours", "t = 5 °C (збережене значення, без округлення)"],
     ];
     for (const [question, expected] of cases)
       expect([question, text(question)]).toEqual([question, expected]);
-    // a real alternative stays refused
+    // a real alternative, or an equality beside a comparison word, stays refused
     for (const question of [
       "how many readings above 5 °C or below 2 °C",
       "скільки замірів нижче 2 або вище 8 °C",
+      "how many readings were 5 °C, not more",
     ]) {
       expect([question, text(question)]).toEqual([question, "problem:complex"]);
     }
