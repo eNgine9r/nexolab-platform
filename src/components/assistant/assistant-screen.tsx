@@ -103,7 +103,7 @@ export function AssistantScreen({
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <Topbar
           title="AI Асистент"
           onMenuOpen={() => setSidebarOpen(true)}

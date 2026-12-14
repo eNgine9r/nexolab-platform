@@ -1438,3 +1438,65 @@ test("navigation follows a restricted selected membership on mobile and desktop"
     await context.close();
   }
 });
+
+test("desktop sidebar keeps its icon mode and viewer access without shrinking the mobile drawer", async ({
+  browser,
+}) => {
+  const context = await authenticatedContext(browser);
+  const page = await context.newPage();
+  const navigation = page.getByRole("navigation", { name: "Головна навігація" });
+  const sidebar = page.locator("aside").filter({ has: navigation });
+  const content = page.locator(".platform-content");
+  const charts = navigation.getByRole("link", { name: "Графіки", exact: true });
+  const chartsLabel = charts.getByText("Графіки", { exact: true });
+  const collapse = page.getByRole("button", { name: "Згорнути бічну панель", exact: true });
+  const expand = page.getByRole("button", { name: "Розгорнути бічну панель", exact: true });
+  const desktop = { width: 1280, height: 900 };
+  const expectDesktopWidth = async (width: number) => {
+    await expect(sidebar).toHaveCSS("width", `${width}px`);
+    await expect(content).toHaveCSS("padding-left", `${width}px`);
+  };
+  try {
+    await page.setViewportSize(desktop);
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(charts).toBeVisible();
+    await expectDesktopWidth(264);
+    await collapse.press("Enter");
+    await expectDesktopWidth(76);
+    await expect(navigation.getByRole("link", { name: "Огляд", exact: true })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(charts).toHaveAttribute("href", "/live");
+    for (const name of ["Камери", "Поштомати", "Обладнання"]) {
+      await expect(navigation.getByRole("link", { name, exact: true })).toHaveCount(0);
+    }
+    await charts.focus();
+    const tooltip = page.getByRole("tooltip");
+    await expect(tooltip).toHaveText("Графіки");
+    await expect(tooltip).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(tooltip).toBeHidden();
+    await expect(charts).toBeFocused();
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expectDesktopWidth(76);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Відкрити меню", exact: true }).click();
+    await expect(sidebar).toHaveCSS("width", "264px");
+    await expect(content).toHaveCSS("padding-left", "0px");
+    await expect(expand).toBeHidden();
+    await expect(chartsLabel).toBeInViewport();
+    // A visually hidden label can still intersect the viewport as a single pixel.
+    await expect.poll(() => chartsLabel.evaluate((label) => label.clientWidth)).toBeGreaterThan(20);
+    await sidebar.getByRole("button", { name: "Закрити меню", exact: true }).click();
+
+    await page.setViewportSize(desktop);
+    await expectDesktopWidth(76);
+    await expand.click();
+    await expectDesktopWidth(264);
+    await expect(chartsLabel).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});

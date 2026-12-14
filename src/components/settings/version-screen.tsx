@@ -240,7 +240,7 @@ export function VersionScreen() {
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <Topbar
           title="Версія NEXOLAB"
           onMenuOpen={() => setSidebarOpen(true)}

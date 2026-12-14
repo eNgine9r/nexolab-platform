@@ -53,7 +53,7 @@ function PlatformPageShellContent({
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <PlatformAccountTopbar title={title} onMenuOpen={() => setSidebarOpen(true)} />
         <main className="relative overflow-hidden p-3 sm:p-4 xl:p-5 2xl:p-6">
           <div className="pointer-events-none absolute -top-40 -right-24 h-[420px] w-[420px] rounded-full bg-blue-500/[0.07] blur-3xl" />
