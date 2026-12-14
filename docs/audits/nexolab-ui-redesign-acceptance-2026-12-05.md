@@ -43,7 +43,11 @@ Status on 2026-12-11, after the release of `ce27c7ff` on the LAN and `:443` (bef
   | Alerts Browser (A11)                                                      | 49159736653 | 1 passed      |
   | Security Browser (A5)                                                     | 49159739326 | 1 passed      |
 
-  The candidate is the AI Lite activation package (`docs/operations/ai-lite-activation-package.md`); it also carries the redesign of `main` since `42cb3a3a`. Site evidence still needs that release on the installation.
+  The candidate is the AI Lite activation package (`docs/operations/ai-lite-activation-package.md`); it also carries the redesign of `main` since `42cb3a3a`.
+
+- **Release `f896f8b2` on the installation (2026-12-14).** Since 06:38 UTC the LAN and `:443` report `f896f8b2` / `DAzOp9KloHNSRkmgqe5Ox` (Operator Broker 1.20.1, receipts 1165 and 1166).
+  - Post-release reads without a signed-in person pass: identity, pages, the sign-in gate, the WebSocket and live telemetry.
+  - These reads are not a scenario check; no site scenario is reported on this release yet.
 
 ## Scenarios
 
@@ -212,7 +216,7 @@ Not covered: nothing known.
 
 Nothing is left that a CI bench can show for the criteria as written. What remains needs the release on the installation or a person:
 
-1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked. The release is there since 2026-12-10 (`13496544` since the evening); the disconnection is agreed with the owner separately. Steps: `docs/operations/redesign-site-checks-2026-12.md`, section 8.
+1. **A6, no WAN.** Site check on the Raspberry Pi with the WAN blocked. The current release `f896f8b2` is there since 2026-12-14; the disconnection is agreed with the owner separately. Steps: `docs/operations/redesign-site-checks-2026-12.md`, section 8.
 2. **Every scenario on the Raspberry Pi and with a laboratory technician**, including the 5-second target of A1 and two operators on one scheme (A10). Steps and what to record: the same sheet, sections 1–7, and sections 11 (A3) and 12 (A4), added on 2026-12-10 so that every scenario has site steps. No result is entered here until a person has performed the check.
 3. **A9 with a real instrument.** Owner hardware acceptance (#1699), after DR #1428.
 
@@ -281,6 +285,7 @@ All of this evidence is on the release `8a162f49`. Nothing is reported yet on `1
 ## Not verified outside CI
 
 - The redesign is on the Raspberry Pi since 2026-12-10. Since 2026-12-11, 06:55 UTC the LAN and `:443` both report `ce27c7ff` (builds `WbQZ3lI3gD-0bA_qrpmvw` and `3NNd0NPEC4wprBm_V4JN7`); before, `13496544` from the evening of 2026-12-10, and `8a162f49` before that. Pages answer, the sign-in gate answers, telemetry keeps storing readings, and the served bundles contain the released code. Receipts and reads: `docs/operations/redesign-release-candidate.md`, the two «executed» sections. These are reads without a signed-in person; they are not a scenario check.
+- Since 2026-12-14, 06:38 UTC the LAN and `:443` report `f896f8b2` / `DAzOp9KloHNSRkmgqe5Ox`. The post-release reads (identity, pages, sign-in gate, WebSocket 101, live telemetry) are in `.project/CURRENT_STATE.md` and #2288. They too are reads without a signed-in person.
 - Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.
