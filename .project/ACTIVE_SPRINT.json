@@ -75,11 +75,16 @@
     "frontend_https_source_sha": "ad41bb325ba5618b541b6dcb20d683c33088de47"
   },
   "selection": {
-    "active_work_package": null,
+    "active_work_package": {
+      "issue": 2440,
+      "title": "[P0][AI-06] Conditional measurement counts without dropping predicates",
+      "branch": "feat/2440-conditional-sample-counts",
+      "pull_request": 2447
+    },
     "next_work_package": {
-      "issue": 2330,
-      "title": "Unified frontend runtime: one same-origin artifact, one loopback runtime, two gateways",
-      "branch": "docs/2330-unified-frontend-adr"
+      "issue": 2441,
+      "title": "[P0][AI UX] Global contextual assistant panel across authenticated NEXOLAB pages",
+      "branch": "feat/2441-contextual-assistant-panel"
     },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
@@ -158,9 +163,52 @@
       ],
       "deferred": "Formal ISO/IEC 17025 scope (#1939 children #1930-#1938 merged; further formal work deferred)",
       "release_policy": "consolidated, verified frontend releases built in GitHub CI; DR #1428 gates backend"
+    },
+    "product_priority_2026_12_14": {
+      "decision": "Product Owner 2026-12-14: new priority — NEXOLAB Contextual AI Assistant. Finish the current Work Package (#2438), then implement #2440, #2441, #2442 in order: a local engineering assistant on every authorised page that understands the page, equipment, sensors, selected parameters and period, and answers mathematical, statistical, conditional and contextual questions in Ukrainian correctly instead of template answers. Connect a local language model only after real accuracy and resource acceptance through the existing AI Lite architecture; no invented numbers; Resource Governor limits are not loosened. If no model passes the Raspberry Pi limits, prepare a LAN inference option for separate approval. One verified update package. Do not return to independent backup tasks now.",
+      "order": [
+        {
+          "rank": 1,
+          "issue": 2440,
+          "scope": "conditional measurement counts: explicit predicates, per-sensor and overall totals, raw readings with the server's identity/time rules; Fast Mode, read-only"
+        },
+        {
+          "rank": 2,
+          "issue": 2441,
+          "scope": "global AI Асистент launcher and side panel on authorised pages with a typed, allow-listed PageContext; /assistant stays the full page"
+        },
+        {
+          "rank": 3,
+          "issue": 2442,
+          "scope": "same-origin authenticated explainer route to an accepted local/LAN model; truthful runtime status; Fast Mode stays authoritative for every number"
+        }
+      ],
+      "deferred": "independent backup and DR tasks (#1619 and similar) until the owner says otherwise",
+      "release_policy": "nothing reaches the installation without the owner's separate approval of one verified frontend package"
     }
   },
   "work_packages": [
+    {
+      "issue": 2440,
+      "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
+      "branch": "feat/2440-conditional-sample-counts",
+      "lifecycle": "review",
+      "scope": "PR #2447: value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, plan schema and follow-ups, clarification for «скільки разів» and durations, evidence table. Site evidence on real readings unverified until a release."
+    },
+    {
+      "issue": 2441,
+      "title": "[P0][AI UX] Global contextual assistant panel across authenticated NEXOLAB pages",
+      "branch": "feat/2441-contextual-assistant-panel",
+      "lifecycle": "ready",
+      "scope": "Launcher and lazy side panel in the authenticated shell; typed allow-listed PageContext registered by pages (route category, equipment/sensor IDs, range and time zone, filters, metric, context version); context chips; in-flight answers bound to their context; zero AI requests before a question; browser tests with synthetic fixtures."
+    },
+    {
+      "issue": 2442,
+      "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
+      "branch": "feat/2442-local-model-explainer",
+      "lifecycle": "ready",
+      "scope": "Complete the existing runtime adapter (#2347/#2281/#2282): same-origin authenticated route, bounded verified facts only, truthful status (absent/no_model/ready/busy/refused/error), cancellation and fallback. No model is accepted on the Pi (AI-03 #2280); limits unchanged (1 core, MemoryMax 1 GiB, swap 0, reserve ≥ 512 MiB). Optional LAN inference path prepared for separate approval only."
+    },
     {
       "issue": 2450,
       "title": "Present the signed-in operator without the default organization placeholder",
@@ -14262,7 +14310,7 @@
       "issue": 2283,
       "title": "AI-06 AI Lite: engineering analytics",
       "lifecycle": "review",
-      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329. Kwork merged #2329 5d9cf93d; superheat/subcooling/saturation (point in time) in PR #2334. Superheat/subcooling/saturation merged #2334 b631abac. Energy waits for backend migration 0044 (after DR #1428). Statistics, comparisons, charts and data quality on a backend without aggregated history (75ceb465): raw history with the server's interval_statistics, per series, ≤ 125 000 rows per answer; merged #2423 41f3377e. Rule-based engineering conclusion (observation → data → causes → confidence → checks → actions, measured data only, no regime judgement without limits) merged #2426 f896f8b2. Remaining: superheat/subcooling over a period; energy on the installation after the backend window.",
+      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329. Kwork merged #2329 5d9cf93d; superheat/subcooling/saturation (point in time) in PR #2334. Superheat/subcooling/saturation merged #2334 b631abac. Energy waits for backend migration 0044 (after DR #1428). Statistics, comparisons, charts and data quality on a backend without aggregated history (75ceb465): raw history with the server's interval_statistics, per series, ≤ 125 000 rows per answer; merged #2423 41f3377e. Rule-based engineering conclusion (observation → data → causes → confidence → checks → actions, measured data only, no regime judgement without limits) merged #2426 f896f8b2. Remaining: superheat/subcooling over a period; energy on the installation after the backend window. Superheat, subcooling and saturation temperatures over a period merged in #2438 (db17ee8e): server values at evenly spaced moments, ≤ 49 per circuit and ≤ 98 reads per answer.",
       "branch": "feat/2283-ai-analytics",
       "depends_on": [
         2282
