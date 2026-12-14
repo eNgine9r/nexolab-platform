@@ -1854,6 +1854,19 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     const defrost = parseQuery("How many defrost cycles of CoolesSlim from 10 to 12 yesterday?", CONTEXT);
     expect(defrost.intent).toBe("defrost_events");
     expect(defrost.timeRange).not.toMatchObject({ label: "вчора" });
+    // #2447 review: a continuation that repeats the count wording keeps the condition; «in total» drops it
+    const conditional = parseQuery(
+      "How many temperature readings of CoolesSlim above 5 °C in the last 6 hours?",
+      CONTEXT,
+    );
+    const repeated = parseQuery("And how many readings yesterday?", { ...CONTEXT, previous: conditional });
+    expect(repeated).toMatchObject({ aggregation: ["count"], predicate: { comparator: "gt", value: 5 } });
+    expect(repeated.timeRange).toMatchObject({ label: "вчора" });
+    const total = parseQuery("And how many readings in total yesterday?", {
+      ...CONTEXT,
+      previous: conditional,
+    });
+    expect(total.predicate).toBeUndefined();
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

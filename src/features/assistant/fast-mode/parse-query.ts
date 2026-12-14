@@ -1960,12 +1960,16 @@ function sampleCountPlan(
   const asksNow = stems("поточн", "зараз", "now", "current", "нині", "актуальн").test(text);
   // a short follow-up of a count («А вчора?», «А для 115-2?», «А вище 5?») changes only the period, sensor,
   // equipment or condition
+  // #2447 review: repeating «how many readings» in a continuation («And how many readings yesterday?») still counts
+  // the readings asked about; «усього», «in total» or «без умови» ask for all of them
   const followUp =
     isSampleCount(previous) &&
     previous?.intent === "temperature_statistics" &&
     FOLLOW_UP_START.test(text) &&
-    !COUNT_ASK.test(text) &&
-    !aggregationsOf(text).length &&
+    !/(?<![\p{L}])(?:усього|всього|загалом|без\s+умов\p{L}*|in\s+total|total|altogether|all\s+readings|without\s+(?:a\s+|the\s+)?condition)(?![\p{L}])/iu.test(
+      text,
+    ) &&
+    !aggregationsOf(text).filter((aggregation) => aggregation !== "count").length &&
     !STATISTICS.test(text) &&
     !asksNow &&
     !PRESSURE.test(text);

@@ -156,6 +156,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "problem:complex",
     );
     expect(text("скільки замірів не 8 °C і вище")).toBe("problem:complex");
+    // #2447 review: «no higher than» is the complement bound, never the positive comparator
+    expect(text("How many temperature readings of CoolesSlim no higher than 4 °C yesterday?")).toBe(
+      "t ≤ 4 °C",
+    );
+    expect(text("how many readings no lower than -2 °C")).toBe("t ≥ -2 °C");
     // a comparator phrase with «або» is one clause
     expect(text("скільки замірів 8 °C або більше")).toBe("t ≥ 8 °C");
     expect(text("how many readings 8 °C or more")).toBe("t ≥ 8 °C");

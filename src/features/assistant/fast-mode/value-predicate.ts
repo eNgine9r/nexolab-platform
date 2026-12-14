@@ -92,12 +92,12 @@ function comparatorBounds(text: string): {
   // the longer phrases first, so «не нижче» is never read as «нижче»
   const comparators: [RegExp, Bound["kind"], boolean][] = [
     [
-      /(?:не\s+нижче|не\s+менше|не\s+холодніше|щонайменше|принаймні|at\s+least|no\s+less\s+than|not\s+below|not\s+under|not\s+less\s+than|not\s+(?:lower|colder)\s+than|більше\s+або\s+дорівнює|вище\s+або\s+дорівнює|greater\s+than\s+or\s+equal\s+to|>=|≥|=>)/u,
+      /(?:не\s+нижче|не\s+менше|не\s+холодніше|щонайменше|принаймні|at\s+least|no\s+less\s+than|not\s+below|not\s+under|not\s+less\s+than|(?:not|no)\s+(?:lower|colder)\s+than|no\s+(?:less|fewer)\s+than|більше\s+або\s+дорівнює|вище\s+або\s+дорівнює|greater\s+than\s+or\s+equal\s+to|>=|≥|=>)/u,
       "lower",
       true,
     ],
     [
-      /(?:не\s+вище|не\s+більше|не\s+перевищ\p{L}*|не\s+тепліше|щонайбільше|at\s+most|no\s+more\s+than|not\s+above|not\s+over|not\s+more\s+than|not\s+(?:greater|higher|warmer)\s+than|(?:did\s+)?not\s+exceed\p{L}*|didn't\s+exceed\p{L}*|менше\s+або\s+дорівнює|нижче\s+або\s+дорівнює|less\s+than\s+or\s+equal\s+to|<=|≤|=<)/u,
+      /(?:не\s+вище|не\s+більше|не\s+перевищ\p{L}*|не\s+тепліше|щонайбільше|at\s+most|no\s+more\s+than|not\s+above|not\s+over|not\s+more\s+than|(?:not|no)\s+(?:greater|higher|warmer)\s+than|(?:did\s+)?not\s+exceed\p{L}*|didn't\s+exceed\p{L}*|менше\s+або\s+дорівнює|нижче\s+або\s+дорівнює|less\s+than\s+or\s+equal\s+to|<=|≤|=<)/u,
       "upper",
       true,
     ],
@@ -116,7 +116,7 @@ function comparatorBounds(text: string): {
   const taken: [number, number][] = [];
   for (const [pattern, kind, inclusive] of comparators) {
     const regex = new RegExp(
-      String.raw`(?<![\p{L}])(?<!(?:не|not|never|n't|ніколи)\s+(?:\p{L}+\s+)?)${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
+      String.raw`(?<![\p{L}])(?<!(?:не|not|no|never|n't|ніколи)\s+(?:\p{L}+\s+)?)${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
       "giu",
     );
     for (const match of text.matchAll(regex)) {
