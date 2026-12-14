@@ -2002,6 +2002,35 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(endpoint).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(endpoint.predicate).toBeUndefined();
+    // #2447 review: «were not zero» is refused with the condition, never counted as every reading
+    const notZero = parseQuery(
+      "How many temperature readings of CoolesSlim were not zero yesterday?",
+      CONTEXT,
+    );
+    expect(notZero).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(notZero.predicate).toBeUndefined();
+    // #2447 review: errors are excluded from the count, consecutive runs are not counted, and a time of day is not a
+    // period the fast mode reads: each is asked about, never answered with a count of valid readings
+    for (const question of [
+      "How many temperature readings of CoolesSlim had sensor errors yesterday?",
+      "How many temperature readings of CoolesSlim had communication errors yesterday?",
+      "Скільки замірів температури CoolesSlim зі збоями зв'язку за вчора?",
+      "How many consecutive temperature readings of CoolesSlim above 5 °C yesterday?",
+      "Скільки замірів температури CoolesSlim поспіль вище 5 °C за вчора?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).intent]).toEqual([question, "clarify"]);
+    }
+    for (const question of [
+      "How many temperature readings of CoolesSlim above 5 °C at night yesterday?",
+      "How many temperature readings of CoolesSlim on weekdays?",
+    ]) {
+      const timeOfDay = parseQuery(question, CONTEXT);
+      expect([question, timeOfDay.intent, timeOfDay.predicate]).toEqual([
+        question,
+        "unavailable_or_invalid",
+        undefined,
+      ]);
+    }
     // #2447 review: a whole period named with «a» is the period, not a breakdown
     for (const question of [
       "Average temperature of CoolesSlim for a day?",

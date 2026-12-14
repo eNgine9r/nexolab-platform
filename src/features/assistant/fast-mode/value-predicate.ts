@@ -278,8 +278,10 @@ function valuesWithUnit(text: string): number {
   ].length;
 }
 
+// #2447 review: the value after the negation may be a number word too («were not zero», «не були нульовими»)
+const NEGATED_VALUE = String.raw`(?:[-−+]?\d|${NUMBER_WORD}|нульов\p{L}*)`;
 const NEGATED_EQUALITY = new RegExp(
-  String.raw`(?:(?<![\p{L}])(?:не\s+(?:дорівн\p{L}*|рівн\p{L}*|точно)|не\s+(?:був|була|було|були|становил\p{L}*|склад\p{L}*)\s+[-−+]?\d|not\s+(?:equal\p{L}*|exactly|at\s+[-−+]?\d|of\s+[-−+]?\d)|не\s+(?:при|на\s+рівні|з\s+температурою)\s+[-−+]?\d|(?:was|were|is|are)\s+not\s+[-−+]?\d|(?:wasn't|weren't|isn't|aren't)\s+[-−+]?\d)|!=|≠|<>)`,
+  String.raw`(?:(?<![\p{L}])(?:не\s+(?:дорівн\p{L}*|рівн\p{L}*|точно)|не\s+(?:був|була|було|були|становил\p{L}*|склад\p{L}*)\s+${NEGATED_VALUE}|not\s+(?:equal\p{L}*|exactly|at\s+${NEGATED_VALUE}|of\s+${NEGATED_VALUE})|не\s+(?:при|на\s+рівні|з\s+температурою)\s+${NEGATED_VALUE}|(?:was|were|is|are)\s+not\s+${NEGATED_VALUE}|(?:wasn't|weren't|isn't|aren't)\s+${NEGATED_VALUE})|!=|≠|<>)`,
   "iu",
 );
 
@@ -404,7 +406,7 @@ export function extractValuePredicate(question: string): PredicateResult {
   if (result !== null && "problem" in result) return result;
   // #2447 review: a condition named without a number (the norm, the limits, a change between readings) is never
   // dropped for a count of every reading
-  if (QUALITATIVE_CONDITION.test(text)) return { problem: "complex" };
+  if (QUALITATIVE_CONDITION.test(text) || BETWEEN_READINGS.test(text)) return { problem: "complex" };
   // #2447 review: a tolerance the forms above do not read («5 °C ± 10%», «with a tolerance of 10 percent», «у межах
   // допуску») or a percentage beside the condition («at 5 °C within 10%») is never dropped while the rest is counted
   if (
@@ -456,6 +458,13 @@ const QUALITATIVE_CONDITION = new RegExp(
   String.raw`(?<![\p{L}])(?:норм\p{L}*|ненорм\p{L}*|допустим\p{L}*|недопустим\p{L}*|аномальн\p{L}*|підвищен\p{L}*|знижен\p{L}*|понижен\p{L}*|(?:за|поза)\s+межами|поза\s+діапазон\p{L}*|(?:в|у)\s+межах|normal(?:ly)?|abnormal(?:ly)?|norms?|anomal\p{L}*|elevated|(?:with)?in\s+(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|out(?:side)?\s+(?:of\s+)?(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|in[\s-]range|out[\s-]of[\s-]range|off[\s-]spec|зроста\p{L}*|зрос(?:ла|ли|ло)?|зріс|пада\p{L}*|впа(?:ла|в|ли|ло)|знижу\p{L}*|знизи\p{L}*|підвищу\p{L}*|підвищи\p{L}*|збільшу\p{L}*|зменшу\p{L}*|ris(?:e|es|ing)|rose|increas\p{L}*|decreas\p{L}*|fall(?:s|ing)?|fell|climb\p{L}*|grow(?:s|ing)?|grew|declin\p{L}*)(?![\p{L}])(?!\s*(?:(?:of|from|between|від|між|з|із)\s+)?[-−+]?\d)`,
   "iu",
 );
+/**
+ * #2447 review: a condition on the difference between readings («differ by more than 2 °C», «changed by 1 °C», «з
+ * різницею понад 2 °C», «стрибки») or on several sensors at once («on at least 3 sensors», «одночасно на всіх
+ * датчиках») is not a condition on each stored value; it is refused, never read as a threshold of the value.
+ */
+const BETWEEN_READINGS =
+  /(?<![\p{L}])(?:differ\p{L}*|difference\p{L}*|deltas?|chang(?:e|es|ed|ing)|variation\p{L}*|fluctuat\p{L}*|jumps?|spikes?|відрізн\p{L}*|різниц\p{L}*|перепад\p{L}*|змінил\p{L}*|змінюв\p{L}*|зміною|коливан\p{L}*|стрибк\p{L}*|сплеск\p{L}*|simultaneous\p{L}*|at\s+once|at\s+the\s+same\s+time|одночасн\p{L}*|водночас|(?:at\s+least|at\s+most|more\s+than|fewer\s+than|less\s+than|щонайменше|щонайбільше|принаймні|більше\s+(?:ніж\s+)?|менше\s+(?:ніж\s+)?|понад)\s*\d+\s+(?:sensors?|probes?|датчик\p{L}*))(?![\p{L}])/iu;
 /** A value in percent («10%», «10 percent», «10 відсотків»). */
 const PERCENT_VALUE = new RegExp(
   String.raw`(?<![\p{L}\p{N}.,])${NUMBER}\s*(?:%|percent\p{L}*|per\s+cent|відсот\p{L}*)`,

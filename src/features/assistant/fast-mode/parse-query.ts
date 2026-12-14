@@ -1361,7 +1361,7 @@ function periodOf(original: string, context: ParseContext): PlanTimeRange | Inva
     };
   }
   const unreadPeriod =
-    /(?<![\p{L}])(?:\d{1,2}\s+(?:march|may)|(?:march|may)\s+\d{1,2}(?![\p{N}:.])|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
+    /(?<![\p{L}])(?:\d{1,2}\s+(?:march|may)|(?:march|may)\s+\d{1,2}(?![\p{N}:.])|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekend|january|february|april|june|july|august|september|october|november|december|day before yesterday|last night|this morning|this evening|tonight|at night|overnight|during the night|night-?time|in the morning|in the afternoon|in the evening|daytime|week-?days?|work(?:ing)?\s*days?|business days?|будн\p{L}*|робоч\p{L}*\s+дн\p{L}*|вдень|удень|понеділ\p{L}*|вівтор\p{L}*|серед(?:а|у|ою)|четвер\p{L}*|п['ʼ’]?ятниц\p{L}*|субот\p{L}*|неділ\p{L}*|вихідн\p{L}*|січн\p{L}*|лют(?:ого|ий|ому)|берез\p{L}*|квітн\p{L}*|травн\p{L}*|червн\p{L}*|липн\p{L}*|серпн\p{L}*|вересн\p{L}*|жовтн\p{L}*|листопад\p{L}*|грудн\p{L}*|позавчора|вранці|зранку|ввечері|вночі|уночі)(?![\p{L}])/iu.exec(
       text,
     );
   if (unreadPeriod) {
@@ -1862,6 +1862,8 @@ const DURATION_ASK = stems(
   "percent(?:age)? of (?:the )?time",
 );
 const EPISODE_WORDS = stems("епізод", "випадк", "перевищен", "episode", "event", "excursion");
+/** #2447 review: «consecutive readings», «поспіль», «підряд» ask for a run of readings, not for a count of them. */
+const CONSECUTIVE = stems("поспіль", "підряд", "послідовн", "consecutive", "in a row", "back-to-back");
 const SHARE_ASK = stems("відсот", "частк", "percent", "share");
 const STATE_RESTRICTION = /(?<![\p{L}])(?:fan|вентилятор\p{L}*|door|двер\p{L}*)/iu;
 const STATE_REASON =
@@ -2011,10 +2013,22 @@ function sampleCountPlan(
     });
   }
   if (!samples && !followUp && !(SHARE_ASK.test(text) && conditionNamed)) return null;
+  if (CONSECUTIVE.test(text)) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "The assistant counts readings, not runs of consecutive readings. Ask «how many readings were above 8 °C»; the longest run is not computed yet."
+          : "Асистент рахує заміри, а не серії замірів поспіль. Запитайте «скільки замірів було вище 8 °C»; найдовша серія поки не обчислюється.",
+    });
+  }
   // #2447 review: «скільки недійсних замірів», «how many invalid readings» ask for the records a count excludes; they are
   // named in the count's «Відкинуто» line, never answered with the valid readings
   if (
-    /(?<![\p{L}])(?:недійсн\p{L}*|помилков\p{L}*|з\s+помилкою|застаріл\p{L}*|invalid|erroneous|bad|stale|faulty)(?![\p{L}])/iu.test(
+    // #2447 review: so do sensor and communication errors («had sensor errors», «зі збоями зв'язку»), which the
+    // count excludes as well
+    /(?<![\p{L}])(?:недійсн\p{L}*|помилков\p{L}*|з\s+помилкою|застаріл\p{L}*|invalid|erroneous|bad|stale|faulty|errors?|faults?|failures?|failed|помилк\p{L}*|збо[їйя]\p{L}*|несправн\p{L}*|обрив\p{L}*|без\s+зв['ʼ’]?язку|втрат\p{L}*\s+зв['ʼ’]?язку|lost|missing|offline|disconnect\p{L}*|пропущен\p{L}*)(?![\p{L}])/iu.test(
       text,
     )
   ) {

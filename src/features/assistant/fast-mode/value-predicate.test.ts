@@ -478,6 +478,26 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ["скільки замірів виключно датчика 115-1 вище 5 °C", "t > 5 °C"],
     ];
     for (const [question, expected] of kept) expect([question, text(question)]).toEqual([question, expected]);
+  });
+
+  it("refuses a negated value in words, a difference between readings and a condition over several sensors (#2447 review)", () => {
+    for (const question of [
+      "How many temperature readings of CoolesSlim were not zero yesterday?",
+      "скільки замірів не були нульовими",
+      "how many readings weren't zero",
+      "how many readings were not five",
+      "How many temperature readings of CoolesSlim differ by more than 2 °C yesterday?",
+      "How many temperature readings of CoolesSlim changed by more than 1 °C yesterday?",
+      "скільки замірів з різницею понад 2 °C",
+      "how many readings with a difference of 2 °C",
+      "скільки замірів, коли температура змінилась більше ніж на 1 °C",
+      "how many readings above 5 °C on at least 3 sensors",
+      "How many temperature readings of CoolesSlim above 5 °C on all sensors at once yesterday?",
+      "скільки замірів вище 5 °C одночасно на всіх датчиках",
+    ]) {
+      expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
+    }
+    expect(text("Скільки замірів датчика 115-1 було вище 5,5 °C за 6 годин?")).toBe("t > 5.5 °C");
     const negative = extractValuePredicate(
       "How many temperature readings of CoolesSlim were negative yesterday?",
     );
