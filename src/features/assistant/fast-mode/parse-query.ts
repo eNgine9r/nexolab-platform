@@ -1812,6 +1812,48 @@ function metricIntent(
   return null;
 }
 
+const DERIVED_INTENTS = new Set<FastIntent>(["superheat", "subcooling", "refrigeration_metrics"]);
+const DERIVED_STATISTICS: readonly Aggregation[] = ["minimum", "maximum", "average", "range"];
+
+/**
+ * #2283 (AI-06): a derived value (superheat, subcooling, a saturation temperature) is the present value — aggregation
+ * `["current"]` — unless the question names a statistic or a period. Then it is the named statistic over the period
+ * (the last 24 hours when none is named), or its minimum, maximum and average. A follow-up that only changes the
+ * period keeps the statistic it had; «and now?» returns to the present value.
+ */
+function derivedAggregation(
+  result: FastPlan,
+  question: string,
+  text: string,
+  context: ParseContext,
+): Aggregation[] {
+  // a comparison of two periods keeps its plan without a period; the answer refuses it
+  if (COMPARE.test(text)) return result.aggregation;
+  const ownPeriod = periodOf(question, context);
+  // #2438 review: «maximum current superheat», «minimum superheat right now» ask for the present value; a named
+  // statistic never turns them into the last 24 hours
+  if (!ownPeriod && stems("поточн", "зараз", "now", "current", "live", "актуальн", "нині").test(text)) {
+    return ["current"];
+  }
+  const named = aggregationsOf(text).filter((aggregation) => DERIVED_STATISTICS.includes(aggregation));
+  if (named.length) return named;
+  if (STATISTICS.test(text)) return ["minimum", "maximum", "average"];
+  if (result.assumedPeriod || !result.timeRange) return ["current"];
+  // #2438 review: only a follow-up keeps the previous calculation; a question naming its own equipment or sensor
+  // starts afresh
+  const previous = context.previous;
+  const followUp =
+    previous !== null &&
+    previous !== undefined &&
+    DERIVED_INTENTS.has(previous.intent) &&
+    !sensorReference(question) &&
+    !equipmentReferences(text, context).length;
+  const kept = followUp
+    ? previous.aggregation.filter((aggregation) => DERIVED_STATISTICS.includes(aggregation))
+    : [];
+  return kept.length ? kept : ["minimum", "maximum", "average"];
+}
+
 /** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
   const parsed = withQuantities(parsePlan(question, context), question, context);
@@ -1874,10 +1916,9 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     (result.intent === "defrost_events" &&
       (aggregationsOf(text).some((aggregation) => aggregation === "minimum" || aggregation === "range") ||
         stems("найкоротш", "коротш", "shortest").test(text))) ||
-    // #2283 review: superheat, subcooling and saturation temperatures are read for the present moment; any named
-    // statistic («minimum, maximum and average», «statistics of …») is a historical calculation, not that value
-    (["superheat", "subcooling", "refrigeration_metrics"].includes(result.intent) &&
-      (aggregationsOf(text).some((aggregation) => aggregation !== "current") || STATISTICS.test(text)))
+    // #2283 (AI-06): superheat, subcooling and saturation temperatures have a minimum, maximum, average and range
+    // over a period; a count («how many times») is not computed
+    (DERIVED_INTENTS.has(result.intent) && aggregationsOf(text).includes("count"))
   ) {
     unsupported.push("aggregation");
   }
@@ -1917,7 +1958,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   ) {
     unsupported.push("condition");
   }
-  return unsupported.length ? { ...result, unsupported } : result;
+  const planned = DERIVED_INTENTS.has(result.intent)
+    ? { ...result, aggregation: derivedAggregation(result, question, text, context) }
+    : result;
+  return unsupported.length ? { ...planned, unsupported } : planned;
 }
 
 function withQuantities(result: FastPlan, question: string, context: ParseContext): FastPlan {

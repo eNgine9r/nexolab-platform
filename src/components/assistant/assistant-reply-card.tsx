@@ -44,6 +44,7 @@ const TOOL_LABEL: Record<string, string> = {
   get_defrost_cycles: "Цикли відтайки",
   get_energy_consumption: "Споживання енергії",
   get_refrigeration_metrics: "Термодинаміка контуру",
+  get_refrigeration_metrics_period: "Термодинаміка контуру за період",
 };
 
 async function copyText(text: string): Promise<boolean> {
