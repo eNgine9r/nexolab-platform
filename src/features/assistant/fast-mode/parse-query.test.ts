@@ -1794,6 +1794,10 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         true,
       ]);
     }
+    // #2447 review: a breakdown the count asked for stays asked for in its follow-ups
+    const hourly = parseQuery("Скільки замірів температури вітрини вище 5 °C за 6 годин погодинно?", CONTEXT);
+    expect(hourly.unsupported).toContain("grouping");
+    expect(parseQuery("А вчора?", { ...CONTEXT, previous: hourly }).unsupported).toContain("grouping");
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

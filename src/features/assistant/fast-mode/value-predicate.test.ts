@@ -93,6 +93,15 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     );
     expect(text("скільки замірів вище 2 і нижче п'яти градусів")).toBe("problem:complex");
     expect(text("скільки замірів між 2 і 4 °C та нижче нуля")).toBe("problem:complex");
+    // #2447 review: Fahrenheit and kelvin in every form are refused, never read as °C
+    expect(text("How many temperature readings of CoolesSlim 25 ± 0.5 °F yesterday?")).toBe("problem:unit");
+    expect(text("скільки замірів 2-4 °F")).toBe("problem:unit");
+    expect(text("скільки замірів між 270 і 280 K")).toBe("problem:unit");
+    // #2447 review: a negated inequality is its complement or refused, never the positive comparator
+    expect(text("Скільки замірів температури вітрини не перевищували 8 °C за добу?")).toBe("t ≤ 8 °C");
+    expect(text("how many readings not greater than 8 °C")).toBe("t ≤ 8 °C");
+    expect(text("how many readings not lower than -2 °C")).toBe("t ≥ -2 °C");
+    expect(text("how many readings were never above 8 °C")).toBe("problem:complex");
     // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
     expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");

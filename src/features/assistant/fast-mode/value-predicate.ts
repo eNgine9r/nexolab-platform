@@ -39,7 +39,7 @@ export const MAX_THRESHOLD = 1000;
 const EQUAL_EPSILON = 1e-9;
 
 const NUMBER = String.raw`(?:(?:(?:мінус|minus|negative)\s+|[-−]\s?|\+\s?|плюс\s+|plus\s+)?\d+(?:[.,]\d+)?|нул[ья](?![\p{L}])|zero(?![\p{L}]))`;
-const CELSIUS = String.raw`(?:\s*(?:°\s*[cс]|℃|°|градус\p{L}*(?:\s+цельсія)?|degrees?(?:\s+celsius|\s+c(?![\p{L}]))?|celsius|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])))`;
+const CELSIUS = String.raw`(?:\s*(?:°\s*[cс]|℃|°(?!\s*[fkк](?![\p{L}]))|градус\p{L}*(?:\s+цельсія)?|degrees?(?:\s+celsius|\s+c(?![\p{L}]))?|celsius|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])))`;
 const OTHER_UNIT = String.raw`\s*(?:k(?![\p{L}])|к(?![\p{L}])|кельвін\p{L}*|kelvin\p{L}*|°\s*f|℉|fahrenheit|фаренгейт\p{L}*|bar(?![\p{L}])|бар(?![\p{L}])|кпа|kpa|мпа|mpa|psi)`;
 /** A number that is a period, a clock time, a date or a sensor name is not a threshold. */
 const NOT_A_THRESHOLD = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів|сек\p{L}*|sec\p{L}*|січ\p{L}*|лют\p{L}*|берез\p{L}*|квіт\p{L}*|трав\p{L}*|черв\p{L}*|лип\p{L}*|серп\p{L}*|верес\p{L}*|жовт\p{L}*|листоп\p{L}*|груд\p{L}*|jan\p{L}*|feb\p{L}*|mar(?:ch)?(?![\p{L}])|apr\p{L}*|may(?![\p{L}])|june?(?![\p{L}])|july?(?![\p{L}])|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*|замір\p{L}*|вимір\p{L}*|показ\p{L}*|запис\p{L}*|readings?|measurements?|samples?|records?|датчик\p{L}*|sensors?|%|відсот\p{L}*|percent))(?![:\d-]\d)`;
@@ -74,18 +74,23 @@ function lower(text: string): string {
 }
 
 /** Every «comparator number» pair of the text, with the unit that follows the number. */
-function comparatorBounds(text: string): { bounds: Bound[]; otherUnit: boolean; leftover: boolean } {
+function comparatorBounds(text: string): {
+  bounds: Bound[];
+  otherUnit: boolean;
+  leftover: boolean;
+  negated: boolean;
+} {
   const bounds: Bound[] = [];
   let otherUnit = false;
   // the longer phrases first, so «не нижче» is never read as «нижче»
   const comparators: [RegExp, Bound["kind"], boolean][] = [
     [
-      /(?:не\s+нижче|не\s+менше|щонайменше|принаймні|at\s+least|no\s+less\s+than|not\s+below|not\s+less\s+than|більше\s+або\s+дорівнює|вище\s+або\s+дорівнює|greater\s+than\s+or\s+equal\s+to|>=|≥|=>)/u,
+      /(?:не\s+нижче|не\s+менше|не\s+холодніше|щонайменше|принаймні|at\s+least|no\s+less\s+than|not\s+below|not\s+under|not\s+less\s+than|not\s+(?:lower|colder)\s+than|більше\s+або\s+дорівнює|вище\s+або\s+дорівнює|greater\s+than\s+or\s+equal\s+to|>=|≥|=>)/u,
       "lower",
       true,
     ],
     [
-      /(?:не\s+вище|не\s+більше|щонайбільше|at\s+most|no\s+more\s+than|not\s+above|not\s+more\s+than|менше\s+або\s+дорівнює|нижче\s+або\s+дорівнює|less\s+than\s+or\s+equal\s+to|<=|≤|=<)/u,
+      /(?:не\s+вище|не\s+більше|не\s+перевищ\p{L}*|не\s+тепліше|щонайбільше|at\s+most|no\s+more\s+than|not\s+above|not\s+over|not\s+more\s+than|not\s+(?:greater|higher|warmer)\s+than|(?:did\s+)?not\s+exceed\p{L}*|didn't\s+exceed\p{L}*|менше\s+або\s+дорівнює|нижче\s+або\s+дорівнює|less\s+than\s+or\s+equal\s+to|<=|≤|=<)/u,
       "upper",
       true,
     ],
@@ -104,7 +109,7 @@ function comparatorBounds(text: string): { bounds: Bound[]; otherUnit: boolean; 
   const taken: [number, number][] = [];
   for (const [pattern, kind, inclusive] of comparators) {
     const regex = new RegExp(
-      String.raw`(?<![\p{L}])${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
+      String.raw`(?<![\p{L}])(?<!(?:не|not|never|n't|ніколи)\s+(?:\p{L}+\s+)?)${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
       "giu",
     );
     for (const match of text.matchAll(regex)) {
@@ -140,8 +145,11 @@ function comparatorBounds(text: string): { bounds: Bound[]; otherUnit: boolean; 
   // cannot be applied; the whole condition is then refused, never the readable part alone
   let rest = text;
   for (const [from, to] of taken) rest = `${rest.slice(0, from)}${" ".repeat(to - from)}${rest.slice(to)}`;
-  const leftover = LEFTOVER.test(rest);
-  return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit, leftover };
+  // #2447 review: a negation the handled phrases did not take («not really above 8») is never read as the positive
+  // comparator; the condition is refused
+  const negated = NEGATED_COMPARATOR.test(rest);
+  const leftover = LEFTOVER.test(rest) || negated;
+  return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit, leftover, negated };
 }
 
 /** A value in words («five», «п'ять», «мінус два»): never read as a number here, so a condition with it is refused. */
@@ -149,6 +157,11 @@ const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+
 const COMPARATOR_WORD = String.raw`(?:не\s+нижче|не\s+менше|не\s+вище|не\s+більше|щонайменше|щонайбільше|принаймні|at\s+least|at\s+most|no\s+(?:less|more)\s+than|вище|нижче|більше|менше|понад|перевищ\p{L}*|тепліше|холодніше|above|over|under|below|greater\s+than|less\s+than|higher\s+than|lower\s+than|more\s+than|warmer\s+than|colder\s+than|exceed\p{L}*|дорівн\p{L}*|рівн\p{L}*|exactly|equal\p{L}*(?:\s+to)?|>=|<=|≥|≤|>|<|=)`;
 const LEFTOVER = new RegExp(
   String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(?:${NUMBER_WORD}|${NUMBER}(?![\d.,]*\d))${NOT_A_THRESHOLD}`,
+  "iu",
+);
+
+const NEGATED_COMPARATOR = new RegExp(
+  String.raw`(?<![\p{L}])(?:не|not|n't|never|ніколи\s+не)\s+(?:\p{L}+\s+)?${COMPARATOR_WORD}`,
   "iu",
 );
 
@@ -220,6 +233,10 @@ export function extractValuePredicate(question: string): PredicateResult {
   // #2447 review: «not equal to 4», «не дорівнює 4», «не була 25 градусів» ask for the opposite subset; it is never
   // counted as equality
   if (NEGATED_EQUALITY.test(text)) return { problem: "complex" };
+  // #2447 review: a Fahrenheit or kelvin value is never counted on the Celsius scale
+  if (/(?:°\s*f(?![\p{L}])|℉|fahrenheit|фаренгейт\p{L}*|kelvin\p{L}*|кельвін\p{L}*)/u.test(text)) {
+    return { problem: "unit" };
+  }
   // #2447 review: «або», «поза» join or exclude conditions; one of them alone is never the answer
   const disjunction = /(?<![\p{L}])(?:або|or|поза|outside|за\s+межами)(?![\p{L}])/u.test(text);
   // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5»
@@ -252,9 +269,9 @@ export function extractValuePredicate(question: string): PredicateResult {
     if (low === null || high === null) return { problem: "unreadable" };
     return { predicate: between(low, high, !exclusive, !exclusive) };
   }
-  const { bounds, otherUnit, leftover } = comparatorBounds(text);
+  const { bounds, otherUnit, leftover, negated } = comparatorBounds(text);
   if (otherUnit) return { problem: "unit" };
-  if (leftover) return { problem: bounds.length ? "complex" : "unreadable" };
+  if (leftover) return { problem: bounds.length || negated ? "complex" : "unreadable" };
   const stated = bounds.length ? null : statedValue(text);
   const all = stated ? [stated] : bounds;
   if (!all.length) return null;

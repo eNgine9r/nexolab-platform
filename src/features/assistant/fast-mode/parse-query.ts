@@ -2033,9 +2033,10 @@ function sampleCountPlan(
     aggregation: ["count"],
     metric: pressureOnly ? "pressure" : "temperature",
   });
-  const unsupported: Array<"aggregation" | "condition" | "grouping"> = GROUPING.test(text)
-    ? ["grouping"]
-    : [];
+  // #2447 review: a breakdown the previous count asked for stays asked for in a follow-up that changes only the
+  // period, target or condition; one overall count is never its answer
+  const unsupported: Array<"aggregation" | "condition" | "grouping"> =
+    GROUPING.test(text) || (followUp && previous?.unsupported?.includes("grouping")) ? ["grouping"] : [];
   if (extracted !== null && "problem" in extracted) {
     return { ...base, reason: PROBLEM_REASON[extracted.problem], unsupported: [...unsupported, "condition"] };
   }
