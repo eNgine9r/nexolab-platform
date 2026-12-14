@@ -9,6 +9,8 @@ AI-03 (#2280) measured the candidates in explain mode: 19 cases, `ubuntu-24.04-a
 - **Only Qwen3-1.7B keeps every number** (numeric fidelity 100 %). Q3_K_M answered with p50 / p95 8.7 / 16.0 s on the runner.
 - **It does not fit the Pi.** Its measured server peak is 1540 MiB, against the runtime limit `MemoryMax=1024M` and a 512 MiB reserve on a host with about 1.6 GiB available.
 - **The other candidates invent numbers or answer partly in another language.**
+- **The Pi's limits were also emulated (AI-03c, #2458).** Under the runtime unit's limits, Q3_K_M sits at `MemoryHigh=900M` and times out on 7–8 of 19 requests (run 49286594028). The only quantisation that fits, UD-IQ2_M, gives false «no data» answers.
+- **Sizing a node.** On the runner, Q3_K_M kept 100 % fidelity with these flags: mmap, a q8_0 KV cache, `--ubatch-size 64` and `--cache-ram 0` (run 49287228369). It then used 716.7 MiB of anonymous memory and about 1077 MiB in total while generating.
 
 The Pi therefore keeps Fast Engineering Mode alone, and its limits are not loosened. A separate machine on the laboratory LAN could run the one accurate candidate without touching the Pi's monitoring budget.
 
