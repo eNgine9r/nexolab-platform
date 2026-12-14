@@ -1936,6 +1936,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         plan.intent === "clarify" || plan.unsupported?.includes("grouping") === true,
       ]).toEqual([question, true]);
     }
+    // #2447 review: a whole period named with «a» is the period, not a breakdown
+    for (const question of [
+      "Average temperature of CoolesSlim for a day?",
+      "Maximum temperature of CoolesSlim over a week?",
+      "Скільки замірів вітрини за добу?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).unsupported ?? null]).toEqual([question, null]);
+    }
     // #2447 review: «between 2 °C and 4» is a value range, not calendar boundaries
     expect(
       parseQuery("How many temperature readings of CoolesSlim between 2 °C and 4 yesterday?", CONTEXT),
