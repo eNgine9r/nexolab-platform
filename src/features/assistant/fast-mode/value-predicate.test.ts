@@ -373,6 +373,8 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ["how many non-negative readings", "t ≥ 0 °C"],
       ["скільки невід'ємних замірів", "t ≥ 0 °C"],
       ["how many non-positive readings", "t ≤ 0 °C"],
+      ["how many below-zero readings", "t < 0 °C"],
+      ["how many above-zero readings", "t > 0 °C"],
       // the sign of a number stays the number's
       ["how many readings were negative 5 °C", "t = -5 °C (збережене значення, без округлення)"],
       ["скільки замірів нижче мінус 18 градусів", "t < -18 °C"],
@@ -498,6 +500,18 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }
     expect(text("Скільки замірів датчика 115-1 було вище 5,5 °C за 6 годин?")).toBe("t > 5.5 °C");
+    // #2447 review: «nonzero», «ненульові», «нульові», «zero readings» are conditions too, never dropped
+    for (const question of [
+      "How many temperature readings of CoolesSlim were nonzero yesterday?",
+      "how many non-zero readings",
+      "how many non zero readings",
+      "скільки замірів були ненульовими",
+      "скільки нульових замірів",
+      "how many zero readings yesterday",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+    }
+    expect(text("how many readings below zero")).toBe("t < 0 °C");
     // #2447 review: degrees of frost are below zero; the value is never read with the opposite sign
     for (const question of [
       "Скільки замірів температури CoolesSlim нижче 18 градусів морозу за вчора?",

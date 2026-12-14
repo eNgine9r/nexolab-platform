@@ -207,7 +207,7 @@ const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+
  * «від'ємні», «мінусові», «у мінусі», «subzero»), 4 above it («positive», «додатні», «плюсові», «у плюсі»). Never the
  * sign of a number («negative 5 °C», «мінус два»).
  */
-const SIGN_SOURCE = String.raw`(?<![\p{L}])(?:(non[\s\-\u2010\u2011]?negative|не(?:від['ʼ’]?ємн|мінусов|негативн)\p{L}*)|(non[\s\-\u2010\u2011]?positive|не(?:додатн|плюсов|позитивн)\p{L}*)|(negative|від['ʼ’]?ємн\p{L}*|мінусов\p{L}*|негативн\p{L}*|sub[\s\-\u2010\u2011]?zero|(?:в|у)\s+мінус(?:і|ах)?)|(positive|додатн\p{L}*|плюсов\p{L}*|позитивн\p{L}*|(?:в|у)\s+плюс(?:і|ах)?))(?![\p{L}])(?!\s*(?:[-−+]?\d|[.,]\d))(?!\s+${NUMBER_WORD})`;
+const SIGN_SOURCE = String.raw`(?<![\p{L}])(?:(non[\s\-\u2010\u2011]?negative|не(?:від['ʼ’]?ємн|мінусов|негативн)\p{L}*)|(non[\s\-\u2010\u2011]?positive|не(?:додатн|плюсов|позитивн)\p{L}*)|(negative|від['ʼ’]?ємн\p{L}*|мінусов\p{L}*|негативн\p{L}*|sub[\s\-\u2010\u2011]?zero|(?:below|under)[\-\u2010\u2011]zero|(?:в|у)\s+мінус(?:і|ах)?)|(positive|додатн\p{L}*|плюсов\p{L}*|позитивн\p{L}*|(?:above|over)[\-\u2010\u2011]zero|(?:в|у)\s+плюс(?:і|ах)?))(?![\p{L}])(?!\s*(?:[-−+]?\d|[.,]\d))(?!\s+${NUMBER_WORD})`;
 
 /** Whether the question states the sign of the value in words («were negative», «мінусові заміри»). */
 export function statesValueSign(text: string): boolean {
@@ -411,7 +411,12 @@ export function extractValuePredicate(question: string): PredicateResult {
   if (
     QUALITATIVE_CONDITION.test(text) ||
     BETWEEN_READINGS.test(text) ||
-    /(?<![\p{L}])(?:мороз\p{L}*|frost\p{L}*|тепла)(?![\p{L}])/u.test(text)
+    /(?<![\p{L}])(?:мороз\p{L}*|frost\p{L}*|тепла)(?![\p{L}])/u.test(text) ||
+    // #2447 review: «nonzero», «ненульові», «нульові», «zero readings» compare with zero in a word the forms above do
+    // not read
+    /(?<![\p{L}])(?:non[\s-]?zero|ненульов\p{L}*|нульов\p{L}*|(?<!(?:sub|below|under|above|over)[\s\-\u2010\u2011]*)zero(?=\s+(?:readings?|values?|temperatures?|measurements?|samples?)))(?![\p{L}])/u.test(
+      text,
+    )
   ) {
     return { problem: "complex" };
   }

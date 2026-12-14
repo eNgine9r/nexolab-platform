@@ -2009,6 +2009,12 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(notZero).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(notZero.predicate).toBeUndefined();
+    const nonzero = parseQuery(
+      "How many temperature readings of CoolesSlim were nonzero yesterday?",
+      CONTEXT,
+    );
+    expect(nonzero).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(nonzero.predicate).toBeUndefined();
     // #2447 review: errors are excluded from the count, consecutive runs are not counted, and a time of day is not a
     // period the fast mode reads: each is asked about, never answered with a count of valid readings
     for (const question of [
