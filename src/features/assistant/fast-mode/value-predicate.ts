@@ -116,7 +116,7 @@ function comparatorBounds(text: string): {
   const taken: [number, number][] = [];
   for (const [pattern, kind, inclusive] of comparators) {
     const regex = new RegExp(
-      String.raw`(?<![\p{L}])(?<!(?:не|not|no|never|n't|ніколи)\s+(?:\p{L}+\s+)?)${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
+      String.raw`(?<![\p{L}])(?<!(?:не|not|no|never|n't|ніколи)\s+(?:\p{L}+\s+){0,3})${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
       "giu",
     );
     for (const match of text.matchAll(regex)) {
@@ -316,9 +316,20 @@ function extractFromText(text: string): PredicateResult {
   if (NEGATED_EQUALITY.test(text)) return { problem: "complex" };
   // #2447 review: a number the condition cannot read whole («2e1», «1.5e-1», «½») is refused, never read as its
   // first digits (a normalized «½» is 1, the fraction slash U+2044 and 2)
-  if (/\d(?:[.,]\d+)?\s*[eе][+\-−]?\d|[¼½¾⅓⅔⅛\u2044]/u.test(text)) return { problem: "unreadable" };
+  if (
+    /\d(?:[.,]\d+)?\s*[eе][+\-−]?\d/u.test(text) ||
+    new RegExp(String.raw`[¼½¾⅓⅔⅛]${NOT_A_THRESHOLD}`, "u").test(text)
+  ) {
+    return { problem: "unreadable" };
+  }
   // #2447 review: a slash fraction («1/2 °C») is refused too; a full date «14/12/2026» is not a fraction
-  if (/(?<![\d.,/])\d+(?:[.,]\d+)?\s*\/\s*\d+(?:[.,]\d+)?(?![\d.,]*\d|\s*\/)/u.test(text)) {
+  // #2447 review: a fraction of a period («за останні 1/2 години», «½ години») is the period's, not a threshold
+  if (
+    new RegExp(
+      String.raw`(?<![\d.,/\u2044])\d+(?:[.,]\d+)?\s*[/\u2044]\s*\d+(?:[.,]\d+)?(?![\d.,]*\d|\s*[/\u2044])${NOT_A_THRESHOLD}`,
+      "u",
+    ).test(text)
+  ) {
     return { problem: "unreadable" };
   }
   // #2447 review: a Fahrenheit or kelvin value is never counted on the Celsius scale
