@@ -77,7 +77,36 @@ describe("door kiosk handoff", () => {
     act(() => result.current.send(plan));
     expect(result.current.status).toBe("unavailable");
     expect(post).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(300_000));
+    message({ type: "nexolab.door.discover" });
+    expect(post).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("reconnects after login only on a payload-free invitation from the same kiosk window", () => {
+    vi.spyOn(document, "referrer", "get").mockReturnValue(monitor + "login?returnTo=%2Fdoors");
+    const { result } = renderHook(() => useDoorKiosk(organization));
+    const invite = { type: "nexolab.door.discover" };
+    message(ready);
+    message(invite, kiosk, window);
+    message(invite, kiosk, null);
+    message({ ...invite, extra: true });
+    for (const bad of ["null", "", "http://localhost:5000", "http://127.0.0.1:5001", kiosk + "/"]) {
+      message(invite, bad);
+    }
+    expect(post).not.toHaveBeenCalled();
+    message(invite);
+    message(invite);
+    expect(post).toHaveBeenCalledExactlyOnceWith({ type: "nexolab.door.hello" }, kiosk);
+    expect(result.current.status).toBe("unavailable");
+    message({ ...ready, organization_id: otherOrganization });
+    expect(result.current.status).toBe("unavailable");
+    message(ready);
+    expect(post).toHaveBeenCalledTimes(1);
+    act(() => result.current.send(plan));
+    expect(post).toHaveBeenLastCalledWith({ type: "nexolab.door.plan", nonce, ...plan }, kiosk);
+    message(receipt);
+    expect(result.current.status).toBe("received");
   });
 
   it("targets only the local origin and never echoes referrer paths or parameters", () => {

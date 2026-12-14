@@ -182,6 +182,23 @@ it("closes only a pending window on expiry, never the window that delivered a pr
   expect(popup.close).toHaveBeenCalledTimes(1);
 });
 
+it("announces a pending selection only on fresh idle polls until the popup replies", () => {
+  const { popup, report, click, send } = kiosk();
+  report();
+  click("open");
+  report({ server_time: "01/01/20 00:00:00" });
+  expect(popup.postMessage).not.toHaveBeenCalled();
+  report();
+  expect(popup.postMessage).toHaveBeenCalledExactlyOnceWith({ type: "nexolab.door.discover" }, monitor);
+  send(hello);
+  report();
+  expect(popup.postMessage).toHaveBeenCalledTimes(2);
+  expect(popup.postMessage.mock.calls[1][0].type).toBe("nexolab.door.ready");
+  click("cancel");
+  report();
+  expect(popup.postMessage).toHaveBeenCalledTimes(2);
+});
+
 it("binds a one-use challenge to the opened window, exact origin and organization", () => {
   const { get, popup, click, send, report } = kiosk();
   send(hello);

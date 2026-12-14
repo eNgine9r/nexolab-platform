@@ -1,6 +1,6 @@
 ## 2026-12-14 — Shared door release (#2471, #2472)
 
-The ARM64 public contract failed at d2f8a457 in run 49381342647 because the kiosk origin appeared in compiled browser chunks. Resolve the potential target only from the browser referrer, restrict it to the canonical local kiosk, and recheck source, origin, organization and challenge. No fallback target or network call. Direct visits keep editing rights but cannot transfer.
+The ARM64 public contract failed at d2f8a457 in run 49381342647 because the kiosk origin appeared in compiled browser chunks. Bind the opener by its exact kiosk origin. After login redirects the kiosk sends an invitation with no parameters on existing fresh idle polls. Recheck source, sender, organization, challenge and expiry. No fallback target, new network call or persisted pairing. Direct visits keep editing rights but cannot transfer.
 
 Both the isolated UI based on 052e4b49 and the integrated UI passed a same-origin production build and the unchanged public contract. The isolated source reuses just the product changes from #2465, #2468 and #2470. The telemetry runtime is identical to d2f8a457. No site change or hardware acceptance.
 
