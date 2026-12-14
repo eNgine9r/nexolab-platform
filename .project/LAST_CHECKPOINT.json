@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T07:00:30Z",
+  "timestamp": "2026-12-14T07:19:38Z",
   "actor": "Codex",
-  "event": "Unified monitoring entry and loading states (#2437). Local software checks only. No deployment or change to provider, permissions or hardware.",
+  "event": "Reproduced TS2307 in the dashboard build context and moved the entry comparison into the integration suite (#2445).",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "For #2437 check the PR and required CI in GitHub. After merge, verify the ARM64 frontend artifact and rollback, then request site approval. The existing site acceptance work remains independent.",
+  "next_action": "Check the corrected source in CI and rebuild the ARM64 package. Owner approved both entrances under #2444 after verification of CI, the artifact and rollback. Stop if the shipped UI differs from #2443.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6965,5 +6965,11 @@
     "evidence": "Production build, targeted tests and Chromium checks passed with synthetic session replies. The live site still serves f896f8b2.",
     "site_changed": false,
     "prior_next_action": "Operator acceptance on site: the eight assistant questions of docs/operations/ai-lite-activation-package.md and the redesign site sheet (A3–A6, A8–A11) on the live f896f8b2; AI-10 (#2287) resource and endurance baseline after the switch. Agent continues AI Assistant development (superheat/subcooling over a period, energy after the backend window, AI-03 LAN inference)."
+  },
+  "entry_build_2445": {
+    "run": 49233557419,
+    "blocked_source": "d29359c62271ea347e6784fa60e2d5c00363d14d",
+    "proof": "Restricted build passed after moving the test. All 40 targeted tests passed with unchanged assertions. Typecheck and lint passed.",
+    "site_changed": false
   }
 }

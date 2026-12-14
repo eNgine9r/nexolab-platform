@@ -162,6 +162,13 @@
   },
   "work_packages": [
     {
+      "issue": 2445,
+      "title": "Isolate the monitoring entry contract test from the dashboard image",
+      "branch": "fix/2445-entry-build-context",
+      "lifecycle": "needs_validation",
+      "scope": "Keep the Google template comparison in tests/ and rebuild the restricted dashboard artifact. Site verification stays with #2444."
+    },
+    {
       "issue": 2437,
       "title": "Match access and loading states to the Google entry",
       "branch": "feat/2437-unified-entry-motion",
