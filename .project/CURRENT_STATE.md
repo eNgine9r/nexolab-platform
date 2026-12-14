@@ -1,3 +1,21 @@
+## 2026-12-14 (09:30 UTC) — new priority: NEXOLAB Contextual AI Assistant
+
+- **Owner decision.** The Team Lead's issues #2440, #2441 and #2442 come first, in that order. The target is a local engineering assistant on every authorised page that understands the page context and answers mathematical, statistical, conditional and contextual questions correctly.
+  - A local model is connected only after measured accuracy and resource acceptance. The Resource Governor is not loosened, and a LAN inference option is prepared for approval if no Pi model passes.
+  - Independent backup tasks wait.
+- **#2438 merged** (`db17ee8e`): superheat, subcooling and saturation temperatures over a period. Three Codex findings were fixed before the merge:
+  - multi-circuit 31-day periods;
+  - a present-time wording with a named statistic;
+  - inheritance only for real follow-ups.
+- **#2440 in PR #2447.** «Порахуй скільки замірів було за 24 години і з них температура була 25 градусів» was answered with minimum, maximum and average. It is now a measurement count:
+  - the condition exactly as written;
+  - raw readings with the server's identity and time rules;
+  - totals and matches per sensor and overall;
+  - «скільки разів» and durations asked about, not estimated.
+- **Backlog #2439.** The daily report scheduler retries a retired cabinet's profile every minute with a traceback (seen in the service log, read-only). It is a backend fix for the next backend window.
+- **On the installation:** `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp` (entry release #2444, assistant on; `f896f8b2` is its rollback). It predates #2438, so neither #2438 nor #2440 is deployed.
+- **Next:** merge #2447, then #2441 and #2442; one verified update package after them.
+
 ## 2026-12-14 — Shared monitoring entry deployed (#2444)
 
 The owner approved both entrances after verification. The Google gateway keeps its public page. Its protected dashboard and the LAN fallback now serve the same entry and loading UI.
