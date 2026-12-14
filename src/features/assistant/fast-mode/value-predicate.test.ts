@@ -200,6 +200,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       text("How many temperature readings of CoolesSlim between 2 and 4 °C from 10 to 12 yesterday?"),
     ).toBe("2 ≤ t ≤ 4 °C");
     expect(text("Скільки замірів 25 ± 0,5 °C з 10 до 12 вчора?")).toBe("25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)");
+    // #2447 review: a value range is never taken for a sensor name
+    expect(text("How many temperature readings of CoolesSlim in the range -100–50 °C yesterday?")).toBe(
+      "-100 ≤ t ≤ 50 °C",
+    );
+    expect(text("Скільки замірів датчика 115-2 вище 5 °C?")).toBe("t > 5 °C");
     // #2447 review: a value stated without a unit asks for the unit
     expect(text("How many temperature readings of CoolesSlim were 5 yesterday?")).toBe("problem:unit");
     expect(text("Скільки замірів температури CoolesSlim були 5 за вчора?")).toBe("problem:unit");

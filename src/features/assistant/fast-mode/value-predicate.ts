@@ -72,15 +72,22 @@ type Bound = {
 function lower(text: string): string {
   // #2447 review: the hour-only clock times the period parser reads («from 10 today», «8 вечора») become «HH:00» and
   // are removed with the other times below, never read as a temperature value
-  return withHourOnlyClocks(text)
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[–—]/gu, "-")
-    .replace(/\d{4}-\d{2}-\d{2}(?:[t ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?)?/gu, " ")
-    .replace(/\d{1,2}:\d{2}(?::\d{2})?/gu, " ")
-    .replace(/(?<![\d.,])\d{1,2}\.\d{1,2}\.(?:\d{2,4})?(?![\d])/gu, " ")
-    .replace(/(?<![\d.,])\d{3}-\d{1,2}(?![\d.,])/gu, " ")
-    .replace(/\s+/gu, " ");
+  return (
+    withHourOnlyClocks(text)
+      .normalize("NFKC")
+      .toLowerCase()
+      .replace(/[–—]/gu, "-")
+      .replace(/\d{4}-\d{2}-\d{2}(?:[t ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?)?/gu, " ")
+      .replace(/\d{1,2}:\d{2}(?::\d{2})?/gu, " ")
+      .replace(/(?<![\d.,])\d{1,2}\.\d{1,2}\.(?:\d{2,4})?(?![\d])/gu, " ")
+      // a sensor name («115-2»); #2447 review: never a value range — a sign before it or a temperature unit after it
+      // («-100–50 °C») keeps it for the condition
+      .replace(
+        /(?<![\d.,\-−+])\d{3}-\d{1,2}(?![\d.,])(?!\s*(?:°|℃|град|degree|celsius|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])))/gu,
+        " ",
+      )
+      .replace(/\s+/gu, " ")
+  );
 }
 
 /** Every «comparator number» pair of the text, with the unit that follows the number. */
