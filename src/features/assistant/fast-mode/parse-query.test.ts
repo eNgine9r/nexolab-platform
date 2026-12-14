@@ -2240,6 +2240,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         false,
       ]);
     }
+    // #2447 review: episodes and excursions are asked about with or without a threshold, never counted as readings
+    for (const question of [
+      "How many temperature excursions of CoolesSlim yesterday?",
+      "Скільки перевищень температури CoolesSlim за вчора?",
+      "Скільки епізодів температури CoolesSlim за вчора?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).intent]).toEqual([question, "clarify"]);
+    }
     // #2447 review: «valid», «дійсних» name the readings the count already counts; «invalid» is asked about
     for (const question of [
       "How many valid temperature readings of CoolesSlim yesterday?",

@@ -2014,6 +2014,9 @@ const PROBLEM_REASON: Record<PredicateProblem, string> = {
   unreadable: "Поріг умови не вдалося прочитати як число. Напишіть його цифрами, наприклад «вище 8 °C».",
 };
 
+/** #2447 review: the measurement-count plans the count planner validated; no other plan executes as a count. */
+const VALIDATED_COUNTS = new WeakSet<FastPlan>();
+
 /**
  * #2440 (AI-06): «Скільки замірів було за 24 години і з них температура була 25 градусів» counts stored readings, and
  * those that satisfy the stated condition; it is never answered with minimum, maximum and average. «Скільки разів»
@@ -2021,6 +2024,17 @@ const PROBLEM_REASON: Record<PredicateProblem, string> = {
  * Returns null when the question is not a measurement count.
  */
 function sampleCountPlan(
+  result: FastPlan,
+  question: string,
+  text: string,
+  context: ParseContext,
+): FastPlan | null {
+  const planned = plannedSampleCount(result, question, text, context);
+  if (planned) VALIDATED_COUNTS.add(planned);
+  return planned;
+}
+
+function plannedSampleCount(
   result: FastPlan,
   question: string,
   text: string,
@@ -2117,7 +2131,9 @@ function sampleCountPlan(
   }
   // #2447 review: a follow-up of any count (with or without a condition) asking for episodes or «how many times» is
   // asked about too
-  if (!samples && (TIMES_ASK.test(text) || EPISODE_WORDS.test(text)) && (conditionNamed || followUp)) {
+  // #2447 review: episodes and excursions («How many temperature excursions …?») are asked about with or without a
+  // threshold; a count of readings never answers them
+  if (!samples && ((TIMES_ASK.test(text) && (conditionNamed || followUp)) || EPISODE_WORDS.test(text))) {
     return plan({
       intent: "clarify",
       lang,
@@ -2287,6 +2303,23 @@ function followsCountCondition(question: string, text: string, context: ParseCon
 
 /** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
+  const planned = parseQueryPlan(question, context);
+  // #2447 review: a plan that counts readings without having passed the count planner's checks (a question without
+  // a reading noun, «How many temperature excursions …?») never executes as a measurement count
+  if (isSampleCount(planned) && !VALIDATED_COUNTS.has(planned) && !planned.unsupported?.length) {
+    return {
+      ...planned,
+      intent: "clarify",
+      reason:
+        planned.lang === "en"
+          ? "The assistant counts stored readings: ask «how many readings …». Episodes, excursions and other events are not counted."
+          : "Асистент рахує збережені заміри: запитайте «скільки замірів …». Епізоди, перевищення та інші події не рахуються.",
+    };
+  }
+  return planned;
+}
+
+function parseQueryPlan(question: string, context: ParseContext = {}): FastPlan {
   // #2447 review: a value range in °C («між 2 і 4 °C вчора») is a condition of a count, never a period; the period is
   // read from the rest of the question
   // a count's follow-up («And between 2 and 4 °C yesterday?») changes its condition the same way
