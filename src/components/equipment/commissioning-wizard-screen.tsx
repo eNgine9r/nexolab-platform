@@ -598,7 +598,7 @@ export function CommissioningWizardScreen({ commissioningId }: { commissioningId
         onClose={() => setSidebarOpen(false)}
         onSelect={() => undefined}
       />
-      <div className="min-h-screen lg:pl-[264px]">
+      <div className="platform-content min-h-screen">
         <Topbar
           title={advanced ? "Налаштування підключення" : "Додати прилад"}
           onMenuOpen={() => setSidebarOpen(true)}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,7 +9,9 @@ import {
   Bot,
   Camera,
   ChartNoAxesCombined,
+  ChevronLeft,
   ChevronRight,
+  Clock3,
   ClipboardCheck,
   Cpu,
   FileText,
@@ -24,6 +26,7 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { BrandLogo } from "./brand-logo";
+import { useCompactSidebar } from "./use-compact-sidebar";
 import type { SecurityPermission } from "@/features/security/security-session";
 import type { DashboardSecurityModel } from "@/hooks/use-dashboard-security";
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
@@ -159,12 +162,38 @@ export function canSeePlatformDestination(security: SidebarProps["security"], hr
 export function Sidebar({ open, onClose, security }: SidebarProps) {
   const pathname = usePathname();
   const navigationId = useId();
+  const { compact, toggle } = useCompactSidebar();
+  const [resized, setResized] = useState(false);
+  const [hint, setHint] = useState<{ item: NavItem; top: number } | null>(null);
+  const toggleLabel = compact ? "Розгорнути бічну панель" : "Згорнути бічну панель";
   const groups = platformNavGroups
     .map((group) => ({
       ...group,
       items: group.items.filter((item) => canSeePlatformDestination(security, item.href)),
     }))
     .filter((group) => group.items.length > 0);
+
+  // A hint is outside the scrolling nav so it cannot be clipped by its overflow.
+  const showHint = (item: NavItem, anchor: HTMLElement) => {
+    if (!compact) return;
+    const rect = anchor.getBoundingClientRect();
+    setHint({ item, top: rect.top + rect.height / 2 });
+  };
+  const visibleHint =
+    compact && hint && groups.some((group) => group.items.includes(hint.item)) ? hint : null;
+  useEffect(() => {
+    if (!hint) return;
+    const dismiss = () => setHint(null);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dismiss();
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [hint]);
 
   return (
     <>
@@ -177,37 +206,91 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
         onClick={onClose}
       />
       <aside
+        data-compact={compact}
+        data-resized={resized || undefined}
         className={clsx(
-          "fixed inset-y-0 left-0 z-50 flex w-[264px] flex-col border-r border-cyan-300/[0.08] bg-[linear-gradient(180deg,#07182f_0%,#06142a_58%,#061329_100%)] shadow-[20px_0_60px_rgba(0,0,0,.24)] transition-transform duration-300 lg:translate-x-0 print:hidden",
+          "platform-sidebar fixed inset-y-0 left-0 z-50 flex flex-col border-r border-cyan-300/[0.08] bg-[linear-gradient(180deg,#07182f_0%,#06142a_58%,#061329_100%)] shadow-[20px_0_60px_rgba(0,0,0,.24)] motion-safe:transition-transform motion-safe:duration-300 lg:translate-x-0 print:hidden",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="flex h-[78px] items-center justify-between border-b border-white/[0.055] px-5">
-          <BrandLogo />
+        <div
+          className={clsx(
+            "relative flex h-[78px] shrink-0 items-center border-b border-white/[0.055]",
+            compact ? "justify-center pr-3 [&>div]:scale-90" : "justify-between px-5",
+          )}
+        >
+          <BrandLogo compact={compact} />
+          <button
+            type="button"
+            className="absolute top-1/2 -right-4 z-10 hidden size-8 -translate-y-1/2 place-items-center rounded-full border border-sky-300/25 bg-[#0d2543] text-sky-200 shadow-md hover:border-cyan-300/60 hover:bg-[#14365a] hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300 motion-safe:transition-colors lg:grid"
+            aria-label={toggleLabel}
+            title={toggleLabel}
+            aria-expanded={!compact}
+            aria-controls={navigationId}
+            onClick={() => {
+              setHint(null);
+              setResized(true);
+              toggle();
+            }}
+          >
+            {compact ? (
+              <ChevronRight aria-hidden="true" className="size-4" />
+            ) : (
+              <ChevronLeft aria-hidden="true" className="size-4" />
+            )}
+          </button>
           <button className="icon-button inline-grid lg:hidden" onClick={onClose} aria-label="Закрити меню">
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <nav className="flex-1 scrollbar-thin overflow-y-auto px-3 py-4" aria-label="Головна навігація">
+        <nav
+          id={navigationId}
+          className={clsx(
+            "min-h-0 flex-1 scrollbar-thin overflow-y-auto",
+            compact ? "px-2 py-3" : "px-3 py-4",
+          )}
+          aria-label="Головна навігація"
+          onScroll={(event) => {
+            if (!hint) return;
+            const active = document.activeElement;
+            if (
+              active instanceof HTMLAnchorElement &&
+              event.currentTarget.contains(active) &&
+              active.getAttribute("href") === hint.item.href
+            ) {
+              showHint(hint.item, active);
+            } else setHint(null);
+          }}
+        >
           {groups.map((group) => (
             <section
               key={group.id}
               aria-labelledby={`${navigationId}-${group.id}`}
-              className="mb-4 last:mb-0"
+              className={
+                compact
+                  ? "mb-2 border-b border-white/10 pb-2 last:mb-0 last:border-0 last:pb-0"
+                  : "mb-4 last:mb-0"
+              }
             >
               <h2
                 id={`${navigationId}-${group.id}`}
-                className="mb-2 px-3 text-[9px] font-semibold tracking-[0.18em] text-slate-500 uppercase"
+                className={
+                  compact
+                    ? "sr-only"
+                    : "mb-2 px-3 text-[9px] font-semibold tracking-[0.18em] text-slate-500 uppercase"
+                }
               >
                 {group.label}
               </h2>
-              <div className="space-y-1">
-                {group.items.map(({ label, icon: Icon, badge, href, planned }) => {
+              <div className={compact ? "space-y-0.5" : "space-y-1"}>
+                {group.items.map((item) => {
+                  const { label, icon: Icon, badge, href, planned } = item;
                   const active =
                     href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
                   const classes = clsx(
-                    "group flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[12px] font-medium transition",
+                    "group relative flex items-center rounded-xl border text-left text-[12px] font-medium focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-cyan-300 motion-safe:transition-colors",
+                    compact ? "mx-auto size-11 justify-center" : "w-full gap-3 px-3 py-2.5",
                     active
                       ? "border-blue-400/45 bg-blue-500/12 text-white shadow-[inset_0_0_22px_rgba(0,119,255,.07)]"
                       : "border-transparent text-slate-400 hover:border-white/[0.055] hover:bg-white/[0.035] hover:text-slate-100",
@@ -218,6 +301,10 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
                       key={label}
                       href={href}
                       className={classes}
+                      onMouseEnter={(event) => showHint(item, event.currentTarget)}
+                      onMouseLeave={() => setHint(null)}
+                      onFocus={(event) => showHint(item, event.currentTarget)}
+                      onBlur={() => setHint(null)}
                       onClick={(event) => {
                         // #1918: never drop unsaved editor work on in-app navigation without asking
                         if (!confirmLeaveIfUnsaved()) {
@@ -232,24 +319,34 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
                     >
                       <Icon
                         className={clsx(
-                          "h-[17px] w-[17px]",
-                          active ? "text-cyan-300" : "text-slate-500 group-hover:text-slate-300",
+                          compact ? "size-5" : "size-[17px]",
+                          active ? "text-cyan-300" : "text-slate-400 group-hover:text-slate-100",
                         )}
                         strokeWidth={1.8}
                       />
-                      <span className="min-w-0 flex-1 truncate">{label}</span>
+                      <span className={compact ? "hidden" : "min-w-0 flex-1 truncate"}>{label}</span>
                       {planned ? (
                         <span
                           id={`${navigationId}-planned`}
-                          className="shrink-0 rounded-full border border-slate-400/20 px-1.5 py-0.5 text-[8px] text-slate-400"
+                          className={
+                            compact
+                              ? "absolute right-1 bottom-1 rounded-full bg-[#07182f] text-slate-300"
+                              : "shrink-0 rounded-full border border-slate-400/20 px-1.5 py-0.5 text-[8px] text-slate-400"
+                          }
                         >
-                          Заплановано
+                          {compact && <Clock3 className="size-3" aria-hidden="true" />}
+                          <span className={compact ? "sr-only" : undefined}>Заплановано</span>
                         </span>
                       ) : badge ? (
-                        <span className="grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] font-semibold text-white">
+                        <span
+                          className={clsx(
+                            "grid min-w-5 place-items-center rounded-full bg-red-500 px-1.5 py-0.5 text-[11px] font-semibold text-white",
+                            compact && "absolute -top-1 -right-1",
+                          )}
+                        >
                           {badge}
                         </span>
-                      ) : (
+                      ) : compact ? null : (
                         <ChevronRight
                           className={clsx(
                             "h-3.5 w-3.5 transition",
@@ -265,23 +362,43 @@ export function Sidebar({ open, onClose, security }: SidebarProps) {
           ))}
         </nav>
 
-        <div className="px-4 pb-4">
+        {visibleHint && (
+          <div
+            role="tooltip"
+            className="pointer-events-none absolute left-full z-10 ml-2 -translate-y-1/2 rounded-lg border border-sky-300/20 bg-[#102945] px-3 py-2 text-xs font-medium whitespace-nowrap text-slate-50 shadow-xl"
+            style={{ top: visibleHint.top }}
+          >
+            {visibleHint.item.label}
+            {visibleHint.item.planned && <span className="ml-2 text-slate-300">Заплановано</span>}
+          </div>
+        )}
+
+        <div className={compact ? "border-t border-white/10 py-3" : "px-4 pb-4"}>
           <div
             role="region"
-            className="rounded-2xl border border-cyan-300/[0.09] bg-cyan-400/[0.035] p-4"
+            title={compact ? "Локальна мережа · Працює без інтернету" : undefined}
+            className={
+              compact
+                ? "flex justify-center"
+                : "rounded-2xl border border-cyan-300/[0.09] bg-cyan-400/[0.035] p-4"
+            }
             aria-label="Профіль виконання"
           >
             <div className="flex items-center gap-2.5">
               <div className="grid h-8 w-8 place-items-center rounded-xl bg-cyan-400/10 text-cyan-300">
                 <Network className="h-4 w-4" />
               </div>
-              <div>
+              <div className={compact ? "sr-only" : undefined}>
                 <p className="text-[11px] font-semibold text-slate-100">Локальна мережа</p>
                 <p className="text-[11px] text-slate-400">Працює без інтернету</p>
               </div>
             </div>
           </div>
-          <div className="mt-3 flex items-center justify-between px-1 text-[9px] text-slate-700">
+          <div
+            className={
+              compact ? "hidden" : "mt-3 flex items-center justify-between px-1 text-[9px] text-slate-700"
+            }
+          >
             <span>© 2026 NEXOLAB</span>
             <span>v0.1.0</span>
           </div>
