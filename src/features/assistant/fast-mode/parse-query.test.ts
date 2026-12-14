@@ -2057,6 +2057,12 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "Скільки замірів температури CoolesSlim за добу кожні 2 години?",
       "How many temperature readings of CoolesSlim above 5 °C yesterday in 10-minute intervals?",
       "Скільки замірів температури CoolesSlim за добу з кроком 10 хвилин?",
+      // #2447 review: a bucket width in words too
+      "How many temperature readings of CoolesSlim above 5 °C in the last hour every ten minutes?",
+      "Скільки замірів температури CoolesSlim вище 5 °C за останню годину кожні десять хвилин?",
+      "How many temperature readings of CoolesSlim yesterday every half hour?",
+      "Скільки замірів температури CoolesSlim за добу кожні півгодини?",
+      "How many temperature readings of CoolesSlim yesterday every quarter of an hour?",
     ]) {
       expect([question, parseQuery(question, CONTEXT).unsupported?.includes("grouping")]).toEqual([
         question,
