@@ -541,7 +541,22 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     ]) {
       expect([question, text(question)]).toEqual([question, "problem:unit"]);
     }
+    // #2447 review: a comparison with nothing read, or a number of readings, is refused
     for (const question of [
+      "How many temperature readings of CoolesSlim were higher than yesterday?",
+      "How many temperature readings of CoolesSlim were above yesterday?",
+      "Скільки замірів температури CoolesSlim було вище, ніж учора?",
+      "How many temperature readings of CoolesSlim were equal yesterday?",
+      "How many temperature readings of CoolesSlim were above 5 °C among the last 10 readings yesterday?",
+      "Скільки з перших 10 замірів були вище 5 °C?",
+      "how many of the last ten samples were above 5 °C",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+    }
+    for (const question of [
+      "How many temperature readings of CoolesSlim over the last 6 hours?",
+      "How many temperature readings of CoolesSlim over 6 hours?",
+      "Скільки замірів температури CoolesSlim понад добу?",
       "скільки замірів вітрини 115 за 24 години",
       "how many readings of CoolesSlim VCC L1250 since 10 today",
       "скільки замірів з 10 до 12",

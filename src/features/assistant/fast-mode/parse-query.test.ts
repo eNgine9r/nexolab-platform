@@ -2041,7 +2041,6 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       ["How many air temperature readings of CoolesSlim above 5 °C yesterday?", "air"],
       ["Скільки замірів температури продукту CoolesSlim вище 5 °C за вчора?", "продукту"],
       ["Скільки нічних замірів температури CoolesSlim вище 5 °C за вчора?", "нічних"],
-      ["Скільки з перших 10 замірів температури CoolesSlim були вище 5 °C за вчора?", "перших"],
       ["How many of every 10th temperature reading of CoolesSlim were above 5 °C yesterday?", "0th"],
     ] as const) {
       const unread = parseQuery(question, CONTEXT);
@@ -2108,6 +2107,16 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(sentenceEnd).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(sentenceEnd.predicate).toBeUndefined();
+    const lastTen = parseQuery(
+      "How many temperature readings of CoolesSlim were above 5 °C among the last 10 readings yesterday?",
+      CONTEXT,
+    );
+    expect(lastTen).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(lastTen.predicate).toBeUndefined();
+    expect(
+      parseQuery("Скільки з перших 10 замірів температури CoolesSlim були вище 5 °C за вчора?", CONTEXT)
+        .unsupported,
+    ).toEqual(["condition"]);
     const butNot = parseQuery(
       "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
       CONTEXT,

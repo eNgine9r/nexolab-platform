@@ -425,6 +425,16 @@ export function extractValuePredicate(question: string): PredicateResult {
   // («were at zero», «at 5», «на позначці 4») is a value without its unit; the unit is asked for, never dropped
   // (#2447 review: the numerator of a fraction of a period, «the last 1/2 hour», «½ години», is the period's)
   if (result === null && leavesUnreadValue(text.replace(PERIOD_FRACTION, " "))) return { problem: "unit" };
+  // #2447 review: with no condition read, a comparison left in the question («higher than yesterday», «вище, ніж
+  // учора», «were equal») compares with something the count cannot apply; «over the last 6 hours», «понад добу» name
+  // the period
+  const withoutCountComparison = text.replace(COUNT_COMPARISON, " ");
+  if (result === null && UNREAD_COMPARISON.test(withoutCountComparison.replace(PERIOD_OVER, " "))) {
+    return { problem: "complex" };
+  }
+  // #2447 review: a number of readings («among the last 10 readings», «з перших 10 замірів», «the last ten samples»)
+  // selects readings the count does not select; it is refused, never counted over the whole period
+  if (READING_SELECTION.test(withoutCountComparison)) return { problem: "complex" };
   // #2447 review: a condition named without a number (the norm, the limits, a change between readings) is never
   // dropped for a count of every reading
   // #2447 review: degrees of frost or of warmth («18 градусів морозу», «18 degrees of frost») carry the sign in a word;
@@ -522,6 +532,28 @@ function inclusionFits(predicate: ValuePredicate, text: string): boolean {
   return bounds.every((bound) => bound === inclusive);
 }
 
+const UNREAD_COMPARISON = new RegExp(
+  String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}(?![\p{L}])`,
+  "iu",
+);
+/** «over», «понад» before a period («over the last 6 hours», «over 6 hours», «понад добу»). */
+/** A cardinal said in words, without the broad patterns of NUMBER_WORD («відсоток» is not one). */
+const CARDINAL_WORD = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|один|одн(?:ого|ому|им|ієї|у|а)|два|дві|двох|три|трьох|чотир\p{L}*|п'ят\p{L}*|шіст\p{L}*|шість|сім|семи|вісім|восьми|дев'ят\p{L}*|десят(?:и|ь|ьох)|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|сто|ста)`;
+const SAMPLE_NOUN = String.raw`(?:замір\p{L}*|вимір\p{L}*|показ\p{L}*|запис\p{L}*|значен\p{L}*|readings?|measurements?|samples?|records?|values?)`;
+/** A comparison of the count itself with a number of readings («більше 100 записів», «more than 100 readings»). */
+const COUNT_COMPARISON = new RegExp(
+  String.raw`${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+)?(?:\d+|${CARDINAL_WORD})\s*${SAMPLE_NOUN}(?![\p{L}])`,
+  "giu",
+);
+const PERIOD_OVER = new RegExp(
+  String.raw`(?<![\p{L}])(?:over|понад)\s+(?=(?:(?:the|a|an)\s+)?(?:last|past|previous|${PERIOD_WORD}|\d+(?:[.,]\d+)?\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день)))`,
+  "giu",
+);
+/** A number of readings («10 readings», «перших 10 замірів», «ten samples»). */
+const READING_SELECTION = new RegExp(
+  String.raw`(?:(?<![\p{L}\p{N}.,:\-])\d+|(?<![\p{L}\-])${CARDINAL_WORD})\s*${SAMPLE_NOUN}(?![\p{L}])`,
+  "iu",
+);
 /** The numerator of a fraction of a period («1/2 hour», «½ години» after NFKC). */
 const PERIOD_FRACTION =
   /\d+(?:[.,]\d+)?\s*[/\u2044]\s*(?=\d+(?:[.,]\d+)?\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день))/giu;
