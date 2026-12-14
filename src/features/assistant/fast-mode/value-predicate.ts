@@ -186,7 +186,7 @@ function comparatorBounds(text: string): {
 const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|\p{L}+ty(?:-\p{L}+)?|hundred|thousand|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|дев['ʼ’]?ян\p{L}*|сто|ста|\p{L}*сот\p{L}*|тисяч\p{L}*)(?![\p{L}])`;
 const COMPARATOR_WORD = String.raw`(?:не\s+нижче|не\s+менше|не\s+вище|не\s+більше|щонайменше|щонайбільше|принаймні|at\s+least|at\s+most|no\s+(?:less|more)\s+than|вище|нижче|більше|менше|понад|перевищ\p{L}*|тепліше|холодніше|above|over|under|below|greater\s+than|less\s+than|higher\s+than|lower\s+than|more\s+than|warmer\s+than|colder\s+than|exceed\p{L}*|дорівн\p{L}*|рівн\p{L}*|exactly|equal\p{L}*(?:\s+to)?|>=|<=|≥|≤|>|<|=)`;
 const LEFTOVER = new RegExp(
-  String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(?:${NUMBER_WORD}|${NUMBER}(?![\d.,]*\d))${NOT_A_THRESHOLD}`,
+  String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(?:(?:a|an|the)\s+)?(?:${NUMBER_WORD}|${NUMBER}(?![\d.,]*\d))${NOT_A_THRESHOLD}`,
   "iu",
 );
 
@@ -365,7 +365,8 @@ function extractFromText(text: string): PredicateResult {
   if (
     /\d(?:[.,]\d+)?\s*[eе][+\-−]?\d/u.test(text) ||
     // #2447 review: a decimal without its integer part («.5 °C», «-.5 °C»)
-    /(?<![\p{L}\p{N}.,])[-−+]?[.,]\d/u.test(text) ||
+    // (#2447 review: never a duration, «in the last .5 hours»)
+    new RegExp(String.raw`(?<![\p{L}\p{N}.,])[-−+]?[.,]\d+(?![\d.,]*\d)${NOT_A_THRESHOLD}`, "u").test(text) ||
     new RegExp(String.raw`[¼½¾⅓⅔⅛]${NOT_A_THRESHOLD}`, "u").test(text)
   ) {
     return { problem: "unreadable" };
