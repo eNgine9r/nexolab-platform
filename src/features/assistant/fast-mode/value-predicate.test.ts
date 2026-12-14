@@ -222,6 +222,15 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       text("How many temperature readings of CoolesSlim above 5 °C and below a hundred yesterday?"),
     ).toMatch(/^problem:/u);
     expect(text("How many temperature readings of CoolesSlim in the last .5 hours?")).toBe("none");
+    // «degrees F» is Fahrenheit; «without exceeding» negates
+    expect(text("How many temperature readings of CoolesSlim above 32 degrees F yesterday?")).toBe(
+      "problem:unit",
+    );
+    expect(text("Скільки замірів вище 32 градуси F?")).toBe("problem:unit");
+    expect(text("How many temperature readings of CoolesSlim without exceeding 5 °C yesterday?")).toMatch(
+      /^problem:/u,
+    );
+    expect(text("Скільки замірів без перевищення 5 °C?")).toMatch(/^problem:/u);
     // #2447 review: a negation with a typographic apostrophe is a negation too
     expect(text("How many temperature readings of CoolesSlim weren\u2019t above 5 °C yesterday?")).toMatch(
       /^problem:/u,

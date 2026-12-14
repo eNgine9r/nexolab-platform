@@ -129,7 +129,7 @@ function comparatorBounds(text: string): {
   const taken: [number, number][] = [];
   for (const [pattern, kind, inclusive] of comparators) {
     const regex = new RegExp(
-      String.raw`(?<![\p{L}])(?<!(?:не|not|no|never|n't|ніколи)\s+(?:\p{L}+\s+){0,3})${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
+      String.raw`(?<![\p{L}])(?<!(?:не|not|no|never|n't|ніколи|without|без)\s+(?:\p{L}+\s+){0,3})${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
       "giu",
     );
     for (const match of text.matchAll(regex)) {
@@ -160,7 +160,9 @@ function comparatorBounds(text: string): {
     // #2447 review: «were not 8 °C or more» excludes the bound; the negation before the number is never dropped
     // (#2447 review: up to three words between, as for a comparator before the number: «were not at all 8 °C or more»)
     if (
-      /(?:(?<![\p{L}])(?:не|not|never|ні|ніколи)|n['’]t)(?:\s+\p{L}+){0,3}\s*$/iu.test(text.slice(0, start))
+      /(?:(?<![\p{L}])(?:не|not|never|ні|ніколи|without|без)|n['’]t)(?:\s+\p{L}+){0,3}\s*$/iu.test(
+        text.slice(0, start),
+      )
     ) {
       postfixNegated = true;
       continue;
@@ -241,7 +243,7 @@ const NEGATED_EQUALITY = new RegExp(
 function negatedBefore(text: string, start: number): boolean {
   // #2447 review: «not within 2-4 °C», «не в межах 2-4 °C», «not in the range 2–4 °C», «weren't in a range of …» negate
   // the condition as well: a negation up to three words before it is never dropped
-  return /(?:(?<![\p{L}])(?:не|not|ні|ніколи|never)|n['’]t)(?:\s+[\p{L}'’]+){0,3}\s*$/u.test(
+  return /(?:(?<![\p{L}])(?:не|not|ні|ніколи|never|without|без)|n['’]t)(?:\s+[\p{L}'’]+){0,3}\s*$/u.test(
     text.slice(0, start),
   );
 }
@@ -383,7 +385,7 @@ function extractFromText(text: string): PredicateResult {
   }
   // #2447 review: a Fahrenheit or kelvin value is never counted on the Celsius scale
   if (
-    /(?:°\s*f(?![\p{L}])|℉|fahrenheit|фаренгейт\p{L}*|kelvin\p{L}*|кельвін\p{L}*|(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)?\s*f(?![\p{L}\p{N}]))/u.test(
+    /(?:°\s*f(?![\p{L}])|℉|fahrenheit|фаренгейт\p{L}*|kelvin\p{L}*|кельвін\p{L}*|(?:degrees?|градус\p{L}*)\s+[fkк](?![\p{L}])|(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)?\s*f(?![\p{L}\p{N}]))/u.test(
       text,
     )
   ) {
