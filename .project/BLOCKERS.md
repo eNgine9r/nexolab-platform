@@ -1,3 +1,7 @@
+## 2026-12-14 — Profile release completed (#2452)
+
+The #2450 release gate is resolved. The previous shared UI `ad41bb32` build `h3EZdJmhdfh0MZyxPTphp` remains available for rollback. No outstanding profile blocker.
+
 ## 2026-12-14 — Profile release gate (#2450)
 
 No open software defect in the reviewed profile. The owner authorized the shared UI update subject to successful checks. Before switching, confirm the merged PR checks, verified ARM64 package and retained `ad41bb32` rollback identity. Keep the collector, Google gateway and database unchanged.
