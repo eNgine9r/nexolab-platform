@@ -197,7 +197,7 @@
       "depends_on": [
         2469
       ],
-      "scope": "Disclose no target on an unrelated referrer. Preserve the strict sender, expiry and receipt checks and the installed assistant surface."
+      "scope": "Require a trusted kiosk invitation when the referrer is unavailable. Preserve the strict sender, expiry and receipt checks and the installed assistant surface."
     },
     {
       "issue": 2471,
