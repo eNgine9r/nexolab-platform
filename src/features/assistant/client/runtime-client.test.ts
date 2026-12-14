@@ -77,6 +77,34 @@ describe("the browser side of the local model (#2442)", () => {
     expect((error as Error).message).toBe("refused");
   });
 
+  it("ends the explain request when the dialogue is stopped (#2455 review)", async () => {
+    const request = {
+      lang: "uk" as const,
+      instructions: EXPLAIN_INSTRUCTIONS.uk,
+      question: "Проаналізуй",
+      facts: ["115-1: 4.2 °C"],
+    };
+    const seen: AbortSignal[] = [];
+    const fetchImpl = (async (_url: RequestInfo | URL, init: RequestInit = {}) => {
+      seen.push(init.signal as AbortSignal);
+      return Response.json({ text: "Температура 4.2 °C." });
+    }) as typeof fetch;
+    const dialogue = new AbortController();
+    const timeout = new AbortController();
+    await createRuntimeExplainer(headers, fetchImpl, dialogue.signal).explain(request, timeout.signal);
+    expect(seen[0].aborted).toBe(false);
+    dialogue.abort();
+    expect(seen[0].aborted).toBe(true);
+    // the orchestrator's own timeout still ends it too
+    const other = new AbortController();
+    await createRuntimeExplainer(headers, fetchImpl, new AbortController().signal).explain(
+      request,
+      other.signal,
+    );
+    other.abort();
+    expect(seen[1].aborted).toBe(true);
+  });
+
   it("states every model state truthfully, never «ready» without an accepted model", () => {
     expect(runtimeStatusText(null)).toContain("швидкий режим");
     expect(runtimeStatusText({ ...READY, state: "absent", model: null })).toContain("не підключена");

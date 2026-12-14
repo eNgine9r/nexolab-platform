@@ -150,12 +150,6 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
 
   it("shows the local model's real state and lets an accepted, ready model only explain checked facts (#2442)", async () => {
     const { createRunner } = fakeRunner();
-    security.value = {
-      mode: "live",
-      state: "ready",
-      session: { identity: { id: "user-1" } },
-      membership: { organizationId: "lab-a", permissions: ["dashboard.read", "telemetry.read"] },
-    };
     const explanations = ["Температура трималася від 2.1 до 6.8 °C.", "Температура сягала 99 °C."];
     const requests: { url: string; init?: RequestInit }[] = [];
     const runtimeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
@@ -173,21 +167,29 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
       return Response.json({ text: explanations.shift() });
     }) as typeof fetch;
     render(
-      <AssistantScreen
-        createRunner={createRunner}
+      <AssistantWorkspace
+        permissions={["dashboard.read", "telemetry.read"]}
+        organizationId="lab-a"
         credentialProvider={credentials}
+        initialEquipmentId="cab-1"
+        createRunner={createRunner}
         runtimeFetch={runtimeFetch}
       />,
     );
+    await waitFor(() => expect(screen.getByLabelText("Обладнання")).toHaveValue("cab-1"));
     await waitFor(() =>
       expect(screen.getByTestId("assistant-status")).toHaveTextContent("Локальна модель готова"),
     );
     expect(screen.getByTestId("assistant-status")).toHaveTextContent("candidate.gguf");
 
-    const input = screen.getByLabelText("Запитання");
-    fireEvent.change(input, { target: { value: "Проаналізуй температуру вітрини CoolesSlim за добу" } });
-    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    await screen.findByText(/Пояснення згенеровано локальною моделлю/u);
+    const ask = () => {
+      fireEvent.change(screen.getByLabelText("Запитання"), {
+        target: { value: "Проаналізуй температуру вітрини за добу" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
+    };
+    ask();
+    await screen.findByText(/Пояснення згенеровано локальною моделлю/u, undefined, { timeout: 10_000 });
     const explain = requests.find((request) => request.url === "/api/assistant/explain");
     expect(explain?.init?.method).toBe("POST");
     expect((explain?.init?.headers as Record<string, string>).Authorization).toBe("Bearer token");
@@ -196,15 +198,13 @@ describe("«AI Асистент» page (#2284, AI-07)", () => {
     expect(Object.keys(body).sort()).toEqual(["facts", "instructions", "lang", "question"]);
 
     // an explanation with a number that is not in the facts is never shown: the facts are
-    fireEvent.change(screen.getByLabelText("Запитання"), {
-      target: { value: "Проаналізуй температуру вітрини CoolesSlim за добу" },
+    ask();
+    await waitFor(() => expect(screen.getAllByTestId("assistant-reply")).toHaveLength(2), {
+      timeout: 10_000,
     });
-    fireEvent.click(screen.getByRole("button", { name: "Надіслати" }));
-    await waitFor(() => expect(screen.getAllByTestId("assistant-entry")).toHaveLength(2));
-    await waitFor(() =>
-      expect(screen.getAllByTestId("assistant-entry")[1]).toHaveTextContent("Факти з інструментів"),
-    );
-    expect(screen.getAllByTestId("assistant-entry")[1]).not.toHaveTextContent("99 °C");
+    const second = screen.getAllByTestId("assistant-reply")[1];
+    await waitFor(() => expect(second).toHaveTextContent("Факти з інструментів"));
+    expect(second).not.toHaveTextContent("99 °C");
   });
 
   it("keeps the dialogue while the same session is revalidated (#2284 review)", async () => {

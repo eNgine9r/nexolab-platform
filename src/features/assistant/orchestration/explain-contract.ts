@@ -24,6 +24,18 @@ export const EXPLAIN_INSTRUCTIONS = {
   ].join(" "),
 } as const;
 
+/**
+ * #2455 review: the runtime may load an unloaded model for up to 60 s and then generate for up to 45 s
+ * (`docs/operations/ai-runtime`, START_TIMEOUT_S and GENERATION_TIMEOUT_S; a test keeps them equal). The route waits for
+ * both, the browser a little longer than the route; «Зупинити» ends the wait at any time.
+ */
+export const RUNTIME_START_TIMEOUT_MS = 60_000;
+export const RUNTIME_GENERATION_TIMEOUT_MS = 45_000;
+/** 60 s + 45 s + 5 s. */
+export const EXPLAIN_ROUTE_TIMEOUT_MS = 110_000;
+/** The route's wait + 5 s. */
+export const EXPLAIN_CLIENT_TIMEOUT_MS = 115_000;
+
 export const MAX_QUESTION_LENGTH = 500;
 export const MAX_FACTS = 40;
 export const MAX_FACT_LENGTH = 300;

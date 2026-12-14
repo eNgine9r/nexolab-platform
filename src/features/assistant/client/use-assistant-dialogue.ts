@@ -7,6 +7,7 @@ import type { SecurityCredentialProvider } from "@/features/security/security-se
 import { resolvePublicApiBaseUrl } from "@/lib/runtime/public-endpoints";
 
 import { contextChips, contextKey, type PageContext } from "../context/page-context";
+import { EXPLAIN_CLIENT_TIMEOUT_MS } from "../orchestration/explain-contract";
 import type { AssistantRuntimeStatus } from "../runtime/runtime-status";
 import type { ToolRunner } from "../fast-mode/fast-answer";
 import {
@@ -77,9 +78,6 @@ async function toolContext(
   return { apiBaseUrl, credentials, signal };
 }
 
-/** #2442: the runtime generates for at most 45 s; the explainer waits a little longer before falling back to the facts. */
-const RUNTIME_EXPLAIN_TIMEOUT_MS = 50_000;
-
 /** #2442: the user's own credentials for the same-origin assistant routes (the session the tools use). */
 async function runtimeHeaders(
   signal: AbortSignal,
@@ -139,27 +137,26 @@ export function useAssistantDialogue(options: {
   // #2442: the truthful state of the local model; «ready» only for an accepted model that may run now
   const [runtimeStatus, setRuntimeStatus] = useState<AssistantRuntimeStatus | null>(null);
   const runtimeCheckedAt = useRef(0);
-  const readRuntime = useCallback(
-    async (signal: AbortSignal): Promise<AssistantRuntimeStatus> => {
-      const fetchImpl = runtimeFetch ?? globalThis.fetch.bind(globalThis);
-      const status = await readAssistantRuntime(
+  const fetchRuntime = useCallback(
+    (signal: AbortSignal): Promise<AssistantRuntimeStatus> =>
+      readAssistantRuntime(
         () => runtimeHeaders(signal, organizationId, credentialProvider),
         signal,
-        fetchImpl,
-      );
-      runtimeCheckedAt.current = Date.now();
-      if (!signal.aborted) setRuntimeStatus(status);
-      return status;
-    },
+        runtimeFetch ?? globalThis.fetch.bind(globalThis),
+      ),
     [credentialProvider, organizationId, runtimeFetch],
   );
   const readRuntimeOnOpen = options.readRuntimeOnOpen === true;
   useEffect(() => {
     if (!readRuntimeOnOpen) return;
     const controller = new AbortController();
-    void readRuntime(controller.signal);
+    fetchRuntime(controller.signal).then((status) => {
+      if (controller.signal.aborted) return;
+      runtimeCheckedAt.current = Date.now();
+      setRuntimeStatus(status);
+    });
     return () => controller.abort();
-  }, [readRuntime, readRuntimeOnOpen]);
+  }, [fetchRuntime, readRuntimeOnOpen]);
 
   useEffect(() => {
     if (lazyEquipment) return;
@@ -305,20 +302,27 @@ export function useAssistantDialogue(options: {
         const context = await toolContext(controller.signal, organizationId, credentialProvider);
         if (!context) throw new AssistantToolError("unavailable", "The API address is not configured");
         // #2442: a model explains the checked facts only when its status says it may (read at most once a minute)
-        const status =
-          runtimeStatus && Date.now() - runtimeCheckedAt.current < 60_000
-            ? runtimeStatus
-            : await readRuntime(controller.signal);
+        let status = runtimeStatus;
+        if (!status || Date.now() - runtimeCheckedAt.current >= 60_000) {
+          status = await fetchRuntime(controller.signal);
+          if (!controller.signal.aborted) {
+            runtimeCheckedAt.current = Date.now();
+            setRuntimeStatus(status);
+          }
+        }
+        // #2455 review: «Зупинити» and «Новий діалог» end the explain request too, never only the wait for it
         const explainer =
           status.state === "ready"
             ? createRuntimeExplainer(
                 () => runtimeHeaders(controller.signal, organizationId, credentialProvider),
                 runtimeFetch ?? globalThis.fetch.bind(globalThis),
+                controller.signal,
               )
             : null;
         const reply = await answerQuestion(
           question,
-          { run: createRunner(context), explainer, explainTimeoutMs: RUNTIME_EXPLAIN_TIMEOUT_MS },
+          // #2455 review: long enough for a cold start and a full generation
+          { run: createRunner(context), explainer, explainTimeoutMs: EXPLAIN_CLIENT_TIMEOUT_MS },
           {
             equipment: parserEquipmentFor(question, known),
             currentEquipment: current?.name ?? null,
@@ -364,10 +368,10 @@ export function useAssistantDialogue(options: {
       credentialProvider,
       displayTimeZone,
       equipment,
+      fetchRuntime,
       lazyEquipment,
       loaded,
       organizationId,
-      readRuntime,
       runtimeFetch,
       runtimeStatus,
       selected,

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
+import { EXPLAIN_ROUTE_TIMEOUT_MS } from "@/features/assistant/orchestration/explain-contract";
 import { runtimeBaseUrl, validateExplainBody } from "@/features/assistant/runtime/runtime-status";
 
 import { authorizeAssistant } from "../authorize";
@@ -7,8 +8,6 @@ import { authorizeAssistant } from "../authorize";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** The runtime stops a generation after 45 s; the route waits a little longer for its answer. */
-const EXPLAIN_TIMEOUT_MS = 50_000;
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_TEXT = 4_000;
 
@@ -51,8 +50,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       headers: { Accept: "application/json", "Content-Type": "application/json" },
       body: JSON.stringify(explain),
       cache: "no-store",
-      // the operator's «Зупинити» (a closed request) stops the generation too
-      signal: AbortSignal.any([request.signal, AbortSignal.timeout(EXPLAIN_TIMEOUT_MS)]),
+      // the operator's «Зупинити» closes this request too; the runtime then stops loading or generating (#2455 review).
+      // The wait covers a cold start and a full generation.
+      signal: AbortSignal.any([request.signal, AbortSignal.timeout(EXPLAIN_ROUTE_TIMEOUT_MS)]),
     });
   } catch {
     return reply(503, { error: "runtime_unavailable" });

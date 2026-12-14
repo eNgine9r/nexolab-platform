@@ -54,11 +54,32 @@ export async function readAssistantRuntime(
   return body && states.includes(body.state) ? body : unknownStatus("the model status could not be read");
 }
 
-/** An explainer that sends the bounded request to the same-origin route; any failure falls back to the facts. */
-export function createRuntimeExplainer(headers: RuntimeHeaders, fetchImpl: typeof fetch = fetch): Explainer {
+/** One signal that aborts when any of them does (the orchestrator's timeout, the operator's «Зупинити»). */
+function eitherSignal(first: AbortSignal, second?: AbortSignal): AbortSignal {
+  if (!second) return first;
+  if (typeof AbortSignal.any === "function") return AbortSignal.any([first, second]);
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (first.aborted || second.aborted) abort();
+  first.addEventListener("abort", abort, { once: true });
+  second.addEventListener("abort", abort, { once: true });
+  return controller.signal;
+}
+
+/**
+ * An explainer that sends the bounded request to the same-origin route; any failure falls back to the facts.
+ * `cancel` is the dialogue's own signal (#2455 review): «Зупинити» or «Новий діалог» ends the request at once, and the
+ * runtime stops generating instead of keeping its single slot busy.
+ */
+export function createRuntimeExplainer(
+  headers: RuntimeHeaders,
+  fetchImpl: typeof fetch = fetch,
+  cancel?: AbortSignal,
+): Explainer {
   return {
     id: "nexolab-ai-runtime",
-    async explain(request: ExplainRequest, signal: AbortSignal): Promise<unknown> {
+    async explain(request: ExplainRequest, timeoutSignal: AbortSignal): Promise<unknown> {
+      const signal = eitherSignal(timeoutSignal, cancel);
       const response = await fetchImpl(EXPLAIN_PATH, {
         method: "POST",
         headers: { Accept: "application/json", "Content-Type": "application/json", ...(await headers()) },

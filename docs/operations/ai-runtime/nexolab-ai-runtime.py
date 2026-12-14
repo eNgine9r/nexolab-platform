@@ -26,8 +26,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import select
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -66,6 +68,7 @@ START_TIMEOUT_S = 60.0
 MAX_START_FAILURES = 3
 FAILURE_WINDOW_S = 600.0
 WATCH_INTERVAL_S = 2.0
+CANCELLED_REASON = "cancelled: the caller closed the request"
 
 
 @dataclass(frozen=True)
@@ -227,6 +230,15 @@ def monitoring_refusals(reading: dict, limits: Limits = LIMITS) -> list[str]:
 
 
 # ----------------------------------------------------------------------------- the model server
+def client_closed(connection: socket.socket) -> bool:
+    """True once the caller closed its connection: it is readable and has nothing left to read (#2455 review)."""
+    try:
+        readable, _, _ = select.select([connection], [], [], 0)
+        return bool(readable) and connection.recv(1, socket.MSG_PEEK) == b""
+    except (OSError, ValueError):
+        return True
+
+
 class MonitoringDegraded(RuntimeError):
     """Monitoring degraded while the model was loading or generating: stopped, not a model server failure."""
 
@@ -341,6 +353,7 @@ class Runtime:
         self.read = read
         self.post = post or self._post
         self.lock = threading.Lock()
+        self.watch = None  # the running request's checks: monitoring and its caller (#2455 review)
         self.last_checks: list[str] = []
 
     def _post(self, payload: dict, timeout: float) -> dict:
@@ -373,7 +386,8 @@ class Runtime:
                 "start_failures": len(self.server.failures) if self.server else 0,
                 "busy": self.lock.locked(), "refusals": refusals(self.read(model), self.lock.locked())}
 
-    def explain(self, body: object) -> tuple[int, dict]:
+    def explain(self, body: object, cancelled=None) -> tuple[int, dict]:
+        """`cancelled()` is true once the caller closed its request (#2455 review): loading and generation stop then."""
         try:
             request = validate_request(body)
         except ValueError as error:
@@ -393,7 +407,13 @@ class Runtime:
             self.last_checks = reasons
             if reasons:
                 return 503, {"error": "refused", "reasons": reasons}
-            watch = lambda: monitoring_refusals(self.read(self.server.model))  # noqa: E731
+            def watch() -> list[str]:
+                # #2455 review: «Зупинити» in the browser closes the request; the model stops instead of finishing
+                if cancelled and cancelled():
+                    return [CANCELLED_REASON]
+                return monitoring_refusals(self.read(self.server.model))
+
+            self.watch = watch
             try:
                 self.server.start(watch)
             except MonitoringDegraded as degraded:
@@ -406,6 +426,7 @@ class Runtime:
                 return 503, {"error": "stopped", "reasons": degraded}
             return self._generate(payload)
         finally:
+            self.watch = None
             # #2347 review: only a real generation touches the idle clock; refused requests never keep a model loaded
             self.lock.release()
 
@@ -434,7 +455,7 @@ class Runtime:
         timeout_reason = [f"timeout: the generation took longer than {GENERATION_TIMEOUT_S:g} s"]
         # #2347 review: each wait is bounded by the time left, and a result that arrives late still counts as late
         while not done.wait(max(0.0, min(WATCH_INTERVAL_S, deadline - time.monotonic()))):
-            degraded = monitoring_refusals(self.read(self.server.model))
+            degraded = self.watch() if self.watch else monitoring_refusals(self.read(self.server.model))
             if degraded or time.monotonic() >= deadline:
                 self.server.stop()  # monitoring first: stop and unload, the caller falls back to the facts
                 return 503, {"error": "stopped", "reasons": degraded or timeout_reason}
@@ -490,7 +511,7 @@ def make_handler(runtime: Runtime):
             except ValueError:
                 self._send(400, {"error": "invalid_json"})
                 return
-            self._send(*runtime.explain(body))
+            self._send(*runtime.explain(body, cancelled=lambda: client_closed(self.connection)))
 
         def log_message(self, *_args) -> None:
             pass
