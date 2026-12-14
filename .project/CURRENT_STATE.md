@@ -1,3 +1,11 @@
+## 2026-12-14 — Door programme in NEXOLAB sessions (#2466)
+
+The #2463 journal comparison landed via #2465. Draft and ready sessions can now store an audited, versioned MT/LT programme. A user on the stand can fetch it over the approved wireless LAN using the local browser and review it before explicit form fill. See [programme and Wi-Fi runbook](../docs/operations/iso23953-door-program.md). No actuator commands or production activation.
+
+- Local verification included frontend tests, lint, typecheck and build, then 177 focused tests including kiosk guards, 178 service session/OpenAPI tests including PostgreSQL concurrency, and an isolated overlay check against upstream d7f21ce. Chromium ran seven synthetic cases with the original controller form at desktop and mobile widths, including a denied recheck, loss of readiness, cancellation and stale time. No external dependency or kiosk control POST.
+- Clean build u7J8bCh8-Lg29lBTAJVbj passed all 2855 frontend tests. Two Chromium flows on trusted local test TLS reached the real session router and migrated PostgreSQL with synthetic identities. An unauthorized viewer received 403. Both permitted operator transfers preserved the exact plan. Two database restarts preserved audit history. PR #2468 first registered only 16 external runs. The gate blocked correctly. Register the new kiosk path for all three required browser and offline lanes without changing the classifier or gate.
+- Site acceptance remains blocked in #2467. The wired monitor is not an access point. Verify WLAN routing, trusted local HTTPS, local login, kiosk revision and offline rollback after separate approval. Journal commissioning remains distinct in #2464.
+
 ## 2026-12-14 — ISO 23953 door journal comparison (#2463)
 
 A session can compare door commands from a local cycles.json or a dedicated authorized journal node with measured temperatures. Separate controls, clock handling and evidence limits are documented in [the runbook](../docs/operations/iso23953-door-stand.md). No production or controller changes. Real acceptance is tracked in #2464. The isolated controller in the owner's request is offline. Its repository example contains zero events.

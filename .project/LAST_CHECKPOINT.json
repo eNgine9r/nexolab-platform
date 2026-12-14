@@ -3,8 +3,16 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T15:05:32Z",
+  "timestamp": "2026-12-14T18:17:52Z",
   "actor": "Codex",
+  "door_program_2466": {
+    "verification_followup": "PR #2468. 2855 frontend tests. TLS 1.3 browser-to-session-router and PostgreSQL verified on isolated fixtures. Kiosk-only changes require all three default external lanes. Missing path registration corrected and regression tested.",
+    "branch": "feat/2466-door-program",
+    "controller_source": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
+    "kiosk_sha256": "78ea30d09b09ca250dba742e3c17d0536b023255e56f61fa5f2123775cb8fbd3",
+    "checks": "Local build k5803vjrkmz2P5BFP9pig. 177 focused front-end and kiosk tests, 178 backend tests, 7 Chromium cases on synthetic sessions and original kiosk assets. Overlay verified separately.",
+    "next": "Real Wi-Fi, trusted local HTTPS and site acceptance in #2467 remain blocked. No production, hardware or network write."
+  },
   "door_stand_2463": {
     "branch": "feat/2463-session-door-stand",
     "controller_source": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
@@ -12,7 +20,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Verified the read-only door journal comparison on isolated fixtures (#2463). No site change.",
+  "event": "Verified session door programme preparation and kiosk form handoff (#2466). Hardware unverified.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
