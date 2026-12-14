@@ -243,6 +243,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "-100 ≤ t ≤ 50 °C",
     );
     expect(text("Скільки замірів датчика 115-2 вище 5 °C?")).toBe("t > 5 °C");
+    // #2447 review: a yearless date is the period's; a decimal with a unit or after a comparison is a value
+    expect(text("How many temperature readings of CoolesSlim above 5 °C on 12.12?")).toBe("t > 5 °C");
+    expect(text("Скільки замірів між 2 і 4 °C за 12.12?")).toBe("2 ≤ t ≤ 4 °C");
+    expect(text("How many readings above 12.12 °C?")).toBe("t > 12.12 °C");
+    expect(text("Скільки замірів між 4.2 і 5.5 °C за 12.12?")).toBe("4.2 ≤ t ≤ 5.5 °C");
     // #2447 review: a value stated without a unit asks for the unit
     expect(text("How many temperature readings of CoolesSlim were 5 yesterday?")).toBe("problem:unit");
     expect(text("Скільки замірів температури CoolesSlim були 5 за вчора?")).toBe("problem:unit");

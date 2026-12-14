@@ -82,6 +82,12 @@ function lower(text: string): string {
       .replace(/\d{4}-\d{2}-\d{2}(?:[t ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?)?/gu, " ")
       .replace(/\d{1,2}:\d{2}(?::\d{2})?/gu, " ")
       .replace(/(?<![\d.,])\d{1,2}\.\d{1,2}\.(?:\d{2,4})?(?![\d])/gu, " ")
+      // #2447 review: a yearless date after a date preposition («on 12.12», «за 12.12») is the period's too, unless a
+      // unit or a tolerance follows («за 12.12 °C») or a comparison precedes it («більше за 12.12»): then it is a value
+      .replace(
+        /(?<=(?<![\p{L}])(?:on|for|за|на|у|в)\s+)(?<!(?:above|below|over|under|вище|нижче|понад|більше|менше|than|ніж)\s+(?:за\s+)?)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])(?![\d.,])(?!\s*(?:°|℃|град|degree|celsius|±|\+\/-|\+-|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])|k(?![\p{L}])|к(?![\p{L}])|f(?![\p{L}])))/gu,
+        " ",
+      )
       // a sensor name («115-2»); #2447 review: never a value range — a sign before it or a temperature unit after it
       // («-100–50 °C») keeps it for the condition
       .replace(
