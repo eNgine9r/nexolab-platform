@@ -1,3 +1,11 @@
+## 2026-12-14 — Operator profile released (#2452)
+
+The owner approved the shared frontend switch after verification. Profile PR #2451 and its isolated source `c97d16c9ac6a963fbb6eaec93611e3da68dabfa2` passed CI. The release is based on `ad41bb32` and excludes unrelated assistant changes.
+
+- ARM64 workflow 49244419054, artifact 16729619550, build `AIMkWFI58z2hZ09x2omDA`. Verified the SHA-256 digest, all 12 manifest entries, runtime and public contracts, retained archive and previous build. Preview receipt 1177 and activation receipt 1178 passed.
+- LAN and the frontend behind Google reported the same new identity. Entry, login and settings routes responded. Anonymous access remained protected. Collector and telemetry health passed. Chrome confirmed the initials, Ukrainian role and sign-out action without the placeholder on the live dashboard using an existing signed-in session.
+- No change to authentication, memberships, gateway, hardware, database or collector. No fresh Google sign-in, physical WAN isolation or rollback drill was performed.
+
 ## 2026-12-14 — Operator profile and organization context (#2450)
 
 The header groups initials with the signed-in name and Ukrainian role. The exit stays visible. The placeholder is omitted from the profile, operator details and layout access panel. A native selector retains verified IDs for multiple memberships. No role assignment, stored organization, gateway, dependency or hardware change.
