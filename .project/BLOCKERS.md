@@ -1,3 +1,39 @@
+## 2026-12-14 — Shared door release (#2471, #2472)
+
+Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN.
+
+## 2026-12-14 — Door opening workspace (#2469)
+
+No software dependency on live equipment. #2467 is still blocked on the second Pi and separately approved site work. Verify each approved access point independently from the stand, including DHCP, local HTTPS trust, clock and Kyiv time zone, sign-in without WAN, reconnect, controller revision, paired release and tested rollback. The browser check covers only that browser. The new review format needs compatible telemetry service, dashboard and kiosk overlay. Do not downgrade with unresolved extended plans. The laboratory journal remains unverified in #2464. No hardware writes, timer activation, radio changes or production cutover in #2469.
+
+## 2026-12-14 — Wi-Fi programme handoff (#2466, #2467)
+
+The second Pi is offline. The wired monitor's radio is off and saved Wi-Fi profiles are clients. Local HTTP reachability from the monitor does not verify a working trusted HTTPS endpoint or login from the stand with WAN down. Require real WLAN and kiosk evidence, two-part release verification, backup, rollback and explicit owner authorization before site installation. A received programme is a snapshot for review only. A later edit requires a new transfer. Do not infer actuator state, timing compliance or hardware acceptance. The independent telemetry TLS listener is still unverified for #2464.
+
+## 2026-12-14 — Separate door stand (#2463, #2464)
+
+The physical Pi is offline. Software comparison is testable now. Before site enablement verify the kiosk revision and clock, reject mixed simulator/debug history, confirm one-organization isolation or server-side row scoping, validate dedicated registry/TLS/ACL and a separate persistent queue, reconcile delayed archive clock warnings, prove offline restore and rollback, and obtain owner site approval. No relay or Modbus action. Keep file-only mode if these conditions are unmet.
+
+## 2026-12-14 — Compact navigation released (#2460)
+
+The #2457 release gate is resolved. The replacement release passed the full offline check and preview. Keep c97d16c9 build AIMkWFI58z2hZ09x2omDA for rollback. No open deployment blocker for the sidebar.
+
+## 2026-12-14 — Shared sidebar release gate (#2457)
+
+The owner approved the shared UI update after checks. Require green integrated PR #2459, the verified ARM64 archive, the retained c97d16c9 build and archive, and a successful preview against the unchanged site. No backend or collector switch.
+
+## 2026-12-14 — Profile release completed (#2452)
+
+The #2450 release gate is resolved. The previous shared UI `ad41bb32` build `h3EZdJmhdfh0MZyxPTphp` remains available for rollback. No outstanding profile blocker.
+
+## 2026-12-14 — Profile release gate (#2450)
+
+No open software defect in the reviewed profile. The owner authorized the shared UI update subject to successful checks. Before switching, confirm the merged PR checks, verified ARM64 package and retained `ad41bb32` rollback identity. Keep the collector, Google gateway and database unchanged.
+
+## 2026-12-14 — Entry artifact and site checks resolved (#2444)
+
+The packaging blocker in #2445 is resolved. Release `ad41bb32` passed preparation, activation and the two gateway checks. Retain the previous frontend for rollback. Actual Google identity enrollment and independent recovery remain outside this release.
+
 ## 2026-12-14 — Entry release build (#2445)
 
 The first ARM64 build of #2443 failed before upload. The restricted build now succeeds locally. The initial integration path lacked triggers for the three required workflows. The test now lives next to the gateway template so all three can run. Verify the replacement artifact and rollback before release #2444. The site still has the previous frontend.

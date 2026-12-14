@@ -2,6 +2,9 @@ name: AI Lite Benchmark
 
 # #2280 (AI-03): model quality on ARM64 for NEXOLAB AI Lite. Manual only; development plane; never part of a
 # release or of the runtime. Engine and models are pinned by SHA-256 in docs/benchmarks/ai-lite/candidates.json.
+# #2458 (AI-03c): llama-server runs in a transient systemd scope. With limits «pi-runtime» the scope has the AI runtime
+# unit's resource limits (docs/operations/ai-runtime/nexolab-ai-runtime.service); the harness checks them in the
+# scope's own cgroup files and records memory.peak, memory.events and the sampled anonymous and file memory.
 on:
   workflow_dispatch:
     inputs:
@@ -21,6 +24,12 @@ on:
           - qwen2.5-1.5b-instruct-q3_k_m
           - qwen3-1.7b-iq3_m
           - qwen3-1.7b-q3_k_m
+          - qwen3-1.7b-unsloth-q3_k_m
+          - qwen3-1.7b-unsloth-q3_k_s
+          - qwen3-1.7b-unsloth-ud-q2_k_xl
+          - qwen3-1.7b-unsloth-q2_k
+          - qwen3-1.7b-unsloth-ud-iq3_xxs
+          - qwen3-1.7b-unsloth-ud-iq2_m
       mode:
         description: plan (the model plans queries) or explain (the model phrases tool results)
         required: true
@@ -34,16 +43,52 @@ on:
         type: choice
         options: [baseline, constrained, fewshot, constrained-fewshot]
       threads:
-        description: Generation threads (the Pi budget allows 1–2)
+        description: Generation threads (the Pi budget allows 1–2; the runtime uses 2)
         required: true
         default: "2"
         type: string
+      limits:
+        description: pi-runtime (CPUQuota 100 %, MemoryHigh 900M, MemoryMax 1024M, no swap) or unlimited (measure only)
+        required: true
+        default: pi-runtime
+        type: choice
+        options: [pi-runtime, unlimited]
+      ctx_size:
+        description: llama-server context size (the runtime uses 2048)
+        required: true
+        default: "2048"
+        type: choice
+        options: ["2048", "1024"]
+      kv_cache:
+        description: KV cache type for K and V (q8_0 and q4_0 turn flash attention on)
+        required: true
+        default: f16
+        type: choice
+        options: [f16, q8_0, q4_0]
+      ubatch:
+        description: llama-server ubatch size (the compute buffer scales with it; default 512)
+        required: true
+        default: "512"
+        type: choice
+        options: ["512", "256", "128", "64"]
+      load_mode:
+        description: none (weights copied into anonymous memory) or mmap (file-backed, reclaimable; the runtime default)
+        required: true
+        default: none
+        type: choice
+        options: [none, mmap]
+      prompt_cache:
+        description: llama-server host-memory prompt cache (--cache-ram) at its default (8192 MiB) or off (0)
+        required: true
+        default: default
+        type: choice
+        options: [default, "off"]
 
 permissions:
   contents: read
 
 concurrency:
-  group: ai-lite-benchmark-${{ inputs.model }}-${{ inputs.mode }}-${{ inputs.variant }}
+  group: ai-lite-benchmark-${{ inputs.model }}-${{ inputs.mode }}-${{ inputs.variant }}-t${{ inputs.threads }}-${{ inputs.limits }}-c${{ inputs.ctx_size }}-${{ inputs.kv_cache }}-ub${{ inputs.ubatch }}-${{ inputs.load_mode }}-pc${{ inputs.prompt_cache }}
   cancel-in-progress: true
 
 jobs:
@@ -81,38 +126,91 @@ jobs:
           PY
           find "$RUNNER_TEMP/ai/engine" -name llama-server -type f -exec ln -sf {} "$RUNNER_TEMP/ai/llama-server" \;
           test -x "$RUNNER_TEMP/ai/llama-server"
-      - name: Run the control set on loopback
+      - name: Run the control set on loopback in a systemd scope
         env:
           THREADS: ${{ inputs.threads }}
           MODEL_ID: ${{ inputs.model }}
           MODE: ${{ inputs.mode }}
           VARIANT: ${{ inputs.variant }}
+          LIMITS: ${{ inputs.limits }}
+          CTX_SIZE: ${{ inputs.ctx_size }}
+          KV_CACHE: ${{ inputs.kv_cache }}
+          UBATCH: ${{ inputs.ubatch }}
+          LOAD_MODE: ${{ inputs.load_mode }}
+          PROMPT_CACHE: ${{ inputs.prompt_cache }}
         run: |
           set -euo pipefail
-          model=$(cat "$RUNNER_TEMP/ai/model-path")
-          export LD_LIBRARY_PATH="$(dirname "$(readlink -f "$RUNNER_TEMP/ai/llama-server")"):${LD_LIBRARY_PATH:-}"
-          "$RUNNER_TEMP/ai/llama-server" --model "$model" --host 127.0.0.1 --port 8095 --threads "$THREADS" \
-            --ctx-size 2048 --parallel 1 --n-predict 256 --load-mode none --jinja --reasoning-budget 0 \
-            > "$RUNNER_TEMP/ai/server.log" 2>&1 &
-          server_pid=$!
-          ready=0
-          for _ in $(seq 1 90); do
-            kill -0 "$server_pid" 2>/dev/null || break
-            if curl -fsS --max-time 2 http://127.0.0.1:8095/health >/dev/null 2>&1; then ready=1; break; fi
+          case "$THREADS" in 1 | 2 | 3 | 4) ;; *) echo "::error::threads must be 1-4"; exit 1 ;; esac
+          ai="$RUNNER_TEMP/ai"
+          model=$(cat "$ai/model-path")
+          server=$(readlink -f "$ai/llama-server")
+          slug="$MODEL_ID-$MODE-$VARIANT-t$THREADS-$LIMITS-c$CTX_SIZE-$KV_CACHE-ub$UBATCH-$LOAD_MODE-pc$PROMPT_CACHE"
+          args=(--model "$model" --host 127.0.0.1 --port 8095 --threads "$THREADS" --ctx-size "$CTX_SIZE"
+            --parallel 1 --n-predict 256 --load-mode "$LOAD_MODE" --jinja --reasoning-budget 0
+            --ubatch-size "$UBATCH" --cache-type-k "$KV_CACHE" --cache-type-v "$KV_CACHE" --log-verbosity 4)
+          # a quantised V cache needs flash attention; f16 keeps llama.cpp's default (auto), as the runtime does
+          if [ "$KV_CACHE" != f16 ]; then args+=(--flash-attn on); fi
+          if [ "$PROMPT_CACHE" = off ]; then args+=(--cache-ram 0); fi
+          python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "$server" "${args[@]}" > "$ai/server-argv.json"
+          # the download left the model in the page cache, charged to this job's cgroup; evict it so that the scope is
+          # charged for every page the server reads (the runtime's own cgroup reads the file the same way). The
+          # scope's memory.stat «file» counter in the report shows the charge.
+          python3 -I - "$model" <<'PY'
+          import os, sys
+          fd = os.open(sys.argv[1], os.O_RDONLY)
+          os.fsync(fd)
+          os.posix_fadvise(fd, 0, 0, os.POSIX_FADV_DONTNEED)
+          os.close(fd)
+          PY
+          # the scope outlives the server by a sleep, so that its counters (an OOM kill too) stay readable afterwards
+          cat > "$ai/serve.sh" <<'SH'
+          "$@" > "$AI_DIR/server.log" 2>&1 &
+          pid=$!
+          echo "$pid" > "$AI_DIR/server.pid"
+          wait "$pid"
+          echo "$?" > "$AI_DIR/server.exit"
+          exec sleep 3600
+          SH
+          unit="ai-lite-bench-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          props=(-p MemoryAccounting=yes -p CPUAccounting=yes -p TasksMax=64)
+          if [ "$LIMITS" = pi-runtime ]; then
+            # the AI runtime unit's resource limits (nexolab-ai-runtime.service); a test keeps them equal
+            props+=(-p CPUQuota=100% -p MemoryHigh=900M -p MemoryMax=1024M -p MemorySwapMax=0)
+          fi
+          started=$(date +%s%N)
+          # root only creates the scope; the server runs as the runner user, on loopback
+          sudo -n systemd-run --scope --quiet --unit "$unit" --uid "$(id -u)" --gid "$(id -g)" "${props[@]}" \
+            env AI_DIR="$ai" LD_LIBRARY_PATH="$(dirname "$server")" sh "$ai/serve.sh" "$server" "${args[@]}" &
+          for _ in $(seq 1 100); do [ -s "$ai/server.pid" ] && break; sleep 0.2; done
+          server_pid=$(cat "$ai/server.pid")
+          cgroup="/sys/fs/cgroup$(systemctl show -p ControlGroup --value "$unit.scope")"
+          test -r "$cgroup/memory.peak" || { echo "::error::no memory.peak in $cgroup"; exit 1; }
+          ready=-1
+          for _ in $(seq 1 150); do
+            [ -e "$ai/server.exit" ] && break
+            if curl -fsS --max-time 2 http://127.0.0.1:8095/health > /dev/null 2>&1; then
+              ready=$(python3 -I -c 'import sys, time; print(round((time.time_ns() - int(sys.argv[1])) / 1e9, 2))' "$started")
+              break
+            fi
             sleep 2
           done
           # a server that never became ready is a failed run, never 110 «errors» reported as a measurement
-          if [ "$ready" != 1 ]; then echo "::error::llama-server did not become ready"; tail -40 "$RUNNER_TEMP/ai/server.log"; exit 1; fi
+          if [ "$ready" = -1 ]; then echo "::error::llama-server did not become ready"; tail -40 "$ai/server.log"; fi
+          status=0
           python3 -I scripts/ai-lite-benchmark.py --server http://127.0.0.1:8095 --model-file "$model" \
-            --server-pid "$server_pid" \
+            --server-pid "$server_pid" --cgroup "$cgroup" --limits "$LIMITS" --ready-seconds "$ready" \
+            --server-log "$ai/server.log" --server-exit-file "$ai/server.exit" --server-argv-json "$ai/server-argv.json" \
             --engine "llama.cpp b12793 (ubuntu-24.04-arm runner, threads $THREADS)" \
             --mode "$MODE" --variant "$VARIANT" --max-tokens "$([ "$MODE" = explain ] && echo 160 || echo 128)" \
-            --output "$RUNNER_TEMP/ai/report-$MODEL_ID-$MODE-$VARIANT.json"
+            --output "$ai/report-$slug.json" || status=$?
+          sudo -n systemctl stop "$unit.scope" || true
+          exit "$status"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: ai-lite-benchmark-${{ inputs.model }}-${{ inputs.mode }}-${{ inputs.variant }}
+          name: ai-lite-benchmark-${{ inputs.model }}-${{ inputs.mode }}-${{ inputs.variant }}-t${{ inputs.threads }}-${{ inputs.limits }}-c${{ inputs.ctx_size }}-${{ inputs.kv_cache }}-ub${{ inputs.ubatch }}-${{ inputs.load_mode }}-pc${{ inputs.prompt_cache }}
           path: |
             ${{ runner.temp }}/ai/report-*.json
             ${{ runner.temp }}/ai/server.log
+            ${{ runner.temp }}/ai/server-argv.json
           retention-days: 30

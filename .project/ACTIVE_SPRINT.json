@@ -46,10 +46,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "WbQZ3lI3gD-0bA_qrpmvw",
-    "frontend_release": "stage2 dashboard ce27c7ff build WbQZ3lI3gD-0bA_qrpmvw (LAN, :8443, :8444); protected external UI ce27c7ff build 3NNd0NPEC4wprBm_V4JN7 (:443/:3105), deployed 2026-12-11 06:51 and 06:55 UTC",
-    "frontend_rollback_release": "LAN 13496544e11e99289a89f6b1247d3fbfef8537de build aFeKNqyDVztv8ZgI9-5aj; :443 13496544e11e99289a89f6b1247d3fbfef8537de build y_Sh4-BApPSXvEN04KCLW",
-    "frontend_runtime_evidence": "Operator Broker receipts 976/980 (LAN PREVIEW_GREEN, STAGE2_FRONTEND_GREEN) and 983/984 (:443 HTTPS_FRONTEND_PREPARE_PASS, HTTPS_FRONTEND_GREEN), 2026-12-11",
+    "frontend_build_id": "tPrfbFJF51dWu7K69_eRA",
+    "frontend_release": "Compact navigation on shared LAN and Google-protected UI at 052e4b49 build tPrfbFJF51dWu7K69_eRA (#2460)",
+    "frontend_rollback_release": "Previous shared UI c97d16c9ac6a963fbb6eaec93611e3da68dabfa2 build AIMkWFI58z2hZ09x2omDA",
+    "frontend_runtime_evidence": "Operator Broker preview 1186 and activation 1188 passed. Matching frontend identities, protected anonymous endpoints and healthy collector and telemetry at 2026-12-14T13:15:52Z.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -69,17 +69,23 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
-    "frontend_https_build_id": "3NNd0NPEC4wprBm_V4JN7",
-    "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
-    "frontend_https_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"
+    "frontend_source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "frontend_https_build_id": "tPrfbFJF51dWu7K69_eRA",
+    "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
+    "frontend_https_source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb"
   },
   "selection": {
-    "active_work_package": null,
+    "active_work_package": {
+      "issue": 2440,
+      "title": "[P0][AI-06] Conditional measurement counts without dropping predicates",
+      "branch": "feat/2440-conditional-sample-counts",
+      "pull_request": 2447
+    },
     "next_work_package": {
-      "issue": 2330,
-      "title": "Unified frontend runtime: one same-origin artifact, one loopback runtime, two gateways",
-      "branch": "docs/2330-unified-frontend-adr"
+      "issue": 2442,
+      "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
+      "branch": "feat/2442-local-model-explainer",
+      "pull_request": 2455
     },
     "product_priority_2026_11_30": {
       "decision": "Product Owner 2026-11-30: product development first; no new broker versions or SSD inventories for a few hundred MB; DR #1428 stays the gate for production backend and retention",
@@ -158,21 +164,249 @@
       ],
       "deferred": "Formal ISO/IEC 17025 scope (#1939 children #1930-#1938 merged; further formal work deferred)",
       "release_policy": "consolidated, verified frontend releases built in GitHub CI; DR #1428 gates backend"
+    },
+    "product_priority_2026_12_14": {
+      "decision": "Product Owner 2026-12-14: new priority — NEXOLAB Contextual AI Assistant. Finish the current Work Package (#2438), then implement #2440, #2441, #2442 in order: a local engineering assistant on every authorised page that understands the page, equipment, sensors, selected parameters and period, and answers mathematical, statistical, conditional and contextual questions in Ukrainian correctly instead of template answers. Connect a local language model only after real accuracy and resource acceptance through the existing AI Lite architecture; no invented numbers; Resource Governor limits are not loosened. If no model passes the Raspberry Pi limits, prepare a LAN inference option for separate approval. One verified update package. Do not return to independent backup tasks now.",
+      "order": [
+        {
+          "rank": 1,
+          "issue": 2440,
+          "scope": "conditional measurement counts: explicit predicates, per-sensor and overall totals, raw readings with the server's identity/time rules; Fast Mode, read-only"
+        },
+        {
+          "rank": 2,
+          "issue": 2441,
+          "scope": "global AI Асистент launcher and side panel on authorised pages with a typed, allow-listed PageContext; /assistant stays the full page"
+        },
+        {
+          "rank": 3,
+          "issue": 2442,
+          "scope": "same-origin authenticated explainer route to an accepted local/LAN model; truthful runtime status; Fast Mode stays authoritative for every number"
+        }
+      ],
+      "deferred": "independent backup and DR tasks (#1619 and similar) until the owner says otherwise",
+      "release_policy": "nothing reaches the installation without the owner's separate approval of one verified frontend package"
     }
   },
   "work_packages": [
     {
+      "issue": 2472,
+      "title": "Restore same-origin compilation for the local door handoff",
+      "branch": "fix/2472-door-kiosk-release",
+      "lifecycle": "review",
+      "depends_on": [
+        2469
+      ],
+      "scope": "Disclose no target on an unrelated referrer. Preserve the strict sender, expiry and receipt checks and the installed assistant surface."
+    },
+    {
+      "issue": 2471,
+      "title": "Install the approved door feature on the monitoring host",
+      "lifecycle": "blocked",
+      "depends_on": [
+        2472
+      ],
+      "scope": "Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN."
+    },
+    {
+      "issue": 2469,
+      "title": "Standalone door opening workspace and both laboratory Wi-Fi paths",
+      "branch": "feat/2469-door-opening-workspace",
+      "lifecycle": "completed",
+      "pull_request": 2470,
+      "depends_on": [
+        2466
+      ],
+      "scope": "Choose or create a session, preview and save all opening settings, then use explicit local review in the kiosk. Optional historical comparison. No control endpoint or production change.",
+      "evidence": {
+        "verification": "2910 frontend and kiosk tests, 255 focused tests, lint, TypeScript, production build q7LsXmSolOLZQT4zf_ImG. 222 session/API tests including PostgreSQL. Four isolated TLS browser flows with the real session router and database.",
+        "hardware": "unverified"
+      }
+    },
+    {
+      "issue": 2466,
+      "title": "Configure ISO 23953 openings and review the current programme on the kiosk",
+      "branch": "feat/2466-door-program",
+      "lifecycle": "completed",
+      "pull_request": 2468,
+      "depends_on": [
+        2463
+      ],
+      "scope": "Organization-scoped, audited draft/ready plans and operator-initiated Wi-Fi retrieval in a local kiosk. No control routes or production changes.",
+      "evidence": {
+        "frontend": "177 focused tests, local production build and 7 synthetic browser scenarios",
+        "backend": "178 session and OpenAPI tests",
+        "hardware": "unverified"
+      }
+    },
+    {
+      "issue": 2467,
+      "title": "Verify lab Wi-Fi and the trusted local door programme handoff on the separate Pi",
+      "lifecycle": "blocked",
+      "depends_on": [
+        2466
+      ],
+      "scope": "Offline stand, both owner-designated wireless paths to /doors, trusted HTTPS and local sign-in from WLAN, reviewed ARM64 platform and kiosk overlay, rollback and explicit approval outstanding. See docs/operations/iso23953-door-program.md."
+    },
+    {
+      "issue": 2463,
+      "title": "Compare ISO 23953 journal commands and session temperatures",
+      "branch": "feat/2463-session-door-stand",
+      "lifecycle": "completed",
+      "scope": "Read-only kiosk journal to session comparison, file or dedicated opt-in node. No session mutation or site switch.",
+      "evidence": {
+        "source_controller": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
+        "bridge_sha256": "f5c888d9eb19bc0c67a941b4989903998b5cad6d2ab4577e52a3b49b94f1cda9",
+        "checks": {
+          "frontend": "2802 tests, lint, types, build, Chromium on synthetic sessions",
+          "agent": "485 tests and isolated MQTT-to-history 6/6",
+          "hardware": "unverified"
+        }
+      }
+    },
+    {
+      "issue": 2464,
+      "title": "Verify the separate door journal recorder at the site",
+      "lifecycle": "blocked",
+      "depends_on": [
+        2463
+      ],
+      "scope": "Independent Pi offline. Require authority and physical evidence per docs/operations/iso23953-door-stand.md."
+    },
+    {
+      "issue": 2440,
+      "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
+      "branch": "feat/2440-conditional-sample-counts",
+      "lifecycle": "review",
+      "scope": "PR #2447: value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, plan schema and follow-ups, clarification for «скільки разів» and durations, evidence table. Site evidence on real readings unverified until a release."
+    },
+    {
+      "issue": 2441,
+      "title": "[P0][AI UX] Global contextual assistant panel across authenticated NEXOLAB pages",
+      "branch": "feat/2441-contextual-assistant-panel",
+      "lifecycle": "completed",
+      "scope": "Merged #2453 (23dc1581): launcher in the shared top bar, lazy side panel, typed allow-listed PageContext (page, cabinet, sensors, range and time zone, metric), context chips and a switch to ignore them, no request before the first question, answers bound to their context. Not deployed."
+    },
+    {
+      "issue": 2442,
+      "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
+      "branch": "feat/2442-local-model-explainer",
+      "lifecycle": "review",
+      "scope": "PR #2455: truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only; explainer used only when ready; limits unchanged. No model accepted on the Pi (AI-03 #2280); LAN inference option drafted for separate approval only."
+    },
+    {
+      "issue": 2460,
+      "title": "Release compact desktop navigation on both gateways",
+      "branch": "docs/2460-sidebar-release-evidence",
+      "lifecycle": "completed",
+      "scope": "Owner-approved deployment evidence for the shared UI from #2457.",
+      "evidence": {
+        "source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+        "build_id": "tPrfbFJF51dWu7K69_eRA",
+        "package_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
+        "workflow_run": 49287720757,
+        "artifact": 16752680235,
+        "pr": 2459,
+        "merge": "70fe95aeb0b80620ede189d7848de404d7375a74",
+        "integrated_ci": 49289828259,
+        "main_ci": 49292170352,
+        "prepare_receipt": 1186,
+        "execute_receipt": 1188,
+        "rollback_source": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+        "rollback_build": "AIMkWFI58z2hZ09x2omDA",
+        "rollback_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+        "verified_at": "2026-12-14T13:15:52Z",
+        "scope": "Chrome verified 264 and 76 px with matching header offsets, all 14 authorized links in both modes, the charts tooltip, persistence on reload and expansion via Enter in the existing session."
+      }
+    },
+    {
+      "issue": 2457,
+      "title": "Collapse desktop navigation to icons",
+      "branch": "feat/2457-compact-sidebar",
+      "lifecycle": "completed",
+      "scope": "One browser preference for all 21 desktop screens, hover and focus labels, full mobile drawer, editor and print offsets, unchanged membership filtering. Disconnected installation checks documented.",
+      "evidence": {
+        "source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+        "build_id": "tPrfbFJF51dWu7K69_eRA",
+        "package_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
+        "workflow_run": 49287720757,
+        "artifact": 16752680235,
+        "ci_run": 49287707064,
+        "installed_baseline": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+        "verification": "Verified ARM64, Node version, 12 manifest entries, digest, runtime and public contracts. Retained c97d16c9 archive and build checked. Confirm identity and preview before switching.",
+        "offline_bundle_run": 49287707234
+      },
+      "release_issue": 2460
+    },
+    {
+      "issue": 2452,
+      "title": "Release the operator profile on both gateways",
+      "branch": "docs/2452-profile-release-evidence",
+      "lifecycle": "completed",
+      "scope": "Owner-approved shared frontend activation and verification for #2450.",
+      "evidence": {
+        "source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+        "build_id": "AIMkWFI58z2hZ09x2omDA",
+        "package_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+        "workflow_run": 49244419054,
+        "artifact": 16729619550,
+        "prepare_receipt": 1177,
+        "execute_receipt": 1178,
+        "rollback_source": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+        "rollback_build": "h3EZdJmhdfh0MZyxPTphp",
+        "scope": "Shared UI only. Chrome confirmed the initials, Ukrainian role and sign-out action without the placeholder on the live dashboard using an existing signed-in session. No new Google sign-in or physical network interruption."
+      }
+    },
+    {
+      "issue": 2450,
+      "title": "Present the signed-in operator without the default organization placeholder",
+      "branch": "feat/2450-operator-profile",
+      "lifecycle": "completed",
+      "scope": "Shared header identity and sign-out, settings, scheme access information, Ukrainian role labels and regression checks. Preserve real organizations, exact membership IDs and pending action guards.",
+      "evidence": {
+        "source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+        "build_id": "AIMkWFI58z2hZ09x2omDA",
+        "package_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+        "workflow_run": 49244419054,
+        "artifact": 16729619550,
+        "ci_run": 49244371597,
+        "installed_baseline": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+        "verification": "ARM64 source, build, SHA-256, 12 manifest items, public and same-origin runtime contracts verified. Rollback and live identity must match before site activation."
+      },
+      "release_issue": 2452
+    },
+    {
+      "issue": 2444,
+      "title": "Release the monitoring entry and pending signal on both gateways",
+      "branch": "docs/2444-entry-release-evidence",
+      "lifecycle": "completed",
+      "scope": "Approved frontend activation and verification for #2437 with the test-only packaging fix in #2445.",
+      "evidence": {
+        "source_sha": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+        "build_id": "h3EZdJmhdfh0MZyxPTphp",
+        "package_sha256": "19bfb4edc6380a0644f2484690a1a00835b08afe5b6995a740908b8743761927",
+        "workflow_run": 49236026782,
+        "artifact": 16727475982,
+        "prepare_receipt": 1174,
+        "execute_receipt": 1175,
+        "rollback_source": "f896f8b20d0faef8e3a1c1d5327a07d3802cffba",
+        "rollback_build": "DAzOp9KloHNSRkmgqe5Ox",
+        "scope": "Shared frontend only, with existing local auth and Google gateway. The existing browser session was verified. Fresh Google login and physical WAN interruption were not tested."
+      }
+    },
+    {
       "issue": 2445,
       "title": "Isolate the monitoring entry contract test from the dashboard image",
       "branch": "fix/2445-entry-build-context",
-      "lifecycle": "needs_validation",
-      "scope": "Keep the Google template comparison beside the gateway template and rebuild the restricted dashboard artifact. Site verification stays with #2444."
+      "lifecycle": "completed",
+      "scope": "Keep the Google template comparison beside the gateway template and rebuild the restricted dashboard artifact. Site verification stays with #2444.",
+      "release_issue": 2444
     },
     {
       "issue": 2437,
       "title": "Match access and loading states to the Google entry",
       "branch": "feat/2437-unified-entry-motion",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "scope": "One monitoring entry surface, loading signal, local operator form, Google completion, access recovery, six route fallbacks and compact connection state. Site acceptance remains separate.",
       "evidence": {
         "source_tree": "687dbd0784a5cad2d9b3e93f2924651ea025fbc5",
@@ -181,7 +415,8 @@
           "production": "Next.js 16.3.6, Node 22.23.1, live same-origin local provider, assistant on",
           "browser": "Chromium 158 on loopback, synthetic auth responses, 320/390/1440 px, keyboard pause and resume, reduced motion, no remote requests."
         }
-      }
+      },
+      "release_issue": 2444
     },
     {
       "issue": 2273,
@@ -14224,7 +14459,7 @@
       "issue": 2283,
       "title": "AI-06 AI Lite: engineering analytics",
       "lifecycle": "review",
-      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329. Kwork merged #2329 5d9cf93d; superheat/subcooling/saturation (point in time) in PR #2334. Superheat/subcooling/saturation merged #2334 b631abac. Energy waits for backend migration 0044 (after DR #1428). Statistics, comparisons, charts and data quality on a backend without aggregated history (75ceb465): raw history with the server's interval_statistics, per series, ≤ 125 000 rows per answer; merged #2423 41f3377e. Rule-based engineering conclusion (observation → data → causes → confidence → checks → actions, measured data only, no regime judgement without limits) merged #2426 f896f8b2. Remaining: superheat/subcooling over a period; energy on the installation after the backend window.",
+      "scope": "Deterministic analytics for the assistant (temperature stabilisation, compressor duty Kwork = tON / tValid with coverage, pressures gauge/absolute, superheat/subcooling through the existing thermodynamic engine, energy with counter resets and gaps, defrost only from confirmed states) and diagnostic conclusions observation → data → possible causes → confidence → data to check → recommended actions; read-only, no model. Owner decision 2026-12-12: controlled extension allowed (server-side functions preferred; existing GET paths bounded to one controller, allowed metrics, ≤ 31 days, bounded rows). Part 1: Kwork in PR #2329. Kwork merged #2329 5d9cf93d; superheat/subcooling/saturation (point in time) in PR #2334. Superheat/subcooling/saturation merged #2334 b631abac. Energy waits for backend migration 0044 (after DR #1428). Statistics, comparisons, charts and data quality on a backend without aggregated history (75ceb465): raw history with the server's interval_statistics, per series, ≤ 125 000 rows per answer; merged #2423 41f3377e. Rule-based engineering conclusion (observation → data → causes → confidence → checks → actions, measured data only, no regime judgement without limits) merged #2426 f896f8b2. Remaining: superheat/subcooling over a period; energy on the installation after the backend window. Superheat, subcooling and saturation temperatures over a period merged in #2438 (db17ee8e): server values at evenly spaced moments, ≤ 49 per circuit and ≤ 98 reads per answer.",
       "branch": "feat/2283-ai-analytics",
       "depends_on": [
         2282

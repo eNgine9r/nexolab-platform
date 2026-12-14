@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, Check, CheckCircle2, LoaderCircle, ShieldCheck } from "lucide-react";
 
+import { useUnsavedChanges } from "@/features/navigation/unsaved-changes";
 import { usePlatformAccount } from "@/components/dashboard/platform-account-boundary";
 import {
   buildSessionTelemetrySelectionModel,
@@ -74,7 +75,7 @@ function sameBinding(left: SessionBindingOption, right: SessionBindingOption): b
   );
 }
 
-export function SessionWizard() {
+export function SessionWizard({ onCreated }: { onCreated?: (sessionId: string) => void } = {}) {
   const router = useRouter();
   const account = usePlatformAccount();
   const beginAccountOperation = account?.beginOperation;
@@ -88,6 +89,7 @@ export function SessionWizard() {
   const [restored] = useState(() => readWizardDraft(draftKey));
   const [formFrozen, setFormFrozen] = useState(Boolean(restored?.operation.formSnapshot));
   const [storageFailed, setStorageFailed] = useState(false);
+  useUnsavedChanges(Boolean(onCreated && storageFailed));
   const completed = useRef(false);
   const [step, setStep] = useState(restored?.step ?? 0);
   const selectionEnabled = step >= 3;
@@ -393,7 +395,8 @@ export function SessionWizard() {
 
       completed.current = true;
       setStorageFailed(!clearWizardDraft(draftKey));
-      router.push(`/sessions/${sessionId}`);
+      if (onCreated) onCreated(sessionId);
+      else router.push(`/sessions/${sessionId}`);
     } catch (nextError) {
       if (controller.signal.aborted) return;
       if (

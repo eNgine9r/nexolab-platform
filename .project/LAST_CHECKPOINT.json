@@ -3,9 +3,39 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T07:19:38Z",
+  "timestamp": "2026-12-14T20:18:46Z",
   "actor": "Codex",
-  "event": "Reproduced TS2307 in the dashboard build context and moved the entry comparison alongside the external-access reference (#2445).",
+  "door_install_2471": {
+    "branch": "fix/2472-door-kiosk-release",
+    "shipping_ui_base": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "arm64_bundle_run": 49380681156,
+    "verification": "71 focused tests and both local public contract checks passed. No change to the release scanner.",
+    "site_gate": "Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN."
+  },
+  "door_workspace_2469": {
+    "follow_up": "PR #2470. Preserve local edits read-only across a concurrent start until explicit discard. 257 focused tests, typecheck, touched lint and build 4NN_oG4O7hO0ubHf50mZt passed.",
+    "branch": "feat/2469-door-opening-workspace",
+    "controller_source": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
+    "kiosk_sha256": "aa2acfefa328a3ab2c482b1e2b6c3d4bbff46d5d48fabc1561aa7b8e8b0379e2",
+    "verification": "2910 frontend and kiosk tests, 255 focused tests, lint, TypeScript, production build q7LsXmSolOLZQT4zf_ImG. 222 session/API tests including PostgreSQL. Four isolated TLS browser flows with the real session router and database.",
+    "next": "Exact-head CI and review before merge. Verify both access points, offline local HTTPS, same-origin API, correct time, kiosk preflight, ARM64 bundles and rollback before approved site activation (#2467). Hardware still unverified."
+  },
+  "door_program_2466": {
+    "verification_followup": "PR #2468. 2855 frontend tests. TLS 1.3 browser-to-session-router and PostgreSQL verified on isolated fixtures. Kiosk-only changes require all three default external lanes. Missing path registration corrected and regression tested.",
+    "branch": "feat/2466-door-program",
+    "controller_source": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
+    "kiosk_sha256": "78ea30d09b09ca250dba742e3c17d0536b023255e56f61fa5f2123775cb8fbd3",
+    "checks": "Local build k5803vjrkmz2P5BFP9pig. 177 focused front-end and kiosk tests, 178 backend tests, 7 Chromium cases on synthetic sessions and original kiosk assets. Overlay verified separately.",
+    "next": "Real Wi-Fi, trusted local HTTPS and site acceptance in #2467 remain blocked. No production, hardware or network write."
+  },
+  "door_stand_2463": {
+    "branch": "feat/2463-session-door-stand",
+    "controller_source": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
+    "bridge_sha256": "f5c888d9eb19bc0c67a941b4989903998b5cad6d2ab4577e52a3b49b94f1cda9",
+    "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
+    "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
+  },
+  "event": "Prepared the local kiosk handoff correction (#2472). Release #2471 still needs the site gates.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -75,10 +105,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "WbQZ3lI3gD-0bA_qrpmvw",
-    "frontend_release": "stage2 dashboard ce27c7ff build WbQZ3lI3gD-0bA_qrpmvw (LAN, :8443, :8444); protected external UI ce27c7ff build 3NNd0NPEC4wprBm_V4JN7 (:443/:3105), deployed 2026-12-11 06:51 and 06:55 UTC",
-    "frontend_rollback_release": "LAN 13496544e11e99289a89f6b1247d3fbfef8537de build aFeKNqyDVztv8ZgI9-5aj; :443 13496544e11e99289a89f6b1247d3fbfef8537de build y_Sh4-BApPSXvEN04KCLW",
-    "frontend_runtime_evidence": "Operator Broker receipts 976/980 (LAN PREVIEW_GREEN, STAGE2_FRONTEND_GREEN) and 983/984 (:443 HTTPS_FRONTEND_PREPARE_PASS, HTTPS_FRONTEND_GREEN), 2026-12-11",
+    "frontend_build_id": "tPrfbFJF51dWu7K69_eRA",
+    "frontend_release": "Compact navigation on shared LAN and Google-protected UI at 052e4b49 build tPrfbFJF51dWu7K69_eRA (#2460)",
+    "frontend_rollback_release": "Previous shared UI c97d16c9ac6a963fbb6eaec93611e3da68dabfa2 build AIMkWFI58z2hZ09x2omDA",
+    "frontend_runtime_evidence": "Operator Broker preview 1186 and activation 1188 passed. Matching frontend identities, protected anonymous endpoints and healthy collector and telemetry at 2026-12-14T13:15:52Z.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -98,10 +128,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
-    "frontend_https_build_id": "3NNd0NPEC4wprBm_V4JN7",
-    "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
-    "frontend_https_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"
+    "frontend_source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "frontend_https_build_id": "tPrfbFJF51dWu7K69_eRA",
+    "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
+    "frontend_https_source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb"
   },
   "active_work": null,
   "chart_choices_2355": {
@@ -5894,7 +5924,7 @@
       }
     }
   ],
-  "next_action": "Check the corrected source in CI and rebuild the ARM64 package. Owner approved both entrances under #2444 after verification of CI, the artifact and rollback. Stop if the shipped UI differs from #2443.",
+  "next_action": "Retain c97d16c9 for rollback after #2460. Assistant changes #2453 and #2455 are merged in main and excluded from this sidebar release. Operator acceptance of the assistant on the shared UI (eight questions, redesign sheet) still pending on site. Other session: No remaining entry rollout step under #2444. Keep the retained rollback release. Signed-in Google association and the physical offline rehearsal remain separate. Continue the previously planned operator acceptance and AI-10 (#2287) on the current release.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6971,5 +7001,86 @@
     "blocked_source": "d29359c62271ea347e6784fa60e2d5c00363d14d",
     "proof": "Restricted build passed after moving the test. All 40 targeted tests passed with unchanged assertions. Typecheck and lint passed.",
     "site_changed": false
+  },
+  "entry_release_2444": {
+    "source_sha": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+    "build_id": "h3EZdJmhdfh0MZyxPTphp",
+    "package_sha256": "19bfb4edc6380a0644f2484690a1a00835b08afe5b6995a740908b8743761927",
+    "workflow_run": 49236026782,
+    "artifact": 16727475982,
+    "prepare_receipt": 1174,
+    "execute_receipt": 1175,
+    "rollback_source": "f896f8b20d0faef8e3a1c1d5327a07d3802cffba",
+    "rollback_build": "DAzOp9KloHNSRkmgqe5Ox",
+    "scope": "Shared frontend only, with existing local auth and Google gateway. The existing browser session was verified. Fresh Google login and physical WAN interruption were not tested."
+  },
+  "contextual_ai_2026_12_14": {
+    "decision": "Product Owner 2026-12-14: contextual local engineering assistant on every authorised page; local model only after measured accuracy and resource acceptance; Resource Governor not loosened; LAN inference prepared for separate approval if no Pi model passes; one verified update package; backup tasks deferred",
+    "order": [
+      2440,
+      2441,
+      2442
+    ],
+    "merged": {
+      "2438": "db17ee8e",
+      "2441": "23dc1581 (PR #2453)"
+    },
+    "in_review": {
+      "2440": "PR #2447",
+      "2442": "PR #2455"
+    },
+    "live_on_installation": "c97d16c9 / AIMkWFI58z2hZ09x2omDA (profile release #2452, assistant on; rollback ad41bb32 / h3EZdJmhdfh0MZyxPTphp); none of #2438, #2440, #2441, #2442 is deployed",
+    "model": "no model accepted on the Pi (AI-03 #2280); Qwen3-1.7B Q3_K_M is a LAN candidate only, not accepted"
+  },
+  "operator_profile_2450": {
+    "source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+    "build_id": "AIMkWFI58z2hZ09x2omDA",
+    "package_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+    "workflow_run": 49244419054,
+    "artifact": 16729619550,
+    "ci_run": 49244371597,
+    "installed_baseline": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+    "verification": "ARM64 source, build, SHA-256, 12 manifest items, public and same-origin runtime contracts verified. Rollback and live identity must match before site activation."
+  },
+  "profile_release_2452": {
+    "source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+    "build_id": "AIMkWFI58z2hZ09x2omDA",
+    "package_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+    "workflow_run": 49244419054,
+    "artifact": 16729619550,
+    "prepare_receipt": 1177,
+    "execute_receipt": 1178,
+    "rollback_source": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+    "rollback_build": "h3EZdJmhdfh0MZyxPTphp",
+    "scope": "Shared UI only. Chrome confirmed the initials, Ukrainian role and sign-out action without the placeholder on the live dashboard using an existing signed-in session. No new Google sign-in or physical network interruption."
+  },
+  "sidebar_2457": {
+    "source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "build_id": "tPrfbFJF51dWu7K69_eRA",
+    "package_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
+    "workflow_run": 49287720757,
+    "artifact": 16752680235,
+    "ci_run": 49287707064,
+    "installed_baseline": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+    "verification": "Verified ARM64, Node version, 12 manifest entries, digest, runtime and public contracts. Retained c97d16c9 archive and build checked. Confirm identity and preview before switching.",
+    "offline_bundle_run": 49287707234
+  },
+  "sidebar_release_2460": {
+    "source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "build_id": "tPrfbFJF51dWu7K69_eRA",
+    "package_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
+    "workflow_run": 49287720757,
+    "artifact": 16752680235,
+    "pr": 2459,
+    "merge": "70fe95aeb0b80620ede189d7848de404d7375a74",
+    "integrated_ci": 49289828259,
+    "main_ci": 49292170352,
+    "prepare_receipt": 1186,
+    "execute_receipt": 1188,
+    "rollback_source": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+    "rollback_build": "AIMkWFI58z2hZ09x2omDA",
+    "rollback_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+    "verified_at": "2026-12-14T13:15:52Z",
+    "scope": "Chrome verified 264 and 76 px with matching header offsets, all 14 authorized links in both modes, the charts tooltip, persistence on reload and expansion via Enter in the existing session."
   }
 }

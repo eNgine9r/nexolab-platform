@@ -11,6 +11,7 @@ import type { SessionAction } from "@/lib/sessions/types";
 import { ACTIONS_BY_STATE, SESSION_ACTION_LABELS } from "@/lib/sessions/view-model";
 
 import { useSessionWorkspace } from "./use-session-workspace";
+import { DoorProgramPanel } from "./door-program-panel";
 import { SessionReportAction } from "./session-report-action";
 import { SessionStatisticsPanel } from "./session-statistics-panel";
 import {
@@ -160,6 +161,14 @@ export function SessionWorkspace({ sessionId }: { sessionId: string }) {
         </div>
       )}
 
+      {data.session.id === sessionId && (
+        <DoorProgramPanel
+          session={data.session}
+          busy={workspace.mutating || workspace.loading || pendingAction !== null}
+          offline={Boolean(workspace.error)}
+          refresh={workspace.refresh}
+        />
+      )}
       <TemperatureAndChart data={data} nameSources={nameSources} />
       <SessionStatisticsPanel
         sessionId={sessionId}

@@ -140,7 +140,7 @@ function chartQuality(quality: AttributedTelemetrySample["quality"]): TelemetryS
   return "unknown"; // estimated, unmapped, stale, unknown: never drawn as a measured value
 }
 
-function toChartSample(sample: AttributedTelemetrySample): TelemetrySample {
+export function toChartSample(sample: AttributedTelemetrySample): TelemetrySample {
   return {
     event_id: sample.event_id,
     node_id: sample.node_id,
@@ -243,7 +243,11 @@ export function TemperatureAndChart({
             Історія сесії перевищує безпечний ліміт сторінок: на графіку показано неповний набір вимірювань.
           </p>
         ) : null}
-        <SessionTemperatureHistory samples={chartHistory} historyWindow={data.historyWindow} />
+        <SessionTemperatureHistory
+          session={data.session}
+          samples={chartHistory}
+          historyWindow={data.historyWindow}
+        />
       </div>
     </section>
   );
