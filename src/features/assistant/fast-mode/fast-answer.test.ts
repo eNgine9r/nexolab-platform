@@ -1423,3 +1423,104 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(hottest.text.split("\n")[1]).toContain("115-2");
   });
 });
+
+describe("the page's period (#2441)", () => {
+  const PAGE = { from: "2026-12-11T06:00:00.000Z", to: "2026-12-11T10:00:00.000Z", timeZone: "Europe/Kyiv" };
+
+  it("answers a question that names no period for the period the page shows", async () => {
+    const { run, calls } = fakeTools();
+    const result = await answerFastQuery("Яка максимальна температура вітрини?", run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+    });
+    expect(calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
+      timeRange: {
+        type: "absolute",
+        from: PAGE.from,
+        to: PAGE.to,
+        label: "період сторінки 11.12, 08:00 — 11.12, 12:00",
+      },
+    });
+    expect(result.text.split("\n")[0]).toBe(
+      "CoolesSlim VCC L1250 · період сторінки 11.12, 08:00 — 11.12, 12:00",
+    );
+    expect(result.plan.assumedPeriod).toBe(false);
+  });
+
+  it("follows the page's range in a follow-up, and keeps a period the operator named (#2453 review)", async () => {
+    const LATER = { ...PAGE, from: "2026-12-11T08:00:00.000Z", to: "2026-12-11T11:00:00.000Z" };
+    const first = fakeTools();
+    const asked = await answerFastQuery("Яка максимальна температура вітрини?", first.run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+    });
+    // the chart now shows another range: the follow-up is about it, not the first one
+    const followUp = fakeTools();
+    await answerFastQuery("А мінімальна?", followUp.run, {
+      ...OPTIONS,
+      pageRange: LATER,
+      previous: asked.plan,
+    });
+    expect(followUp.calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
+      timeRange: { type: "absolute", from: LATER.from, to: LATER.to },
+    });
+    // a period the operator named is never replaced by the page's
+    const named = await answerFastQuery("Яка максимальна температура вітрини вчора?", first.run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+    });
+    const namedFollowUp = fakeTools();
+    await answerFastQuery("А мінімальна?", namedFollowUp.run, {
+      ...OPTIONS,
+      pageRange: LATER,
+      previous: named.plan,
+    });
+    expect(
+      namedFollowUp.calls.find((call) => call.name === "get_temperature_statistics")?.params,
+    ).toMatchObject({
+      timeRange: { type: "absolute", label: "вчора" },
+    });
+  });
+
+  it("puts the page's range in place of a default period a follow-up inherited (#2453 review)", async () => {
+    // asked on a cabinet tab without charts: no page range, the default 24 hours
+    const first = fakeTools();
+    const asked = await answerFastQuery("Яка максимальна температура вітрини?", first.run, OPTIONS);
+    expect(asked.plan.assumedPeriod).toBe(true);
+    // the operator opens the charts with another interval and asks a follow-up that names no period
+    const followUp = fakeTools();
+    await answerFastQuery("А мінімальна?", followUp.run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+      previous: asked.plan,
+    });
+    expect(followUp.calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
+      timeRange: { type: "absolute", from: PAGE.from, to: PAGE.to },
+    });
+    // the analysis follow-up the parser marks as named still takes the page's range
+    const analysis = await answerFastQuery("Проаналізуй ці дані", fakeTools().run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+      previous: asked.plan,
+    });
+    expect(analysis.plan.timeRange).toMatchObject({ type: "absolute", from: PAGE.from, to: PAGE.to });
+  });
+
+  it("keeps a named period and a present-time question as they are", async () => {
+    const named = fakeTools();
+    await answerFastQuery("Яка максимальна температура вітрини за добу?", named.run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+    });
+    expect(named.calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
+      timeRange: { type: "relative", hours: 24 },
+    });
+    const now = fakeTools();
+    const current = await answerFastQuery("Яка зараз температура вітрини?", now.run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+    });
+    expect(current.mode).toBe("answer");
+    expect(now.calls.map((call) => call.name)).not.toContain("get_temperature_statistics");
+  });
+});

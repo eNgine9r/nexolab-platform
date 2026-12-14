@@ -9,3 +9,11 @@ export function assistantEnabled(
 ): boolean {
   return value?.trim().toLowerCase() === "on";
 }
+
+/** The permissions every assistant tool needs: equipment and telemetry are read with the user's own access. */
+export const ASSISTANT_PERMISSIONS = ["dashboard.read", "telemetry.read"] as const;
+
+/** Whether a membership's permissions let its user ask the assistant. */
+export function canUseAssistant(permissions: readonly string[] | null | undefined): boolean {
+  return ASSISTANT_PERMISSIONS.every((permission) => (permissions ?? []).includes(permission));
+}

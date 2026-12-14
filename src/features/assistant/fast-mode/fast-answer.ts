@@ -1,6 +1,8 @@
 import { DERIVED_METRIC_LABELS, derivedReasonText } from "@/features/refrigeration/thermodynamics-labels";
 import type { DerivedThermodynamicMetric } from "@/features/refrigeration/thermodynamics-repository";
 
+import { PAGE_RANGE_PREFIX, pageRangeLabel, type PageRange } from "../context/page-context";
+
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
 import { parseQuery } from "./parse-query";
 
@@ -865,7 +867,47 @@ export type FastAnswerOptions = ParseContext & {
   timeZone?: string;
   /** #2284 review: the id of the selected equipment, which settles several items with the same name. */
   currentEquipmentId?: string | null;
+  /** #2441: the period the operator's page shows; a question that names no period is about it. */
+  pageRange?: PageRange | null;
 };
+
+/**
+ * #2441 (AI UX): a question asked on a page that shows a period, and that names none itself, is about that period
+ * («проаналізуй ці дані» on a chart), labelled as the page's period, instead of the last 24 hours. A named period, a
+ * follow-up's inherited period and a present-time question are left as they are.
+ */
+export function withPageRange(
+  plan: FastPlan,
+  pageRange: PageRange | null | undefined,
+  inheritedDefault = false,
+): FastPlan {
+  if (!plan.timeRange) return plan;
+  // #2453 review: a period a follow-up inherited from the page is the page's, not the operator's: it follows the
+  // range the page shows now, and without one it is the default again; a period the operator named stays
+  const fromPage = plan.timeRange.type === "absolute" && plan.timeRange.label.startsWith(PAGE_RANGE_PREFIX);
+  // #2453 review: so is the default «last 24 hours» a follow-up inherited from a question that named no period
+  if (!plan.assumedPeriod && !fromPage && !inheritedDefault) return plan;
+  if (!pageRange) {
+    return fromPage ? { ...plan, timeRange: { type: "relative", hours: 24 }, assumedPeriod: true } : plan;
+  }
+  return {
+    ...plan,
+    timeRange: { type: "absolute", from: pageRange.from, to: pageRange.to, label: pageRangeLabel(pageRange) },
+    assumedPeriod: false,
+  };
+}
+
+/**
+ * #2453 review: whether the plan's period is the default a previous question assumed, carried over by a follow-up
+ * that names no period of its own (the parser marks such an inherited period as named).
+ */
+function inheritsAssumedPeriod(plan: FastPlan, question: string, options: FastAnswerOptions): boolean {
+  const previous = options.previous;
+  if (!previous?.assumedPeriod || !previous.timeRange || !plan.timeRange) return false;
+  if (JSON.stringify(plan.timeRange) !== JSON.stringify(previous.timeRange)) return false;
+  const own = parseQuery(question, { ...options, previous: null, currentEquipment: null });
+  return own.assumedPeriod || own.timeRange === null;
+}
 
 /** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
 export async function answerFastQuery(
@@ -873,7 +915,12 @@ export async function answerFastQuery(
   run: ToolRunner,
   options: FastAnswerOptions = {},
 ): Promise<FastAnswer> {
-  return answerPlan(parseQuery(question, options), run, options);
+  const plan = parseQuery(question, options);
+  return answerPlan(
+    withPageRange(plan, options.pageRange, inheritsAssumedPeriod(plan, question, options)),
+    run,
+    options,
+  );
 }
 
 /**

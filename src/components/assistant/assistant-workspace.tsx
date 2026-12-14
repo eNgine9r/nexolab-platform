@@ -16,6 +16,8 @@ import {
   type ToolRunnerFactory,
 } from "@/features/assistant/client/use-assistant-dialogue";
 
+import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
+
 import { AssistantReplyCard } from "./assistant-reply-card";
 
 /**
@@ -35,11 +37,14 @@ export function AssistantWorkspace({
   createRunner?: ToolRunnerFactory;
   credentialProvider?: CredentialProviderFactory;
 }) {
+  const displayTimeZone = useDisplayTimeZone();
   const dialogue = useAssistantDialogue({
     organizationId,
     initialEquipmentId,
     createRunner,
     credentialProvider,
+    // #2453 review: calendar words are read in the operator's display time zone
+    timeZone: displayTimeZone,
   });
   const [question, setQuestion] = useState("");
   const equipmentFieldId = useId();
