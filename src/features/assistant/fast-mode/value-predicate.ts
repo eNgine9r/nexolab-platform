@@ -85,6 +85,12 @@ function lower(text: string): string {
       // #2447 review: a date with its year; «5.5.» without one ends a sentence after a decimal value («that were
       // 5.5.») unless a date preposition precedes it (below)
       .replace(/(?<![\d.,])\d{1,2}\.\d{1,2}\.\d{2,4}(?![\d])/gu, " ")
+      // #2447 review: a range of yearless dates («з 08.12 по 10.12», «from 01.12 to 03.12») is the period's, unless a
+      // temperature unit follows it
+      .replace(
+        /(?<![\p{L}])(?:з|із|від|from|between|між)\s+(?:0[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])\.?\s*(?:до|по|to|until|till|and|і|-)\s*(?:0[1-9]|[12]\d|3[01])\.(?:0[1-9]|1[0-2])(?:\.(?![\d,]))?(?![\d.,])(?!\s*(?:°|℃|град|degree|celsius|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])|±))/gu,
+        " ",
+      )
       // #2447 review: a yearless date after a date preposition («on 12.12», «за 12.12») is the period's too, unless a
       // unit or a tolerance follows («за 12.12 °C») or a comparison precedes it («більше за 12.12»): then it is a value
       .replace(

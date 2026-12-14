@@ -565,6 +565,10 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       expect([question, text(question)]).toEqual([question, "none"]);
     }
     expect(text("скільки замірів 12.12.2026")).toBe("none");
+    // #2447 review: a range of yearless dates is the period's; a decimal range with its unit stays a condition
+    expect(text("Скільки замірів температури CoolesSlim з 08.12 по 10.12?")).toBe("none");
+    expect(text("Скільки замірів температури CoolesSlim вище 5 °C з 08.12 по 10.12?")).toBe("t > 5 °C");
+    expect(text("скільки замірів від 2.5 до 4.5 °C")).toBe("2.5 ≤ t ≤ 4.5 °C");
     // a trend verb followed by a comparison is the comparison
     expect(text("How many temperature readings of CoolesSlim fell below 2 °C yesterday?")).toBe("t < 2 °C");
     expect(text("how many readings rose above 5 °C")).toBe("t > 5 °C");
