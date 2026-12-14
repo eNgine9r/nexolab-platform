@@ -1958,6 +1958,8 @@ function sampleCountPlan(
   const asksCount = COUNT_ASK.test(text) || (SHARE_ASK.test(text) && conditionNamed);
   const previous = context.previous ?? null;
   const asksNow = stems("поточн", "зараз", "now", "current", "нині", "актуальн").test(text);
+  // #2447 review: «in the range 2–4 °C», «у діапазоні 2–4 °C» name the condition, not a «range» statistic
+  const withoutCondition = normalizeQuery(withoutValueRanges(question));
   // a short follow-up of a count («А вчора?», «А для 115-2?», «А вище 5?») changes only the period, sensor,
   // equipment or condition
   // #2447 review: repeating «how many readings» in a continuation («And how many readings yesterday?») still counts
@@ -1969,8 +1971,8 @@ function sampleCountPlan(
     !/(?<![\p{L}])(?:усього|всього|загалом|без\s+умов\p{L}*|in\s+total|total|altogether|all\s+readings|without\s+(?:a\s+|the\s+)?condition)(?![\p{L}])/iu.test(
       text,
     ) &&
-    !aggregationsOf(text).filter((aggregation) => aggregation !== "count").length &&
-    !STATISTICS.test(text) &&
+    !aggregationsOf(withoutCondition).filter((aggregation) => aggregation !== "count").length &&
+    !STATISTICS.test(withoutCondition) &&
     !asksNow &&
     !PRESSURE.test(text);
   // «скільки часу», «how long … above 8 °C»: a duration, asked about even without a count word
@@ -2003,12 +2005,9 @@ function sampleCountPlan(
     }
     return null;
   }
-  // #2447 review: a follow-up asking for episodes or «how many times» of an inherited condition is asked about too
-  if (
-    !samples &&
-    (TIMES_ASK.test(text) || EPISODE_WORDS.test(text)) &&
-    (conditionNamed || (followUp && previous?.predicate !== undefined))
-  ) {
+  // #2447 review: a follow-up of any count (with or without a condition) asking for episodes or «how many times» is
+  // asked about too
+  if (!samples && (TIMES_ASK.test(text) || EPISODE_WORDS.test(text)) && (conditionNamed || followUp)) {
     return plan({
       intent: "clarify",
       lang,
@@ -2037,8 +2036,6 @@ function sampleCountPlan(
   }
   // #2447 review: a count together with a statistic («… above 5 °C and their average») is two answers; neither is
   // given in part
-  // #2447 review: «in the range 2–4 °C», «у діапазоні 2–4 °C» name the condition, not a «range» statistic
-  const withoutCondition = normalizeQuery(withoutValueRanges(question));
   if (
     aggregationsOf(withoutCondition).some((aggregation) => aggregation !== "count") ||
     STATISTICS.test(withoutCondition) ||

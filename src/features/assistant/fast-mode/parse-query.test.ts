@@ -1911,6 +1911,16 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("А скільки часу за останні 6 годин?", { ...CONTEXT, previous: plain }).intent).toBe(
       "clarify",
     );
+    // #2447 review: episodes after an unconditional count are asked about; a range condition in a follow-up is kept
+    expect(parseQuery("And how many episodes yesterday?", { ...CONTEXT, previous: plain }).intent).toBe(
+      "clarify",
+    );
+    for (const followUp of ["And in the range 2–4 °C yesterday?", "А у діапазоні 2–4 °C за вчора?"]) {
+      expect([followUp, parseQuery(followUp, { ...CONTEXT, previous: plain }).predicate]).toMatchObject([
+        followUp,
+        { comparator: "between", low: 2, high: 4 },
+      ]);
+    }
     // #2447 review: a count without a period keeps the default 24 hours marked as assumed
     const unstated = parseQuery("How many temperature readings of CoolesSlim above 5 °C?", CONTEXT);
     expect(unstated).toMatchObject({ aggregation: ["count"], assumedPeriod: true });
