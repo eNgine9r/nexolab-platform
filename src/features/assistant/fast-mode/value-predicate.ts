@@ -479,6 +479,9 @@ export function extractValuePredicate(question: string): PredicateResult {
   // rose», «після того як температура …», «доки температура …») asks for readings around an event, never for those
   // matching the clause; «since yesterday», «before 10» name the period
   if (TEMPORAL_VALUE_CLAUSE.test(text)) return { problem: "complex" };
+  // #2447 review: a duration the condition must last («for at least 10 minutes», «довше 10 хвилин», «10 хвилин і
+  // довше», «lasting an hour») is an episode condition the count does not apply, never a period
+  if (DURATION_QUALIFIER.test(text)) return { problem: "complex" };
   // #2447 review: a «when», «while», «коли», «якщо» clause is a condition: it is applied only when it states the value
   // condition that was read («коли температура була вище 5 °C»); one about anything else («коли вітрина була
   // завантажена», «when the light was on») refuses the count's condition, never drops it
@@ -601,6 +604,11 @@ export const SPELLED_PERIOD = new RegExp(
 );
 /** A cardinal said in words, without the broad patterns of NUMBER_WORD («відсоток» is not one). */
 const CARDINAL_WORD = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|один|одн(?:ого|ому|им|ієї|у|а)|два|дві|двох|три|трьох|чотир\p{L}*|п'ят\p{L}*|шіст\p{L}*|шість|сім|семи|вісім|восьми|дев'ят\p{L}*|десят(?:и|ь|ьох)|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|сто|ста)`;
+const DURATION_UNIT = String.raw`(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|h|days?|секунд\p{L}*|сек|хвилин\p{L}*|хв|годин\p{L}*|год|доб\p{L}*|дн\p{L}*)`;
+const DURATION_QUALIFIER = new RegExp(
+  String.raw`(?<![\p{L}])(?:(?:at\s+least|at\s+most|no\s+(?:less|more)\s+than|(?:more|less|fewer|longer|shorter)\s+than|longer|shorter|up\s+to|lasting|щонайменше|щонайбільше|принаймні|не\s+менше|не\s+більше|не\s+довше|більше|менше|довше|коротше|тривал\p{L}*)\s+(?:(?:ніж|за|than|of|for)\s+)?(?:\d+(?:[.,]\d+)?|${CARDINAL_WORD}|a|an|half|пів|півтор\p{L}*)\s*${DURATION_UNIT}|\d+(?:[.,]\d+)?\s*${DURATION_UNIT}\s+(?:і|й|та|або|чи|and|or)\s+(?:довше|більше|longer|more))(?![\p{L}])`,
+  "iu",
+);
 const SAMPLE_NOUN = String.raw`(?:замір\p{L}*|вимір\p{L}*|показ\p{L}*|запис\p{L}*|значен\p{L}*|readings?|measurements?|samples?|records?|values?)`;
 const RELATIVE_READING = new RegExp(
   String.raw`(?<![\p{L}])(?:previous|preceding|prior|next|following|subsequent|last|first|latest|earliest|попередн\p{L}*|наступн\p{L}*|останн\p{L}*|перш\p{L}*)\s+${SAMPLE_NOUN}(?![\p{L}])`,

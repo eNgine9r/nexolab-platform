@@ -696,6 +696,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "скільки замірів, доки температура була нижче 0 °C",
       "how many readings by the time it was above 5 °C",
       "how many readings the last time it was above 5 °C",
+      // #2447 review: a minimum or maximum duration of the condition is an episode condition
+      "How many temperature readings of CoolesSlim were above 5 °C for at least 10 minutes in the last hour?",
+      "how many readings above 5 °C for more than 10 minutes yesterday",
+      "скільки замірів вище 5 °C протягом щонайменше 10 хвилин за останню годину",
+      "скільки замірів вище 5 °C довше 10 хвилин",
+      "скільки замірів вище 5 °C 10 хвилин і довше",
     ]) {
       expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }
