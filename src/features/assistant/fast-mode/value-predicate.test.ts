@@ -532,6 +532,31 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     }
     expect(text("А вище 5?")).toBe("t > 5 °C");
     expect(text("А 6 годин?")).toBe("none");
+  });
+
+  it("refuses a «when» clause it does not read instead of counting every reading (#2447 review)", () => {
+    for (const question of [
+      "How many temperature readings of CoolesSlim when the cabinet was loaded yesterday?",
+      "Скільки замірів температури CoolesSlim, коли вітрина була завантажена, за вчора?",
+      "Скільки замірів температури CoolesSlim, якщо вітрина була вимкнена, за вчора?",
+      "How many temperature readings of CoolesSlim while it was stable yesterday?",
+      "How many temperature readings of CoolesSlim when the light was on yesterday?",
+      "Скільки замірів температури CoolesSlim, коли світло було увімкнене, за вчора?",
+      "Скільки замірів температури CoolesSlim за вчора, коли не було зв'язку?",
+      "how many readings above 5 °C when the light was on",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+    }
+    // a clause that states the value condition is the condition
+    const kept: [string, string][] = [
+      [
+        "How many temperature readings of CoolesSlim when the temperature was above 5 °C yesterday?",
+        "t > 5 °C",
+      ],
+      ["Скільки замірів температури CoolesSlim, коли температура була вище 5 °C, за вчора?", "t > 5 °C"],
+      ["how many readings, if any, were above 5 °C", "t > 5 °C"],
+    ];
+    for (const [question, expected] of kept) expect([question, text(question)]).toEqual([question, expected]);
     // #2447 review: degrees of frost are below zero; the value is never read with the opposite sign
     for (const question of [
       "Скільки замірів температури CoolesSlim нижче 18 градусів морозу за вчора?",

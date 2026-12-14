@@ -428,6 +428,12 @@ export function extractValuePredicate(question: string): PredicateResult {
   ) {
     return { problem: "complex" };
   }
+  // #2447 review: a «when», «while», «коли», «якщо» clause is a condition: it is applied only when it states the value
+  // condition that was read («коли температура була вище 5 °C»); one about anything else («коли вітрина була
+  // завантажена», «when the light was on») refuses the count's condition, never drops it
+  for (const clause of text.matchAll(CONDITION_CLAUSE)) {
+    if (result === null || !ABOUT_VALUE.test(clause[1] ?? "")) return { problem: "complex" };
+  }
   // #2447 review: an exclusion of a value in digits or words («but not ten», «але не десять», «а не 10», «except minus
   // five») is never dropped beside any form
   if (EXCLUDED_VALUE.test(text)) return { problem: "complex" };
@@ -439,6 +445,10 @@ export function extractValuePredicate(question: string): PredicateResult {
   return result;
 }
 
+const CONDITION_CLAUSE =
+  /(?<![\p{L}])(?:when(?:ever)?|while|if(?!\s+any(?![\p{L}]))|коли|поки|доки|якщо)(?![\p{L}])([^,;.?!]*)/giu;
+const ABOUT_VALUE =
+  /(?<![\p{L}])(?:температур\p{L}*|temperatures?|temp|it|its|вона|воно|вони|її|значенн\p{L}*|values?|readings?|замір\p{L}*|показ\p{L}*)(?![\p{L}])/iu;
 const EXCLUDED_VALUE = new RegExp(
   String.raw`(?<![\p{L}])(?:not|except|excluding|other\s+than|apart\s+from|but|крім|окрім|за\s+винятком|виключаючи|не\s+включаючи|але|а|не)\s+(?:(?:not|не|for|для|at|при|the|a|of)\s+)*(?:${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])|${NUMBER_WORD})`,
   "iu",
