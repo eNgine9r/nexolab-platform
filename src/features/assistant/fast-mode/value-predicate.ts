@@ -432,7 +432,7 @@ export function extractValuePredicate(question: string): PredicateResult {
   // condition that was read («коли температура була вище 5 °C»); one about anything else («коли вітрина була
   // завантажена», «when the light was on») refuses the count's condition, never drops it
   for (const clause of text.matchAll(CONDITION_CLAUSE)) {
-    if (result === null || !ABOUT_VALUE.test(clause[1] ?? "")) return { problem: "complex" };
+    if (result === null || !clauseStatesValue(clause[1] ?? "")) return { problem: "complex" };
   }
   // #2447 review: an exclusion of a value in digits or words («but not ten», «але не десять», «а не 10», «except minus
   // five») is never dropped beside any form
@@ -445,10 +445,29 @@ export function extractValuePredicate(question: string): PredicateResult {
   return result;
 }
 
+/** The clause after «when», «while», «коли», «якщо», up to a punctuation mark that is not a decimal separator. */
 const CONDITION_CLAUSE =
-  /(?<![\p{L}])(?:when(?:ever)?|while|if(?!\s+any(?![\p{L}]))|коли|поки|доки|якщо)(?![\p{L}])([^,;.?!]*)/giu;
-const ABOUT_VALUE =
-  /(?<![\p{L}])(?:температур\p{L}*|temperatures?|temp|it|its|вона|воно|вони|її|значенн\p{L}*|values?|readings?|замір\p{L}*|показ\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:when(?:ever)?|while|if(?!\s+any(?![\p{L}]))|коли|поки|доки|якщо)(?![\p{L}])((?:[^,;.?!]|(?<=\d)[.,](?=\d))*)/giu;
+/** The words a clause that states only the value condition may contain beside the condition and the period. */
+const CLAUSE_WORD =
+  /^(?:температур\p{L}*|temperatures?|temp|it|its|вона|воно|вони|її|значенн\p{L}*|values?|readings?|замір\p{L}*|показ\p{L}*|was|were|is|are|been|be|being|stayed|remained|kept|був|була|було|були|є|становил\p{L}*|трима\p{L}*|залишал\p{L}*|the|a|an|of|at|in|on|for|during|over|за|у|в|на|при|протягом|під|час|з|із|than|ніж|degrees?|градус\p{L}*|celsius|цельсія|c|с|and|і|й|та|між|between|від|from|до|to|по|межах|range|діапазон\p{L}*|within|включно|inclusive|exclusive|строго|strictly|still|ще)$/iu;
+
+/**
+ * #2447 review: whether a «when» clause states the value condition and nothing else: it reads as a value condition on
+ * its own, and beside the condition and the period only words about the value, the verb and joining words remain
+ * («коли температура була вище 5 °C»). «when it was loaded», «while the temperature was stable», «… і світло було
+ * увімкнене» state another restriction.
+ */
+function clauseStatesValue(clause: string): boolean {
+  const own = extractFromText(clause);
+  if (own === null || "problem" in own) return false;
+  const left = clause
+    .replace(new RegExp(SIGN_SOURCE, "giu"), " ")
+    .replace(new RegExp(COMPARATOR_WORD, "giu"), " ")
+    .replace(new RegExp(String.raw`${NUMBER}(?:${CELSIUS})?`, "giu"), " ")
+    .replace(new RegExp(PERIOD_WORD, "giu"), " ");
+  return [...left.matchAll(/\p{L}+(?:'\p{L}+)?/gu)].every(([word]) => CLAUSE_WORD.test(word));
+}
 const EXCLUDED_VALUE = new RegExp(
   String.raw`(?<![\p{L}])(?:not|except|excluding|other\s+than|apart\s+from|but|крім|окрім|за\s+винятком|виключаючи|не\s+включаючи|але|а|не)\s+(?:(?:not|не|for|для|at|при|the|a|of)\s+)*(?:${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])|${NUMBER_WORD})`,
   "iu",

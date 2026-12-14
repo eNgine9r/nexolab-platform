@@ -544,6 +544,10 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "Скільки замірів температури CoolesSlim, коли світло було увімкнене, за вчора?",
       "Скільки замірів температури CoolesSlim за вчора, коли не було зв'язку?",
       "how many readings above 5 °C when the light was on",
+      // the clause must state the value condition and nothing else
+      "How many temperature readings of CoolesSlim above 5 °C when it was loaded yesterday?",
+      "how many readings above 5 °C while the temperature was stable",
+      "скільки замірів, коли температура була вище 5,5 °C і світло було увімкнене",
     ]) {
       expect([question, text(question)]).toEqual([question, "problem:complex"]);
     }
@@ -555,6 +559,9 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ],
       ["Скільки замірів температури CoolesSlim, коли температура була вище 5 °C, за вчора?", "t > 5 °C"],
       ["how many readings, if any, were above 5 °C", "t > 5 °C"],
+      ["how many readings when it was between 2 and 4 °C", "2 ≤ t ≤ 4 °C"],
+      ["скільки замірів, коли температура трималась нижче 0 °C", "t < 0 °C"],
+      ["скільки замірів, коли вона була мінусовою", "t < 0 °C"],
     ];
     for (const [question, expected] of kept) expect([question, text(question)]).toEqual([question, expected]);
     // #2447 review: degrees of frost are below zero; the value is never read with the opposite sign
