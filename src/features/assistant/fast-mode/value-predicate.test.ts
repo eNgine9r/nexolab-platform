@@ -623,6 +623,10 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
         "2 < t < 8 °C",
       ],
       ["how many readings when it was above 2 °C and below 8 °C", "2 < t < 8 °C"],
+      [
+        "How many temperature readings of CoolesSlim when the temperature did not exceed 5 °C yesterday?",
+        "t ≤ 5 °C",
+      ],
       ["скільки замірів, коли температура була вище 2 °C, але нижче 8 °C", "2 < t < 8 °C"],
       ["скільки замірів, коли температура була вище 2 °C і нижче 8 °C", "2 < t < 8 °C"],
       ["скільки замірів, коли температура трималась нижче 0 °C", "t < 0 °C"],
