@@ -1892,6 +1892,16 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     ]) {
       expect([question, parseQuery(question, CONTEXT).intent]).toEqual([question, "clarify"]);
     }
+    // #2447 review: «range» in the condition's wording is not a requested statistic
+    for (const question of [
+      "How many temperature readings of CoolesSlim in the range 2–4 °C yesterday?",
+      "Скільки замірів температури вітрини у діапазоні 2–4 °C за добу?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).predicate]).toMatchObject([
+        question,
+        { comparator: "between", low: 2, high: 4 },
+      ]);
+    }
     // #2447 review: an unconditional count over a clock window is counted, not refused
     const window = parseQuery(
       "How many temperature readings of CoolesSlim from 10 to 12 yesterday?",

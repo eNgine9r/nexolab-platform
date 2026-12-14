@@ -2037,9 +2037,11 @@ function sampleCountPlan(
   }
   // #2447 review: a count together with a statistic («… above 5 °C and their average») is two answers; neither is
   // given in part
+  // #2447 review: «in the range 2–4 °C», «у діапазоні 2–4 °C» name the condition, not a «range» statistic
+  const withoutCondition = normalizeQuery(withoutValueRanges(question));
   if (
-    aggregationsOf(text).some((aggregation) => aggregation !== "count") ||
-    STATISTICS.test(text) ||
+    aggregationsOf(withoutCondition).some((aggregation) => aggregation !== "count") ||
+    STATISTICS.test(withoutCondition) ||
     // #2447 review: a median, percentile or deviation too
     hasUnsupportedAggregation(question)
   ) {
