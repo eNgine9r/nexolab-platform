@@ -1922,6 +1922,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("And below 0 °C?", { ...CONTEXT, previous: aboveFive }).equipmentRef).toBe(
       aboveFive.equipmentRef,
     );
+    // #2447 review: «within 6 hours» is the period of a threshold count, not a tolerance
+    expect(
+      parseQuery("How many temperature readings of CoolesSlim above 5 °C within 6 hours?", CONTEXT),
+    ).toMatchObject({
+      predicate: { comparator: "gt", value: 5 },
+      timeRange: { type: "relative", hours: 6 },
+    });
     // #2447 review: «all readings», «всього» clear the condition and keep the count's cabinet; two days are asked about
     for (const reset of ["And all readings yesterday?", "А всього за вчора?"]) {
       const cleared = parseQuery(reset, { ...CONTEXT, previous: aboveFive });

@@ -153,6 +153,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "problem:unit",
     );
     expect(text("Скільки замірів вище 2 °C і при 277 K за добу?")).toBe("problem:unit");
+    expect(
+      text("How many temperature readings of CoolesSlim between 2 and 4 °C and at 277 K yesterday?"),
+    ).toBe("problem:unit");
+    expect(text("How many readings at 3 ± 1 °C and at 277 K?")).toBe("problem:unit");
+    // #2447 review: «within 6 hours» is the period, never a tolerance width
+    expect(text("How many temperature readings of CoolesSlim above 5 °C within 6 hours?")).toBe("t > 5 °C");
     // #2447 review: «from 10 to 12» alone is the clock window of an unconditional count
     expect(text("How many temperature readings of CoolesSlim from 10 to 12 yesterday?")).toBe("none");
     // #2447 review: an alternative without its unit is still an alternative

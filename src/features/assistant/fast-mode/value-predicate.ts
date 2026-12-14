@@ -314,11 +314,17 @@ function extractFromText(text: string): PredicateResult {
   ) {
     return { problem: "unit" };
   }
+  // #2447 review: a value in another unit anywhere in the condition («at 4 K», «above 2 °C and at 277 K», «between 2
+  // and 4 °C and at 277 K», «3 ± 1 °C and at 277 K») is refused with the whole condition before any form is read,
+  // never dropped while the readable part is counted
+  if (new RegExp(String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${OTHER_UNIT}`, "iu").test(text)) {
+    return { problem: "unit" };
+  }
   // #2447 review: «або», «поза» join or exclude conditions; one of them alone is never the answer
   const disjunction = /(?<![\p{L}])(?:або|or|поза|outside|за\s+межами)(?![\p{L}])/u.test(text);
-  // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5»
+  // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5» (#2447 review: the width is never a duration, «within 6 hours»)
   const tolerance = new RegExp(
-    String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${CELSIUS}?\s*(?:±|\+\/-|\+-|з\s+допуском|with\s+a\s+tolerance\s+of|within)\s*(\d+(?:[.,]\d+)?)${CELSIUS}?(${OTHER_UNIT})?`,
+    String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${CELSIUS}?\s*(?:±|\+\/-|\+-|з\s+допуском|with\s+a\s+tolerance\s+of|within)\s*(\d+(?:[.,]\d+)?)${NOT_A_THRESHOLD}${CELSIUS}?(${OTHER_UNIT})?`,
     "iu",
   ).exec(text);
   if (tolerance) {
@@ -372,11 +378,6 @@ function extractFromText(text: string): PredicateResult {
   }
   const { bounds, otherUnit, leftover, negated, rest } = comparatorBounds(text);
   if (otherUnit) return { problem: "unit" };
-  // #2447 review: a value in another unit anywhere in the condition («at 4 K», «above 2 °C and at 277 K») is refused
-  // with the whole condition, never dropped while the readable part is counted
-  if (new RegExp(String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${OTHER_UNIT}`, "iu").test(text)) {
-    return { problem: "unit" };
-  }
   if (leftover) return { problem: bounds.length || negated ? "complex" : "unreadable" };
   // #2447 review: a stated value beside a bound («below 0 °C or at 4 °C») is a second clause, never dropped
   if (bounds.length && statedValue(rest) !== null) return { problem: "complex" };
