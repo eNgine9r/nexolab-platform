@@ -1902,6 +1902,15 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         { comparator: "between", low: 2, high: 4 },
       ]);
     }
+    // #2447 review: a duration after an unconditional count is asked about, never answered with a count
+    const plain = parseQuery("How many temperature readings of CoolesSlim yesterday?", CONTEXT);
+    expect(plain).toMatchObject({ intent: "temperature_statistics", aggregation: ["count"] });
+    expect(parseQuery("And how long in the last 6 hours?", { ...CONTEXT, previous: plain }).intent).toBe(
+      "clarify",
+    );
+    expect(parseQuery("А скільки часу за останні 6 годин?", { ...CONTEXT, previous: plain }).intent).toBe(
+      "clarify",
+    );
     // #2447 review: a count without a period keeps the default 24 hours marked as assumed
     const unstated = parseQuery("How many temperature readings of CoolesSlim above 5 °C?", CONTEXT);
     expect(unstated).toMatchObject({ aggregation: ["count"], assumedPeriod: true });
