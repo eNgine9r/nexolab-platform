@@ -2015,6 +2015,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(nonzero).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(nonzero.predicate).toBeUndefined();
+    // #2447 review: lighting, load, night covers, power and modes restrict the readings to an operating state too
+    for (const question of [
+      "How many temperature readings of CoolesSlim above 5 °C with the light on yesterday?",
+      "Скільки замірів температури CoolesSlim вище 5 °C з увімкненим світлом за вчора?",
+      "Скільки замірів температури CoolesSlim вище 5 °C під навантаженням за вчора?",
+      "How many temperature readings of CoolesSlim above 5 °C with the curtain closed yesterday?",
+      "Скільки замірів температури CoolesSlim вище 5 °C з опущеною шторкою за вчора?",
+      "Скільки замірів температури CoolesSlim вище 5 °C в нічному режимі за вчора?",
+    ]) {
+      const state = parseQuery(question, CONTEXT);
+      expect([question, state.unsupported, state.predicate]).toEqual([question, ["condition"], undefined]);
+    }
     const butNot = parseQuery(
       "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
       CONTEXT,

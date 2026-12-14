@@ -1865,9 +1865,11 @@ const EPISODE_WORDS = stems("епізод", "випадк", "перевищен"
 /** #2447 review: «consecutive readings», «поспіль», «підряд» ask for a run of readings, not for a count of them. */
 const CONSECUTIVE = stems("поспіль", "підряд", "послідовн", "consecutive", "in a row", "back-to-back");
 const SHARE_ASK = stems("відсот", "частк", "percent", "share");
-const STATE_RESTRICTION = /(?<![\p{L}])(?:fan|вентилятор\p{L}*|door|двер\p{L}*)/iu;
+// #2447 review: lighting, load, night covers, power, switching and modes are operating states as well
+const STATE_RESTRICTION =
+  /(?<![\p{L}])(?:fans?|вентилятор\p{L}*|doors?|двер\p{L}*|lights?|lighting|lamps?|світл\p{L}*|освітлен\p{L}*|ламп\p{L}*|load(?:ed|ing)?|завантаж\p{L}*|навантаж\p{L}*|curtains?|blinds?|covers?|covered|lids?|штор\p{L}*|жалюз\p{L}*|кришк\p{L}*|power(?:ed)?|живлен\p{L}*|(?:switched|turned)\s+(?:on|off)|увімкн\p{L}*|ввімкн\p{L}*|вимкн\p{L}*|modes?|режим\p{L}*)(?![\p{L}])/iu;
 const STATE_REASON =
-  "Підрахунок замірів за станом обладнання (двері, вентилятор, компресор, відтайка) асистент ще не виконує. Загальна кількість замість нього не підставляється.";
+  "Підрахунок замірів за станом обладнання (двері, вентилятор, освітлення, завантаження, шторки, живлення, режим, компресор, відтайка) асистент ще не виконує. Загальна кількість замість нього не підставляється.";
 const ALL_SENSORS =
   /(?<![\p{L}])(?:all|every|усі|всі|усіх|всіх|кожн\p{L}*)\s+(?:the\s+)?(?:sensors?|probes?|temperatures?|readings?|channels?|датчик\p{L}*|температур\p{L}*|показ\p{L}*|канал\p{L}*)/iu;
 const FOLLOW_UP_START = /^(?:а|і|й|та|ну а|and|what about|how about)(?![\p{L}])/iu;
