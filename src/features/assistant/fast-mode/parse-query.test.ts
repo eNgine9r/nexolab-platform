@@ -2084,6 +2084,11 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       ],
       ["Скільки замірів температури CoolesSlim 25 з допуском 0,5 °C за вчора?", "between"],
       ["Скільки замірів температури CoolesSlim 8 °C і вище за вчора?", "gte"],
+      ["Скільки разом замірів температури CoolesSlim вище 5 °C за вчора?", "gt"],
+      ["Скільки замірів температури має вітрина CoolesSlim вище 5 °C за вчора?", "gt"],
+      ["How many temperature readings of CoolesSlim went above 5 °C yesterday?", "gt"],
+      ["How many temperature readings of CoolesSlim fell below 2 °C yesterday?", "lt"],
+      ["Скільки замірів температури CoolesSlim потрапили в діапазон 2–4 °C за вчора?", "between"],
     ] as const) {
       const read = parseQuery(question, CONTEXT);
       expect([question, read.unsupported ?? [], read.predicate?.comparator]).toEqual([
@@ -2096,6 +2101,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       const read = parseQuery(followUp, { ...CONTEXT, previous: aboveFive });
       expect([followUp, read.unsupported ?? [], read.predicate?.value]).toEqual([followUp, [], 5]);
     }
+    // #2447 review: a decimal value ending the sentence asks for its unit, never disappears as a date
+    const sentenceEnd = parseQuery(
+      "Count temperature readings of CoolesSlim yesterday that were 5.5.",
+      CONTEXT,
+    );
+    expect(sentenceEnd).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(sentenceEnd.predicate).toBeUndefined();
     const butNot = parseQuery(
       "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
       CONTEXT,

@@ -82,11 +82,13 @@ function lower(text: string): string {
       .replace(/[–—]/gu, "-")
       .replace(/\d{4}-\d{2}-\d{2}(?:[t ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?)?/gu, " ")
       .replace(/\d{1,2}:\d{2}(?::\d{2})?/gu, " ")
-      .replace(/(?<![\d.,])\d{1,2}\.\d{1,2}\.(?:\d{2,4})?(?![\d])/gu, " ")
+      // #2447 review: a date with its year; «5.5.» without one ends a sentence after a decimal value («that were
+      // 5.5.») unless a date preposition precedes it (below)
+      .replace(/(?<![\d.,])\d{1,2}\.\d{1,2}\.\d{2,4}(?![\d])/gu, " ")
       // #2447 review: a yearless date after a date preposition («on 12.12», «за 12.12») is the period's too, unless a
       // unit or a tolerance follows («за 12.12 °C») or a comparison precedes it («більше за 12.12»): then it is a value
       .replace(
-        /(?<=(?<![\p{L}])(?:on|for|за|на|у|в)\s+)(?<!(?:above|below|over|under|вище|нижче|понад|більше|менше|than|ніж)\s+(?:за\s+)?)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])(?![\d.,])(?!\s*(?:°|℃|град|degree|celsius|±|\+\/-|\+-|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])|k(?![\p{L}])|к(?![\p{L}])|f(?![\p{L}])))/gu,
+        /(?<=(?<![\p{L}])(?:on|for|за|на|у|в)\s+)(?<!(?:above|below|over|under|вище|нижче|понад|більше|менше|than|ніж)\s+(?:за\s+)?)(?:0?[1-9]|[12]\d|3[01])\.(?:0?[1-9]|1[0-2])(?:\.(?![\d,]))?(?![\d.,])(?!\s*(?:°|℃|град|degree|celsius|±|\+\/-|\+-|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])|k(?![\p{L}])|к(?![\p{L}])|f(?![\p{L}])))/gu,
         " ",
       )
       // a sensor name («115-2»); #2447 review: never a value range — a sign before it or a temperature unit after it
@@ -525,7 +527,7 @@ const TOLERANCE_MARK =
  * «rising»). A range that states its numbers («в межах 2–4 °C», «in the range 2-4 °C») is read as a range instead.
  */
 const QUALITATIVE_CONDITION = new RegExp(
-  String.raw`(?<![\p{L}])(?:норм\p{L}*|ненорм\p{L}*|допустим\p{L}*|недопустим\p{L}*|аномальн\p{L}*|підвищен\p{L}*|знижен\p{L}*|понижен\p{L}*|(?:за|поза)\s+межами|поза\s+діапазон\p{L}*|(?:в|у)\s+межах|normal(?:ly)?|abnormal(?:ly)?|norms?|anomal\p{L}*|elevated|(?:with)?in\s+(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|out(?:side)?\s+(?:of\s+)?(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|in[\s-]range|out[\s-]of[\s-]range|off[\s-]spec|зроста\p{L}*|зрос(?:ла|ли|ло)?|зріс|пада\p{L}*|впа(?:ла|в|ли|ло)|знижу\p{L}*|знизи\p{L}*|підвищу\p{L}*|підвищи\p{L}*|збільшу\p{L}*|зменшу\p{L}*|ris(?:e|es|ing)|rose|increas\p{L}*|decreas\p{L}*|fall(?:s|ing)?|fell|climb\p{L}*|grow(?:s|ing)?|grew|declin\p{L}*)(?![\p{L}])(?!\s*(?:(?:of|from|between|від|між|з|із)\s+)?[-−+]?\d)`,
+  String.raw`(?<![\p{L}])(?:норм\p{L}*|ненорм\p{L}*|допустим\p{L}*|недопустим\p{L}*|аномальн\p{L}*|підвищен\p{L}*|знижен\p{L}*|понижен\p{L}*|(?:за|поза)\s+межами|поза\s+діапазон\p{L}*|(?:в|у)\s+межах|normal(?:ly)?|abnormal(?:ly)?|norms?|anomal\p{L}*|elevated|(?:with)?in\s+(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|out(?:side)?\s+(?:of\s+)?(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|in[\s-]range|out[\s-]of[\s-]range|off[\s-]spec|зроста\p{L}*|зрос(?:ла|ли|ло)?|зріс|пада\p{L}*|впа(?:ла|в|ли|ло)|знижу\p{L}*|знизи\p{L}*|підвищу\p{L}*|підвищи\p{L}*|збільшу\p{L}*|зменшу\p{L}*|ris(?:e|es|ing)|rose|increas\p{L}*|decreas\p{L}*|fall(?:s|ing)?|fell|climb\p{L}*|grow(?:s|ing)?|grew|declin\p{L}*)(?![\p{L}])(?!\s*(?:(?:of|from|between|від|між|з|із)\s+)?[-−+]?\d)(?!\s+(?:below|under|above|over|beneath|нижче|вище|понад)(?![\p{L}]))`,
   "iu",
 );
 /**

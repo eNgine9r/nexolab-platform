@@ -530,6 +530,13 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     ]) {
       expect([question, text(question)]).toEqual([question, "problem:unit"]);
     }
+    // #2447 review: a decimal value at the end of a sentence is not a date; a date after a preposition is
+    expect(text("Count temperature readings of CoolesSlim yesterday that were 5.5.")).toBe("problem:unit");
+    expect(text("скільки замірів за 12.12.")).toBe("none");
+    expect(text("скільки замірів 12.12.2026")).toBe("none");
+    // a trend verb followed by a comparison is the comparison
+    expect(text("How many temperature readings of CoolesSlim fell below 2 °C yesterday?")).toBe("t < 2 °C");
+    expect(text("how many readings rose above 5 °C")).toBe("t > 5 °C");
     expect(text("А вище 5?")).toBe("t > 5 °C");
     expect(text("А 6 годин?")).toBe("none");
     // #2447 review: «neither … nor», «ні … ні», a failure verb or a hedge negates or blurs the bounds read
