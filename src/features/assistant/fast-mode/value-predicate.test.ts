@@ -617,6 +617,14 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ["Скільки замірів температури CoolesSlim, коли температура була вище 5 °C, за вчора?", "t > 5 °C"],
       ["how many readings, if any, were above 5 °C", "t > 5 °C"],
       ["how many readings when it was between 2 and 4 °C", "2 ≤ t ≤ 4 °C"],
+      // #2447 review: every conjunction that joins two bounds is read inside a clause too
+      [
+        "How many temperature readings of CoolesSlim when the temperature was above 2 °C but below 8 °C yesterday?",
+        "2 < t < 8 °C",
+      ],
+      ["how many readings when it was above 2 °C and below 8 °C", "2 < t < 8 °C"],
+      ["скільки замірів, коли температура була вище 2 °C, але нижче 8 °C", "2 < t < 8 °C"],
+      ["скільки замірів, коли температура була вище 2 °C і нижче 8 °C", "2 < t < 8 °C"],
       ["скільки замірів, коли температура трималась нижче 0 °C", "t < 0 °C"],
       ["скільки замірів, коли вона була мінусовою", "t < 0 °C"],
       // #2447 review: a clock window, a postfix comparison or a spelled period inside the clause is read
