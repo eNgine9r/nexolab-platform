@@ -1936,6 +1936,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         plan.intent === "clarify" || plan.unsupported?.includes("grouping") === true,
       ]).toEqual([question, true]);
     }
+    // #2447 review: distinct values are not a reading count
+    for (const question of [
+      "How many distinct temperature values of CoolesSlim yesterday?",
+      "Скільки різних значень температури CoolesSlim було за вчора?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).intent]).toEqual([question, "clarify"]);
+    }
     // #2447 review: «minus 18 °C» is a negative threshold, not a minimum
     for (const question of [
       "How many temperature readings of CoolesSlim below minus 18 °C yesterday?",

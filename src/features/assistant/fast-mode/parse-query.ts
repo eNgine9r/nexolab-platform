@@ -1912,6 +1912,22 @@ function sampleCountPlan(
   const conditionNamed = extracted !== null || hasValueCondition(question);
   const samples = SAMPLE_WORDS.test(text);
   const asksCount = COUNT_ASK.test(text) || (SHARE_ASK.test(text) && conditionNamed);
+  // #2447 review: «how many distinct values», «скільки різних значень» ask for something else than a reading count
+  if (
+    (asksCount || samples) &&
+    /(?<![\p{L}])(?:distinct|unique|different|різн\p{L}*|унікальн\p{L}*|неповторн\p{L}*)\s+(?:\p{L}+\s+)?(?:values?|значен\p{L}*|показ\p{L}*|readings?)(?![\p{L}])/iu.test(
+      text,
+    )
+  ) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "The assistant counts readings, not distinct values; ask «how many readings …» or for the minimum and maximum."
+          : "Асистент рахує заміри, а не різні значення; запитайте «скільки замірів …» або про мінімум і максимум.",
+    });
+  }
   const previous = context.previous ?? null;
   const asksNow = stems("поточн", "зараз", "now", "current", "нині", "актуальн").test(text);
   // #2447 review: «in the range 2–4 °C», «у діапазоні 2–4 °C» name the condition, not a «range» statistic

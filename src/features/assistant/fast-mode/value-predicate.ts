@@ -186,7 +186,7 @@ function comparatorBounds(text: string): {
   // #2447 review: a negation the handled phrases did not take («not really above 8») is never read as the positive
   // comparator; the condition is refused
   const negated = postfixNegated || NEGATED_COMPARATOR.test(rest);
-  const leftover = LEFTOVER.test(rest) || negated;
+  const leftover = LEFTOVER.test(rest) || DANGLING_COMPARISON.test(rest) || negated;
   return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit, leftover, negated, rest };
 }
 
@@ -194,6 +194,13 @@ function comparatorBounds(text: string): {
 // #2447 review: number words by their patterns too (-ty, -teen, -десят, -сот), so «below sixty» is never left unread
 const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|\p{L}+ty(?:-\p{L}+)?|hundred|thousand|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|дев['ʼ’]?ян\p{L}*|сто|ста|\p{L}*сот\p{L}*|тисяч\p{L}*)(?![\p{L}])`;
 const COMPARATOR_WORD = String.raw`(?:не\s+нижче|не\s+менше|не\s+вище|не\s+більше|щонайменше|щонайбільше|принаймні|at\s+least|at\s+most|no\s+(?:less|more)\s+than|вище|нижче|більше|менше|понад|перевищ\p{L}*|тепліше|холодніше|above|over|under|below|greater\s+than|less\s+than|higher\s+than|lower\s+than|more\s+than|warmer\s+than|colder\s+than|exceed\p{L}*|дорівн\p{L}*|рівн\p{L}*|exactly|equal\p{L}*(?:\s+to)?|>=|<=|≥|≤|>|<|=)`;
+/**
+ * #2447 review: a strict comparison word whose value was not read («below half», «нижче норми», «above sixty»): the
+ * next word is not a number, so the clause is unread whatever word stands there.
+ */
+const DANGLING_COMPARISON =
+  /(?<![\p{L}])(?:above|below|exceed\p{L}*|вище|нижче|перевищ\p{L}*)\s+(?:(?:за|ніж|than|the|a|an)\s+)?(?![-−+]?\d|minus|мінус|plus|плюс|negative|zero|нул)\p{L}/iu;
+
 const LEFTOVER = new RegExp(
   String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(?:(?:a|an|the)\s+)?(?:${NUMBER_WORD}|${NUMBER}(?![\d.,]*\d))${NOT_A_THRESHOLD}`,
   "iu",
