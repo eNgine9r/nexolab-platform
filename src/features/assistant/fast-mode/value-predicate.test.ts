@@ -74,6 +74,22 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("how many readings above 40 °F")).toBe("problem:unit");
     expect(text("скільки замірів вище 2 бар")).toBe("problem:unit");
     expect(text("скільки замірів вище 2 і вище 4 °C")).toBe("problem:complex");
+    // #2447 review: a negated equality is the opposite subset, never counted as equality
+    expect(text("how many temperature readings of CoolesSlim were not equal to 4 °C yesterday")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів не дорівнює 4 °C")).toBe("problem:complex");
+    expect(text("скільки замірів температура не була 25 градусів")).toBe("problem:complex");
+    expect(text("скільки замірів != 4")).toBe("problem:complex");
+    // #2447 review: another clause beside a tolerance or a range is never dropped
+    expect(text("how many temperature readings of CoolesSlim 25 ± 0.5 °C or below 2 °C yesterday")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів між 2 і 4 °C та вище 10 °C")).toBe("problem:complex");
+    expect(text("скільки замірів 25 ± 0,5 °C і нижче 2 °C")).toBe("problem:complex");
+    // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
+    expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
+    expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");
   });
 
   it("applies the condition to the stored value, with the stated boundaries", () => {

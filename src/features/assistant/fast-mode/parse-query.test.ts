@@ -1759,6 +1759,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(average.aggregation).toEqual(["average"]);
     expect(average.unsupported).toContain("condition");
     expect(average.predicate).toBeUndefined();
+    // #2447 review: naming the quantity does not drop the condition of the readings asked about
+    const named = parseQuery("А середня температура?", { ...CONTEXT, previous: sensor });
+    expect(named.aggregation).toEqual(["average"]);
+    expect(named.unsupported).toContain("condition");
+    // a question about another cabinet starts afresh
+    expect(
+      parseQuery("Яка середня температура вітрини за добу?", { ...CONTEXT, previous: sensor }).unsupported,
+    ).toBeUndefined();
     const now = parseQuery("А зараз?", { ...CONTEXT, previous: sensor });
     expect(now.intent).toBe("current_reading");
     expect(now.predicate).toBeUndefined();

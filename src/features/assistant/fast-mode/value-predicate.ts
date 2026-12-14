@@ -139,6 +139,18 @@ function comparatorBounds(text: string): { bounds: Bound[]; otherUnit: boolean }
   return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit };
 }
 
+const NEGATED_EQUALITY = new RegExp(
+  String.raw`(?:(?<![\p{L}])(?:не\s+(?:дорівн\p{L}*|рівн\p{L}*|точно)|не\s+(?:був|була|було|були|становил\p{L}*|склад\p{L}*)\s+[-−+]?\d|not\s+(?:equal\p{L}*|exactly)|(?:was|were|is|are)\s+not\s+[-−+]?\d|(?:wasn't|weren't|isn't|aren't)\s+[-−+]?\d)|!=|≠|<>)`,
+  "iu",
+);
+
+/** Whether the text outside a matched range or tolerance states another condition. */
+function hasOtherCondition(text: string, start: number, length: number): boolean {
+  const rest = `${text.slice(0, start)} ${text.slice(start + length)}`;
+  const { bounds, otherUnit } = comparatorBounds(rest);
+  return bounds.length > 0 || otherUnit || statedValue(rest) !== null;
+}
+
 /** «була 25 градусів», «was 25 °C»: a stated value needs a temperature unit when no comparator names it. */
 function statedValue(text: string): Bound | null {
   const regex = new RegExp(
@@ -192,6 +204,11 @@ function single(kind: Bound["kind"], value: number, inclusive: boolean): ValuePr
  */
 export function extractValuePredicate(question: string): PredicateResult {
   const text = lower(question);
+  // #2447 review: «not equal to 4», «не дорівнює 4», «не була 25 градусів» ask for the opposite subset; it is never
+  // counted as equality
+  if (NEGATED_EQUALITY.test(text)) return { problem: "complex" };
+  // #2447 review: «або», «поза» join or exclude conditions; one of them alone is never the answer
+  const disjunction = /(?<![\p{L}])(?:або|or|поза|outside|за\s+межами)(?![\p{L}])/u.test(text);
   // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5»
   const tolerance = new RegExp(
     String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${CELSIUS}?\s*(?:±|\+\/-|\+-|з\s+допуском|with\s+a\s+tolerance\s+of|within)\s*(\d+(?:[.,]\d+)?)${CELSIUS}?(${OTHER_UNIT})?`,
@@ -199,6 +216,9 @@ export function extractValuePredicate(question: string): PredicateResult {
   ).exec(text);
   if (tolerance) {
     if (tolerance[3]) return { problem: "unit" };
+    // #2447 review: another condition beside the tolerance is never dropped
+    if (disjunction || hasOtherCondition(text, tolerance.index, tolerance[0].length))
+      return { problem: "complex" };
     const centre = parseNumber(tolerance[1]);
     const width = parseNumber(tolerance[2]);
     if (centre === null || width === null || width < 0) return { problem: "unreadable" };
@@ -212,10 +232,11 @@ export function extractValuePredicate(question: string): PredicateResult {
   ).exec(text);
   if (range && (range[1] || range[4])) {
     if (range[5]) return { problem: "unit" };
+    // #2447 review: another condition beside the range is never dropped
+    if (disjunction || hasOtherCondition(text, range.index, range[0].length)) return { problem: "complex" };
     const low = parseNumber(range[2]);
     const high = parseNumber(range[3]);
     if (low === null || high === null) return { problem: "unreadable" };
-    if (/(?:поза|outside|за\s+межами)/u.test(text)) return { problem: "complex" };
     return { predicate: between(low, high, !exclusive, !exclusive) };
   }
   const { bounds, otherUnit } = comparatorBounds(text);
@@ -223,7 +244,7 @@ export function extractValuePredicate(question: string): PredicateResult {
   const stated = bounds.length ? null : statedValue(text);
   const all = stated ? [stated] : bounds;
   if (!all.length) return null;
-  if (/(?<![\p{L}])(?:або|or)(?![\p{L}])/u.test(text) && all.length > 1) return { problem: "complex" };
+  if (disjunction && all.length > 1) return { problem: "complex" };
   if (all.length === 1) return { predicate: single(all[0].kind, all[0].value, all[0].inclusive) };
   if (all.length === 2) {
     const lowerBound = all.find((bound) => bound.kind === "lower");

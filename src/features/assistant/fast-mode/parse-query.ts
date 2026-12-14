@@ -2044,6 +2044,22 @@ function sampleCountPlan(
   };
 }
 
+/**
+ * #2447 review: «А середня температура?» after «скільки замірів вище 5,5 °C» is a statistic of those readings too, even
+ * though naming the quantity makes the parser start a fresh plan; a follow-up that names no sensor or equipment of its
+ * own keeps the condition, and the conditional statistic is refused, never answered unconditionally.
+ */
+function followsCountCondition(question: string, text: string, context: ParseContext): boolean {
+  const previous = context.previous;
+  return (
+    previous?.predicate !== undefined &&
+    isSampleCount(previous) &&
+    FOLLOW_UP_START.test(text) &&
+    !sensorReference(question) &&
+    !equipmentReferences(text, context).length
+  );
+}
+
 /** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
   const parsed = withQuantities(parsePlan(question, context), question, context);
@@ -2145,7 +2161,8 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     (inherited.includes("condition") && !hasValueCondition(question)) ||
     // #2440: «А середня?» after «скільки замірів вище 5,5 °C» asks for a statistic of those readings only, which is
     // never answered unconditionally; a present reading does not depend on it
-    (inheritedPredicate !== undefined && !["current_reading", "current_readings"].includes(result.intent))
+    ((inheritedPredicate !== undefined || followsCountCondition(question, text, context)) &&
+      !["current_reading", "current_readings"].includes(result.intent))
   ) {
     unsupported.push("condition");
   }
