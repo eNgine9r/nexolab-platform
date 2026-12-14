@@ -1957,6 +1957,30 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         },
       ]);
     }
+    // #2447 review: «negative», «мінусові», «плюсові» compare with 0 °C («мінус…» is not a minimum); never an
+    // unconditional count
+    for (const [question, comparator] of [
+      ["How many temperature readings of CoolesSlim were negative yesterday?", "lt"],
+      ["How many temperature readings of CoolesSlim were positive yesterday?", "gt"],
+      ["Скільки замірів температури CoolesSlim були мінусові за вчора?", "lt"],
+      ["Скільки плюсових замірів температури CoolesSlim за вчора?", "gt"],
+    ] as const) {
+      expect([question, parseQuery(question, CONTEXT)]).toMatchObject([
+        question,
+        {
+          intent: "temperature_statistics",
+          aggregation: ["count"],
+          predicate: { comparator, value: 0 },
+        },
+      ]);
+    }
+    // a statistic of those readings only is a conditional statistic, refused rather than answered for all of them
+    for (const question of [
+      "Average temperature of the negative readings of CoolesSlim yesterday?",
+      "Середня температура мінусових замірів CoolesSlim за вчора?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).unsupported ?? []]).toEqual([question, ["condition"]]);
+    }
     // #2447 review: a whole period named with «a» is the period, not a breakdown
     for (const question of [
       "Average temperature of CoolesSlim for a day?",

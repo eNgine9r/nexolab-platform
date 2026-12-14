@@ -4,7 +4,9 @@ import { withHourOnlyClocks } from "./clock-words";
 import { SENSOR_INVENTORY_SOURCE, SENSOR_MARKING_SOURCE, SENSOR_SPACED_SOURCE } from "./sensor-markings";
 import {
   extractValuePredicate,
+  statesValueSign,
   withoutValueRanges,
+  withoutValueSigns,
   type PredicateProblem,
   type ValuePredicate,
 } from "./value-predicate";
@@ -560,6 +562,8 @@ export function hasValueCondition(text: string): boolean {
   // «outside 2 to 8 °C», «поза 2–8 °C» exclude a range: a condition as well
   const range = String.raw`(?<![\p{L}])(?:between|від|з|із|from|outside(?:\s+of)?|поза(?:\s+межами)?|за\s+межами)\s+${value}(?:${unit})?\s*(?:\s(?:and|to|і|й|та|до|по)\s|[-–—])\s*${value}${unit}`;
   return (
+    // #2447 review: the sign of the value said in words («negative readings», «мінусові заміри») is a condition too
+    statesValueSign(text) ||
     new RegExp(
       String.raw`(?<![\p{L}])${words}\s*(?:за\s*)?(?:(?:negative|minus|plus|мінус|плюс)\s+)?${number}(?![\p{N}]|[.,]\p{N})${notDuration}`,
       "iu",
@@ -1933,7 +1937,11 @@ function sampleCountPlan(
   // #2447 review: «in the range 2–4 °C», «у діапазоні 2–4 °C» name the condition, not a «range» statistic
   // (#2447 review: a sign word before a number, «нижче мінус 18 °C», is the threshold's sign, never «min»)
   const withoutCondition = normalizeQuery(
-    withoutValueRanges(question).replace(/(?<![\p{L}])(?:minus|мінус|negative|plus|плюс)(?=\s*\d)/giu, " "),
+    // #2447 review: so is a sign said in words («мінусові», «negative» readings): a condition, never «min»
+    withoutValueSigns(withoutValueRanges(question)).replace(
+      /(?<![\p{L}])(?:minus|мінус|negative|plus|плюс)(?=\s*\d)/giu,
+      " ",
+    ),
   );
   // a short follow-up of a count («А вчора?», «А для 115-2?», «А вище 5?») changes only the period, sensor,
   // equipment or condition

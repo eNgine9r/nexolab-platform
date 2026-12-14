@@ -359,6 +359,50 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");
   });
 
+  it("reads the sign of the value said in words as a comparison with 0 °C (#2447 review)", () => {
+    const cases: [string, string][] = [
+      ["How many temperature readings of CoolesSlim were negative yesterday?", "t < 0 °C"],
+      ["how many readings were positive", "t > 0 °C"],
+      ["how many subzero readings in the last 6 hours", "t < 0 °C"],
+      ["Скільки замірів температури CoolesSlim були мінусові за вчора?", "t < 0 °C"],
+      ["скільки від'ємних замірів за добу", "t < 0 °C"],
+      ["скільки замірів з від’ємною температурою", "t < 0 °C"],
+      ["скільки замірів, коли температура була в мінусі", "t < 0 °C"],
+      ["скільки плюсових замірів за 6 годин", "t > 0 °C"],
+      ["скільки замірів з додатною температурою", "t > 0 °C"],
+      ["how many non-negative readings", "t ≥ 0 °C"],
+      ["скільки невід'ємних замірів", "t ≥ 0 °C"],
+      ["how many non-positive readings", "t ≤ 0 °C"],
+      // the sign of a number stays the number's
+      ["how many readings were negative 5 °C", "t = -5 °C (збережене значення, без округлення)"],
+      ["скільки замірів нижче мінус 18 градусів", "t < -18 °C"],
+    ];
+    for (const [question, expected] of cases)
+      expect([question, text(question)]).toEqual([question, expected]);
+    // a sign beside another condition, negated or compared is never read in part
+    for (const question of [
+      "how many readings were not negative",
+      "скільки замірів не були мінусові",
+      "how many readings were negative or above 5 °C",
+      "how many negative readings below -5 °C",
+      "скільки мінусових і плюсових замірів",
+      "how many readings were negative or missing",
+      "how many readings above negative yesterday",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+    }
+    const negative = extractValuePredicate(
+      "How many temperature readings of CoolesSlim were negative yesterday?",
+    );
+    if (negative === null || !("predicate" in negative)) throw new Error("no predicate");
+    expect([-1, 0, 2, 3].map((value) => matchesPredicate(value, negative.predicate))).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it("applies the condition to the stored value, with the stated boundaries", () => {
     const parsed = (question: string) => {
       const result = extractValuePredicate(question);

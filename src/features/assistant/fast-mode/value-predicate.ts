@@ -201,6 +201,24 @@ function comparatorBounds(text: string): {
 /** A value in words («five», «п'ять», «мінус два»): never read as a number here, so a condition with it is refused. */
 // #2447 review: number words by their patterns too (-ty, -teen, -десят, -сот), so «below sixty» is never left unread
 const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|\p{L}+ty(?:-\p{L}+)?|hundred|thousand|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|дев['ʼ’]?ян\p{L}*|сто|ста|\p{L}*сот\p{L}*|тисяч\p{L}*)(?![\p{L}])`;
+/**
+ * #2447 review: the sign of the value said in words is a comparison with 0 °C. Groups: 1 at or above it
+ * («non-negative», «невід'ємні»), 2 at or below it («non-positive», «недодатні»), 3 below it («negative»,
+ * «від'ємні», «мінусові», «у мінусі», «subzero»), 4 above it («positive», «додатні», «плюсові», «у плюсі»). Never the
+ * sign of a number («negative 5 °C», «мінус два»).
+ */
+const SIGN_SOURCE = String.raw`(?<![\p{L}])(?:(non[\s\-\u2010\u2011]?negative|не(?:від['ʼ’]?ємн|мінусов|негативн)\p{L}*)|(non[\s\-\u2010\u2011]?positive|не(?:додатн|плюсов|позитивн)\p{L}*)|(negative|від['ʼ’]?ємн\p{L}*|мінусов\p{L}*|негативн\p{L}*|sub[\s\-\u2010\u2011]?zero|(?:в|у)\s+мінус(?:і|ах)?)|(positive|додатн\p{L}*|плюсов\p{L}*|позитивн\p{L}*|(?:в|у)\s+плюс(?:і|ах)?))(?![\p{L}])(?!\s*(?:[-−+]?\d|[.,]\d))(?!\s+${NUMBER_WORD})`;
+
+/** Whether the question states the sign of the value in words («were negative», «мінусові заміри»). */
+export function statesValueSign(text: string): boolean {
+  return new RegExp(SIGN_SOURCE, "iu").test(text);
+}
+
+/** The question without the sign of the value said in words, so «мінусові» is never read as «мінімум». */
+export function withoutValueSigns(text: string): string {
+  return text.replace(new RegExp(SIGN_SOURCE, "giu"), " ");
+}
+
 const COMPARATOR_WORD = String.raw`(?:не\s+нижче|не\s+менше|не\s+вище|не\s+більше|щонайменше|щонайбільше|принаймні|at\s+least|at\s+most|no\s+(?:less|more)\s+than|вище|нижче|більше|менше|понад|перевищ\p{L}*|тепліше|холодніше|above|over|under|below|greater\s+than|less\s+than|higher\s+than|lower\s+than|more\s+than|warmer\s+than|colder\s+than|exceed\p{L}*|дорівн\p{L}*|рівн\p{L}*|exactly|equal\p{L}*(?:\s+to)?|>=|<=|≥|≤|>|<|=)`;
 /**
  * #2447 review: a comparison phrase whose value was not read («below half», «less than half», «under half», «нижче
@@ -385,6 +403,27 @@ export function extractValuePredicate(question: string): PredicateResult {
 }
 
 function extractFromText(text: string): PredicateResult {
+  // #2447 review: «were negative», «мінусові», «positive» compare the value with 0 °C; never an unconditional count
+  const sign = new RegExp(SIGN_SOURCE, "iu").exec(text);
+  if (sign) {
+    const blanked = `${text.slice(0, sign.index)}${" ".repeat(sign[0].length)}${text.slice(sign.index + sign[0].length)}`;
+    const other = extractFromText(blanked);
+    // another condition beside the sign («negative and below -5 °C», «мінусові і плюсові») is never dropped; «not
+    // negative», «не мінусові» exclude it; «or missing» joins an alternative; «above negative» compares it
+    if (other !== null) return "problem" in other ? other : { problem: "complex" };
+    if (
+      negatedBefore(text, sign.index) ||
+      /(?<![\p{L}])(?:або|or|поза|outside)(?![\p{L}])/u.test(text) ||
+      new RegExp(String.raw`${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+)?$`, "iu").test(
+        text.slice(0, sign.index),
+      )
+    ) {
+      return { problem: "complex" };
+    }
+    if (sign[1]) return { predicate: single("lower", 0, true) };
+    if (sign[2]) return { predicate: single("upper", 0, true) };
+    return { predicate: single(sign[3] ? "upper" : "lower", 0, false) };
+  }
   // #2447 review: «not equal to 4», «не дорівнює 4», «не була 25 градусів» ask for the opposite subset; it is never
   // counted as equality
   if (NEGATED_EQUALITY.test(text)) return { problem: "complex" };
