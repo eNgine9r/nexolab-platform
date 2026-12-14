@@ -47,6 +47,7 @@ import type { RefrigerationStructuralSnapshot } from "@/features/refrigeration/s
 import { hasPermission } from "@/features/security/security-session";
 import type { SchemeNavigation } from "@/features/equipment-layouts/scheme-navigation";
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
+import { useAssistantPageContext } from "@/features/assistant/context/page-context-store";
 import {
   refrigerationTabStorageKey,
   useRefrigerationDetailTab,
@@ -474,6 +475,12 @@ export function RefrigerationDetailScreen({
   const retired = equipment.lifecycleStatus === "retired";
   const visibleChamberLabel =
     chamberLabel ?? (equipment.climateChamberId ? "Кліматична камера" : "Місце не вказано");
+  // #2441: the assistant panel on this page is about this cabinet (and the open tab)
+  useAssistantPageContext({
+    equipmentId: equipment.id,
+    equipmentName: equipment.name,
+    filters: { tab: activeTab },
+  });
 
   // #2021: a sensor used on another cabinet is removed there first (current version of that cabinet); its history
   // stays with that cabinet, and this cabinet's series starts when the sensor is added here

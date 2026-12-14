@@ -16,6 +16,10 @@ import {
   type ToolRunnerFactory,
 } from "@/features/assistant/client/use-assistant-dialogue";
 
+import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
+
+import { runtimeStatusText } from "@/features/assistant/client/runtime-client";
+
 import { AssistantReplyCard } from "./assistant-reply-card";
 
 /**
@@ -28,18 +32,26 @@ export function AssistantWorkspace({
   initialEquipmentId,
   createRunner,
   credentialProvider,
+  runtimeFetch,
 }: {
   permissions: readonly string[];
   organizationId: string | null;
   initialEquipmentId: string | null;
   createRunner?: ToolRunnerFactory;
   credentialProvider?: CredentialProviderFactory;
+  runtimeFetch?: typeof fetch;
 }) {
+  const displayTimeZone = useDisplayTimeZone();
   const dialogue = useAssistantDialogue({
     organizationId,
     initialEquipmentId,
     createRunner,
     credentialProvider,
+    // #2453 review: calendar words are read in the operator's display time zone
+    timeZone: displayTimeZone,
+    // #2442: the full page shows the local model's real state as soon as it opens
+    readRuntimeOnOpen: true,
+    runtimeFetch,
   });
   const [question, setQuestion] = useState("");
   const equipmentFieldId = useId();
@@ -72,10 +84,14 @@ export function AssistantWorkspace({
         <div className="flex items-start gap-3">
           <Bot className="mt-0.5 h-5 w-5 shrink-0 text-cyan-200" aria-hidden="true" />
           <div className="min-w-0 text-sm leading-6">
-            <p className="font-semibold text-white">Локальна модель не підключена</p>
+            <p className="font-semibold text-white">
+              {dialogue.runtimeStatus?.state === "ready"
+                ? "Локальна модель готова"
+                : "Локальна модель не підключена"}
+            </p>
             <p className="text-slate-400" data-testid="assistant-status">
-              Відповіді формує швидкий режим за даними NEXOLAB, без мовної моделі й без інтернету. Асистент
-              лише читає дані: він не керує обладнанням і не змінює налаштувань.
+              {runtimeStatusText(dialogue.runtimeStatus)} Асистент лише читає дані: він не керує обладнанням і
+              не змінює налаштувань.
             </p>
           </div>
         </div>

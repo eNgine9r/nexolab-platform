@@ -18,6 +18,7 @@ import { useCommissionedEnergyMeters } from "@/features/energy/use-commissioned-
 import { isSeriesReporting } from "@/features/telemetry/series-activity";
 import { useDashboardSecurity } from "@/hooks/use-dashboard-security";
 import { ENERGY_NODE_ID, useEnergyTelemetry } from "@/hooks/use-energy-telemetry";
+import { useAssistantPageContext } from "@/features/assistant/context/page-context-store";
 
 import { EnergyWorkspace } from "./energy-workspace";
 
@@ -63,6 +64,8 @@ export function EnergyScreen() {
   const security = useDashboardSecurity();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState(ENERGY_NODE_ID);
+  // #2441: the assistant panel on this page is about the selected meter node
+  useAssistantPageContext({ nodeId: selectedNodeId });
   const securityReady = security.mode === "live" && security.state === "ready";
   const canReadTelemetry =
     securityReady && Boolean(security.membership?.permissions.includes("telemetry.read"));

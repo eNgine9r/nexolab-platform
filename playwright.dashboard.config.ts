@@ -33,6 +33,8 @@ export default defineConfig({
         "telemetry-navigation.production.e2e.ts",
         "saved-analysis-view.production.e2e.ts",
         "custom-range.production.e2e.ts",
+        // #2441: the assistant launcher and panel of the build that ships with the assistant on
+        "assistant-panel.production.e2e.ts",
       ],
   fullyParallel: false,
   workers: 1,

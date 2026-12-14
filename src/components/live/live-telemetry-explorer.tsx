@@ -68,6 +68,7 @@ import type { LiveHistoryRange, LiveTelemetryModel, LiveTelemetryStatus } from "
 import type { TelemetryQuality, TelemetrySample } from "@/lib/telemetry/types";
 import { describeHistoryLoadError } from "@/lib/telemetry/history";
 import { mergeViewportDetail } from "@/features/live/live-aggregate-history";
+import { useAssistantPageContext } from "@/features/assistant/context/page-context-store";
 
 const QUALITY_VALUES: TelemetryQuality[] = ["valid", "sensor_error", "communication_error", "unknown"];
 const QUALITY_FILTER_LABELS: Readonly<Record<string, string>> = {
@@ -432,6 +433,29 @@ export function LiveTelemetryExplorer({
     [customFromMs, customToMs, historyToMs, range],
   );
   const effectiveDomain = liveFollow && range === "live" ? resetDomain : (viewportDomain ?? resetDomain);
+  // #2441: the period the chart shows is the assistant's period on this page; a live view that keeps moving has none
+  const assistantRange =
+    !(liveFollow && range === "live") &&
+    Number.isFinite(effectiveDomain.fromMs) &&
+    Number.isFinite(effectiveDomain.toMs) &&
+    effectiveDomain.fromMs < effectiveDomain.toMs
+      ? {
+          from: new Date(effectiveDomain.fromMs).toISOString(),
+          to: new Date(effectiveDomain.toMs).toISOString(),
+          timeZone: displayTimeZone,
+        }
+      : null;
+  // #2453 review: a device selected on the chart (a telemetry controller, not a cabinet) is stated as the page's
+  // device; the panel says the assistant cannot scope a question by it yet, and nothing is substituted for it
+  const assistantDevice =
+    filters.equipmentId !== "all" ? deviceName(filters.equipmentId).slice(0, 100) : null;
+  useAssistantPageContext({
+    ...(assistantRange ? { range: assistantRange } : {}),
+    filters: {
+      ...(assistantRange ? {} : { workspace: "live" }),
+      ...(assistantDevice ? { device: assistantDevice } : {}),
+    },
+  });
   useEffect(() => {
     onVisibleDomainChange?.({ fromMs: effectiveDomain.fromMs, toMs: effectiveDomain.toMs });
   }, [effectiveDomain.fromMs, effectiveDomain.toMs, onVisibleDomainChange]);

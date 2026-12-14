@@ -1,6 +1,8 @@
 import { DERIVED_METRIC_LABELS, derivedReasonText } from "@/features/refrigeration/thermodynamics-labels";
 import type { DerivedThermodynamicMetric } from "@/features/refrigeration/thermodynamics-repository";
 
+import { PAGE_RANGE_PREFIX, pageRangeLabel, type PageRange } from "../context/page-context";
+
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
 import { parseQuery } from "./parse-query";
 
@@ -562,10 +564,10 @@ const DERIVED_LABELS_EN: Record<DerivedThermodynamicMetric, string> = {
   "refrigeration.subcooling": "Subcooling",
 };
 
-function derivedPresentOnly(lang: "uk" | "en"): string {
+function derivedCountUnsupported(lang: "uk" | "en"): string {
   return lang === "uk"
-    ? "Перегрів, переохолодження й температури кипіння та конденсації асистент поки показує лише на поточний момент. Статистика чи значення за період не підставляються."
-    : "The assistant shows superheat, subcooling and saturation temperatures for the present moment only. No statistic or value for a period is given instead.";
+    ? "Скільки разів перегрів, переохолодження чи температури кипіння та конденсації набували значення, асистент не рахує. Мінімум, максимум і середнє за період замість цього не підставляються."
+    : "The assistant does not count how many times superheat, subcooling or a saturation temperature took a value. The period's minimum, maximum and average are not given instead.";
 }
 
 /** #2283 (AI-06): the asked derived values of each circuit now, as the cabinet screen shows them. */
@@ -602,6 +604,131 @@ function refrigerationMetricsText(
       }
     }
   }
+  return { mode: any ? "answer" : "unavailable", text: lines.join("\n") };
+}
+
+type RefrigerationMetricsPeriod = {
+  status: "available" | "unavailable";
+  reason?: string;
+  stepMinutes: number | null;
+  firstMoment: string | null;
+  lastMoment: string | null;
+  items: {
+    circuit: string;
+    metrics: {
+      metric: DerivedThermodynamicMetric;
+      unit: string;
+      minimum: number | null;
+      minimumAt: string | null;
+      maximum: number | null;
+      maximumAt: string | null;
+      average: number | null;
+      availableMoments: number;
+      moments: number;
+      unavailableReasons: { code: string; count: number }[];
+    }[];
+  }[];
+};
+
+function stepText(minutes: number, lang: "uk" | "en"): string {
+  // #2438 review: steps of several whole days for many circuits over a long period
+  if (minutes > 1440 && minutes % 1440 === 0) {
+    const days = minutes / 1440;
+    if (lang === "en") return `${days} days`;
+    const lastTwo = days % 100;
+    const last = days % 10;
+    return `${days} ${last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "доби" : "діб"}`;
+  }
+  if (minutes % 60 === 0) {
+    const hours = minutes / 60;
+    return lang === "uk" ? `${hours} год` : `${hours} h`;
+  }
+  return lang === "uk" ? `${minutes} хв` : `${minutes} min`;
+}
+
+/**
+ * #2283 (AI-06): the asked statistics of each circuit's derived values over the period. Every value behind them is the
+ * server's, at evenly spaced moments; the answer names the moments, the step and the moments without a value.
+ */
+function refrigerationPeriodText(
+  result: RefrigerationMetricsPeriod,
+  wanted: DerivedThermodynamicMetric[],
+  aggregations: FastPlan["aggregation"],
+  header: string,
+  equipmentName: string,
+  timeZone: string,
+  lang: "uk" | "en",
+): { mode: FastAnswer["mode"]; text: string } {
+  if (!result.items.length) {
+    const why =
+      result.reason === "the period is too short for a whole moment"
+        ? lang === "uk"
+          ? "Період закороткий: у ньому немає жодної цілої хвилини для розрахунку."
+          : "The period is too short: it holds no whole minute to compute at."
+        : lang === "uk"
+          ? `Для «${equipmentName}» не налаштовано холодильний контур, тому перегрів, переохолодження й температури кипіння та конденсації не розраховуються.`
+          : `No refrigeration circuit is configured for «${equipmentName}», so superheat, subcooling and saturation temperatures are not computed.`;
+    return { mode: "unavailable", text: `${header}\n${why}` };
+  }
+  const order = ["minimum", "maximum", "average", "range"] as const;
+  const asked = order.filter((aggregation) => aggregations.includes(aggregation));
+  const shown: readonly (typeof order)[number][] = asked.length ? asked : ["minimum", "maximum", "average"];
+  const names =
+    lang === "uk"
+      ? { minimum: "мін", maximum: "макс", average: "середнє", range: "розкид" }
+      : { minimum: "min", maximum: "max", average: "average", range: "range" };
+  const lines = [header];
+  let any = false;
+  let moments = 0;
+  for (const item of result.items) {
+    for (const metric of item.metrics.filter((entry) => wanted.includes(entry.metric))) {
+      moments = Math.max(moments, metric.moments);
+      const name = lang === "uk" ? DERIVED_METRIC_LABELS[metric.metric] : DERIVED_LABELS_EN[metric.metric];
+      const prefix = result.items.length > 1 ? `${item.circuit}, ${name.toLowerCase()}` : name;
+      if (!metric.availableMoments) {
+        const why =
+          lang === "uk"
+            ? derivedReasonText(metric.unavailableReasons[0]?.code)
+            : "the inputs did not pass the checks";
+        lines.push(
+          `${prefix}: ${lang === "uk" ? "недоступно в жодний момент" : "unavailable at every moment"} — ${why}`,
+        );
+        continue;
+      }
+      any = true;
+      const parts = shown.map((aggregation) => {
+        if (aggregation === "range") {
+          const range =
+            metric.maximum !== null && metric.minimum !== null ? metric.maximum - metric.minimum : null;
+          return `${names.range} ${withUnit(range, "K")}`;
+        }
+        if (aggregation === "minimum")
+          return `${names.minimum} ${withUnit(metric.minimum, metric.unit)} (${clock(metric.minimumAt, timeZone)})`;
+        if (aggregation === "maximum")
+          return `${names.maximum} ${withUnit(metric.maximum, metric.unit)} (${clock(metric.maximumAt, timeZone)})`;
+        return `${names.average} ${withUnit(metric.average, metric.unit)}`;
+      });
+      const missing = metric.moments - metric.availableMoments;
+      const coverage =
+        lang === "uk"
+          ? `значення є для ${metric.availableMoments} з ${metric.moments} моментів`
+          : `a value at ${metric.availableMoments} of ${metric.moments} moments`;
+      const gap = missing
+        ? lang === "uk"
+          ? ` (без значення ${missing}: ${derivedReasonText(metric.unavailableReasons[0]?.code)
+              .replace(/\.$/, "")
+              .toLowerCase()})`
+          : ` (${missing} without a value)`
+        : "";
+      lines.push(`${prefix}: ${parts.join(", ")}; ${coverage}${gap}`);
+    }
+  }
+  const step = result.stepMinutes ? stepText(result.stepMinutes, lang) : "—";
+  lines.push(
+    lang === "uk"
+      ? `Розраховано сервером, як на екрані вітрини, у ${moments} моментах через кожні ${step} (${clock(result.firstMoment, timeZone)} — ${clock(result.lastMoment, timeZone)}). Коротші зміни між моментами не видно.`
+      : `Computed by the server as on the cabinet screen, at ${moments} moments every ${step} (${clock(result.firstMoment, timeZone)} — ${clock(result.lastMoment, timeZone)}). Changes shorter than the step are not seen.`,
+  );
   return { mode: any ? "answer" : "unavailable", text: lines.join("\n") };
 }
 
@@ -740,7 +867,47 @@ export type FastAnswerOptions = ParseContext & {
   timeZone?: string;
   /** #2284 review: the id of the selected equipment, which settles several items with the same name. */
   currentEquipmentId?: string | null;
+  /** #2441: the period the operator's page shows; a question that names no period is about it. */
+  pageRange?: PageRange | null;
 };
+
+/**
+ * #2441 (AI UX): a question asked on a page that shows a period, and that names none itself, is about that period
+ * («проаналізуй ці дані» on a chart), labelled as the page's period, instead of the last 24 hours. A named period, a
+ * follow-up's inherited period and a present-time question are left as they are.
+ */
+export function withPageRange(
+  plan: FastPlan,
+  pageRange: PageRange | null | undefined,
+  inheritedDefault = false,
+): FastPlan {
+  if (!plan.timeRange) return plan;
+  // #2453 review: a period a follow-up inherited from the page is the page's, not the operator's: it follows the
+  // range the page shows now, and without one it is the default again; a period the operator named stays
+  const fromPage = plan.timeRange.type === "absolute" && plan.timeRange.label.startsWith(PAGE_RANGE_PREFIX);
+  // #2453 review: so is the default «last 24 hours» a follow-up inherited from a question that named no period
+  if (!plan.assumedPeriod && !fromPage && !inheritedDefault) return plan;
+  if (!pageRange) {
+    return fromPage ? { ...plan, timeRange: { type: "relative", hours: 24 }, assumedPeriod: true } : plan;
+  }
+  return {
+    ...plan,
+    timeRange: { type: "absolute", from: pageRange.from, to: pageRange.to, label: pageRangeLabel(pageRange) },
+    assumedPeriod: false,
+  };
+}
+
+/**
+ * #2453 review: whether the plan's period is the default a previous question assumed, carried over by a follow-up
+ * that names no period of its own (the parser marks such an inherited period as named).
+ */
+function inheritsAssumedPeriod(plan: FastPlan, question: string, options: FastAnswerOptions): boolean {
+  const previous = options.previous;
+  if (!previous?.assumedPeriod || !previous.timeRange || !plan.timeRange) return false;
+  if (JSON.stringify(plan.timeRange) !== JSON.stringify(previous.timeRange)) return false;
+  const own = parseQuery(question, { ...options, previous: null, currentEquipment: null });
+  return own.assumedPeriod || own.timeRange === null;
+}
 
 /** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
 export async function answerFastQuery(
@@ -748,7 +915,12 @@ export async function answerFastQuery(
   run: ToolRunner,
   options: FastAnswerOptions = {},
 ): Promise<FastAnswer> {
-  return answerPlan(parseQuery(question, options), run, options);
+  const plan = parseQuery(question, options);
+  return answerPlan(
+    withPageRange(plan, options.pageRange, inheritsAssumedPeriod(plan, question, options)),
+    run,
+    options,
+  );
 }
 
 /**
@@ -790,7 +962,7 @@ export async function answerPlan(
     );
   }
   if (plan.unsupported?.includes("aggregation") && METRICS_OF_INTENT[plan.intent]) {
-    return answer("not_supported", plan, derivedPresentOnly(lang));
+    return answer("not_supported", plan, derivedCountUnsupported(lang));
   }
   if (plan.unsupported?.includes("aggregation") && plan.intent === "energy_statistics") {
     // #2283 review: power or a statistic of it is never answered with the period's consumed energy
@@ -854,12 +1026,17 @@ export async function answerPlan(
         : "The assistant cannot count threshold exceedances yet. No other statistic is given instead.",
     );
   }
-  if (METRICS_OF_INTENT[plan.intent]) {
-    // #2283 (AI-06): derived values exist for one moment; a named period, a named statistic (marked by the parser) or
-    // a comparison is not this, and is refused before any read
-    if (!plan.assumedPeriod || plan.unsupported?.includes("aggregation")) {
-      return answer("not_supported", plan, derivedPresentOnly(lang));
-    }
+  const derivedNow = plan.aggregation.length === 1 && plan.aggregation[0] === "current";
+  if (METRICS_OF_INTENT[plan.intent] && (plan.comparisonRange || (!plan.timeRange && !derivedNow))) {
+    // #2283 (AI-06): two periods side by side are not computed for derived values; one period is never the answer
+    // (a comparison reaches here without a period of its own)
+    return answer(
+      "not_supported",
+      plan,
+      lang === "uk"
+        ? "Порівняння перегріву, переохолодження чи температур кипіння та конденсації за два періоди асистент ще не робить. Значення одного періоду замість нього не підставляється."
+        : "The assistant cannot compare superheat, subcooling or saturation temperatures between two periods yet. One period's values are not given instead.",
+    );
   }
   if (NOT_IN_FAST_MODE.has(plan.intent)) {
     return answer(
@@ -960,6 +1137,28 @@ export async function answerPlan(
   }
 
   const derivedWanted = METRICS_OF_INTENT[plan.intent];
+  if (derivedWanted && !derivedNow) {
+    // #2283 (AI-06): a named period or statistic — the server's values at evenly spaced moments of the period
+    const range = plan.timeRange ?? { type: "relative" as const, hours: 24 };
+    const params = { equipmentId: target.equipment.id, timeRange: range };
+    const result = (await run("get_refrigeration_metrics_period", params)) as RefrigerationMetricsPeriod;
+    evidence.push({ tool: "get_refrigeration_metrics_period", params, result });
+    const assumed = plan.assumedPeriod
+      ? lang === "uk"
+        ? " (період не вказано — показано останні 24 години)"
+        : " (no period given — last 24 hours shown)"
+      : "";
+    const reply = refrigerationPeriodText(
+      result,
+      derivedWanted,
+      plan.aggregation,
+      `${target.equipment.name} · ${periodText(range, lang)}${assumed}`,
+      target.equipment.name,
+      timeZone,
+      lang,
+    );
+    return answer(reply.mode, plan, reply.text, evidence);
+  }
   if (derivedWanted) {
     const params = { equipmentId: target.equipment.id };
     const result = (await run("get_refrigeration_metrics", params)) as RefrigerationMetrics;
