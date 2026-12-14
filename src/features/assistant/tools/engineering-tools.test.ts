@@ -1220,6 +1220,25 @@ describe("measurement counts from raw readings (#2440, AI-06)", () => {
     });
     // 40 °F is neither counted nor compared with 5 °C
     expect(result.items[0].counts).toMatchObject({ valid: 2, matches: 1, otherUnitRecords: 1 });
+
+    // #2447 review: a later reading in another unit never labels the °C count with that unit
+    const later = sixSensors({
+      "/api/v1/telemetry/history": history((channel) =>
+        channel === CHANNELS[0]
+          ? [
+              { at: at(0), value: 6 },
+              { at: at(10), value: 40, unit: "degF" },
+            ]
+          : [],
+      ),
+    });
+    const relabelled = await countTemperatureSamples(later.context, {
+      equipmentId,
+      channelIds: [CHANNELS[0]],
+      timeRange: { type: "relative", hours: 24 },
+      predicate: null,
+    });
+    expect([relabelled.items[0].counts?.valid, relabelled.items[0].unit]).toEqual([1, "degC"]);
   });
 
   it("refuses a period with more than 125 000 readings instead of a partial count", async () => {

@@ -616,7 +616,9 @@ export async function getStatistics(
           label,
           compactLabel: compactSensorLabel(label),
           metric: item.metric,
-          unit: item.unit,
+          // #2447 review: a count counts the readings stored in °C only; its unit is theirs, never that of a later
+          // reading in another unit
+          unit: counts ? "degC" : item.unit,
           minimum: statistics?.minimum ?? null,
           maximum: statistics?.maximum ?? null,
           average:
