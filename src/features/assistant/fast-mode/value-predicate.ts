@@ -339,6 +339,8 @@ function extractFromText(text: string): PredicateResult {
   // first digits (a normalized «½» is 1, the fraction slash U+2044 and 2)
   if (
     /\d(?:[.,]\d+)?\s*[eе][+\-−]?\d/u.test(text) ||
+    // #2447 review: a decimal without its integer part («.5 °C», «-.5 °C»)
+    /(?<![\p{L}\p{N}.,])[-−+]?[.,]\d/u.test(text) ||
     new RegExp(String.raw`[¼½¾⅓⅔⅛]${NOT_A_THRESHOLD}`, "u").test(text)
   ) {
     return { problem: "unreadable" };

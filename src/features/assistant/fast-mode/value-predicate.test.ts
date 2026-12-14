@@ -191,6 +191,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("How many temperature readings of CoolesSlim at five °C yesterday?")).toBe(
       "problem:unreadable",
     );
+    // #2447 review: a decimal without its integer part is refused, never dropped
+    expect(text("How many temperature readings of CoolesSlim at .5 °C yesterday?")).toBe(
+      "problem:unreadable",
+    );
+    expect(text("Скільки замірів нижче -.5 °C?")).toBe("problem:unreadable");
+    expect(text("Скільки замірів вітрини К.115 вище 0,5 °C?")).toBe("t > 0.5 °C");
     // #2447 review: an exclusion beside a range or tolerance is never dropped; a single clock hour is the period's
     expect(
       text("How many temperature readings of CoolesSlim between 2 and 4 °C but not 3 yesterday?"),
