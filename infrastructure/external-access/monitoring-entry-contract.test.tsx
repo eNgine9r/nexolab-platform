@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import { entries } from "../infrastructure/external-access/entry.mjs";
+import { entries } from "./entry.mjs";
 import { EntryLoadingScreen } from "@/components/security/login-card";
 
 describe("monitoring entry", () => {

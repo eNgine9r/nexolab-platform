@@ -1,6 +1,6 @@
 ## 2026-12-14 — Entry release build (#2445)
 
-PR #2443 merged after green checks. ARM64 run 49233557419 then failed because a test under `src/` imported a gateway file outside the Docker context. The reduced file set reproduced TS2307. Moving the parity test to `tests/` preserved the 55-contour comparison and the dashboard-only production build passed. No runtime code changed. The owner approved an update of both entries subject to verification under #2444.
+PR #2443 merged after green checks. ARM64 run 49233557419 then failed because a test under `src/` imported a gateway file outside the Docker context. The reduced file set reproduced TS2307. Moving the parity test beside the Google gateway template preserved the 55-contour comparison and the dashboard-only production build passed. No runtime code changed. The owner approved an update of both entries subject to verification under #2444.
 
 ## 2026-12-14 — Monitoring entry and loading feedback (#2437)
 

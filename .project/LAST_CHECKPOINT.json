@@ -5,7 +5,7 @@
   "sprint": "PRODUCTION-READINESS-1",
   "timestamp": "2026-12-14T07:19:38Z",
   "actor": "Codex",
-  "event": "Reproduced TS2307 in the dashboard build context and moved the entry comparison into the integration suite (#2445).",
+  "event": "Reproduced TS2307 in the dashboard build context and moved the entry comparison alongside the external-access reference (#2445).",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
