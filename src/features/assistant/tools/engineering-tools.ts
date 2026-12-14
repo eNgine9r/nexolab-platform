@@ -53,6 +53,9 @@ import type { TelemetrySample } from "@/lib/telemetry/types";
 
 import { defrostEndState, summarizeDefrost } from "./defrost-cycles";
 import { rawStatisticsSeries } from "./raw-statistics";
+import { validatePredicate, type ValuePredicate } from "../fast-mode/value-predicate";
+
+import { countSamples, type SampleCount } from "./sample-counts";
 import {
   AssistantToolError,
   createReadOnlyFetch,
@@ -111,6 +114,8 @@ export type SeriesStatistics = {
   series?: SeriesPoint[];
   /** How the aggregate returned the series: its readings themselves (`raw`) or bucket extrema (`aggregate`). */
   seriesMode?: "raw" | "aggregate";
+  /** #2440: the measurement count of the series (`count_temperature_samples` only). */
+  counts?: SampleCount;
 };
 
 export type ToolContext = {
@@ -388,14 +393,25 @@ function coveragePercent(series: HistoryAggregateSeries, range: ResolvedTimeRang
 }
 
 /**
+ * #2440 (AI-06): a measurement count reads the raw readings of each series (never the aggregate, whose buckets hold no
+ * single readings) and counts them with `countSamples`; the option is internal, a tool parameter cannot switch it on.
+ */
+type StatisticsOptions = { count?: { predicate: ValuePredicate | null } };
+
+/**
  * `get_temperature_statistics`, `get_pressure_statistics`, `get_data_quality`: whole-window statistics of the bound
  * sensors from the original rows (server-side, never from chart points).
  */
-export async function getStatistics(context: ToolContext, params: Record<string, unknown>) {
+export async function getStatistics(
+  context: ToolContext,
+  params: Record<string, unknown>,
+  options: StatisticsOptions = {},
+) {
   const equipmentId = requireEquipmentId(params);
   const metric = optionalMetric(params);
   const wantedChannels = optionalChannels(params);
   const range = resolveTimeRange(params.timeRange, context.now?.() ?? new Date());
+  const counting = options.count;
   return withClients(context, async (api) => {
     const { sensors, nodeOf } = await sensorsOf(api, equipmentId, range.to.getTime());
     // #2278 review: the snapshot may not know a legacy sensor's metric ("unknown"); such a sensor is kept until its
@@ -472,9 +488,11 @@ export async function getStatistics(context: ToolContext, params: Record<string,
       fromMs: number;
       bucketMs: number;
       toMs: number;
+      counts?: SampleCount;
     }[] = [];
     // #2283 (AI-06): set once the backend answers that it has no aggregated history; every group then reads raw
-    let rawOnly = false;
+    // #2440: a measurement count always reads raw
+    let rawOnly = counting !== undefined;
     let rawRows = 0;
     let rawTooLarge = false;
     const notReadRaw: string[] = [];
@@ -506,17 +524,19 @@ export async function getStatistics(context: ToolContext, params: Record<string,
           return;
         }
         rawRows += samples.length;
+        const item = rawStatisticsSeries(key, samples, {
+          fromMs: seriesRange.from.getTime(),
+          toMs: seriesRange.to.getTime(),
+        });
         answered.push({
-          item: rawStatisticsSeries(key, samples, {
-            fromMs: seriesRange.from.getTime(),
-            toMs: seriesRange.to.getTime(),
-          }),
+          item,
           range: seriesRange,
           boundedSince:
             seriesRange.from.getTime() > range.from.getTime() ? seriesRange.from.toISOString() : null,
           fromMs: seriesRange.from.getTime(),
           bucketMs: 0,
           toMs: seriesRange.to.getTime(),
+          ...(counting ? { counts: countSamples(item.raw, counting.predicate) } : {}),
         });
       }
     };
@@ -567,7 +587,7 @@ export async function getStatistics(context: ToolContext, params: Record<string,
     }
     const byChannel = new Map(chosen.map((sensor) => [sensor.channelId, sensor]));
     const items: SeriesStatistics[] = answered.map(
-      ({ item, range: seriesRange, boundedSince, fromMs, bucketMs, toMs }) => {
+      ({ item, range: seriesRange, boundedSince, fromMs, bucketMs, toMs, counts }) => {
         const sensor = byChannel.get(item.channel_id);
         const statistics = item.statistics;
         const label = sensor?.label ?? item.channel_id;
@@ -587,6 +607,7 @@ export async function getStatistics(context: ToolContext, params: Record<string,
           equipmentId: item.equipment_id,
           series: seriesPoints(item, fromMs, bucketMs, toMs),
           seriesMode: item.mode,
+          ...(counts ? { counts } : {}),
           provenance: {
             source:
               item.mode === "raw" && rawOnly
@@ -639,6 +660,22 @@ export async function getStatistics(context: ToolContext, params: Record<string,
       ...(notRead.length ? { notReadOnThisServer: notRead } : {}),
     };
   });
+}
+
+/**
+ * `count_temperature_samples` (#2440, AI-06): how many valid temperature readings each bound sensor stored in the
+ * period, and how many of them satisfy an optional value condition, from the raw readings with the server's identity
+ * and time rules (`sample-counts.ts`). Bounded like the statistics: one series per raw read, at most 125 000 readings
+ * per answer, refused beyond that; never an estimate from a nominal reading interval.
+ */
+export async function countTemperatureSamples(context: ToolContext, params: Record<string, unknown>) {
+  const predicate = validatePredicate(params.predicate ?? null);
+  if (predicate === undefined) {
+    throw new AssistantToolError("invalid_parameters", "Invalid condition");
+  }
+  const { predicate: _condition, ...rest } = params;
+  void _condition;
+  return getStatistics(context, { ...rest, metric: "temperature" }, { count: { predicate } });
 }
 
 /** `compare_periods`: the same statistics for two periods, same series and method on both sides. */
@@ -1362,6 +1399,7 @@ export const ASSISTANT_TOOLS = {
   list_equipment: (context: ToolContext) => listEquipment(context),
   list_sensors: getCurrentReadings,
   get_current_readings: getCurrentReadings,
+  count_temperature_samples: countTemperatureSamples,
   get_temperature_statistics: (context: ToolContext, params: Record<string, unknown>) =>
     getStatistics(context, { ...params, metric: params.metric ?? "temperature" }),
   get_pressure_statistics: (context: ToolContext, params: Record<string, unknown>) =>

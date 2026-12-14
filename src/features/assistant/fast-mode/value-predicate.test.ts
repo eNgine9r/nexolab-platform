@@ -1,0 +1,142 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  extractValuePredicate,
+  matchesPredicate,
+  predicateText,
+  validatePredicate,
+  type ValuePredicate,
+} from "./value-predicate";
+
+function text(question: string): string {
+  const result = extractValuePredicate(question);
+  if (result === null) return "none";
+  if ("problem" in result) return `problem:${result.problem}`;
+  return predicateText(result.predicate, "uk");
+}
+
+describe("value conditions of a measurement count (#2440, AI-06)", () => {
+  it("reads the comparator, threshold, unit and bounds exactly as written", () => {
+    const cases: [string, string][] = [
+      [
+        "Порахуй скільки замірів було за 24 години і з них температура була 25 градусів",
+        "t = 25 °C (збережене значення, без округлення)",
+      ],
+      ["Скільки замірів датчика 115-1 було вище 5,5 °C за 6 годин?", "t > 5.5 °C"],
+      ["how many readings of CoolesSlim were below -2 °C yesterday", "t < -2 °C"],
+      ["скільки замірів нижче мінус 18 градусів", "t < -18 °C"],
+      ["скільки замірів нижче нуля", "t < 0 °C"],
+      ["скільки замірів не нижче 8 °C", "t ≥ 8 °C"],
+      ["скільки замірів щонайбільше 4 °C", "t ≤ 4 °C"],
+      ["скільки замірів >= 8", "t ≥ 8 °C"],
+      ["скільки замірів <= -2,5", "t ≤ -2.5 °C"],
+      ["скільки замірів 8 °C і вище", "t ≥ 8 °C"],
+      ["скільки замірів менше ніж 5,5", "t < 5.5 °C"],
+      ["скільки замірів дорівнює 4,2", "t = 4.2 °C (збережене значення, без округлення)"],
+      ["скільки замірів з температурою 25 °C", "t = 25 °C (збережене значення, без округлення)"],
+      ["count readings exactly 4.2 °C", "t = 4.2 °C (збережене значення, без округлення)"],
+      // ranges are inclusive unless the question says otherwise
+      ["Скільки замірів між 2 і 4 градусами за добу", "2 ≤ t ≤ 4 °C"],
+      ["скільки замірів від -18 до -16 °C", "-18 ≤ t ≤ -16 °C"],
+      ["скільки замірів 2-4 °C", "2 ≤ t ≤ 4 °C"],
+      ["Скільки замірів строго між 2 і 4 °C", "2 < t < 4 °C"],
+      ["how many readings between 2 and 8 °C exclusive", "2 < t < 8 °C"],
+      ["скільки замірів вище 2 і нижче 8 °C", "2 < t < 8 °C"],
+      ["скільки замірів не нижче 2 і не вище 8 °C", "2 ≤ t ≤ 8 °C"],
+      // an explicit tolerance is an inclusive range around the value
+      ["Скільки замірів 25 ± 0,5 °C", "25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)"],
+      ["скільки замірів 4 +/- 0.2", "4 ± 0.2 °C (3.8 ≤ t ≤ 4.2 °C)"],
+    ];
+    for (const [question, expected] of cases)
+      expect([question, text(question)]).toEqual([question, expected]);
+  });
+
+  it("never takes a period, a clock time, a date or a sensor name for a threshold", () => {
+    for (const question of [
+      "скільки замірів за 24 години",
+      "скільки замірів понад 2 години",
+      "how many readings over the last 6 hours",
+      "скільки замірів з 10:00 до 12:00",
+      "скільки замірів 10.12.2026",
+      "скільки замірів від 10 до 12 грудня",
+      "скільки замірів датчиків 115-1 і 115-2 за добу",
+      "скільки замірів більше 100 записів",
+      "Скільки замірів температури вітрини за добу?",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "none"]);
+    }
+  });
+
+  it("reports a condition it cannot apply exactly instead of counting something else", () => {
+    expect(text("скільки замірів вище 8 або нижче 2")).toBe("problem:complex");
+    expect(text("скільки замірів поза 2-8 °C")).toBe("problem:complex");
+    expect(text("скільки замірів вище 270 K")).toBe("problem:unit");
+    expect(text("how many readings above 40 °F")).toBe("problem:unit");
+    expect(text("скільки замірів вище 2 бар")).toBe("problem:unit");
+    expect(text("скільки замірів вище 2 і вище 4 °C")).toBe("problem:complex");
+  });
+
+  it("applies the condition to the stored value, with the stated boundaries", () => {
+    const parsed = (question: string) => {
+      const result = extractValuePredicate(question);
+      if (!result || "problem" in result) throw new Error(question);
+      return result.predicate;
+    };
+    const equal = parsed("температура була 25 градусів");
+    expect(matchesPredicate(25, equal)).toBe(true);
+    expect(matchesPredicate(25.000000001, equal)).toBe(true);
+    // a stored 24.96 is not 25, though a display rounds it to 25.0
+    expect(matchesPredicate(24.96, equal)).toBe(false);
+    const above = parsed("вище 5,5 °C");
+    expect([5.5, 5.51].map((value) => matchesPredicate(value, above))).toEqual([false, true]);
+    const atLeast = parsed("не нижче 5,5 °C");
+    expect(matchesPredicate(5.5, atLeast)).toBe(true);
+    const negative = parsed("нижче -2 °C");
+    expect([-2, -2.1, 0].map((value) => matchesPredicate(value, negative))).toEqual([false, true, false]);
+    const inclusive = parsed("між 2 і 4 °C");
+    expect([1.99, 2, 4, 4.01].map((value) => matchesPredicate(value, inclusive))).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    const exclusive = parsed("строго між 2 і 4 °C");
+    expect([2, 3, 4].map((value) => matchesPredicate(value, exclusive))).toEqual([false, true, false]);
+    const tolerance = parsed("25 ± 0,5 °C");
+    expect([24.5, 25.5, 25.51].map((value) => matchesPredicate(value, tolerance))).toEqual([
+      true,
+      true,
+      false,
+    ]);
+    expect(matchesPredicate(Number.NaN, above)).toBe(false);
+  });
+
+  it("validates a condition from the conversation context like a parsed one", () => {
+    const valid: ValuePredicate = {
+      comparator: "between",
+      value: null,
+      low: 2,
+      high: 4,
+      lowInclusive: true,
+      highInclusive: false,
+      tolerance: null,
+      unit: "degC",
+    };
+    expect(validatePredicate(valid)).toEqual(valid);
+    expect(validatePredicate(null)).toBeNull();
+    for (const forged of [
+      { ...valid, unit: "K" },
+      { ...valid, comparator: "regex" },
+      { ...valid, low: 5, high: 4 },
+      { ...valid, low: Number.POSITIVE_INFINITY },
+      { ...valid, low: 1e9 },
+      { ...valid, extra: "SELECT 1" },
+      { ...valid, comparator: "gt", value: null },
+      { ...valid, comparator: "gt", value: 4 },
+      "t > 4",
+      [valid],
+    ]) {
+      expect(validatePredicate(forged)).toBeUndefined();
+    }
+  });
+});

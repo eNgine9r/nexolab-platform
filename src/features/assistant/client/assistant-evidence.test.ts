@@ -395,6 +395,61 @@ describe("assistant evidence views (#2285, AI-08)", () => {
     ).toEqual([]);
   });
 
+  it("shows a count as counted, matching and excluded readings per sensor (#2440, AI-06)", () => {
+    const counts = (valid: number, matches: number | null, invalidRecords = 0, duplicateRecords = 0) => ({
+      records: valid + invalidRecords + duplicateRecords,
+      valid,
+      invalidRecords,
+      duplicateRecords,
+      matches,
+    });
+    const result = {
+      status: "available",
+      items: [
+        {
+          compactLabel: "115-1",
+          unit: "degC",
+          counts: counts(8640, 12, 3, 1),
+          provenance: { period: { label: "останні 24 години" }, coveragePercent: 99.5 },
+        },
+        {
+          compactLabel: "115-2",
+          unit: "degC",
+          counts: counts(8640, 0),
+          provenance: { period: { label: "останні 24 години" }, coveragePercent: 100 },
+        },
+      ],
+    };
+    const [table] = evidenceTables(
+      reply([{ tool: "count_temperature_samples", params: { equipmentId: "cab-1" }, result }]),
+    );
+    expect(table.title).toBe("Кількість замірів температури · останні 24 години");
+    expect(table.columns).toEqual([
+      "Датчик",
+      "Дійсних замірів",
+      "За умовою",
+      "Недійсних (не враховано)",
+      "Повторів часу",
+      "Одиниця",
+      "Покриття, %",
+    ]);
+    expect(table.rows).toEqual([
+      ["115-1", "8640", "12", "3", "1", "°C", "99.5"],
+      ["115-2", "8640", "0", "0", "0", "°C", "100.0"],
+    ]);
+    // without a condition there is no «За умовою» column
+    const [plain] = evidenceTables(
+      reply([
+        {
+          tool: "count_temperature_samples",
+          params: { equipmentId: "cab-1" },
+          result: { ...result, items: [{ ...result.items[0], counts: counts(8640, null) }] },
+        },
+      ]),
+    );
+    expect(plain.columns).not.toContain("За умовою");
+  });
+
   it("adds no period column when no row reports a period", () => {
     const [table] = evidenceTables(
       reply([

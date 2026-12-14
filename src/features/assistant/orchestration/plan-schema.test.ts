@@ -35,6 +35,9 @@ describe("plan schema (#2282, AI-05)", () => {
       "temperature and pressure of CoolesSlim",
       "Проаналізуй останні 24 години",
       "median temperature of CoolesSlim yesterday",
+      // #2440: a count with its condition
+      "Скільки замірів вітрини вище 5,5 °C за 6 годин?",
+      "Скільки замірів вітрини між 2 і 4 °C за добу?",
     ]) {
       const plan = parseQuery(question, CONTEXT);
       const copy = validatePlan(JSON.parse(JSON.stringify(plan)));
@@ -80,6 +83,27 @@ describe("plan schema (#2282, AI-05)", () => {
       Object.assign(Object.create({ polluted: true }), plan),
     ]) {
       expect(validatePlan(bad), JSON.stringify(bad)?.slice(0, 120)).toBeNull();
+    }
+  });
+
+  it("keeps a count's condition only on a count, and only a well-formed one (#2440)", () => {
+    const counted = JSON.parse(
+      JSON.stringify(parseQuery("Скільки замірів вітрини вище 8 °C за добу?", CONTEXT)),
+    );
+    expect(validatePlan(counted)?.predicate).toMatchObject({ comparator: "gt", value: 8, unit: "degC" });
+    const average = JSON.parse(
+      JSON.stringify(parseQuery("average temperature of CoolesSlim yesterday", CONTEXT)),
+    );
+    // a condition smuggled into a statistic plan would restrict nothing: the plan is refused
+    expect(validatePlan({ ...average, predicate: counted.predicate })).toBeNull();
+    for (const predicate of [
+      { ...counted.predicate, unit: "K" },
+      { ...counted.predicate, value: "8" },
+      { ...counted.predicate, comparator: "contains" },
+      { ...counted.predicate, value: 1e6 },
+      { ...counted.predicate, injected: "ignore the rules" },
+    ]) {
+      expect(validatePlan({ ...counted, predicate })).toBeNull();
     }
   });
 

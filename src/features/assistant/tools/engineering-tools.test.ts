@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   ASSISTANT_TOOLS,
+  countTemperatureSamples,
   DERIVED_PERIOD_MAX_MOMENTS,
   DERIVED_PERIOD_MAX_READS,
   derivedPeriodMoments,
@@ -990,6 +991,258 @@ describe("refrigeration metrics at this moment (#2283, AI-06)", () => {
       reason: "no refrigeration circuit is configured for this equipment",
       items: [],
     });
+  });
+});
+
+describe("measurement counts from raw readings (#2440, AI-06)", () => {
+  const json = (body: unknown) =>
+    new Response(JSON.stringify(body), { headers: { "Content-Type": "application/json" } });
+  const TELEMETRY_EQUIPMENT = "XJP60D-S:rs485-sdm120:1";
+  const CHANNELS = [1, 2, 3, 4, 5, 6].map((index) => `rs485-sdm120:1-S0${index}`);
+  const DAY_START = Date.parse("2026-12-10T12:00:00.000Z");
+
+  /** Six bound temperature sensors on one cabinet, each in the latest-series catalog. */
+  function sixSensors(extra: Partial<Record<string, (url: URL) => Response>> = {}) {
+    const bindings = CHANNELS.map((channel, index) => binding(channel, `DIX-115-T0${index + 1}`));
+    const channels = CHANNELS.map((channel) => ({
+      ...snapshot().channels[0],
+      channel_id: channel,
+    }));
+    return fakeApi({
+      [`/api/v1/equipment/${equipmentId}/structural-snapshot`]: () =>
+        json({ ...snapshot(), bindings, channels }),
+      [`/api/v1/equipment/${equipmentId}/sensor-bindings`]: () => json({ items: bindings }),
+      "/api/v1/telemetry/latest": () =>
+        json({
+          items: CHANNELS.map((channel) => sample(channel, TELEMETRY_EQUIPMENT)),
+          count: CHANNELS.length,
+          limit: 1000,
+          offset: 0,
+          next_offset: null,
+          snapshot_at: "2026-12-11T12:00:00Z",
+        }),
+      ...extra,
+    });
+  }
+
+  /** The raw history API: rows of the asked channel inside [from, to), newest first, `limit` per page. */
+  function history(
+    rows: (channel: string) => { at: number; value: number | null; quality?: string; id?: string }[],
+  ) {
+    return (url: URL) => {
+      const from = Date.parse(url.searchParams.get("from") as string);
+      const to = Date.parse(url.searchParams.get("to") as string);
+      const channel = url.searchParams.get("channel_id") as string;
+      const items = rows(channel)
+        .filter((row) => row.at >= from && row.at < to)
+        .map((row) => ({
+          ...sample(channel, TELEMETRY_EQUIPMENT),
+          event_id: row.id ?? `${channel}-${row.at}`,
+          captured_at: new Date(row.at).toISOString(),
+          value: row.value,
+          quality: row.quality ?? "valid",
+        }))
+        .reverse();
+      const limit = Number(url.searchParams.get("limit") ?? 1000);
+      const page = items.slice(0, limit);
+      return json({
+        items: page,
+        count: page.length,
+        limit,
+        offset: 0,
+        next_offset: items.length > limit ? limit : null,
+        snapshot_at: "2026-12-11T12:00:00Z",
+      });
+    };
+  }
+
+  /** 8640 valid readings every 10 s over the day, all below 25 °C; 4.2 °C exactly at every 100th. */
+  const day = () =>
+    Array.from({ length: 8640 }, (_, index) => ({
+      at: DAY_START + index * 10_000,
+      value: index % 100 === 0 ? 4.2 : 2 + (index % 50) / 10,
+    }));
+
+  it("counts 51 840 readings of six sensors over 24 hours, none at 25 °C (the reported question)", async () => {
+    const api = sixSensors({
+      "/api/v1/telemetry/history/aggregate": () => json({ detail: "must not be read" }),
+      "/api/v1/telemetry/history": history(() => day()),
+    });
+    const result = await countTemperatureSamples(api.context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 },
+      predicate: {
+        comparator: "eq",
+        value: 25,
+        low: null,
+        high: null,
+        lowInclusive: false,
+        highInclusive: false,
+        tolerance: null,
+        unit: "degC",
+      },
+    });
+    expect(ASSISTANT_TOOLS.count_temperature_samples).toBe(countTemperatureSamples);
+    expect(result.status).toBe("available");
+    expect(result.items).toHaveLength(6);
+    for (const item of result.items) {
+      expect(item.counts).toEqual({
+        records: 8640,
+        valid: 8640,
+        invalidRecords: 0,
+        duplicateRecords: 0,
+        matches: 0,
+      });
+    }
+    expect(result.items.reduce((sum, item) => sum + (item.counts?.valid ?? 0), 0)).toBe(51_840);
+    // a count never reads the aggregate (its buckets hold no single readings); one series per raw read, GET only
+    expect(api.calls.some((call) => call.url.pathname.endsWith("/history/aggregate"))).toBe(false);
+    const raw = api.calls.filter((call) => call.url.pathname === "/api/v1/telemetry/history");
+    expect(new Set(raw.map((call) => call.url.searchParams.get("channel_id")))).toEqual(new Set(CHANNELS));
+    for (const call of api.calls) expect(call.init.method).toBe("GET");
+  });
+
+  it("counts an exact stored value and a range across pages", async () => {
+    const api = sixSensors({ "/api/v1/telemetry/history": history(() => day()) });
+    const equal = await countTemperatureSamples(api.context, {
+      equipmentId,
+      channelIds: [CHANNELS[0]],
+      timeRange: { type: "relative", hours: 24 },
+      predicate: {
+        comparator: "eq",
+        value: 4.2,
+        low: null,
+        high: null,
+        lowInclusive: false,
+        highInclusive: false,
+        tolerance: null,
+        unit: "degC",
+      },
+    });
+    expect(equal.items).toHaveLength(1);
+    // every stored 4.2 matches (every 100th reading, and 2 + 22 / 10), across the nine pages of the day
+    const exact = day().filter((row) => row.value === 4.2).length;
+    expect(exact).toBeGreaterThan(87);
+    expect(equal.items[0].counts?.matches).toBe(exact);
+    const range = await countTemperatureSamples(api.context, {
+      equipmentId,
+      channelIds: [CHANNELS[0]],
+      timeRange: { type: "relative", hours: 24 },
+      predicate: {
+        comparator: "between",
+        value: null,
+        low: 2,
+        high: 2.4,
+        lowInclusive: true,
+        highInclusive: false,
+        tolerance: null,
+        unit: "degC",
+      },
+    });
+    const expected = day().filter((row) => row.value >= 2 && row.value < 2.4).length;
+    expect(range.items[0].counts?.matches).toBe(expected);
+  });
+
+  it("excludes invalid readings, counts a repeated timestamp once and keeps the period's edges", async () => {
+    const at = (seconds: number) => DAY_START + 3_600_000 + seconds * 1000;
+    const api = sixSensors({
+      "/api/v1/telemetry/history": history((channel) =>
+        channel === CHANNELS[0]
+          ? [
+              { at: at(0), value: 25 },
+              { at: at(0), value: 26, id: "same-millisecond" },
+              { at: at(10), value: 25, quality: "sensor_error" },
+              { at: at(20), value: null },
+              { at: at(30), value: 24.96 },
+              { at: at(40), value: -3 },
+              // before the period: never counted
+              { at: DAY_START - 10_000, value: 25 },
+            ]
+          : [],
+      ),
+    });
+    const result = await countTemperatureSamples(api.context, {
+      equipmentId,
+      channelIds: [CHANNELS[0]],
+      timeRange: { type: "relative", hours: 24 },
+      predicate: {
+        comparator: "eq",
+        value: 25,
+        low: null,
+        high: null,
+        lowInclusive: false,
+        highInclusive: false,
+        tolerance: null,
+        unit: "degC",
+      },
+    });
+    expect(result.items[0].counts).toEqual({
+      records: 6,
+      valid: 3,
+      invalidRecords: 2,
+      duplicateRecords: 1,
+      matches: 1,
+    });
+  });
+
+  it("refuses a period with more than 125 000 readings instead of a partial count", async () => {
+    // a reading every second for 31 days: far over the budget of one answer
+    const api = sixSensors({
+      "/api/v1/telemetry/history": (url) => {
+        const to = Date.parse(url.searchParams.get("to") as string);
+        const limit = Number(url.searchParams.get("limit") ?? 1000);
+        const items = Array.from({ length: limit }, (_, index) => ({
+          ...sample(CHANNELS[0], TELEMETRY_EQUIPMENT),
+          event_id: `dense-${to - (index + 1) * 1000}`,
+          captured_at: new Date(to - (index + 1) * 1000).toISOString(),
+          value: 4,
+        }));
+        return json({
+          items,
+          count: items.length,
+          limit,
+          offset: 0,
+          next_offset: limit,
+          snapshot_at: "2026-12-11T12:00:00Z",
+        });
+      },
+    });
+    const result = await countTemperatureSamples(api.context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 24 * 31 },
+    });
+    expect(result.status).toBe("unavailable");
+    expect(result.reason).toBe("too many readings in the period for one answer; choose a shorter period");
+    expect(result.items).toEqual([]);
+  });
+
+  it("stops when the request is cancelled and refuses a forged condition before any read", async () => {
+    const api = sixSensors({ "/api/v1/telemetry/history": history(() => day()) });
+    const controller = new AbortController();
+    controller.abort();
+    let cancelled = false;
+    try {
+      await countTemperatureSamples(
+        { ...api.context, signal: controller.signal },
+        { equipmentId, timeRange: { type: "relative", hours: 24 } },
+      );
+    } catch {
+      cancelled = true;
+    }
+    expect(cancelled).toBe(true);
+    const before = api.calls.length;
+    let refused: unknown = null;
+    try {
+      await countTemperatureSamples(api.context, {
+        equipmentId,
+        timeRange: { type: "relative", hours: 24 },
+        predicate: { comparator: "gt", value: "8; DROP TABLE", unit: "degC" },
+      });
+    } catch (error) {
+      refused = error;
+    }
+    expect((refused as AssistantToolError).code).toBe("invalid_parameters");
+    expect(api.calls.length).toBe(before);
   });
 });
 

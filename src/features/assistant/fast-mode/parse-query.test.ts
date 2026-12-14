@@ -1692,6 +1692,78 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(other.aggregation).toEqual(["minimum", "maximum", "average"]);
   });
 
+  it("plans measurement counts with their condition, and asks when the meaning is open (#2440)", () => {
+    const page: ParseContext = { ...CONTEXT, currentEquipment: "CoolesSlim VCC L1250" };
+    const reported = parseQuery(
+      "Порахуй скільки замірів було за 24 години і з них температура була 25 градусів",
+      page,
+    );
+    expect(reported).toMatchObject({
+      intent: "temperature_statistics",
+      aggregation: ["count"],
+      metric: "temperature",
+      equipmentRef: "CoolesSlim VCC L1250",
+      timeRange: { type: "relative", hours: 24 },
+      predicate: { comparator: "eq", value: 25, unit: "degC" },
+    });
+    expect(reported.unsupported).toBeUndefined();
+    expect(parseQuery("Скільки замірів температури вітрини за добу?", CONTEXT)).toMatchObject({
+      aggregation: ["count"],
+    });
+    expect(parseQuery("Скільки замірів температури вітрини за добу?", CONTEXT).predicate).toBeUndefined();
+    expect(
+      parseQuery("how many readings of CoolesSlim were below -2 °C yesterday", CONTEXT).predicate,
+    ).toMatchObject({ comparator: "lt", value: -2 });
+    expect(parseQuery("Скільки замірів 115-1 між 2 і 4 градусами за добу", CONTEXT)).toMatchObject({
+      sensorRef: "115-1",
+      predicate: { comparator: "between", low: 2, high: 4, lowInclusive: true, highInclusive: true },
+    });
+    // typos and a share
+    expect(parseQuery("скільки замірів темпиратури вітрини вище 8 градусів", CONTEXT).aggregation).toEqual([
+      "count",
+    ]);
+    expect(parseQuery("Який відсоток замірів вітрини був вище 8 °C за добу?", CONTEXT)).toMatchObject({
+      aggregation: ["count"],
+      predicate: { comparator: "gt", value: 8 },
+    });
+    // «how many times», a duration, and no quantity are asked about
+    for (const question of [
+      "Скільки разів температура вітрини перевищувала 8 °C за добу?",
+      "how many times was CoolesSlim above 8 °C yesterday",
+      "Скільки часу температура вітрини була вище 8 °C?",
+      "Яка частка часу вітрини вище 8 °C?",
+      "Скільки замірів було за добу?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).intent]).toEqual([question, "clarify"]);
+    }
+    // not a count: a verb, sensors, compressor starts
+    expect(parseQuery("Скільки показує датчик 115-1?", CONTEXT).intent).toBe("current_reading");
+    expect(parseQuery("Скільки разів запускався компресор вітрини за добу?", CONTEXT).intent).toBe(
+      "compressor_runtime",
+    );
+  });
+
+  it("keeps a count's condition for follow-ups, and restricts a statistic asked after it (#2440)", () => {
+    const first = parseQuery("Скільки замірів вітрини вище 5,5 °C за 6 годин?", CONTEXT);
+    const yesterday = parseQuery("А вчора?", { ...CONTEXT, previous: first });
+    expect(yesterday).toMatchObject({
+      aggregation: ["count"],
+      timeRange: { type: "absolute", label: "вчора" },
+      predicate: { comparator: "gt", value: 5.5 },
+    });
+    const sensor = parseQuery("А для 115-2?", { ...CONTEXT, previous: yesterday });
+    expect(sensor).toMatchObject({ sensorRef: "115-2", predicate: { comparator: "gt", value: 5.5 } });
+    const below = parseQuery("А нижче 0?", { ...CONTEXT, previous: sensor });
+    expect(below.predicate).toMatchObject({ comparator: "lt", value: 0 });
+    const average = parseQuery("А середня?", { ...CONTEXT, previous: sensor });
+    expect(average.aggregation).toEqual(["average"]);
+    expect(average.unsupported).toContain("condition");
+    expect(average.predicate).toBeUndefined();
+    const now = parseQuery("А зараз?", { ...CONTEXT, previous: sensor });
+    expect(now.intent).toBe("current_reading");
+    expect(now.predicate).toBeUndefined();
+  });
+
   it("normalises case, apostrophes, dashes and spaces", () => {
     expect(normalizeQuery("  Яка   ТЕМПЕРАТУРА — «115–1»  ")).toBe('яка температура - "115-1"');
     expect(normalizeQuery("пам’ять")).toBe("пам'ять");

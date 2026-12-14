@@ -1,5 +1,7 @@
 import { dixellCompactLabel } from "@/features/refrigeration/compact-sensor-label";
 
+import { extractValuePredicate, type PredicateProblem, type ValuePredicate } from "./value-predicate";
+
 /**
  * #2279 (AI-02): Fast Engineering Mode — deterministic understanding of a question, without a language model.
  *
@@ -71,6 +73,11 @@ export type FastPlan = {
    * statistics.
    */
   unsupported?: Array<"aggregation" | "condition" | "grouping">;
+  /**
+   * #2440 (AI-06): the value condition of a measurement count (`temperature_statistics` with aggregation `["count"]`),
+   * exactly as the question states it; kept by follow-ups that only change the period, sensor or equipment.
+   */
+  predicate?: ValuePredicate;
 };
 
 export type ParseContext = {
@@ -1854,12 +1861,197 @@ function derivedAggregation(
   return kept.length ? kept : ["minimum", "maximum", "average"];
 }
 
+const GROUPING =
+  /(?<![\p{L}])(?:(?:per|each|every|by)\s+(?:the\s+)?(?:hour|day|week|month)|hourly|daily|weekly|monthly|щодня|щогодини|щотижня|щомісяця|погодинн\p{L}*|подобов\p{L}*|по\s+(?:днях|годинах|тижнях|добах)|за\s+кожн\p{L}*\s+(?:день|годину|добу|тиждень))(?![\p{L}])/iu;
+
+// ---- #2440 (AI-06): measurement counts ---------------------------------------------------------------------------
+
+/** Nouns of stored readings («замірів», «показань», «readings»), never verbs («скільки показує датчик»). */
+const SAMPLE_WORDS =
+  /(?<![\p{L}])(?:замір\p{L}*|вимірюван\p{L}*|вимір(?:и|ів|ах|ам)?|показ(?:и|ів|ах|ам|ань|ання|ання)|запис(?:и|ів|ах|ам)?|значень|readings?|measurements?|samples?|records?|values)(?![\p{L}])/iu;
+const COUNT_ASK = stems(
+  "скільки",
+  "how many",
+  "кількість",
+  "порахуй",
+  "підрахуй",
+  "порахувати",
+  "підрахувати",
+  "count",
+  "number of",
+);
+const TIMES_ASK = stems("скільки раз", "how many times", "how often", "як часто");
+const DURATION_ASK = stems(
+  "скільки часу",
+  "як довго",
+  "тривал",
+  "how long",
+  "duration",
+  "скільки годин",
+  "скільки хвилин",
+  "time spent",
+  "how much time",
+  "частк\\p{L}* часу",
+  "відсот\\p{L}* часу",
+  "share of (?:the )?time",
+  "percent(?:age)? of (?:the )?time",
+);
+const EPISODE_WORDS = stems("епізод", "випадк", "перевищен", "episode", "event", "excursion");
+const SHARE_ASK = stems("відсот", "частк", "percent", "share");
+const FOLLOW_UP_START = /^(?:а|і|й|та|ну а|and|what about|how about)(?![\p{L}])/iu;
+const COUNTABLE_INTENTS = new Set<FastIntent>([
+  "temperature_statistics",
+  "pressure_statistics",
+  "current_reading",
+  "current_readings",
+]);
+
+/** A plan that counts measurements. */
+export function isSampleCount(plan: FastPlan | null | undefined): boolean {
+  return (
+    !!plan &&
+    (plan.intent === "temperature_statistics" || plan.intent === "pressure_statistics") &&
+    plan.aggregation.length === 1 &&
+    plan.aggregation[0] === "count"
+  );
+}
+
+const PROBLEM_REASON: Record<PredicateProblem, string> = {
+  unit: "Умову підрахунку асистент застосовує лише в градусах Цельсія (°C). Вкажіть поріг у °C.",
+  complex:
+    "Таку умову (кілька порогів, «або», «поза діапазоном») асистент ще не застосовує. Поставте одну умову: поріг або діапазон.",
+  unreadable: "Поріг умови не вдалося прочитати як число. Напишіть його цифрами, наприклад «вище 8 °C».",
+};
+
+/**
+ * #2440 (AI-06): «Скільки замірів було за 24 години і з них температура була 25 градусів» counts stored readings, and
+ * those that satisfy the stated condition; it is never answered with minimum, maximum and average. «Скільки разів»
+ * (readings or episodes?) and «скільки часу» (a duration) mean something else and are asked about, not guessed.
+ * Returns null when the question is not a measurement count.
+ */
+function sampleCountPlan(
+  result: FastPlan,
+  question: string,
+  text: string,
+  context: ParseContext,
+): FastPlan | null {
+  if (!COUNTABLE_INTENTS.has(result.intent) && result.intent !== "clarify") return null;
+  const lang = result.lang;
+  const extracted = extractValuePredicate(question);
+  const conditionNamed = extracted !== null || hasValueCondition(question);
+  const samples = SAMPLE_WORDS.test(text);
+  const asksCount = COUNT_ASK.test(text) || (SHARE_ASK.test(text) && conditionNamed);
+  const previous = context.previous ?? null;
+  const asksNow = stems("поточн", "зараз", "now", "current", "нині", "актуальн").test(text);
+  // a short follow-up of a count («А вчора?», «А для 115-2?», «А вище 5?») changes only the period, sensor,
+  // equipment or condition
+  const followUp =
+    isSampleCount(previous) &&
+    previous?.intent === "temperature_statistics" &&
+    FOLLOW_UP_START.test(text) &&
+    !COUNT_ASK.test(text) &&
+    !aggregationsOf(text).length &&
+    !STATISTICS.test(text) &&
+    !asksNow &&
+    !PRESSURE.test(text);
+  // «скільки часу», «how long … above 8 °C»: a duration, asked about even without a count word
+  if (DURATION_ASK.test(text) && conditionNamed) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "The assistant counts readings, not time: a duration in a range is not computed, and readings × interval is not given instead. Ask, for example, «how many readings were above 8 °C in the last 24 hours»."
+          : "Асистент рахує заміри, а не час: тривалість у діапазоні не обчислюється, і кількість замірів × інтервал її не замінює. Запитайте, наприклад, «скільки замірів було вище 8 °C за добу».",
+    });
+  }
+  if (!asksCount && !followUp) return null;
+  if (result.intent === "clarify" && !followUp) {
+    // the parser asks already (no quantity, no target); a condition it cannot apply gets its own reason
+    if (samples && extracted !== null && "problem" in extracted) {
+      return plan({ intent: "clarify", lang, reason: PROBLEM_REASON[extracted.problem] });
+    }
+    return null;
+  }
+  if (!samples && !followUp && (TIMES_ASK.test(text) || EPISODE_WORDS.test(text)) && conditionNamed) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "«How many times» can mean readings or separate episodes. The assistant counts readings: ask «how many readings were above 8 °C». Episodes are not counted yet."
+          : "«Скільки разів» може означати кількість замірів або кількість окремих епізодів. Асистент рахує заміри: запитайте «скільки замірів було вище 8 °C». Епізоди поки не рахуються.",
+    });
+  }
+  if (!samples && !followUp && !(SHARE_ASK.test(text) && conditionNamed)) return null;
+  const sensorRef =
+    result.sensorRef ?? (followUp && !result.equipmentRef ? (previous?.sensorRef ?? null) : null);
+  const equipmentRef = result.equipmentRef ?? (followUp ? (previous?.equipmentRef ?? null) : null);
+  const ownPeriod = periodOf(question, context);
+  const ownRange = ownPeriod && ownPeriod.type !== "invalid_date" ? result.timeRange : null;
+  const timeRange: PlanTimeRange = ownRange ??
+    (followUp ? (previous?.timeRange ?? null) : null) ??
+    result.timeRange ?? { type: "relative", hours: 24 };
+  const assumedPeriod = ownRange
+    ? false
+    : followUp && previous?.timeRange
+      ? previous.assumedPeriod
+      : !result.timeRange;
+  const pressureOnly = PRESSURE.test(text) && !TEMPERATURE.test(text);
+  const temperature =
+    TEMPERATURE.test(text) ||
+    (extracted !== null && "predicate" in extracted) ||
+    result.metric === "temperature" ||
+    sensorRef !== null ||
+    followUp;
+  if (!pressureOnly && !temperature) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "Which readings should be counted: temperature? Please name the quantity."
+          : "Заміри якої величини порахувати: температури? Уточніть, будь ласка, величину.",
+    });
+  }
+  const base = plan({
+    intent: pressureOnly ? "pressure_statistics" : "temperature_statistics",
+    lang,
+    sensorRef,
+    equipmentRef,
+    timeRange,
+    assumedPeriod,
+    aggregation: ["count"],
+    metric: pressureOnly ? "pressure" : "temperature",
+  });
+  const unsupported: Array<"aggregation" | "condition" | "grouping"> = GROUPING.test(text)
+    ? ["grouping"]
+    : [];
+  if (extracted !== null && "problem" in extracted) {
+    return { ...base, reason: PROBLEM_REASON[extracted.problem], unsupported: [...unsupported, "condition"] };
+  }
+  if (conditionNamed && extracted === null) {
+    return { ...base, reason: PROBLEM_REASON.unreadable, unsupported: [...unsupported, "condition"] };
+  }
+  const predicate =
+    (extracted !== null && "predicate" in extracted ? extracted.predicate : undefined) ??
+    (followUp ? previous?.predicate : undefined);
+  return {
+    ...base,
+    ...(predicate ? { predicate } : {}),
+    ...(unsupported.length ? { unsupported } : {}),
+  };
+}
+
 /** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
   const parsed = withQuantities(parsePlan(question, context), question, context);
-  const { unsupported: _previousUnsupported, ...result } = parsed;
+  // #2440: a count's condition belongs to counts only; any other plan that inherited it is restricted by it (below)
+  const { unsupported: _previousUnsupported, predicate: inheritedPredicate, ...result } = parsed;
   void _previousUnsupported;
   const text = normalizeQuery(question);
+  const counted = sampleCountPlan(result, question, text, context);
+  if (counted) return counted;
   // #2283 review: a derived value (superheat, subcooling, boiling or condensation temperature) together with another
   // quantity or a named sensor is two answers from two sources; the derived value alone is never the whole answer.
   // «Показати» or «reading» only asks to show the value and is not a second quantity.
@@ -1892,12 +2084,7 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   const inherited = followUp ? (previous?.unsupported ?? []) : [];
   const unsupported: Array<"aggregation" | "condition" | "grouping"> = [];
   // #2279 review: a breakdown («per day over the last week», «погодинно», «по днях») is not one overall statistic
-  if (
-    /(?<![\p{L}])(?:(?:per|each|every|by)\s+(?:the\s+)?(?:hour|day|week|month)|hourly|daily|weekly|monthly|щодня|щогодини|щотижня|щомісяця|погодинн\p{L}*|подобов\p{L}*|по\s+(?:днях|годинах|тижнях|добах)|за\s+кожн\p{L}*\s+(?:день|годину|добу|тиждень))(?![\p{L}])/iu.test(
-      text,
-    ) ||
-    inherited.includes("grouping")
-  ) {
+  if (GROUPING.test(text) || inherited.includes("grouping")) {
     unsupported.push("grouping");
   }
   if (
@@ -1954,7 +2141,10 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
     // a threshold count records its condition too, so a follow-up that changes the aggregation keeps it
     hasValueCondition(question) ||
     stateCondition ||
-    (inherited.includes("condition") && !hasValueCondition(question))
+    (inherited.includes("condition") && !hasValueCondition(question)) ||
+    // #2440: «А середня?» after «скільки замірів вище 5,5 °C» asks for a statistic of those readings only, which is
+    // never answered unconditionally; a present reading does not depend on it
+    (inheritedPredicate !== undefined && !["current_reading", "current_readings"].includes(result.intent))
   ) {
     unsupported.push("condition");
   }

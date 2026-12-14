@@ -60,6 +60,7 @@ const TABLE_TITLE: Record<string, string> = {
   get_energy_consumption: "Споживання енергії",
   get_refrigeration_metrics: "Термодинаміка контуру",
   get_refrigeration_metrics_period: "Термодинаміка контуру за період",
+  count_temperature_samples: "Кількість замірів температури",
 };
 
 type RefrigerationMetricsPeriod = {
@@ -218,6 +219,53 @@ export function evidenceTables(
         tables.push({
           title,
           columns: ["Контур", "Величина", "Значення", "Одиниця", "Стан", "Станом на"],
+          rows,
+        });
+      return;
+    }
+    if (tool === "count_temperature_samples") {
+      // #2440 (AI-06): per sensor the counted readings, the matching ones and what was excluded; never the readings
+      const counted = (result ?? {}) as {
+        status?: string;
+        items?: {
+          compactLabel?: string;
+          label?: string;
+          unit?: string | null;
+          counts?: {
+            valid?: number;
+            matches?: number | null;
+            invalidRecords?: number;
+            duplicateRecords?: number;
+          };
+          provenance?: { period?: { label?: string }; coveragePercent?: number | null };
+        }[];
+      };
+      if (counted.status !== "available") return;
+      const withCounts = (counted.items ?? []).filter((item) => item.counts);
+      const period = withCounts[0]?.provenance?.period?.label ?? "";
+      const conditional = withCounts.some((item) => typeof item.counts?.matches === "number");
+      const rows = withCounts.map((item) => [
+        sensor(item),
+        count(item.counts?.valid),
+        ...(conditional ? [count(item.counts?.matches)] : []),
+        count(item.counts?.invalidRecords),
+        count(item.counts?.duplicateRecords),
+        unitText(item.unit),
+        number(item.provenance?.coveragePercent),
+      ]);
+      if (rows.length)
+        tables.push({
+          ...(period ? { period } : {}),
+          title: [title, period].filter(Boolean).join(" · "),
+          columns: [
+            "Датчик",
+            "Дійсних замірів",
+            ...(conditional ? ["За умовою"] : []),
+            "Недійсних (не враховано)",
+            "Повторів часу",
+            "Одиниця",
+            "Покриття, %",
+          ],
           rows,
         });
       return;

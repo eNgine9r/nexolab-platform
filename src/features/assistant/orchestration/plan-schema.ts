@@ -1,4 +1,5 @@
 import type { Aggregation, FastIntent, FastPlan, PlanTimeRange } from "../fast-mode/parse-query";
+import { validatePredicate } from "../fast-mode/value-predicate";
 import { MAX_RANGE_DAYS } from "../tools/time-range";
 
 /**
@@ -58,6 +59,7 @@ const KEYS: ReadonlySet<string> = new Set([
   "alertSeverity",
   "quantities",
   "unsupported",
+  "predicate",
 ]);
 
 export const MAX_REFERENCE_LENGTH = 80;
@@ -187,6 +189,19 @@ export function validatePlan(value: unknown): FastPlan | null {
     );
     if (!unsupported) return null;
     plan.unsupported = unsupported;
+  }
+  if (value.predicate !== undefined) {
+    // #2440: a count's condition is checked like a parsed one, and belongs to a measurement count only
+    const predicate = validatePredicate(value.predicate);
+    if (!predicate) return null;
+    if (
+      (plan.intent !== "temperature_statistics" && plan.intent !== "pressure_statistics") ||
+      plan.aggregation.length !== 1 ||
+      plan.aggregation[0] !== "count"
+    ) {
+      return null;
+    }
+    plan.predicate = predicate;
   }
   return plan;
 }

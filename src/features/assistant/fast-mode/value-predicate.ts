@@ -1,0 +1,339 @@
+/**
+ * #2440 (AI-06): the value condition of a sample count — «з них температура була 25 градусів», «вище 5,5 °C»,
+ * «між 2 і 4 °C», «25 ± 0,5 °C». The condition is read exactly as written (comparator, threshold, unit, inclusive or
+ * exclusive bounds, tolerance) and is applied to the stored value of each reading, never to a rounded display value.
+ * A condition that cannot be read exactly is reported as such, so the answer refuses or asks instead of counting
+ * something else.
+ */
+
+export type PredicateComparator = "eq" | "gt" | "gte" | "lt" | "lte" | "between";
+
+export type ValuePredicate = {
+  comparator: PredicateComparator;
+  /** The threshold of `eq`, `gt`, `gte`, `lt` and `lte`; the centre of a tolerance. */
+  value: number | null;
+  /** The bounds of `between`. */
+  low: number | null;
+  high: number | null;
+  lowInclusive: boolean;
+  highInclusive: boolean;
+  /** `25 ± 0.5`: the stated tolerance; the bounds above are its inclusive range. */
+  tolerance: number | null;
+  /** The thresholds are in degrees Celsius (the only unit of a temperature count). */
+  unit: "degC";
+};
+
+/** Why a condition the question states cannot be applied exactly. */
+export type PredicateProblem =
+  /** a unit other than °C (kelvin, Fahrenheit, a pressure unit) */
+  | "unit"
+  /** «або», «or», more than two bounds, two bounds that do not form one range */
+  | "complex"
+  /** a value written in words or otherwise not read as a number */
+  | "unreadable";
+
+export type PredicateResult = { predicate: ValuePredicate } | { problem: PredicateProblem } | null;
+
+/** The largest magnitude a temperature threshold may have; anything beyond is not a temperature. */
+export const MAX_THRESHOLD = 1000;
+const EQUAL_EPSILON = 1e-9;
+
+const NUMBER = String.raw`(?:(?:(?:мінус|minus|negative)\s+|[-−]\s?|\+\s?|плюс\s+|plus\s+)?\d+(?:[.,]\d+)?|нул[ья](?![\p{L}])|zero(?![\p{L}]))`;
+const CELSIUS = String.raw`(?:\s*(?:°\s*[cс]|℃|°|градус\p{L}*(?:\s+цельсія)?|degrees?(?:\s+celsius|\s+c(?![\p{L}]))?|celsius|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])))`;
+const OTHER_UNIT = String.raw`\s*(?:k(?![\p{L}])|к(?![\p{L}])|кельвін\p{L}*|kelvin\p{L}*|°\s*f|℉|fahrenheit|фаренгейт\p{L}*|bar(?![\p{L}])|бар(?![\p{L}])|кпа|kpa|мпа|mpa|psi)`;
+/** A number that is a period, a clock time, a date or a sensor name is not a threshold. */
+const NOT_A_THRESHOLD = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів|сек\p{L}*|sec\p{L}*|січ\p{L}*|лют\p{L}*|берез\p{L}*|квіт\p{L}*|трав\p{L}*|черв\p{L}*|лип\p{L}*|серп\p{L}*|верес\p{L}*|жовт\p{L}*|листоп\p{L}*|груд\p{L}*|jan\p{L}*|feb\p{L}*|mar(?:ch)?(?![\p{L}])|apr\p{L}*|may(?![\p{L}])|june?(?![\p{L}])|july?(?![\p{L}])|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*|замір\p{L}*|вимір\p{L}*|показ\p{L}*|запис\p{L}*|readings?|measurements?|samples?|records?|датчик\p{L}*|sensors?|%|відсот\p{L}*|percent))(?![:\d-]\d)`;
+
+function parseNumber(raw: string): number | null {
+  const compact = raw.replace(/\s+/gu, " ").trim().toLowerCase();
+  if (/^(?:нул[ья]|zero)$/u.test(compact)) return 0;
+  const negative = /^(?:мінус|minus|negative|[-−])/u.test(compact);
+  const digits = compact.replace(/^(?:мінус|minus|negative|плюс|plus|[-−+])\s?/u, "").replace(",", ".");
+  const value = Number(digits);
+  if (!Number.isFinite(value)) return null;
+  const signed = negative ? -value : value;
+  return Math.abs(signed) > MAX_THRESHOLD ? null : signed;
+}
+
+type Bound = { kind: "lower" | "upper" | "equal"; value: number; inclusive: boolean; at: number };
+
+/**
+ * Lower case, one dash; dates, clock times and sensor names removed, so «з 10:00 до 12:00», «10.12.2026» or «115-1 і
+ * 115-2» are never read as thresholds.
+ */
+function lower(text: string): string {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[–—]/gu, "-")
+    .replace(/\d{4}-\d{2}-\d{2}(?:[t ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?)?/gu, " ")
+    .replace(/\d{1,2}:\d{2}(?::\d{2})?/gu, " ")
+    .replace(/(?<![\d.,])\d{1,2}\.\d{1,2}\.(?:\d{2,4})?(?![\d])/gu, " ")
+    .replace(/(?<![\d.,])\d{3}-\d{1,2}(?![\d.,])/gu, " ")
+    .replace(/\s+/gu, " ");
+}
+
+/** Every «comparator number» pair of the text, with the unit that follows the number. */
+function comparatorBounds(text: string): { bounds: Bound[]; otherUnit: boolean } {
+  const bounds: Bound[] = [];
+  let otherUnit = false;
+  // the longer phrases first, so «не нижче» is never read as «нижче»
+  const comparators: [RegExp, Bound["kind"], boolean][] = [
+    [
+      /(?:не\s+нижче|не\s+менше|щонайменше|принаймні|at\s+least|no\s+less\s+than|not\s+below|not\s+less\s+than|більше\s+або\s+дорівнює|вище\s+або\s+дорівнює|greater\s+than\s+or\s+equal\s+to|>=|≥|=>)/u,
+      "lower",
+      true,
+    ],
+    [
+      /(?:не\s+вище|не\s+більше|щонайбільше|at\s+most|no\s+more\s+than|not\s+above|not\s+more\s+than|менше\s+або\s+дорівнює|нижче\s+або\s+дорівнює|less\s+than\s+or\s+equal\s+to|<=|≤|=<)/u,
+      "upper",
+      true,
+    ],
+    [
+      /(?:вище|більше|понад|перевищ\p{L}*|тепліше|above|over|greater\s+than|higher\s+than|more\s+than|warmer\s+than|exceed\p{L}*|>)/u,
+      "lower",
+      false,
+    ],
+    [/(?:нижче|менше|холодніше|below|under|less\s+than|lower\s+than|colder\s+than|<)/u, "upper", false],
+    [
+      /(?:==|=|дорівн\p{L}*|рівн\p{L}*|точно|exactly|equal\p{L}*(?:\s+to)?|становил\p{L}*|становить)/u,
+      "equal",
+      true,
+    ],
+  ];
+  const taken: [number, number][] = [];
+  for (const [pattern, kind, inclusive] of comparators) {
+    const regex = new RegExp(
+      String.raw`(?<![\p{L}])${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
+      "giu",
+    );
+    for (const match of text.matchAll(regex)) {
+      const start = match.index ?? 0;
+      const end = start + match[0].length;
+      if (taken.some(([from, to]) => start < to && end > from)) continue;
+      taken.push([start, end]);
+      if (match[2]) {
+        otherUnit = true;
+        continue;
+      }
+      const value = parseNumber(match[1]);
+      if (value === null) continue;
+      bounds.push({ kind, value, inclusive, at: start });
+    }
+  }
+  // «8 °C і вище», «8 or more»: the comparator after the number
+  const after = new RegExp(
+    String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${NOT_A_THRESHOLD}(${CELSIUS})?\s+(?:і|й|та|або|чи|and|or)\s+(вище|більше|нижче|менше|above|more|higher|below|less|lower)(?![\p{L}])`,
+    "giu",
+  );
+  for (const match of text.matchAll(after)) {
+    const start = match.index ?? 0;
+    const end = start + match[0].length;
+    if (taken.some(([from, to]) => start < to && end > from)) continue;
+    taken.push([start, end]);
+    const value = parseNumber(match[1]);
+    if (value === null) continue;
+    const up = /^(?:вище|більше|above|more|higher)$/u.test(match[3]);
+    bounds.push({ kind: up ? "lower" : "upper", value, inclusive: true, at: start });
+  }
+  return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit };
+}
+
+/** «була 25 градусів», «was 25 °C»: a stated value needs a temperature unit when no comparator names it. */
+function statedValue(text: string): Bound | null {
+  const regex = new RegExp(
+    String.raw`(?<![\p{L}])(?:був|була|було|були|становив\p{L}*|склад\p{L}*|температур\p{L}*|temperature|is|was|were|of)\s+(${NUMBER})(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`,
+    "iu",
+  );
+  const match = regex.exec(text);
+  if (!match) return null;
+  const value = parseNumber(match[1]);
+  return value === null ? null : { kind: "equal", value, inclusive: true, at: match.index ?? 0 };
+}
+
+function between(
+  low: number,
+  high: number,
+  lowInclusive: boolean,
+  highInclusive: boolean,
+  tolerance: number | null = null,
+  centre: number | null = null,
+): ValuePredicate {
+  return {
+    comparator: "between",
+    value: centre,
+    low: Math.min(low, high),
+    high: Math.max(low, high),
+    lowInclusive,
+    highInclusive,
+    tolerance,
+    unit: "degC",
+  };
+}
+
+function single(kind: Bound["kind"], value: number, inclusive: boolean): ValuePredicate {
+  const comparator: PredicateComparator =
+    kind === "equal" ? "eq" : kind === "lower" ? (inclusive ? "gte" : "gt") : inclusive ? "lte" : "lt";
+  return {
+    comparator,
+    value,
+    low: null,
+    high: null,
+    lowInclusive: false,
+    highInclusive: false,
+    tolerance: null,
+    unit: "degC",
+  };
+}
+
+/**
+ * The value condition of a temperature question, or why it cannot be applied exactly, or null when the question states
+ * none. Ranges are inclusive unless the question says «строго», «не включно» or «exclusive».
+ */
+export function extractValuePredicate(question: string): PredicateResult {
+  const text = lower(question);
+  // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5»
+  const tolerance = new RegExp(
+    String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${CELSIUS}?\s*(?:±|\+\/-|\+-|з\s+допуском|with\s+a\s+tolerance\s+of|within)\s*(\d+(?:[.,]\d+)?)${CELSIUS}?(${OTHER_UNIT})?`,
+    "iu",
+  ).exec(text);
+  if (tolerance) {
+    if (tolerance[3]) return { problem: "unit" };
+    const centre = parseNumber(tolerance[1]);
+    const width = parseNumber(tolerance[2]);
+    if (centre === null || width === null || width < 0) return { problem: "unreadable" };
+    return { predicate: between(centre - width, centre + width, true, true, width, centre) };
+  }
+  const exclusive = /(?:строго|не\s+включно|виключно\s+межі|exclusive|strictly)/u.test(text);
+  // a range: «між 2 і 4 °C», «від 2 до 4 градусів», «between 2 and 4 °C», «2-4 °C», «у діапазоні 2…4 °C»
+  const range = new RegExp(
+    String.raw`(?:(?<![\p{L}])(між|between|від|from|діапазон\p{L}*|range)\s+(?:з\s+|of\s+)?)?(?<![\p{L}\p{N}.,:])(${NUMBER})${CELSIUS}?\s*(?:\s(?:і|й|та|and|до|to|по)\s|-|\.\.\.?|…)\s*(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${CELSIUS})?(${OTHER_UNIT})?`,
+    "iu",
+  ).exec(text);
+  if (range && (range[1] || range[4])) {
+    if (range[5]) return { problem: "unit" };
+    const low = parseNumber(range[2]);
+    const high = parseNumber(range[3]);
+    if (low === null || high === null) return { problem: "unreadable" };
+    if (/(?:поза|outside|за\s+межами)/u.test(text)) return { problem: "complex" };
+    return { predicate: between(low, high, !exclusive, !exclusive) };
+  }
+  const { bounds, otherUnit } = comparatorBounds(text);
+  if (otherUnit) return { problem: "unit" };
+  const stated = bounds.length ? null : statedValue(text);
+  const all = stated ? [stated] : bounds;
+  if (!all.length) return null;
+  if (/(?<![\p{L}])(?:або|or)(?![\p{L}])/u.test(text) && all.length > 1) return { problem: "complex" };
+  if (all.length === 1) return { predicate: single(all[0].kind, all[0].value, all[0].inclusive) };
+  if (all.length === 2) {
+    const lowerBound = all.find((bound) => bound.kind === "lower");
+    const upperBound = all.find((bound) => bound.kind === "upper");
+    if (lowerBound && upperBound && lowerBound.value < upperBound.value) {
+      return {
+        predicate: between(lowerBound.value, upperBound.value, lowerBound.inclusive, upperBound.inclusive),
+      };
+    }
+  }
+  return { problem: "complex" };
+}
+
+/** Whether a stored value satisfies the condition. Equality compares the stored value, not a rounded one. */
+export function matchesPredicate(value: number, predicate: ValuePredicate): boolean {
+  if (!Number.isFinite(value)) return false;
+  const threshold = predicate.value ?? 0;
+  switch (predicate.comparator) {
+    case "eq":
+      return Math.abs(value - threshold) <= EQUAL_EPSILON * Math.max(1, Math.abs(threshold));
+    case "gt":
+      return value > threshold;
+    case "gte":
+      return value >= threshold;
+    case "lt":
+      return value < threshold;
+    case "lte":
+      return value <= threshold;
+    case "between": {
+      const low = predicate.low ?? Number.NEGATIVE_INFINITY;
+      const high = predicate.high ?? Number.POSITIVE_INFINITY;
+      const aboveLow = predicate.lowInclusive ? value >= low : value > low;
+      const belowHigh = predicate.highInclusive ? value <= high : value < high;
+      return aboveLow && belowHigh;
+    }
+  }
+}
+
+function plain(value: number): string {
+  // the threshold as written, without trailing zeros
+  return Number.isInteger(value) ? String(value) : String(Number(value.toPrecision(12)));
+}
+
+/** The applied condition as the answer states it, with the comparator and its bounds. */
+export function predicateText(predicate: ValuePredicate, lang: "uk" | "en"): string {
+  const t = "t";
+  const v = plain(predicate.value ?? 0);
+  switch (predicate.comparator) {
+    case "eq":
+      return lang === "uk"
+        ? `${t} = ${v} °C (збережене значення, без округлення)`
+        : `${t} = ${v} °C (stored value, not rounded)`;
+    case "gt":
+      return `${t} > ${v} °C`;
+    case "gte":
+      return `${t} ≥ ${v} °C`;
+    case "lt":
+      return `${t} < ${v} °C`;
+    case "lte":
+      return `${t} ≤ ${v} °C`;
+    case "between": {
+      const low = plain(predicate.low ?? 0);
+      const high = plain(predicate.high ?? 0);
+      const range = `${low} ${predicate.lowInclusive ? "≤" : "<"} ${t} ${predicate.highInclusive ? "≤" : "<"} ${high} °C`;
+      if (predicate.tolerance !== null && predicate.value !== null) {
+        return `${plain(predicate.value)} ± ${plain(predicate.tolerance)} °C (${range})`;
+      }
+      return range;
+    }
+  }
+}
+
+/** A condition from outside (the conversation context the browser sends back) is checked like a parsed one. */
+export function validatePredicate(value: unknown): ValuePredicate | null | undefined {
+  if (value === null) return null;
+  if (typeof value !== "object" || Array.isArray(value)) return undefined;
+  const record = value as Record<string, unknown>;
+  const keys = ["comparator", "value", "low", "high", "lowInclusive", "highInclusive", "tolerance", "unit"];
+  if (Object.keys(record).some((key) => !keys.includes(key))) return undefined;
+  const finite = (item: unknown): item is number =>
+    typeof item === "number" && Number.isFinite(item) && Math.abs(item) <= MAX_THRESHOLD;
+  const comparator = record.comparator;
+  if (
+    comparator !== "eq" &&
+    comparator !== "gt" &&
+    comparator !== "gte" &&
+    comparator !== "lt" &&
+    comparator !== "lte" &&
+    comparator !== "between"
+  ) {
+    return undefined;
+  }
+  if (record.unit !== "degC") return undefined;
+  if (typeof record.lowInclusive !== "boolean" || typeof record.highInclusive !== "boolean") return undefined;
+  const numberOrNull = (item: unknown) => item === null || finite(item);
+  if (![record.value, record.low, record.high, record.tolerance].every(numberOrNull)) return undefined;
+  if (comparator === "between") {
+    if (!finite(record.low) || !finite(record.high) || record.low > record.high) return undefined;
+    if (record.tolerance !== null && (!finite(record.tolerance) || record.tolerance < 0)) return undefined;
+  } else if (!finite(record.value) || record.low !== null || record.high !== null) {
+    return undefined;
+  }
+  return {
+    comparator,
+    value: record.value as number | null,
+    low: record.low as number | null,
+    high: record.high as number | null,
+    lowInclusive: record.lowInclusive,
+    highInclusive: record.highInclusive,
+    tolerance: record.tolerance as number | null,
+    unit: "degC",
+  };
+}
