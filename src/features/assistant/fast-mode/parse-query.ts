@@ -2109,8 +2109,11 @@ export function parseQuery(question: string, context: ParseContext = {}): FastPl
   // read from the rest of the question
   // a count's follow-up («And between 2 and 4 °C yesterday?») changes its condition the same way
   const normalized = normalizeQuery(question);
+  // #2447 review: only a measurement count (readings, or a count's follow-up) has a value condition; «how many
+  // defrost cycles from 10 to 12» keeps its clock range
   const countQuestion =
-    COUNT_ASK.test(normalized) || (isSampleCount(context.previous) && FOLLOW_UP_START.test(normalized));
+    (COUNT_ASK.test(normalized) && SAMPLE_WORDS.test(normalized)) ||
+    (isSampleCount(context.previous) && FOLLOW_UP_START.test(normalized));
   const forPlan = countQuestion ? withoutValueRange(question) : question;
   const parsed = withQuantities(parsePlan(forPlan, context), forPlan, context);
   // #2440: a count's condition belongs to counts only; any other plan that inherited it is restricted by it (below)

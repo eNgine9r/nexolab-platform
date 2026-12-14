@@ -140,6 +140,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     );
     expect(text("скільки замірів при 2 °C і 4 °C")).toBe("problem:complex");
     expect(text("скільки замірів від 2 до 4 C")).toBe("2 ≤ t ≤ 4 °C");
+    // #2447 review: an unread second value refuses the condition; a range without a unit asks for °C
+    expect(text("How many temperature readings of CoolesSlim at 2 °C or 4 °C yesterday?")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів вище 8 °C або 10 °C")).toBe("problem:complex");
+    expect(text("скільки замірів між 2 і 4")).toBe("problem:unit");
     // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
     expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");

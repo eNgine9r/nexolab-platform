@@ -1850,6 +1850,10 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         followUp.predicate?.value === 2;
       expect([question, previousCabinetOnly]).toEqual([question, false]);
     }
+    // #2447 review: a clock range of another count is kept as its period
+    const defrost = parseQuery("How many defrost cycles of CoolesSlim from 10 to 12 yesterday?", CONTEXT);
+    expect(defrost.intent).toBe("defrost_events");
+    expect(defrost.timeRange).not.toMatchObject({ label: "вчора" });
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

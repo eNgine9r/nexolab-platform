@@ -178,9 +178,20 @@ const RANGE_SOURCE = String.raw`(?:(?<![\p{L}])(між|between|від|from|ді�
  */
 export function withoutValueRanges(question: string): string {
   return question.replace(new RegExp(RANGE_SOURCE, "giu"), (match, prefix: string | undefined, ...groups) => {
+    // #2447 review: only a range with a temperature unit is a value range; «from 10 to 12» may be clock hours
     const unit = groups[3] as string | undefined;
-    return prefix || unit ? " " : match;
+    void prefix;
+    return unit ? " " : match;
   });
+}
+
+/** How many temperature values with a unit the question states («2 °C», «4 градуси»). */
+function valuesWithUnit(text: string): number {
+  return [
+    ...text.matchAll(
+      new RegExp(String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`, "giu"),
+    ),
+  ].length;
 }
 
 const NEGATED_EQUALITY = new RegExp(
@@ -298,6 +309,8 @@ export function extractValuePredicate(question: string): PredicateResult {
   const range = new RegExp(RANGE_SOURCE, "iu").exec(text);
   if (range && (range[1] || range[5])) {
     if (range[6]) return { problem: "unit" };
+    // #2447 review: «між 2 і 4», «from 10 to 12» without a unit may be clock hours or degrees; the unit is asked for
+    if (!range[5]) return { problem: "unit" };
     // #2447 review: «2 °C and 4 °C» without «між», «від», «between» or «from» may list two values; it is never read as
     // the range between them
     if (!range[1] && /^\s+(?:і|й|та|and)\s+$/iu.test(range[3])) return { problem: "complex" };
@@ -335,6 +348,9 @@ export function extractValuePredicate(question: string): PredicateResult {
     return bareValue.test(text) ? { problem: "complex" } : null;
   }
   if (disjunction && all.length > 1) return { problem: "complex" };
+  // #2447 review: more temperature values with a unit than the clauses read («at 2 °C or 4 °C») leave a clause unread;
+  // the condition is refused, never applied in part
+  if (valuesWithUnit(text) > all.length) return { problem: "complex" };
   if (all.length === 1) return { predicate: single(all[0].kind, all[0].value, all[0].inclusive) };
   if (all.length === 2) {
     const lowerBound = all.find((bound) => bound.kind === "lower");
