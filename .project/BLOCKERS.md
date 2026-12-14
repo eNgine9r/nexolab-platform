@@ -1,3 +1,7 @@
+## 2026-12-14 — Profile release gate (#2450)
+
+No open software defect in the reviewed profile. The owner authorized the shared UI update subject to successful checks. Before switching, confirm the merged PR checks, verified ARM64 package and retained `ad41bb32` rollback identity. Keep the collector, Google gateway and database unchanged.
+
 ## 2026-12-14 — Entry artifact and site checks resolved (#2444)
 
 The packaging blocker in #2445 is resolved. Release `ad41bb32` passed preparation, activation and the two gateway checks. Retain the previous frontend for rollback. Actual Google identity enrollment and independent recovery remain outside this release.

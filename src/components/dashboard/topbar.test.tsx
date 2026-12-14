@@ -78,7 +78,7 @@ describe("Topbar operator actions", () => {
       />,
     );
     expect(screen.getByText("Оператор")).toBeInTheDocument();
-    expect(screen.getByText("viewer")).toBeInTheDocument();
+    expect(screen.getByText("Спостерігач")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Відкрити тривоги" })).not.toBeInTheDocument();
     fireEvent.change(screen.getByRole("combobox", { name: "Організація" }), { target: { value: "org-2" } });
     expect(select).toHaveBeenCalledExactlyOnceWith("org-2");
@@ -176,6 +176,70 @@ describe("Topbar operator actions", () => {
       />,
     );
     expect(screen.queryByRole("link", { name: "Відкрити тривоги" })).not.toBeInTheDocument();
+  });
+
+  it("presents the verified name and Ukrainian role without the seeded organization", () => {
+    const member = {
+      ...session.memberships[0],
+      organizationName: " Default   organization ",
+      roles: ["administrator" as const],
+    };
+    const identity = { ...session.identity, displayName: "Наталія Левчук" };
+    render(
+      <Topbar
+        title="Огляд"
+        onMenuOpen={vi.fn()}
+        securitySession={{ ...session, identity, memberships: [member] }}
+        selectedMembership={member}
+        onOrganizationChange={vi.fn()}
+        onSignOut={vi.fn()}
+      />,
+    );
+    const name = screen.getByText("Наталія Левчук");
+    expect(name.closest("[data-organization-id]")).toHaveAttribute("data-organization-id", "org-1");
+    expect(screen.getByText("НЛ")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByText("Адміністратор")).toBeVisible();
+    expect(screen.queryByText(/default organization|administrator/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Вийти з NEXOLAB" })).toBeEnabled();
+  });
+
+  it("uses the verified email without inventing a role", () => {
+    const member = { ...session.memberships[0], organizationName: "Default organization", roles: [] };
+    const identity = { ...session.identity, displayName: null, email: "olha@example.test" };
+    render(
+      <Topbar
+        title="Огляд"
+        onMenuOpen={vi.fn()}
+        securitySession={{ ...session, identity, memberships: [member] }}
+        selectedMembership={member}
+      />,
+    );
+    expect(screen.getByText("olha@example.test")).toBeVisible();
+    expect(screen.getByText("O")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.queryByText(/Спостерігач|Default organization/)).not.toBeInTheDocument();
+  });
+
+  it("keeps a distinct seed choice and the original membership IDs when switching", () => {
+    const members = session.memberships.map((member, i) => ({
+      ...member,
+      organizationName: i ? "Основна організація" : "Default organization",
+    }));
+    const select = vi.fn();
+    render(
+      <Topbar
+        title="Огляд"
+        onMenuOpen={vi.fn()}
+        securitySession={{ ...session, memberships: members }}
+        selectedMembership={members[1]}
+        onOrganizationChange={select}
+      />,
+    );
+    expect(screen.getByRole("option", { name: "Основна організація (org-1)" })).toHaveValue("org-1");
+    expect(screen.getByRole("option", { name: "Основна організація" })).toHaveValue("org-2");
+    expect(screen.queryByText(/default organization/i)).not.toBeInTheDocument();
+    fireEvent.change(screen.getByRole("combobox", { name: "Організація" }), { target: { value: "org-1" } });
+    expect(select).toHaveBeenCalledExactlyOnceWith("org-1");
   });
 
   it("shows a single organization as context without a redundant selector", () => {

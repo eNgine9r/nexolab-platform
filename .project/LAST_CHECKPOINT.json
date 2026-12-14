@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T10:30:00Z",
+  "timestamp": "2026-12-14T08:43:37Z",
   "actor": "Codex",
-  "event": "Product Owner priority 2026-12-14: NEXOLAB Contextual AI Assistant (#2440 → #2441 → #2442). #2438 merged (db17ee8e). #2440 in PR #2447 (conditional measurement counts), review fixes applied. Parallel session: The unified entry and loading animation are live on the shared frontend (#2444). The existing Google access gate and LAN session checks remain in place.",
+  "event": "Verified the operator profile UI and isolated ARM64 package (#2450, PR #2451). No live change in this checkpoint. Product Owner priority 2026-12-14: NEXOLAB Contextual AI Assistant (#2440 → #2441 → #2442). #2438 merged (db17ee8e). #2440 in PR #2447 (conditional measurement counts), review fixes applied. Parallel session: The unified entry and loading animation are live on the shared frontend (#2444). The existing Google access gate and LAN session checks remain in place.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Assistant: merge #2447 after GREEN CI and Codex review; then #2441 (global contextual panel) and #2442 (model explainer, truthful status, LAN option for approval). Operator acceptance of the assistant on the live ad41bb32 (eight questions, redesign sheet) still pending on site. Other session: No remaining entry rollout step under #2444. Keep the retained rollback release. Signed-in Google association and the physical offline rehearsal remain separate. Continue the previously planned operator acceptance and AI-10 (#2287) on the current release.",
+  "next_action": "Confirm final PR checks and merge #2451. The owner approved the shared frontend release after CI, artifact and rollback verification. Recheck site identity and use only the isolated profile revision. Assistant: merge #2447 after GREEN CI and Codex review; then #2441 (global contextual panel) and #2442 (model explainer, truthful status, LAN option for approval). Operator acceptance of the assistant on the live ad41bb32 (eight questions, redesign sheet) still pending on site. Other session: No remaining entry rollout step under #2444. Keep the retained rollback release. Signed-in Google association and the physical offline rehearsal remain separate. Continue the previously planned operator acceptance and AI-10 (#2287) on the current release.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6999,5 +6999,15 @@
     },
     "live_on_installation": "ad41bb32 / h3EZdJmhdfh0MZyxPTphp (entry release #2444, assistant on; rollback f896f8b2 / DAzOp9KloHNSRkmgqe5Ox); it predates #2438, so none of #2438, #2440 is deployed",
     "model": "no model accepted on the Pi (AI-03 #2280); Qwen3-1.7B Q3_K_M is a LAN candidate only, not accepted"
+  },
+  "operator_profile_2450": {
+    "source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+    "build_id": "AIMkWFI58z2hZ09x2omDA",
+    "package_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+    "workflow_run": 49244419054,
+    "artifact": 16729619550,
+    "ci_run": 49244371597,
+    "installed_baseline": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+    "verification": "ARM64 source, build, SHA-256, 12 manifest items, public and same-origin runtime contracts verified. Rollback and live identity must match before site activation."
   }
 }
