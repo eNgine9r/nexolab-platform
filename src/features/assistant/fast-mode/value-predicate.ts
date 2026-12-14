@@ -388,7 +388,11 @@ function extractFromText(text: string): PredicateResult {
       String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`,
       "iu",
     );
-    return bareValue.test(text) ? { problem: "complex" } : null;
+    if (bareValue.test(text)) return { problem: "complex" };
+    // #2447 review: «at 4 K», «при 4 K» state a value in another unit; it is refused, never dropped for an
+    // unconditional count
+    const otherValue = new RegExp(String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${OTHER_UNIT}`, "iu");
+    return otherValue.test(text) ? { problem: "unit" } : null;
   }
   if (disjunction && all.length > 1) return { problem: "complex" };
   // #2447 review: more temperature values with a unit than the clauses read («at 2 °C or 4 °C») leave a clause unread;

@@ -2055,7 +2055,10 @@ function sampleCountPlan(
   const sensorRef =
     result.sensorRef ??
     (followUp && !result.equipmentRef && !ALL_SENSORS.test(text) ? (previous?.sensorRef ?? null) : null);
-  const equipmentRef = result.equipmentRef ?? (followUp ? (previous?.equipmentRef ?? null) : null);
+  // #2447 review: a follow-up naming another sensor («And for sensor 115-2?») looks the sensor up on every cabinet, as
+  // the parser does; the previous cabinet is inherited only when no new sensor is named
+  const equipmentRef =
+    result.equipmentRef ?? (followUp && !result.sensorRef ? (previous?.equipmentRef ?? null) : null);
   // a value range is the condition, never the period
   const ownPeriod = periodOf(withoutValueRange(question), context);
   const ownRange = ownPeriod && ownPeriod.type !== "invalid_date" ? result.timeRange : null;

@@ -1911,6 +1911,17 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("А скільки часу за останні 6 годин?", { ...CONTEXT, previous: plain }).intent).toBe(
       "clarify",
     );
+    // #2447 review: a follow-up naming another sensor does not keep the previous cabinet
+    const aboveFive = parseQuery(
+      "How many temperature readings of CoolesSlim above 5 °C yesterday?",
+      CONTEXT,
+    );
+    const otherSensor = parseQuery("And for sensor 115-2?", { ...CONTEXT, previous: aboveFive });
+    expect(otherSensor).toMatchObject({ sensorRef: "115-2", aggregation: ["count"] });
+    expect(otherSensor.equipmentRef ?? null).toBeNull();
+    expect(parseQuery("And below 0 °C?", { ...CONTEXT, previous: aboveFive }).equipmentRef).toBe(
+      aboveFive.equipmentRef,
+    );
     // #2447 review: episodes after an unconditional count are asked about; a range condition in a follow-up is kept
     expect(parseQuery("And how many episodes yesterday?", { ...CONTEXT, previous: plain }).intent).toBe(
       "clarify",
