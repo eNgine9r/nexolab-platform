@@ -1,3 +1,11 @@
+## 2026-12-14 — Monitoring entry and loading feedback (#2437)
+
+The session check, access prompts, local form and Google completion now use the gateway design. Six full-page fallbacks use the same loading signal. Submission and stream connection use a compact signal. The public gateway remains independent. No auth contract or deployment changed.
+
+- Verified on source tree `687dbd0784a5cad2d9b3e93f2924651ea025fbc5` under `src/` with 133 targeted tests and a production build on Node 22.23.1.
+- Chromium on loopback at 1440, 390 and 320 px checked motion, keyboard pause/resume, reduced motion, retry, denial, return path and Google account switch with synthetic replies and no external requests.
+- Read-only identity checks found `f896f8b2` on LAN and the frontend listener. This candidate has no site acceptance. Check the PR for required CI and review before a separate frontend release.
+
 ## 2026-12-14 (06:45 UTC) — AI Assistant activated: `f896f8b2` live on LAN and `:443`
 
 - **Broker upgrade.** The owner installed `broker-1.20.1-gate-097af75a`: `broker.list` reports 1.20.1 (receipt 1164), deploy tool sha256 `3c507d9e…` (the #2429 pin).

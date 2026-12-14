@@ -1,7 +1,9 @@
 "use client";
 
-import { LoaderCircle, LockKeyhole, LogIn, RotateCcw, WifiOff } from "lucide-react";
+import { LogIn, RotateCcw } from "lucide-react";
 
+import { EntryStatus, LoginCard } from "@/components/security/login-card";
+import styles from "@/components/security/login-card.module.css";
 import { LoginReturnLink } from "@/components/security/login-return-link";
 import type { SecuritySessionDiagnostics } from "@/features/security/security-session";
 import type { DashboardSecurityErrorCode } from "@/hooks/use-dashboard-security";
@@ -50,53 +52,58 @@ function gateCopy(state: SecurityGateState, code: DashboardSecurityErrorCode | n
   };
 }
 
-const primaryAction =
-  "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white transition hover:bg-blue-500 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cyan-300";
-
 // Never put server text, hostnames or technical diagnostics on the entry screen.
 export function SecurityGate({ state, errorCode, onRetry }: SecurityGateProps) {
   const { title, detail } = gateCopy(state, errorCode);
   const loading = state === "loading";
   const canSignIn = state === "unauthenticated" || state === "forbidden";
-  const Icon = loading ? LoaderCircle : canSignIn ? LockKeyhole : WifiOff;
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-[#06142a] p-5 text-center text-slate-100">
-      <section aria-live="polite" className="w-full max-w-sm">
-        <p className="text-xl font-semibold tracking-[0.24em] text-white">NEXOLAB</p>
-        <div className="mx-auto mt-8 grid size-12 place-items-center rounded-2xl bg-cyan-400/10 text-cyan-200">
-          <Icon aria-hidden="true" className={loading ? "size-6 motion-safe:animate-spin" : "size-6"} />
+    <LoginCard>
+      <EntryStatus title={title} pending={loading} detail={detail} />
+      {!loading && (
+        <div className={styles.actions}>
+          {canSignIn &&
+            (errorCode === "GOOGLE_SIGN_IN_REQUIRED" ? (
+              <a href="/login/google" className={styles.primary}>
+                <GoogleMark />
+                Продовжити з Google
+              </a>
+            ) : (
+              <LoginReturnLink className={styles.primary}>
+                <LogIn aria-hidden="true" className="size-5" />
+                {state === "forbidden" ? "Змінити обліковий запис" : "Увійти"}
+              </LoginReturnLink>
+            ))}
+          <button type="button" onClick={onRetry} className={canSignIn ? styles.secondary : styles.primary}>
+            <RotateCcw aria-hidden="true" className="size-4" />
+            Повторити перевірку
+          </button>
         </div>
-        <h1 className="mt-4 text-xl font-semibold">{title}</h1>
-        {detail && <p className="mt-2 text-sm leading-6 text-slate-300">{detail}</p>}
-        {!loading && (
-          <div className="mt-6 space-y-2">
-            {canSignIn &&
-              (errorCode === "GOOGLE_SIGN_IN_REQUIRED" ? (
-                <a href="/login/google" className={primaryAction}>
-                  Продовжити з Google
-                </a>
-              ) : (
-                <LoginReturnLink className={primaryAction}>
-                  <LogIn aria-hidden="true" className="size-4" />
-                  {state === "forbidden" ? "Змінити обліковий запис" : "Увійти"}
-                </LoginReturnLink>
-              ))}
-            <button
-              type="button"
-              onClick={onRetry}
-              className={
-                canSignIn
-                  ? "inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm text-cyan-200 hover:underline focus-visible:outline-2 focus-visible:outline-cyan-300"
-                  : primaryAction
-              }
-            >
-              <RotateCcw aria-hidden="true" className="size-4" />
-              Повторити перевірку
-            </button>
-          </div>
-        )}
-      </section>
-    </main>
+      )}
+    </LoginCard>
+  );
+}
+
+function GoogleMark() {
+  return (
+    <svg className="size-[21px] shrink-0" viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.37 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59A14.4 14.4 0 0 1 9.77 24c0-1.6.28-3.15.76-4.59l-7.98-6.19A23.99 23.99 0 0 0 0 24c0 3.88.93 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.46-4.92 2.31-8.16 2.31-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
   );
 }

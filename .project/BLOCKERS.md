@@ -1,3 +1,7 @@
+## 2026-12-14 — Entry presentation (#2437)
+
+No new software dependency. The local browser checks used synthetic auth responses. Site acceptance requires a reviewed ARM64 frontend build, a verified rollback path and separate owner approval. The existing Google session rollout remains independent.
+
 ## 2026-12-13 — Site activation remains pending (#1428, #2387)
 
 #2393 resolved the manual local restore failure. The owner chose manual runs only. Do not count the manual run as nightly evidence or an independent recovery. The encrypted key copy is owner-confirmed. An off-device archive and independent restore remain unverified. See #2394 for live image reads.
