@@ -12,6 +12,7 @@ import {
 } from "@/features/assistant/client/use-assistant-dialogue";
 import { contextChips, contextKey, hasUsableContext } from "@/features/assistant/context/page-context";
 import { usePageContext } from "@/features/assistant/context/page-context-store";
+import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
 
 import { AssistantReplyCard } from "./assistant-reply-card";
 
@@ -55,11 +56,13 @@ export function AssistantPanel({
   createRunner,
   credentialProvider,
 }: AssistantPanelProps) {
+  const displayTimeZone = useDisplayTimeZone();
   const dialogue = useAssistantDialogue({
     organizationId,
     createRunner,
     credentialProvider,
     lazyEquipment: true,
+    timeZone: displayTimeZone,
   });
   const page = usePageContext();
   const [usePage, setUsePage] = useState(true);

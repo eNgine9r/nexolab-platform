@@ -86,6 +86,8 @@ export function useAssistantDialogue(options: {
   credentialProvider?: CredentialProviderFactory;
   /** #2441: the page panel reads nothing until the first question; the equipment list is read then. */
   lazyEquipment?: boolean;
+  /** #2453 review: the operator's display time zone; calendar words («сьогодні», «вчора») are read in it. */
+  timeZone?: string;
 }) {
   const createRunner = options.createRunner ?? defaultToolRunnerFactory;
   const credentialProvider = options.credentialProvider ?? createRuntimeCredentialProvider;
@@ -106,6 +108,7 @@ export function useAssistantDialogue(options: {
   // #2441: the cabinet of the page the previous question was asked on; another one starts a new conversation
   const lastPageEquipment = useRef<string | null | undefined>(undefined);
   const lazyEquipment = options.lazyEquipment === true;
+  const displayTimeZone = options.timeZone ?? "Europe/Kyiv";
 
   useEffect(() => {
     if (lazyEquipment) return;
@@ -245,7 +248,7 @@ export function useAssistantDialogue(options: {
             currentEquipment: current?.name ?? null,
             // #2284 review: names are not unique; the cabinet is read by its id
             currentEquipmentId: preferredId,
-            timeZone: pageContext?.range?.timeZone ?? "Europe/Kyiv",
+            timeZone: pageContext?.range?.timeZone ?? displayTimeZone,
             // #2441: a question that names no period is about the period the page shows
             ...(pageContext?.range ? { pageRange: pageContext.range } : {}),
             conversation: conversation.current,
@@ -274,7 +277,16 @@ export function useAssistantDialogue(options: {
         if (active.current === controller) active.current = null;
       }
     },
-    [createRunner, credentialProvider, equipment, lazyEquipment, loaded, organizationId, selected],
+    [
+      createRunner,
+      credentialProvider,
+      displayTimeZone,
+      equipment,
+      lazyEquipment,
+      loaded,
+      organizationId,
+      selected,
+    ],
   );
 
   return {
