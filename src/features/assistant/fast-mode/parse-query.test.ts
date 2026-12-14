@@ -1807,6 +1807,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       const restricted = parseQuery(question, CONTEXT);
       expect([question, restricted.unsupported?.includes("condition") ?? false]).toEqual([question, true]);
     }
+    // #2447 review: a value range is a condition, never a period; the calendar day is still read
+    for (const question of [
+      "Скільки замірів температури вітрини між 2 і 4 °C вчора?",
+      "how many temperature readings of CoolesSlim between 2 and 4 °C yesterday",
+    ]) {
+      const range = parseQuery(question, CONTEXT);
+      expect([question, range.intent, range.aggregation]).toEqual([
+        question,
+        "temperature_statistics",
+        ["count"],
+      ]);
+      expect(range.timeRange).toMatchObject({ type: "absolute", label: "вчора" });
+      expect(range.predicate).toMatchObject({ comparator: "between", low: 2, high: 4 });
+    }
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

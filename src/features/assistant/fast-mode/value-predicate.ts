@@ -79,6 +79,7 @@ function comparatorBounds(text: string): {
   otherUnit: boolean;
   leftover: boolean;
   negated: boolean;
+  rest: string;
 } {
   const bounds: Bound[] = [];
   let otherUnit = false;
@@ -149,7 +150,7 @@ function comparatorBounds(text: string): {
   // comparator; the condition is refused
   const negated = NEGATED_COMPARATOR.test(rest);
   const leftover = LEFTOVER.test(rest) || negated;
-  return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit, leftover, negated };
+  return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit, leftover, negated, rest };
 }
 
 /** A value in words («five», «п'ять», «мінус два»): never read as a number here, so a condition with it is refused. */
@@ -169,6 +170,11 @@ const NEGATED_EQUALITY = new RegExp(
   String.raw`(?:(?<![\p{L}])(?:не\s+(?:дорівн\p{L}*|рівн\p{L}*|точно)|не\s+(?:був|була|було|були|становил\p{L}*|склад\p{L}*)\s+[-−+]?\d|not\s+(?:equal\p{L}*|exactly)|(?:was|were|is|are)\s+not\s+[-−+]?\d|(?:wasn't|weren't|isn't|aren't)\s+[-−+]?\d)|!=|≠|<>)`,
   "iu",
 );
+
+/** «не між 2 і 4», «not between 2 and 4»: a negation right before a range or tolerance. */
+function negatedBefore(text: string, start: number): boolean {
+  return /(?<![\p{L}])(?:не|not|ні)\s*$/u.test(text.slice(0, start));
+}
 
 /** Whether the text outside a matched range or tolerance states another condition. */
 function hasOtherCondition(text: string, start: number, length: number): boolean {
@@ -246,8 +252,12 @@ export function extractValuePredicate(question: string): PredicateResult {
   ).exec(text);
   if (tolerance) {
     if (tolerance[3]) return { problem: "unit" };
-    // #2447 review: another condition beside the tolerance is never dropped
-    if (disjunction || hasOtherCondition(text, tolerance.index, tolerance[0].length))
+    // #2447 review: another condition beside the tolerance is never dropped; «не 25 ± 0,5» excludes it
+    if (
+      disjunction ||
+      negatedBefore(text, tolerance.index) ||
+      hasOtherCondition(text, tolerance.index, tolerance[0].length)
+    )
       return { problem: "complex" };
     const centre = parseNumber(tolerance[1]);
     const width = parseNumber(tolerance[2]);
@@ -262,16 +272,24 @@ export function extractValuePredicate(question: string): PredicateResult {
   ).exec(text);
   if (range && (range[1] || range[4])) {
     if (range[5]) return { problem: "unit" };
-    // #2447 review: another condition beside the range is never dropped
-    if (disjunction || hasOtherCondition(text, range.index, range[0].length)) return { problem: "complex" };
+    // #2447 review: another condition beside the range is never dropped; «не між 2 і 4» excludes the range
+    if (
+      disjunction ||
+      negatedBefore(text, range.index) ||
+      hasOtherCondition(text, range.index, range[0].length)
+    ) {
+      return { problem: "complex" };
+    }
     const low = parseNumber(range[2]);
     const high = parseNumber(range[3]);
     if (low === null || high === null) return { problem: "unreadable" };
     return { predicate: between(low, high, !exclusive, !exclusive) };
   }
-  const { bounds, otherUnit, leftover, negated } = comparatorBounds(text);
+  const { bounds, otherUnit, leftover, negated, rest } = comparatorBounds(text);
   if (otherUnit) return { problem: "unit" };
   if (leftover) return { problem: bounds.length || negated ? "complex" : "unreadable" };
+  // #2447 review: a stated value beside a bound («below 0 °C or at 4 °C») is a second clause, never dropped
+  if (bounds.length && statedValue(rest) !== null) return { problem: "complex" };
   const stated = bounds.length ? null : statedValue(text);
   const all = stated ? [stated] : bounds;
   if (!all.length) {

@@ -1911,6 +1911,14 @@ const COUNTABLE_INTENTS = new Set<FastIntent>([
   "current_readings",
 ]);
 
+/** The question without a value range that ends in a temperature unit («між 2 і 4 °C», «from 2 to 4 degrees»). */
+function withoutValueRange(question: string): string {
+  return question.replace(
+    /(?<![\p{L}])(?:між|between|від|from|у\s+діапазоні|в\s+діапазоні|in\s+the\s+range(?:\s+of)?)\s+[-−+]?\d+(?:[.,]\d+)?\s*(?:°\s*[cсCС]?|℃|градус\p{L}*|degrees?)?\s*(?:і|й|та|and|до|to|-|–|—|…|\.\.)\s*[-−+]?\d+(?:[.,]\d+)?\s*(?:°\s*[cсCС]|℃|градус\p{L}*(?:\s+цельсія)?|degrees?(?:\s+celsius)?|celsius)(?![\p{L}])/giu,
+    " ",
+  );
+}
+
 /** A plan that counts measurements. */
 export function isSampleCount(plan: FastPlan | null | undefined): boolean {
   return (
@@ -2088,7 +2096,10 @@ function followsCountCondition(question: string, text: string, context: ParseCon
 
 /** The plan of one question. `context.previous` turns a short follow-up into a change of the previous plan. */
 export function parseQuery(question: string, context: ParseContext = {}): FastPlan {
-  const parsed = withQuantities(parsePlan(question, context), question, context);
+  // #2447 review: a value range in °C («між 2 і 4 °C вчора») is a condition of a count, never a period; the period is
+  // read from the rest of the question
+  const forPlan = COUNT_ASK.test(normalizeQuery(question)) ? withoutValueRange(question) : question;
+  const parsed = withQuantities(parsePlan(forPlan, context), forPlan, context);
   // #2440: a count's condition belongs to counts only; any other plan that inherited it is restricted by it (below)
   const { unsupported: _previousUnsupported, predicate: inheritedPredicate, ...result } = parsed;
   void _previousUnsupported;
