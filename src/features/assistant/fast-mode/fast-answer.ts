@@ -876,12 +876,17 @@ export type FastAnswerOptions = ParseContext & {
  * («проаналізуй ці дані» on a chart), labelled as the page's period, instead of the last 24 hours. A named period, a
  * follow-up's inherited period and a present-time question are left as they are.
  */
-export function withPageRange(plan: FastPlan, pageRange: PageRange | null | undefined): FastPlan {
+export function withPageRange(
+  plan: FastPlan,
+  pageRange: PageRange | null | undefined,
+  inheritedDefault = false,
+): FastPlan {
   if (!plan.timeRange) return plan;
   // #2453 review: a period a follow-up inherited from the page is the page's, not the operator's: it follows the
   // range the page shows now, and without one it is the default again; a period the operator named stays
   const fromPage = plan.timeRange.type === "absolute" && plan.timeRange.label.startsWith(PAGE_RANGE_PREFIX);
-  if (!plan.assumedPeriod && !fromPage) return plan;
+  // #2453 review: so is the default «last 24 hours» a follow-up inherited from a question that named no period
+  if (!plan.assumedPeriod && !fromPage && !inheritedDefault) return plan;
   if (!pageRange) {
     return fromPage ? { ...plan, timeRange: { type: "relative", hours: 24 }, assumedPeriod: true } : plan;
   }
@@ -892,13 +897,30 @@ export function withPageRange(plan: FastPlan, pageRange: PageRange | null | unde
   };
 }
 
+/**
+ * #2453 review: whether the plan's period is the default a previous question assumed, carried over by a follow-up
+ * that names no period of its own (the parser marks such an inherited period as named).
+ */
+function inheritsAssumedPeriod(plan: FastPlan, question: string, options: FastAnswerOptions): boolean {
+  const previous = options.previous;
+  if (!previous?.assumedPeriod || !previous.timeRange || !plan.timeRange) return false;
+  if (JSON.stringify(plan.timeRange) !== JSON.stringify(previous.timeRange)) return false;
+  const own = parseQuery(question, { ...options, previous: null, currentEquipment: null });
+  return own.assumedPeriod || own.timeRange === null;
+}
+
 /** Answers one question in Fast Mode. Never calls a language model and never writes anything. */
 export async function answerFastQuery(
   question: string,
   run: ToolRunner,
   options: FastAnswerOptions = {},
 ): Promise<FastAnswer> {
-  return answerPlan(withPageRange(parseQuery(question, options), options.pageRange), run, options);
+  const plan = parseQuery(question, options);
+  return answerPlan(
+    withPageRange(plan, options.pageRange, inheritsAssumedPeriod(plan, question, options)),
+    run,
+    options,
+  );
 }
 
 /**

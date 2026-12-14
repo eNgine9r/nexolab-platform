@@ -1482,6 +1482,30 @@ describe("the page's period (#2441)", () => {
     });
   });
 
+  it("puts the page's range in place of a default period a follow-up inherited (#2453 review)", async () => {
+    // asked on a cabinet tab without charts: no page range, the default 24 hours
+    const first = fakeTools();
+    const asked = await answerFastQuery("Яка максимальна температура вітрини?", first.run, OPTIONS);
+    expect(asked.plan.assumedPeriod).toBe(true);
+    // the operator opens the charts with another interval and asks a follow-up that names no period
+    const followUp = fakeTools();
+    await answerFastQuery("А мінімальна?", followUp.run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+      previous: asked.plan,
+    });
+    expect(followUp.calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
+      timeRange: { type: "absolute", from: PAGE.from, to: PAGE.to },
+    });
+    // the analysis follow-up the parser marks as named still takes the page's range
+    const analysis = await answerFastQuery("Проаналізуй ці дані", fakeTools().run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+      previous: asked.plan,
+    });
+    expect(analysis.plan.timeRange).toMatchObject({ type: "absolute", from: PAGE.from, to: PAGE.to });
+  });
+
   it("keeps a named period and a present-time question as they are", async () => {
     const named = fakeTools();
     await answerFastQuery("Яка максимальна температура вітрини за добу?", named.run, {
