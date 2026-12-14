@@ -1883,6 +1883,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       predicate: { comparator: "between", low: 2, high: 4 },
     });
     expect(share.timeRange).toMatchObject({ label: "вчора" });
+    // #2447 review: invalid readings or a count with a statistic are asked about, never answered in part
+    for (const question of [
+      "How many invalid temperature readings of CoolesSlim yesterday?",
+      "Скільки недійсних замірів вітрини за добу?",
+      "How many temperature readings of CoolesSlim above 5 °C and their average yesterday?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).intent]).toEqual([question, "clarify"]);
+    }
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

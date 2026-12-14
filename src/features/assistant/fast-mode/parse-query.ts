@@ -2019,6 +2019,34 @@ function sampleCountPlan(
     });
   }
   if (!samples && !followUp && !(SHARE_ASK.test(text) && conditionNamed)) return null;
+  // #2447 review: «скільки недійсних замірів», «how many invalid readings» ask for the records a count excludes; they are
+  // named in the count's «Відкинуто» line, never answered with the valid readings
+  if (
+    /(?<![\p{L}])(?:недійсн\p{L}*|помилков\p{L}*|з\s+помилкою|застаріл\p{L}*|invalid|erroneous|bad|stale|faulty)(?![\p{L}])/iu.test(
+      text,
+    )
+  ) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "The assistant counts valid readings; the invalid records it excludes are listed in the answer to «how many readings …» and are not counted separately."
+          : "Асистент рахує дійсні заміри; недійсні записи він показує у відповіді на «скільки замірів …» як відкинуті й окремо не рахує.",
+    });
+  }
+  // #2447 review: a count together with a statistic («… above 5 °C and their average») is two answers; neither is
+  // given in part
+  if (aggregationsOf(text).some((aggregation) => aggregation !== "count") || STATISTICS.test(text)) {
+    return plan({
+      intent: "clarify",
+      lang,
+      reason:
+        lang === "en"
+          ? "Please ask for the number of readings and for the statistic (average, minimum, maximum) in separate questions."
+          : "Запитайте, будь ласка, окремо про кількість замірів і окремо про статистику (середнє, мінімум, максимум).",
+    });
+  }
   // #2447 review: «А всі датчики?» widens the count to the cabinet; the previous sensor is not inherited
   const sensorRef =
     result.sensorRef ??
