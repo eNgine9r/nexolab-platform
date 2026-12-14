@@ -385,7 +385,7 @@ function extractFromText(text: string): PredicateResult {
   }
   // #2447 review: a Fahrenheit or kelvin value is never counted on the Celsius scale
   if (
-    /(?:°\s*f(?![\p{L}])|℉|fahrenheit|фаренгейт\p{L}*|kelvin\p{L}*|кельвін\p{L}*|(?:degrees?|градус\p{L}*)\s+[fkк](?![\p{L}])|(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)?\s*f(?![\p{L}\p{N}]))/u.test(
+    /(?:°\s*[fkк](?![\p{L}])|℉|\u212a|fahrenheit|фаренгейт\p{L}*|kelvin\p{L}*|кельвін\p{L}*|(?:degrees?|градус\p{L}*)\s+[fkк](?![\p{L}])|(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)?\s*f(?![\p{L}\p{N}]))/u.test(
       text,
     )
   ) {

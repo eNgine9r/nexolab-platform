@@ -227,6 +227,8 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "problem:unit",
     );
     expect(text("Скільки замірів вище 32 градуси F?")).toBe("problem:unit");
+    expect(text("How many temperature readings of CoolesSlim above 277 °K yesterday?")).toBe("problem:unit");
+    expect(text("Скільки замірів нижче 270 °К?")).toBe("problem:unit");
     expect(text("How many temperature readings of CoolesSlim without exceeding 5 °C yesterday?")).toMatch(
       /^problem:/u,
     );
