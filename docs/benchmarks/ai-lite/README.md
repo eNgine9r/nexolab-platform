@@ -286,7 +286,7 @@ each of them: the scope sits at `MemoryHigh`. **No OOM kill occurred in any run.
 | UD-IQ2_M unsloth               | q8_0, 1     | 49290485869 | 726           | 18,974        | 4.78     | 19 / 19          | 100 %                            | 73.7 %   | 26.4 / 42.6 s |
 
 A failed or timed-out request counts against fidelity and required numbers, as in AI-03. Latency is over the answered
-requests.
+requests. Tokens/s is the median generation speed from llama.cpp's own timings.
 
 **The same flags without limits** separate the model's quality from the limits (2 threads). Where both runs
 answered, the answers were word for word the same with and without the limits. The limits cost time, not wording.
