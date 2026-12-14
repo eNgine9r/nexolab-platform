@@ -164,7 +164,7 @@ test("enforces authenticated organization roles and immutable audit attribution"
     const page = await context.newPage();
     try {
       await openEquipment(page);
-      await expectAccessRole(page, "viewer");
+      await expectAccessRole(page, "Спостерігач");
       await expect(page.getByRole("button", { name: /^Редагувати схему(?: та датчики)?$/ })).toBeHidden();
 
       const draftResponse = await context.request.get(
@@ -191,7 +191,7 @@ test("enforces authenticated organization roles and immutable audit attribution"
     const page = await context.newPage();
     try {
       await openEquipment(page);
-      await expectAccessRole(page, "operator");
+      await expectAccessRole(page, "Оператор");
       await expect(
         page.getByRole("button", { name: /^Редагувати схему(?: та датчики)?$/ }).first(),
       ).toBeVisible();
@@ -231,7 +231,7 @@ test("enforces authenticated organization roles and immutable audit attribution"
     const page = await context.newPage();
     try {
       await openEquipment(page);
-      await expectAccessRole(page, "engineer");
+      await expectAccessRole(page, "Інженер");
 
       const imageUploadPromise = page.waitForResponse(
         (response) =>

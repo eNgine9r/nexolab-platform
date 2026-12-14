@@ -210,6 +210,23 @@
       "scope": "Complete the existing runtime adapter (#2347/#2281/#2282): same-origin authenticated route, bounded verified facts only, truthful status (absent/no_model/ready/busy/refused/error), cancellation and fallback. No model is accepted on the Pi (AI-03 #2280); limits unchanged (1 core, MemoryMax 1 GiB, swap 0, reserve ≥ 512 MiB). Optional LAN inference path prepared for separate approval only."
     },
     {
+      "issue": 2450,
+      "title": "Present the signed-in operator without the default organization placeholder",
+      "branch": "feat/2450-operator-profile",
+      "lifecycle": "needs_validation",
+      "scope": "Shared header identity and sign-out, settings, scheme access information, Ukrainian role labels and regression checks. Preserve real organizations, exact membership IDs and pending action guards.",
+      "evidence": {
+        "source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+        "build_id": "AIMkWFI58z2hZ09x2omDA",
+        "package_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+        "workflow_run": 49244419054,
+        "artifact": 16729619550,
+        "ci_run": 49244371597,
+        "installed_baseline": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+        "verification": "ARM64 source, build, SHA-256, 12 manifest items, public and same-origin runtime contracts verified. Rollback and live identity must match before site activation."
+      }
+    },
+    {
       "issue": 2444,
       "title": "Release the monitoring entry and pending signal on both gateways",
       "branch": "docs/2444-entry-release-evidence",
