@@ -629,6 +629,14 @@ type RefrigerationMetricsPeriod = {
 };
 
 function stepText(minutes: number, lang: "uk" | "en"): string {
+  // #2438 review: steps of several whole days for many circuits over a long period
+  if (minutes > 1440 && minutes % 1440 === 0) {
+    const days = minutes / 1440;
+    if (lang === "en") return `${days} days`;
+    const lastTwo = days % 100;
+    const last = days % 10;
+    return `${days} ${last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? "доби" : "діб"}`;
+  }
   if (minutes % 60 === 0) {
     const hours = minutes / 60;
     return lang === "uk" ? `${hours} год` : `${hours} h`;

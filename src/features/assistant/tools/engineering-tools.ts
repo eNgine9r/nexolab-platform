@@ -59,7 +59,7 @@ import {
   isRawHistoryMetric,
   type AssistantCredentials,
 } from "./read-only-fetch";
-import { resolveTimeRange, type ResolvedTimeRange } from "./time-range";
+import { MAX_RANGE_DAYS, resolveTimeRange, type ResolvedTimeRange } from "./time-range";
 import { seriesPoints, type SeriesPoint } from "./series-points";
 
 export const TOOL_ALGORITHM_VERSION = "assistant-tools/v1";
@@ -1170,8 +1170,25 @@ export async function getRefrigerationMetrics(
 /** #2283 (AI-06): at most this many moments of one circuit, and this many derived reads, for one answer. */
 export const DERIVED_PERIOD_MAX_MOMENTS = 49;
 export const DERIVED_PERIOD_MAX_READS = 98;
-/** Whole steps the moments are placed on (minutes, UTC); the smallest one that fits the limits is used. */
-const DERIVED_PERIOD_STEPS_MINUTES = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440] as const;
+/**
+ * Whole steps the moments are placed on (minutes, UTC); the smallest one that fits the limits is used. Whole days up
+ * to the longest period follow, so that a 31-day period of a cabinet with many circuits still fits the read budget
+ * (#2438 review).
+ */
+const DERIVED_PERIOD_STEPS_MINUTES: readonly number[] = [
+  1,
+  2,
+  5,
+  10,
+  15,
+  30,
+  60,
+  120,
+  180,
+  360,
+  720,
+  ...Array.from({ length: MAX_RANGE_DAYS }, (_, index) => (index + 1) * 1440),
+];
 
 /**
  * The moments of a period: every whole step (in UTC) from its start to its end, both included, with the smallest step

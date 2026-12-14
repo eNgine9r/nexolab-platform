@@ -2,12 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   ASSISTANT_TOOLS,
+  DERIVED_PERIOD_MAX_MOMENTS,
+  DERIVED_PERIOD_MAX_READS,
+  derivedPeriodMoments,
   getCompressorRuntime,
   getEnergyConsumption,
   getRefrigerationMetrics,
   getRefrigerationMetricsPeriod,
-  derivedPeriodMoments,
-  DERIVED_PERIOD_MAX_MOMENTS,
   runAssistantTool,
   type ToolContext,
 } from "./engineering-tools";
@@ -1051,6 +1052,19 @@ describe("refrigeration metrics over a period (#2283, AI-06)", () => {
     );
     expect(month?.stepMinutes).toBe(1440);
     expect(month?.moments.length).toBeLessThanOrEqual(DERIVED_PERIOD_MAX_MOMENTS);
+    // #2438 review: many circuits share the read budget; a 31-day period still fits with steps of whole days
+    for (const circuits of [4, 8]) {
+      const limit = Math.floor(DERIVED_PERIOD_MAX_READS / circuits);
+      const many = derivedPeriodMoments(
+        new Date("2026-11-10T12:00:00.000Z"),
+        new Date("2026-12-11T12:00:00.000Z"),
+        limit,
+      );
+      expect(many).not.toBeNull();
+      expect((many?.stepMinutes ?? 0) % 1440).toBe(0);
+      expect(many?.moments.length).toBeLessThanOrEqual(limit);
+      expect(many?.moments.length).toBeGreaterThan(1);
+    }
     expect(
       derivedPeriodMoments(new Date("2026-12-11T12:00:10.000Z"), new Date("2026-12-11T12:00:50.000Z"), 49),
     ).toBeNull();
