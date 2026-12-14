@@ -8,6 +8,7 @@ import {
   withoutValueRanges,
   withoutValueSigns,
   withoutValueWords,
+  SPELLED_PERIOD,
   type PredicateProblem,
   type ValuePredicate,
 } from "./value-predicate";
@@ -1904,14 +1905,6 @@ const COUNT_VOCABULARY = new RegExp(
   ].join("|")})$`,
   "iu",
 );
-/**
- * A period said in words, fractions included («the last twenty hours», «one and a half hours», «a quarter of an hour»,
- * «за дві з половиною години», «за три чверті години», «за півдня»): the period parser reads it, not the condition.
- */
-const SPELLED_DURATION = new RegExp(
-  String.raw`(?<![\p{L}])(?:(?:a|an|and|of|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|sixty|half|quarters?|одн\p{L}*|дв\p{L}*|три|трьох|чотир\p{L}*|п'ят\p{L}*|шіст\p{L}*|шість|сім|сем\p{L}*|вісім|восьм\p{L}*|дев'ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|пів|півтор\p{L}*|чверт\p{L}*|половин\p{L}*|з|і|й)[\s-]+)+(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*)(?![\p{L}])(?:\s+(?:and|з|і)\s+(?:a\s+)?(?:half|quarter|three\s+quarters|половиною|чвертю)(?![\p{L}]))?|(?<![\p{L}])(?:hours?|hrs?|minutes?|mins?|days?|weeks?|годин\p{L}*|хвилин\p{L}*|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень)\s+(?:and|з|і)\s+(?:a\s+)?(?:half|quarter|three\s+quarters|половиною|чвертю)(?![\p{L}])|(?<![\p{L}])пів(?:доби|дня|години|тижня|місяця)(?![\p{L}])`,
-  "giu",
-);
 /** An ordinal («every 10th», «кожен 10-й»): a selection of readings, not a count of them. */
 const ORDINAL = /\d\s*-?\s*(?:й|ий|ій|го|ого|му|ому|th|st|nd|rd)(?![\p{L}])/iu;
 
@@ -1951,7 +1944,7 @@ function unreadCountWords(question: string, context: ParseContext): string[] {
   if (ORDINAL.test(question)) return [ORDINAL.exec(question)?.[0] ?? "ordinal"];
   const words =
     withoutValueWords(withoutEquipmentNames(question, context))
-      .replace(SPELLED_DURATION, " ")
+      .replace(SPELLED_PERIOD, " ")
       .match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
   return [...new Set(words.filter((word) => !names.has(word) && !COUNT_VOCABULARY.test(word)))];
 }

@@ -319,13 +319,16 @@ function negatedBefore(text: string, start: number): boolean {
 function leavesUnreadValue(source: string): boolean {
   if (/[<>≤≥=]/u.test(source)) return true;
   // #2447 review: a clock window without a unit («from 10 to 12», «з 10 до 12») is the period's, beside any form
-  const text = source.replace(
-    new RegExp(
-      String.raw`(?<![\p{L}])(?:from|від|з|із)\s+\d{1,2}(?![\d.,]*\d)\s*(?:to|until|till|до|по)\s+\d{1,2}(?![\d.,]*\d)(?!${CELSIUS})`,
-      "giu",
-    ),
-    " ",
-  );
+  // (#2447 review: the numerator of a fraction of a period, «for 1/2 hour», «½ години», is the period's too)
+  const text = source
+    .replace(PERIOD_FRACTION, " ")
+    .replace(
+      new RegExp(
+        String.raw`(?<![\p{L}])(?:from|від|з|із)\s+\d{1,2}(?![\d.,]*\d)\s*(?:to|until|till|до|по)\s+\d{1,2}(?![\d.,]*\d)(?!${CELSIUS})`,
+        "giu",
+      ),
+      " ",
+    );
   return new RegExp(
     String.raw`(?<![\p{L}\p{N}.,:])(?<!(?:cabinet|showcase|equipment|unit|circuit|sensor|probe|вітрин\p{L}*|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|холодильник\p{L}*|контур\p{L}*|датчик\p{L}*|№)\s*)(?<!(?<![\p{L}])(?:since|after|before|until|till|о|об|з|із|після|починаючи\s+з)\s+)${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}])`,
     "iu",
@@ -424,7 +427,7 @@ export function extractValuePredicate(question: string): PredicateResult {
   // #2447 review: with no condition read, a number that is not a period, a time, a count of something or a name
   // («were at zero», «at 5», «на позначці 4») is a value without its unit; the unit is asked for, never dropped
   // (#2447 review: the numerator of a fraction of a period, «the last 1/2 hour», «½ години», is the period's)
-  if (result === null && leavesUnreadValue(text.replace(PERIOD_FRACTION, " "))) return { problem: "unit" };
+  if (result === null && leavesUnreadValue(text)) return { problem: "unit" };
   // #2447 review: with no condition read, a comparison left in the question («higher than yesterday», «вище, ніж
   // учора», «were equal») compares with something the count cannot apply; «over the last 6 hours», «понад добу» name
   // the period
@@ -481,7 +484,7 @@ const CONDITION_CLAUSE =
   /(?<![\p{L}])(?:when(?:ever)?|while|if(?!\s+any(?![\p{L}]))|коли|поки|доки|якщо)(?![\p{L}])((?:[^,;.?!]|(?<=\d)[.,](?=\d))*)/giu;
 /** The words a clause that states only the value condition may contain beside the condition and the period. */
 const CLAUSE_WORD =
-  /^(?:more|less|higher|lower|greater|fewer|warmer|colder|up|least|most|equal\p{L}*|exactly|точно|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|no|not|не|ні|\p{L}+n't|am|pm|a|p|m|o'clock|oclock|ранку|вечора|ночі|пополудні|since|until|till|before|after|о|об|після|починаючи|протягом|during|ago|тому|now|зараз|hours?|h|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|sensors?|probes?|датчик\p{L}*|температур\p{L}*|temperatures?|temp|it|its|вона|воно|вони|її|значенн\p{L}*|values?|readings?|замір\p{L}*|показ\p{L}*|was|were|is|are|been|be|being|stayed|remained|kept|був|була|було|були|є|становил\p{L}*|трима\p{L}*|залишал\p{L}*|the|a|an|of|at|in|on|for|during|over|за|у|в|на|при|протягом|під|час|з|із|than|ніж|degrees?|градус\p{L}*|celsius|цельсія|c|с|and|і|й|та|між|between|від|from|до|to|по|межах|range|діапазон\p{L}*|within|включно|inclusive|exclusive|строго|strictly|still|ще)$/iu;
+  /^(?:вітрин\p{L}*|cabinets?|showcases?|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|equipment|холодильник\p{L}*|more|less|higher|lower|greater|fewer|warmer|colder|up|least|most|equal\p{L}*|exactly|точно|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|no|not|не|ні|\p{L}+n't|am|pm|a|p|m|o'clock|oclock|ранку|вечора|ночі|пополудні|since|until|till|before|after|о|об|після|починаючи|протягом|during|ago|тому|now|зараз|hours?|h|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|sensors?|probes?|датчик\p{L}*|температур\p{L}*|temperatures?|temp|it|its|вона|воно|вони|її|значенн\p{L}*|values?|readings?|замір\p{L}*|показ\p{L}*|was|were|is|are|been|be|being|stayed|remained|kept|був|була|було|були|є|становил\p{L}*|трима\p{L}*|залишал\p{L}*|the|a|an|of|at|in|on|for|during|over|за|у|в|на|при|протягом|під|час|з|із|than|ніж|degrees?|градус\p{L}*|celsius|цельсія|c|с|and|і|й|та|між|between|від|from|до|to|по|межах|range|діапазон\p{L}*|within|включно|inclusive|exclusive|строго|strictly|still|ще)$/iu;
 
 /**
  * #2447 review: whether a «when» clause states the value condition and nothing else: it reads as a value condition on
@@ -496,14 +499,8 @@ function clauseStatesValue(clause: string): boolean {
     .replace(new RegExp(SIGN_SOURCE, "giu"), " ")
     .replace(new RegExp(COMPARATOR_WORD, "giu"), " ")
     .replace(new RegExp(String.raw`${NUMBER}(?:${CELSIUS})?`, "giu"), " ")
-    // a period in words inside the clause («for the last two hours») is the period's
-    .replace(
-      new RegExp(
-        String.raw`(?<![\p{L}])(?:(?:${CARDINAL_WORD}|a|an|and|half|quarters?|пів|півтор\p{L}*|чверт\p{L}*|з)[\s-]+)+(?:hours?|minutes?|days?|weeks?|годин\p{L}*|хвилин\p{L}*|доб\p{L}*|дн\p{L}*|тижн\p{L}*)(?![\p{L}])`,
-        "giu",
-      ),
-      " ",
-    )
+    // a period in words inside the clause («for the last two hours», «за годину з чвертю») is the period's
+    .replace(SPELLED_PERIOD, " ")
     .replace(new RegExp(PERIOD_WORD, "giu"), " ");
   return [...left.matchAll(/\p{L}+(?:'\p{L}+)?/gu)].every(([word]) => CLAUSE_WORD.test(word));
 }
@@ -545,6 +542,15 @@ const UNREAD_COMPARISON = new RegExp(
   "iu",
 );
 /** «over», «понад» before a period («over the last 6 hours», «over 6 hours», «понад добу»). */
+/**
+ * A period said in words, fractions included («the last twenty hours», «one and a half hours», «a quarter of an hour»,
+ * «за дві з половиною години», «за годину з чвертю», «за три чверті години», «за півдня»): the period parser reads it,
+ * not the condition.
+ */
+export const SPELLED_PERIOD = new RegExp(
+  String.raw`(?<![\p{L}])(?:(?:a|an|and|of|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|sixty|half|quarters?|одн\p{L}*|дв\p{L}*|три|трьох|чотир\p{L}*|п'ят\p{L}*|шіст\p{L}*|шість|сім|сем\p{L}*|вісім|восьм\p{L}*|дев'ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|пів|півтор\p{L}*|чверт\p{L}*|половин\p{L}*|з|і|й)[\s-]+)+(?:hours?|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*)(?![\p{L}])(?:\s+(?:and|з|і)\s+(?:a\s+)?(?:half|quarter|three\s+quarters|половиною|чвертю)(?![\p{L}]))?|(?<![\p{L}])(?:hours?|hrs?|minutes?|mins?|days?|weeks?|годин\p{L}*|хвилин\p{L}*|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень)\s+(?:and|з|і)\s+(?:a\s+)?(?:half|quarter|three\s+quarters|половиною|чвертю)(?![\p{L}])|(?<![\p{L}])пів(?:доби|дня|години|тижня|місяця)(?![\p{L}])`,
+  "giu",
+);
 /** A cardinal said in words, without the broad patterns of NUMBER_WORD («відсоток» is not one). */
 const CARDINAL_WORD = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|один|одн(?:ого|ому|им|ієї|у|а)|два|дві|двох|три|трьох|чотир\p{L}*|п'ят\p{L}*|шіст\p{L}*|шість|сім|семи|вісім|восьми|дев'ят\p{L}*|десят(?:и|ь|ьох)|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|сто|ста)`;
 const SAMPLE_NOUN = String.raw`(?:замір\p{L}*|вимір\p{L}*|показ\p{L}*|запис\p{L}*|значен\p{L}*|readings?|measurements?|samples?|records?|values?)`;

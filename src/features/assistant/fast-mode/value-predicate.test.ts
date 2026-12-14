@@ -626,6 +626,10 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ],
       ["how many readings when it was above 5 °C for the last two hours", "t > 5 °C"],
       ["скільки замірів, коли температура була вище 5 °C з 8 ранку до 10 ранку", "t > 5 °C"],
+      ["скільки замірів, коли температура вітрини була вище 5 °C за годину з чвертю", "t > 5 °C"],
+      ["how many readings when the cabinet temperature was above 5 °C for a quarter of an hour", "t > 5 °C"],
+      ["how many readings when the temperature was above 5 °C in the last ½ hour", "t > 5 °C"],
+      ["how many readings above 5 °C for 1/2 hour", "t > 5 °C"],
     ];
     for (const [question, expected] of kept) expect([question, text(question)]).toEqual([question, expected]);
     // #2447 review: degrees of frost are below zero; the value is never read with the opposite sign
