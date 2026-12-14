@@ -210,6 +210,14 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     }
     expect(text("скільки замірів вище 5 градусів цельсія")).toBe("t > 5 °C");
     expect(text("how many readings above 5 degrees celsius")).toBe("t > 5 °C");
+    // a second bound in words without a unit leaves the condition unread
+    expect(text("How many temperature readings of CoolesSlim above 2 °C and below sixty yesterday?")).toMatch(
+      /^problem:/u,
+    );
+    expect(text("Скільки замірів вище 2 °C і нижче п'ятдесяти?")).toMatch(/^problem:/u);
+    expect(text("How many temperature readings of CoolesSlim above 2 °C in the last twenty hours?")).toBe(
+      "t > 2 °C",
+    );
     // #2447 review: a negation with a typographic apostrophe is a negation too
     expect(text("How many temperature readings of CoolesSlim weren\u2019t above 5 °C yesterday?")).toMatch(
       /^problem:/u,
