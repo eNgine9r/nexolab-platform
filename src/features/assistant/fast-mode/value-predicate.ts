@@ -40,7 +40,7 @@ const EQUAL_EPSILON = 1e-9;
 
 const NUMBER = String.raw`(?:(?:(?:мінус|minus|negative)\s+|[-−]\s?|\+\s?|плюс\s+|plus\s+)?\d+(?:[.,]\d+)?|нул[ья](?![\p{L}])|zero(?![\p{L}]))`;
 const CELSIUS = String.raw`(?:\s*(?:°\s*[cс]|℃|°(?!\s*[fkк](?![\p{L}]))|градус\p{L}*(?:\s+цельсія)?|degrees?(?:\s+celsius|\s+c(?![\p{L}]))?|celsius|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])))`;
-const OTHER_UNIT = String.raw`\s*(?:k(?![\p{L}])|к(?![\p{L}])|кельвін\p{L}*|kelvin\p{L}*|°\s*f|℉|fahrenheit|фаренгейт\p{L}*|bar(?![\p{L}])|бар(?![\p{L}])|кпа|kpa|мпа|mpa|psi)`;
+const OTHER_UNIT = String.raw`\s*(?:k(?![\p{L}])|к(?![\p{L}])|кельвін\p{L}*|kelvin\p{L}*|°\s*f|f(?![\p{L}\p{N}])|℉|fahrenheit|фаренгейт\p{L}*|bar(?![\p{L}])|бар(?![\p{L}])|кпа|kpa|мпа|mpa|psi)`;
 /** A number that is a period, a clock time, a date or a sensor name is not a threshold. */
 const NOT_A_THRESHOLD = String.raw`(?!\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день|днів|сек\p{L}*|sec\p{L}*|січ\p{L}*|лют\p{L}*|берез\p{L}*|квіт\p{L}*|трав\p{L}*|черв\p{L}*|лип\p{L}*|серп\p{L}*|верес\p{L}*|жовт\p{L}*|листоп\p{L}*|груд\p{L}*|jan\p{L}*|feb\p{L}*|mar(?:ch)?(?![\p{L}])|apr\p{L}*|may(?![\p{L}])|june?(?![\p{L}])|july?(?![\p{L}])|aug\p{L}*|sep\p{L}*|oct\p{L}*|nov\p{L}*|dec\p{L}*|замір\p{L}*|вимір\p{L}*|показ\p{L}*|запис\p{L}*|readings?|measurements?|samples?|records?|датчик\p{L}*|sensors?|%|відсот\p{L}*|percent))(?![:\d-]\d)`;
 
@@ -213,7 +213,12 @@ const NEGATED_EQUALITY = new RegExp(
 
 /** «не між 2 і 4», «not between 2 and 4»: a negation right before a range or tolerance. */
 function negatedBefore(text: string, start: number): boolean {
-  return /(?<![\p{L}])(?:не|not|ні)\s*$/u.test(text.slice(0, start));
+  // #2447 review: «not within 2-4 °C», «не в межах 2-4 °C» negate the range as well
+  return (
+    /(?<![\p{L}])(?:не|not|ні)\s+(?:(?:within|inside|in|в|у)(?:\s+межах)?\s+)?$/u.test(
+      text.slice(0, start),
+    ) || /(?<![\p{L}])(?:не|not|ні)\s*$/u.test(text.slice(0, start))
+  );
 }
 
 /** Whether the text outside a matched range or tolerance states another condition. */
@@ -294,12 +299,19 @@ function single(kind: Bound["kind"], value: number, inclusive: boolean): ValuePr
  * none. Ranges are inclusive unless the question says «строго», «не включно» or «exclusive».
  */
 export function extractValuePredicate(question: string): PredicateResult {
-  const text = lower(question);
+  return extractFromText(lower(question));
+}
+
+function extractFromText(text: string): PredicateResult {
   // #2447 review: «not equal to 4», «не дорівнює 4», «не була 25 градусів» ask for the opposite subset; it is never
   // counted as equality
   if (NEGATED_EQUALITY.test(text)) return { problem: "complex" };
   // #2447 review: a Fahrenheit or kelvin value is never counted on the Celsius scale
-  if (/(?:°\s*f(?![\p{L}])|℉|fahrenheit|фаренгейт\p{L}*|kelvin\p{L}*|кельвін\p{L}*)/u.test(text)) {
+  if (
+    /(?:°\s*f(?![\p{L}])|℉|fahrenheit|фаренгейт\p{L}*|kelvin\p{L}*|кельвін\p{L}*|(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)?\s*f(?![\p{L}\p{N}]))/u.test(
+      text,
+    )
+  ) {
     return { problem: "unit" };
   }
   // #2447 review: «або», «поза» join or exclude conditions; one of them alone is never the answer
@@ -331,8 +343,14 @@ export function extractValuePredicate(question: string): PredicateResult {
   const range = new RegExp(RANGE_SOURCE, "iu").exec(text);
   if (range && (range[1] || range[5])) {
     if (range[6]) return { problem: "unit" };
-    // #2447 review: «між 2 і 4», «from 10 to 12» without a unit may be clock hours or degrees; the unit is asked for
-    if (!range[5]) return { problem: "unit" };
+    // #2447 review: «між 2 і 4», «from 10 to 12» without a unit may be clock hours or degrees. Beside another,
+    // readable condition («above 5 °C from 10 to 12») it is the period and the condition is read without it; alone
+    // the unit is asked for
+    if (!range[5]) {
+      const blanked = `${text.slice(0, range.index)}${" ".repeat(range[0].length)}${text.slice(range.index + range[0].length)}`;
+      const other = extractFromText(blanked);
+      return other ?? { problem: "unit" };
+    }
     // #2447 review: «2 °C and 4 °C» without «між», «від», «between» or «from» may list two values; it is never read as
     // the range between them
     if (!range[1] && /^\s+(?:і|й|та|and)\s+$/iu.test(range[3])) return { problem: "complex" };

@@ -168,6 +168,15 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("скільки замірів вище 8 °C, 10")).toBe("problem:complex");
     // a period after the clause is not a value
     expect(text("скільки замірів вище 8 °C і за 6 годин")).toBe("t > 8 °C");
+    // #2447 review: a clock range beside a °C condition is the period; a bare «F» is Fahrenheit; «not within» negates
+    expect(text("How many temperature readings of CoolesSlim above 5 °C from 10 to 12 yesterday?")).toBe(
+      "t > 5 °C",
+    );
+    expect(text("How many temperature readings of CoolesSlim above 4 F yesterday?")).toBe("problem:unit");
+    expect(text("How many temperature readings of CoolesSlim not within 2-4 °C yesterday?")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів не в межах 2-4 °C")).toBe("problem:complex");
     // a comparator phrase with «або» is one clause
     expect(text("скільки замірів 8 °C або більше")).toBe("t ≥ 8 °C");
     expect(text("how many readings 8 °C or more")).toBe("t ≥ 8 °C");
