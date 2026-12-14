@@ -5,6 +5,9 @@ import {
   getCompressorRuntime,
   getEnergyConsumption,
   getRefrigerationMetrics,
+  getRefrigerationMetricsPeriod,
+  derivedPeriodMoments,
+  DERIVED_PERIOD_MAX_MOMENTS,
   runAssistantTool,
   type ToolContext,
 } from "./engineering-tools";
@@ -986,6 +989,142 @@ describe("refrigeration metrics at this moment (#2283, AI-06)", () => {
       reason: "no refrigeration circuit is configured for this equipment",
       items: [],
     });
+  });
+});
+
+describe("refrigeration metrics over a period (#2283, AI-06)", () => {
+  const respond = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  const circuits = {
+    items: [
+      { id: "c-1", equipment_id: equipmentId, business_key: "A", display_name: "Контур A" },
+      { id: "c-other", equipment_id: "other", business_key: "B", display_name: "Чужий контур" },
+    ],
+  };
+  /** Superheat rises by 0.5 K per hour from 4 K at 06:00 UTC; before 08:00 there is no subcooling input. */
+  function derived(url: URL) {
+    const at = url.searchParams.get("observation_at") as string;
+    const hours = (Date.parse(at) - Date.parse("2026-12-11T06:00:00.000Z")) / 3_600_000;
+    const metric = (name: string, unit: string, value: number | null, reason = "raw_sample_unavailable") => ({
+      metric: name,
+      availability: value === null ? "unavailable" : "available",
+      reason_codes: value === null ? [reason] : [],
+      observation_at: at,
+      computed_at: NOW.toISOString(),
+      kernel_result:
+        value === null ? null : { metric: name, availability: "available", unit, value, effective_at: at },
+    });
+    return respond({
+      circuit_id: "c-1",
+      observation_at: at,
+      metrics: [
+        metric("refrigeration.temperature.evaporation_saturation", "degC", -10),
+        metric("refrigeration.temperature.condensation_saturation", "degC", 38),
+        metric("refrigeration.superheat", "K", 4 + 0.5 * hours),
+        metric("refrigeration.subcooling", "K", hours >= 2 ? 3 : null),
+      ],
+    });
+  }
+
+  it("places whole moments with the smallest step that fits the limit", () => {
+    const day = derivedPeriodMoments(
+      new Date("2026-12-10T12:00:00.000Z"),
+      new Date("2026-12-11T12:00:00.000Z"),
+      DERIVED_PERIOD_MAX_MOMENTS,
+    );
+    expect(day?.stepMinutes).toBe(30);
+    expect(day?.moments).toHaveLength(49);
+    expect(day?.moments[0].toISOString()).toBe("2026-12-10T12:00:00.000Z");
+    expect(day?.moments.at(-1)?.toISOString()).toBe("2026-12-11T12:00:00.000Z");
+    const sixHours = derivedPeriodMoments(
+      new Date("2026-12-11T06:00:20.000Z"),
+      new Date("2026-12-11T12:00:20.000Z"),
+      DERIVED_PERIOD_MAX_MOMENTS,
+    );
+    expect(sixHours?.stepMinutes).toBe(10);
+    expect(sixHours?.moments[0].toISOString()).toBe("2026-12-11T06:10:00.000Z");
+    expect(sixHours?.moments).toHaveLength(36);
+    const month = derivedPeriodMoments(
+      new Date("2026-11-10T12:00:00.000Z"),
+      new Date("2026-12-11T12:00:00.000Z"),
+      DERIVED_PERIOD_MAX_MOMENTS,
+    );
+    expect(month?.stepMinutes).toBe(1440);
+    expect(month?.moments.length).toBeLessThanOrEqual(DERIVED_PERIOD_MAX_MOMENTS);
+    expect(
+      derivedPeriodMoments(new Date("2026-12-11T12:00:10.000Z"), new Date("2026-12-11T12:00:50.000Z"), 49),
+    ).toBeNull();
+  });
+
+  it("reads the server's value at each moment, one at a time, and keeps the moments without a value", async () => {
+    const { calls, context } = fakeApi({
+      "/api/v1/refrigeration/circuits": () => respond(circuits),
+      "/api/v1/refrigeration/circuits/c-1/derived": derived,
+    });
+    const result = await getRefrigerationMetricsPeriod(context, {
+      equipmentId,
+      timeRange: { type: "relative", hours: 6 },
+    });
+    expect(ASSISTANT_TOOLS.get_refrigeration_metrics_period).toBe(getRefrigerationMetricsPeriod);
+    expect(result.status).toBe("available");
+    expect(result.stepMinutes).toBe(10);
+    expect(result.firstMoment).toBe("2026-12-11T06:00:00.000Z");
+    expect(result.lastMoment).toBe("2026-12-11T12:00:00.000Z");
+    const reads = calls.filter((call) => call.url.pathname.endsWith("/derived"));
+    expect(reads).toHaveLength(37);
+    expect(reads.map((call) => call.url.searchParams.get("observation_at"))).toEqual(
+      Array.from({ length: 37 }, (_, index) =>
+        new Date(Date.parse("2026-12-11T06:00:00.000Z") + index * 600_000).toISOString(),
+      ),
+    );
+    expect(calls.some((call) => call.url.pathname.includes("c-other"))).toBe(false);
+    for (const call of calls) expect(call.init.method).toBe("GET");
+
+    const superheat = result.items[0].metrics.find((metric) => metric.metric === "refrigeration.superheat");
+    expect(superheat).toMatchObject({
+      unit: "K",
+      minimum: 4,
+      minimumAt: "2026-12-11T06:00:00.000Z",
+      maximum: 7,
+      maximumAt: "2026-12-11T12:00:00.000Z",
+      availableMoments: 37,
+      moments: 37,
+      unavailableReasons: [],
+    });
+    expect(superheat?.average).toBeCloseTo(5.5, 10);
+    const subcooling = result.items[0].metrics.find((metric) => metric.metric === "refrigeration.subcooling");
+    // 06:00 … 07:50 have no input: twelve moments without a value, named with the server's reason
+    expect(subcooling).toMatchObject({
+      minimum: 3,
+      maximum: 3,
+      average: 3,
+      availableMoments: 25,
+      moments: 37,
+      unavailableReasons: [{ code: "raw_sample_unavailable", count: 12 }],
+    });
+  });
+
+  it("refuses a period it cannot read and says when the cabinet has no circuit", async () => {
+    const { context } = fakeApi({ "/api/v1/refrigeration/circuits": () => respond({ items: [] }) });
+    expect(
+      await getRefrigerationMetricsPeriod(context, {
+        equipmentId,
+        timeRange: { type: "relative", hours: 24 },
+      }),
+    ).toMatchObject({
+      status: "unavailable",
+      reason: "no refrigeration circuit is configured for this equipment",
+      items: [],
+    });
+    await expect(getRefrigerationMetricsPeriod(context, { equipmentId })).rejects.toThrow(
+      "a period is required",
+    );
+    await expect(
+      getRefrigerationMetricsPeriod(context, {
+        equipmentId,
+        timeRange: { type: "relative", hours: 24 * 40 },
+      }),
+    ).rejects.toThrow("31 days");
   });
 });
 

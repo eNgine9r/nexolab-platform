@@ -24,8 +24,10 @@ import {
 import { selectEnergyBoundarySample } from "@/features/energy/energy-consumption-cache";
 import { EMBRACO_METRICS } from "@/features/refrigeration/controller-monitoring";
 import {
+  DERIVED_THERMODYNAMIC_METRICS,
   HttpRefrigerationThermodynamicsRepository,
   type DerivedThermodynamicMetric,
+  type DerivedThermodynamicValue,
 } from "@/features/refrigeration/thermodynamics-repository";
 import { HttpEquipmentLifecycleRepository } from "@/features/refrigeration/equipment-lifecycle-repository";
 import { HttpRefrigerationEquipmentRepository } from "@/features/refrigeration/equipment-repository";
@@ -1165,6 +1167,179 @@ export async function getRefrigerationMetrics(
   });
 }
 
+/** #2283 (AI-06): at most this many moments of one circuit, and this many derived reads, for one answer. */
+export const DERIVED_PERIOD_MAX_MOMENTS = 49;
+export const DERIVED_PERIOD_MAX_READS = 98;
+/** Whole steps the moments are placed on (minutes, UTC); the smallest one that fits the limits is used. */
+const DERIVED_PERIOD_STEPS_MINUTES = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440] as const;
+
+/**
+ * The moments of a period: every whole step (in UTC) from its start to its end, both included, with the smallest step
+ * that keeps them within `limit`. Null when no whole step falls inside the period.
+ */
+export function derivedPeriodMoments(
+  from: Date,
+  to: Date,
+  limit: number,
+): { stepMinutes: number; moments: Date[] } | null {
+  for (const stepMinutes of DERIVED_PERIOD_STEPS_MINUTES) {
+    const step = stepMinutes * 60_000;
+    const first = Math.ceil(from.getTime() / step) * step;
+    if (first > to.getTime()) return null;
+    const count = Math.floor((to.getTime() - first) / step) + 1;
+    if (count <= limit) {
+      return {
+        stepMinutes,
+        moments: Array.from({ length: count }, (_, index) => new Date(first + index * step)),
+      };
+    }
+  }
+  return null;
+}
+
+export type DerivedPeriodMetric = {
+  metric: DerivedThermodynamicMetric;
+  unit: "degC" | "K";
+  minimum: number | null;
+  /** When the inputs of the minimum were measured (the server's `effective_at`), or its moment. */
+  minimumAt: string | null;
+  maximum: number | null;
+  maximumAt: string | null;
+  /** Mean of the values at the moments that have one; the moments are evenly spaced. */
+  average: number | null;
+  availableMoments: number;
+  moments: number;
+  /** Why the other moments have no value (the server's first reason code), the most frequent first. */
+  unavailableReasons: { code: string; count: number }[];
+};
+
+export type RefrigerationMetricsPeriodResult = {
+  status: ToolStatus;
+  reason?: string;
+  equipmentId: string;
+  stepMinutes: number | null;
+  firstMoment: string | null;
+  lastMoment: string | null;
+  items: { circuit: string; metrics: DerivedPeriodMetric[] }[];
+  provenance: Provenance;
+};
+
+function derivedPeriodMetric(
+  metric: DerivedThermodynamicMetric,
+  values: { moment: Date; value: DerivedThermodynamicValue | undefined }[],
+): DerivedPeriodMetric {
+  let minimum: { value: number; at: string } | null = null;
+  let maximum: { value: number; at: string } | null = null;
+  let sum = 0;
+  let available = 0;
+  const reasons = new Map<string, number>();
+  for (const { moment, value } of values) {
+    if (value?.availability === "available" && value.value !== null && Number.isFinite(value.value)) {
+      const at = value.effectiveAt ?? moment.toISOString();
+      if (minimum === null || value.value < minimum.value) minimum = { value: value.value, at };
+      if (maximum === null || value.value > maximum.value) maximum = { value: value.value, at };
+      sum += value.value;
+      available += 1;
+    } else {
+      const code = value?.reasonCodes[0] ?? "no_result";
+      reasons.set(code, (reasons.get(code) ?? 0) + 1);
+    }
+  }
+  return {
+    metric,
+    unit: metric === "refrigeration.superheat" || metric === "refrigeration.subcooling" ? "K" : "degC",
+    minimum: minimum?.value ?? null,
+    minimumAt: minimum?.at ?? null,
+    maximum: maximum?.value ?? null,
+    maximumAt: maximum?.at ?? null,
+    average: available ? sum / available : null,
+    availableMoments: available,
+    moments: values.length,
+    unavailableReasons: [...reasons.entries()]
+      .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
+      .map(([code, count]) => ({ code, count })),
+  };
+}
+
+/**
+ * `get_refrigeration_metrics_period` (#2283, AI-06): the minimum, maximum and average of the evaporation and
+ * condensation saturation temperatures, superheat and subcooling of the cabinet's circuits over a period. The server's
+ * thermodynamic kernel (ADR 0010, CoolProp) computes every value, at evenly spaced whole moments of the period, with
+ * the bindings, calibration and checks valid at that moment — the same read as the present value, only at an earlier
+ * time. Nothing is computed here but the extremes and the mean of those values; a change shorter than the step between
+ * the moments is not seen, and the answer says so.
+ */
+export async function getRefrigerationMetricsPeriod(
+  context: ToolContext,
+  params: Record<string, unknown>,
+): Promise<RefrigerationMetricsPeriodResult> {
+  const equipmentId = requireEquipmentId(params);
+  const range = resolveTimeRange(params.timeRange, context.now?.() ?? new Date());
+  const provenance: Provenance = {
+    source: "GET /api/v1/refrigeration/circuits/{id}/derived at evenly spaced moments",
+    period: { from: range.from.toISOString(), to: range.to.toISOString(), label: range.label },
+    algorithm: `${TOOL_ALGORITHM_VERSION}+refrigeration-derived-sampled`,
+    kind: "calculated",
+  };
+  const empty = (reason: string): RefrigerationMetricsPeriodResult => ({
+    status: "unavailable",
+    reason,
+    equipmentId,
+    stepMinutes: null,
+    firstMoment: null,
+    lastMoment: null,
+    items: [],
+    provenance,
+  });
+  return withClients(context, async (api) => {
+    const circuits = (await api.thermodynamics.listForEquipment(equipmentId, context.signal)).slice(
+      0,
+      MAX_CIRCUITS,
+    );
+    if (!circuits.length) return empty("no refrigeration circuit is configured for this equipment");
+    const limit = Math.min(
+      DERIVED_PERIOD_MAX_MOMENTS,
+      Math.floor(DERIVED_PERIOD_MAX_READS / circuits.length),
+    );
+    const plan = derivedPeriodMoments(range.from, range.to, limit);
+    if (!plan) return empty("the period is too short for a whole moment");
+    const items = [];
+    for (const circuit of circuits) {
+      const byMetric = new Map<
+        DerivedThermodynamicMetric,
+        { moment: Date; value: DerivedThermodynamicValue | undefined }[]
+      >(DERIVED_THERMODYNAMIC_METRICS.map((metric) => [metric, []]));
+      // one read at a time: the load on the installation stays that of one operator opening the cabinet screen
+      for (const moment of plan.moments) {
+        const snapshot = await api.thermodynamics.readDerived(circuit, moment, context.signal);
+        for (const metric of DERIVED_THERMODYNAMIC_METRICS) {
+          byMetric.get(metric)?.push({
+            moment,
+            value: snapshot.metrics.find((entry) => entry.metric === metric),
+          });
+        }
+      }
+      items.push({
+        circuit: circuit.displayName,
+        metrics: DERIVED_THERMODYNAMIC_METRICS.map((metric) =>
+          derivedPeriodMetric(metric, byMetric.get(metric) ?? []),
+        ),
+      });
+    }
+    const any = items.some((item) => item.metrics.some((metric) => metric.availableMoments > 0));
+    return {
+      status: (any ? "available" : "unavailable") as ToolStatus,
+      reason: any ? undefined : "no derived value is available at any moment of the period",
+      equipmentId,
+      stepMinutes: plan.stepMinutes,
+      firstMoment: plan.moments[0].toISOString(),
+      lastMoment: plan.moments[plan.moments.length - 1].toISOString(),
+      items,
+      provenance,
+    };
+  });
+}
+
 /** The allow-list of tools; anything else is refused. Control of equipment does not exist here. */
 export const ASSISTANT_TOOLS = {
   list_equipment: (context: ToolContext) => listEquipment(context),
@@ -1183,6 +1358,7 @@ export const ASSISTANT_TOOLS = {
   get_defrost_cycles: getDefrostCycles,
   get_energy_consumption: getEnergyConsumption,
   get_refrigeration_metrics: getRefrigerationMetrics,
+  get_refrigeration_metrics_period: getRefrigerationMetricsPeriod,
 } as const;
 
 export type AssistantToolName = keyof typeof ASSISTANT_TOOLS;

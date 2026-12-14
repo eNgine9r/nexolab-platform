@@ -125,7 +125,11 @@ const CASES: [string, FastIntent, Partial<FastPlan>?][] = [
   ["current boiling temperature of CoolesSlim", "refrigeration_metrics"],
   ["Яка температура конденсації CoolesSlim?", "refrigeration_metrics"],
   ["Покажи максимальний перегрів вітрини", "superheat", { aggregation: ["maximum"] }],
-  ["Яке середнє переохолодження вітрини?", "subcooling"],
+  ["Яке середнє переохолодження вітрини?", "subcooling", { aggregation: ["average"] }],
+  // #2283 (AI-06): a derived value without a period or a statistic is the present value
+  ["Який зараз перегрів вітрини?", "superheat", { aggregation: ["current"] }],
+  ["Перегрів вітрини за останні 6 годин", "superheat", { aggregation: ["minimum", "maximum", "average"] }],
+  ["Розкид перегріву вітрини за добу", "superheat", { aggregation: ["range"] }],
   ["show superheat of CoolesSlim for the last 24 h", "superheat"],
   ["average subcooling of CoolesSlim yesterday", "subcooling"],
   // compressor, energy, defrost
