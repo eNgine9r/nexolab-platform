@@ -2163,6 +2163,27 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       equipmentRef: "CoolJet 2",
       predicate: { comparator: "gt", value: 5 },
     });
+    // #2447 review: a registered compact sensor name of any controller number is the target, never a value
+    const twoDigit = { ...CONTEXT, sensors: [...(CONTEXT.sensors ?? []), "12-1"] };
+    const sensor12 = parseQuery("How many temperature readings of sensor 12-1 yesterday?", twoDigit);
+    expect([sensor12.sensorRef, sensor12.aggregation, sensor12.unsupported, sensor12.predicate]).toEqual([
+      "12-1",
+      ["count"],
+      undefined,
+      undefined,
+    ]);
+    expect(
+      parseQuery("How many temperature readings of sensor 12-1 above 5 °C yesterday?", twoDigit),
+    ).toMatchObject({
+      sensorRef: "12-1",
+      predicate: { comparator: "gt", value: 5 },
+    });
+    // a range in degrees is still a range
+    expect(
+      parseQuery("How many temperature readings of sensor 12-1 between 2-4 °C yesterday?", twoDigit),
+    ).toMatchObject({
+      predicate: { comparator: "between", low: 2, high: 4 },
+    });
     const butNot = parseQuery(
       "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
       CONTEXT,

@@ -1908,7 +1908,11 @@ const COUNT_VOCABULARY = new RegExp(
 /** An ordinal («every 10th», «кожен 10-й»): a selection of readings, not a count of them. */
 const ORDINAL = /\d\s*-?\s*(?:й|ий|ій|го|ого|му|ому|th|st|nd|rd)(?![\p{L}])/iu;
 
-/** The question without the equipment names and aliases of the context, longest first («CoolJet 2» before «CoolJet»). */
+/**
+ * The question without the equipment names and aliases of the context, longest first («CoolJet 2» before «CoolJet»),
+ * and without the context's compact sensor names («12-1», «115-1», «1234-2»); a sensor name followed by a temperature
+ * unit or after a sign («2-4 °C», «-100–50 °C») is a range and stays.
+ */
 function withoutEquipmentNames(question: string, context: ParseContext): string {
   const names = [
     ...(context.equipment ?? []).flatMap((item) => [item.name, ...(item.aliases ?? [])]),
@@ -1924,6 +1928,17 @@ function withoutEquipmentNames(question: string, context: ParseContext): string 
       .map((part) => part.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&"))
       .join(String.raw`[\s-]+`);
     text = text.replace(new RegExp(String.raw`(?<![\p{L}\p{N}])${source}(?![\p{L}\p{N}])`, "giu"), " ");
+  }
+  for (const sensor of [...(context.sensors ?? [])].sort((a, b) => b.length - a.length)) {
+    const parts = /^(\d{1,4})-(\d{1,2})$/u.exec(sensor);
+    if (!parts) continue;
+    text = text.replace(
+      new RegExp(
+        String.raw`(?<![\p{L}\p{N}.,\-−+])${parts[1]}\s*-\s*${parts[2]}(?![\p{L}\p{N}.,])(?!\s*(?:°|℃|град|degree|celsius|c(?![\p{L}\p{N}])|с(?![\p{L}\p{N}])))`,
+        "gu",
+      ),
+      " ",
+    );
   }
   return text;
 }
