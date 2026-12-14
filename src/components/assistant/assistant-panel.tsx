@@ -188,6 +188,13 @@ export function AssistantPanel({
             Сторінку не враховано: назвіть обладнання й період у запитанні.
           </p>
         )}
+        {context?.filters.device && !context.equipmentId ? (
+          <p className="flex items-start gap-1.5 text-xs text-amber-200" data-testid="assistant-device-note">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            На графіку вибрано пристрій «{context.filters.device}». Асистент відповідає про вітрини й датчики,
+            а не про пристрій: назвіть вітрину чи датчик у запитанні.
+          </p>
+        ) : null}
         {context && !usable ? (
           <p className="flex items-start gap-1.5 text-xs text-slate-400">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

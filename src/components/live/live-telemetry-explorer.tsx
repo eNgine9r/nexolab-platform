@@ -445,7 +445,17 @@ export function LiveTelemetryExplorer({
           timeZone: displayTimeZone,
         }
       : null;
-  useAssistantPageContext(assistantRange ? { range: assistantRange } : { filters: { workspace: "live" } });
+  // #2453 review: a device selected on the chart (a telemetry controller, not a cabinet) is stated as the page's
+  // device; the panel says the assistant cannot scope a question by it yet, and nothing is substituted for it
+  const assistantDevice =
+    filters.equipmentId !== "all" ? deviceName(filters.equipmentId).slice(0, 100) : null;
+  useAssistantPageContext({
+    ...(assistantRange ? { range: assistantRange } : {}),
+    filters: {
+      ...(assistantRange ? {} : { workspace: "live" }),
+      ...(assistantDevice ? { device: assistantDevice } : {}),
+    },
+  });
   useEffect(() => {
     onVisibleDomainChange?.({ fromMs: effectiveDomain.fromMs, toMs: effectiveDomain.toMs });
   }, [effectiveDomain.fromMs, effectiveDomain.toMs, onVisibleDomainChange]);

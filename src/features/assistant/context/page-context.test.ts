@@ -102,6 +102,12 @@ describe("the page context of the assistant (#2441)", () => {
     });
   });
 
+  it("states a device selected on a chart without taking it for a cabinet (#2453 review)", () => {
+    const live = buildPageContext("/live", { range: RANGE, filters: { device: "XJP60D-S · вузол 1" } });
+    expect(live?.equipmentId).toBeNull();
+    expect(contextChips(live!)).toContain("Пристрій XJP60D-S · вузол 1");
+  });
+
   it("tells contexts apart by what changes an answer", () => {
     const a = buildPageContext("/refrigeration/cab-a", { equipmentId: "cab-a", range: RANGE });
     const b = buildPageContext("/refrigeration/cab-b", { equipmentId: "cab-b", range: RANGE });

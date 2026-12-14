@@ -34,6 +34,8 @@ export const PAGE_FILTER_KEYS = [
   "query",
   "workspace",
   "metric",
+  // #2453 review: a telemetry device selected on a chart; stated, never used as a cabinet
+  "device",
 ] as const;
 export type PageFilterKey = (typeof PAGE_FILTER_KEYS)[number];
 
@@ -236,6 +238,7 @@ export function contextChips(context: PageContext): string[] {
   if (context.sessionId) chips.push(`Випробування ${context.sessionId}`);
   if (context.nodeId) chips.push(`Вузол ${context.nodeId}`);
   if (context.metric) chips.push(context.metric === "temperature" ? "Температура" : "Тиск");
+  if (context.filters.device) chips.push(`Пристрій ${context.filters.device}`);
   if (context.range) chips.push(pageRangeLabel(context.range));
   return chips;
 }

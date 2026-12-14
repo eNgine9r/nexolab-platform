@@ -107,6 +107,8 @@ export function useAssistantDialogue(options: {
   const nextId = useRef(1);
   // #2441: the cabinet of the page the previous question was asked on; another one starts a new conversation
   const lastPageEquipment = useRef<string | null | undefined>(undefined);
+  // #2453 review: bumped when the context is forgotten; an answer asked before that never writes its turn back
+  const contextGeneration = useRef(0);
   const lazyEquipment = options.lazyEquipment === true;
   const displayTimeZone = options.timeZone ?? "Europe/Kyiv";
 
@@ -168,6 +170,7 @@ export function useAssistantDialogue(options: {
   // #2453 review: the next question starts without the previous turns (their cabinet, sensor and period), while the
   // answers already shown stay on screen — used when the operator stops using the page's context
   const forgetContext = useCallback(() => {
+    contextGeneration.current += 1;
     conversation.current = emptyConversation();
     namedByCode.current = null;
     lastPageEquipment.current = undefined;
@@ -191,6 +194,7 @@ export function useAssistantDialogue(options: {
       if (!question || active.current) return;
       const controller = new AbortController();
       active.current = controller;
+      const generation = contextGeneration.current;
       const id = nextId.current++;
       const asked = pageContext
         ? { key: contextKey(pageContext), chips: contextChips(pageContext) }
@@ -264,6 +268,12 @@ export function useAssistantDialogue(options: {
         );
         // stopped or replaced: «Зупинити» or «Новий діалог» already settled this entry
         if (controller.signal.aborted) return;
+        // #2453 review: the operator turned the page context off or on while this question was read; its answer is
+        // shown (labelled with the context it was asked in) but never becomes the next question's context
+        if (generation !== contextGeneration.current) {
+          settle({ reply });
+          return;
+        }
         // #2284 review: the cabinet named by code is kept only when its question moved the conversation; an unanswered
         // question leaves the previous question, and its cabinet, in place
         const moved =

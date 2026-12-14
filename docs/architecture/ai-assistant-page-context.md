@@ -40,7 +40,7 @@ Pages register state through `useAssistantPageContext(input)` from `page-context
 | `equipmentId`, `equipmentName`, `nodeId`, `sessionId` | what the page shows                                                                             | strings ≤ 120 characters, no control characters            |
 | `metric`                                              | `temperature` or `pressure`                                                                     | enumerated                                                 |
 | `range`                                               | the displayed period: UTC `from` and `to` plus the display time zone                            | ISO instants, `from < to`, at most 31 days; IANA zone name |
-| `filters`                                             | `tab`, `status`, `severity`, `state`, `query`, `workspace`, `metric`                            | other keys dropped; values checked like strings            |
+| `filters`                                             | `tab`, `status`, `severity`, `state`, `query`, `workspace`, `metric`, `device`                  | other keys dropped; values checked like strings            |
 | `snapshotAt`                                          | when the page's data was read                                                                   | ISO instant                                                |
 
 - **Malformed registrations.** A registration that fails any check is ignored as a whole; the page then counts as describing only its route.
@@ -48,14 +48,14 @@ Pages register state through `useAssistantPageContext(input)` from `page-context
 
 ## Pages that register context
 
-| Page                                                                        | Registers                                                          |
-| --------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Cabinet (`refrigeration-detail-screen.tsx`)                                 | cabinet id and name, open tab                                      |
-| Charts (`live-telemetry-explorer.tsx`: `/live`, cabinet graphs, comparison) | the displayed (zoomed) period; none while a live view keeps moving |
-| Energy (`energy-screen.tsx`)                                                | selected meter node                                                |
-| Alerts (`alerts-workspace.tsx`)                                             | state and severity filters                                         |
-| Test session (`session-workspace.tsx`)                                      | session id                                                         |
-| Nodes (`nodes-workspace.tsx`)                                               | selected node                                                      |
+| Page                                                                        | Registers                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cabinet (`refrigeration-detail-screen.tsx`)                                 | cabinet id and name, open tab                                                                                                                                                                                                 |
+| Charts (`live-telemetry-explorer.tsx`: `/live`, cabinet graphs, comparison) | the displayed (zoomed) period, none while a live view keeps moving; a selected telemetry device, stated as such — it is a controller, not a cabinet, and the panel asks for the cabinet or sensor instead of substituting one |
+| Energy (`energy-screen.tsx`)                                                | selected meter node                                                                                                                                                                                                           |
+| Alerts (`alerts-workspace.tsx`)                                             | state and severity filters                                                                                                                                                                                                    |
+| Test session (`session-workspace.tsx`)                                      | session id                                                                                                                                                                                                                    |
+| Nodes (`nodes-workspace.tsx`)                                               | selected node                                                                                                                                                                                                                 |
 
 Every other route gives its category only. The panel then says that no cabinet or period is selected, and substitutes nothing.
 
