@@ -1,3 +1,7 @@
+## 2026-12-14 — Shared door release (#2471, #2472)
+
+Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN.
+
 ## 2026-12-14 — Door opening workspace (#2469)
 
 No software dependency on live equipment. #2467 is still blocked on the second Pi and separately approved site work. Verify each approved access point independently from the stand, including DHCP, local HTTPS trust, clock and Kyiv time zone, sign-in without WAN, reconnect, controller revision, paired release and tested rollback. The browser check covers only that browser. The new review format needs compatible telemetry service, dashboard and kiosk overlay. Do not downgrade with unresolved extended plans. The laboratory journal remains unverified in #2464. No hardware writes, timer activation, radio changes or production cutover in #2469.

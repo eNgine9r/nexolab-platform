@@ -3,8 +3,16 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T19:17:47Z",
+  "timestamp": "2026-12-14T20:18:46Z",
   "actor": "Codex",
+  "door_install_2471": {
+    "kiosk_sha256": "4b935adbbfca50598e5e7611ecb359299726ba5ff9ba37733a1c0d10513112a9",
+    "branch": "fix/2472-door-kiosk-release",
+    "shipping_ui_base": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "arm64_bundle_run": 49380681156,
+    "verification": "74 focused tests including re-entry, cancellation and receipt. Both public contracts passed without changing the scanner. Use the overlay from the reviewed PR head, separate from the UI-only candidate 6f302437.",
+    "site_gate": "Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN."
+  },
   "door_workspace_2469": {
     "follow_up": "PR #2470. Preserve local edits read-only across a concurrent start until explicit discard. 257 focused tests, typecheck, touched lint and build 4NN_oG4O7hO0ubHf50mZt passed.",
     "branch": "feat/2469-door-opening-workspace",
@@ -28,7 +36,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Verified the standalone door opening workspace and optional local review settings (#2469). No site or hardware acceptance.",
+  "event": "Prepared the local kiosk handoff correction (#2472). Release #2471 still needs the site gates.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
