@@ -145,7 +145,10 @@ function comparatorBounds(text: string): {
     if (taken.some(([from, to]) => start < to && end > from)) continue;
     taken.push([start, end]);
     // #2447 review: «were not 8 °C or more» excludes the bound; the negation before the number is never dropped
-    if (/(?<![\p{L}])(?:не|not|never|ні|ніколи)\s+(?:\p{L}+\s+)?$/iu.test(text.slice(0, start))) {
+    // (#2447 review: up to three words between, as for a comparator before the number: «were not at all 8 °C or more»)
+    if (
+      /(?:(?<![\p{L}])(?:не|not|never|ні|ніколи)|n['’]t)(?:\s+\p{L}+){0,3}\s*$/iu.test(text.slice(0, start))
+    ) {
       postfixNegated = true;
       continue;
     }
@@ -234,8 +237,16 @@ function negatedBefore(text: string, start: number): boolean {
  * («2 < t < 4 °C» reads only «< 4») or a number that is not a period, a time, a count of something, a cabinet's or
  * sensor's name («cabinet 115», «вітрина 120») or a single clock hour after «since», «після», «з» («since 10 today»).
  */
-function leavesUnreadValue(text: string): boolean {
-  if (/[<>≤≥=]/u.test(text)) return true;
+function leavesUnreadValue(source: string): boolean {
+  if (/[<>≤≥=]/u.test(source)) return true;
+  // #2447 review: a clock window without a unit («from 10 to 12», «з 10 до 12») is the period's, beside any form
+  const text = source.replace(
+    new RegExp(
+      String.raw`(?<![\p{L}])(?:from|від|з|із)\s+\d{1,2}(?![\d.,]*\d)\s*(?:to|until|till|до|по)\s+\d{1,2}(?![\d.,]*\d)(?!${CELSIUS})`,
+      "giu",
+    ),
+    " ",
+  );
   return new RegExp(
     String.raw`(?<![\p{L}\p{N}.,:])(?<!(?:cabinet|showcase|equipment|unit|circuit|sensor|probe|вітрин\p{L}*|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|холодильник\p{L}*|контур\p{L}*|датчик\p{L}*|№)\s*)(?<!(?<![\p{L}])(?:since|after|before|until|till|о|об|з|із|після|починаючи\s+з)\s+)${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}])`,
     "iu",

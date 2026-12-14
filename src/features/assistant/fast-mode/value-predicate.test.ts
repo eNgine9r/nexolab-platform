@@ -191,6 +191,15 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("How many temperature readings of CoolesSlim at five °C yesterday?")).toBe(
       "problem:unreadable",
     );
+    // #2447 review: a negation a few words before a postfix comparison refuses it; a clock window beside a range is the
+    // period's
+    expect(
+      text("How many temperature readings of CoolesSlim were not at all 8 °C or more yesterday?"),
+    ).toMatch(/^problem:/u);
+    expect(
+      text("How many temperature readings of CoolesSlim between 2 and 4 °C from 10 to 12 yesterday?"),
+    ).toBe("2 ≤ t ≤ 4 °C");
+    expect(text("Скільки замірів 25 ± 0,5 °C з 10 до 12 вчора?")).toBe("25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)");
     // #2447 review: a decimal without its integer part is refused, never dropped
     expect(text("How many temperature readings of CoolesSlim at .5 °C yesterday?")).toBe(
       "problem:unreadable",
