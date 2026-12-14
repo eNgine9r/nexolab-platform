@@ -2073,6 +2073,25 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       const read = parseQuery(question, CONTEXT);
       expect([question, read.unsupported ?? [], read.predicate?.comparator]).toEqual([question, [], "gt"]);
     }
+    // a comparison after the number and a tolerance in words are read by the condition, never named as unread
+    for (const [question, comparator] of [
+      ["How many temperature readings of CoolesSlim were 5 °C or more yesterday?", "gte"],
+      ["How many temperature readings of CoolesSlim were 5 °C or less yesterday?", "lte"],
+      ["How many temperature readings of CoolesSlim were 5 °C and higher yesterday?", "gte"],
+      [
+        "How many temperature readings of CoolesSlim at 5 °C with a tolerance of 0.5 °C yesterday?",
+        "between",
+      ],
+      ["Скільки замірів температури CoolesSlim 25 з допуском 0,5 °C за вчора?", "between"],
+      ["Скільки замірів температури CoolesSlim 8 °C і вище за вчора?", "gte"],
+    ] as const) {
+      const read = parseQuery(question, CONTEXT);
+      expect([question, read.unsupported ?? [], read.predicate?.comparator]).toEqual([
+        question,
+        [],
+        comparator,
+      ]);
+    }
     for (const followUp of ["What about yesterday?", "А за 6 годин?"]) {
       const read = parseQuery(followUp, { ...CONTEXT, previous: aboveFive });
       expect([followUp, read.unsupported ?? [], read.predicate?.value]).toEqual([followUp, [], 5]);
