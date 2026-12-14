@@ -2051,6 +2051,19 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         true,
       ]);
     }
+    // #2447 review: a breakdown with a numeric bucket width never replaces the requested period
+    for (const question of [
+      "How many temperature readings of CoolesSlim above 5 °C in the last hour every 10 minutes?",
+      "Скільки замірів температури CoolesSlim вище 5 °C за останню годину за кожні 10 хвилин?",
+      "Скільки замірів температури CoolesSlim за добу кожні 2 години?",
+      "How many temperature readings of CoolesSlim above 5 °C yesterday in 10-minute intervals?",
+      "Скільки замірів температури CoolesSlim за добу з кроком 10 хвилин?",
+    ]) {
+      expect([question, parseQuery(question, CONTEXT).unsupported?.includes("grouping")]).toEqual([
+        question,
+        true,
+      ]);
+    }
     // «кожного дня», «кожну годину» ask for a breakdown, not one overall count
     expect(
       parseQuery("Скільки замірів температури CoolesSlim вище 5 °C кожного дня за тиждень?", CONTEXT)
