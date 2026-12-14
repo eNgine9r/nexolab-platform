@@ -342,7 +342,9 @@ test("persists safe cadence and fails closed on capacity and stale revision", as
   try {
     await page.goto("/settings", { waitUntil: "domcontentloaded" });
     await expect(page.getByText("Cadence Engineer", { exact: true }).first()).toBeVisible();
-    await expect(page.getByText("Інженер", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Організація та оператор" }).getByText("Інженер", { exact: true }),
+    ).toBeVisible();
     await openSettingsSection(page, "Збір даних", "data-collection");
 
     const cadence = page.getByRole("region", { name: "Фізичний інтервал опитування" });

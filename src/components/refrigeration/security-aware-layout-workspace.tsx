@@ -17,6 +17,7 @@ import type {
   EquipmentLifecycleRepository,
   SensorBinding,
 } from "@/features/refrigeration/equipment-lifecycle-repository";
+import { organizationLabel, roleLabels } from "@/features/security/account-labels";
 import { createRefrigerationLayoutRuntime } from "@/features/refrigeration/layout-repository-runtime";
 import {
   getSecurityCredentials,
@@ -247,6 +248,7 @@ export function SecurityAwareRefrigerationLayoutWorkspace({
     setWorkspaceEpoch((current) => current + 1);
     onConfigurationSaved?.();
   };
+  const organization = membership && session ? organizationLabel(membership, session.memberships) : null;
   const workspaceToolbar = (
     <div className="flex items-center justify-end gap-1.5" aria-label="Інструменти робочої області">
       {toolbarTools}
@@ -272,14 +274,16 @@ export function SecurityAwareRefrigerationLayoutWorkspace({
               <p className="truncate text-[10px] font-semibold text-white">
                 {session.identity.displayName ?? session.identity.email ?? session.identity.subject}
               </p>
-              <p className="mt-1 truncate text-[9px] text-emerald-200/70">{membership.organizationName}</p>
+              {organization ? (
+                <p className="mt-1 truncate text-[9px] text-emerald-200/70">{organization}</p>
+              ) : null}
               <div className="mt-2 flex flex-wrap gap-1">
                 {membership.roles.map((role) => (
                   <span
                     key={role}
                     className="rounded-full border border-emerald-300/15 bg-emerald-300/[0.07] px-2 py-0.5 text-[8px] text-emerald-200"
                   >
-                    {role}
+                    {roleLabels[role]}
                   </span>
                 ))}
               </div>

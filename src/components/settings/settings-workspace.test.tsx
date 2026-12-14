@@ -89,6 +89,15 @@ describe("SettingsWorkspace", () => {
     expect(screen.getByText("ws://127.0.0.1:18102/api/v1/telemetry/live", { exact: true })).toBeVisible();
   });
 
+  it("omits the placeholder and its field while retaining operator details", () => {
+    const seeded = { ...membership, organizationName: "Default organization" };
+    renderWorkspace({ membership: seeded, session: { ...session, memberships: [seeded] } });
+    expect(screen.queryByText("Default organization")).not.toBeInTheDocument();
+    expect(screen.queryByText("Організація")).not.toBeInTheDocument();
+    expect(screen.getByText("Viewer Acceptance")).toBeVisible();
+    expect(screen.getByText("Спостерігач")).toBeVisible();
+  });
+
   it("shows canonical administration destinations only with their permissions", () => {
     const { rerender } = renderWorkspace();
     expect(screen.queryByRole("link", { name: /Користувачі та доступ/ })).not.toBeInTheDocument();

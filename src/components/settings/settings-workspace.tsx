@@ -23,6 +23,7 @@ import {
   UsersRound,
 } from "lucide-react";
 
+import { organizationLabel, roleLabels } from "@/features/security/account-labels";
 import type {
   SecurityMembership,
   SecurityPermission,
@@ -134,16 +135,6 @@ const permissionGroups: readonly PermissionGroup[] = [
     ],
   },
 ];
-
-const roleLabels: Record<string, string> = {
-  administrator: "Адміністратор",
-  laboratory_manager: "Керівник лабораторії",
-  engineer: "Інженер",
-  laboratory_technician: "Технік-лаборант",
-  operator: "Оператор",
-  viewer: "Спостерігач",
-  auditor: "Аудитор",
-};
 
 const permissionLabels: Record<SecurityPermission, string> = {
   "dashboard.read": "Огляд dashboard",
@@ -420,6 +411,7 @@ function GeneralSection({
   onPreferenceChange: SettingsWorkspaceProps["onPreferenceChange"];
   onPreferencesReset: () => void;
 }) {
+  const organization = organizationLabel(membership, session.memberships);
   return (
     <section
       aria-labelledby="operator-context-heading"
@@ -431,10 +423,10 @@ function GeneralSection({
         title="Організація та оператор"
         description="Перевірений контекст поточної live session."
       />
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <div className={`mt-5 grid gap-3 sm:grid-cols-2 ${organization ? "xl:grid-cols-3" : ""}`}>
         <Fact label="Оператор" value={identityName} />
         <Fact label="Email" value={session.identity.email ?? "Не вказано"} />
-        <Fact label="Організація" value={membership.organizationName} />
+        {organization ? <Fact label="Організація" value={organization} /> : null}
       </div>
       <div className="mt-5 flex flex-wrap gap-2" aria-label="Ролі оператора">
         {membership.roles.length > 0 ? (
@@ -443,7 +435,7 @@ function GeneralSection({
               key={role}
               className="rounded-full border border-cyan-300/15 bg-cyan-400/[0.07] px-3 py-1.5 text-xs text-cyan-100"
             >
-              {roleLabels[role] ?? role}
+              {roleLabels[role]}
             </span>
           ))
         ) : (

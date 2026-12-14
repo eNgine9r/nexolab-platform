@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getRefrigerationEquipment } from "@/data/refrigeration";
 import type { DashboardSecurityModel } from "@/hooks/use-dashboard-security";
@@ -118,6 +118,17 @@ describe("Scheme shares the verified selected membership", () => {
     expect(screen.getByTestId("layout")).toHaveAttribute("data-mode", "view");
     expect(screen.getByTestId("layout")).toHaveAttribute("data-edit", "false");
     expect(screen.getByText("Selected")).toBeInTheDocument();
+  });
+  it("keeps the verified role and scope without the default organization label", () => {
+    mock.security = security();
+    const membership = mock.security.membership!;
+    membership.organizationName = "Default organization";
+    mock.security.session!.memberships = [membership];
+    render(workspace());
+    fireEvent.click(screen.getByLabelText("Інформація про доступ"));
+    expect(screen.queryByText("Default organization")).not.toBeInTheDocument();
+    expect(screen.getByText("Спостерігач")).toBeVisible();
+    expect(mock.runtime).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "org-selected" }));
   });
   it("derives edit, publish and restore rights from the selected organization", () => {
     mock.security = security(true);
