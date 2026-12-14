@@ -680,6 +680,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
         "5 < t < 10 °C",
       ],
       ["скільки замірів вище 5 °C сьогодні з 08:00 до 10:00 і нижче 10 °C", "5 < t < 10 °C"],
+      [
+        "How many temperature readings of CoolesSlim above 5 °C today from 8 AM to 10 AM and below 10 °C?",
+        "5 < t < 10 °C",
+      ],
+      ["how many readings above 5 °C today from 8 a.m. to 10 a.m. and below 10 °C", "5 < t < 10 °C"],
+      ["скільки замірів вище 5 °C сьогодні з 8 ранку до 10 ранку і нижче 10 °C", "5 < t < 10 °C"],
       // #2447 review: a comparison after the value in any supported word
       ["How many temperature readings of CoolesSlim were 5 °C and up yesterday?", "t ≥ 5 °C"],
       ["how many readings 5 °C and warmer", "t ≥ 5 °C"],

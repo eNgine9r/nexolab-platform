@@ -562,6 +562,11 @@ function withoutPeriods(text: string): string {
       )
       .replace(new RegExp(PERIOD_WORD, "giu"), " ")
       .replace(/(?<![\p{L}])(?:in|over|during|for|within|of|за|протягом|у|в|на)(?![\p{L}])/giu, " ")
+      // the meridiem and clock words of a time already removed («8 AM» → «am», «8 ранку» → «ранку»)
+      .replace(
+        /(?<![\p{L}])(?:a\.?\s?m\.?|p\.?\s?m\.?|o'clock|oclock|ранку|вечора|ночі|дня|пополудні)(?![\p{L}])/giu,
+        " ",
+      )
       // a clock window whose times were removed («from 08:00 to 10:00» → «from to»), or a clock preposition left bare
       .replace(
         /(?<![\p{L}])(?:from|з|із|від|between|між)\s+(?:to|until|till|до|по|and|і|й|та)(?![\p{L}])/giu,
@@ -573,9 +578,9 @@ function withoutPeriods(text: string): string {
       )
   );
 }
-/** What may stand between the two bounds of one range: the unit, a comma and a plain conjunction. */
+/** What may stand between the two bounds of one range: the unit, a comma, a plain conjunction and the target. */
 const BOUND_JOIN =
-  /^(?:\s|,|;|°\s*[cс]?|℃|градус\p{L}*|degrees?|celsius|цельсія|c(?![\p{L}])|с(?![\p{L}])|and|і|й|та|but|але|а|though|the|it|temperature|температура|was|were|is|був|була|було|були)*$/iu;
+  /^(?:\s|,|;|°\s*[cс]?|℃|градус\p{L}*|degrees?|celsius|цельсія|c(?![\p{L}])|с(?![\p{L}])|and|і|й|та|but|але|а|though|the|it|temperature|температура|was|were|is|був|була|було|були|on|at|sensors?|probes?|channels?|датчик\p{L}*|канал\p{L}*|cabinets?|showcases?|вітрин\p{L}*|шаф\p{L}*|камер\p{L}*|equipment|обладнан\p{L}*|k|к)*$/iu;
 const INCLUSIVE_WORD =
   /(?<![\p{L}])(?<!(?:не|not)\s+)(?:inclusive(?:ly)?|included|including|включно|включаючи|включн\p{L}*|включен\p{L}*)(?![\p{L}])/iu;
 const EXCLUSIVE_WORD =
