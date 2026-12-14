@@ -353,9 +353,9 @@
     // A return before receipt abandons only that window's challenge. After receipt
     // the preview has its own review period and no longer depends on the popup.
     if (pending?.popup.closed) return reset(lastIdle ? prompt : blocked);
-    // A sign-in redirect can replace the popup's initial referrer. Announce
-    // only that this opener is waiting, on existing fresh idle polls.
-    if (pending && !pending.nonce && lastIdle) {
+    // A sign-in redirect or a later route change can remount the channel.
+    // Keep announcing until receipt or cancellation, without sending the nonce.
+    if (pending && lastIdle) {
       try {
         pending.popup.postMessage({ type: "nexolab.door.discover" }, origin);
       } catch {
