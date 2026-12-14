@@ -2117,6 +2117,24 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       parseQuery("Скільки з перших 10 замірів температури CoolesSlim були вище 5 °C за вчора?", CONTEXT)
         .unsupported,
     ).toEqual(["condition"]);
+    // #2447 review: a number in a resolved equipment name is the name's, never a value of the condition
+    const coolJet = {
+      ...CONTEXT,
+      equipment: [...(CONTEXT.equipment ?? []), { name: "CoolJet 2", aliases: ["CoolJet"] }],
+    };
+    const named = parseQuery("How many temperature readings of CoolJet 2 yesterday?", coolJet);
+    expect([named.equipmentRef, named.aggregation, named.unsupported, named.predicate]).toEqual([
+      "CoolJet 2",
+      ["count"],
+      undefined,
+      undefined,
+    ]);
+    expect(
+      parseQuery("How many temperature readings of CoolJet 2 above 5 °C yesterday?", coolJet),
+    ).toMatchObject({
+      equipmentRef: "CoolJet 2",
+      predicate: { comparator: "gt", value: 5 },
+    });
     const butNot = parseQuery(
       "How many temperature readings of CoolesSlim above 5 °C but not ten yesterday?",
       CONTEXT,

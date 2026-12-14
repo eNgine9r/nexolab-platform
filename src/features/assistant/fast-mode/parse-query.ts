@@ -1910,6 +1910,26 @@ const SPELLED_DURATION =
 /** An ordinal («every 10th», «кожен 10-й»): a selection of readings, not a count of them. */
 const ORDINAL = /\d\s*-?\s*(?:й|ий|ій|го|ого|му|ому|th|st|nd|rd)(?![\p{L}])/iu;
 
+/** The question without the equipment names and aliases of the context, longest first («CoolJet 2» before «CoolJet»). */
+function withoutEquipmentNames(question: string, context: ParseContext): string {
+  const names = [
+    ...(context.equipment ?? []).flatMap((item) => [item.name, ...(item.aliases ?? [])]),
+    context.currentEquipment ?? "",
+  ]
+    .map((name) => name.normalize("NFKC").trim())
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length);
+  let text = question.normalize("NFKC");
+  for (const name of names) {
+    const source = name
+      .split(/\s+/u)
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\/]/gu, "\\$&"))
+      .join(String.raw`[\s-]+`);
+    text = text.replace(new RegExp(String.raw`(?<![\p{L}\p{N}])${source}(?![\p{L}\p{N}])`, "giu"), " ");
+  }
+  return text;
+}
+
 /** The words of a count question the plan does not read, in the order they first appear. */
 function unreadCountWords(question: string, context: ParseContext): string[] {
   const names = new Set(
@@ -1925,7 +1945,7 @@ function unreadCountWords(question: string, context: ParseContext): string[] {
   );
   if (ORDINAL.test(question)) return [ORDINAL.exec(question)?.[0] ?? "ordinal"];
   const words =
-    withoutValueWords(question)
+    withoutValueWords(withoutEquipmentNames(question, context))
       .replace(SPELLED_DURATION, " ")
       .match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
   return [...new Set(words.filter((word) => !names.has(word) && !COUNT_VOCABULARY.test(word)))];
@@ -1962,7 +1982,8 @@ function sampleCountPlan(
 ): FastPlan | null {
   if (!COUNTABLE_INTENTS.has(result.intent) && result.intent !== "clarify") return null;
   const lang = result.lang;
-  const extracted = extractValuePredicate(question);
+  // #2447 review: a number in a resolved equipment name («CoolJet 2») is the name's, never a value of the condition
+  const extracted = extractValuePredicate(withoutEquipmentNames(question, context));
   const conditionNamed = extracted !== null || hasValueCondition(question);
   const samples = SAMPLE_WORDS.test(text);
   const asksCount = COUNT_ASK.test(text) || (SHARE_ASK.test(text) && conditionNamed);
