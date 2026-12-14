@@ -533,6 +533,22 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     // #2447 review: a decimal value at the end of a sentence is not a date; a date after a preposition is
     expect(text("Count temperature readings of CoolesSlim yesterday that were 5.5.")).toBe("problem:unit");
     expect(text("скільки замірів за 12.12.")).toBe("none");
+    // #2447 review: a value no form read («were at zero», «at 5») asks for its unit, never disappears
+    for (const question of [
+      "How many temperature readings of CoolesSlim were at zero yesterday?",
+      "how many readings were at 5 yesterday",
+      "скільки замірів було на позначці 4",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:unit"]);
+    }
+    for (const question of [
+      "скільки замірів вітрини 115 за 24 години",
+      "how many readings of CoolesSlim VCC L1250 since 10 today",
+      "скільки замірів з 10 до 12",
+      "скільки замірів вітрини К.115 за 3 дні",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "none"]);
+    }
     expect(text("скільки замірів 12.12.2026")).toBe("none");
     // a trend verb followed by a comparison is the comparison
     expect(text("How many temperature readings of CoolesSlim fell below 2 °C yesterday?")).toBe("t < 2 °C");

@@ -421,6 +421,10 @@ export function extractValuePredicate(question: string): PredicateResult {
   const text = lower(question);
   const result = extractFromText(text);
   if (result !== null && "problem" in result) return result;
+  // #2447 review: with no condition read, a number that is not a period, a time, a count of something or a name
+  // («were at zero», «at 5», «на позначці 4») is a value without its unit; the unit is asked for, never dropped
+  // (#2447 review: the numerator of a fraction of a period, «the last 1/2 hour», «½ години», is the period's)
+  if (result === null && leavesUnreadValue(text.replace(PERIOD_FRACTION, " "))) return { problem: "unit" };
   // #2447 review: a condition named without a number (the norm, the limits, a change between readings) is never
   // dropped for a count of every reading
   // #2447 review: degrees of frost or of warmth («18 градусів морозу», «18 degrees of frost») carry the sign in a word;
@@ -518,6 +522,9 @@ function inclusionFits(predicate: ValuePredicate, text: string): boolean {
   return bounds.every((bound) => bound === inclusive);
 }
 
+/** The numerator of a fraction of a period («1/2 hour», «½ години» after NFKC). */
+const PERIOD_FRACTION =
+  /\d+(?:[.,]\d+)?\s*[/\u2044]\s*(?=\d+(?:[.,]\d+)?\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день))/giu;
 /** A tolerance said in any form: «±», «+/-», «плюс-мінус», «plus or minus», «з допуском», «tolerance». */
 const TOLERANCE_MARK =
   /±|\+\s*\/\s*-|\+\s*-|(?<![\p{L}])(?:плюс[\s-]*мінус|plus[\s-]*(?:or[\s-]*|\/\s*)?minus|допуск\p{L}*|tolerances?)(?![\p{L}])/iu;
