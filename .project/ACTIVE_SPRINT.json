@@ -190,10 +190,34 @@
   },
   "work_packages": [
     {
+      "issue": 2466,
+      "title": "Configure ISO 23953 openings and review the current programme on the kiosk",
+      "branch": "feat/2466-door-program",
+      "lifecycle": "review",
+      "depends_on": [
+        2463
+      ],
+      "scope": "Organization-scoped, audited draft/ready plans and operator-initiated Wi-Fi retrieval in a local kiosk. No control routes or production changes.",
+      "evidence": {
+        "frontend": "177 focused tests, local production build and 7 synthetic browser scenarios",
+        "backend": "178 session and OpenAPI tests",
+        "hardware": "unverified"
+      }
+    },
+    {
+      "issue": 2467,
+      "title": "Verify lab Wi-Fi and the trusted local door programme handoff on the separate Pi",
+      "lifecycle": "blocked",
+      "depends_on": [
+        2466
+      ],
+      "scope": "Offline stand, trusted HTTPS and local sign-in from WLAN, reviewed ARM64 platform and kiosk overlay, rollback and explicit approval outstanding. See docs/operations/iso23953-door-program.md."
+    },
+    {
       "issue": 2463,
       "title": "Compare ISO 23953 journal commands and session temperatures",
       "branch": "feat/2463-session-door-stand",
-      "lifecycle": "review",
+      "lifecycle": "completed",
       "scope": "Read-only kiosk journal to session comparison, file or dedicated opt-in node. No session mutation or site switch.",
       "evidence": {
         "source_controller": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",

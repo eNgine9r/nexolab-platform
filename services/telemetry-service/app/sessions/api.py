@@ -2,11 +2,17 @@ from __future__ import annotations
 
 from typing import Annotated, Callable
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from pydantic import ValidationError
 
 from app.security.authorization import AuthenticatedPrincipal, Permission, Role
 from app.security.dependencies import AuthorizedRequest, SecurityDependencies
-from app.sessions.domain import SessionAction, SessionDomainError, SessionState
+from app.sessions.domain import (
+    SessionAction,
+    SessionDomainError,
+    SessionState,
+    session_configuration_is_mutable,
+)
 from app.sessions.event_time import with_server_time
 from app.sessions.repository import (
     SessionConflictError,
@@ -15,6 +21,8 @@ from app.sessions.repository import (
     SessionRepositoryError,
 )
 from app.sessions.schemas import (
+    DOOR_PROGRAM_KEY,
+    DoorProgram,
     SessionCreate,
     SessionEventsPage,
     SessionPage,
@@ -123,6 +131,36 @@ def create_session_router(
             return SessionRead.model_validate(repository.for_organization(authorized.principal.organization_id).get(session_id))
         except Exception as error:
             raise _http_error(error) from error
+
+    @router.get(
+        "/{session_id}/door-program",
+        response_model=SessionRead,
+        dependencies=[Depends(read_access)],
+    )
+    def get_door_program(
+        session_id: str,
+        response: Response,
+        authorized: AuthorizedRequest = Depends(operate_access),
+    ) -> SessionRead:
+        """Verify a saved plan against the current session before a local kiosk handoff."""
+        try:
+            record = repository.for_organization(authorized.principal.organization_id).get(session_id)
+        except SessionRepositoryError as error:
+            raise _http_error(error) from error
+        if not session_configuration_is_mutable(SessionState(record.state)):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "session_configuration_locked", "message": "session is not draft or ready"},
+            )
+        try:
+            DoorProgram.model_validate((record.metadata_payload or {}).get(DOOR_PROGRAM_KEY))
+        except ValidationError:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "door_program_unavailable", "message": "no valid door programme is saved"},
+            ) from None
+        response.headers["Cache-Control"] = "no-store"
+        return SessionRead.model_validate(record)
 
     @router.patch("/{session_id}", response_model=SessionRead)
     def patch_session(

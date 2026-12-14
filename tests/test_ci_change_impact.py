@@ -415,6 +415,22 @@ class ChangeImpactClassifierTests(unittest.TestCase):
             ["Authenticated Dashboard Acceptance", "Offline Bundle", "Refrigeration Browser Acceptance"],
         )
 
+    def test_standalone_door_kiosk_changes_register_every_required_browser_and_offline_lane(self) -> None:
+        workflows = {
+            "Authenticated Dashboard Acceptance": "authenticated-dashboard-acceptance.yml",
+            "Offline Bundle": "offline-bundle.yml",
+            "Refrigeration Browser Acceptance": "refrigeration-browser-acceptance.yml",
+        }
+        for name in ("door-kiosk.js", "door-kiosk.test.mjs", "prepare_kiosk.py"):
+            path = "tools/iso23953/" + name
+            required = classify([path])["verification"]["required_external_workflows"]
+            self.assertEqual(set(required), set(workflows))
+            for lane in required:
+                with self.subTest(path=path, lane=lane):
+                    source = (ROOT / ".github/workflows" / workflows[lane]).read_text(encoding="utf-8")
+                    trigger = source.split("  pull_request:", 1)[1].split("  workflow_dispatch:", 1)[0]
+                    self.assertIn('      - "tools/iso23953/**"', trigger)
+
     def test_classifier_change_still_triggers_all_matched_specialized_workflows(self) -> None:
         result = classify(["scripts/classify-ci-impact.py"])
         self.assertFalse(result["fail_closed"])

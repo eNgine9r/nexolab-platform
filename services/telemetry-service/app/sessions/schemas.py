@@ -1,11 +1,52 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    ModelWrapValidatorHandler,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 from app.sessions.domain import SessionState
+
+
+DOOR_PROGRAM_KEY = "iso23953_door_program"
+
+
+def _editable_metadata(value: dict[str, Any]) -> dict[str, Any]:
+    if DOOR_PROGRAM_KEY in value:
+        raise ValueError("use the versioned door_program patch for this field")
+    return value
+
+
+EditableMetadata = Annotated[dict[str, Any], AfterValidator(_editable_metadata)]
+
+
+class DoorProgram(BaseModel):
+    """A pre-test plan only. No commands, scheduling or arbitrary controller options."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
+
+    mode: Literal["MT", "LT"]
+    door_count: int = Field(ge=1, le=5)
+    test_duration_hours: int = Field(ge=1, le=168)
+    door_open_time_sec: float = Field(ge=0, le=60, multiple_of=0.1)
+    door_close_time_sec: float = Field(ge=0, le=60, multiple_of=0.1)
+
+    @field_validator("door_open_time_sec", "door_close_time_sec")
+    @classmethod
+    def exact_tenths(cls, value: float) -> float:
+        # The floating-point multiple_of check alone admits near-multiples.
+        if round(value, 1) != value:
+            raise ValueError("travel times must use tenths of a second")
+        return value
 
 
 def _persisted_utc(value: datetime | None) -> datetime | None:
@@ -28,11 +69,18 @@ class SessionCreate(BaseModel):
     method: str | None = Field(default=None, max_length=256)
     operator_id: str | None = Field(default=None, max_length=128)
     responsible_engineer_id: str | None = Field(default=None, max_length=128)
-    metadata_payload: dict[str, Any] = Field(default_factory=dict)
+    metadata_payload: EditableMetadata = Field(default_factory=dict)
     actor_id: str = Field(min_length=1, max_length=128)
     actor_source: str = Field(default="dashboard", min_length=1, max_length=64)
     occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     reason: str | None = Field(default=None, max_length=2000)
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_program_at_creation(cls, data: Any) -> Any:
+        if isinstance(data, dict) and ("door_program" in data or DOOR_PROGRAM_KEY in data):
+            raise ValueError("save the door programme after creating the session")
+        return data
 
     @field_validator(
         "session_number",
@@ -75,6 +123,8 @@ class SessionCreate(BaseModel):
 
 
 class SessionPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     title: str | None = Field(default=None, min_length=1, max_length=256)
     customer: str | None = Field(default=None, max_length=256)
     test_object: str | None = Field(default=None, min_length=1, max_length=256)
@@ -84,7 +134,33 @@ class SessionPatch(BaseModel):
     method: str | None = Field(default=None, max_length=256)
     operator_id: str | None = Field(default=None, max_length=128)
     responsible_engineer_id: str | None = Field(default=None, max_length=128)
-    metadata_payload: dict[str, Any] | None = None
+    metadata_payload: EditableMetadata = Field(default_factory=dict)
+    door_program: DoorProgram | None = None
+    expected_lock_version: int | None = Field(default=None, strict=True, ge=1)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def validate_patch(cls, data: Any, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        try:
+            return handler(data)
+        except ValidationError as error:
+            if not isinstance(data, dict) or "door_program" not in data:
+                raise
+            # FastAPI echoes invalid inputs. An overflowing JSON number (1e999)
+            # would make that error response itself fail JSON serialization.
+            raise ValidationError.from_exception_data(
+                cls.__name__, error.errors(include_input=False)
+            ) from None
+
+    @model_validator(mode="after")
+    def require_versioned_program_patch(self) -> Self:
+        # An explicit null clears the programme. Omitting it leaves the programme alone.
+        fields = {"door_program", "expected_lock_version"}
+        if self.model_fields_set & fields and (
+            self.model_fields_set != fields or self.expected_lock_version is None
+        ):
+            raise ValueError("send only door_program and its expected_lock_version together")
+        return self
 
     @field_validator(
         "title",

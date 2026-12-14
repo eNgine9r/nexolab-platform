@@ -1,3 +1,7 @@
+## 2026-12-14 — Wi-Fi programme handoff (#2466, #2467)
+
+The second Pi is offline. The wired monitor's radio is off and saved Wi-Fi profiles are clients. Local HTTP reachability from the monitor does not verify a working trusted HTTPS endpoint or login from the stand with WAN down. Require real WLAN and kiosk evidence, two-part release verification, backup, rollback and explicit owner authorization before site installation. A received programme is a snapshot for review only. A later edit requires a new transfer. Do not infer actuator state, timing compliance or hardware acceptance. The independent telemetry TLS listener is still unverified for #2464.
+
 ## 2026-12-14 — Separate door stand (#2463, #2464)
 
 The physical Pi is offline. Software comparison is testable now. Before site enablement verify the kiosk revision and clock, reject mixed simulator/debug history, confirm one-organization isolation or server-side row scoping, validate dedicated registry/TLS/ACL and a separate persistent queue, reconcile delayed archive clock warnings, prove offline restore and rollback, and obtain owner site approval. No relay or Modbus action. Keep file-only mode if these conditions are unmet.
