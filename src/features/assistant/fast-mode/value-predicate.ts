@@ -545,6 +545,20 @@ const EXCLUDED_VALUE = new RegExp(
   String.raw`(?<![\p{L}])(?:not|except|excluding|other\s+than|apart\s+from|but|крім|окрім|за\s+винятком|виключаючи|не\s+включаючи|але|а|не)\s+(?:(?:not|не|for|для|at|при|the|a|of)\s+)*(?:${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}\p{N}])|${NUMBER_WORD})`,
   "iu",
 );
+/** The text without the period words, durations and period prepositions («in the last 24 hours», «за добу»). */
+function withoutPeriods(text: string): string {
+  return text
+    .replace(SPELLED_PERIOD, " ")
+    .replace(
+      new RegExp(
+        String.raw`\d+(?:[.,]\d+)?\s*(?:h(?![\p{L}])|hours?|hrs?|min\p{L}*|days?|weeks?|months?|год\p{L}*|хв\p{L}*|дн\p{L}*|доб\p{L}*|тиж\p{L}*|місяц\p{L}*|день)`,
+        "giu",
+      ),
+      " ",
+    )
+    .replace(new RegExp(PERIOD_WORD, "giu"), " ")
+    .replace(/(?<![\p{L}])(?:in|over|during|for|within|of|за|протягом|у|в|на)(?![\p{L}])/giu, " ");
+}
 /** What may stand between the two bounds of one range: the unit, a comma and a plain conjunction. */
 const BOUND_JOIN =
   /^(?:\s|,|;|°\s*[cс]?|℃|градус\p{L}*|degrees?|celsius|цельсія|c(?![\p{L}])|с(?![\p{L}])|and|і|й|та|but|але|а|though|the|it|temperature|температура|was|were|is|був|була|було|були)*$/iu;
@@ -835,8 +849,10 @@ function extractFromText(text: string): PredicateResult {
   // #2447 review: two bounds are one range only when plain conjunction joins them («above 2 °C and below 8 °C», «вище 2,
   // але нижче 8»); a temporal or other link («above 5 °C before the temperature was below 10 °C») is refused, never
   // intersected
-  if (all.length === 2 && !stated && !BOUND_JOIN.test(rest.slice(all[0].at, all[1].at)))
+  // (#2447 review: a period between the bounds, «above 5 °C in the last 24 hours and below 10 °C», is the period's)
+  if (all.length === 2 && !stated && !BOUND_JOIN.test(withoutPeriods(rest.slice(all[0].at, all[1].at)))) {
     return { problem: "complex" };
+  }
   if (all.length === 2) {
     const lowerBound = all.find((bound) => bound.kind === "lower");
     const upperBound = all.find((bound) => bound.kind === "upper");

@@ -657,6 +657,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ["how many readings above 2 °C but below 8 °C", "2 < t < 8 °C"],
       ["скільки замірів вище 2 °C, але нижче 8 °C", "2 < t < 8 °C"],
       ["how many readings above 2 °C and the temperature below 8 °C", "2 < t < 8 °C"],
+      // #2447 review: a period between the bounds is the period's
+      [
+        "How many temperature readings of CoolesSlim above 5 °C in the last 24 hours and below 10 °C?",
+        "5 < t < 10 °C",
+      ],
+      ["скільки замірів вище 5 °C за добу і нижче 10 °C", "5 < t < 10 °C"],
       // #2447 review: a comparison after the value in any supported word
       ["How many temperature readings of CoolesSlim were 5 °C and up yesterday?", "t ≥ 5 °C"],
       ["how many readings 5 °C and warmer", "t ≥ 5 °C"],
