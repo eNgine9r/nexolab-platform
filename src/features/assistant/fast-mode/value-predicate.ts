@@ -134,6 +134,7 @@ function comparatorBounds(text: string): {
     ],
   ];
   const taken: [number, number][] = [];
+  let rejected = false;
   for (const [pattern, kind, inclusive] of comparators) {
     const regex = new RegExp(
       String.raw`(?<![\p{L}])(?<!(?:не|not|no|never|n't|ніколи|without|без)\s+(?:\p{L}+\s+){0,3})${pattern.source}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${OTHER_UNIT})?`,
@@ -149,7 +150,11 @@ function comparatorBounds(text: string): {
         continue;
       }
       const value = parseNumber(match[1]);
-      if (value === null) continue;
+      if (value === null) {
+        // #2447 review: a matched bound whose number fails validation (beyond ±1000) is an unread clause
+        rejected = true;
+        continue;
+      }
       bounds.push({ kind, value, inclusive, at: start });
     }
   }
@@ -175,7 +180,10 @@ function comparatorBounds(text: string): {
       continue;
     }
     const value = parseNumber(match[1]);
-    if (value === null) continue;
+    if (value === null) {
+      rejected = true;
+      continue;
+    }
     const up = /^(?:вище|більше|above|more|higher)$/u.test(match[3]);
     bounds.push({ kind: up ? "lower" : "upper", value, inclusive: true, at: start });
   }
@@ -186,7 +194,7 @@ function comparatorBounds(text: string): {
   // #2447 review: a negation the handled phrases did not take («not really above 8») is never read as the positive
   // comparator; the condition is refused
   const negated = postfixNegated || NEGATED_COMPARATOR.test(rest);
-  const leftover = LEFTOVER.test(rest) || DANGLING_COMPARISON.test(rest) || negated;
+  const leftover = LEFTOVER.test(rest) || DANGLING_COMPARISON.test(rest) || negated || rejected;
   return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit, leftover, negated, rest };
 }
 
