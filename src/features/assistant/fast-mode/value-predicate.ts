@@ -442,6 +442,9 @@ export function extractValuePredicate(question: string): PredicateResult {
   // #2447 review: a number of readings («among the last 10 readings», «з перших 10 замірів», «the last ten samples»)
   // selects readings the count does not select; it is refused, never counted over the whole period
   if (READING_SELECTION.test(withoutCountComparison)) return { problem: "complex" };
+  // #2447 review: another or a selected reading («than the previous reading», «before the next reading», «з останніх
+  // замірів», «after the first reading») is a condition between readings or a selection the count does not apply
+  if (RELATIVE_READING.test(text)) return { problem: "complex" };
   // #2447 review: a condition named without a number (the norm, the limits, a change between readings) is never
   // dropped for a count of every reading
   // #2447 review: degrees of frost or of warmth («18 градусів морозу», «18 degrees of frost») carry the sign in a word;
@@ -570,6 +573,10 @@ export const SPELLED_PERIOD = new RegExp(
 /** A cardinal said in words, without the broad patterns of NUMBER_WORD («відсоток» is not one). */
 const CARDINAL_WORD = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|hundred|один|одн(?:ого|ому|им|ієї|у|а)|два|дві|двох|три|трьох|чотир\p{L}*|п'ят\p{L}*|шіст\p{L}*|шість|сім|семи|вісім|восьми|дев'ят\p{L}*|десят(?:и|ь|ьох)|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|сто|ста)`;
 const SAMPLE_NOUN = String.raw`(?:замір\p{L}*|вимір\p{L}*|показ\p{L}*|запис\p{L}*|значен\p{L}*|readings?|measurements?|samples?|records?|values?)`;
+const RELATIVE_READING = new RegExp(
+  String.raw`(?<![\p{L}])(?:previous|preceding|prior|next|following|subsequent|last|first|latest|earliest|попередн\p{L}*|наступн\p{L}*|останн\p{L}*|перш\p{L}*)\s+${SAMPLE_NOUN}(?![\p{L}])`,
+  "iu",
+);
 /** A comparison of the count itself with a number of readings («більше 100 записів», «more than 100 readings»). */
 const COUNT_COMPARISON = new RegExp(
   String.raw`${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+)?(?:\d+|${CARDINAL_WORD})\s*${SAMPLE_NOUN}(?![\p{L}])`,

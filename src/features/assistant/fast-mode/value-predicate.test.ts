@@ -667,6 +667,8 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "how many readings were 5 °C, not more",
       "How many temperature readings of CoolesSlim today were above 5 °C and higher than the previous reading?",
       "how many readings above 5 °C and higher than yesterday",
+      "How many temperature readings of CoolesSlim above 5 °C before the next reading yesterday?",
+      "Скільки з останніх замірів температури CoolesSlim були вище 5 °C?",
       "скільки замірів вище 5 °C і вище, ніж учора",
     ]) {
       expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);

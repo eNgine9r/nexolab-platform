@@ -1925,7 +1925,7 @@ const COUNT_VOCABULARY = new RegExp(
     String.raw`темп\p{L}*|temperatures?|t|тиск\p{L}*|pressures?`,
     String.raw`вітрин\p{L}*|cabinets?|showcases?|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|equipment|холодильник\p{L}*|датчик\p{L}*|sensors?|probes?|канал\p{L}*|channels?|вхід|входу|inputs?|all|усі|всі|усіх|всіх|кожн\p{L}*|each|every|this|цієї|цій|цього|цей|ця|цю|k|к|current|поточн\p{L}*|прилад\p{L}*|devices?|пристр\p{L}*|units?|контролер\p{L}*|controllers?`,
     PERIOD_VOCABULARY,
-    String.raw`умов\p{L}*|conditions?|градус\p{L}*|degrees?|deg|celsius|цельсія|c|с|between|між|діапазон\p{L}*|range|межах|inclusive|exclusive|включно|строго|strictly|ніж|than|exactly|точно|equal\p{L}*|more|less|higher|lower|greater|fewer|warmer|colder|hotter|cooler|up|upwards?|down|downwards?|least|most|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|no|not|не|ні|never|when|whenever|while|if|коли|поки|доки|якщо|\p{L}+n't`,
+    String.raw`умов\p{L}*|conditions?|градус\p{L}*|degrees?|deg|celsius|цельсія|c|с|between|між|діапазон\p{L}*|range|межах|inclusive|exclusive|включно|строго|strictly|ніж|than|exactly|точно|equal\p{L}*|more|less|higher|lower|greater|fewer|warmer|colder|hotter|cooler|up|upwards?|down|downwards?|least|most|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|ні|when|whenever|while|if|коли|поки|доки|якщо`,
     String.raw`was|were|is|are|be|been|being|did|do|does|have|has|had|got|get|there|був|була|було|були|є|буде|становил\p{L}*|становить|складал\p{L}*|складає|the|a|an|of|in|on|at|for|by|to|with|without|без|за|у|в|на|з|із|зі|по|до|від|при|для|which|that|які|що|яких|котр\p{L}*|and|і|й|та|а|also|ще|please|будь|ласка|me|мені|show|покажи|скажи|tell|give|дай|can|could|would|will|you|ви|ти|it|its|вона|воно|вони|її|них|їх|його|them|those|these|ці|цих|серед|among|only|лише|тільки|виключно|what|about|яка|який|яке|які|частк\p{L}*|відсот\p{L}*|share|percent\p{L}*|so|then|тоді|ж|же|ok|okay|гаразд|разом|together|ма(?:є|ла|ли|ло|ють)|went|go|goes|going|gone|came|come|fell|rose|dropped|потрап\p{L}*|same|too|again|знову|теж|також|саме|те|так|під|підкаж\p{L}*|скаж\p{L}*|покаж\p{L}*|дай\p{L}*|назв\p{L}*|визнач\p{L}*|перевір\p{L}*|знайд\p{L}*|хочу|хотів\p{L}*|можеш|можете|можна|треба|потрібно|цікавить|мене|нам|нас|i|we|us|let|find|check|determine|need|want|know|знати|сум\p{L}*|sum|систем\p{L}*|system|nexolab|stored|saved|збережен\p{L}*`,
   ].join("|")})$`,
   "iu",
@@ -1968,6 +1968,14 @@ function withoutEquipmentNames(question: string, context: ParseContext): string 
   return text;
 }
 
+/**
+ * #2447 review: the negated comparisons the condition grammar reads as a bound («not below», «no more than», «did not
+ * exceed», «не нижче», «не перевищували»); any other negation («not in the last hour», «не за вчора») restricts the
+ * count in a way it cannot apply and is named as unread.
+ */
+const SUPPORTED_NEGATED_COMPARISON =
+  /(?<![\p{L}])(?:(?:not|no)\s+(?:below|under|above|over|less|more|lower|higher|colder|warmer|greater|fewer)(?:\s+than)?|(?:did\s+)?not\s+exceed\p{L}*|didn['’]t\s+exceed\p{L}*|не\s+(?:нижче|менше|вище|більше|тепліше|холодніше|перевищ\p{L}*))(?![\p{L}])/giu;
+
 /** The words of a count question the plan does not read, in the order they first appear. */
 function unreadCountWords(question: string, context: ParseContext): string[] {
   const names = new Set(
@@ -1983,7 +1991,7 @@ function unreadCountWords(question: string, context: ParseContext): string[] {
   );
   if (ORDINAL.test(question)) return [ORDINAL.exec(question)?.[0] ?? "ordinal"];
   const words =
-    withoutValueWords(withoutEquipmentNames(question, context))
+    withoutValueWords(withoutEquipmentNames(question, context).replace(SUPPORTED_NEGATED_COMPARISON, " "))
       .replace(SPELLED_PERIOD, " ")
       .match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
   return [...new Set(words.filter((word) => !names.has(word) && !COUNT_VOCABULARY.test(word)))];

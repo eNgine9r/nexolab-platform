@@ -2217,6 +2217,18 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         false,
       ]);
     }
+    // #2447 review: a negation the condition grammar does not read («not in the last hour») refuses the count
+    for (const question of [
+      "How many temperature readings of CoolesSlim were above 5 °C, not in the last hour?",
+      "Скільки замірів температури CoolesSlim вище 5 °C, але не за останню годину?",
+    ]) {
+      const negated = parseQuery(question, CONTEXT);
+      expect([question, negated.unsupported, negated.predicate]).toEqual([
+        question,
+        ["condition"],
+        undefined,
+      ]);
+    }
     // #2447 review: a follow-up that names only a new period continues the count, with or without «And»
     for (const followUp of ["Today?", "For the last hour?", "Сьогодні?", "За останню годину?"]) {
       const read = parseQuery(followUp, { ...CONTEXT, previous: aboveFive });
