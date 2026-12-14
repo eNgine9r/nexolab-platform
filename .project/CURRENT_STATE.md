@@ -4,6 +4,7 @@ The session programme from #2466 merged in #2468, including the three kiosk CI p
 
 - 2910 frontend and kiosk tests, 255 focused tests, lint, TypeScript, production build q7LsXmSolOLZQT4zf_ImG. 222 session/API tests including PostgreSQL. Four isolated TLS browser flows with the real session router and database.
 - With upstream d7f21ce form assets and simulated idle status, manager PATCH and operator recheck succeeded, a viewer received 403. One audited change per scenario, five-field and extended transfers survived two status refreshes at desktop and phone widths. Local tests used synthetic identities and data. No site or compliance evidence.
+- Review follow-up in #2470 protects unsaved edits when another operator starts the session. The draft stays visible and frozen until explicit discard. Both populated and empty server plans are covered. 257 focused tests passed and build 4NN_oG4O7hO0ubHf50mZt passed.
 - No site change. The wired monitor remains on Ethernet. Verify the two approved wireless networks separately on the offline Pi under #2467. The journal acceptance remains #2464. Protected deployment, rollback and owner approval are outstanding.
 
 ## 2026-12-14 — Door programme in NEXOLAB sessions (#2466)

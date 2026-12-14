@@ -67,15 +67,15 @@ export function DoorProgramPanel(props: Props) {
     !hasPermission(identity, organization, "dashboard.read")
   )
     return null;
-  const editable = canPrepareProgram(session) && hasPermission(identity, organization, "sessions.manage");
-  const canSend = canPrepareProgram(session) && hasPermission(identity, organization, "sessions.operate");
-  if (!editable && savedProgram(session) === null) return null;
+  // A concurrent start freezes local edits. Only account, role or target changes discard them.
+  const manage = hasPermission(identity, organization, "sessions.manage");
+  const operate = hasPermission(identity, organization, "sessions.operate");
   return (
     <ProgramEditor
-      key={JSON.stringify([organization, identity.identity.id, session.id, editable, canSend])}
+      key={JSON.stringify([organization, identity.identity.id, session.id, manage, operate])}
       {...props}
-      editable={editable}
-      canSend={canSend}
+      editable={manage && canPrepareProgram(session)}
+      canSend={operate && canPrepareProgram(session)}
       begin={account.beginOperation}
     />
   );
@@ -123,7 +123,7 @@ function ProgramEditor({
       window.removeEventListener("focus", update);
     };
   }, [startAt, now]);
-  const stale = draft !== null && draft.version !== version;
+  const stale = draft !== null && (!editable || draft.version !== version);
   const valid = isDoorProgram(value);
   const expired = startAt !== null && now >= startAt;
   const disabled =
@@ -223,6 +223,9 @@ function ProgramEditor({
     }
   }
 
+  if (!editable && saved === null && !draft) {
+    return standalone ? <p className="panel p-4 text-sm">Для цієї сесії програму не збережено.</p> : null;
+  }
   return (
     <details
       open={standalone ? true : undefined}
@@ -256,6 +259,12 @@ function ProgramEditor({
           <p role="alert">Формат програми невідомий. Редагування та передавання заблоковано.</p>
         ) : (
           <>
+            {stale && !editable && (
+              <p role="alert" className="text-amber-200">
+                Сесію вже закрито для редагування. Нижче показано вашу локальну чернетку для звірки. Скиньте
+                зміни, щоб побачити дані сесії.
+              </p>
+            )}
             <DoorProgramFields
               value={value}
               disabled={!editable || disabled || stale}
@@ -343,16 +352,18 @@ function ProgramEditor({
                 </button>
               )}
               <span className="text-slate-400" role="status">
-                {pending
-                  ? "Перевіряємо версію…"
-                  : offline
-                    ? "Немає зв’язку із сервером"
-                    : saved
-                      ? `Збережено в NEXOLAB · версія сесії ${version}`
-                      : "Програму ще не збережено"}
+                {stale
+                  ? "Чернетку не збережено"
+                  : pending
+                    ? "Перевіряємо версію…"
+                    : offline
+                      ? "Немає зв’язку із сервером"
+                      : saved
+                        ? `Збережено в NEXOLAB · версія сесії ${version}`
+                        : "Програму ще не збережено"}
               </span>
             </div>
-            {stale && (
+            {stale && editable && (
               <p role="alert" className="text-amber-300">
                 З’явилася нова версія. Скиньте зміни, щоб переглянути її.
               </p>

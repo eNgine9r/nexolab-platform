@@ -9,7 +9,7 @@ import { useDoorKiosk } from "@/components/sessions/use-door-kiosk";
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import { hasPermission } from "@/features/security/security-session";
 import { createSessionApiClient } from "@/lib/sessions/api-client";
-import { canPrepareProgram, savedProgram, type DoorProgram } from "@/lib/sessions/door-program";
+import { canPrepareProgram, type DoorProgram } from "@/lib/sessions/door-program";
 import type { LaboratorySession } from "@/lib/sessions/types";
 import { SessionClientError } from "@/lib/sessions/runtime-config";
 import { SESSION_STATE_LABELS } from "@/lib/sessions/view-model";
@@ -177,7 +177,6 @@ function Workspace({ organizationId, identity, manage, operate, telemetry }: Acc
                 key={view.id}
                 id={view.id}
                 organizationId={organizationId}
-                manage={manage}
                 telemetry={telemetry}
                 template={template}
                 kiosk={kiosk}
@@ -204,23 +203,14 @@ function Workspace({ organizationId, identity, manage, operate, telemetry }: Acc
   );
 }
 
-type ChosenProps = Pick<Access, "organizationId" | "manage" | "telemetry"> & {
+type ChosenProps = Pick<Access, "organizationId" | "telemetry"> & {
   id: string;
   template: DoorProgram | null;
   kiosk: ReturnType<typeof useDoorKiosk>;
   locked: boolean;
   onRefresh: () => void;
 };
-function ChosenSession({
-  id,
-  organizationId,
-  manage,
-  telemetry,
-  template,
-  kiosk,
-  locked,
-  onRefresh,
-}: ChosenProps) {
+function ChosenSession({ id, organizationId, telemetry, template, kiosk, locked, onRefresh }: ChosenProps) {
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{ revision: number; session?: LaboratorySession; failed: boolean }>();
   const session = state?.session;
@@ -295,17 +285,13 @@ function ChosenSession({
       </section>
       {session && (
         <>
-          {savedProgram(session) === null && !(manage && canPrepareProgram(session)) ? (
-            <p className="panel p-4 text-sm">Для цієї сесії програму не збережено.</p>
-          ) : (
-            <DoorProgramPanel
-              session={session}
-              busy={busy || locked}
-              offline={failed}
-              refresh={refresh}
-              standalone={{ template, kiosk }}
-            />
-          )}
+          <DoorProgramPanel
+            session={session}
+            busy={busy || locked}
+            offline={failed}
+            refresh={refresh}
+            standalone={{ template, kiosk }}
+          />
           {session.started_at && telemetry && <DoorEvidence session={session} />}
         </>
       )}

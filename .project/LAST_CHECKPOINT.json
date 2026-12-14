@@ -3,9 +3,10 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T19:13:00Z",
+  "timestamp": "2026-12-14T19:17:47Z",
   "actor": "Codex",
   "door_workspace_2469": {
+    "follow_up": "PR #2470. Preserve local edits read-only across a concurrent start until explicit discard. 257 focused tests, typecheck, touched lint and build 4NN_oG4O7hO0ubHf50mZt passed.",
     "branch": "feat/2469-door-opening-workspace",
     "controller_source": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
     "kiosk_sha256": "aa2acfefa328a3ab2c482b1e2b6c3d4bbff46d5d48fabc1561aa7b8e8b0379e2",

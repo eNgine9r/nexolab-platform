@@ -269,6 +269,27 @@ describe("standalone door preparation", () => {
     expect(screen.getByTestId("door-target-b")).toBeDisabled();
     expect(screen.getAllByText("Повернутися на стенд")).toHaveLength(1);
   });
+  it.each([true, false])(
+    "preserves the frozen draft across a concurrent start (stored programme %s)",
+    async (hasPlan) => {
+      const id = hasPlan ? "a" : "b";
+      render(<DoorOpeningWorkspace />);
+      await pick(id);
+      await screen.findByTestId("door-count");
+      change("door-count", "5");
+      mock.get.mockResolvedValueOnce({ ...row(id, hasPlan), state: "running", lock_version: 2 });
+      fireEvent.click(screen.getByText("Оновити сесію"));
+      await screen.findByText(/вашу локальну чернетку/);
+      expect(screen.getByTestId("door-count")).toHaveValue(5);
+      expect(screen.getByTestId("door-count")).toBeDisabled();
+      expect(screen.queryByTestId("door-send")).toBeNull();
+      expect(screen.queryByTestId("door-save")).toBeNull();
+      fireEvent.click(screen.getByText("Скинути зміни"));
+      if (hasPlan) expect(screen.getByTestId("door-count")).toHaveValue(3);
+      else expect(screen.queryByTestId("door-program")).toBeNull();
+      expect(mock.save).not.toHaveBeenCalled();
+    },
+  );
   it("exposes a past program read-only and gates historical data by permission", async () => {
     mock.get.mockResolvedValue({ ...row(), state: "completed", started_at: "2026-01-01T00:00:00Z" });
     const view = render(<DoorOpeningWorkspace />);
