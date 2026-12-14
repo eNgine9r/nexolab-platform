@@ -1125,7 +1125,7 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     );
   });
 
-  it("answers superheat, subcooling and saturation temperatures for now only (#2283, AI-06)", async () => {
+  it("answers superheat, subcooling and saturation temperatures for now (#2283, AI-06)", async () => {
     const metrics = {
       status: "available",
       items: [
@@ -1227,20 +1227,141 @@ describe("Fast Mode answers (#2279, AI-02)", () => {
     expect(both.text).toContain("Перегрів: 7.2 K");
     expect(both.text).toContain("Переохолодження: недоступно");
 
-    // a period, a statistic or an operating state is never answered with the present value
+    // an operating state, a comparison or a count is never answered with the present value or a period's statistics
     const restricted = fakeTools({ get_refrigeration_metrics: () => metrics });
     for (const question of [
-      "Середній перегрів вітрини за добу",
-      "Який максимальний перегрів вітрини?",
       "Перегрів вітрини під час відтайки",
       "Порівняй перегрів вітрини сьогодні і вчора",
-      // #2283 review: a named statistic without a period is still a statistic
-      "Мінімальний, максимальний і середній перегрів вітрини",
-      "Статистика перегріву вітрини",
+      "Скільки разів перегрів вітрини був вище 10 K?",
     ]) {
       expect((await answerFastQuery(question, restricted.run, OPTIONS)).mode).not.toBe("answer");
     }
     expect(restricted.calls.map((call) => call.name)).not.toContain("get_refrigeration_metrics");
+    expect(restricted.calls.map((call) => call.name)).not.toContain("get_refrigeration_metrics_period");
+
+    // a named period or statistic goes to the period tool, never to the present value
+    const named = fakeTools({
+      get_refrigeration_metrics_period: () => ({ status: "unavailable", items: [] }),
+    });
+    for (const question of [
+      "Середній перегрів вітрини за добу",
+      "Який максимальний перегрів вітрини?",
+      // #2283 review: a named statistic without a period is still a statistic
+      "Мінімальний, максимальний і середній перегрів вітрини",
+      "Статистика перегріву вітрини",
+    ]) {
+      await answerFastQuery(question, named.run, OPTIONS);
+    }
+    expect(named.calls.map((call) => call.name)).not.toContain("get_refrigeration_metrics");
+    expect(named.calls.filter((call) => call.name === "get_refrigeration_metrics_period")).toHaveLength(4);
+  });
+
+  it("answers superheat, subcooling and saturation temperatures over a period from the server's values (#2283, AI-06)", async () => {
+    const metric = (name: string, unit: string, values: Record<string, unknown>) => ({
+      metric: name,
+      unit,
+      minimum: null,
+      minimumAt: null,
+      maximum: null,
+      maximumAt: null,
+      average: null,
+      availableMoments: 0,
+      moments: 49,
+      unavailableReasons: [],
+      ...values,
+    });
+    const period = {
+      status: "available",
+      stepMinutes: 30,
+      firstMoment: "2026-12-10T12:00:00.000Z",
+      lastMoment: "2026-12-11T12:00:00.000Z",
+      items: [
+        {
+          circuit: "Контур A",
+          metrics: [
+            metric("refrigeration.temperature.evaporation_saturation", "degC", {
+              minimum: -11.2,
+              minimumAt: "2026-12-11T03:29:50.000Z",
+              maximum: -8.4,
+              maximumAt: "2026-12-11T09:59:50.000Z",
+              average: -9.9,
+              availableMoments: 49,
+            }),
+            metric("refrigeration.temperature.condensation_saturation", "degC", {
+              minimum: 36.1,
+              minimumAt: "2026-12-11T03:29:50.000Z",
+              maximum: 39.4,
+              maximumAt: "2026-12-11T09:59:50.000Z",
+              average: 38,
+              availableMoments: 49,
+            }),
+            metric("refrigeration.superheat", "K", {
+              minimum: 5.1,
+              minimumAt: "2026-12-11T01:29:50.000Z",
+              maximum: 9.84,
+              maximumAt: "2026-12-11T09:59:50.000Z",
+              average: 7.234,
+              availableMoments: 47,
+              unavailableReasons: [{ code: "raw_sample_unavailable", count: 2 }],
+            }),
+            metric("refrigeration.subcooling", "K", {
+              unavailableReasons: [{ code: "binding_unresolved", count: 49 }],
+            }),
+          ],
+        },
+      ],
+    };
+    const { run, calls } = fakeTools({ get_refrigeration_metrics_period: () => period });
+
+    const average = await answerFastQuery("Середній перегрів вітрини за добу", run, OPTIONS);
+    expect(average.mode).toBe("answer");
+    expect(calls.at(-1)).toEqual({
+      name: "get_refrigeration_metrics_period",
+      params: { equipmentId: "cab-1", timeRange: { type: "relative", hours: 24 } },
+    });
+    expect(average.text).toBe(
+      [
+        "CoolesSlim VCC L1250 · останні 24 години",
+        "Перегрів: середнє 7.2 K; значення є для 47 з 49 моментів (без значення 2: немає придатного вимірювання для цього часу)",
+        "Розраховано сервером, як на екрані вітрини, у 49 моментах через кожні 30 хв (10.12, 14:00:00 — 11.12, 14:00:00). Коротші зміни між моментами не видно.",
+      ].join("\n"),
+    );
+
+    const yesterday = await answerFastQuery("Перегрів і переохолодження вітрини вчора", run, OPTIONS);
+    expect(yesterday.mode).toBe("answer");
+    expect(calls.at(-1)?.params).toEqual({
+      equipmentId: "cab-1",
+      timeRange: {
+        type: "absolute",
+        from: "2026-12-09T22:00:00.000Z",
+        to: "2026-12-10T22:00:00.000Z",
+        label: "вчора",
+      },
+    });
+    expect(yesterday.text).toContain(
+      "Перегрів: мін 5.1 K (11.12, 03:29:50), макс 9.8 K (11.12, 11:59:50), середнє 7.2 K;",
+    );
+    // a quantity without a value at any moment is named with its reason, never left out or given a number
+    expect(yesterday.text).toContain(
+      "Переохолодження: недоступно в жодний момент — Не вистачає прив’язки вимірювального сигналу.",
+    );
+    // two derived quantities named together show every derived value of the circuit (#2283 review)
+    expect(yesterday.text).toContain("Температура кипіння: мін -11.2 °C (11.12, 05:29:50)");
+
+    const range = await answerFastQuery("Розкид температури кипіння вітрини за добу", run, OPTIONS);
+    expect(range.text).toContain("Температура кипіння: розкид 2.8 K; значення є для 49 з 49 моментів");
+
+    // no value at any moment: unavailable, with the reason, and no number
+    const none = fakeTools({
+      get_refrigeration_metrics_period: () => ({
+        ...period,
+        status: "unavailable",
+        items: [{ circuit: "Контур A", metrics: [period.items[0].metrics[3]] }],
+      }),
+    });
+    const unavailable = await answerFastQuery("Середнє переохолодження вітрини за добу", none.run, OPTIONS);
+    expect(unavailable.mode).toBe("unavailable");
+    expect(unavailable.text).not.toMatch(/\d+(\.\d+)? K/);
   });
 
   it("does not answer a statistic restricted to an operating state (#2279 review)", async () => {
