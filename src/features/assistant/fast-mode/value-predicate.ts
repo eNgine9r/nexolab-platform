@@ -55,7 +55,13 @@ function parseNumber(raw: string): number | null {
   return Math.abs(signed) > MAX_THRESHOLD ? null : signed;
 }
 
-type Bound = { kind: "lower" | "upper" | "equal"; value: number; inclusive: boolean; at: number };
+type Bound = {
+  kind: "lower" | "upper" | "equal";
+  value: number;
+  inclusive: boolean;
+  at: number;
+  length?: number;
+};
 
 /**
  * Lower case, one dash; dates, clock times and sensor names removed, so «з 10:00 до 12:00», «10.12.2026» or «115-1 і
@@ -226,7 +232,9 @@ function statedValues(text: string): Bound[] {
   const found: Bound[] = [];
   for (const match of text.matchAll(regex)) {
     const value = parseNumber(match[1]);
-    if (value !== null) found.push({ kind: "equal", value, inclusive: true, at: match.index ?? 0 });
+    if (value !== null) {
+      found.push({ kind: "equal", value, inclusive: true, at: match.index ?? 0, length: match[0].length });
+    }
   }
   return found;
 }
@@ -351,6 +359,12 @@ export function extractValuePredicate(question: string): PredicateResult {
   // #2447 review: more temperature values with a unit than the clauses read («at 2 °C or 4 °C») leave a clause unread;
   // the condition is refused, never applied in part
   if (valuesWithUnit(text) > all.length) return { problem: "complex" };
+  // #2447 review: «або», «or» left after the clauses read («at 2 °C or 4») joins an alternative the count cannot apply;
+  // the comparator phrases that contain it («8 °C або більше») were taken with their clause
+  const remaining = stated
+    ? `${rest.slice(0, stated.at)}${" ".repeat(stated.length ?? 0)}${rest.slice(stated.at + (stated.length ?? 0))}`
+    : rest;
+  if (/(?<![\p{L}])(?:або|or)(?![\p{L}])/iu.test(remaining)) return { problem: "complex" };
   if (all.length === 1) return { predicate: single(all[0].kind, all[0].value, all[0].inclusive) };
   if (all.length === 2) {
     const lowerBound = all.find((bound) => bound.kind === "lower");

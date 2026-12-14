@@ -146,6 +146,14 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     );
     expect(text("скільки замірів вище 8 °C або 10 °C")).toBe("problem:complex");
     expect(text("скільки замірів між 2 і 4")).toBe("problem:unit");
+    // #2447 review: an alternative without its unit is still an alternative
+    expect(text("How many temperature readings of CoolesSlim at 2 °C or 4 yesterday?")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів вище 8 °C або 10")).toBe("problem:complex");
+    // a comparator phrase with «або» is one clause
+    expect(text("скільки замірів 8 °C або більше")).toBe("t ≥ 8 °C");
+    expect(text("how many readings 8 °C or more")).toBe("t ≥ 8 °C");
     // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
     expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");
