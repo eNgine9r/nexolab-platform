@@ -191,6 +191,13 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("How many temperature readings of CoolesSlim at five °C yesterday?")).toBe(
       "problem:unreadable",
     );
+    // #2447 review: an exclusion beside a range or tolerance is never dropped; a single clock hour is the period's
+    expect(
+      text("How many temperature readings of CoolesSlim between 2 and 4 °C but not 3 yesterday?"),
+    ).toMatch(/^problem:/u);
+    expect(text("How many readings at 3 ± 1 °C but not 3?")).toMatch(/^problem:/u);
+    expect(text("How many temperature readings of CoolesSlim above 5 °C since 10 today?")).toBe("t > 5 °C");
+    expect(text("Скільки замірів вище 5 °C після 10 сьогодні?")).toBe("t > 5 °C");
     // a cabinet's number is its name, not a value
     expect(text("How many readings of cabinet 115 above 5 °C yesterday?")).toBe("t > 5 °C");
     expect(text("Скільки замірів вітрини 120 нижче 0 °C за добу?")).toBe("t < 0 °C");

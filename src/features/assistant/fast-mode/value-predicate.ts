@@ -229,6 +229,19 @@ function negatedBefore(text: string, start: number): boolean {
   );
 }
 
+/**
+ * #2447 review: whether the text left after the clauses read still compares or states a value — a comparison sign
+ * («2 < t < 4 °C» reads only «< 4») or a number that is not a period, a time, a count of something, a cabinet's or
+ * sensor's name («cabinet 115», «вітрина 120») or a single clock hour after «since», «після», «з» («since 10 today»).
+ */
+function leavesUnreadValue(text: string): boolean {
+  if (/[<>≤≥=]/u.test(text)) return true;
+  return new RegExp(
+    String.raw`(?<![\p{L}\p{N}.,:])(?<!(?:cabinet|showcase|equipment|unit|circuit|sensor|probe|вітрин\p{L}*|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|холодильник\p{L}*|контур\p{L}*|датчик\p{L}*|№)\s*)(?<!(?<![\p{L}])(?:since|after|before|until|till|о|об|з|із|після|починаючи\s+з)\s+)${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}])`,
+    "iu",
+  ).test(text);
+}
+
 /** Whether the text outside a matched range or tolerance states another condition. */
 function hasOtherCondition(text: string, start: number, length: number): boolean {
   const rest = `${text.slice(0, start)} ${text.slice(start + length)}`;
@@ -239,7 +252,15 @@ function hasOtherCondition(text: string, start: number, length: number): boolean
     String.raw`(?:±|\+\/-|(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${CELSIUS}(?![\p{L}])|(?<![\p{L}])(?:між|between)\s+${NUMBER})`,
     "iu",
   );
-  return bounds.length > 0 || otherUnit || leftover || statedValue(rest) !== null || anotherValue.test(rest);
+  return (
+    bounds.length > 0 ||
+    otherUnit ||
+    leftover ||
+    statedValue(rest) !== null ||
+    anotherValue.test(rest) ||
+    // #2447 review: «between 2 and 4 °C but not 3», «3 ± 1 °C but not 3» leave a value unread
+    leavesUnreadValue(rest)
+  );
 }
 
 /** «була 25 градусів», «was 25 °C»: a stated value needs a temperature unit when no comparator names it. */
@@ -450,16 +471,7 @@ function extractFromText(text: string): PredicateResult {
   // #2447 review: whatever is left after the clauses read must not compare or state another value: a comparison sign
   // («2 < t < 4 °C» reads only «< 4») or a number that is not a period, a time or a count of something refuses the
   // condition instead of applying its readable part
-  if (
-    /[<>≤≥=]/u.test(remaining) ||
-    new RegExp(
-      // a number right after a cabinet, circuit or sensor word is its name («cabinet 115», «вітрина 120»)
-      String.raw`(?<![\p{L}\p{N}.,:])(?<!(?:cabinet|showcase|equipment|unit|circuit|sensor|probe|вітрин\p{L}*|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|холодильник\p{L}*|контур\p{L}*|датчик\p{L}*|№)\s*)${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}])`,
-      "iu",
-    ).test(remaining)
-  ) {
-    return { problem: "complex" };
-  }
+  if (leavesUnreadValue(remaining)) return { problem: "complex" };
   if (all.length === 1) return { predicate: single(all[0].kind, all[0].value, all[0].inclusive) };
   if (all.length === 2) {
     const lowerBound = all.find((bound) => bound.kind === "lower");
