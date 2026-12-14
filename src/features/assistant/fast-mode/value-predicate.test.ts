@@ -498,6 +498,34 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }
     expect(text("Скільки замірів датчика 115-1 було вище 5,5 °C за 6 годин?")).toBe("t > 5.5 °C");
+    // #2447 review: degrees of frost are below zero; the value is never read with the opposite sign
+    for (const question of [
+      "Скільки замірів температури CoolesSlim нижче 18 градусів морозу за вчора?",
+      "How many temperature readings of CoolesSlim below 18 degrees of frost yesterday?",
+    ]) {
+      expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
+    }
+  });
+
+  it("reads «or» inside a comparator phrase as part of its bound, never as a disjunction (#2447 review)", () => {
+    const cases: [string, string][] = [
+      [
+        "How many temperature readings of CoolesSlim above 5 °C and less than or equal to 10 °C yesterday?",
+        "5 < t ≤ 10 °C",
+      ],
+      ["how many readings greater than or equal to 2 °C and below 8 °C", "2 ≤ t < 8 °C"],
+      ["how many readings 5 °C or more and below 10 °C", "5 ≤ t < 10 °C"],
+      ["скільки замірів більше або дорівнює 2 і нижче 8 °C", "2 ≤ t < 8 °C"],
+    ];
+    for (const [question, expected] of cases)
+      expect([question, text(question)]).toEqual([question, expected]);
+    // a real alternative stays refused
+    for (const question of [
+      "how many readings above 5 °C or below 2 °C",
+      "скільки замірів нижче 2 або вище 8 °C",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+    }
     const negative = extractValuePredicate(
       "How many temperature readings of CoolesSlim were negative yesterday?",
     );

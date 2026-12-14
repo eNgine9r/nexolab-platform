@@ -406,7 +406,15 @@ export function extractValuePredicate(question: string): PredicateResult {
   if (result !== null && "problem" in result) return result;
   // #2447 review: a condition named without a number (the norm, the limits, a change between readings) is never
   // dropped for a count of every reading
-  if (QUALITATIVE_CONDITION.test(text) || BETWEEN_READINGS.test(text)) return { problem: "complex" };
+  // #2447 review: degrees of frost or of warmth («18 градусів морозу», «18 degrees of frost») carry the sign in a word;
+  // the value is never read with the opposite sign
+  if (
+    QUALITATIVE_CONDITION.test(text) ||
+    BETWEEN_READINGS.test(text) ||
+    /(?<![\p{L}])(?:мороз\p{L}*|frost\p{L}*|тепла)(?![\p{L}])/u.test(text)
+  ) {
+    return { problem: "complex" };
+  }
   // #2447 review: a tolerance the forms above do not read («5 °C ± 10%», «with a tolerance of 10 percent», «у межах
   // допуску») or a percentage beside the condition («at 5 °C within 10%») is never dropped while the rest is counted
   if (
@@ -640,7 +648,11 @@ function extractFromText(text: string): PredicateResult {
     );
     return unitless.test(text) ? { problem: "unit" } : null;
   }
-  if (disjunction && all.length > 1) return { problem: "complex" };
+  // #2447 review: «or» inside a comparator phrase read with its clause («less than or equal to», «8 °C or more», «більше
+  // або дорівнює») joins nothing; only what is left after the clauses read may join an alternative
+  if (all.length > 1 && /(?<![\p{L}])(?:або|or|поза|outside|за\s+межами)(?![\p{L}])/u.test(rest)) {
+    return { problem: "complex" };
+  }
   // #2447 review: more temperature values with a unit than the clauses read («at 2 °C or 4 °C») leave a clause unread;
   // the condition is refused, never applied in part
   if (valuesWithUnit(text) > all.length) return { problem: "complex" };
