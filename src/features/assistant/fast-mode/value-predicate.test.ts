@@ -403,6 +403,29 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     ]) {
       expect([question, text(question)]).toEqual([question, "problem:complex"]);
     }
+  });
+
+  it("refuses a tolerance it cannot read instead of dropping it (#2447 review)", () => {
+    for (const question of [
+      "How many temperature readings of CoolesSlim at 5 °C ± 10% yesterday?",
+      "скільки замірів 5 °C ± 10 %",
+      "скільки замірів 5 °C з допуском 10 відсотків",
+      "how many readings at 5 °C within 10%",
+      "how many readings at 5 °C with a tolerance of 10 percent",
+      "скільки замірів 25 плюс-мінус 0,5 °C",
+      "how many readings at 5 °C plus or minus 1 °C",
+      "how many readings at 5 °C plus/minus one degree",
+      "скільки замірів у межах допуску",
+      "how many readings within tolerance yesterday",
+    ]) {
+      expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
+    }
+    // the tolerances it reads stay read
+    expect(text("Скільки замірів 25 ± 0,5 °C")).toBe("25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)");
+    expect(text("скільки замірів 25 з допуском 0,5 °C")).toBe("25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)");
+    expect(text("how many readings at 5 °C within 6 hours")).toBe(
+      "t = 5 °C (збережене значення, без округлення)",
+    );
     const negative = extractValuePredicate(
       "How many temperature readings of CoolesSlim were negative yesterday?",
     );

@@ -1988,6 +1988,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(excluded).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(excluded.predicate).toBeUndefined();
+    // #2447 review: a percentage tolerance is refused with the whole condition, never counted as «at 5 °C»
+    const relative = parseQuery(
+      "How many temperature readings of CoolesSlim at 5 °C ± 10% yesterday?",
+      CONTEXT,
+    );
+    expect(relative).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(relative.predicate).toBeUndefined();
     // #2447 review: a whole period named with «a» is the period, not a breakdown
     for (const question of [
       "Average temperature of CoolesSlim for a day?",

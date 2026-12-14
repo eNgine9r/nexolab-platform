@@ -399,8 +399,28 @@ function single(kind: Bound["kind"], value: number, inclusive: boolean): ValuePr
  * none. Ranges are inclusive unless the question says «строго», «не включно» or «exclusive».
  */
 export function extractValuePredicate(question: string): PredicateResult {
-  return extractFromText(lower(question));
+  const text = lower(question);
+  const result = extractFromText(text);
+  if (result !== null && "problem" in result) return result;
+  // #2447 review: a tolerance the forms above do not read («5 °C ± 10%», «with a tolerance of 10 percent», «у межах
+  // допуску») or a percentage beside the condition («at 5 °C within 10%») is never dropped while the rest is counted
+  if (
+    (TOLERANCE_MARK.test(text) && (result === null || result.predicate.tolerance === null)) ||
+    (result !== null && PERCENT_VALUE.test(text))
+  ) {
+    return { problem: "complex" };
+  }
+  return result;
 }
+
+/** A tolerance said in any form: «±», «+/-», «плюс-мінус», «plus or minus», «з допуском», «tolerance». */
+const TOLERANCE_MARK =
+  /±|\+\s*\/\s*-|\+\s*-|(?<![\p{L}])(?:плюс[\s-]*мінус|plus[\s-]*(?:or[\s-]*|\/\s*)?minus|допуск\p{L}*|tolerances?)(?![\p{L}])/iu;
+/** A value in percent («10%», «10 percent», «10 відсотків»). */
+const PERCENT_VALUE = new RegExp(
+  String.raw`(?<![\p{L}\p{N}.,])${NUMBER}\s*(?:%|percent\p{L}*|per\s+cent|відсот\p{L}*)`,
+  "iu",
+);
 
 function extractFromText(text: string): PredicateResult {
   // #2447 review: «were negative», «мінусові», «positive» compare the value with 0 °C; never an unconditional count
