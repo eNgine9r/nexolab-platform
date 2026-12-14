@@ -1798,6 +1798,15 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     const hourly = parseQuery("Скільки замірів температури вітрини вище 5 °C за 6 годин погодинно?", CONTEXT);
     expect(hourly.unsupported).toContain("grouping");
     expect(parseQuery("А вчора?", { ...CONTEXT, previous: hourly }).unsupported).toContain("grouping");
+    // #2447 review: an operating state restricts the readings; such a count is refused, never answered for all states
+    for (const question of [
+      "How many temperature readings of CoolesSlim while the door is open yesterday?",
+      "Скільки замірів температури вітрини під час відтайки за добу?",
+      "Скільки замірів температури вітрини вище 5 °C під час роботи компресора?",
+    ]) {
+      const restricted = parseQuery(question, CONTEXT);
+      expect([question, restricted.unsupported?.includes("condition") ?? false]).toEqual([question, true]);
+    }
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);

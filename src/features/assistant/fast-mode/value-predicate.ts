@@ -180,7 +180,7 @@ function hasOtherCondition(text: string, start: number, length: number): boolean
 /** «була 25 градусів», «was 25 °C»: a stated value needs a temperature unit when no comparator names it. */
 function statedValue(text: string): Bound | null {
   const regex = new RegExp(
-    String.raw`(?<![\p{L}])(?:був|була|було|були|становив\p{L}*|склад\p{L}*|температур\p{L}*|temperature|is|was|were|of)\s+(${NUMBER})(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`,
+    String.raw`(?<![\p{L}])(?:був|була|було|були|становив\p{L}*|склад\p{L}*|температур\p{L}*|temperature|is|was|were|of|at|при|на\s+рівні)\s+(${NUMBER})(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`,
     "iu",
   );
   const match = regex.exec(text);
@@ -274,7 +274,15 @@ export function extractValuePredicate(question: string): PredicateResult {
   if (leftover) return { problem: bounds.length || negated ? "complex" : "unreadable" };
   const stated = bounds.length ? null : statedValue(text);
   const all = stated ? [stated] : bounds;
-  if (!all.length) return null;
+  if (!all.length) {
+    // #2447 review: a temperature value in the question that no form above reads («скільки замірів 4 °C») is a
+    // condition the count cannot apply exactly; it is refused, never dropped for an unconditional count
+    const bareValue = new RegExp(
+      String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`,
+      "iu",
+    );
+    return bareValue.test(text) ? { problem: "complex" } : null;
+  }
   if (disjunction && all.length > 1) return { problem: "complex" };
   if (all.length === 1) return { predicate: single(all[0].kind, all[0].value, all[0].inclusive) };
   if (all.length === 2) {

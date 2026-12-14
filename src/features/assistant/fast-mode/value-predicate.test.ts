@@ -102,6 +102,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("how many readings not greater than 8 °C")).toBe("t ≤ 8 °C");
     expect(text("how many readings not lower than -2 °C")).toBe("t ≥ -2 °C");
     expect(text("how many readings were never above 8 °C")).toBe("problem:complex");
+    // #2447 review: «at 4 °C» states the value; a bare temperature value without a form is refused, never dropped
+    expect(text("How many temperature readings of CoolesSlim at 4 °C yesterday?")).toBe(
+      "t = 4 °C (збережене значення, без округлення)",
+    );
+    expect(text("скільки замірів при 4 °C")).toBe("t = 4 °C (збережене значення, без округлення)");
+    expect(text("скільки замірів 4 °C за добу")).toBe("problem:complex");
     // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
     expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");

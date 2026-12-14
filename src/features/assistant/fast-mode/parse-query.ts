@@ -1898,6 +1898,9 @@ const DURATION_ASK = stems(
 );
 const EPISODE_WORDS = stems("епізод", "випадк", "перевищен", "episode", "event", "excursion");
 const SHARE_ASK = stems("відсот", "частк", "percent", "share");
+const STATE_RESTRICTION = /(?<![\p{L}])(?:fan|вентилятор\p{L}*|door|двер\p{L}*)/iu;
+const STATE_REASON =
+  "Підрахунок замірів за станом обладнання (двері, вентилятор, компресор, відтайка) асистент ще не виконує. Загальна кількість замість нього не підставляється.";
 const ALL_SENSORS =
   /(?<![\p{L}])(?:all|every|усі|всі|усіх|всіх|кожн\p{L}*)\s+(?:the\s+)?(?:sensors?|probes?|temperatures?|readings?|channels?|датчик\p{L}*|температур\p{L}*|показ\p{L}*|канал\p{L}*)/iu;
 const FOLLOW_UP_START = /^(?:а|і|й|та|ну а|and|what about|how about)(?![\p{L}])/iu;
@@ -2037,6 +2040,11 @@ function sampleCountPlan(
   // period, target or condition; one overall count is never its answer
   const unsupported: Array<"aggregation" | "condition" | "grouping"> =
     GROUPING.test(text) || (followUp && previous?.unsupported?.includes("grouping")) ? ["grouping"] : [];
+  // #2447 review: «while the door is open», «during defrost», «while the compressor runs» restrict the readings to an
+  // operating state the tools cannot filter by; the count is refused, never answered for every state
+  if (STATE_RESTRICTION.test(text) || DEFROST.test(text) || COMPRESSOR.test(text)) {
+    return { ...base, reason: STATE_REASON, unsupported: [...unsupported, "condition"] };
+  }
   if (extracted !== null && "problem" in extracted) {
     return { ...base, reason: PROBLEM_REASON[extracted.problem], unsupported: [...unsupported, "condition"] };
   }
