@@ -1240,18 +1240,26 @@ describe("measurement counts from raw readings (#2440, AI-06)", () => {
     });
     expect([relabelled.items[0].counts?.valid, relabelled.items[0].unit]).toEqual([1, "degC"]);
 
-    // #2447 review: the coverage of a count is that of the °C readings it counted
-    const celsiusOnly = sixSensors({
+    // #2447 review: the coverage of a count is that of the °C readings it counted (hours apart, so it is not 0)
+    const hour = 3_600;
+    // a reading every 10 minutes: 4 hours in °F, then 4 hours in °C
+    const run = (fromSeconds: number, value: number, unit?: string) =>
+      Array.from({ length: 25 }, (_, step) => ({
+        at: at(fromSeconds + step * 600),
+        value,
+        ...(unit ? { unit } : {}),
+      }));
+    const mixedSeries = sixSensors({
       "/api/v1/telemetry/history": history((channel) =>
-        channel === CHANNELS[0]
-          ? [
-              { at: at(10), value: 4 },
-              { at: at(20), value: 6 },
-            ]
-          : [],
+        channel === CHANNELS[0] ? [...run(0, 40, "degF"), ...run(4 * hour + 600, 4)] : [],
       ),
     });
-    const mixed = await countTemperatureSamples(api.context, {
+    const celsiusOnly = sixSensors({
+      "/api/v1/telemetry/history": history((channel) =>
+        channel === CHANNELS[0] ? run(4 * hour + 600, 4) : [],
+      ),
+    });
+    const mixed = await countTemperatureSamples(mixedSeries.context, {
       equipmentId,
       channelIds: [CHANNELS[0]],
       timeRange: { type: "relative", hours: 24 },
@@ -1263,6 +1271,7 @@ describe("measurement counts from raw readings (#2440, AI-06)", () => {
       timeRange: { type: "relative", hours: 24 },
       predicate: null,
     });
+    expect((counted.items[0].provenance.coveragePercent ?? 0) > 0).toBe(true);
     expect(mixed.items[0].provenance.coveragePercent).toBe(counted.items[0].provenance.coveragePercent);
   });
 
