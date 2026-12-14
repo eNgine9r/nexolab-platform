@@ -88,10 +88,10 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("скільки замірів між 2 і 4 °C та вище 10 °C")).toBe("problem:complex");
     expect(text("скільки замірів 25 ± 0,5 °C і нижче 2 °C")).toBe("problem:complex");
     // #2447 review: a bound written in words next to a readable one is never dropped
-    expect(text("how many temperature readings of CoolesSlim above 2 °C and below five °C yesterday")).toBe(
-      "problem:complex",
-    );
-    expect(text("скільки замірів вище 2 і нижче п'яти градусів")).toBe("problem:complex");
+    expect(
+      text("how many temperature readings of CoolesSlim above 2 °C and below five °C yesterday"),
+    ).toMatch(/^problem:/u);
+    expect(text("скільки замірів вище 2 і нижче п'яти градусів")).toMatch(/^problem:/u);
     expect(text("скільки замірів між 2 і 4 °C та нижче нуля")).toBe("problem:complex");
     // #2447 review: Fahrenheit and kelvin in every form are refused, never read as °C
     expect(text("How many temperature readings of CoolesSlim 25 ± 0.5 °F yesterday?")).toBe("problem:unit");
@@ -184,6 +184,17 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "problem:unreadable",
     );
     expect(text("Скільки замірів нижче 3 / 4 градусів?")).toBe("problem:unreadable");
+    // #2447 review: a chained inequality is never read in part; a value in words is never dropped
+    expect(text("How many temperature readings of CoolesSlim where 2 < t < 4 °C yesterday?")).toMatch(
+      /^problem:/u,
+    );
+    expect(text("How many temperature readings of CoolesSlim at five °C yesterday?")).toBe(
+      "problem:unreadable",
+    );
+    // a cabinet's number is its name, not a value
+    expect(text("How many readings of cabinet 115 above 5 °C yesterday?")).toBe("t > 5 °C");
+    expect(text("Скільки замірів вітрини 120 нижче 0 °C за добу?")).toBe("t < 0 °C");
+    expect(text("Скільки замірів вітрини при п'яти градусах за добу?")).toBe("problem:unreadable");
     // #2447 review: a fraction of a period is not a threshold; a negation two words before a comparator negates it
     expect(text("How many temperature readings of CoolesSlim in the last 1/2 hour?")).toBe("none");
     expect(text("Скільки замірів за останні ½ години?")).toBe("none");

@@ -346,6 +346,11 @@ function extractFromText(text: string): PredicateResult {
   if (new RegExp(String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${OTHER_UNIT}`, "iu").test(text)) {
     return { problem: "unit" };
   }
+  // #2447 review: a value written in words with a unit («at five °C», «при п'яти градусах») is not read; it is refused,
+  // never dropped for an unconditional count
+  if (new RegExp(String.raw`(?<![\p{L}])${NUMBER_WORD}${CELSIUS}(?![\p{L}])`, "iu").test(text)) {
+    return { problem: "unreadable" };
+  }
   // #2447 review: «або», «поза» join or exclude conditions; one of them alone is never the answer
   const disjunction = /(?<![\p{L}])(?:або|or|поза|outside|за\s+межами)(?![\p{L}])/u.test(text);
   // a tolerance: «25 ± 0,5 °C», «25 +/- 0.5», «25 з допуском 0,5» (#2447 review: the width is a whole number, never a duration, «within 6 hours», «within 12 hours»)
@@ -437,6 +442,19 @@ function extractFromText(text: string): PredicateResult {
   if (
     new RegExp(
       String.raw`(?:(?<![\p{L}])(?:і|й|та|and)|,)\s*${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}`,
+      "iu",
+    ).test(remaining)
+  ) {
+    return { problem: "complex" };
+  }
+  // #2447 review: whatever is left after the clauses read must not compare or state another value: a comparison sign
+  // («2 < t < 4 °C» reads only «< 4») or a number that is not a period, a time or a count of something refuses the
+  // condition instead of applying its readable part
+  if (
+    /[<>≤≥=]/u.test(remaining) ||
+    new RegExp(
+      // a number right after a cabinet, circuit or sensor word is its name («cabinet 115», «вітрина 120»)
+      String.raw`(?<![\p{L}\p{N}.,:])(?<!(?:cabinet|showcase|equipment|unit|circuit|sensor|probe|вітрин\p{L}*|шаф\p{L}*|камер\p{L}*|обладнан\p{L}*|холодильник\p{L}*|контур\p{L}*|датчик\p{L}*|№)\s*)${NUMBER}(?![\d.,]*\d)${NOT_A_THRESHOLD}(?![\p{L}])`,
       "iu",
     ).test(remaining)
   ) {
