@@ -592,6 +592,13 @@ test("shared header keeps account actions usable on mobile and desktop", async (
     // #2224: the Overview's own action is the first of the header's actions, then the account actions
     await page.keyboard.press("Tab");
     await expect(header.getByRole("button", { name: "Налаштувати Огляд" })).toBeFocused();
+    // #2441: with the assistant on (as on the installation) its button follows the page's own action
+    if (process.env.NEXT_PUBLIC_NEXOLAB_ASSISTANT?.trim().toLowerCase() === "on") {
+      await page.keyboard.press("Tab");
+      await expect(
+        header.getByRole("button", { name: "Відкрити AI Асистента для цієї сторінки" }),
+      ).toBeFocused();
+    }
     await page.keyboard.press("Tab");
     await expect(header.getByRole("link", { name: "Відкрити тривоги" })).toBeFocused();
     await page.keyboard.press("Tab");
