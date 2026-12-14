@@ -2138,6 +2138,85 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         comparator,
       ]);
     }
+    // #2447 review: every comparison phrase the condition grammar reads passes the count vocabulary too
+    for (const phrase of [
+      "не нижче",
+      "щонайменше",
+      "принаймні",
+      "at least",
+      "no less than",
+      "not below",
+      "no colder than",
+      "більше або дорівнює",
+      "greater than or equal to",
+      "не вище",
+      "щонайбільше",
+      "at most",
+      "no more than",
+      "not above",
+      "no warmer than",
+      "did not exceed",
+      "менше або дорівнює",
+      "less than or equal to",
+      "вище",
+      "понад",
+      "перевищує",
+      "тепліше",
+      "above",
+      "over",
+      "greater than",
+      "warmer than",
+      "exceeds",
+      "нижче",
+      "холодніше",
+      "below",
+      "under",
+      "colder than",
+      "дорівнює",
+      "рівно",
+      "exactly",
+      "equal to",
+      "становила",
+    ]) {
+      const uk = /[а-яіїє]/iu.test(phrase);
+      const question = uk
+        ? `Скільки замірів температури CoolesSlim ${phrase} 5 °C за вчора?`
+        : `How many temperature readings of CoolesSlim ${phrase} 5 °C yesterday?`;
+      const read = parseQuery(question, CONTEXT);
+      expect([question, read.unsupported ?? [], read.predicate !== undefined]).toEqual([question, [], true]);
+    }
+    for (const phrase of [
+      "і вище",
+      "і тепліше",
+      "і нижче",
+      "і холодніше",
+      "or more",
+      "and higher",
+      "and warmer",
+      "and hotter",
+      "and up",
+      "and upwards",
+      "and over",
+      "and less",
+      "and lower",
+      "and colder",
+      "and cooler",
+      "and down",
+      "and under",
+      "або більше",
+      "або менше",
+    ]) {
+      const uk = /[а-яіїє]/iu.test(phrase);
+      const question = uk
+        ? `Скільки замірів температури CoolesSlim 5 °C ${phrase} за вчора?`
+        : `How many temperature readings of CoolesSlim were 5 °C ${phrase} yesterday?`;
+      const read = parseQuery(question, CONTEXT);
+      expect([question, read.unsupported ?? [], read.predicate?.comparator === "eq"]).toEqual([
+        question,
+        [],
+        false,
+      ]);
+    }
     // #2447 review: a follow-up that names only a new period continues the count, with or without «And»
     for (const followUp of ["Today?", "For the last hour?", "Сьогодні?", "За останню годину?"]) {
       const read = parseQuery(followUp, { ...CONTEXT, previous: aboveFive });
