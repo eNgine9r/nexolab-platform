@@ -1,3 +1,7 @@
+## 2026-12-14 — Entry release build (#2445)
+
+The first ARM64 build of #2443 failed before upload. The restricted build now succeeds locally. The initial integration path lacked triggers for the three required workflows. The test now lives next to the gateway template so all three can run. Verify the replacement artifact and rollback before release #2444. The site still has the previous frontend.
+
 ## 2026-12-14 — Entry presentation (#2437)
 
 No new software dependency. The local browser checks used synthetic auth responses. Site acceptance requires a reviewed ARM64 frontend build, a verified rollback path and separate owner approval. The existing Google session rollout remains independent.

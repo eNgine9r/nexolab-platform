@@ -189,11 +189,11 @@
   },
   "work_packages": [
     {
-      "issue": 2442,
-      "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
-      "branch": "feat/2442-local-model-explainer",
-      "lifecycle": "ready",
-      "scope": "Complete the existing runtime adapter (#2347/#2281/#2282): same-origin authenticated route, bounded verified facts only, truthful status (absent/no_model/ready/busy/refused/error), cancellation and fallback. No model is accepted on the Pi (AI-03 #2280); limits unchanged (1 core, MemoryMax 1 GiB, swap 0, reserve ≥ 512 MiB). Optional LAN inference path prepared for separate approval only."
+      "issue": 2440,
+      "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
+      "branch": "feat/2440-conditional-sample-counts",
+      "lifecycle": "review",
+      "scope": "PR #2447: value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, plan schema and follow-ups, clarification for «скільки разів» and durations, evidence table. Site evidence on real readings unverified until a release."
     },
     {
       "issue": 2441,
@@ -203,11 +203,18 @@
       "scope": "Launcher and lazy side panel in the authenticated shell; typed allow-listed PageContext registered by pages (route category, equipment/sensor IDs, range and time zone, filters, metric, context version); context chips; in-flight answers bound to their context; zero AI requests before a question; browser tests with synthetic fixtures."
     },
     {
-      "issue": 2440,
-      "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
-      "branch": "feat/2440-conditional-sample-counts",
-      "lifecycle": "review",
-      "scope": "PR #2447: value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, plan schema and follow-ups, clarification for «скільки разів» and durations, evidence table. Site evidence on real readings unverified until a release."
+      "issue": 2442,
+      "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
+      "branch": "feat/2442-local-model-explainer",
+      "lifecycle": "ready",
+      "scope": "Complete the existing runtime adapter (#2347/#2281/#2282): same-origin authenticated route, bounded verified facts only, truthful status (absent/no_model/ready/busy/refused/error), cancellation and fallback. No model is accepted on the Pi (AI-03 #2280); limits unchanged (1 core, MemoryMax 1 GiB, swap 0, reserve ≥ 512 MiB). Optional LAN inference path prepared for separate approval only."
+    },
+    {
+      "issue": 2445,
+      "title": "Isolate the monitoring entry contract test from the dashboard image",
+      "branch": "fix/2445-entry-build-context",
+      "lifecycle": "needs_validation",
+      "scope": "Keep the Google template comparison beside the gateway template and rebuild the restricted dashboard artifact. Site verification stays with #2444."
     },
     {
       "issue": 2437,

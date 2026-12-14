@@ -5,7 +5,7 @@
   "sprint": "PRODUCTION-READINESS-1",
   "timestamp": "2026-12-14T09:30:00Z",
   "actor": "Codex",
-  "event": "Product Owner priority 2026-12-14: NEXOLAB Contextual AI Assistant (#2440 → #2441 → #2442). #2438 merged (db17ee8e: superheat, subcooling and saturation temperatures over a period). #2440 implemented in PR #2447 (conditional measurement counts), in CI and review.",
+  "event": "Product Owner priority 2026-12-14: NEXOLAB Contextual AI Assistant (#2440 → #2441 → #2442). #2438 merged (db17ee8e: superheat, subcooling and saturation temperatures over a period). #2440 implemented in PR #2447 (conditional measurement counts), in CI and review. Parallel session: #2445 entry build fix (see entry_build_2445).",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Merge #2447 after GREEN CI and Codex review; then #2441 (global contextual panel) and #2442 (model explainer, truthful status, LAN option for approval). Operator acceptance of the live f896f8b2 (eight assistant questions, redesign sheet A3–A6, A8–A11, WAN-off A6) still pending on site.",
+  "next_action": "Assistant: merge #2447 after GREEN CI and Codex review; then #2441 (global contextual panel) and #2442 (model explainer, truthful status, LAN option for approval). Operator acceptance of the live f896f8b2 still pending on site. Entry (#2445, other session): Check the corrected source in CI and rebuild the ARM64 package. Owner approved both entrances under #2444 after verification of CI, the artifact and rollback. Stop if the shipped UI differs from #2443.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6965,6 +6965,12 @@
     "evidence": "Production build, targeted tests and Chromium checks passed with synthetic session replies. The live site still serves f896f8b2.",
     "site_changed": false,
     "prior_next_action": "Operator acceptance on site: the eight assistant questions of docs/operations/ai-lite-activation-package.md and the redesign site sheet (A3–A6, A8–A11) on the live f896f8b2; AI-10 (#2287) resource and endurance baseline after the switch. Agent continues AI Assistant development (superheat/subcooling over a period, energy after the backend window, AI-03 LAN inference)."
+  },
+  "entry_build_2445": {
+    "run": 49233557419,
+    "blocked_source": "d29359c62271ea347e6784fa60e2d5c00363d14d",
+    "proof": "Restricted build passed after moving the test. All 40 targeted tests passed with unchanged assertions. Typecheck and lint passed.",
+    "site_changed": false
   },
   "contextual_ai_2026_12_14": {
     "decision": "Product Owner 2026-12-14: contextual local engineering assistant on every authorised page; local model only after measured accuracy and resource acceptance; Resource Governor not loosened; LAN inference prepared for separate approval if no Pi model passes; one verified update package; backup tasks deferred",
