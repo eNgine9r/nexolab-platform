@@ -1981,8 +1981,14 @@ function sampleCountPlan(
   if (!asksCount && !followUp) return null;
   // #2447 review: a follow-up that only changes the condition («А нижче 0?») continues the count; one that names
   // sensors (an exclusion, several sensors) keeps the parser's clarification instead of inheriting the old target
+  // #2447 review: a genuinely condition-only follow-up names no sensor, no equipment and no exclusion; one that does
+  // keeps the parser's scope clarification
   const conditionOnlyFollowUp =
-    followUp && (extracted !== null || ALL_SENSORS.test(text)) && sensorReferenceCount(question) === 0;
+    followUp &&
+    (extracted !== null || ALL_SENSORS.test(text)) &&
+    sensorReferenceCount(question) === 0 &&
+    equipmentReferences(text, context).length === 0 &&
+    !/(?<![\p{L}])(?:крім|окрім|за\s+винятком|except|excluding|without|apart\s+from)(?![\p{L}])/iu.test(text);
   if (result.intent === "clarify" && !conditionOnlyFollowUp) {
     // the parser asks already (no quantity, no target); a condition it cannot apply gets its own reason
     if (!followUp && samples && extracted !== null && "problem" in extracted) {

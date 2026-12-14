@@ -121,6 +121,14 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "problem:complex",
     );
     expect(text("скільки замірів при 2 °C і при 4 °C")).toBe("problem:complex");
+    // #2447 review: a second range or tolerance is another clause
+    expect(
+      text(
+        "How many temperature readings of CoolesSlim between 2 and 4 °C and between 6 and 8 °C yesterday?",
+      ),
+    ).toBe("problem:complex");
+    expect(text("скільки замірів 25 ± 0,5 °C та 30 ± 1 °C")).toBe("problem:complex");
+    expect(text("скільки замірів між 2 і 4 °C і 6 °C")).toBe("problem:complex");
     // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
     expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");

@@ -180,7 +180,13 @@ function negatedBefore(text: string, start: number): boolean {
 function hasOtherCondition(text: string, start: number, length: number): boolean {
   const rest = `${text.slice(0, start)} ${text.slice(start + length)}`;
   const { bounds, otherUnit, leftover } = comparatorBounds(rest);
-  return bounds.length > 0 || otherUnit || leftover || statedValue(rest) !== null;
+  // #2447 review: a second range or tolerance («… і між 6 і 8 °C», «… та 30 ± 1 °C»), or any other temperature value
+  // left in the question, is another clause
+  const anotherValue = new RegExp(
+    String.raw`(?:±|\+\/-|(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${CELSIUS}(?![\p{L}])|(?<![\p{L}])(?:між|between)\s+${NUMBER})`,
+    "iu",
+  );
+  return bounds.length > 0 || otherUnit || leftover || statedValue(rest) !== null || anotherValue.test(rest);
 }
 
 /** «була 25 градусів», «was 25 °C»: a stated value needs a temperature unit when no comparator names it. */

@@ -1833,6 +1833,21 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       timeRange: { type: "absolute", label: "вчора" },
       predicate: { comparator: "between", low: 2, high: 4 },
     });
+    // #2447 review: an equipment exclusion or several cabinets keep the parser's answer, never the old cabinet's count
+    const twoCabinets: ParseContext = {
+      ...CONTEXT,
+      equipment: [...(CONTEXT.equipment ?? []), { name: "Freezer KK3", aliases: ["Freezer"] }],
+    };
+    const cabinetCount = parseQuery("Скільки замірів температури вітрини вище 5 °C за 6 годин?", twoCabinets);
+    for (const question of ["And except CoolesSlim above 2 °C?", "And CoolesSlim and Freezer above 2 °C?"]) {
+      const followUp = parseQuery(question, { ...twoCabinets, previous: cabinetCount });
+      const previousCabinetOnly =
+        followUp.intent === "temperature_statistics" &&
+        followUp.aggregation[0] === "count" &&
+        followUp.equipmentRef === "CoolesSlim VCC L1250" &&
+        followUp.predicate?.value === 2;
+      expect([question, previousCabinetOnly]).toEqual([question, false]);
+    }
     // «all sensors» widens the count to the cabinet
     const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
     expect(all.aggregation).toEqual(["count"]);
