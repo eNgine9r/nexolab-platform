@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Assistant: merge #2447 after GREEN CI and Codex review; then #2441 (global contextual panel) and #2442 (model explainer, truthful status, LAN option for approval). Operator acceptance of the live f896f8b2 still pending on site. Other session: No remaining entry rollout step under #2444. Keep the retained rollback release. Signed-in Google association and the physical offline rehearsal remain separate. Continue the previously planned operator acceptance and AI-10 (#2287) on the current release.",
+  "next_action": "Assistant: merge #2447 after GREEN CI and Codex review; then #2441 (global contextual panel) and #2442 (model explainer, truthful status, LAN option for approval). Operator acceptance of the assistant on the live ad41bb32 (eight questions, redesign sheet) still pending on site. Other session: No remaining entry rollout step under #2444. Keep the retained rollback release. Signed-in Google association and the physical offline rehearsal remain separate. Continue the previously planned operator acceptance and AI-10 (#2287) on the current release.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6997,7 +6997,7 @@
     "in_review": {
       "2440": "PR #2447"
     },
-    "live_on_installation": "f896f8b2 / DAzOp9KloHNSRkmgqe5Ox (2026-12-14); none of #2438, #2440 is deployed",
+    "live_on_installation": "ad41bb32 / h3EZdJmhdfh0MZyxPTphp (entry release #2444, assistant on; rollback f896f8b2 / DAzOp9KloHNSRkmgqe5Ox); it predates #2438, so none of #2438, #2440 is deployed",
     "model": "no model accepted on the Pi (AI-03 #2280); Qwen3-1.7B Q3_K_M is a LAN candidate only, not accepted"
   }
 }

@@ -13,7 +13,7 @@
   - totals and matches per sensor and overall;
   - «скільки разів» and durations asked about, not estimated.
 - **Backlog #2439.** The daily report scheduler retries a retired cabinet's profile every minute with a traceback (seen in the service log, read-only). It is a backend fix for the next backend window.
-- **On the installation:** still `f896f8b2`. Neither #2438 nor #2440 is deployed.
+- **On the installation:** `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp` (entry release #2444, assistant on; `f896f8b2` is its rollback). It predates #2438, so neither #2438 nor #2440 is deployed.
 - **Next:** merge #2447, then #2441 and #2442; one verified update package after them.
 
 ## 2026-12-14 — Shared monitoring entry deployed (#2444)
