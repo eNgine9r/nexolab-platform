@@ -40,6 +40,7 @@ PLAN = {
     "door_open_time_sec": 0.5,
     "door_close_time_sec": 0.5,
 }
+DISABLED = {"debug_10x": False, "start_local": "", "light_delay_minutes": None}
 
 
 def program_patch(version: int, plan: dict | None) -> dict:
@@ -67,11 +68,111 @@ def program_patch(version: int, plan: dict | None) -> dict:
         {"door_open_time_sec": float("inf")},
         {"debug": True},
         {"scheduled_start": "2026-12-14T12:00"},
+        {"debug_10x": True},
+        {"start_local": "2026-12-14T12:00"},
+        {"light_delay_minutes": 1},
     ],
 )
 def test_strict_program_values(change: dict) -> None:
     with pytest.raises(ValidationError):
         DoorProgram.model_validate({**PLAN, **change})
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        {"debug_10x": True},
+        {"light_delay_minutes": 0},
+        {"light_delay_minutes": 4379},
+        {"start_local": "2000-02-29T00:00"},
+        {"start_local": "2099-12-31T23:59"},
+        {"start_local": "2025-03-30T04:00"},
+        {"start_local": "2025-10-26T02:59"},
+    ],
+)
+def test_review_accepts_each_option_independently(option: dict) -> None:
+    plan = {**PLAN, "review": {**DISABLED, **option}}
+    patch = program_patch(1, plan)
+    assert SessionPatch.model_validate(patch).model_dump(exclude_unset=True) == patch
+
+
+@pytest.mark.parametrize(
+    "review",
+    [
+        None,
+        [],
+        DISABLED,
+        {"debug_10x": True, "start_local": ""},
+        {"debug_10x": True, "light_delay_minutes": None},
+        {"start_local": "", "light_delay_minutes": 1},
+        {**DISABLED, "debug_10x": True, "extra": 1},
+        {**DISABLED, "debug_10x": 1},
+        {**DISABLED, "debug_10x": "true"},
+        {**DISABLED, "start_local": None},
+        {**DISABLED, "light_delay_minutes": -1},
+        {**DISABLED, "light_delay_minutes": 4380},
+        {**DISABLED, "light_delay_minutes": True},
+        {**DISABLED, "light_delay_minutes": 1.0},
+        {**DISABLED, "light_delay_minutes": "10"},
+    ],
+)
+def test_review_must_be_complete_strict_and_active(review: object) -> None:
+    with pytest.raises(ValidationError):
+        DoorProgram.model_validate({**PLAN, "review": review})
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "1999-12-31T23:59",
+        "2100-01-01T00:00",
+        "2025-02-29T12:00",
+        "2025-01-01T24:00",
+        "2025-01-01T12:60",
+        "2025-1-1T2:00",
+        "2025-01-01 12:00",
+        "2025-01-01T12:00:00",
+        "2025-01-01T12:00Z",
+        "2025-01-01T12:00+02:00",
+        "2025-01-01T12:00\n",
+        "2025-03-30T03:30",  # Kyiv spring clock gap
+        "2025-10-26T03:30",  # Kyiv autumn fold
+    ],
+)
+def test_review_requires_one_unambiguous_local_minute(value: str) -> None:
+    with pytest.raises(ValidationError):
+        DoorProgram.model_validate({**PLAN, "review": {**DISABLED, "start_local": value}})
+
+
+def test_review_is_passive_and_can_be_replaced_by_a_legacy_plan(tmp_path: Path) -> None:
+    review = {"debug_10x": True, "start_local": "2000-02-29T12:15", "light_delay_minutes": 0}
+    plan = {**PLAN, "review": review}
+    with build_client(tmp_path) as client:
+        session = create_session(client)["session"]
+        path = f"/api/v1/sessions/{session['id']}"
+        for invalid in (None, DISABLED, {**review, "start_local": "2025-10-26T03:30"}):
+            rejected = client.patch(path, json=program_patch(1, {**PLAN, "review": invalid}))
+            assert rejected.status_code == 422
+        assert client.get(path).json() == session
+        saved = client.patch(path, json=program_patch(1, plan)).json()
+        assert saved["metadata_payload"][KEY] == plan
+        assert saved["state"] == "draft" and saved["started_at"] is None
+        assert client.get(f"{path}/door-program").json() == saved
+        assert client.patch(path, json=program_patch(2, plan)).json() == saved
+        replaced = client.patch(path, json=program_patch(2, PLAN)).json()
+        assert replaced["metadata_payload"][KEY] == PLAN
+        assert replaced["lock_version"] == 3
+
+
+def test_openapi_review_is_optional_but_not_nullable(tmp_path: Path) -> None:
+    with build_client(tmp_path) as client:
+        schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    program = schemas["DoorProgram"]
+    assert set(program["required"]) == set(PLAN)
+    assert program["properties"]["review"]["$ref"] == "#/components/schemas/DoorProgramReview"
+    review = schemas["DoorProgramReview"]
+    assert set(review["required"]) == set(DISABLED)
+    assert review["additionalProperties"] is False
 
 
 def test_program_is_scoped_versioned_and_audited(tmp_path: Path) -> None:
@@ -197,13 +298,14 @@ def test_rejects_invalid_operations_and_generic_metadata_bypass(tmp_path: Path) 
         assert client.get(f"{path}/door-program").status_code == 409
 
 
-def test_handoff_rechecks_preexisting_metadata(tmp_path: Path) -> None:
+@pytest.mark.parametrize("invalid", [{"debug": True}, {"review": None}, {"review": DISABLED}])
+def test_handoff_rechecks_preexisting_metadata(tmp_path: Path, invalid: dict) -> None:
     with build_client(tmp_path) as client:
         session_id = create_session(client)["session"]["id"]
         with Session(client.app.state.database.engine) as session:
             record = session.get(SessionRecord, session_id)
             assert record is not None
-            record.metadata_payload = {KEY: {**PLAN, "debug": True}}
+            record.metadata_payload = {KEY: {**PLAN, **invalid}}
             session.commit()
         rejected = client.get(f"/api/v1/sessions/{session_id}/door-program")
         assert rejected.status_code == 409

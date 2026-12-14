@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal, Self
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import (
     AfterValidator,
@@ -13,6 +14,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 
 from app.sessions.domain import SessionState
 
@@ -29,8 +31,41 @@ def _editable_metadata(value: dict[str, Any]) -> dict[str, Any]:
 EditableMetadata = Annotated[dict[str, Any], AfterValidator(_editable_metadata)]
 
 
+class DoorProgramReview(BaseModel):
+    """Passive kiosk review data. Saving it never schedules a test or starts a timer."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    debug_10x: bool
+    start_local: str = Field(
+        pattern=r"^(?:20[0-9]{2}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2})?$",
+        description="Empty or an unambiguous Europe/Kyiv wall time in YYYY-MM-DDTHH:mm.",
+    )
+    light_delay_minutes: int | None = Field(ge=0, le=72 * 60 + 59)
+
+    @field_validator("start_local")
+    @classmethod
+    def validate_wall_time(cls, value: str) -> str:
+        if not value:
+            return value
+        try:
+            local = datetime.fromisoformat(value).replace(tzinfo=ZoneInfo("Europe/Kyiv"))
+        except ZoneInfoNotFoundError as error:
+            raise ValueError("Europe/Kyiv time zone data is unavailable") from error
+        # ZoneInfo gives the two adjacent offsets for both clock gaps and repeated minutes.
+        if local.utcoffset() != local.replace(fold=1).utcoffset():
+            raise ValueError("start_local must identify a unique Europe/Kyiv minute")
+        return value
+
+    @model_validator(mode="after")
+    def require_active_option(self) -> Self:
+        if not self.debug_10x and not self.start_local and self.light_delay_minutes is None:
+            raise ValueError("omit review when all options are disabled")
+        return self
+
+
 class DoorProgram(BaseModel):
-    """A pre-test plan only. No commands, scheduling or arbitrary controller options."""
+    """A pre-test plan only. No commands or automatic scheduling."""
 
     model_config = ConfigDict(extra="forbid", strict=True, allow_inf_nan=False)
 
@@ -39,6 +74,15 @@ class DoorProgram(BaseModel):
     test_duration_hours: int = Field(ge=1, le=168)
     door_open_time_sec: float = Field(ge=0, le=60, multiple_of=0.1)
     door_close_time_sec: float = Field(ge=0, le=60, multiple_of=0.1)
+    # Optional in the patch and OpenAPI, but explicit null is not a programme option.
+    review: DoorProgramReview | SkipJsonSchema[None] = Field(default_factory=lambda: None)
+
+    @field_validator("review")
+    @classmethod
+    def require_review_object(cls, value: DoorProgramReview | None) -> DoorProgramReview:
+        if value is None:
+            raise ValueError("omit review or supply all review fields")
+        return value
 
     @field_validator("door_open_time_sec", "door_close_time_sec")
     @classmethod

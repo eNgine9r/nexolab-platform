@@ -190,10 +190,25 @@
   },
   "work_packages": [
     {
+      "issue": 2469,
+      "title": "Standalone door opening workspace and both laboratory Wi-Fi paths",
+      "branch": "feat/2469-door-opening-workspace",
+      "lifecycle": "review",
+      "depends_on": [
+        2466
+      ],
+      "scope": "Choose or create a session, preview and save all opening settings, then use explicit local review in the kiosk. Optional historical comparison. No control endpoint or production change.",
+      "evidence": {
+        "verification": "2910 frontend and kiosk tests, 255 focused tests, lint, TypeScript, production build q7LsXmSolOLZQT4zf_ImG. 222 session/API tests including PostgreSQL. Four isolated TLS browser flows with the real session router and database.",
+        "hardware": "unverified"
+      }
+    },
+    {
       "issue": 2466,
       "title": "Configure ISO 23953 openings and review the current programme on the kiosk",
       "branch": "feat/2466-door-program",
-      "lifecycle": "review",
+      "lifecycle": "completed",
+      "pull_request": 2468,
       "depends_on": [
         2463
       ],
@@ -211,7 +226,7 @@
       "depends_on": [
         2466
       ],
-      "scope": "Offline stand, trusted HTTPS and local sign-in from WLAN, reviewed ARM64 platform and kiosk overlay, rollback and explicit approval outstanding. See docs/operations/iso23953-door-program.md."
+      "scope": "Offline stand, both owner-designated wireless paths to /doors, trusted HTTPS and local sign-in from WLAN, reviewed ARM64 platform and kiosk overlay, rollback and explicit approval outstanding. See docs/operations/iso23953-door-program.md."
     },
     {
       "issue": 2463,

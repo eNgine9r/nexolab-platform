@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useSyncExternalStore } from "react";
-import { isDoorProgram, type DoorProgram } from "@/lib/sessions/door-program";
+import { isDoorProgram, startStillValid, type DoorProgram } from "@/lib/sessions/door-program";
 
 const KIOSK = "http://127.0.0.1:5000";
 const LIFETIME = 5 * 60_000;
@@ -110,7 +110,8 @@ function kioskChannel(organizationId: string) {
         /[\p{Cc}\p{Bidi_Control}]/u.test(session_number) ||
         !Number.isSafeInteger(lock_version) ||
         lock_version < 1 ||
-        !isDoorProgram(program)
+        !isDoorProgram(program) ||
+        !startStillValid(program, Date.now())
       )
         return update("failed");
       ackDue = elapsed() + ACK_TIMEOUT;

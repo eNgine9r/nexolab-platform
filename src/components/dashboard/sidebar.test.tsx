@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps } from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -30,10 +30,14 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("next/link", () => ({
-  default: ({ children, href, ...props }: { children: ReactNode; href: string }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
+  default: ({ onClick, ...props }: ComponentProps<"a">) => (
+    <a
+      {...props}
+      onClick={(event) => {
+        onClick?.(event);
+        event.preventDefault(); // Next handles internal navigation without a document load.
+      }}
+    />
   ),
 }));
 
@@ -96,8 +100,8 @@ describe("Sidebar", () => {
 it("groups each canonical destination once and describes planned Lockers", () => {
   render(<Sidebar security={demo} open onClose={vi.fn()} />);
   // #2288: the assistant is off unless the build turns it on
-  expect(screen.getAllByRole("link")).toHaveLength(13);
-  expect(new Set(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).size).toBe(13);
+  expect(screen.getAllByRole("link")).toHaveLength(14);
+  expect(new Set(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).size).toBe(14);
   expect(screen.queryByRole("link", { name: "AI Асистент" })).not.toBeInTheDocument();
   for (const group of platformNavGroups) {
     const region = screen.getByRole("region", { name: group.label });
@@ -115,7 +119,7 @@ it("lists the AI assistant only when the build turns it on (#2288)", () => {
   vi.stubEnv("NEXT_PUBLIC_NEXOLAB_ASSISTANT", "on");
   try {
     render(<Sidebar security={demo} open onClose={vi.fn()} />);
-    expect(screen.getAllByRole("link")).toHaveLength(14);
+    expect(screen.getAllByRole("link")).toHaveLength(15);
     expect(screen.getByRole("link", { name: "AI Асистент" })).toHaveAttribute("href", "/assistant");
   } finally {
     vi.unstubAllEnvs();
@@ -127,6 +131,24 @@ it("keeps canonical link clicks closing the mobile menu", () => {
   render(<Sidebar security={demo} open onClose={onClose} />);
   fireEvent.click(screen.getByRole("link", { name: "Поштомати" }));
   expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("requires dashboard access and a session grant from the same organization for doors", () => {
+  const manager = liveSecurity(["dashboard.read", "sessions.manage"]);
+  const operator = liveSecurity(["dashboard.read", "sessions.operate"]);
+  const reader = { ...liveSecurity(["dashboard.read"]).membership, organizationId: "lab-b" };
+  const session = { ...manager.session, memberships: [manager.membership, reader] };
+  const link = () => screen.queryByRole("link", { name: "Відкривання дверей" });
+  const view = render(<Sidebar security={{ ...manager, session }} open onClose={vi.fn()} />);
+  expect(link()).toHaveAttribute("href", "/doors");
+  view.rerender(<Sidebar security={{ ...manager, session, membership: reader }} open onClose={vi.fn()} />);
+  expect(link()).not.toBeInTheDocument();
+  view.rerender(<Sidebar security={operator} open onClose={vi.fn()} />);
+  expect(link()).toHaveAttribute("href", "/doors");
+  view.rerender(
+    <Sidebar security={liveSecurity(["sessions.manage", "sessions.operate"])} open onClose={vi.fn()} />,
+  );
+  expect(link()).not.toBeInTheDocument();
 });
 
 it("shows only destinations permitted by the selected membership", () => {
@@ -231,10 +253,35 @@ describe("desktop sidebar width", () => {
     vi.stubGlobal("matchMedia", () => media);
   });
   afterEach(() => {
+    navigation.pathname = "/refrigeration/showcase-106-01";
     vi.restoreAllMocks();
     localStorage.removeItem(key);
     act(() => window.dispatchEvent(new StorageEvent("storage", { key })));
     vi.unstubAllGlobals();
+  });
+
+  it("keeps doors active in compact mode and closes the mobile drawer after selection", () => {
+    navigation.pathname = "/doors";
+    localStorage.setItem(key, "1");
+    const onClose = vi.fn();
+    const security = liveSecurity(["dashboard.read", "sessions.operate", "reports.read"]);
+    render(<Sidebar security={security} open onClose={onClose} />);
+    const tests = within(screen.getByRole("region", { name: "Випробування" }));
+    expect(tests.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual([
+      "/sessions",
+      "/doors",
+      "/reports",
+    ]);
+    const doors = tests.getByRole("link", { name: "Відкривання дверей" });
+    expect(screen.getByRole("link", { current: "page" })).toBe(doors);
+    fireEvent.focus(doors);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Відкривання дверей");
+    media.matches = false;
+    act(() => media.dispatchEvent(new Event("change")));
+    expect(screen.getByRole("complementary")).toHaveAttribute("data-compact", "false");
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    fireEvent.click(doors);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("keeps a single accessible set of destinations, planned status and active page", () => {
