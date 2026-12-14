@@ -1922,6 +1922,20 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("And below 0 °C?", { ...CONTEXT, previous: aboveFive }).equipmentRef).toBe(
       aboveFive.equipmentRef,
     );
+    // #2447 review: a breakdown or rate by any time unit is never answered with the period's total
+    for (const question of [
+      "How many temperature readings of CoolesSlim per minute yesterday?",
+      "Скільки замірів вітрини на хвилину за добу?",
+      "Скільки замірів вітрини по хвилинах за останню годину?",
+      "How many readings of CoolesSlim each second in the last hour?",
+    ]) {
+      const plan = parseQuery(question, CONTEXT);
+      // asked about, or refused as a breakdown; never the period's total
+      expect([
+        question,
+        plan.intent === "clarify" || plan.unsupported?.includes("grouping") === true,
+      ]).toEqual([question, true]);
+    }
     // #2447 review: «between 2 °C and 4» is a value range, not calendar boundaries
     expect(
       parseQuery("How many temperature readings of CoolesSlim between 2 °C and 4 yesterday?", CONTEXT),

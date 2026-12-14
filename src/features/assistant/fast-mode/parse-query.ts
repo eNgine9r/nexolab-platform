@@ -1866,8 +1866,9 @@ function derivedAggregation(
   return kept.length ? kept : ["minimum", "maximum", "average"];
 }
 
+// #2447 review: every time unit, from seconds to years, and a rate («per minute», «на годину») is a breakdown too
 const GROUPING =
-  /(?<![\p{L}])(?:(?:per|each|every|by)\s+(?:the\s+)?(?:hour|day|week|month)|hourly|daily|weekly|monthly|щодня|щогодини|щотижня|щомісяця|погодинн\p{L}*|подобов\p{L}*|по\s+(?:днях|годинах|тижнях|добах)|за\s+кожн\p{L}*\s+(?:день|годину|добу|тиждень))(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:per|each|every|by|a)\s+(?:the\s+)?(?:second|minute|hour|day|shift|week|month|quarter|year)|minutely|hourly|daily|weekly|monthly|quarterly|yearly|annually|щосекунди|щохвилини|щодня|щогодини|щотижня|щомісяця|щороку|похвилинн\p{L}*|посекундн\p{L}*|погодинн\p{L}*|подобов\p{L}*|помісячн\p{L}*|по\s+(?:секундах|хвилинах|годинах|днях|добах|змінах|тижнях|місяцях|роках)|за\s+кожн\p{L}*\s+(?:секунду|хвилину|годину|день|добу|зміну|тиждень|місяць|рік)|(?:в|на)\s+(?:секунду|хвилину|годину|добу|день|зміну|тиждень|місяць|рік))(?![\p{L}])/iu;
 
 // ---- #2440 (AI-06): measurement counts ---------------------------------------------------------------------------
 
