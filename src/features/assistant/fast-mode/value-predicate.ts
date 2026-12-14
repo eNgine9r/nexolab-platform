@@ -213,11 +213,10 @@ const NEGATED_EQUALITY = new RegExp(
 
 /** «не між 2 і 4», «not between 2 and 4»: a negation right before a range or tolerance. */
 function negatedBefore(text: string, start: number): boolean {
-  // #2447 review: «not within 2-4 °C», «не в межах 2-4 °C» negate the range as well
-  return (
-    /(?<![\p{L}])(?:не|not|ні)\s+(?:(?:within|inside|in|в|у)(?:\s+межах)?\s+)?$/u.test(
-      text.slice(0, start),
-    ) || /(?<![\p{L}])(?:не|not|ні)\s*$/u.test(text.slice(0, start))
+  // #2447 review: «not within 2-4 °C», «не в межах 2-4 °C», «not in the range 2–4 °C», «weren't in a range of …» negate
+  // the condition as well: a negation up to three words before it is never dropped
+  return /(?:(?<![\p{L}])(?:не|not|ні|ніколи|never)|n['’]t)(?:\s+[\p{L}'’]+){0,3}\s*$/u.test(
+    text.slice(0, start),
   );
 }
 

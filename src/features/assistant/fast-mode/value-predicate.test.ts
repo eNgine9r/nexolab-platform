@@ -157,6 +157,18 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       text("How many temperature readings of CoolesSlim between 2 and 4 °C and at 277 K yesterday?"),
     ).toBe("problem:unit");
     expect(text("How many readings at 3 ± 1 °C and at 277 K?")).toBe("problem:unit");
+    // #2447 review: a negation a few words before a range negates it
+    for (const negated of [
+      "How many temperature readings of CoolesSlim not in the range 2–4 °C yesterday?",
+      "How many readings weren't in a range of 2–4 °C?",
+      "Скільки замірів не у діапазоні 2–4 °C за добу?",
+      "Скільки замірів не були в межах 2–4 °C?",
+    ]) {
+      expect([negated, text(negated)]).toEqual([negated, "problem:complex"]);
+    }
+    expect(text("How many temperature readings of CoolesSlim in the range 2–4 °C yesterday?")).toBe(
+      "2 ≤ t ≤ 4 °C",
+    );
     // #2447 review: «within 6 hours» is the period, never a tolerance width
     expect(text("How many temperature readings of CoolesSlim above 5 °C within 6 hours?")).toBe("t > 5 °C");
     // #2447 review: «from 10 to 12» alone is the clock window of an unconditional count
