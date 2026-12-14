@@ -395,6 +395,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "скільки мінусових замірів, але не -5",
       "скільки мінусових замірів, крім мінус п'яти",
       "how many positive readings other than 4",
+      // the sign of a deviation or a change is not the sign of the temperature
+      "how many readings had a negative deviation",
+      "скільки замірів з негативним відхиленням від уставки",
+      "how many readings show a positive trend",
+      "скільки замірів з додатною зміною температури",
     ]) {
       expect([question, text(question)]).toEqual([question, "problem:complex"]);
     }

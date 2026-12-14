@@ -416,6 +416,11 @@ function extractFromText(text: string): PredicateResult {
     if (
       negatedBefore(text, sign.index) ||
       leavesUnreadValue(blanked) ||
+      // #2447 review: the sign of a deviation, an error or a change («negative deviation», «додатна зміна») is not
+      // the sign of the temperature
+      /^\s*(?:\p{L}+\s+)?(?:deviations?|errors?|offsets?|trends?|changes?|differences?|deltas?|drifts?|slopes?|rates?|відхилен\p{L}*|похибк\p{L}*|тренд\p{L}*|динамік\p{L}*|змін\p{L}*|різниц\p{L}*|дельт\p{L}*|зсув\p{L}*|швидкіст\p{L}*)(?![\p{L}])/u.test(
+        text.slice(sign.index + sign[0].length),
+      ) ||
       /(?<![\p{L}])(?:not|never|except|excluding|without|apart\s+from|other\s+than|не|ні|крім|окрім|без|за\s+винятком|виключаючи)(?![\p{L}])|n't/u.test(
         text.slice(sign.index + sign[0].length),
       ) ||
