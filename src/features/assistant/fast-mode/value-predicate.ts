@@ -138,11 +138,17 @@ function comparatorBounds(text: string): {
     String.raw`(?<![\p{L}\p{N}.,])(${NUMBER})${NOT_A_THRESHOLD}(${CELSIUS})?\s+(?:і|й|та|або|чи|and|or)\s+(вище|більше|нижче|менше|above|more|higher|below|less|lower)(?![\p{L}])`,
     "giu",
   );
+  let postfixNegated = false;
   for (const match of text.matchAll(after)) {
     const start = match.index ?? 0;
     const end = start + match[0].length;
     if (taken.some(([from, to]) => start < to && end > from)) continue;
     taken.push([start, end]);
+    // #2447 review: «were not 8 °C or more» excludes the bound; the negation before the number is never dropped
+    if (/(?<![\p{L}])(?:не|not|never|ні|ніколи)\s+(?:\p{L}+\s+)?$/iu.test(text.slice(0, start))) {
+      postfixNegated = true;
+      continue;
+    }
     const value = parseNumber(match[1]);
     if (value === null) continue;
     const up = /^(?:вище|більше|above|more|higher)$/u.test(match[3]);
@@ -154,7 +160,7 @@ function comparatorBounds(text: string): {
   for (const [from, to] of taken) rest = `${rest.slice(0, from)}${" ".repeat(to - from)}${rest.slice(to)}`;
   // #2447 review: a negation the handled phrases did not take («not really above 8») is never read as the positive
   // comparator; the condition is refused
-  const negated = NEGATED_COMPARATOR.test(rest);
+  const negated = postfixNegated || NEGATED_COMPARATOR.test(rest);
   const leftover = LEFTOVER.test(rest) || negated;
   return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit, leftover, negated, rest };
 }

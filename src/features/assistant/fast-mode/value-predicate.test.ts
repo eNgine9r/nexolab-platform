@@ -151,6 +151,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "problem:complex",
     );
     expect(text("скільки замірів вище 8 °C або 10")).toBe("problem:complex");
+    // #2447 review: a negation before a postfix comparator excludes the bound
+    expect(text("How many temperature readings of CoolesSlim were not 8 °C or more yesterday?")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів не 8 °C і вище")).toBe("problem:complex");
     // a comparator phrase with «або» is one clause
     expect(text("скільки замірів 8 °C або більше")).toBe("t ≥ 8 °C");
     expect(text("how many readings 8 °C or more")).toBe("t ≥ 8 °C");
