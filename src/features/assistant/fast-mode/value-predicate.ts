@@ -402,6 +402,9 @@ export function extractValuePredicate(question: string): PredicateResult {
   const text = lower(question);
   const result = extractFromText(text);
   if (result !== null && "problem" in result) return result;
+  // #2447 review: a condition named without a number (the norm, the limits, a change between readings) is never
+  // dropped for a count of every reading
+  if (QUALITATIVE_CONDITION.test(text)) return { problem: "complex" };
   // #2447 review: a tolerance the forms above do not read («5 °C ± 10%», «with a tolerance of 10 percent», «у межах
   // допуску») or a percentage beside the condition («at 5 °C within 10%») is never dropped while the rest is counted
   if (
@@ -416,6 +419,15 @@ export function extractValuePredicate(question: string): PredicateResult {
 /** A tolerance said in any form: «±», «+/-», «плюс-мінус», «plus or minus», «з допуском», «tolerance». */
 const TOLERANCE_MARK =
   /±|\+\s*\/\s*-|\+\s*-|(?<![\p{L}])(?:плюс[\s-]*мінус|plus[\s-]*(?:or[\s-]*|\/\s*)?minus|допуск\p{L}*|tolerances?)(?![\p{L}])/iu;
+/**
+ * #2447 review: a condition named without a number: the norm or the limits («в нормі», «поза нормою», «допустимі»,
+ * «підвищена температура», «within limits», «out of spec») or a change between readings («зростала», «падала»,
+ * «rising»). A range that states its numbers («в межах 2–4 °C», «in the range 2-4 °C») is read as a range instead.
+ */
+const QUALITATIVE_CONDITION = new RegExp(
+  String.raw`(?<![\p{L}])(?:норм\p{L}*|ненорм\p{L}*|допустим\p{L}*|недопустим\p{L}*|аномальн\p{L}*|підвищен\p{L}*|знижен\p{L}*|понижен\p{L}*|(?:за|поза)\s+межами|поза\s+діапазон\p{L}*|(?:в|у)\s+межах|normal(?:ly)?|abnormal(?:ly)?|norms?|anomal\p{L}*|elevated|(?:with)?in\s+(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|out(?:side)?\s+(?:of\s+)?(?:the\s+)?(?:normal\s+|allowed\s+|acceptable\s+)?(?:limits?|range|spec\p{L}*|bounds)|in[\s-]range|out[\s-]of[\s-]range|off[\s-]spec|зроста\p{L}*|зрос(?:ла|ли|ло)?|зріс|пада\p{L}*|впа(?:ла|в|ли|ло)|знижу\p{L}*|знизи\p{L}*|підвищу\p{L}*|підвищи\p{L}*|збільшу\p{L}*|зменшу\p{L}*|ris(?:e|es|ing)|rose|increas\p{L}*|decreas\p{L}*|fall(?:s|ing)?|fell|climb\p{L}*|grow(?:s|ing)?|grew|declin\p{L}*)(?![\p{L}])(?!\s*(?:(?:of|from|between|від|між|з|із)\s+)?[-−+]?\d)`,
+  "iu",
+);
 /** A value in percent («10%», «10 percent», «10 відсотків»). */
 const PERCENT_VALUE = new RegExp(
   String.raw`(?<![\p{L}\p{N}.,])${NUMBER}\s*(?:%|percent\p{L}*|per\s+cent|відсот\p{L}*)`,

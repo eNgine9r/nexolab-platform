@@ -426,6 +426,29 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("how many readings at 5 °C within 6 hours")).toBe(
       "t = 5 °C (збережене значення, без округлення)",
     );
+  });
+
+  it("refuses a condition named without a number instead of counting every reading (#2447 review)", () => {
+    for (const question of [
+      "Скільки замірів температури CoolesSlim були поза нормою за вчора?",
+      "Скільки замірів температури CoolesSlim були в нормі за вчора?",
+      "скільки замірів з підвищеною температурою",
+      "скільки недопустимих замірів за добу",
+      "How many temperature readings of CoolesSlim were within limits yesterday?",
+      "How many temperature readings of CoolesSlim were normal yesterday?",
+      "how many readings were out of spec",
+      "how many readings were outside the range yesterday",
+      "How many temperature readings of CoolesSlim were rising yesterday?",
+      "Скільки замірів температури CoolesSlim, коли вона зростала, за вчора?",
+      "скільки замірів, коли температура падала",
+    ]) {
+      expect([question, text(question)]).toEqual([question, "problem:complex"]);
+    }
+    // a range with its numbers stays read
+    expect(text("скільки замірів в межах 2–4 °C")).toBe("2 ≤ t ≤ 4 °C");
+    expect(text("how many readings in the range 2-4 °C")).toBe("2 ≤ t ≤ 4 °C");
+    expect(text("скільки замірів у діапазоні від 2 до 4 °C")).toBe("2 ≤ t ≤ 4 °C");
+    expect(text("Скільки замірів вітрини за добу?")).toBe("none");
     const negative = extractValuePredicate(
       "How many temperature readings of CoolesSlim were negative yesterday?",
     );
