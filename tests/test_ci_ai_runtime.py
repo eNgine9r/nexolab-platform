@@ -6,6 +6,7 @@ import configparser
 import importlib.util
 import json
 import os
+import re
 import socket
 import sys
 import tempfile
@@ -233,6 +234,42 @@ class RuntimeTests(unittest.TestCase):
         self.assertIn("agent", body["reasons"][0])
         self.assertFalse(server.running())
 
+    def test_a_closed_request_stops_the_generation_and_frees_the_slot(self) -> None:
+        """#2455 review: «Зупинити» in the browser closes the request; the model stops instead of finishing."""
+        server = self.model_server()
+        closed = {"value": False}
+
+        def slow_post(_payload, _timeout):
+            closed["value"] = True  # the operator presses «Зупинити» while the model generates
+            time.sleep(1.0)
+            return {"choices": [{"message": {"content": "late"}}]}
+
+        runtime = rt.Runtime(server, read=lambda _m: healthy_reading(), post=slow_post)
+        status, body = runtime.explain(REQUEST, cancelled=lambda: closed["value"])
+        self.assertEqual((status, body["error"], body["reasons"]), (503, "stopped", [rt.CANCELLED_REASON]))
+        self.assertFalse(server.running())
+        self.assertTrue(runtime.lock.acquire(blocking=False))
+        runtime.lock.release()
+
+    def test_a_request_closed_while_the_model_loads_never_generates(self) -> None:
+        server = self.model_server()
+        posted: list = []
+        runtime = rt.Runtime(server, read=lambda _m: healthy_reading(), post=lambda *args: posted.append(args))
+        status, body = runtime.explain(REQUEST, cancelled=lambda: True)
+        self.assertEqual((status, body["error"]), (503, "stopped"))
+        self.assertIn("cancelled", body["reasons"][0])
+        self.assertEqual(posted, [])
+        self.assertFalse(server.running())
+
+    def test_a_closed_connection_is_detected_and_an_open_one_is_not(self) -> None:
+        left, right = socket.socketpair()
+        try:
+            self.assertFalse(rt.client_closed(left))
+            right.close()
+            self.assertTrue(rt.client_closed(left))
+        finally:
+            left.close()
+
     def test_refused_requests_never_keep_a_loaded_model_resident(self) -> None:
         """#2347 review: only a real generation touches the idle clock."""
         server = self.model_server()
@@ -350,6 +387,23 @@ class RuntimeTests(unittest.TestCase):
 
 
 class ContractTests(unittest.TestCase):
+    def test_the_callers_wait_for_a_cold_start_and_a_full_generation(self) -> None:
+        """#2455 review: the route and the browser wait for loading plus generation, never less."""
+        contract = (ROOT / "src/features/assistant/orchestration/explain-contract.ts").read_text(encoding="utf-8")
+
+        def constant(name: str) -> int:
+            match = re.search(rf"export const {name} = ([0-9_]+);", contract)
+            self.assertIsNotNone(match, name)
+            return int(match.group(1).replace("_", ""))
+
+        self.assertEqual(constant("RUNTIME_START_TIMEOUT_MS"), int(rt.START_TIMEOUT_S * 1000))
+        self.assertEqual(constant("RUNTIME_GENERATION_TIMEOUT_MS"), int(rt.GENERATION_TIMEOUT_S * 1000))
+        budget = (rt.START_TIMEOUT_S + rt.GENERATION_TIMEOUT_S) * 1000
+        self.assertGreater(constant("EXPLAIN_ROUTE_TIMEOUT_MS"), budget)
+        self.assertGreater(constant("EXPLAIN_CLIENT_TIMEOUT_MS"), constant("EXPLAIN_ROUTE_TIMEOUT_MS"))
+        route = (ROOT / "src/app/api/assistant/explain/route.ts").read_text(encoding="utf-8")
+        self.assertIn("AbortSignal.timeout(EXPLAIN_ROUTE_TIMEOUT_MS)", route)
+
     def test_the_unit_enforces_the_budget_and_the_network_boundary(self) -> None:
         parser = configparser.ConfigParser(strict=False, interpolation=None)
         parser.optionxform = str
@@ -371,3 +425,48 @@ class ContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ModelIdentityTests(unittest.TestCase):
+    """#2442: the status names what serves, and only the pinned accepted model file may serve."""
+
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.model = Path(self.directory.name) / "candidate.gguf"
+        self.model.write_bytes(b"GGUF synthetic test weights")
+        self.digest = rt.file_sha256(str(self.model))
+
+    def tearDown(self) -> None:
+        self.directory.cleanup()
+
+    def test_the_status_names_engine_model_digest_and_version(self) -> None:
+        server = rt.identify(rt.ModelServer(str(self.model), "/nonexistent/llama-server"), self.digest)
+        runtime = rt.Runtime(server, read=lambda _model: healthy_reading())
+        status = runtime.status()
+        self.assertEqual(status["runtime_version"], rt.RUNTIME_VERSION)
+        self.assertEqual(status["engine"], rt.ENGINE)
+        self.assertEqual(status["model"], {"file": "candidate.gguf", "sha256": self.digest,
+                                           "size_bytes": self.model.stat().st_size, "accepted": True})
+        self.assertIsNone(status["disabled"])
+
+    def test_a_model_without_a_pinned_or_with_another_digest_never_serves(self) -> None:
+        for pinned in ("", "0" * 64):
+            server = rt.identify(rt.ModelServer(str(self.model), "/nonexistent/llama-server"), pinned)
+            runtime = rt.Runtime(server, read=lambda _model: healthy_reading())
+            status = runtime.status()
+            self.assertFalse(status["model"]["accepted"])
+            self.assertIsNotNone(status["disabled"])
+            code, body = runtime.explain({"lang": "uk", "instructions": "x", "question": "q", "facts": ["f"]})
+            self.assertEqual(code, 503)
+            self.assertEqual(body["error"], "disabled")
+
+    def test_without_a_model_the_status_says_so(self) -> None:
+        status = rt.Runtime(None, read=lambda _model: healthy_reading()).status()
+        self.assertFalse(status["model_configured"])
+        self.assertIsNone(status["model"])
+        self.assertIsNone(status["engine"])
+        self.assertEqual(status["runtime_version"], rt.RUNTIME_VERSION)
+
+    def test_the_unit_pins_no_digest_by_default(self) -> None:
+        self.assertIn("Environment=NEXOLAB_AI_MODEL_SHA256=\n", UNIT.read_text(encoding="utf-8"))
+
