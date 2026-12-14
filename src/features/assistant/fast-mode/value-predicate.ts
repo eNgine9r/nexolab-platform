@@ -195,11 +195,15 @@ function comparatorBounds(text: string): {
 const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|\p{L}+ty(?:-\p{L}+)?|hundred|thousand|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|\p{L}*десят\p{L}*|дев['ʼ’]?ян\p{L}*|сто|ста|\p{L}*сот\p{L}*|тисяч\p{L}*)(?![\p{L}])`;
 const COMPARATOR_WORD = String.raw`(?:не\s+нижче|не\s+менше|не\s+вище|не\s+більше|щонайменше|щонайбільше|принаймні|at\s+least|at\s+most|no\s+(?:less|more)\s+than|вище|нижче|більше|менше|понад|перевищ\p{L}*|тепліше|холодніше|above|over|under|below|greater\s+than|less\s+than|higher\s+than|lower\s+than|more\s+than|warmer\s+than|colder\s+than|exceed\p{L}*|дорівн\p{L}*|рівн\p{L}*|exactly|equal\p{L}*(?:\s+to)?|>=|<=|≥|≤|>|<|=)`;
 /**
- * #2447 review: a strict comparison word whose value was not read («below half», «нижче норми», «above sixty»): the
- * next word is not a number, so the clause is unread whatever word stands there.
+ * #2447 review: a comparison phrase whose value was not read («below half», «less than half», «under half», «нижче
+ * норми»): the next word is neither a number nor a period word («over the last day», «more than yesterday»), so the
+ * clause is unread whatever word stands there. Every supported comparison phrase is covered.
  */
-const DANGLING_COMPARISON =
-  /(?<![\p{L}])(?:above|below|exceed\p{L}*|вище|нижче|перевищ\p{L}*)\s+(?:(?:за|ніж|than|the|a|an)\s+)?(?![-−+]?\d|minus|мінус|plus|плюс|negative|zero|нул)\p{L}/iu;
+const PERIOD_WORD = String.raw`(?:last|past|previous|next|this|that|yesterday|today|tonight|period|time|whole|entire|days?|hours?|weeks?|months?|years?|night|остан\p{L}*|минул\p{L}*|попередн\p{L}*|наступн\p{L}*|цю|цей|цього|цієї|вчора|учора|сьогодн\p{L}*|доб\p{L}*|дн\p{L}*|день|годин\p{L}*|тиж\p{L}*|місяц\p{L}*|рок\p{L}*|ніч\p{L}*|час\p{L}*|період\p{L}*|весь|всю|увесь)(?![\p{L}])`;
+const DANGLING_COMPARISON = new RegExp(
+  String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}\s*(?!(?:(?:за|ніж|than|to)\s+)?(?:(?:the|a|an)\s+)?(?:[-−+]?\d|minus|мінус|plus|плюс|negative|zero|нул|${PERIOD_WORD}))\p{L}`,
+  "iu",
+);
 
 const LEFTOVER = new RegExp(
   String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(?:(?:a|an|the)\s+)?(?:${NUMBER_WORD}|${NUMBER}(?![\d.,]*\d))${NOT_A_THRESHOLD}`,

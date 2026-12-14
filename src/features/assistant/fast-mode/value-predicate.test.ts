@@ -263,6 +263,14 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     );
     expect(text("Скільки замірів вище 0 °C і нижче норми?")).toMatch(/^problem:/u);
     expect(text("Скільки замірів нижче мінус 18 °C?")).toBe("t < -18 °C");
+    for (const unread of [
+      "How many temperature readings of CoolesSlim above 0 °C and less than half yesterday?",
+      "How many temperature readings of CoolesSlim above 0 °C and under half yesterday?",
+      "Скільки замірів вище 0 °C і менше половини?",
+    ]) {
+      expect([unread, /^problem:/u.test(text(unread))]).toEqual([unread, true]);
+    }
+    expect(text("How many readings above 5 °C over the last day?")).toBe("t > 5 °C");
     // #2447 review: a value stated without a unit asks for the unit
     expect(text("How many temperature readings of CoolesSlim were 5 yesterday?")).toBe("problem:unit");
     expect(text("Скільки замірів температури CoolesSlim були 5 за вчора?")).toBe("problem:unit");
