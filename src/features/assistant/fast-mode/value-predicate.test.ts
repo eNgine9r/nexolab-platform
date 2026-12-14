@@ -202,6 +202,10 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       false,
     ]);
     expect(matchesPredicate(Number.NaN, above)).toBe(false);
+    // #2447 review: decimal tolerance bounds are exact, so the stored endpoints are inside
+    const small = parsed("4.2 ± 0.1 °C");
+    expect([small.low, small.high]).toEqual([4.1, 4.3]);
+    expect([4.1, 4.2, 4.3].map((value) => matchesPredicate(value, small))).toEqual([true, true, true]);
   });
 
   it("validates a condition from the conversation context like a parsed one", () => {

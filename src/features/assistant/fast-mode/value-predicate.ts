@@ -249,6 +249,11 @@ function statedValue(text: string): Bound | null {
   return statedValues(text)[0] ?? null;
 }
 
+/** A bound computed from decimal thresholds, without binary floating-point residue. */
+function decimal(value: number): number {
+  return Number(value.toFixed(9));
+}
+
 function between(
   low: number,
   high: number,
@@ -316,7 +321,10 @@ export function extractValuePredicate(question: string): PredicateResult {
     const centre = parseNumber(tolerance[1]);
     const width = parseNumber(tolerance[2]);
     if (centre === null || width === null || width < 0) return { problem: "unreadable" };
-    return { predicate: between(centre - width, centre + width, true, true, width, centre) };
+    // #2447 review: «4.2 ± 0.1» has the decimal bounds 4.1 and 4.3, not the binary 4.1000000000000005
+    return {
+      predicate: between(decimal(centre - width), decimal(centre + width), true, true, width, centre),
+    };
   }
   const exclusive = /(?:строго|не\s+включно|виключно\s+межі|exclusive|strictly)/u.test(text);
   // a range: «між 2 і 4 °C», «від 2 до 4 градусів», «between 2 and 4 °C», «2-4 °C», «у діапазоні 2…4 °C»
