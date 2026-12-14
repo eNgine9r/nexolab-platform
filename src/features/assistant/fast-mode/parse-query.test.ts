@@ -2101,6 +2101,11 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       ],
       ["Скільки замірів температури CoolesSlim 25 з допуском 0,5 °C за вчора?", "between"],
       ["Скільки замірів температури CoolesSlim 8 °C і вище за вчора?", "gte"],
+      // #2447 review: the conjunctions that join two bounds of one range
+      ["How many temperature readings of CoolesSlim above 2 °C, but below 8 °C yesterday?", "between"],
+      ["Скільки замірів температури CoolesSlim вище 2 °C, але нижче 8 °C за вчора?", "between"],
+      ["How many temperature readings of CoolesSlim stayed below 5 °C yesterday?", "lt"],
+      ["Скільки замірів температура CoolesSlim трималась нижче 0 °C за вчора?", "lt"],
       ["Скільки разом замірів температури CoolesSlim вище 5 °C за вчора?", "gt"],
       ["Скільки замірів температури має вітрина CoolesSlim вище 5 °C за вчора?", "gt"],
       ["How many temperature readings of CoolesSlim went above 5 °C yesterday?", "gt"],
