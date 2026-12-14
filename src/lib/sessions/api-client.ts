@@ -28,7 +28,6 @@ import type {
   SessionStatistics,
   StageAdvanceResponse,
 } from "./types";
-import type { DoorProgram } from "./door-program";
 import { isSessionBindingValid } from "./inputs";
 import type {
   LimitSetInput,
@@ -63,7 +62,6 @@ interface ManagedSignal {
 
 interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
-  cache?: RequestCache;
   body?: unknown;
   idempotencyKey?: string;
   signal?: AbortSignal;
@@ -191,27 +189,6 @@ export class SessionApiClient {
   getSession(sessionId: string, signal?: AbortSignal): Promise<LaboratorySession> {
     return this.request(`/api/v1/sessions/${encodeURIComponent(sessionId)}`, { signal }, (body) =>
       assertObject<LaboratorySession>(body, "Session"),
-    );
-  }
-
-  getDoorProgramForKiosk(sessionId: string, signal?: AbortSignal): Promise<LaboratorySession> {
-    return this.request(
-      `/api/v1/sessions/${encodeURIComponent(sessionId)}/door-program`,
-      { signal, cache: "no-store" },
-      (body) => assertObject<LaboratorySession>(body, "Kiosk programme"),
-    );
-  }
-
-  saveDoorProgram(
-    sessionId: string,
-    version: number,
-    program: DoorProgram | null,
-    signal?: AbortSignal,
-  ): Promise<LaboratorySession> {
-    return this.request(
-      `/api/v1/sessions/${encodeURIComponent(sessionId)}`,
-      { method: "PATCH", body: { door_program: program, expected_lock_version: version }, signal },
-      (body) => assertObject<LaboratorySession>(body, "Session door programme"),
     );
   }
 
@@ -431,7 +408,6 @@ export class SessionApiClient {
     try {
       response = await this.fetchImpl(`${this.apiBaseUrl}${path}`, {
         method: options.method ?? "GET",
-        ...(options.cache ? { cache: options.cache } : {}),
         headers: {
           Accept: "application/json",
           ...(options.body === undefined ? {} : { "Content-Type": "application/json" }),

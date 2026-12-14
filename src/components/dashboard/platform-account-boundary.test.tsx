@@ -79,11 +79,6 @@ beforeEach(() => {
   mock.pathname = "/sessions";
   mock.replace.mockClear();
 });
-it("does not offer a competing link out of the embedded door wizard", () => {
-  mock.pathname = "/doors";
-  render(<Shell kind="sessions" />);
-  expect(screen.queryByRole("link", { name: "Нова сесія" })).toBeNull();
-});
 describe.each(["sessions", "lockers"] as const)("%s verified account shell", (kind) => {
   it.each(["loading", "unauthenticated", "forbidden", "error"] as const)(
     "gates live content for %s",

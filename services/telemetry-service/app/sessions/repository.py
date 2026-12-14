@@ -26,7 +26,6 @@ from app.sessions.models import (
     TestSession,
 )
 from app.sessions.schemas import (
-    DOOR_PROGRAM_KEY,
     SessionCreate,
     SessionPatch,
     SessionTransitionRequest,
@@ -240,24 +239,6 @@ class SessionRepository:
                 )
                 if record is None:
                     raise SessionNotFoundError(session_id)
-
-                # Resolve the programme against the locked row, never a client copy of
-                # the wizard metadata. Keep the existing diff, audit and revision path.
-                if "door_program" in changes:
-                    if payload.expected_lock_version != record.lock_version:
-                        raise SessionConflictError(
-                            "door_program_conflict",
-                            "session changed since the door programme was loaded",
-                        )
-                    metadata = dict(record.metadata_payload or {})
-                    if payload.door_program is None:
-                        metadata.pop(DOOR_PROGRAM_KEY, None)
-                    else:
-                        metadata[DOOR_PROGRAM_KEY] = changes["door_program"]
-                    changes = {"metadata_payload": metadata}
-                elif "metadata_payload" in changes and DOOR_PROGRAM_KEY in (record.metadata_payload or {}):
-                    # A legacy generic replacement must not erase the reserved field.
-                    changes["metadata_payload"][DOOR_PROGRAM_KEY] = record.metadata_payload[DOOR_PROGRAM_KEY]
 
                 state = SessionState(record.state)
                 if not session_configuration_is_mutable(state):

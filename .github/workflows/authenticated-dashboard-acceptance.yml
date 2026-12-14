@@ -4,7 +4,6 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - "tools/iso23953/**"
       - "infrastructure/external-access/**"
       - "scripts/operations/nexolab_google_oauth_*.py"
       - "scripts/inspection/nexolab_google_oauth_gate.py"

@@ -137,8 +137,6 @@ export function PlatformAccountBoundary({
 export function PlatformAccountTopbar({ title, onMenuOpen }: { title: string; onMenuOpen: () => void }) {
   const account = usePlatformAccount();
   const security = account?.security;
-  // The door editor embeds creation and returns directly to the new programme.
-  const hasEmbeddedWizard = usePathname() === "/doors";
   const canCreateSession = security
     ? security.mode === "demo" ||
       Boolean(
@@ -152,7 +150,7 @@ export function PlatformAccountTopbar({ title, onMenuOpen }: { title: string; on
       showAlerts={security?.mode === "demo" ? true : undefined}
       title={title}
       onMenuOpen={onMenuOpen}
-      showCreateSession={canCreateSession && !hasEmbeddedWizard}
+      showCreateSession={canCreateSession}
       securitySession={security?.session}
       selectedMembership={security?.membership}
       onOrganizationChange={account?.selectOrganization}

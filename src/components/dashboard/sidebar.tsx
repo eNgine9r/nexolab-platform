@@ -14,7 +14,6 @@ import {
   Clock3,
   ClipboardCheck,
   Cpu,
-  DoorOpen,
   FileText,
   Home,
   LockKeyhole,
@@ -41,7 +40,7 @@ type NavItem = {
   group: "monitoring" | "tests" | "administration";
   planned?: boolean;
   permission?: SecurityPermission;
-  /** Require one of these grants in addition to the destination's primary permission. */
+  /** #2054: administration tools appear only for a membership that can change something there. */
   anyOfPermissions?: readonly SecurityPermission[];
   administratorOnly?: boolean;
   /** #2288: a destination behind a build switch (the AI assistant is off unless the build turns it on). */
@@ -73,14 +72,6 @@ export const platformNavItems: readonly NavItem[] = [
     href: "/sessions",
     group: "tests",
     permission: "dashboard.read",
-  },
-  {
-    label: "Відкривання дверей",
-    icon: DoorOpen,
-    href: "/doors",
-    group: "tests",
-    permission: "dashboard.read",
-    anyOfPermissions: ["sessions.manage", "sessions.operate"],
   },
 
   {

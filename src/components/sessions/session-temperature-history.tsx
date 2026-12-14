@@ -2,9 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 
-import { usePlatformAccount } from "@/components/dashboard/platform-account-boundary";
-import type { LaboratorySession } from "@/lib/sessions/types";
-import { DoorStandPanel } from "./door-stand-panel";
 import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
 import { overviewStatisticsRows } from "@/features/dashboard/overview-statistics";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
@@ -22,31 +19,24 @@ import type { TelemetrySample } from "@/lib/telemetry/types";
  */
 export function SessionTemperatureHistory({
   samples,
-  session,
   now,
   historyWindow,
-  snapshot = false,
 }: {
   samples: readonly TelemetrySample[];
-  session?: Pick<LaboratorySession, "id" | "organization_id" | "state">;
   /** Requested history window; becomes the x domain so silent edges stay visible. */
   historyWindow?: SessionHistoryWindow | null;
   now?: number;
-  /** Manual /doors snapshots keep the journal and temperature on the same fixed interval. */
-  snapshot?: boolean;
 }) {
   const [hiddenSeriesKeys, setHiddenSeriesKeys] = useState<Set<string>>(() => new Set());
   const [soloSeriesKey, setSoloSeriesKey] = useState<string | null>(null);
   const [sharedCursorMs, setSharedCursorMs] = useState<number | null>(null);
   const [viewportDomain, setViewportDomain] = useState<ChartXDomain | null>(null);
   const displayTimeZone = useDisplayTimeZone();
-  const security = usePlatformAccount()?.security;
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
-    if (snapshot) return;
     const timer = globalThis.setInterval(() => setClock(Date.now()), 30_000);
     return () => globalThis.clearInterval(timer);
-  }, [snapshot]);
+  }, []);
   const effectiveNow = now ?? clock;
 
   const resetDomain = useMemo<ChartXDomain | null>(
@@ -74,51 +64,24 @@ export function SessionTemperatureHistory({
         ? buildOverviewChartGroups({
             samples,
             status,
-            historical: snapshot,
             xDomain: viewportDomain ?? resetDomain,
             hiddenSeriesKeys,
             soloSeriesKey,
           })
         : [],
-    [hiddenSeriesKeys, resetDomain, samples, snapshot, soloSeriesKey, status, viewportDomain],
+    [hiddenSeriesKeys, resetDomain, samples, soloSeriesKey, status, viewportDomain],
   );
-
-  const stand =
-    session &&
-    historyWindow &&
-    security?.state === "ready" &&
-    security.mode === "live" &&
-    security.session &&
-    security.membership?.organizationId === session.organization_id &&
-    security.membership?.permissions?.includes("telemetry.read") ? (
-      <DoorStandPanel
-        key={JSON.stringify([security.session.identity.id, session.organization_id, session.id])}
-        organization={session.organization_id}
-        embedded={snapshot}
-        ongoing={!snapshot && (session.state === "running" || session.state === "paused")}
-        range={historyWindow}
-        viewport={viewportDomain}
-        onZoom={setViewportDomain}
-        displayZone={displayTimeZone}
-        samples={samples}
-      />
-    ) : null;
 
   if (!resetDomain || groups.length === 0) {
     return (
-      <div className="space-y-3 p-3">
-        {snapshot && stand}
-        <p className="p-4 text-xs text-slate-400" data-testid="session-temperature-history-empty">
-          Для цієї сесії ще немає збережених вимірювань температури.
-        </p>
-        {!snapshot && stand}
-      </div>
+      <p className="p-4 text-xs text-slate-400" data-testid="session-temperature-history-empty">
+        Для цієї сесії ще немає збережених вимірювань температури.
+      </p>
     );
   }
 
   return (
     <div className="space-y-3 p-3" data-testid="session-temperature-history">
-      {snapshot && stand}
       {groups.map((group) => (
         <OverviewChartPanel
           key={group.id}
@@ -147,7 +110,6 @@ export function SessionTemperatureHistory({
           }
         />
       ))}
-      {!snapshot && stand}
       <DashboardIntervalStatistics
         rows={overviewStatisticsRows(groups, samples, viewportDomain ?? resetDomain)}
         fromMs={(viewportDomain ?? resetDomain).fromMs}
