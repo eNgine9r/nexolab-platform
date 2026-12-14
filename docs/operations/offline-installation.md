@@ -342,6 +342,15 @@ Also record:
 
 Do not include environment files, passwords, keys or tokens in evidence.
 
+### Check the dashboard sidebar on the isolated LAN (#2457)
+
+Use a local operator session on the disconnected test installation. Leave the production network unchanged.
+
+1. Open the overview in a fresh browser profile at a desktop width of at least 1024 CSS pixels with the default font size. Record the visible destinations without account details.
+2. Use the chevron beside the logo to collapse the sidebar. Confirm the width changes from 264 to 76 px, the content gains 188 px and the same destinations remain available. Move keyboard focus to an icon and press Escape to dismiss its label.
+3. Open a permitted page and reload. With local storage enabled, the compact setting should persist. At phone width, open the menu and verify the labels are visible. Return to desktop and restore the original width.
+4. Record pass or fail for navigation, persistence and layout. Verify that switching widths needs no internet request. Keep any session data out of the report.
+
 ## 6. Update
 
 1. Build and verify a newer bundle on a connected controlled build host using the same auth provider.
