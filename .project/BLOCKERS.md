@@ -1,3 +1,7 @@
+## 2026-12-14 — Compact navigation released (#2460)
+
+The #2457 release gate is resolved. The replacement release passed the full offline check and preview. Keep c97d16c9 build AIMkWFI58z2hZ09x2omDA for rollback. No open deployment blocker for the sidebar.
+
 ## 2026-12-14 — Shared sidebar release gate (#2457)
 
 The owner approved the shared UI update after checks. Require green integrated PR #2459, the verified ARM64 archive, the retained c97d16c9 build and archive, and a successful preview against the unchanged site. No backend or collector switch.
