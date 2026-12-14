@@ -224,6 +224,9 @@ export function useAssistantDialogue(options: {
           known = [];
         }
       }
+      // #2453 review: «Зупинити» or «Новий діалог» during the lookup settled this question already; it never touches the
+      // conversation or the remembered cabinet a replacement question may be using
+      if (controller.signal.aborted) return;
       // #2441: a question asked on another cabinet's page never continues the previous cabinet's conversation
       if (pageContext) {
         if (
