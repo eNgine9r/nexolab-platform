@@ -74,7 +74,7 @@ function lower(text: string): string {
 }
 
 /** Every «comparator number» pair of the text, with the unit that follows the number. */
-function comparatorBounds(text: string): { bounds: Bound[]; otherUnit: boolean } {
+function comparatorBounds(text: string): { bounds: Bound[]; otherUnit: boolean; leftover: boolean } {
   const bounds: Bound[] = [];
   let otherUnit = false;
   // the longer phrases first, so «не нижче» is never read as «нижче»
@@ -136,8 +136,21 @@ function comparatorBounds(text: string): { bounds: Bound[]; otherUnit: boolean }
     const up = /^(?:вище|більше|above|more|higher)$/u.test(match[3]);
     bounds.push({ kind: up ? "lower" : "upper", value, inclusive: true, at: start });
   }
-  return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit };
+  // #2447 review: a comparator left over after the readable bounds («… and below five °C») is a condition that
+  // cannot be applied; the whole condition is then refused, never the readable part alone
+  let rest = text;
+  for (const [from, to] of taken) rest = `${rest.slice(0, from)}${" ".repeat(to - from)}${rest.slice(to)}`;
+  const leftover = LEFTOVER.test(rest);
+  return { bounds: bounds.sort((a, b) => a.at - b.at), otherUnit, leftover };
 }
+
+/** A value in words («five», «п'ять», «мінус два»): never read as a number here, so a condition with it is refused. */
+const NUMBER_WORD = String.raw`(?:(?:negative|minus|plus|мінус|плюс)\s+)?(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|\p{L}+teen|twenty|thirty|forty|fifty|hundred|нул\p{L}*|один|одн\p{L}*|два|дві|двох|три|трьох|чотир\p{L}*|п['ʼ’]?ят\p{L}*|шість|шести|сім|семи|вісім|восьми|дев['ʼ’]?ят\p{L}*|десят\p{L}*|\p{L}*надцят\p{L}*|двадцят\p{L}*|тридцят\p{L}*|сорок\p{L}*|сто)(?![\p{L}])`;
+const COMPARATOR_WORD = String.raw`(?:не\s+нижче|не\s+менше|не\s+вище|не\s+більше|щонайменше|щонайбільше|принаймні|at\s+least|at\s+most|no\s+(?:less|more)\s+than|вище|нижче|більше|менше|понад|перевищ\p{L}*|тепліше|холодніше|above|over|under|below|greater\s+than|less\s+than|higher\s+than|lower\s+than|more\s+than|warmer\s+than|colder\s+than|exceed\p{L}*|дорівн\p{L}*|рівн\p{L}*|exactly|equal\p{L}*(?:\s+to)?|>=|<=|≥|≤|>|<|=)`;
+const LEFTOVER = new RegExp(
+  String.raw`(?:(?<![\p{L}])|(?=[<>=≥≤]))${COMPARATOR_WORD}\s*(?:за\s+|ніж\s+|than\s+|to\s+)?(?:${NUMBER_WORD}|${NUMBER}(?![\d.,]*\d))${NOT_A_THRESHOLD}`,
+  "iu",
+);
 
 const NEGATED_EQUALITY = new RegExp(
   String.raw`(?:(?<![\p{L}])(?:не\s+(?:дорівн\p{L}*|рівн\p{L}*|точно)|не\s+(?:був|була|було|були|становил\p{L}*|склад\p{L}*)\s+[-−+]?\d|not\s+(?:equal\p{L}*|exactly)|(?:was|were|is|are)\s+not\s+[-−+]?\d|(?:wasn't|weren't|isn't|aren't)\s+[-−+]?\d)|!=|≠|<>)`,
@@ -147,8 +160,8 @@ const NEGATED_EQUALITY = new RegExp(
 /** Whether the text outside a matched range or tolerance states another condition. */
 function hasOtherCondition(text: string, start: number, length: number): boolean {
   const rest = `${text.slice(0, start)} ${text.slice(start + length)}`;
-  const { bounds, otherUnit } = comparatorBounds(rest);
-  return bounds.length > 0 || otherUnit || statedValue(rest) !== null;
+  const { bounds, otherUnit, leftover } = comparatorBounds(rest);
+  return bounds.length > 0 || otherUnit || leftover || statedValue(rest) !== null;
 }
 
 /** «була 25 градусів», «was 25 °C»: a stated value needs a temperature unit when no comparator names it. */
@@ -239,8 +252,9 @@ export function extractValuePredicate(question: string): PredicateResult {
     if (low === null || high === null) return { problem: "unreadable" };
     return { predicate: between(low, high, !exclusive, !exclusive) };
   }
-  const { bounds, otherUnit } = comparatorBounds(text);
+  const { bounds, otherUnit, leftover } = comparatorBounds(text);
   if (otherUnit) return { problem: "unit" };
+  if (leftover) return { problem: bounds.length ? "complex" : "unreadable" };
   const stated = bounds.length ? null : statedValue(text);
   const all = stated ? [stated] : bounds;
   if (!all.length) return null;

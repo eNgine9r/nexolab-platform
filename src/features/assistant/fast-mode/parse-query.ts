@@ -1898,6 +1898,8 @@ const DURATION_ASK = stems(
 );
 const EPISODE_WORDS = stems("епізод", "випадк", "перевищен", "episode", "event", "excursion");
 const SHARE_ASK = stems("відсот", "частк", "percent", "share");
+const ALL_SENSORS =
+  /(?<![\p{L}])(?:all|every|усі|всі|усіх|всіх|кожн\p{L}*)\s+(?:the\s+)?(?:sensors?|probes?|temperatures?|readings?|channels?|датчик\p{L}*|температур\p{L}*|показ\p{L}*|канал\p{L}*)/iu;
 const FOLLOW_UP_START = /^(?:а|і|й|та|ну а|and|what about|how about)(?![\p{L}])/iu;
 const COUNTABLE_INTENTS = new Set<FastIntent>([
   "temperature_statistics",
@@ -1966,9 +1968,13 @@ function sampleCountPlan(
     });
   }
   if (!asksCount && !followUp) return null;
-  if (result.intent === "clarify" && !followUp) {
+  // #2447 review: a follow-up that only changes the condition («А нижче 0?») continues the count; one that names
+  // sensors (an exclusion, several sensors) keeps the parser's clarification instead of inheriting the old target
+  const conditionOnlyFollowUp =
+    followUp && (extracted !== null || ALL_SENSORS.test(text)) && sensorReferenceCount(question) === 0;
+  if (result.intent === "clarify" && !conditionOnlyFollowUp) {
     // the parser asks already (no quantity, no target); a condition it cannot apply gets its own reason
-    if (samples && extracted !== null && "problem" in extracted) {
+    if (!followUp && samples && extracted !== null && "problem" in extracted) {
       return plan({ intent: "clarify", lang, reason: PROBLEM_REASON[extracted.problem] });
     }
     return null;
@@ -1984,8 +1990,10 @@ function sampleCountPlan(
     });
   }
   if (!samples && !followUp && !(SHARE_ASK.test(text) && conditionNamed)) return null;
+  // #2447 review: «А всі датчики?» widens the count to the cabinet; the previous sensor is not inherited
   const sensorRef =
-    result.sensorRef ?? (followUp && !result.equipmentRef ? (previous?.sensorRef ?? null) : null);
+    result.sensorRef ??
+    (followUp && !result.equipmentRef && !ALL_SENSORS.test(text) ? (previous?.sensorRef ?? null) : null);
   const equipmentRef = result.equipmentRef ?? (followUp ? (previous?.equipmentRef ?? null) : null);
   const ownPeriod = periodOf(question, context);
   const ownRange = ownPeriod && ownPeriod.type !== "invalid_date" ? result.timeRange : null;
@@ -2033,6 +2041,15 @@ function sampleCountPlan(
   }
   if (conditionNamed && extracted === null) {
     return { ...base, reason: PROBLEM_REASON.unreadable, unsupported: [...unsupported, "condition"] };
+  }
+  // #2447 review: a condition the previous count could not apply stays unapplied for a follow-up that changes only the
+  // period or the target; the follow-up is refused for the same reason, never counted without it
+  if (followUp && extracted === null && previous?.unsupported?.includes("condition")) {
+    return {
+      ...base,
+      reason: previous.reason ?? PROBLEM_REASON.complex,
+      unsupported: [...unsupported, "condition"],
+    };
   }
   const predicate =
     (extracted !== null && "predicate" in extracted ? extracted.predicate : undefined) ??

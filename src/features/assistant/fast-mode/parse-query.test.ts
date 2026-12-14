@@ -1772,6 +1772,35 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(now.predicate).toBeUndefined();
   });
 
+  it("keeps a count's scope, and a condition it could not apply, across follow-ups (#2447 review)", () => {
+    const refused = parseQuery("Скільки замірів температури вітрини вище 4 або нижче 2 за 6 годин?", CONTEXT);
+    expect(refused.unsupported).toContain("condition");
+    const yesterday = parseQuery("А вчора?", { ...CONTEXT, previous: refused });
+    expect(yesterday.aggregation).toEqual(["count"]);
+    expect(yesterday.unsupported).toContain("condition");
+    expect(yesterday.predicate).toBeUndefined();
+    // a follow-up that states a readable condition replaces the refused one
+    const replaced = parseQuery("А вище 4?", { ...CONTEXT, previous: refused });
+    expect(replaced.unsupported).toBeUndefined();
+    expect(replaced.predicate).toMatchObject({ comparator: "gt", value: 4 });
+
+    const sensor = parseQuery("Скільки замірів датчика 115-1 вище 5 °C за 6 годин?", CONTEXT);
+    expect(sensor.sensorRef).toBe("115-1");
+    // an exclusion or several sensors keep the parser's clarification, never the old sensor's count
+    for (const question of ["А крім 115-1?", "А 115-1 і 115-2?"]) {
+      const followUp = parseQuery(question, { ...CONTEXT, previous: sensor });
+      expect([question, followUp.intent === "clarify" || followUp.sensorRef !== "115-1"]).toEqual([
+        question,
+        true,
+      ]);
+    }
+    // «all sensors» widens the count to the cabinet
+    const all = parseQuery("А всі датчики?", { ...CONTEXT, previous: sensor });
+    expect(all.aggregation).toEqual(["count"]);
+    expect(all.sensorRef).toBeNull();
+    expect(all.predicate).toMatchObject({ comparator: "gt", value: 5 });
+  });
+
   it("normalises case, apostrophes, dashes and spaces", () => {
     expect(normalizeQuery("  Яка   ТЕМПЕРАТУРА — «115–1»  ")).toBe('яка температура - "115-1"');
     expect(normalizeQuery("пам’ять")).toBe("пам'ять");
