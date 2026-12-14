@@ -1,3 +1,7 @@
+## 2026-12-14 — Separate door stand (#2463, #2464)
+
+The physical Pi is offline. Software comparison is testable now. Before site enablement verify the kiosk revision and clock, reject mixed simulator/debug history, confirm one-organization isolation or server-side row scoping, validate dedicated registry/TLS/ACL and a separate persistent queue, reconcile delayed archive clock warnings, prove offline restore and rollback, and obtain owner site approval. No relay or Modbus action. Keep file-only mode if these conditions are unmet.
+
 ## 2026-12-14 — Compact navigation released (#2460)
 
 The #2457 release gate is resolved. The replacement release passed the full offline check and preview. Keep c97d16c9 build AIMkWFI58z2hZ09x2omDA for rollback. No open deployment blocker for the sidebar.

@@ -190,6 +190,31 @@
   },
   "work_packages": [
     {
+      "issue": 2463,
+      "title": "Compare ISO 23953 journal commands and session temperatures",
+      "branch": "feat/2463-session-door-stand",
+      "lifecycle": "review",
+      "scope": "Read-only kiosk journal to session comparison, file or dedicated opt-in node. No session mutation or site switch.",
+      "evidence": {
+        "source_controller": "d7f21ce23f1d1be06f7e4944c7b0d7841cb9f3cb",
+        "bridge_sha256": "f5c888d9eb19bc0c67a941b4989903998b5cad6d2ab4577e52a3b49b94f1cda9",
+        "checks": {
+          "frontend": "2802 tests, lint, types, build, Chromium on synthetic sessions",
+          "agent": "485 tests and isolated MQTT-to-history 6/6",
+          "hardware": "unverified"
+        }
+      }
+    },
+    {
+      "issue": 2464,
+      "title": "Verify the separate door journal recorder at the site",
+      "lifecycle": "blocked",
+      "depends_on": [
+        2463
+      ],
+      "scope": "Independent Pi offline. Require authority and physical evidence per docs/operations/iso23953-door-stand.md."
+    },
+    {
       "issue": 2440,
       "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
       "branch": "feat/2440-conditional-sample-counts",
