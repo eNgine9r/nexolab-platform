@@ -3,9 +3,9 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T06:45:00Z",
-  "actor": "claude",
-  "event": "AI Assistant activated: the owner-approved frontend-only release f896f8b2 / DAzOp9KloHNSRkmgqe5Ox (ZIP d6cb02fc…) is live on :3105, LAN and :443 after the owner installed broker 1.20.1 (tool 3c507d9e…). prepare PASS (receipt 1165), execute HTTPS_FRONTEND_GREEN (receipt 1166); post-checks PASS; no rollback needed.",
+  "timestamp": "2026-12-14T07:00:30Z",
+  "actor": "Codex",
+  "event": "Unified monitoring entry and loading states (#2437). Local software checks only. No deployment or change to provider, permissions or hardware.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5894,7 +5894,7 @@
       }
     }
   ],
-  "next_action": "Operator acceptance on site: the eight assistant questions of docs/operations/ai-lite-activation-package.md and the redesign site sheet (A3–A6, A8–A11) on the live f896f8b2; AI-10 (#2287) resource and endurance baseline after the switch. Agent continues AI Assistant development (superheat/subcooling over a period, energy after the backend window, AI-03 LAN inference).",
+  "next_action": "For #2437 check the PR and required CI in GitHub. After merge, verify the ARM64 frontend artifact and rollback, then request site approval. The existing site acceptance work remains independent.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6958,5 +6958,12 @@
       "rollback_ready": "deploy.https-frontend phase=rollback expect_current_source=f896f8b2… expect_current_build=DAzOp9KloHNSRkmgqe5Ox returns to 42cb3a3a; its ZIP 93f4261b… is in the inbox",
       "unchanged": "backend 75ceb465, Docker Compose, PostgreSQL and Device Agent untouched"
     }
+  },
+  "entry_motion_2437": {
+    "branch": "feat/2437-unified-entry-motion",
+    "src_tree": "687dbd0784a5cad2d9b3e93f2924651ea025fbc5",
+    "evidence": "Production build, targeted tests and Chromium checks passed with synthetic session replies. The live site still serves f896f8b2.",
+    "site_changed": false,
+    "prior_next_action": "Operator acceptance on site: the eight assistant questions of docs/operations/ai-lite-activation-package.md and the redesign site sheet (A3–A6, A8–A11) on the live f896f8b2; AI-10 (#2287) resource and endurance baseline after the switch. Agent continues AI Assistant development (superheat/subcooling over a period, energy after the backend window, AI-03 LAN inference)."
   }
 }

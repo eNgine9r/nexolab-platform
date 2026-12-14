@@ -1,30 +1,57 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
+import { Pause, Play } from "lucide-react";
+
+import { EntryWaves } from "./entry-waves";
+import { SignalLoader } from "./signal-loader";
+import styles from "./login-card.module.css";
 
 export function LoginCard({ children }: { children: ReactNode }) {
   return (
-    <main className="grid min-h-dvh place-items-center bg-[#050e1f] bg-[radial-gradient(ellipse_65%_72%_at_50%_45%,#10284a_0%,#091a33_50%,transparent_100%)] p-5 text-white">
-      <section className="relative w-full max-w-[452px] min-w-0 rounded-[28px] border border-[#274463] bg-linear-156 from-[#112644] to-[#09182e] to-70% px-6 py-8 shadow-2xl shadow-black/30 sm:px-11 sm:py-10">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-[10%] -top-px h-px bg-linear-to-r from-transparent via-[#58d6ff]/60 to-transparent"
-        />
-        <div className="flex items-center justify-center gap-3 text-xl font-bold tracking-[0.15em] sm:text-[23px]">
-          <Image
-            src="/icon.svg"
-            unoptimized
-            loading="eager"
-            alt=""
-            width={48}
-            height={48}
-            className="size-10 sm:size-12"
-          />
+    <main className={styles.entry}>
+      <section className={styles.card}>
+        <div className={styles.brand}>
+          <Image src="/icon.svg" unoptimized loading="eager" alt="" width={48} height={48} />
           <span>
-            NEXO<span className="text-[#64cfff]">LAB</span>
+            NEXO<span>LAB</span>
           </span>
         </div>
         {children}
       </section>
+      {/* Like the standalone gateway, this control also works before hydration. */}
+      <details className={styles.motion}>
+        <summary>
+          <Pause role="img" aria-label="Призупинити анімацію" fill="currentColor" />
+          <Play role="img" aria-label="Відновити анімацію" fill="currentColor" />
+        </summary>
+      </details>
+      <EntryWaves />
     </main>
+  );
+}
+
+export function EntryStatus({
+  title,
+  pending,
+  detail,
+}: {
+  title: string;
+  pending: boolean;
+  detail?: string | null;
+}) {
+  return (
+    <div role="status" aria-atomic="true" className={pending ? styles.pending : undefined}>
+      <h1>{title}</h1>
+      {detail && <p className={styles.intro}>{detail}</p>}
+      {pending && <SignalLoader />}
+    </div>
+  );
+}
+
+export function EntryLoadingScreen({ title }: { title: string }) {
+  return (
+    <LoginCard>
+      <EntryStatus title={title} pending />
+    </LoginCard>
   );
 }

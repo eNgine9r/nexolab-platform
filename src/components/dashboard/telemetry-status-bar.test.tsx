@@ -8,6 +8,24 @@ vi.mock("@/hooks/use-display-time-zone", () => ({
 }));
 
 describe("TelemetryStatusBar", () => {
+  it.each(["connecting", "reconnecting"] as const)("keeps the last sample visible while %s", (status) => {
+    const props = {
+      mode: "live" as const,
+      lastCapturedAt: "2026-11-06T12:00:00Z",
+      ageMs: 12_000,
+      rejectedFutureSamples: 0,
+      error: null,
+      onRetry: vi.fn(),
+    };
+    const view = render(<TelemetryStatusBar {...props} status={status} />);
+    expect(screen.getByText("12 с тому")).toBeVisible();
+    expect(screen.queryByText("Наживо")).toBeNull();
+    expect(view.container.querySelector('svg[aria-hidden="true"] path[pathLength]')).not.toBeNull();
+    view.rerender(<TelemetryStatusBar {...props} status="live" />);
+    expect(view.container.querySelector("path[pathLength]")).toBeNull();
+    expect(screen.getByText("Наживо")).toBeVisible();
+  });
+
   it("retains readable last-sample freshness in healthy live mode", () => {
     render(
       <TelemetryStatusBar
