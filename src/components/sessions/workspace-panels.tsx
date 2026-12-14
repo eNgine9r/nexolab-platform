@@ -243,7 +243,11 @@ export function TemperatureAndChart({
             Історія сесії перевищує безпечний ліміт сторінок: на графіку показано неповний набір вимірювань.
           </p>
         ) : null}
-        <SessionTemperatureHistory samples={chartHistory} historyWindow={data.historyWindow} />
+        <SessionTemperatureHistory
+          session={data.session}
+          samples={chartHistory}
+          historyWindow={data.historyWindow}
+        />
       </div>
     </section>
   );

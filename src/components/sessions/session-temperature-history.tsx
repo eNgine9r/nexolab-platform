@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 
+import { usePlatformAccount } from "@/components/dashboard/platform-account-boundary";
+import type { LaboratorySession } from "@/lib/sessions/types";
+import { DoorStandPanel } from "./door-stand-panel";
 import { DashboardIntervalStatistics } from "@/components/live-dashboards/dashboard-interval-statistics";
 import { overviewStatisticsRows } from "@/features/dashboard/overview-statistics";
 import { useDisplayTimeZone } from "@/hooks/use-display-time-zone";
@@ -19,10 +22,12 @@ import type { TelemetrySample } from "@/lib/telemetry/types";
  */
 export function SessionTemperatureHistory({
   samples,
+  session,
   now,
   historyWindow,
 }: {
   samples: readonly TelemetrySample[];
+  session?: Pick<LaboratorySession, "id" | "organization_id" | "state">;
   /** Requested history window; becomes the x domain so silent edges stay visible. */
   historyWindow?: SessionHistoryWindow | null;
   now?: number;
@@ -32,6 +37,7 @@ export function SessionTemperatureHistory({
   const [sharedCursorMs, setSharedCursorMs] = useState<number | null>(null);
   const [viewportDomain, setViewportDomain] = useState<ChartXDomain | null>(null);
   const displayTimeZone = useDisplayTimeZone();
+  const security = usePlatformAccount()?.security;
   const [clock, setClock] = useState(() => Date.now());
   useEffect(() => {
     const timer = globalThis.setInterval(() => setClock(Date.now()), 30_000);
@@ -72,11 +78,34 @@ export function SessionTemperatureHistory({
     [hiddenSeriesKeys, resetDomain, samples, soloSeriesKey, status, viewportDomain],
   );
 
+  const stand =
+    session &&
+    historyWindow &&
+    security?.state === "ready" &&
+    security.mode === "live" &&
+    security.session &&
+    security.membership?.organizationId === session.organization_id &&
+    security.membership?.permissions?.includes("telemetry.read") ? (
+      <DoorStandPanel
+        key={JSON.stringify([security.session.identity.id, session.organization_id, session.id])}
+        organization={session.organization_id}
+        ongoing={session.state === "running" || session.state === "paused"}
+        range={historyWindow}
+        viewport={viewportDomain}
+        onZoom={setViewportDomain}
+        displayZone={displayTimeZone}
+        samples={samples}
+      />
+    ) : null;
+
   if (!resetDomain || groups.length === 0) {
     return (
-      <p className="p-4 text-xs text-slate-400" data-testid="session-temperature-history-empty">
-        Для цієї сесії ще немає збережених вимірювань температури.
-      </p>
+      <div className="space-y-3 p-3">
+        <p className="p-4 text-xs text-slate-400" data-testid="session-temperature-history-empty">
+          Для цієї сесії ще немає збережених вимірювань температури.
+        </p>
+        {stand}
+      </div>
     );
   }
 
@@ -110,6 +139,7 @@ export function SessionTemperatureHistory({
           }
         />
       ))}
+      {stand}
       <DashboardIntervalStatistics
         rows={overviewStatisticsRows(groups, samples, viewportDomain ?? resetDomain)}
         fromMs={(viewportDomain ?? resetDomain).fromMs}
