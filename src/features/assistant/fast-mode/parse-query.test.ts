@@ -2240,6 +2240,15 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         false,
       ]);
     }
+    // #2447 review: the per-sensor breakdown the count always gives is read
+    for (const question of [
+      "How many temperature readings of CoolesSlim were above 5 °C per sensor yesterday?",
+      "Скільки замірів температури CoolesSlim вище 5 °C по датчиках за вчора?",
+      "Скільки замірів температури CoolesSlim за вчора по кожному датчику?",
+    ]) {
+      const read = parseQuery(question, CONTEXT);
+      expect([question, read.aggregation, read.unsupported ?? []]).toEqual([question, ["count"], []]);
+    }
     // #2447 review: episodes and excursions are asked about with or without a threshold, never counted as readings
     for (const question of [
       "How many temperature excursions of CoolesSlim yesterday?",

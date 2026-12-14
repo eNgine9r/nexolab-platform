@@ -1976,6 +1976,10 @@ function withoutEquipmentNames(question: string, context: ParseContext): string 
 const SUPPORTED_NEGATED_COMPARISON =
   /(?<![\p{L}])(?:(?:not|no)\s+(?:below|under|above|over|less|more|lower|higher|colder|warmer|greater|fewer)(?:\s+than)?|(?:did\s+)?not\s+exceed\p{L}*|didn['’]t\s+exceed\p{L}*|не\s+(?:нижче|менше|вище|більше|тепліше|холодніше|перевищ\p{L}*))(?![\p{L}])/giu;
 
+/** #2447 review: the per-sensor breakdown a count answer always gives («per sensor», «по датчиках»). */
+const PER_SENSOR =
+  /(?<![\p{L}])(?:(?:per|by|for\s+(?:each|every))\s+(?:sensors?|probes?|channels?)|(?:по|для)\s+(?:кожн\p{L}*\s+)?(?:датчик\p{L}*|канал\p{L}*)|окремо\s+(?:для|по)\s+(?:кожн\p{L}*\s+)?датчик\p{L}*)(?![\p{L}])/giu;
+
 /** The words of a count question the plan does not read, in the order they first appear. */
 function unreadCountWords(question: string, context: ParseContext): string[] {
   const names = new Set(
@@ -1991,7 +1995,11 @@ function unreadCountWords(question: string, context: ParseContext): string[] {
   );
   if (ORDINAL.test(question)) return [ORDINAL.exec(question)?.[0] ?? "ordinal"];
   const words =
-    withoutValueWords(withoutEquipmentNames(question, context).replace(SUPPORTED_NEGATED_COMPARISON, " "))
+    withoutValueWords(
+      withoutEquipmentNames(question, context)
+        .replace(SUPPORTED_NEGATED_COMPARISON, " ")
+        .replace(PER_SENSOR, " "),
+    )
       .replace(SPELLED_PERIOD, " ")
       .match(/\p{L}+(?:'\p{L}+)*/gu) ?? [];
   return [...new Set(words.filter((word) => !names.has(word) && !COUNT_VOCABULARY.test(word)))];
