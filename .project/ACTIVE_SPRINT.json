@@ -46,10 +46,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "WbQZ3lI3gD-0bA_qrpmvw",
-    "frontend_release": "stage2 dashboard ce27c7ff build WbQZ3lI3gD-0bA_qrpmvw (LAN, :8443, :8444); protected external UI ce27c7ff build 3NNd0NPEC4wprBm_V4JN7 (:443/:3105), deployed 2026-12-11 06:51 and 06:55 UTC",
-    "frontend_rollback_release": "LAN 13496544e11e99289a89f6b1247d3fbfef8537de build aFeKNqyDVztv8ZgI9-5aj; :443 13496544e11e99289a89f6b1247d3fbfef8537de build y_Sh4-BApPSXvEN04KCLW",
-    "frontend_runtime_evidence": "Operator Broker receipts 976/980 (LAN PREVIEW_GREEN, STAGE2_FRONTEND_GREEN) and 983/984 (:443 HTTPS_FRONTEND_PREPARE_PASS, HTTPS_FRONTEND_GREEN), 2026-12-11",
+    "frontend_build_id": "h3EZdJmhdfh0MZyxPTphp",
+    "frontend_release": "Unified LAN and Google-protected frontend at ad41bb32 build h3EZdJmhdfh0MZyxPTphp (#2444)",
+    "frontend_rollback_release": "Previous unified frontend f896f8b20d0faef8e3a1c1d5327a07d3802cffba build DAzOp9KloHNSRkmgqe5Ox",
+    "frontend_runtime_evidence": "Operator Broker receipts 1174 (HTTPS_FRONTEND_PREPARE_PASS) and 1175 (HTTPS_FRONTEND_GREEN). LAN and loopback identity match. Anonymous protected requests redirect to OAuth. Checked 2026-12-14T07:59:12Z.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -69,10 +69,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d",
-    "frontend_https_build_id": "3NNd0NPEC4wprBm_V4JN7",
-    "operator_broker_version": "1.19.0 (installed 2026-12-03 over 1.18.0; file sha256 70e76f6a3f400c492b1ff31edca46be31a864ca04132bf62c91680e8ba7ab371; grant frontend-release 12 switches/24 h)",
-    "frontend_https_source_sha": "ce27c7ff4069132436ae76c952e7df9ab10f0d0d"
+    "frontend_source_sha": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+    "frontend_https_build_id": "h3EZdJmhdfh0MZyxPTphp",
+    "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
+    "frontend_https_source_sha": "ad41bb325ba5618b541b6dcb20d683c33088de47"
   },
   "selection": {
     "active_work_package": null,
@@ -162,17 +162,37 @@
   },
   "work_packages": [
     {
+      "issue": 2444,
+      "title": "Release the monitoring entry and pending signal on both gateways",
+      "branch": "docs/2444-entry-release-evidence",
+      "lifecycle": "completed",
+      "scope": "Approved frontend activation and verification for #2437 with the test-only packaging fix in #2445.",
+      "evidence": {
+        "source_sha": "ad41bb325ba5618b541b6dcb20d683c33088de47",
+        "build_id": "h3EZdJmhdfh0MZyxPTphp",
+        "package_sha256": "19bfb4edc6380a0644f2484690a1a00835b08afe5b6995a740908b8743761927",
+        "workflow_run": 49236026782,
+        "artifact": 16727475982,
+        "prepare_receipt": 1174,
+        "execute_receipt": 1175,
+        "rollback_source": "f896f8b20d0faef8e3a1c1d5327a07d3802cffba",
+        "rollback_build": "DAzOp9KloHNSRkmgqe5Ox",
+        "scope": "Shared frontend only, with existing local auth and Google gateway. The existing browser session was verified. Fresh Google login and physical WAN interruption were not tested."
+      }
+    },
+    {
       "issue": 2445,
       "title": "Isolate the monitoring entry contract test from the dashboard image",
       "branch": "fix/2445-entry-build-context",
-      "lifecycle": "needs_validation",
-      "scope": "Keep the Google template comparison beside the gateway template and rebuild the restricted dashboard artifact. Site verification stays with #2444."
+      "lifecycle": "completed",
+      "scope": "Keep the Google template comparison beside the gateway template and rebuild the restricted dashboard artifact. Site verification stays with #2444.",
+      "release_issue": 2444
     },
     {
       "issue": 2437,
       "title": "Match access and loading states to the Google entry",
       "branch": "feat/2437-unified-entry-motion",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "scope": "One monitoring entry surface, loading signal, local operator form, Google completion, access recovery, six route fallbacks and compact connection state. Site acceptance remains separate.",
       "evidence": {
         "source_tree": "687dbd0784a5cad2d9b3e93f2924651ea025fbc5",
@@ -181,7 +201,8 @@
           "production": "Next.js 16.3.6, Node 22.23.1, live same-origin local provider, assistant on",
           "browser": "Chromium 158 on loopback, synthetic auth responses, 320/390/1440 px, keyboard pause and resume, reduced motion, no remote requests."
         }
-      }
+      },
+      "release_issue": 2444
     },
     {
       "issue": 2273,
