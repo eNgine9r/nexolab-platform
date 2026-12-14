@@ -1,7 +1,7 @@
 import { DERIVED_METRIC_LABELS, derivedReasonText } from "@/features/refrigeration/thermodynamics-labels";
 import type { DerivedThermodynamicMetric } from "@/features/refrigeration/thermodynamics-repository";
 
-import { pageRangeLabel, type PageRange } from "../context/page-context";
+import { PAGE_RANGE_PREFIX, pageRangeLabel, type PageRange } from "../context/page-context";
 
 import type { FastIntent, FastPlan, ParseContext, PlanTimeRange } from "./parse-query";
 import { parseQuery } from "./parse-query";
@@ -877,7 +877,14 @@ export type FastAnswerOptions = ParseContext & {
  * follow-up's inherited period and a present-time question are left as they are.
  */
 export function withPageRange(plan: FastPlan, pageRange: PageRange | null | undefined): FastPlan {
-  if (!pageRange || !plan.assumedPeriod || !plan.timeRange) return plan;
+  if (!plan.timeRange) return plan;
+  // #2453 review: a period a follow-up inherited from the page is the page's, not the operator's: it follows the
+  // range the page shows now, and without one it is the default again; a period the operator named stays
+  const fromPage = plan.timeRange.type === "absolute" && plan.timeRange.label.startsWith(PAGE_RANGE_PREFIX);
+  if (!plan.assumedPeriod && !fromPage) return plan;
+  if (!pageRange) {
+    return fromPage ? { ...plan, timeRange: { type: "relative", hours: 24 }, assumedPeriod: true } : plan;
+  }
   return {
     ...plan,
     timeRange: { type: "absolute", from: pageRange.from, to: pageRange.to, label: pageRangeLabel(pageRange) },

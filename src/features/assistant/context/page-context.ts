@@ -226,8 +226,11 @@ function localTime(iso: string, timeZone: string): string {
 }
 
 /** The displayed range as the answers label it («період сторінки 10.12, 14:00 — 11.12, 14:00»). */
+/** The label of a period taken from the page; a plan carrying it got its period from the page, not the question. */
+export const PAGE_RANGE_PREFIX = "період сторінки";
+
 export function pageRangeLabel(value: PageRange): string {
-  return `період сторінки ${localTime(value.from, value.timeZone)} — ${localTime(value.to, value.timeZone)}`;
+  return `${PAGE_RANGE_PREFIX} ${localTime(value.from, value.timeZone)} — ${localTime(value.to, value.timeZone)}`;
 }
 
 /** The chips of the panel: what the assistant will use from this page. */

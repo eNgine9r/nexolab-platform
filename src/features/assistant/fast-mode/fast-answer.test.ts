@@ -1447,6 +1447,41 @@ describe("the page's period (#2441)", () => {
     expect(result.plan.assumedPeriod).toBe(false);
   });
 
+  it("follows the page's range in a follow-up, and keeps a period the operator named (#2453 review)", async () => {
+    const LATER = { ...PAGE, from: "2026-12-11T08:00:00.000Z", to: "2026-12-11T11:00:00.000Z" };
+    const first = fakeTools();
+    const asked = await answerFastQuery("Яка максимальна температура вітрини?", first.run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+    });
+    // the chart now shows another range: the follow-up is about it, not the first one
+    const followUp = fakeTools();
+    await answerFastQuery("А мінімальна?", followUp.run, {
+      ...OPTIONS,
+      pageRange: LATER,
+      previous: asked.plan,
+    });
+    expect(followUp.calls.find((call) => call.name === "get_temperature_statistics")?.params).toMatchObject({
+      timeRange: { type: "absolute", from: LATER.from, to: LATER.to },
+    });
+    // a period the operator named is never replaced by the page's
+    const named = await answerFastQuery("Яка максимальна температура вітрини вчора?", first.run, {
+      ...OPTIONS,
+      pageRange: PAGE,
+    });
+    const namedFollowUp = fakeTools();
+    await answerFastQuery("А мінімальна?", namedFollowUp.run, {
+      ...OPTIONS,
+      pageRange: LATER,
+      previous: named.plan,
+    });
+    expect(
+      namedFollowUp.calls.find((call) => call.name === "get_temperature_statistics")?.params,
+    ).toMatchObject({
+      timeRange: { type: "absolute", label: "вчора" },
+    });
+  });
+
   it("keeps a named period and a present-time question as they are", async () => {
     const named = fakeTools();
     await answerFastQuery("Яка максимальна температура вітрини за добу?", named.run, {
