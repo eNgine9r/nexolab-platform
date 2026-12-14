@@ -1,3 +1,11 @@
+## 2026-12-14 — Compact navigation released (#2460)
+
+The owner-approved shared UI switch followed merged PR #2459. The isolated release and integrated PR both passed all 11 workflows including Offline Bundle and NEXOLAB Merge Gate. Only the navigation release based on c97d16c9 was installed. Other main changes were excluded.
+
+- ARM64 workflow 49287720757, artifact 16752680235, source 052e4b498cb82937cd02be48e9070bd4e621ddbb, build tPrfbFJF51dWu7K69_eRA. Verified SHA-256, all 12 manifest entries, both contracts, retained build and rollback archive. Preview 1186 and activation 1188 passed.
+- LAN and the service behind Google matched at 2026-12-14T13:15:52Z. Overview, login, settings and live routes returned 200. The anonymous session stayed at 401 and the public identity endpoint redirected. Collector and telemetry passed their checks.
+- Chrome verified 264 and 76 px with matching header offsets, all 14 authorized links in both modes, the charts tooltip, persistence on reload and expansion via Enter in the existing session. No fresh sign-in, physical WAN interruption or rollback drill. No gateway, acquisition, database or hardware changes.
+
 ## 2026-12-14 — Compact desktop navigation (#2457)
 
 PR #2459 switches between 264 px and 76 px for desktops from 64 rem. The preference stays in this browser. The mobile drawer remains full width. The main content and fixed editor bar use the same offset. Roles, unsaved-work guards, printing and runtime dependencies are unchanged.

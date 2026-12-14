@@ -46,10 +46,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "AIMkWFI58z2hZ09x2omDA",
-    "frontend_release": "Operator profile on the shared LAN and Google-protected frontend at c97d16c9 build AIMkWFI58z2hZ09x2omDA (#2452)",
-    "frontend_rollback_release": "Previous shared UI ad41bb325ba5618b541b6dcb20d683c33088de47 build h3EZdJmhdfh0MZyxPTphp",
-    "frontend_runtime_evidence": "Operator Broker receipts 1177 (HTTPS_FRONTEND_PREPARE_PASS) and 1178 (HTTPS_FRONTEND_GREEN). Shared identity confirmed, anonymous boundaries retained, collector and telemetry healthy at 2026-12-14T09:05:07Z.",
+    "frontend_build_id": "tPrfbFJF51dWu7K69_eRA",
+    "frontend_release": "Compact navigation on shared LAN and Google-protected UI at 052e4b49 build tPrfbFJF51dWu7K69_eRA (#2460)",
+    "frontend_rollback_release": "Previous shared UI c97d16c9ac6a963fbb6eaec93611e3da68dabfa2 build AIMkWFI58z2hZ09x2omDA",
+    "frontend_runtime_evidence": "Operator Broker preview 1186 and activation 1188 passed. Matching frontend identities, protected anonymous endpoints and healthy collector and telemetry at 2026-12-14T13:15:52Z.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -69,10 +69,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
-    "frontend_https_build_id": "AIMkWFI58z2hZ09x2omDA",
+    "frontend_source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "frontend_https_build_id": "tPrfbFJF51dWu7K69_eRA",
     "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
-    "frontend_https_source_sha": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2"
+    "frontend_https_source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb"
   },
   "selection": {
     "active_work_package": {
@@ -211,10 +211,35 @@
       "scope": "PR #2455: truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only; explainer used only when ready; limits unchanged. No model accepted on the Pi (AI-03 #2280); LAN inference option drafted for separate approval only."
     },
     {
+      "issue": 2460,
+      "title": "Release compact desktop navigation on both gateways",
+      "branch": "docs/2460-sidebar-release-evidence",
+      "lifecycle": "completed",
+      "scope": "Owner-approved deployment evidence for the shared UI from #2457.",
+      "evidence": {
+        "source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+        "build_id": "tPrfbFJF51dWu7K69_eRA",
+        "package_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
+        "workflow_run": 49287720757,
+        "artifact": 16752680235,
+        "pr": 2459,
+        "merge": "70fe95aeb0b80620ede189d7848de404d7375a74",
+        "integrated_ci": 49289828259,
+        "main_ci": 49292170352,
+        "prepare_receipt": 1186,
+        "execute_receipt": 1188,
+        "rollback_source": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
+        "rollback_build": "AIMkWFI58z2hZ09x2omDA",
+        "rollback_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
+        "verified_at": "2026-12-14T13:15:52Z",
+        "scope": "Chrome verified 264 and 76 px with matching header offsets, all 14 authorized links in both modes, the charts tooltip, persistence on reload and expansion via Enter in the existing session."
+      }
+    },
+    {
       "issue": 2457,
       "title": "Collapse desktop navigation to icons",
       "branch": "feat/2457-compact-sidebar",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "scope": "One browser preference for all 21 desktop screens, hover and focus labels, full mobile drawer, editor and print offsets, unchanged membership filtering. Disconnected installation checks documented.",
       "evidence": {
         "source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
@@ -226,7 +251,8 @@
         "installed_baseline": "c97d16c9ac6a963fbb6eaec93611e3da68dabfa2",
         "verification": "Verified ARM64, Node version, 12 manifest entries, digest, runtime and public contracts. Retained c97d16c9 archive and build checked. Confirm identity and preview before switching.",
         "offline_bundle_run": 49287707234
-      }
+      },
+      "release_issue": 2460
     },
     {
       "issue": 2452,
