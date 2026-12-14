@@ -2104,6 +2104,14 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
       "Скільки замірів температури CoolesSlim сьогодні з 8 ранку до 10 ранку?",
       "Скільки замірів температури CoolesSlim вчора з 8 вечора до 10 вечора?",
       "Скільки замірів температури CoolesSlim вчора з 1 ночі до 3 ночі?",
+      // a spelled period with a fraction is the period's too
+      "How many temperature readings of CoolesSlim over the last one and a half hours?",
+      "How many temperature readings of CoolesSlim for a quarter of an hour?",
+      "Скільки замірів температури CoolesSlim за дві з половиною години?",
+      "Скільки замірів температури CoolesSlim за три чверті години?",
+      "Скільки замірів температури CoolesSlim за півдня?",
+      "Скільки замірів температури CoolesSlim за годину з чвертю?",
+      "How many temperature readings of CoolesSlim for 2 hours and three quarters?",
     ]) {
       expect([question, parseQuery(question, CONTEXT).unsupported ?? []]).toEqual([question, []]);
     }

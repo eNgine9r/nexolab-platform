@@ -615,6 +615,17 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       ["how many readings when it was between 2 and 4 °C", "2 ≤ t ≤ 4 °C"],
       ["скільки замірів, коли температура трималась нижче 0 °C", "t < 0 °C"],
       ["скільки замірів, коли вона була мінусовою", "t < 0 °C"],
+      // #2447 review: a clock window, a postfix comparison or a spelled period inside the clause is read
+      [
+        "How many temperature readings of CoolesSlim when the temperature was above 5 °C yesterday from 8 AM to 10 AM?",
+        "t > 5 °C",
+      ],
+      [
+        "How many temperature readings of CoolesSlim when the temperature was 5 °C or more yesterday?",
+        "t ≥ 5 °C",
+      ],
+      ["how many readings when it was above 5 °C for the last two hours", "t > 5 °C"],
+      ["скільки замірів, коли температура була вище 5 °C з 8 ранку до 10 ранку", "t > 5 °C"],
     ];
     for (const [question, expected] of kept) expect([question, text(question)]).toEqual([question, expected]);
     // #2447 review: degrees of frost are below zero; the value is never read with the opposite sign

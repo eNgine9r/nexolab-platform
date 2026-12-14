@@ -481,7 +481,7 @@ const CONDITION_CLAUSE =
   /(?<![\p{L}])(?:when(?:ever)?|while|if(?!\s+any(?![\p{L}]))|коли|поки|доки|якщо)(?![\p{L}])((?:[^,;.?!]|(?<=\d)[.,](?=\d))*)/giu;
 /** The words a clause that states only the value condition may contain beside the condition and the period. */
 const CLAUSE_WORD =
-  /^(?:температур\p{L}*|temperatures?|temp|it|its|вона|воно|вони|її|значенн\p{L}*|values?|readings?|замір\p{L}*|показ\p{L}*|was|were|is|are|been|be|being|stayed|remained|kept|був|була|було|були|є|становил\p{L}*|трима\p{L}*|залишал\p{L}*|the|a|an|of|at|in|on|for|during|over|за|у|в|на|при|протягом|під|час|з|із|than|ніж|degrees?|градус\p{L}*|celsius|цельсія|c|с|and|і|й|та|між|between|від|from|до|to|по|межах|range|діапазон\p{L}*|within|включно|inclusive|exclusive|строго|strictly|still|ще)$/iu;
+  /^(?:more|less|higher|lower|greater|fewer|warmer|colder|up|least|most|equal\p{L}*|exactly|точно|tolerances?|допуск\p{L}*|plus|minus|плюс|мінус|or|або|чи|no|not|не|ні|\p{L}+n't|am|pm|a|p|m|o'clock|oclock|ранку|вечора|ночі|пополудні|since|until|till|before|after|о|об|після|починаючи|протягом|during|ago|тому|now|зараз|hours?|h|hrs?|minutes?|mins?|days?|weeks?|months?|годин\p{L}*|год|хвилин\p{L}*|хв|доб\p{L}*|дн\p{L}*|день|тижн\p{L}*|тиждень|місяц\p{L}*|sensors?|probes?|датчик\p{L}*|температур\p{L}*|temperatures?|temp|it|its|вона|воно|вони|її|значенн\p{L}*|values?|readings?|замір\p{L}*|показ\p{L}*|was|were|is|are|been|be|being|stayed|remained|kept|був|була|було|були|є|становил\p{L}*|трима\p{L}*|залишал\p{L}*|the|a|an|of|at|in|on|for|during|over|за|у|в|на|при|протягом|під|час|з|із|than|ніж|degrees?|градус\p{L}*|celsius|цельсія|c|с|and|і|й|та|між|between|від|from|до|to|по|межах|range|діапазон\p{L}*|within|включно|inclusive|exclusive|строго|strictly|still|ще)$/iu;
 
 /**
  * #2447 review: whether a «when» clause states the value condition and nothing else: it reads as a value condition on
@@ -496,6 +496,14 @@ function clauseStatesValue(clause: string): boolean {
     .replace(new RegExp(SIGN_SOURCE, "giu"), " ")
     .replace(new RegExp(COMPARATOR_WORD, "giu"), " ")
     .replace(new RegExp(String.raw`${NUMBER}(?:${CELSIUS})?`, "giu"), " ")
+    // a period in words inside the clause («for the last two hours») is the period's
+    .replace(
+      new RegExp(
+        String.raw`(?<![\p{L}])(?:(?:${CARDINAL_WORD}|a|an|and|half|quarters?|пів|півтор\p{L}*|чверт\p{L}*|з)[\s-]+)+(?:hours?|minutes?|days?|weeks?|годин\p{L}*|хвилин\p{L}*|доб\p{L}*|дн\p{L}*|тижн\p{L}*)(?![\p{L}])`,
+        "giu",
+      ),
+      " ",
+    )
     .replace(new RegExp(PERIOD_WORD, "giu"), " ");
   return [...left.matchAll(/\p{L}+(?:'\p{L}+)?/gu)].every(([word]) => CLAUSE_WORD.test(word));
 }
