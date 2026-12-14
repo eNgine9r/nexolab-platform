@@ -449,6 +449,35 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("how many readings in the range 2-4 °C")).toBe("2 ≤ t ≤ 4 °C");
     expect(text("скільки замірів у діапазоні від 2 до 4 °C")).toBe("2 ≤ t ≤ 4 °C");
     expect(text("Скільки замірів вітрини за добу?")).toBe("none");
+  });
+
+  it("refuses an inclusion that does not fit the bounds read instead of applying other bounds (#2447 review)", () => {
+    for (const question of [
+      "How many temperature readings of CoolesSlim between 2 and 4 °C, lower bound exclusive, yesterday?",
+      "how many readings between 2 and 4 °C, upper bound inclusive",
+      "скільки замірів від 2 до 4 °C, нижня межа не включно",
+      "скільки замірів між 2 і 4 °C, верхня межа включно",
+      "скільки замірів вище 8 °C включно",
+      "how many readings above 8 °C inclusive",
+      "how many readings at least 8 °C exclusive",
+      "скільки замірів 25 ± 0,5 °C не включно",
+      "how many readings exactly 4 °C inclusive",
+      "скільки замірів у діапазоні [2; 4) °C",
+    ]) {
+      expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
+    }
+    // an inclusion that fits every bound read stays read
+    const kept: [string, string][] = [
+      ["Скільки замірів строго між 2 і 4 °C", "2 < t < 4 °C"],
+      ["how many readings between 2 and 8 °C exclusive", "2 < t < 8 °C"],
+      ["how many readings between 2 and 4 °C inclusive", "2 ≤ t ≤ 4 °C"],
+      ["скільки замірів від 2 до 4 °C включно", "2 ≤ t ≤ 4 °C"],
+      ["скільки замірів не нижче 2 і не вище 8 °C включно", "2 ≤ t ≤ 8 °C"],
+      ["скільки замірів строго вище 8 °C", "t > 8 °C"],
+      ["скільки замірів нижньої полиці вище 5 °C", "t > 5 °C"],
+      ["скільки замірів виключно датчика 115-1 вище 5 °C", "t > 5 °C"],
+    ];
+    for (const [question, expected] of kept) expect([question, text(question)]).toEqual([question, expected]);
     const negative = extractValuePredicate(
       "How many temperature readings of CoolesSlim were negative yesterday?",
     );

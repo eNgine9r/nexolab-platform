@@ -1995,6 +1995,13 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     );
     expect(relative).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
     expect(relative.predicate).toBeUndefined();
+    // #2447 review: an inclusion of one endpoint is refused with the condition, never applied to both
+    const endpoint = parseQuery(
+      "How many temperature readings of CoolesSlim between 2 and 4 °C, lower bound exclusive, yesterday?",
+      CONTEXT,
+    );
+    expect(endpoint).toMatchObject({ aggregation: ["count"], unsupported: ["condition"] });
+    expect(endpoint.predicate).toBeUndefined();
     // #2447 review: a whole period named with «a» is the period, not a breakdown
     for (const question of [
       "Average temperature of CoolesSlim for a day?",

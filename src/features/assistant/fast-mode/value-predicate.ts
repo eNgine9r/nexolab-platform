@@ -413,7 +413,35 @@ export function extractValuePredicate(question: string): PredicateResult {
   ) {
     return { problem: "complex" };
   }
+  // #2447 review: an inclusion said for one endpoint («lower bound exclusive», «верхня межа включно»), in interval
+  // notation («[2; 4)») or that does not fit the bounds read («вище 8 °C включно», «at least 8 exclusive», «25 ± 0,5
+  // не включно») is refused, never applied to other bounds than stated
+  if (ENDPOINT.test(text) || INTERVAL_NOTATION.test(text)) return { problem: "complex" };
+  if (result !== null && !inclusionFits(result.predicate, text)) return { problem: "complex" };
   return result;
+}
+
+const INCLUSIVE_WORD =
+  /(?<![\p{L}])(?<!(?:не|not)\s+)(?:inclusive(?:ly)?|included|including|включно|включаючи|включн\p{L}*|включен\p{L}*)(?![\p{L}])/iu;
+const EXCLUSIVE_WORD =
+  /(?<![\p{L}])(?:exclusive(?:ly)?|excluded|excluding|strictly|строго|невключн\p{L}*|(?:не|not)\s+(?:включ\p{L}*|includ\p{L}*|inclusive)|виключно\s+меж\p{L}*|виключаючи)(?![\p{L}])/iu;
+/** One endpoint of a range named on its own: «lower bound», «upper limit», «нижня межа», «верхня границя». */
+const ENDPOINT =
+  /(?<![\p{L}])(?:lower|upper|left|right|bottom|top|нижн\p{L}*|верхн\p{L}*|лів\p{L}*|прав\p{L}*)\s+(?:bound\p{L}*|end\p{L}*|limit\p{L}*|boundar\p{L}*|меж\p{L}*|границ\p{L}*|кра\p{L}*)(?![\p{L}])/iu;
+const INTERVAL_NOTATION = new RegExp(String.raw`[\[(]\s*${NUMBER}\s*[,;]\s*${NUMBER}\s*[\])]`, "iu");
+
+/** Whether every word of inclusion in the question fits the bounds read («від 2 до 4 включно», «строго вище 8»). */
+function inclusionFits(predicate: ValuePredicate, text: string): boolean {
+  const inclusive = INCLUSIVE_WORD.test(text);
+  const exclusive = EXCLUSIVE_WORD.test(text);
+  if (!inclusive && !exclusive) return true;
+  if ((inclusive && exclusive) || (predicate.comparator === "eq" && predicate.tolerance === null))
+    return false;
+  const bounds =
+    predicate.comparator === "between"
+      ? [predicate.lowInclusive, predicate.highInclusive]
+      : [predicate.comparator === "gte" || predicate.comparator === "lte"];
+  return bounds.every((bound) => bound === inclusive);
 }
 
 /** A tolerance said in any form: «±», «+/-», «плюс-мінус», «plus or minus», «з допуском», «tolerance». */
