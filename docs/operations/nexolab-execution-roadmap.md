@@ -231,13 +231,13 @@ Coordination parent: #2272. Added 2026-12-11; the snapshot above remains the dat
 - The result is one verified update package; nothing reaches the installation without the owner's approval.
 - Independent backup tasks wait.
 
-| Step | Work Package                                                     | State on 2026-12-14                                                                                                       |
-| ---- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| 0    | Current Work Package: superheat and subcooling over a period     | merged #2438 (`db17ee8e`)                                                                                                 |
-| 1    | #2440 Conditional measurement counts                             | PR #2447: explicit conditions, raw-reading counts with the server's identity and time rules, follow-ups; in CI and review |
-| 2    | #2441 Global contextual assistant panel                          | next: launcher and side panel in the authenticated shell, typed allow-listed page context                                 |
-| 3    | #2442 Local model through an authenticated same-origin explainer | after #2441: truthful runtime status; no model accepted on the Pi yet; LAN inference option for separate approval         |
-| 4    | One verified update package                                      | after #2440–#2442: a frontend artifact with its gates, rollback and the owner's approval                                  |
+| Step | Work Package                                                     | State on 2026-12-14                                                                                                        |
+| ---- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Current Work Package: superheat and subcooling over a period     | merged #2438 (`db17ee8e`)                                                                                                  |
+| 1    | #2440 Conditional measurement counts                             | PR #2447: explicit conditions, raw-reading counts with the server's identity and time rules, follow-ups; in CI and review  |
+| 2    | #2441 Global contextual assistant panel                          | merged #2453 (`23dc1581`): top-bar launcher, side panel, typed allow-listed page context, no request before a question     |
+| 3    | #2442 Local model through an authenticated same-origin explainer | PR #2455: truthful runtime status, explainer only for an accepted ready model; none accepted on the Pi; LAN option drafted |
+| 4    | One verified update package                                      | after #2440–#2442: a frontend artifact with its gates, rollback and the owner's approval                                   |
 
 ### E10 — Product Owner priority change: AI Assistant activation (2026-12-13)
 
