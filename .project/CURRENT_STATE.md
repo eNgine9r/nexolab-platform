@@ -1,3 +1,11 @@
+## 2026-12-14 — ISO 23953 door journal comparison (#2463)
+
+A session can compare door commands from a local cycles.json or a dedicated authorized journal node with measured temperatures. Separate controls, clock handling and evidence limits are documented in [the runbook](../docs/operations/iso23953-door-stand.md). No production or controller changes. Real acceptance is tracked in #2464. The isolated controller in the owner's request is offline. Its repository example contains zero events.
+
+- 119 session tests and all 2802 frontend tests passed, including 13 new ones. Lint, typecheck and clean build passed. Chromium exercised file and simulated API paths at 320, 390 and 1536 px, denied access, time conversion, 54 commands and two adjacent temperatures, chart zoom, background suspension and retry. No external requests.
+- 485 agent tests including 10 bridge cases. Local amd64 with synthetic records, TLS MQTT 5, SQLite, PostgreSQL 17.12 at 0046 and FastAPI returned 6 of 6 distinct commands. Tested interruption, redelivery, malformed snapshots, foreign topics and authorization failures. A broker acknowledgement alone cannot certify database persistence.
+- The controller's three-door loop projects 392 s MT and 614 s LT under its default movement timings. These are calculations, not measurements. The source has no physical feedback, run identity or timezone. Preserve the collector and the existing frontend release pending a separate site gate.
+
 ## 2026-12-14 — Compact navigation released (#2460)
 
 The owner-approved shared UI switch followed merged PR #2459. The isolated release and integrated PR both passed all 11 workflows including Offline Bundle and NEXOLAB Merge Gate. Only the navigation release based on c97d16c9 was installed. Other main changes were excluded.
