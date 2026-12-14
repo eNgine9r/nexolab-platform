@@ -1,3 +1,7 @@
+## 2026-12-14 — Entry artifact and site checks resolved (#2444)
+
+The packaging blocker in #2445 is resolved. Release `ad41bb32` passed preparation, activation and the two gateway checks. Retain the previous frontend for rollback. Actual Google identity enrollment and independent recovery remain outside this release.
+
 ## 2026-12-14 — Entry release build (#2445)
 
 The first ARM64 build of #2443 failed before upload. The restricted build now succeeds locally. The initial integration path lacked triggers for the three required workflows. The test now lives next to the gateway template so all three can run. Verify the replacement artifact and rollback before release #2444. The site still has the previous frontend.
