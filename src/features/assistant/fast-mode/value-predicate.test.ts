@@ -169,6 +169,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
     expect(text("How many temperature readings of CoolesSlim in the range 2–4 °C yesterday?")).toBe(
       "2 ≤ t ≤ 4 °C",
     );
+    // #2447 review: a number it cannot read whole is refused, never read as its first digits
+    expect(text("How many temperature readings of CoolesSlim above 2e1 °C yesterday?")).toBe(
+      "problem:unreadable",
+    );
+    expect(text("Скільки замірів нижче 1.5e-1 °C?")).toBe("problem:unreadable");
+    expect(text("Скільки замірів вище 4½ °C?")).toBe("problem:unreadable");
     // #2447 review: «within 6 hours» is the period, never a tolerance width
     expect(text("How many temperature readings of CoolesSlim above 5 °C within 6 hours?")).toBe("t > 5 °C");
     expect(text("How many temperature readings of CoolesSlim above 5 °C within 12 hours?")).toBe("t > 5 °C");

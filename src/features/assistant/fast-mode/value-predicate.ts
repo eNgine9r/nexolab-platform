@@ -305,6 +305,9 @@ function extractFromText(text: string): PredicateResult {
   // #2447 review: «not equal to 4», «не дорівнює 4», «не була 25 градусів» ask for the opposite subset; it is never
   // counted as equality
   if (NEGATED_EQUALITY.test(text)) return { problem: "complex" };
+  // #2447 review: a number the condition cannot read whole («2e1», «1.5e-1», «½») is refused, never read as its
+  // first digits (a normalized «½» is 1, the fraction slash U+2044 and 2)
+  if (/\d(?:[.,]\d+)?\s*[eе][+\-−]?\d|[¼½¾⅓⅔⅛\u2044]/u.test(text)) return { problem: "unreadable" };
   // #2447 review: a Fahrenheit or kelvin value is never counted on the Celsius scale
   if (
     /(?:°\s*f(?![\p{L}])|℉|fahrenheit|фаренгейт\p{L}*|kelvin\p{L}*|кельвін\p{L}*|(?<![\p{L}\p{N}.,])\d+(?:[.,]\d+)?\s*f(?![\p{L}\p{N}]))/u.test(
