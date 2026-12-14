@@ -1,6 +1,11 @@
 import { dixellCompactLabel } from "@/features/refrigeration/compact-sensor-label";
 
-import { extractValuePredicate, type PredicateProblem, type ValuePredicate } from "./value-predicate";
+import {
+  extractValuePredicate,
+  withoutValueRanges,
+  type PredicateProblem,
+  type ValuePredicate,
+} from "./value-predicate";
 
 /**
  * #2279 (AI-02): Fast Engineering Mode — deterministic understanding of a question, without a language model.
@@ -1911,12 +1916,9 @@ const COUNTABLE_INTENTS = new Set<FastIntent>([
   "current_readings",
 ]);
 
-/** The question without a value range that ends in a temperature unit («між 2 і 4 °C», «from 2 to 4 degrees»). */
+/** The question without the value ranges of a count's condition (the same grammar the condition is read with). */
 function withoutValueRange(question: string): string {
-  return question.replace(
-    /(?<![\p{L}])(?:між|between|від|from|у\s+діапазоні|в\s+діапазоні|in\s+the\s+range(?:\s+of)?)\s+[-−+]?\d+(?:[.,]\d+)?\s*(?:°\s*[cсCС]?|℃|градус\p{L}*|degrees?)?\s*(?:і|й|та|and|до|to|-|–|—|…|\.\.)\s*[-−+]?\d+(?:[.,]\d+)?\s*(?:°\s*[cсCС]|℃|градус\p{L}*(?:\s+цельсія)?|degrees?(?:\s+celsius)?|celsius)(?![\p{L}])/giu,
-    " ",
-  );
+  return withoutValueRanges(question);
 }
 
 /** A plan that counts measurements. */

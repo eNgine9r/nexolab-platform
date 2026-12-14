@@ -1811,6 +1811,8 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     for (const question of [
       "Скільки замірів температури вітрини між 2 і 4 °C вчора?",
       "how many temperature readings of CoolesSlim between 2 and 4 °C yesterday",
+      // #2447 review: a bare «C» is the same unit; the range is still not a clock range
+      "How many temperature readings of CoolesSlim from 2 to 4 C yesterday?",
     ]) {
       const range = parseQuery(question, CONTEXT);
       expect([question, range.intent, range.aggregation]).toEqual([

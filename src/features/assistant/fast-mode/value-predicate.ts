@@ -166,6 +166,23 @@ const NEGATED_COMPARATOR = new RegExp(
   "iu",
 );
 
+/**
+ * A range of values: an optional «між», «від», «between», «from» or «діапазон», two numbers joined by «і», «до», «and»,
+ * «to», a dash or dots, and an optional unit. Groups: 1 prefix, 2 low, 3 separator, 4 high, 5 °C unit, 6 another unit.
+ */
+const RANGE_SOURCE = String.raw`(?:(?<![\p{L}])(між|between|від|from|діапазон\p{L}*|range)\s+(?:з\s+|of\s+)?)?(?<![\p{L}\p{N}.,:])(${NUMBER})${CELSIUS}?\s*(\s(?:і|й|та|and|до|to|по)\s|[-–—]|\.\.\.?|…)\s*(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${CELSIUS})?(${OTHER_UNIT})?`;
+
+/**
+ * #2447 review: the question without the value ranges the condition reads (a prefix or a unit makes it one), so the
+ * period is parsed from the rest — one grammar for reading and removing them.
+ */
+export function withoutValueRanges(question: string): string {
+  return question.replace(new RegExp(RANGE_SOURCE, "giu"), (match, prefix: string | undefined, ...groups) => {
+    const unit = groups[3] as string | undefined;
+    return prefix || unit ? " " : match;
+  });
+}
+
 const NEGATED_EQUALITY = new RegExp(
   String.raw`(?:(?<![\p{L}])(?:не\s+(?:дорівн\p{L}*|рівн\p{L}*|точно)|не\s+(?:був|була|було|були|становил\p{L}*|склад\p{L}*)\s+[-−+]?\d|not\s+(?:equal\p{L}*|exactly|at\s+[-−+]?\d|of\s+[-−+]?\d)|не\s+(?:при|на\s+рівні|з\s+температурою)\s+[-−+]?\d|(?:was|were|is|are)\s+not\s+[-−+]?\d|(?:wasn't|weren't|isn't|aren't)\s+[-−+]?\d)|!=|≠|<>)`,
   "iu",
@@ -278,12 +295,12 @@ export function extractValuePredicate(question: string): PredicateResult {
   }
   const exclusive = /(?:строго|не\s+включно|виключно\s+межі|exclusive|strictly)/u.test(text);
   // a range: «між 2 і 4 °C», «від 2 до 4 градусів», «between 2 and 4 °C», «2-4 °C», «у діапазоні 2…4 °C»
-  const range = new RegExp(
-    String.raw`(?:(?<![\p{L}])(між|between|від|from|діапазон\p{L}*|range)\s+(?:з\s+|of\s+)?)?(?<![\p{L}\p{N}.,:])(${NUMBER})${CELSIUS}?\s*(?:\s(?:і|й|та|and|до|to|по)\s|-|\.\.\.?|…)\s*(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${CELSIUS})?(${OTHER_UNIT})?`,
-    "iu",
-  ).exec(text);
-  if (range && (range[1] || range[4])) {
-    if (range[5]) return { problem: "unit" };
+  const range = new RegExp(RANGE_SOURCE, "iu").exec(text);
+  if (range && (range[1] || range[5])) {
+    if (range[6]) return { problem: "unit" };
+    // #2447 review: «2 °C and 4 °C» without «між», «від», «between» or «from» may list two values; it is never read as
+    // the range between them
+    if (!range[1] && /^\s+(?:і|й|та|and)\s+$/iu.test(range[3])) return { problem: "complex" };
     // #2447 review: another condition beside the range is never dropped; «не між 2 і 4» excludes the range
     if (
       disjunction ||
@@ -293,7 +310,7 @@ export function extractValuePredicate(question: string): PredicateResult {
       return { problem: "complex" };
     }
     const low = parseNumber(range[2]);
-    const high = parseNumber(range[3]);
+    const high = parseNumber(range[4]);
     if (low === null || high === null) return { problem: "unreadable" };
     return { predicate: between(low, high, !exclusive, !exclusive) };
   }

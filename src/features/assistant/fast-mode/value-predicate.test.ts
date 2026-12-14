@@ -134,6 +134,12 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "problem:complex",
     );
     expect(text("скільки замірів не при 4 °C")).toBe("problem:complex");
+    // #2447 review: two values joined by «and» without a range word are not a range
+    expect(text("How many temperature readings of CoolesSlim at 2 °C and 4 °C yesterday?")).toBe(
+      "problem:complex",
+    );
+    expect(text("скільки замірів при 2 °C і 4 °C")).toBe("problem:complex");
+    expect(text("скільки замірів від 2 до 4 C")).toBe("2 ≤ t ≤ 4 °C");
     // «не вище» is a bound, not a negated equality; «чи» asks, it does not join conditions
     expect(text("скільки замірів не вище 4 °C")).toBe("t ≤ 4 °C");
     expect(text("Чи були заміри між 2 і 4 °C?")).toBe("2 ≤ t ≤ 4 °C");
