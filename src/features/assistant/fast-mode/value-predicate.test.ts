@@ -200,6 +200,11 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       text("How many temperature readings of CoolesSlim between 2 and 4 °C from 10 to 12 yesterday?"),
     ).toBe("2 ≤ t ≤ 4 °C");
     expect(text("Скільки замірів 25 ± 0,5 °C з 10 до 12 вчора?")).toBe("25 ± 0.5 °C (24.5 ≤ t ≤ 25.5 °C)");
+    // #2447 review: a negation with a typographic apostrophe is a negation too
+    expect(text("How many temperature readings of CoolesSlim weren\u2019t above 5 °C yesterday?")).toMatch(
+      /^problem:/u,
+    );
+    expect(text("How many readings weren\u2019t 8 °C or more?")).toMatch(/^problem:/u);
     // #2447 review: a value range is never taken for a sensor name
     expect(text("How many temperature readings of CoolesSlim in the range -100–50 °C yesterday?")).toBe(
       "-100 ≤ t ≤ 50 °C",

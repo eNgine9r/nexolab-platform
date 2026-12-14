@@ -76,6 +76,8 @@ function lower(text: string): string {
     withHourOnlyClocks(text)
       .normalize("NFKC")
       .toLowerCase()
+      // #2447 review: every apostrophe is the plain one («weren’t», «п’яти»), so «n't» negations are always seen
+      .replace(/[\u2018\u2019\u02bc\u0060\u00b4]/gu, "'")
       .replace(/[–—]/gu, "-")
       .replace(/\d{4}-\d{2}-\d{2}(?:[t ]\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:z|[+-]\d{2}:?\d{2})?)?/gu, " ")
       .replace(/\d{1,2}:\d{2}(?::\d{2})?/gu, " ")
