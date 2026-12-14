@@ -503,7 +503,7 @@ export function extractValuePredicate(question: string): PredicateResult {
 }
 
 const TEMPORAL_VALUE_CLAUSE =
-  /(?<![\p{L}])(?:(?:before|after|until|till|since|once)\s+(?:the\s+)?(?:temperatures?|temp|it|its|readings?|values?)|(?:доки|відколи)\s+(?:температур\p{L}*|вона|воно|вони|показ\p{L}*|значен\p{L}*|замір\p{L}*)|(?:після|до|перед)\s+(?:того|тим),?\s+як)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:before|after|until|till|since|once)\s+(?:the\s+)?(?:temperatures?|temp|it|its|readings?|values?)|(?:доки|відколи)\s+(?:температур\p{L}*|вона|воно|вони|показ\p{L}*|значен\p{L}*|замір\p{L}*)|(?:після|до|перед)\s+(?:того|тим),?\s+як|by\s+the\s+time|(?:the\s+)?(?:last|first|next|previous)\s+time)(?![\p{L}])/iu;
 /** The clause after «when», «while», «коли», «якщо», up to a punctuation mark that is not a decimal separator. */
 const CONDITION_CLAUSE =
   /(?<![\p{L}])(?:when(?:ever)?|while|if(?!\s+any(?![\p{L}]))|коли|поки|якщо)(?![\p{L}])((?:[^,;.?!]|(?<=\d)[.,](?=\d))*)/giu;

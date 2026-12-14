@@ -684,6 +684,8 @@ describe("value conditions of a measurement count (#2440, AI-06)", () => {
       "how many readings after it was above 5 °C",
       "скільки замірів після того, як температура була вище 5 °C",
       "скільки замірів, доки температура була нижче 0 °C",
+      "how many readings by the time it was above 5 °C",
+      "how many readings the last time it was above 5 °C",
     ]) {
       expect([question, text(question).startsWith("problem:")]).toEqual([question, true]);
     }
