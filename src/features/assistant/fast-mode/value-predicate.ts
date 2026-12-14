@@ -372,6 +372,11 @@ function extractFromText(text: string): PredicateResult {
   }
   const { bounds, otherUnit, leftover, negated, rest } = comparatorBounds(text);
   if (otherUnit) return { problem: "unit" };
+  // #2447 review: a value in another unit anywhere in the condition («at 4 K», «above 2 °C and at 277 K») is refused
+  // with the whole condition, never dropped while the readable part is counted
+  if (new RegExp(String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${OTHER_UNIT}`, "iu").test(text)) {
+    return { problem: "unit" };
+  }
   if (leftover) return { problem: bounds.length || negated ? "complex" : "unreadable" };
   // #2447 review: a stated value beside a bound («below 0 °C or at 4 °C») is a second clause, never dropped
   if (bounds.length && statedValue(rest) !== null) return { problem: "complex" };
@@ -388,11 +393,7 @@ function extractFromText(text: string): PredicateResult {
       String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${CELSIUS}(?![\p{L}])`,
       "iu",
     );
-    if (bareValue.test(text)) return { problem: "complex" };
-    // #2447 review: «at 4 K», «при 4 K» state a value in another unit; it is refused, never dropped for an
-    // unconditional count
-    const otherValue = new RegExp(String.raw`(?<![\p{L}\p{N}.,:])${NUMBER}(?![\d.,]*\d)${OTHER_UNIT}`, "iu");
-    return otherValue.test(text) ? { problem: "unit" } : null;
+    return bareValue.test(text) ? { problem: "complex" } : null;
   }
   if (disjunction && all.length > 1) return { problem: "complex" };
   // #2447 review: more temperature values with a unit than the clauses read («at 2 °C or 4 °C») leave a clause unread;
