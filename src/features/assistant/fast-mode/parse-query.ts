@@ -1828,7 +1828,7 @@ function derivedAggregation(
 // #2447 review: every time unit, from seconds to years, and a rate («per minute», «на годину») is a breakdown too;
 // «for a day», «over a week», «на добу» name the period and are not one
 const GROUPING =
-  /(?<![\p{L}])(?:(?:per|each|every|by)\s+(?:the\s+)?(?:second|minute|hour|day|shift|week|month|quarter|year)|minutely|hourly|daily|weekly|monthly|quarterly|yearly|annually|щосекунди|щохвилини|щодня|щогодини|щотижня|щомісяця|щороку|похвилинн\p{L}*|посекундн\p{L}*|погодинн\p{L}*|подобов\p{L}*|помісячн\p{L}*|по\s+(?:секундах|хвилинах|годинах|днях|добах|змінах|тижнях|місяцях|роках)|за\s+кожн\p{L}*\s+(?:секунду|хвилину|годину|день|добу|зміну|тиждень|місяць|рік)|(?:в|на)\s+(?:секунду|хвилину|годину))(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:(?:per|each|every|by)\s+(?:the\s+)?(?:second|minute|hour|day|shift|week|month|quarter|year)|minutely|hourly|daily|weekly|monthly|quarterly|yearly|annually|щосекунди|щохвилини|щодня|щогодини|щотижня|щомісяця|щороку|похвилинн\p{L}*|посекундн\p{L}*|погодинн\p{L}*|подобов\p{L}*|помісячн\p{L}*|по\s+(?:секундах|хвилинах|годинах|днях|добах|змінах|тижнях|місяцях|роках)|(?:за\s+)?кожн\p{L}*\s+(?:секунд\p{L}*|хвилин\p{L}*|годин\p{L}*|дн\p{L}*|день|доб\p{L}*|змін\p{L}*|тиж\p{L}*|тиждень|місяц\p{L}*|рок\p{L}*|рік)|(?:в|на)\s+(?:секунду|хвилину|годину))(?![\p{L}])/iu;
 
 // ---- #2440 (AI-06): measurement counts ---------------------------------------------------------------------------
 

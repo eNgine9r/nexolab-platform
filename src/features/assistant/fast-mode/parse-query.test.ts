@@ -2052,6 +2052,11 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
         true,
       ]);
     }
+    // «кожного дня», «кожну годину» ask for a breakdown, not one overall count
+    expect(
+      parseQuery("Скільки замірів температури CoolesSlim вище 5 °C кожного дня за тиждень?", CONTEXT)
+        .unsupported,
+    ).toEqual(["grouping"]);
     // a rate is not a threshold of the value
     for (const question of [
       "How many temperature readings of CoolesSlim above 5 °C/h yesterday?",
