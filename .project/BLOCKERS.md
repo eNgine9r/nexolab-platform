@@ -1,8 +1,8 @@
-## 2026-12-15 — Shared frontend and direct door controls (#2499, #2501)
+## 2026-12-15 — Shared frontend and direct door controls (#2499, #2503)
 
-Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed.
+The #2499 deployment decision is resolved. The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026. Recovery to 0fb0aa04 is available.
 
-Await a separate owner decision on #2499 before the guarded shared UI switch. Recheck identities and rollback first. Do not deploy a main-only build or 6992bed5. Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.
+Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.
 
 The #2497 and #2487 notes below are historical. Use the #2499 record for the active build and recovery conditions.
 
