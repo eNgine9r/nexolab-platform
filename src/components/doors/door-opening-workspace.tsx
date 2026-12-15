@@ -37,6 +37,24 @@ const time = new Intl.DateTimeFormat("uk-UA", {
 });
 const blocked = "Стенд зайнятий або форма недоступна. Звірте стан контролера та розклад.";
 const failed = "Стенд не підтвердив зміну. Звірте показники перед повторною спробою.";
+const offline = "Немає свіжих даних стенда. Локальний запуск доступний на його моніторі.";
+const freshnessMs = 7000;
+
+// The hub reports Unix seconds and accepts 0 <= age < 7 s. Use the Pi's
+// HTTP clock when available, allowing for its one-second resolution and
+// charging the full request time against the remaining freshness window.
+function liveSnapshot(data: Snapshot, response: Response, started: number) {
+  const seen = data.seen * 1000;
+  const server = Date.parse(response.headers?.get("date") ?? "");
+  const now = Date.now();
+  const expires = Number.isFinite(server)
+    ? started + freshnessMs - (server + 1000 - seen)
+    : seen + freshnessMs;
+  const future = Number.isFinite(server) ? seen >= server + 1000 : seen > now;
+  if (data.online !== true || !data.version || !Number.isFinite(data.seen) || future || expires <= now)
+    throw Error("offline");
+  return { ...data, expires };
+}
 
 export function DoorOpeningWorkspace() {
   const account = usePlatformAccount(),
@@ -76,17 +94,28 @@ function Workspace({
   operate: boolean;
   locked: boolean;
 }) {
-  const [raw, setRaw] = useState<Snapshot | null>(null);
+  const [data, setData] = useState<ReturnType<typeof liveSnapshot> | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<Command | null>(null);
   const [problem, setProblem] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const busy = useRef(false);
+  const inFlight = useRef<string | null>(null);
   const [api] = useState(() => ({
     request: createAuthenticatedFetch(fetch.bind(globalThis), createSessionCredentialProvider(org)),
   }));
   useDoorDraft(!!draft || !!pending);
+  useEffect(() => {
+    if (!data) return;
+    const expiry = setTimeout(
+      () => {
+        setData(null);
+        setProblem(offline);
+      },
+      Math.max(0, data.expires - Date.now()),
+    );
+    return () => clearTimeout(expiry);
+  }, [data]);
   useEffect(() => {
     const abort = new AbortController();
     let loading = false;
@@ -94,18 +123,23 @@ function Workspace({
       if (loading || abort.signal.aborted) return;
       loading = true;
       try {
+        const started = Date.now();
         const response = await api.request("/doors/link", {
           signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5500)]),
           cache: "no-store",
           redirect: "error",
         });
         if (!response.ok) throw Error(String(response.status));
-        const data: Snapshot = await response.json();
+        const data = liveSnapshot(await response.json(), response, started);
         if (abort.signal.aborted) return;
-        if (!data.online || !Number.isFinite(data.seen) || !data.version) throw Error("offline");
-        setRaw(data);
+        setData(data);
         setProblem("");
-        if (pending && data.receipt?.id === pending.id && data.receipt.status !== "pending") {
+        if (
+          pending &&
+          inFlight.current === pending.id &&
+          data.receipt?.id === pending.id &&
+          data.receipt.status !== "pending"
+        ) {
           const ok =
             data.receipt.status === "applied" &&
             (pending.type === "program"
@@ -120,15 +154,15 @@ function Workspace({
               : failed,
           );
           setPending(null);
-          busy.current = false;
+          inFlight.current = null;
         }
       } catch (error) {
         if (abort.signal.aborted) return;
-        setRaw(null);
+        setData(null);
         setProblem(
           error instanceof Error && ["401", "403"].includes(error.message)
             ? "Немає доступу. Перевірте обліковий запис."
-            : "Немає свіжих даних стенда. Локальний запуск доступний на його моніторі.",
+            : offline,
         );
       } finally {
         loading = false;
@@ -138,8 +172,9 @@ function Workspace({
     const interval = setInterval(() => void poll(), pending ? 1100 : 3500);
     const giveUp = pending
       ? setTimeout(() => {
+          if (inFlight.current !== pending.id) return;
           setPending(null);
-          busy.current = false;
+          inFlight.current = null;
           setMessage(failed);
         }, 22000)
       : undefined;
@@ -149,7 +184,6 @@ function Workspace({
       clearTimeout(giveUp);
     };
   }, [api, pending, refresh]);
-  const data = raw?.online ? raw : null;
   const applied = data?.program && isDoorProgram(data.program) ? data.program : null;
   const value = draft?.value ?? applied;
   const conflict = !!draft && !!data && draft.base !== data.version;
@@ -158,7 +192,7 @@ function Workspace({
   const lightOk = !!data?.lightReady && operate && !waiting;
   const valid = !!value && isDoorProgram(value);
   async function send(kind: "program" | "light", v: DoorProgram | boolean) {
-    if (!data || busy.current || waiting) return;
+    if (!data || inFlight.current || waiting) return;
     if (kind === "light") {
       if (
         !lightOk ||
@@ -174,11 +208,17 @@ function Workspace({
         return;
       }
     }
-    busy.current = true;
+    // A native confirmation dialog can suspend the expiry callback.
+    if (Date.now() >= data.expires) {
+      setData(null);
+      setProblem(offline);
+      return;
+    }
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
       b.toString(16).padStart(2, "0"),
     ).join("");
     const command = { id, type: kind, value: v, version: data.version };
+    inFlight.current = id;
     setMessage("");
     setPending(command);
     try {
@@ -190,7 +230,7 @@ function Workspace({
         signal: AbortSignal.timeout(6500),
         body: JSON.stringify(command),
       });
-      if (res.status !== 202) {
+      if (inFlight.current === id && [400, 401, 403, 409, 413, 415, 422].includes(res.status)) {
         setMessage(
           res.status === 409
             ? "Стан змінився. Звірте нові дані стенда."
@@ -200,13 +240,12 @@ function Workspace({
                 ? "Немає права на цю дію."
                 : failed,
         );
-        busy.current = false;
+        inFlight.current = null;
         setPending(null);
       }
     } catch {
-      setMessage(failed);
-      busy.current = false;
-      setPending(null);
+      // Delivery is uncertain. Keep polling for this ID until the original
+      // confirmation deadline. Never retry the write automatically.
     }
   }
   const light = data ? (data.light ? "Увімкнено" : "Вимкнено") : "Невідомо";
