@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -225,3 +226,32 @@ class ArchifyTests(unittest.TestCase):
         status, report = self.planned(base, self.commit())
         self.assertEqual(status, 1)
         self.assertIn("missing door signals 1", report)
+
+    def test_platform_inventory_and_relationships(self):
+        self.assertEqual(set(review.MAPS), {
+            "platform", "operations", "access", "laboratory", "continuity", "doors", "telemetry"
+        })
+        for name in ("platform", "operations", "access", "laboratory", "continuity"):
+            ir = json.loads((TOOL / f"{name}.json").read_bytes())
+            parts = ir["components"]
+            ids = {part["id"] for part in parts}
+            self.assertEqual(len(ids), len(parts))
+            self.assertEqual(len({(p["row"], p["col"]) for p in parts}), len(parts))
+            self.assertEqual({edge[k] for edge in ir["connections"] for k in ("from", "to")}, ids)
+            for view in ir["meta"]["views"]:
+                self.assertTrue(set(view["focus"]) <= ids)
+                self.assertTrue(view["focus"])
+
+    def test_archify_baseline_register(self):
+        path = ROOT / "docs/audits/archify-69fb40e9.md"
+        register = path.read_text(encoding="utf-8")
+        rows = re.findall(r"^- `((?:COMP|COUP)-[0-9a-f]{12})` .+$", register, re.M)
+        self.assertEqual(len(rows), 156)
+        self.assertEqual(len(set(rows)), 156)
+        self.assertEqual(sum(key.startswith("COMP-") for key in rows), 148)
+        # SHA-256 of the sorted warning identifiers from both pinned findings files.
+        digest = hashlib.sha256("\n".join(sorted(rows)).encode()).hexdigest()
+        self.assertEqual(digest, "b8a50446bd22bee8bfc7ba0769b30468793607462674862cd567261f6ed27584")
+        self.assertEqual(register.count("/blob/69fb40e948374bbb0dede6006256fed283a08750/"), 156)
+        sections = re.split(r"^## P[123] · ", register, flags=re.M)[1:]
+        self.assertEqual([s.count("- `COMP-") + s.count("- `COUP-") for s in sections], [29, 101, 26])

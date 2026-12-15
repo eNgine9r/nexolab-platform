@@ -1,0 +1,558 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEXOLAB · Система",
+    "subtitle": "Локальна мережа · Напрямки даних і залежності модулів · 69fb40e9",
+    "locale": "uk",
+    "output": "platform.html",
+    "feedback_links": false,
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/eNgine9r/nexolab-platform",
+      "revision": "69fb40e948374bbb0dede6006256fed283a08750"
+    },
+    "views": [
+      {
+        "id": "view1",
+        "label": "Доставлення показника",
+        "focus": ["field", "edge", "mqtt", "ingest", "store"],
+        "note": "Зіставте час вимірювання і час отримання."
+      },
+      {
+        "id": "view2",
+        "label": "Доступ до даних",
+        "focus": ["store", "api", "ui", "alarms"],
+        "note": "Історія та живі події мають окремі канали."
+      },
+      {
+        "id": "view3",
+        "label": "Робота лабораторії",
+        "focus": ["registry", "assets", "inventory", "ui", "lab"],
+        "note": "Вибір приладу визначає контекст вимірювання."
+      }
+    ],
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": {
+          "label": "Обладнання"
+        },
+        "backend": {
+          "label": "Обробка"
+        },
+        "frontend": {
+          "label": "Інтерфейс"
+        },
+        "database": {
+          "label": "Сховища"
+        },
+        "messagebus": {
+          "label": "Доставка"
+        }
+      }
+    },
+    "translations": {
+      "page.title": "{title}",
+      "diagram.description.architecture": "NEXOLAB · Система",
+      "node.focus": "Виділити {label}",
+      "node.focus.detail": "Виділити {label}, {detail}",
+      "node.context.architecture": "Компонент системи",
+      "legend.title": "Позначення",
+      "viewer.kind.frontend": "Інтерфейс",
+      "viewer.kind.backend": "Обробка",
+      "viewer.kind.database": "Сховище",
+      "viewer.kind.messagebus": "Доставка",
+      "viewer.kind.external": "Обладнання",
+      "viewer.toolbar.actions": "Дії зі схемою",
+      "viewer.diagnosis.button": "Аналіз коду",
+      "viewer.diagnosis.title": "Аналіз архітектури",
+      "viewer.diagnosis.local": "Archify виконує аналіз локально",
+      "viewer.theme.toggle.title": "Змінити тему (T)",
+      "viewer.theme.toggle": "Змінити тему",
+      "viewer.theme.dark": "Темна",
+      "viewer.theme.light": "Світла",
+      "viewer.preset.choose": "Вибрати стиль",
+      "viewer.preset.choose.title": "Змінити стиль (S)",
+      "viewer.preset.style": "Стиль",
+      "viewer.preset.menu": "Вигляд схеми",
+      "viewer.preset.classic": "Класичний",
+      "viewer.preset.classic.short": "Класичний",
+      "viewer.preset.flow": "Потік",
+      "viewer.preset.blueprint": "Креслення",
+      "viewer.preset.editorial": "Публікація",
+      "viewer.motion.live": "Рух",
+      "viewer.motion.still": "Пауза",
+      "viewer.motion.pause": "Зупинити анімацію",
+      "viewer.motion.resume": "Відновити анімацію",
+      "viewer.present.enter": "Розпочати показ",
+      "viewer.present.enter.title": "Режим показу (F)",
+      "viewer.present.exit": "Завершити показ",
+      "viewer.present.exit.title": "Завершити показ (F або Esc)",
+      "viewer.present.present": "Показ",
+      "viewer.present.exit.label": "Вийти",
+      "viewer.export.button": "Експорт",
+      "viewer.export.button.title": "Експортувати схему (E)",
+      "viewer.export.diagram": "Експортувати схему",
+      "viewer.export.menu": "Експорт",
+      "viewer.export.share": "Поділитися",
+      "viewer.guide.title": "Як дослідити систему",
+      "viewer.guide.open": "Відкрити довідку",
+      "viewer.guide.close": "Закрити довідку",
+      "viewer.guide.shortcuts": "Комбінації клавіш",
+      "viewer.guide.shortcut.export": "Експорт",
+      "viewer.guide.shortcut.theme": "Тема",
+      "viewer.guide.shortcut.style": "Стиль",
+      "viewer.guide.shortcut.reset": "Скинути",
+      "viewer.guide.shortcut.zoomIn": "Збільшити",
+      "viewer.guide.shortcut.zoomOut": "Зменшити",
+      "viewer.guide.shortcut.close": "Закрити",
+      "viewer.finder.title": "Знайти вузол",
+      "viewer.finder.placeholder": "Назва або код вузла",
+      "viewer.finder.search": "Знайти вузол на схемі",
+      "viewer.passport.evidence": "Джерела в репозиторії",
+      "viewer.passport.verified": "Перевірене джерело",
+      "viewer.passport.close": "Закрити опис вузла",
+      "viewer.passport.relations": "Зв’язки",
+      "viewer.passport.relations.show": "Показати зв’язки",
+      "viewer.passport.relations.hide": "Приховати зв’язки",
+      "viewer.passport.relations.list": "Зв’язки вузла",
+      "viewer.passport.relationship.count.one": "Зв’язків — {count}",
+      "viewer.passport.relationship.count.other": "Зв’язків — {count}",
+      "viewer.passport.relationship.group.out": "Вихідні",
+      "viewer.passport.relationship.group.in": "Вхідні",
+      "viewer.passport.sourceCount.one": "Джерела ({count})",
+      "viewer.passport.sourceCount.other": "Джерела ({count})",
+      "viewer.passport.repository.open": "Переглянути версію {revision}",
+      "viewer.passport.source.open": "Відкрити {path} у версії {revision}",
+      "viewer.passport.source.openLink": "Відкрити ↗",
+      "viewer.route.eyebrow": "Маршрут",
+      "viewer.route.start": "Виберіть початок маршруту",
+      "viewer.route.pickTwo": "Виберіть два вузли",
+      "viewer.route.pickOne": "Виберіть вузол на схемі",
+      "viewer.route.traced": "Маршрут",
+      "viewer.route.instructions": "Виберіть початок і кінець. Маршрут пролягає за стрілками.",
+      "viewer.lens.title": "Порівняти ролі компонентів"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 3,
+    "cellW": 196,
+    "cellH": 78,
+    "gapX": 112,
+    "gapY": 72
+  },
+  "components": [
+    {
+      "id": "field",
+      "type": "external",
+      "label": "Датчики й прилади",
+      "sublabel": "RS-485 · Modbus",
+      "explanation": "Профіль визначає шину, адресу та канали. Схема не підтверджує фактичної наявності приладів.",
+      "sources": [
+        {
+          "path": "services/device-agent/main.py",
+          "line": 871,
+          "end_line": 888,
+          "label": "Датчики й прилади · main.py"
+        },
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1016,
+          "end_line": 1026,
+          "label": "Датчики й прилади · main.py"
+        }
+      ],
+      "row": 0,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "edge",
+      "type": "backend",
+      "label": "Device Agent",
+      "sublabel": "Черга SQLite",
+      "explanation": "Агент зберігає події в локальній черзі. Повторне доставлення може запізнитися відносно часу вимірювання.",
+      "sources": [
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1299,
+          "end_line": 1328,
+          "label": "Device Agent · main.py"
+        }
+      ],
+      "row": 0,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "mqtt",
+      "type": "messagebus",
+      "label": "Брокер MQTT",
+      "sublabel": "QoS 1",
+      "explanation": "Квитанція брокера підтверджує приймання на транспортному рівні. Запис у базі перевіряють окремо.",
+      "sources": [
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1342,
+          "end_line": 1363,
+          "label": "Брокер MQTT · main.py"
+        },
+        {
+          "path": "services/telemetry-service/app/mqtt_consumer.py",
+          "line": 168,
+          "end_line": 190,
+          "label": "Брокер MQTT · mqtt_consumer.py"
+        }
+      ],
+      "row": 0,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "registry",
+      "type": "backend",
+      "label": "Обладнання",
+      "sublabel": "Реєстр і канали",
+      "explanation": "Вузли, прилади, прив’язки контролерів і реєстр каналів визначають, що оператор бачить для конкретного обладнання.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 346,
+          "end_line": 370,
+          "label": "Обладнання · main.py"
+        },
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 432,
+          "end_line": 453,
+          "label": "Обладнання · main.py"
+        },
+        {
+          "path": "services/telemetry-service/app/application.py",
+          "line": 126,
+          "end_line": 145,
+          "label": "Обладнання · application.py"
+        }
+      ],
+      "row": 1,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "store",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "Історія та стан",
+      "explanation": "Збереження показників, поточне значення й прив’язка до сесії мають різні умови. Під час перевірки порівнюйте ідентифікатори подій.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/db.py",
+          "line": 419,
+          "end_line": 458,
+          "label": "PostgreSQL · db.py"
+        },
+        {
+          "path": "services/telemetry-service/app/sessions/telemetry_attribution.py",
+          "line": 145,
+          "end_line": 179,
+          "label": "PostgreSQL · telemetry_attribution.py"
+        }
+      ],
+      "row": 1,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "ingest",
+      "type": "backend",
+      "label": "Telemetry Service",
+      "sublabel": "Приймання подій",
+      "explanation": "Обробник приймає подію, зберігає її, потім сповіщає живі клієнти та запускає обробку правил.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 213,
+          "end_line": 230,
+          "label": "Telemetry Service · main.py"
+        },
+        {
+          "path": "services/telemetry-service/app/ingestion.py",
+          "line": 478,
+          "end_line": 508,
+          "label": "Telemetry Service · ingestion.py"
+        }
+      ],
+      "row": 1,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "assets",
+      "type": "database",
+      "label": "Зображення",
+      "sublabel": "S3 за налаштуванням",
+      "explanation": "Сховище об’єктів обслуговує зображення обладнання. За іншого налаштування сервіс може повернути стан недоступності.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 471,
+          "end_line": 501,
+          "label": "Зображення · main.py"
+        },
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 694,
+          "end_line": 704,
+          "label": "Зображення · main.py"
+        }
+      ],
+      "row": 2,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "Захищений API",
+      "sublabel": "REST і WebSocket",
+      "explanation": "Клієнт отримує історію за запитом і поточні події через окремий канал. Для кожного потрібна перевірка доступу.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/api.py",
+          "line": 176,
+          "end_line": 201,
+          "label": "Захищений API · api.py"
+        },
+        {
+          "path": "services/telemetry-service/app/live_api.py",
+          "line": 193,
+          "end_line": 220,
+          "label": "Захищений API · live_api.py"
+        }
+      ],
+      "row": 2,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "alarms",
+      "type": "backend",
+      "label": "Сповіщення",
+      "sublabel": "Пороги та події",
+      "explanation": "Після збереження вимірювання система відбирає правила. Журнал тривог має власні переходи стану.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/alerts/processor.py",
+          "line": 67,
+          "end_line": 94,
+          "label": "Сповіщення · processor.py"
+        },
+        {
+          "path": "services/telemetry-service/app/alerts/api.py",
+          "line": 215,
+          "end_line": 252,
+          "label": "Сповіщення · api.py"
+        }
+      ],
+      "row": 2,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "inventory",
+      "type": "frontend",
+      "label": "Робочі місця",
+      "sublabel": "Вітрини та камери",
+      "explanation": "Оператор працює з прив’язками й планами. Камери мають окремий екран. Сторінка поштоматів у цій ревізії містить лише заглушку.",
+      "sources": [
+        {
+          "path": "src/components/cameras/cameras-screen.tsx",
+          "line": 5,
+          "end_line": 22,
+          "label": "Робочі місця · cameras-screen.tsx"
+        },
+        {
+          "path": "src/app/lockers/page.tsx",
+          "line": 1,
+          "end_line": 14,
+          "label": "Робочі місця · page.tsx"
+        },
+        {
+          "path": "src/components/refrigeration/refrigeration-detail-screen.tsx",
+          "line": 1,
+          "end_line": 26,
+          "label": "Робочі місця · refrigeration-detail-screen.tsx"
+        }
+      ],
+      "row": 3,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "Панель NEXOLAB",
+      "sublabel": "Next.js · LAN",
+      "explanation": "Панель перевіряє права та завантажує дані. Енергомоніторинг, сесії й асистент мають окремі потоки. Це зріз коду, а не опис запущеного релізу.",
+      "sources": [
+        {
+          "path": "src/components/dashboard/dashboard-shell.tsx",
+          "line": 80,
+          "end_line": 99,
+          "label": "Панель NEXOLAB · dashboard-shell.tsx"
+        },
+        {
+          "path": "src/components/dashboard/dashboard-shell.tsx",
+          "line": 139,
+          "end_line": 160,
+          "label": "Панель NEXOLAB · dashboard-shell.tsx"
+        }
+      ],
+      "row": 3,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "lab",
+      "type": "frontend",
+      "label": "Випробування",
+      "sublabel": "Сесії та двері",
+      "explanation": "Сесія пов’язує обладнання, програму, етапи й протокол. Передавання програми в кіоск саме по собі не запускає стенд.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 396,
+          "end_line": 423,
+          "label": "Випробування · main.py"
+        },
+        {
+          "path": "src/components/doors/door-opening-workspace.tsx",
+          "line": 7,
+          "end_line": 24,
+          "label": "Випробування · door-opening-workspace.tsx"
+        }
+      ],
+      "row": 3,
+      "col": 2,
+      "size": [192, 76]
+    }
+  ],
+  "connections": [
+    {
+      "id": "field-edge",
+      "from": "field",
+      "to": "edge",
+      "label": "Опитування",
+      "variant": "default"
+    },
+    {
+      "id": "edge-mqtt",
+      "from": "edge",
+      "to": "mqtt",
+      "label": "Події",
+      "variant": "default"
+    },
+    {
+      "id": "mqtt-ingest",
+      "from": "mqtt",
+      "to": "ingest",
+      "label": "MQTT",
+      "variant": "default"
+    },
+    {
+      "id": "ingest-store",
+      "from": "ingest",
+      "to": "store",
+      "label": "Запис",
+      "variant": "emphasis"
+    },
+    {
+      "id": "registry-store",
+      "from": "registry",
+      "to": "store",
+      "label": "Зв’язки",
+      "variant": "default"
+    },
+    {
+      "id": "registry-assets",
+      "from": "registry",
+      "to": "assets",
+      "label": "Фото",
+      "variant": "default"
+    },
+    {
+      "id": "store-api",
+      "from": "store",
+      "to": "api",
+      "label": "Історія",
+      "variant": "default"
+    },
+    {
+      "id": "ingest-alarms",
+      "from": "ingest",
+      "to": "alarms",
+      "label": "Правила",
+      "variant": "default"
+    },
+    {
+      "id": "alarms-api",
+      "from": "alarms",
+      "to": "api",
+      "label": "Події",
+      "variant": "default"
+    },
+    {
+      "id": "assets-inventory",
+      "from": "assets",
+      "to": "inventory",
+      "label": "Зображення",
+      "variant": "default"
+    },
+    {
+      "id": "api-ui",
+      "from": "api",
+      "to": "ui",
+      "label": "Дані",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ui-inventory",
+      "from": "ui",
+      "to": "inventory",
+      "label": "Вибір",
+      "variant": "default"
+    },
+    {
+      "id": "ui-lab",
+      "from": "ui",
+      "to": "lab",
+      "label": "Сесія",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Доставлення показника",
+      "items": [
+        "Зіставте час вимірювання і час отримання.",
+        "Продубльована подія не повинна подвоїти результат."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Доступ до даних",
+      "items": [
+        "Історія та живі події мають окремі канали.",
+        "Після втрати зв’язку перевірте позначку давності."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Робота лабораторії",
+      "items": ["Вибір приладу визначає контекст вимірювання.", "Фізичне приймання стенда фіксують окремо."]
+    }
+  ]
+}

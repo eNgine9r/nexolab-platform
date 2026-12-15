@@ -1,0 +1,540 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEXOLAB · Випробування та енергія",
+    "subtitle": "Три пов’язані задачі · Атрибуція показників, доказовий журнал і експорт енергії",
+    "locale": "uk",
+    "output": "laboratory.html",
+    "feedback_links": false,
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/eNgine9r/nexolab-platform",
+      "revision": "69fb40e948374bbb0dede6006256fed283a08750"
+    },
+    "views": [
+      {
+        "id": "view1",
+        "label": "Сесія і журнал",
+        "focus": ["setup", "state", "audit", "context"],
+        "note": "Стан сесії й журнал перевіряють разом."
+      },
+      {
+        "id": "view2",
+        "label": "Підстава протоколу",
+        "focus": ["audit", "context", "report", "samples"],
+        "note": "Протокол спирається на конкретний набір прив’язок."
+      },
+      {
+        "id": "view3",
+        "label": "Експорт енергії",
+        "focus": ["energy", "job", "freeze", "cells", "writer", "download"],
+        "note": "Крок експорту може відрізнятися від кроку графіка."
+      }
+    ],
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": {
+          "label": "Обладнання"
+        },
+        "backend": {
+          "label": "Обробка"
+        },
+        "frontend": {
+          "label": "Інтерфейс"
+        },
+        "database": {
+          "label": "Сховища"
+        },
+        "messagebus": {
+          "label": "Доставка"
+        }
+      }
+    },
+    "translations": {
+      "page.title": "{title}",
+      "diagram.description.architecture": "NEXOLAB · Випробування та енергія",
+      "node.focus": "Виділити {label}",
+      "node.focus.detail": "Виділити {label}, {detail}",
+      "node.context.architecture": "Компонент системи",
+      "legend.title": "Позначення",
+      "viewer.kind.frontend": "Інтерфейс",
+      "viewer.kind.backend": "Обробка",
+      "viewer.kind.database": "Сховище",
+      "viewer.kind.messagebus": "Доставка",
+      "viewer.kind.external": "Обладнання",
+      "viewer.toolbar.actions": "Дії зі схемою",
+      "viewer.diagnosis.button": "Аналіз коду",
+      "viewer.diagnosis.title": "Аналіз архітектури",
+      "viewer.diagnosis.local": "Archify виконує аналіз локально",
+      "viewer.theme.toggle.title": "Змінити тему (T)",
+      "viewer.theme.toggle": "Змінити тему",
+      "viewer.theme.dark": "Темна",
+      "viewer.theme.light": "Світла",
+      "viewer.preset.choose": "Вибрати стиль",
+      "viewer.preset.choose.title": "Змінити стиль (S)",
+      "viewer.preset.style": "Стиль",
+      "viewer.preset.menu": "Вигляд схеми",
+      "viewer.preset.classic": "Класичний",
+      "viewer.preset.classic.short": "Класичний",
+      "viewer.preset.flow": "Потік",
+      "viewer.preset.blueprint": "Креслення",
+      "viewer.preset.editorial": "Публікація",
+      "viewer.motion.live": "Рух",
+      "viewer.motion.still": "Пауза",
+      "viewer.motion.pause": "Зупинити анімацію",
+      "viewer.motion.resume": "Відновити анімацію",
+      "viewer.present.enter": "Розпочати показ",
+      "viewer.present.enter.title": "Режим показу (F)",
+      "viewer.present.exit": "Завершити показ",
+      "viewer.present.exit.title": "Завершити показ (F або Esc)",
+      "viewer.present.present": "Показ",
+      "viewer.present.exit.label": "Вийти",
+      "viewer.export.button": "Експорт",
+      "viewer.export.button.title": "Експортувати схему (E)",
+      "viewer.export.diagram": "Експортувати схему",
+      "viewer.export.menu": "Експорт",
+      "viewer.export.share": "Поділитися",
+      "viewer.guide.title": "Як дослідити систему",
+      "viewer.guide.open": "Відкрити довідку",
+      "viewer.guide.close": "Закрити довідку",
+      "viewer.guide.shortcuts": "Комбінації клавіш",
+      "viewer.guide.shortcut.export": "Експорт",
+      "viewer.guide.shortcut.theme": "Тема",
+      "viewer.guide.shortcut.style": "Стиль",
+      "viewer.guide.shortcut.reset": "Скинути",
+      "viewer.guide.shortcut.zoomIn": "Збільшити",
+      "viewer.guide.shortcut.zoomOut": "Зменшити",
+      "viewer.guide.shortcut.close": "Закрити",
+      "viewer.finder.title": "Знайти вузол",
+      "viewer.finder.placeholder": "Назва або код вузла",
+      "viewer.finder.search": "Знайти вузол на схемі",
+      "viewer.passport.evidence": "Джерела в репозиторії",
+      "viewer.passport.verified": "Перевірене джерело",
+      "viewer.passport.close": "Закрити опис вузла",
+      "viewer.passport.relations": "Зв’язки",
+      "viewer.passport.relations.show": "Показати зв’язки",
+      "viewer.passport.relations.hide": "Приховати зв’язки",
+      "viewer.passport.relations.list": "Зв’язки вузла",
+      "viewer.passport.relationship.count.one": "Зв’язків — {count}",
+      "viewer.passport.relationship.count.other": "Зв’язків — {count}",
+      "viewer.passport.relationship.group.out": "Вихідні",
+      "viewer.passport.relationship.group.in": "Вхідні",
+      "viewer.passport.sourceCount.one": "Джерела ({count})",
+      "viewer.passport.sourceCount.other": "Джерела ({count})",
+      "viewer.passport.repository.open": "Переглянути версію {revision}",
+      "viewer.passport.source.open": "Відкрити {path} у версії {revision}",
+      "viewer.passport.source.openLink": "Відкрити ↗",
+      "viewer.route.eyebrow": "Маршрут",
+      "viewer.route.start": "Виберіть початок маршруту",
+      "viewer.route.pickTwo": "Виберіть два вузли",
+      "viewer.route.pickOne": "Виберіть вузол на схемі",
+      "viewer.route.traced": "Маршрут",
+      "viewer.route.instructions": "Виберіть початок і кінець. Маршрут пролягає за стрілками.",
+      "viewer.lens.title": "Порівняти ролі компонентів"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 3,
+    "cellW": 196,
+    "cellH": 78,
+    "gapX": 112,
+    "gapY": 72
+  },
+  "components": [
+    {
+      "id": "setup",
+      "type": "frontend",
+      "label": "Сесія",
+      "sublabel": "Параметри й канали",
+      "explanation": "Оператор формує параметри майбутнього випробування. Повтор після втрати відповіді перевіряють на дублювання сесій.",
+      "sources": [
+        {
+          "path": "src/components/sessions/session-wizard.tsx",
+          "line": 78,
+          "end_line": 115,
+          "label": "Сесія · session-wizard.tsx"
+        },
+        {
+          "path": "services/telemetry-service/app/sessions/api.py",
+          "line": 64,
+          "end_line": 96,
+          "label": "Сесія · api.py"
+        }
+      ],
+      "row": 0,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "state",
+      "type": "backend",
+      "label": "Етап і стан",
+      "sublabel": "Версія сесії",
+      "explanation": "Зміна стану проходить перевірки конфігурації. Для дверей збереження програми і запуск стенда розділені.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/sessions/configuration.py",
+          "line": 43,
+          "end_line": 77,
+          "label": "Етап і стан · configuration.py"
+        },
+        {
+          "path": "services/telemetry-service/app/sessions/api.py",
+          "line": 135,
+          "end_line": 158,
+          "label": "Етап і стан · api.py"
+        }
+      ],
+      "row": 0,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "audit",
+      "type": "database",
+      "label": "Журнал дій",
+      "sublabel": "Нотатки та події",
+      "explanation": "API надає етапи, примітки й аудит. Механізм незмінності обмежує зміну записів через моделі застосунку.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/sessions/audit_api.py",
+          "line": 121,
+          "end_line": 172,
+          "label": "Журнал дій · audit_api.py"
+        },
+        {
+          "path": "services/telemetry-service/app/sessions/audit_immutability.py",
+          "line": 17,
+          "end_line": 52,
+          "label": "Журнал дій · audit_immutability.py"
+        }
+      ],
+      "row": 0,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "samples",
+      "type": "database",
+      "label": "Історія показників",
+      "sublabel": "Час і якість",
+      "explanation": "Історія містить показники та їхні ідентифікатори. Вимірювання можуть надходити після перерви зв’язку.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/db.py",
+          "line": 419,
+          "end_line": 447,
+          "label": "Історія показників · db.py"
+        },
+        {
+          "path": "services/telemetry-service/app/api.py",
+          "line": 222,
+          "end_line": 244,
+          "label": "Історія показників · api.py"
+        }
+      ],
+      "row": 1,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "context",
+      "type": "backend",
+      "label": "Дані сесії",
+      "sublabel": "Зв’язок із каналом",
+      "explanation": "Час події й прив’язки визначають належність вимірювання до випробування. Перевіряйте межі пауз і переходи між етапами.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/sessions/telemetry_attribution.py",
+          "line": 384,
+          "end_line": 425,
+          "label": "Дані сесії · telemetry_attribution.py"
+        },
+        {
+          "path": "services/telemetry-service/app/sessions/statistics.py",
+          "line": 136,
+          "end_line": 180,
+          "label": "Дані сесії · statistics.py"
+        }
+      ],
+      "row": 1,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "report",
+      "type": "backend",
+      "label": "Протокол",
+      "sublabel": "Знімок і погодження",
+      "explanation": "До протоколу входять конфігурація, прив’язки, етапи, нотатки, аудит, телеметрія й переходи тривог. Погодження має окрему процедуру.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/reports/source.py",
+          "line": 35,
+          "end_line": 82,
+          "label": "Протокол · source.py"
+        },
+        {
+          "path": "services/telemetry-service/app/reports/approval.py",
+          "line": 114,
+          "end_line": 150,
+          "label": "Протокол · approval.py"
+        }
+      ],
+      "row": 1,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "energy",
+      "type": "frontend",
+      "label": "Енергомоніторинг",
+      "sublabel": "Канали та графік",
+      "explanation": "Оператор вибирає параметри і часовий діапазон. Перевірте, що після зміни фільтра не видно попередньої вибірки.",
+      "sources": [
+        {
+          "path": "src/hooks/use-energy-telemetry.ts",
+          "line": 1069,
+          "end_line": 1112,
+          "label": "Енергомоніторинг · use-energy-telemetry.ts"
+        },
+        {
+          "path": "src/features/energy/use-energy-export.ts",
+          "line": 184,
+          "end_line": 203,
+          "label": "Енергомоніторинг · use-energy-export.ts"
+        }
+      ],
+      "row": 2,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "job",
+      "type": "backend",
+      "label": "Завдання експорту",
+      "sublabel": "Власник і стан",
+      "explanation": "Попередній перегляд і запуск мають окремі операції. Завантаження потребує короткочасного дозволу й повторної авторизації.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/energy_export/api.py",
+          "line": 32,
+          "end_line": 80,
+          "label": "Завдання експорту · api.py"
+        }
+      ],
+      "row": 2,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "freeze",
+      "type": "database",
+      "label": "Знімок даних",
+      "sublabel": "Тимчасова SQLite",
+      "explanation": "Експорт фіксує межу доступних подій і готує файл source.sqlite. Він не є чергою агента або резервною копією системи.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/energy_export/source.py",
+          "line": 145,
+          "end_line": 162,
+          "label": "Знімок даних · source.py"
+        },
+        {
+          "path": "services/telemetry-service/app/energy_export/jobs.py",
+          "line": 151,
+          "end_line": 167,
+          "label": "Знімок даних · jobs.py"
+        }
+      ],
+      "row": 2,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "download",
+      "type": "frontend",
+      "label": "Отримання файла",
+      "sublabel": "Завантаження",
+      "explanation": "Перевірте належність результату вибраному завданню, чинність квитка і реакцію на скасування.",
+      "sources": [
+        {
+          "path": "src/features/energy/use-energy-export.ts",
+          "line": 281,
+          "end_line": 301,
+          "label": "Отримання файла · use-energy-export.ts"
+        },
+        {
+          "path": "services/telemetry-service/app/energy_export/api.py",
+          "line": 72,
+          "end_line": 89,
+          "label": "Отримання файла · api.py"
+        }
+      ],
+      "row": 3,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "writer",
+      "type": "backend",
+      "label": "Формування файла",
+      "sublabel": "CSV або XLSX",
+      "explanation": "Готові значення записуються в обраний формат. Перевіряйте одиниці, час і позначки якості на однакових даних.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/energy_export/writer.py",
+          "line": 79,
+          "end_line": 126,
+          "label": "Формування файла · writer.py"
+        },
+        {
+          "path": "services/telemetry-service/app/energy_export/jobs.py",
+          "line": 166,
+          "end_line": 178,
+          "label": "Формування файла · jobs.py"
+        }
+      ],
+      "row": 3,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "cells",
+      "type": "backend",
+      "label": "Розрахунок",
+      "sublabel": "Межі інтервалу",
+      "explanation": "Для лічильника потрібні коректні опорні значення. Пропуск, однакова мітка часу або зменшення лічильника впливають на достовірність.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/energy_export/aggregation.py",
+          "line": 49,
+          "end_line": 92,
+          "label": "Розрахунок · aggregation.py"
+        }
+      ],
+      "row": 3,
+      "col": 2,
+      "size": [192, 76]
+    }
+  ],
+  "connections": [
+    {
+      "id": "setup-state",
+      "from": "setup",
+      "to": "state",
+      "label": "Створення",
+      "variant": "default"
+    },
+    {
+      "id": "state-audit",
+      "from": "state",
+      "to": "audit",
+      "label": "Запис",
+      "variant": "default"
+    },
+    {
+      "id": "state-context",
+      "from": "state",
+      "to": "context",
+      "label": "Умови",
+      "variant": "default"
+    },
+    {
+      "id": "samples-context",
+      "from": "samples",
+      "to": "context",
+      "label": "Події",
+      "variant": "default"
+    },
+    {
+      "id": "context-report",
+      "from": "context",
+      "to": "report",
+      "label": "Вибірка",
+      "variant": "emphasis"
+    },
+    {
+      "id": "audit-report",
+      "from": "audit",
+      "to": "report",
+      "label": "Журнал",
+      "variant": "default"
+    },
+    {
+      "id": "samples-energy",
+      "from": "samples",
+      "to": "energy",
+      "label": "Історія",
+      "variant": "default"
+    },
+    {
+      "id": "energy-job",
+      "from": "energy",
+      "to": "job",
+      "label": "Запит",
+      "variant": "default"
+    },
+    {
+      "id": "job-freeze",
+      "from": "job",
+      "to": "freeze",
+      "label": "Зріз",
+      "variant": "default"
+    },
+    {
+      "id": "freeze-cells",
+      "from": "freeze",
+      "to": "cells",
+      "label": "Ряди",
+      "variant": "default"
+    },
+    {
+      "id": "cells-writer",
+      "from": "cells",
+      "to": "writer",
+      "label": "Інтервали",
+      "variant": "default"
+    },
+    {
+      "id": "writer-download",
+      "from": "writer",
+      "to": "download",
+      "label": "Файл",
+      "variant": "default"
+    },
+    {
+      "id": "job-writer",
+      "from": "job",
+      "to": "writer",
+      "label": "Запуск",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Сесія і журнал",
+      "items": ["Стан сесії й журнал перевіряють разом.", "Перевірте дві конкуруючі зміни однієї версії."]
+    },
+    {
+      "dot": "emerald",
+      "title": "Підстава протоколу",
+      "items": [
+        "Протокол спирається на конкретний набір прив’язок.",
+        "Зіставте кількість подій, нотаток і період випробування."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Експорт енергії",
+      "items": [
+        "Крок експорту може відрізнятися від кроку графіка.",
+        "Порівнюйте результати за однаковими межами і якістю даних."
+      ]
+    }
+  ]
+}
