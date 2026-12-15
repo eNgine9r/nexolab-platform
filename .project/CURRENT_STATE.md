@@ -1,3 +1,9 @@
+## 2026-12-15 — Monitoring Pi door release (#2471, #2481, #2483)
+
+**Installed.** [Door release](../docs/operations/doors-0039/README.md) on the monitoring Pi. The live UI is f28456d8, build SG9lEGodrgerwVgLkp0rl. Telemetry runs image b182b7a1802b from recipe c919ae0b on 75ceb465 and schema 0039. The owner requested installation without a new backup. A single verified file layer on 75ceb465 adds the door programme API. No database migration, backup job, seed, retention change, live session edit, hardware or network change.
+
+PR #2482 head a8f7c4f7 passed CI 49469481343 and Telemetry service 49469481284. Seven successful jobs, two conditional skips, zero unresolved review threads. DOORS_0039_GREEN 05:31:21 UTC. Shared UI preview 1201 and activation 1202 at 05:31:49 UTC. Health ready and queue empty. In the four minutes 05:29–05:33 UTC each of 30 streams had 24 distinct timestamps, 720 samples in total. All 12 peers retained their identities and uptime. The live client includes the dedicated menu, programme save and both Wi-Fi instructions. The authenticated route check returned 401 without credentials. No hardware acceptance.
+
 ## 2026-12-15 — Doors on schema 0039 (#2481, #2471)
 
 The owner requested a monitoring update without a new backup. [The scoped package](../docs/operations/doors-0039/README.md) adds the programme API on top of 75ceb465, with no schema change. The verified image has one additional layer with three files. The operator broker prepared f28456d8 (receipt 1201). The existing UI 052e4b49 and server remain live at this checkpoint. 192 session tests, four local TLS browser scenarios, 25 release tests, isolated ARM64 validation and the site configuration proof passed. No physical acceptance.
