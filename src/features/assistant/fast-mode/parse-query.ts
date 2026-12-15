@@ -2356,7 +2356,13 @@ function parseQueryPlan(question: string, context: ParseContext = {}): FastPlan 
   const countQuestion =
     ((COUNT_ASK.test(normalized) || SHARE_ASK.test(normalized)) && SAMPLE_WORDS.test(normalized)) ||
     (isSampleCount(context.previous) && (FOLLOW_UP_START.test(normalized) || periodOnlyFollowUp(question)));
-  const forPlan = countQuestion ? withoutValueRange(question) : question;
+  const withoutRange = countQuestion ? withoutValueRange(question) : question;
+  // #2476: the removed range may carry the only quantity word, its Celsius unit («Скільки замірів між 2 і 4 °C за 6
+  // годин?»); the plan keeps it, as «… вище 5 °C …» keeps its own, so the count is of temperature, never «which value?»
+  const forPlan =
+    TEMPERATURE.test(normalized) && !TEMPERATURE.test(normalizeQuery(withoutRange))
+      ? `°C ${withoutRange}`
+      : withoutRange;
   const parsed = withQuantities(parsePlan(forPlan, context), forPlan, context);
   // #2440: a count's condition belongs to counts only; any other plan that inherited it is restricted by it (below)
   const { unsupported: _previousUnsupported, predicate: inheritedPredicate, ...result } = parsed;

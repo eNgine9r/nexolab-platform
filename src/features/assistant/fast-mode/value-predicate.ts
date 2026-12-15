@@ -273,8 +273,10 @@ const NEGATED_COMPARATOR = new RegExp(
 /**
  * A range of values: an optional «між», «від», «between», «from» or «діапазон», two numbers joined by «і», «до», «and»,
  * «to», a dash or dots, and an optional unit. Groups: 1 prefix, 2 low, 3 separator, 4 high, 5 °C unit, 6 another unit.
+ * #2476: «у діапазоні від 2 до 4 °C», «in the range from 2 to 4 °C» are one range; «діапазоні» is never left behind
+ * to read as the «range» statistic.
  */
-const RANGE_SOURCE = String.raw`(?:(?<![\p{L}])(між|between|від|from|діапазон\p{L}*|range)\s+(?:з\s+|of\s+)?)?(?<![\p{L}\p{N}.,:])(${NUMBER})${CELSIUS}?\s*(\s(?:і|й|та|and|до|to|по)\s|[-–—]|\.\.\.?|…)\s*(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${CELSIUS})?(${OTHER_UNIT})?`;
+const RANGE_SOURCE = String.raw`(?:(?<![\p{L}])(між|between|від|from|діапазон\p{L}*|range)\s+(?:з\s+|із\s+|від\s+|of\s+|from\s+)?)?(?<![\p{L}\p{N}.,:])(${NUMBER})${CELSIUS}?\s*(\s(?:і|й|та|and|до|to|по)\s|[-–—]|\.\.\.?|…)\s*(${NUMBER})(?![\d.,]*\d)${NOT_A_THRESHOLD}(${CELSIUS})?(${OTHER_UNIT})?`;
 
 /** #2447 review: a range carries a temperature unit on either endpoint («2–4 °C», «between 2 °C and 4»). */
 function rangeHasUnit(match: RegExpExecArray | string[]): boolean {

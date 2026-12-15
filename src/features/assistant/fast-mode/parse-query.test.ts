@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   hasValueCondition,
+  isSampleCount,
   normalizeQuery,
   parseQuery,
   type FastIntent,
@@ -1741,6 +1742,88 @@ describe("Fast Mode query parser (#2279, AI-02)", () => {
     expect(parseQuery("Скільки разів запускався компресор вітрини за добу?", CONTEXT).intent).toBe(
       "compressor_runtime",
     );
+  });
+
+  it("counts a range whose unit is the only quantity word, and asks when a °C count names pressure (#2476)", () => {
+    const page: ParseContext = { ...CONTEXT, currentEquipment: "CoolesSlim VCC L1250" };
+    // the range is removed so the period is read from the rest; its Celsius unit still names the quantity
+    for (const question of [
+      "Скільки замірів між 2 і 4 °C за 6 годин?",
+      "Скільки замірів між 2 і 4 °C за останні 6 годин?",
+      "Скільки замірів у діапазоні 2–4 °C за 6 годин?",
+      "Скільки замірів між 2 і 4 градусами за 6 годин?",
+      "How many readings between 2 and 4 °C in the last 6 hours?",
+    ]) {
+      const planned = parseQuery(question, page);
+      expect({ question, intent: planned.intent, metric: planned.metric }).toEqual({
+        question,
+        intent: "temperature_statistics",
+        metric: "temperature",
+      });
+      expect(planned).toMatchObject({
+        aggregation: ["count"],
+        equipmentRef: "CoolesSlim VCC L1250",
+        timeRange: { type: "relative", hours: 6 },
+        predicate: { comparator: "between", low: 2, high: 4, lowInclusive: true, highInclusive: true },
+      });
+      expect({ question, unsupported: planned.unsupported }).toEqual({ question, unsupported: undefined });
+    }
+    // «у діапазоні від … до …», «in the range from … to …» are one range, never a «range» statistic beside a count
+    for (const [question, context] of [
+      ["Скільки замірів у діапазоні від 2 до 4 °C за 6 годин?", page],
+      ["Скільки замірів температури в діапазоні від -18 до -16 °C за 6 годин?", page],
+      ["Скільки замірів 115-1 у діапазоні від 2 до 4 °C за 6 годин?", CONTEXT],
+      ["How many readings of 115-1 in the range from 2 to 4 °C in the last 6 hours?", CONTEXT],
+    ] as const) {
+      const planned = parseQuery(question, context);
+      expect({ question, intent: planned.intent, reason: planned.reason }).toEqual({
+        question,
+        intent: "temperature_statistics",
+        reason: null,
+      });
+      expect(planned).toMatchObject({
+        aggregation: ["count"],
+        timeRange: { type: "relative", hours: 6 },
+        predicate: { comparator: "between", lowInclusive: true, highInclusive: true },
+      });
+    }
+    expect(
+      parseQuery("Скільки замірів температури в діапазоні від -18 до -16 °C за 6 годин?", page).predicate,
+    ).toMatchObject({ low: -18, high: -16 });
+    // another unit, or none, is still refused: no condition is applied
+    for (const question of [
+      "Скільки замірів між 2 і 4 °F за 6 годин?",
+      "Скільки замірів між 2 і 4 бар за 6 годин?",
+      "Скільки замірів між 2 і 4 за 6 годин?",
+    ]) {
+      const planned = parseQuery(question, page);
+      expect({ question, predicate: planned.predicate }).toEqual({ question, predicate: undefined });
+      expect({
+        question,
+        refused: planned.intent === "clarify" || !!planned.unsupported?.includes("condition"),
+      }).toEqual({ question, refused: true });
+    }
+    // a count that names pressure with a °C condition is refused; temperature is never counted in its place (the range
+    // used to hide its °C from the parser, which then counted temperature for «замірів тиску між 2 і 4 °C»)
+    for (const question of [
+      "Скільки замірів тиску між 2 і 4 °C за 6 годин?",
+      "Скільки замірів тиску вище 5 °C за добу?",
+      "Скільки замірів температури і тиску вище 5 °C за добу?",
+      "How many pressure readings between 2 and 4 °C in the last 6 hours?",
+    ]) {
+      const planned = parseQuery(question, page);
+      expect({
+        question,
+        counted: isSampleCount(planned) && !planned.unsupported?.length,
+        predicate: planned.predicate,
+      }).toEqual({ question, counted: false, predicate: undefined });
+    }
+    // a pressure count without a condition stays a pressure count
+    expect(parseQuery("Скільки замірів тиску за добу?", page)).toMatchObject({
+      intent: "pressure_statistics",
+      metric: "pressure",
+      aggregation: ["count"],
+    });
   });
 
   it("keeps a count's condition for follow-ups, and restricts a statistic asked after it (#2440)", () => {
