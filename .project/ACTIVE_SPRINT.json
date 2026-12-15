@@ -80,10 +80,9 @@
   },
   "selection": {
     "active_work_package": {
-      "issue": 2440,
-      "title": "[P0][E11] Consolidated Contextual AI Assistant frontend release (#2447, #2453, #2455, #2438) — owner approval",
-      "branch": "release/2440-contextual-assistant",
-      "pull_request": 2475
+      "issue": 2485,
+      "title": "Offline Archify maps and developer review for NEXOLAB",
+      "branch": "dev/2485-archify-offline-review"
     },
     "next_work_package": {
       "issue": 2442,
@@ -193,6 +192,25 @@
     }
   },
   "work_packages": [
+    {
+      "issue": 2485,
+      "title": "Offline Archify maps and developer review for NEXOLAB",
+      "branch": "dev/2485-archify-offline-review",
+      "lifecycle": "review",
+      "scope": "Development only. Git snapshots, advisory diagnostics, route and map evidence. No release or hardware change.",
+      "depends_on": [],
+      "evidence": {
+        "upstream": "tt-a1i/archify@3383334ae2d443457af080e4f611e94c26cf12a6",
+        "archive_sha256": "9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277",
+        "source_snapshot": "ab01eaa942ea0aac178a59f1c89fb02369637bfd",
+        "checks": {
+          "focused": "11 Python tests passed on the selected source checkout",
+          "maps": "Telemetry and Doors delivered and checked with provenance, 41 source ranges. Local Chrome unavailable. Browser check belongs to the dedicated workflow.",
+          "analysis": "22 TypeScript session components, 204 telemetry application files and 38 device-agent files analyzed across three scopes. 55 warnings, zero error-level findings. Static evidence only.",
+          "control": "Compared f28456d8 with ab01eaa9 (35 route files, no removal, 8/8 door signals) and ddcabca8 (one removed page, 8 missing signals, review required)."
+        }
+      }
+    },
     {
       "issue": 2483,
       "title": "Reconcile the door monitoring release and rollback evidence",

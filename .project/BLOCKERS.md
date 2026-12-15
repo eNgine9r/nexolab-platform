@@ -1,3 +1,7 @@
+## 2026-12-15 — Archify developer review (#2485)
+
+A local Chrome executable was unavailable for the browser stage. The dedicated workflow checks both views on a hosted runner. Raw source reports stay private. The separate doors commissioning and backup decisions below remain in force. The older #2475 package is a regression control only.
+
 ## 2026-12-15 — Monitoring Pi door release (#2471, #2481, #2483)
 
 **Monitoring installation resolved.** The owner chose a door update without a new backup. The UI and API now run on 0039. The previously proposed 0046 release remains subject to its recovery gates. The assistant-only build would remove the door workspace. Commission the separate stand in #2464 and #2467 only when available and approved. Keep 052e4b49 and 75ceb465 for rollback. Reconcile the recovery image pin before future Backup Lite use. Rebuild any subsequent shared frontend with the door features included.

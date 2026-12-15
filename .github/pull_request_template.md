@@ -41,6 +41,11 @@ Commands and results:
 ...
 ```
 
+## Architecture review
+
+<!-- Для змін між модулями вкажіть базовий SHA, SHA кандидата, зміни маршрутів, висновки й прогалини.
+     Див. docs/operations/archify.md. Звіти з кодом залишайте локально. -->
+
 ## Offline and hardware evidence
 
 - [ ] Core runtime remains independent of internet and paid services.

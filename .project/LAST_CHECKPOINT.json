@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T05:33:47Z",
+  "timestamp": "2026-12-15T06:50:08Z",
   "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Consolidated Contextual AI Assistant frontend release ddcabca8 prepared and verified; awaiting owner approval. Monitoring installation #2471 stays staged.",
+  "event": "Archify developer workflow implemented for #2485. The #2475 historical control omits the doors workspace and remains superseded.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -177,7 +177,11 @@
     "telemetry_schema_revision": "20261116_0039",
     "telemetry_base_sha": "75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045"
   },
-  "active_work": null,
+  "active_work": {
+    "issue": 2485,
+    "title": "Offline Archify maps and developer review for NEXOLAB",
+    "branch": "dev/2485-archify-offline-review"
+  },
   "chart_choices_2355": {
     "date": "2026-12-12",
     "checks": "107 focused tests passed. Confirmed the selector matches retired targets at device level even with active or disabled target labels.",
@@ -5968,7 +5972,7 @@
       }
     }
   ],
-  "next_action": "Commission the separate stand in #2464 and #2467 only when available and approved. Keep 052e4b49 and 75ceb465 for rollback. Reconcile the recovery image pin before future Backup Lite use. Rebuild any subsequent shared frontend with the door features included.",
+  "next_action": "Review #2485 CI on its exact revision. Keep the doors-compatible frontend baseline. Commission the separate stand in #2464 and #2467 only when available and approved. Keep 052e4b49 and 75ceb465 for rollback. Reconcile the recovery image pin before future Backup Lite use. Rebuild any subsequent shared frontend with the door features included.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7144,5 +7148,16 @@
     "acceptance": "Protected /doors and /sessions redirect anonymously. The scoped API requires authentication. Shared UI serves /doors, save and LAB KK1 and LAB KK2 instructions. No real-stand trial.",
     "isolated_arm64": "Synthetic temporary database on the candidate returned 201, 200, 200, 409 and 422 for create, edit, read, stale edit and invalid edit.",
     "rollback_image_id": "sha256:0f7c60213a9ca946d8746d4174bd4ffe540f2b756f5f034b00e697602ec3bfc2"
+  },
+  "archify_2485": {
+    "upstream": "tt-a1i/archify@3383334ae2d443457af080e4f611e94c26cf12a6",
+    "archive_sha256": "9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277",
+    "source_snapshot": "ab01eaa942ea0aac178a59f1c89fb02369637bfd",
+    "checks": {
+      "focused": "11 Python tests passed on the selected source checkout",
+      "maps": "Telemetry and Doors delivered and checked with provenance, 41 source ranges. Local Chrome unavailable. Browser check belongs to the dedicated workflow.",
+      "analysis": "22 TypeScript session components, 204 telemetry application files and 38 device-agent files analyzed across three scopes. 55 warnings, zero error-level findings. Static evidence only.",
+      "control": "Compared f28456d8 with ab01eaa9 (35 route files, no removal, 8/8 door signals) and ddcabca8 (one removed page, 8 missing signals, review required)."
+    }
   }
 }
