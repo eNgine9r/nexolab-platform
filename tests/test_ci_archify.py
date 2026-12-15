@@ -48,7 +48,7 @@ class ArchifyTests(unittest.TestCase):
         (self.root / "src/app/route.ts").write_text("not committed")
         report = review.compare(self.root, base, base)
         self.assertFalse(report["review_required"])
-        self.assertEqual(report["routes"], 2)
+        self.assertEqual(report["routes"], 3)  # home, doors, and the direct link endpoint.
         self.assertFalse(report["added"])
 
     def test_removed_route_survives_even_if_total_count_is_unchanged(self):

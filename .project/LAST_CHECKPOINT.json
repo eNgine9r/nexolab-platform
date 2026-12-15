@@ -3,8 +3,8 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T09:06:30Z",
-  "actor": "Claude",
+  "timestamp": "2026-12-15T10:33:36Z",
+  "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",
@@ -7235,5 +7235,10 @@
     "rollback": "f28456d8 release directory present; ZIP 841ebb25… in inbox, SHA-256 match; deploy.https-frontend phase=rollback expect_current_source=4d811f8e269cd57e7d86ac7c19fd006bc597ad71 expect_current_build=YncOPt5JIelT-87T4OxOA; not exercised",
     "unchanged": "backend, database, Device Agent, hardware, network, grants",
     "open": "signed-in operator checks (the package's eight questions, door menu), phone use, WAN isolation A6, physical commissioning #2464 #2467, #2442 LAN node decision, removal of superseded ZIP d58b9b78… needs approval"
+  },
+  "doors_direct_2495": {
+    "issue": 2495,
+    "scope": "Door stand workspace and authenticated link route",
+    "stage": "Branch verification. No physical acceptance."
   }
 }

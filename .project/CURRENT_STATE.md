@@ -1,3 +1,7 @@
+## 2026-12-15 — Direct door stand workspace (#2495)
+
+The operator can prepare the stand independently of sessions. Keep the sessions menu and records. The paired service verifies organization and permissions, rejects stale form revisions and separates light changes from parameter edits. Starting the test stays local. Use the matching device and server bridge for this release. The UI must remain read-only without a fresh connection. The previous session-transfer view documents the previous workflow. Software checks do not prove relay output or mechanical motion.
+
 ## 2026-12-15 — Combined frontend installed (#2487)
 
 **Installed on LAN and `:443` with the owner's approval.** The Operator Broker switched the shared UI from f28456d8 to `4d811f8e` / `YncOPt5JIelT-87T4OxOA` (ZIP `d705a92a…`). `deploy.https-frontend` prepare receipt 1207 returned PREPARE_PASS with production unchanged. Execute receipt 1208 returned GREEN at 09:03:35 UTC. Details are in [the package](../docs/operations/contextual-assistant-release-package.md#installation-on-2026-12-15).
