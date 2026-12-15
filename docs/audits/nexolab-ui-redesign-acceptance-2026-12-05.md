@@ -286,6 +286,15 @@ All of this evidence is on the release `8a162f49`. Nothing is reported yet on `1
 
 - The redesign is on the Raspberry Pi since 2026-12-10. Since 2026-12-11, 06:55 UTC the LAN and `:443` both report `ce27c7ff` (builds `WbQZ3lI3gD-0bA_qrpmvw` and `3NNd0NPEC4wprBm_V4JN7`); before, `13496544` from the evening of 2026-12-10, and `8a162f49` before that. Pages answer, the sign-in gate answers, telemetry keeps storing readings, and the served bundles contain the released code. Receipts and reads: `docs/operations/redesign-release-candidate.md`, the two «executed» sections. These are reads without a signed-in person; they are not a scenario check.
 - Since 2026-12-14, 06:38 UTC the LAN and `:443` report `f896f8b2` / `DAzOp9KloHNSRkmgqe5Ox`. The post-release reads (identity, pages, sign-in gate, WebSocket 101, live telemetry) are in `.project/CURRENT_STATE.md` and #2288. They too are reads without a signed-in person.
+- Later the same day three more shared UI releases replaced `f896f8b2` on LAN and `:443`, each through the Operator Broker
+  after the owner's approval. Their post-release reads are in `.project/CURRENT_STATE.md` and `.project/LAST_CHECKPOINT.json`:
+  - `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp`, monitoring entry (#2444, receipts 1174 and 1175);
+  - `c97d16c9` / `AIMkWFI58z2hZ09x2omDA`, operator profile (#2452, receipts 1177 and 1178);
+  - `052e4b49` / `tPrfbFJF51dWu7K69_eRA`, compact navigation (#2460, receipts 1186 and 1188), matched on both at
+    2026-12-14T13:15:52Z and still live on 2026-12-15.
+  - None of these reports a criterion above as verified on site.
+  - The next candidate, `ddcabca8` / `2NNicSy7KUkftGUuPIiDc` (contextual assistant), is staged and awaits the owner's
+    approval (`docs/operations/contextual-assistant-release-package.md`).
 - Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.
