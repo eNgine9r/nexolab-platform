@@ -1,3 +1,7 @@
+## 2026-12-15 — Doors on schema 0039 (#2481, #2471)
+
+The owner requested a monitoring update without a new backup. [The scoped package](../docs/operations/doors-0039/README.md) adds the programme API on top of 75ceb465, with no schema change. The verified image has one additional layer with three files. The operator broker prepared f28456d8 (receipt 1201). The existing UI 052e4b49 and server remain live at this checkpoint. 192 session tests, four local TLS browser scenarios, 25 release tests, isolated ARM64 validation and the site configuration proof passed. No physical acceptance.
+
 ## 2026-12-15 — Contextual AI Assistant release prepared (E11)
 
 **Prepared, not deployed.** One consolidated frontend update with #2438, #2453, #2455 and #2447 awaits the owner's approval. The package is `docs/operations/contextual-assistant-release-package.md`. The running UI remains `052e4b49` / `tPrfbFJF51dWu7K69_eRA` on LAN and `:3105`, and the backend remains `75ceb465`.

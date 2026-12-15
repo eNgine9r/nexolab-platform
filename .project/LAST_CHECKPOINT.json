@@ -3,8 +3,8 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T02:14:00Z",
-  "actor": "Claude",
+  "timestamp": "2026-12-15T05:11:49Z",
+  "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",
@@ -7121,5 +7121,16 @@
     "rollback_sha256": "97cf54c69a60cceb6a25345f10196dfd17a27d530b7661111375b5af543219ce",
     "verified_at": "2026-12-14T13:15:52Z",
     "scope": "Chrome verified 264 and 76 px with matching header offsets, all 14 authorized links in both modes, the charts tooltip, persistence on reload and expansion via Enter in the existing session."
+  },
+  "doors_0039_2481": {
+    "branch": "release/2481-doors-schema-0039",
+    "recipe": "c919ae0bcb474848b5b05227c7d94524568bf6f1",
+    "image_id": "sha256:b182b7a1802bb85d8c97c3472f490a7cbd0f7f0112420d39238274be7fba00a8",
+    "base": "75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045",
+    "schema": "20261116_0039",
+    "ui_prepare_receipt": 1201,
+    "software": "25 release tests. 192 session tests on the generated API with synthetic PostgreSQL. Four TLS Chromium flows with simulated sign-in and kiosk, local f28456d8 build. Old to new to old to new preserves session and audit. ARM64 programme and migration-head checks with networking disabled.",
+    "status": "Prepared. API and UI activation require final checks. No physical commissioning.",
+    "runbook": "docs/operations/doors-0039/README.md"
   }
 }

@@ -190,6 +190,21 @@
   },
   "work_packages": [
     {
+      "issue": 2481,
+      "title": "Door programme release on the installed Telemetry schema",
+      "branch": "release/2481-doors-schema-0039",
+      "lifecycle": "review",
+      "depends_on": [
+        2472
+      ],
+      "scope": "Build and verify the session API layer on 75ceb465. Keep schema 0039 and the approved shared UI. No new data backup, migrations, live programme edits or hardware acceptance.",
+      "evidence": {
+        "software": "192 session tests, 4 local TLS browser flows, 25 release tests and isolated ARM64 checks passed.",
+        "site": "Protected UI prepared, broker receipt 1201. Image-only plan verified on schema 0039. Live switch pending.",
+        "hardware": "unverified"
+      }
+    },
+    {
       "issue": 2472,
       "title": "Restore same-origin compilation for the local door handoff",
       "branch": "fix/2472-door-kiosk-release",
@@ -204,16 +219,16 @@
       "issue": 2471,
       "branch": "docs/2471-doors-installation-checkpoint",
       "evidence": {
-        "software": "Staged UI f28456d8, loaded telemetry d2f8a457. Read-only preflight passed.",
-        "site": "Blocked before fresh rehearsal, external custody and actual switch.",
+        "software": "Isolated UI f28456d8 paired with the c919ae0b recipe on 75ceb465.",
+        "site": "The 0046 migration path remains blocked. The 0039 session-only path passed preflight and protected UI preview.",
         "hardware": "unverified"
       },
       "title": "Install the approved door feature on the monitoring host",
-      "lifecycle": "blocked",
+      "lifecycle": "in_progress",
       "depends_on": [
         2472
       ],
-      "scope": "Owner approved the monitoring installation. Backend 75ceb465 to d2f8a457 spans seven reversible migrations and classifies as critical infrastructure. Before activation require the exact candidate rehearsal and backup, verified off-device custody, rollback window and protected UI preview. Keep #2464 and #2467 separate. Do not replace the collector or change WLAN."
+      "scope": "Install the approved door workspace through #2481. Keep the seven-migration window separate. Owner requested no new backup for this update."
     },
     {
       "issue": 2469,
