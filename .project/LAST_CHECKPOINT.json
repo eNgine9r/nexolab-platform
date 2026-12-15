@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T06:53:22Z",
+  "timestamp": "2026-12-15T07:20:46Z",
   "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -29,7 +29,7 @@
     "rollback_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
     "baseline": "2026-12-15 receipts 1199/1200: 35 GiB free, 1297 MiB available, load 1.35, 50.2 °C, throttled=0x0, containers healthy, backend 75ceb465.",
     "package": "docs/operations/contextual-assistant-release-package.md",
-    "status": "Superseded on site by the approved doors activation. Rebuild with the current doors UI as baseline before considering another release.",
+    "status": "Retired. Regression evidence only. Excludes /doors. Never request approval or install. See combined_frontend_2487.",
     "review": "Codex review of ddcabca8 on #2475: no major issues (2026-12-15T01:27Z). #2447 itself: clean on 49823d7b.",
     "after_package": "#2476 fixed by #2478 (1e8d91f3) on main after CI GREEN and a clean Codex review; not in ddcabca8, included in the next combined UI build."
   },
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Implemented #2485 in PR #2486. See the latest PR head for merge readiness. The #2475 negative control remains superseded.",
+  "event": "Verified a combined doors and contextual assistant candidate in isolation (#2487). The operator request for #2475 is withdrawn. Live UI remains f28456d8.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5968,7 +5968,7 @@
       }
     }
   ],
-  "next_action": "Verify the new review workflow on future architecture changes. Keep the doors-compatible frontend baseline. Commission the separate stand in #2464 and #2467 only when available and approved. Keep 052e4b49 and 75ceb465 for rollback. Reconcile the recovery image pin before future Backup Lite use. Rebuild any subsequent shared frontend with the door features included.",
+  "next_action": "Review the exact combined candidate under ADR 0014. Recheck current identity and rollback ZIP for f28456d8. Require separate owner approval before any switch. Keep stand commissioning (#2464, #2467), WAN isolation and #2442 separate. Reconcile the recovery image pin before future Backup Lite use.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7156,5 +7156,21 @@
       "control": "Compared f28456d8 with ab01eaa9 (35 route files, no removal, 8/8 door signals) and ddcabca8 (one removed page, 8 missing signals, review required).",
       "core": "Run 49482719093 at b24ae53f: 493 JS/TS and 310 Python files. 114 and 42 warnings respectively, no error-level or new findings. This scope overlaps the local checks. Verify latest exact-head CI separately."
     }
+  },
+  "combined_frontend_2487": {
+    "status": "Verified in a development workspace only. No broker preparation, approval or activation.",
+    "guide": "docs/operations/contextual-assistant-release-package.md",
+    "source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
+    "build_id": "YncOPt5JIelT-87T4OxOA",
+    "workflow_run": 49485789366,
+    "artifact": 16853292720,
+    "package_sha256": "d705a92ae0d63a9b57adb69e1b90e34e971e9a46ffdad161661eaca95d803b45",
+    "platform": "linux/arm64",
+    "verification": "Pi ZIP SHA-256 and CRC, 12/12 artifact checksums, 17847 runtime hashes, four routes present, contracts match live except build ID. Offline source check retained 33 routes and 8 door signals, added 2 assistant routes.",
+    "ci": "Source CI 49484907705 and Telemetry service 49484907709 passed. Check [dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) for the independent browser result before any switch.",
+    "rollback_source": "f28456d8a1de909bc1d857d9a4df216c0b757858",
+    "rollback_build": "SG9lEGodrgerwVgLkp0rl",
+    "rollback_sha256": "841ebb25bc31aeecd7824e45f0792deb5d88a9500e36eb5bed8c5115104d2a32",
+    "site": "Read-only identity and rollback archive check. No activation, rollback exercise, signed-in site acceptance, WAN interruption or hardware verification."
   }
 }
