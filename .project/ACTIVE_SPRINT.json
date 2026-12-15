@@ -79,12 +79,7 @@
     "telemetry_base_sha": "75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045"
   },
   "selection": {
-    "active_work_package": {
-      "issue": 2440,
-      "title": "[P0][E11] Consolidated Contextual AI Assistant frontend release (#2447, #2453, #2455, #2438) — owner approval",
-      "branch": "release/2440-contextual-assistant",
-      "pull_request": 2475
-    },
+    "active_work_package": null,
     "next_work_package": {
       "issue": 2442,
       "title": "[P0][AI-04/11] Local model: owner decision on the optional LAN inference node (no Pi configuration passes AI-03c)",
@@ -193,6 +188,27 @@
     }
   },
   "work_packages": [
+    {
+      "issue": 2485,
+      "title": "Offline Archify maps and developer review for NEXOLAB",
+      "branch": "dev/2485-archify-offline-review",
+      "lifecycle": "completed",
+      "scope": "Development only. Git snapshots, advisory diagnostics, route and map evidence. No release or hardware change.",
+      "depends_on": [],
+      "evidence": {
+        "upstream": "tt-a1i/archify@3383334ae2d443457af080e4f611e94c26cf12a6",
+        "archive_sha256": "9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277",
+        "source_snapshot": "ab01eaa942ea0aac178a59f1c89fb02369637bfd",
+        "checks": {
+          "focused": "13 Python tests passed, including non-comparable review status, escaped filenames and isolated Git fixtures.",
+          "maps": "Both maps delivered and verified locally against 41 source ranges. Chrome unavailable locally. Browser finalize and provenance passed in GitHub run 49482719093 at b24ae53f.",
+          "analysis": "22 TypeScript session components, 204 telemetry application files and 38 device-agent files analyzed across three scopes. 55 warnings, zero error-level findings. Static evidence only.",
+          "control": "Compared f28456d8 with ab01eaa9 (35 route files, no removal, 8/8 door signals) and ddcabca8 (one removed page, 8 missing signals, review required).",
+          "core": "Run 49482719093 at b24ae53f: 493 JS/TS and 310 Python files. 114 and 42 warnings respectively, no error-level or new findings. This scope overlaps the local checks. Verify latest exact-head CI separately."
+        }
+      },
+      "pull_request": 2486
+    },
     {
       "issue": 2483,
       "title": "Reconcile the door monitoring release and rollback evidence",
