@@ -1,3 +1,9 @@
+## 2026-12-15 — Shared frontend candidate with doors and assistant (#2487)
+
+**Installed UI remains f28456d8.** The [combined package](../docs/operations/contextual-assistant-release-package.md) uses `4d811f8e269cd57e7d86ac7c19fd006bc597ad71` / `YncOPt5JIelT-87T4OxOA`. It includes #2438, #2453, #2455, #2447 and the Celsius range fix #2478. Run 49485789366 produced artifact 16853292720, ZIP `d705a92a…`. Source CI and Telemetry service passed. Check [dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) for the independent browser result before any switch.
+
+The Pi verified the archive in a private development directory, including all 12 checksums and 17,847 runtime files. The existing rollback archive matched f28456d8. Comparing exact Git trees preserved all 33 route files and eight door signals and added the two assistant API routes. The old #2475 build lost the door page. No broker action, site switch, backend update, model installation, WAN interruption or physical test. Separate owner approval of the combined package is required before activation.
+
 ## 2026-12-15 — Archify developer review (#2485)
 
 [Archify reviews](../docs/operations/archify.md) are development-only. Two pinned maps document telemetry and the passive door handoff. Offline comparisons used verified Git objects for the selected scopes, not a full local build. The route check detects the known missing page in #2475. PR #2486 adds no runtime dependency. Run 49482719093 at b24ae53f verified both maps with Chrome and analyzed 803 source files under src and services. The 156 warning-level signals are advisory. Local scoped counts overlap this run. See final PR checks for merge readiness. No change to deployed modules, services or site acceptance.
@@ -12,20 +18,9 @@ PR #2482 head a8f7c4f7 passed CI 49469481343 and Telemetry service 49469481284. 
 
 The owner requested a monitoring update without a new backup. [The scoped package](../docs/operations/doors-0039/README.md) adds the programme API on top of 75ceb465, with no schema change. The verified image has one additional layer with three files. The operator broker prepared f28456d8 (receipt 1201). The existing UI 052e4b49 and server remain live at this checkpoint. 192 session tests, four local TLS browser scenarios, 25 release tests, isolated ARM64 validation and the site configuration proof passed. No physical acceptance.
 
-## 2026-12-15 — Contextual AI Assistant release prepared (E11)
+## 2026-12-15 — Retired assistant-only build (#2475)
 
-**Prepared, not deployed.** One consolidated frontend update with #2438, #2453, #2455 and #2447 awaits the owner's approval. The package is `docs/operations/contextual-assistant-release-package.md`. The running UI remains `052e4b49` / `tPrfbFJF51dWu7K69_eRA` on LAN and `:3105`, and the backend remains `75ceb465`.
-
-- **#2447 merged** as `3b26da3c` after CI GREEN and a clean Codex review of `49823d7b`. The earlier request had failed with «Something went wrong» and was repeated.
-- **Release source `ddcabca8`** (`release/2440-contextual-assistant`). It is `main` `3b26da3c` with the merges of #2473, #2470, #2468 and #2465 reverted, `.project` kept. Outside `.project` the tree equals pre-door `main` `769de714` plus exactly the 21 files #2447 changed. The profile (#2451) and compact navigation (#2459) stay as live.
-- **CI.** Evidence PR #2475 (draft, never merged): 24 of 24 workflow runs GREEN on the exact head, including NEXOLAB Merge Gate and Offline Bundle. The first Committed-receipt attempt failed only its runner throughput gate (40.65 rows/s, correctness passed); the re-run passed at 54.97 rows/s. The services under test equal a passing `main` except an unimported door module.
-- **Artifact.** Run 49421895098, artifact 16825053533, build `2NNicSy7KUkftGUuPIiDc`, ZIP `d58b9b78…`. Verified on the Pi: digest, CRC, source, `linux/arm64`, 12 of 12 checksums, same-origin contracts. Staged in the operator inbox, mode 444.
-- **Gate and compatibility.** Frontend category, nothing unclassified. Every read uses an endpoint present in `75ceb465`; the aggregate 404 falls back to raw history as in the live build. No new package, CDN or external origin.
-- **Rollback.** `052e4b49` / `tPrfbFJF51dWu7K69_eRA`, ZIP `2182893e…` present and serving now.
-- **Acceptance questions** for the operator were run through the release parser. A count naming only «°C», without «температура», asks which value to count instead of counting; no number is guessed (backlog #2476).
-- **#2476 fixed on `main`** (#2478, `1e8d91f3`, CI GREEN, Codex review clean on `21de5bce`): a count's Celsius range names temperature on a page; «у діапазоні від 2 до 4 °C» is one range; pressure with a °C range asks which quantity instead of counting temperature. Not in the staged release `ddcabca8`; it goes into the next combined UI.
-- **Local model.** Unchanged result of AI-03c (#2461): no configuration passes under the unchanged limits. The optional LAN inference node is the owner's separate decision.
-- **Owner decisions:** approve this artifact; confirm the order with the staged doors release (#2471). Recommendation: assistant UI first, then one combined UI after the doors backend window.
+The earlier candidate `ddcabca8` excluded the door changes. Its historical checks remain in `assistant_release_2475` in LAST_CHECKPOINT.json. The door installation superseded this package and its proposed order. Never request its activation.
 
 ## 2026-12-14 — Monitoring Pi staging (#2471)
 
