@@ -1,4 +1,25 @@
-# Doors and contextual assistant on the shared frontend (#2487)
+# Shared frontend for doors and the assistant
+
+## Shared UI 2499
+
+**2026-12-15 · Verified, awaiting approval.** Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed.
+
+| Item | Source | Build | ZIP SHA-256 |
+| --- | --- | --- | --- |
+| Direct stand baseline | `0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5` | `FMbB4_L4DnweKHLgs4ZWR` | `8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e` |
+| Reviewed update | `29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6` | `UJ7xc4SSKuMKz86icnf8U` | `58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267` |
+
+The launcher stays clear of the alerts bell. The door form expires stale snapshots within seven seconds and reconciles uncertain delivery for up to 22 seconds without retrying the command. The bridge, session API and stand service are unchanged. A command without a matching receipt requires a check on the stand before a manual retry.
+
+- [Release review #2500](https://github.com/eNgine9r/nexolab-platform/pull/2500) combines #2498 and the deployed #2496 workflow. Keep the changes to `door-opening-workspace.tsx` and its tests from `29de6cb2` in the next integrated source. Do not merge the evidence branch as a substitute for #2496.
+- CI 49531278497 passed 2,970 tests, the build and the merge gate. Exact-head review was clean. Archify 49531279142 and the release comparison retained all 36 routes and nine door signals. Test Sessions 49531279221 passed 5 scenarios. Authenticated dashboard 49531286847 passed 54 scenarios including responsive launcher geometry, plus the acquisition invariant. On the Pi, verified the ARM64 artifact from run 49531281529 and its predecessor independently. All 12 artifact checksums and 17,828 runtime files per ZIP passed. The dependencies, same-origin settings and local auth match.
+- Await a separate owner decision on #2499 before the guarded shared UI switch. Recheck identities and rollback first. Do not deploy a main-only build or 6992bed5. Stop if the active source, build, site service or package digest has drifted. Use the existing `deploy.https-frontend` broker operation with both expected identities. Keep the protected gateway and data collection unchanged.
+- The current release 0fb0aa04 / FMbB4_L4DnweKHLgs4ZWR, ZIP 8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e, is the verified rollback target if the 29de6cb2 switch proceeds. No rollback performed.
+- Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued. See [operator checks](#operator-checks-after-the-switch).
+
+## Historical release 2487
+
+The following record describes the earlier 09:03 UTC installation. Its source and recovery targets are superseded. Do not use its commands for the current site.
 
 **2026-12-15 · Installed on LAN and `:443` at 09:03:35 UTC with the owner's approval (receipts 1207 and 1208).** See [Installation](#installation-on-2026-12-15). Rollback target: `f28456d8`. Keep the door workspace on both entry points. The decision about release order ended with the [door installation](doors-0039/README.md) at 05:31:49 UTC (#2484).
 
@@ -69,11 +90,7 @@ These are source and package checks. Signed-in use against the installed overlay
 
 ## Decision and recovery
 
-1. Use only the candidate above. Confirm exact-source checks, review, protected settings and rollback availability again before requesting an explicit owner decision for that ZIP on both entry points. Stop if the live identity, server, archive or release scope has changed. While waiting for approval, record the pending decision once and pause until the owner responds or the evidence changes.
-2. Only after that separate approval, follow the existing guarded shared-frontend procedure. Bind the preview to the full digest and source and check the expected current source and build. Preserve the door API, acquisition, storage, account permissions and network settings.
-3. After a future switch verify both served identities, authenticated navigation, session protection, asset loading, WebSocket continuity and fresh telemetry. If the candidate fails, use the approved broker rollback for the matching active candidate and verify both entries return to `f28456d8`. Never substitute the pre-door build `052e4b49`.
-
-Steps 1 and 2 are complete. Step 3 is recorded below, except for authenticated navigation.
+The #2487 decision was completed. See [the latest recovery record](#shared-ui-2499) for #2499.
 
 ## Installation on 2026-12-15
 
@@ -101,7 +118,6 @@ The owner approved, in words, the installation of `4d811f8e`, ZIP `d705a92a…`,
   - **Resources.** Memory available was 1,507 MiB, `throttled=0x0`, and 32.5 GiB of disk was free.
 - **Rollback, checked but not exercised.**
   - The `f28456d8` release directory is still on the host. Its ZIP `841ebb25…` is in the inbox with a matching SHA-256.
-  - Command: `deploy.https-frontend phase=rollback expect_current_source=4d811f8e269cd57e7d86ac7c19fd006bc597ad71 expect_current_build=YncOPt5JIelT-87T4OxOA`. Then verify `f28456d8` / `SG9lEGodrgerwVgLkp0rl` on both entry points.
   - Never roll back to `052e4b49` or `ddcabca8`.
 - **Unchanged.** Backend, database, Device Agent, hardware, network and grants.
 - **Not verified.**
