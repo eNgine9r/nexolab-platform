@@ -1,3 +1,7 @@
+## 2026-12-15 — Combined candidate rechecked (#2487)
+
+**No switch; the installed UI remains f28456d8.** At 08:00 UTC both entry points served f28456d8 / SG9lEGodrgerwVgLkp0rl, and the rollback ZIP 841ebb25… was in the operator inbox with a matching SHA-256. Every check on 4d811f8e passed, including the NEXOLAB Merge Gate. [Dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) passed against the telemetry service built from the same commit, not the installed overlay. An independent download of artifact 16853292720 matched `d705a92a…`, the source, the build and the ARM64 contracts. The ADR 0014 classifier result is unchanged. Anonymous requests to the installed API found every endpoint the assistant calls. PR #2475 is closed without merge. The owner's decision on the combined ZIP stays pending as recorded in the [package](../docs/operations/contextual-assistant-release-package.md).
+
 ## 2026-12-15 — Shared frontend candidate with doors and assistant (#2487)
 
 **Installed UI remains f28456d8.** The [combined package](../docs/operations/contextual-assistant-release-package.md) uses `4d811f8e269cd57e7d86ac7c19fd006bc597ad71` / `YncOPt5JIelT-87T4OxOA`. It includes #2438, #2453, #2455, #2447 and the Celsius range fix #2478. Run 49485789366 produced artifact 16853292720, ZIP `d705a92a…`. Source CI and Telemetry service passed. Check [dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) for the independent browser result before any switch.
