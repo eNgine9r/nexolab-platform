@@ -1,10 +1,14 @@
-## 2026-12-15 — Shared frontend and direct door controls (#2499, #2501)
+## 2026-12-15 — Shared frontend and direct door controls (#2499, #2503)
 
-Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed.
+The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026.
 
-**Verified, awaiting approval.** The launcher stays clear of the alerts bell. The door form expires stale snapshots within seven seconds and reconciles uncertain delivery for up to 22 seconds without retrying the command. The bridge, session API and stand service are unchanged. [Release record](../docs/operations/contextual-assistant-release-package.md#shared-ui-2499) and [review](https://github.com/eNgine9r/nexolab-platform/pull/2500).
+All 13 LAN pages returned 200. Each local listener served 16 scripts and 2 stylesheets for /doors and /assistant. Both sets contained the fixed launcher and the direct stand UI. HTTPS root returned 200 and protected routes redirected to sign-in (302). Anonymous session, bridge and assistant reads returned 401. The LAN telemetry WebSocket upgraded with 101. Agent samples advanced from 1,071,526 to 1,071,591 to 1,071,627 across the switch. Uptime increased, the queue stayed empty at each check and MQTT stayed connected. At 12:10:13 UTC the sample count was 1,071,801 and the telemetry service remained healthy and ready.
 
-Await a separate owner decision on #2499 before the guarded shared UI switch. Recheck identities and rollback first. Do not deploy a main-only build or 6992bed5. Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.
+Verified recovery target 0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5 / FMbB4_L4DnweKHLgs4ZWR, ZIP 8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e. Its release directory and matching ZIP remain available. No rollback was needed.
+
+**Installed and verified.** The launcher stays clear of the alerts bell. The door form expires stale snapshots within seven seconds and reconciles uncertain delivery for up to 22 seconds without retrying the command. The bridge, session API and stand service are unchanged. [Release record](../docs/operations/contextual-assistant-release-package.md#shared-ui-2499) and [review](https://github.com/eNgine9r/nexolab-platform/pull/2500).
+
+Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.
 
 ## 2026-12-15 — Earlier installation (#2487)
 
