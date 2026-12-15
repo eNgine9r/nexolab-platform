@@ -22,7 +22,15 @@ PIN = "3383334ae2d443457af080e4f611e94c26cf12a6"
 DIGEST = "9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
 URL = f"https://raw.githubusercontent.com/tt-a1i/archify/{PIN}/archify.zip"
 CACHE = Path.home() / ".cache" / "nexolab-archify" / f"{DIGEST}.zip"
-MAPS = {"telemetry": "architecture", "doors": "sequence"}
+MAPS = {
+    "platform": "architecture",
+    "operations": "architecture",
+    "access": "architecture",
+    "telemetry": "architecture",
+    "laboratory": "architecture",
+    "doors": "sequence",
+    "continuity": "architecture",
+}
 SCOPES = {
     "sessions": (("ts", "src/components/sessions"), ("py", "services/telemetry-service/app")),
     "core": (("ts", "src"), ("py", "services")),

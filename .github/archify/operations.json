@@ -1,0 +1,546 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEXOLAB · Експлуатація",
+    "subtitle": "Підключення, спостереження і супровід · Перевірки обладнання тут не запускаються",
+    "locale": "uk",
+    "output": "operations.html",
+    "feedback_links": false,
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/eNgine9r/nexolab-platform",
+      "revision": "69fb40e948374bbb0dede6006256fed283a08750"
+    },
+    "views": [
+      {
+        "id": "view1",
+        "label": "Підключення",
+        "focus": ["bus", "check", "plan", "apply", "config"],
+        "note": "План ґрунтується на конкретній версії реєстру."
+      },
+      {
+        "id": "view2",
+        "label": "Походження даних",
+        "focus": ["measure", "config", "nodes", "history"],
+        "note": "Вимірювання потребує однозначної прив’язки до сигналу."
+      },
+      {
+        "id": "view3",
+        "label": "Чи працює збір",
+        "focus": ["health", "metrics", "nodes", "operator", "version"],
+        "note": "Готовність сервісу не гарантує справності всіх каналів."
+      }
+    ],
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": {
+          "label": "Обладнання"
+        },
+        "backend": {
+          "label": "Обробка"
+        },
+        "frontend": {
+          "label": "Інтерфейс"
+        },
+        "database": {
+          "label": "Сховища"
+        },
+        "messagebus": {
+          "label": "Доставка"
+        }
+      }
+    },
+    "translations": {
+      "page.title": "{title}",
+      "diagram.description.architecture": "NEXOLAB · Експлуатація",
+      "node.focus": "Виділити {label}",
+      "node.focus.detail": "Виділити {label}, {detail}",
+      "node.context.architecture": "Компонент системи",
+      "legend.title": "Позначення",
+      "viewer.kind.frontend": "Інтерфейс",
+      "viewer.kind.backend": "Обробка",
+      "viewer.kind.database": "Сховище",
+      "viewer.kind.messagebus": "Доставка",
+      "viewer.kind.external": "Обладнання",
+      "viewer.toolbar.actions": "Дії зі схемою",
+      "viewer.diagnosis.button": "Аналіз коду",
+      "viewer.diagnosis.title": "Аналіз архітектури",
+      "viewer.diagnosis.local": "Archify виконує аналіз локально",
+      "viewer.theme.toggle.title": "Змінити тему (T)",
+      "viewer.theme.toggle": "Змінити тему",
+      "viewer.theme.dark": "Темна",
+      "viewer.theme.light": "Світла",
+      "viewer.preset.choose": "Вибрати стиль",
+      "viewer.preset.choose.title": "Змінити стиль (S)",
+      "viewer.preset.style": "Стиль",
+      "viewer.preset.menu": "Вигляд схеми",
+      "viewer.preset.classic": "Класичний",
+      "viewer.preset.classic.short": "Класичний",
+      "viewer.preset.flow": "Потік",
+      "viewer.preset.blueprint": "Креслення",
+      "viewer.preset.editorial": "Публікація",
+      "viewer.motion.live": "Рух",
+      "viewer.motion.still": "Пауза",
+      "viewer.motion.pause": "Зупинити анімацію",
+      "viewer.motion.resume": "Відновити анімацію",
+      "viewer.present.enter": "Розпочати показ",
+      "viewer.present.enter.title": "Режим показу (F)",
+      "viewer.present.exit": "Завершити показ",
+      "viewer.present.exit.title": "Завершити показ (F або Esc)",
+      "viewer.present.present": "Показ",
+      "viewer.present.exit.label": "Вийти",
+      "viewer.export.button": "Експорт",
+      "viewer.export.button.title": "Експортувати схему (E)",
+      "viewer.export.diagram": "Експортувати схему",
+      "viewer.export.menu": "Експорт",
+      "viewer.export.share": "Поділитися",
+      "viewer.guide.title": "Як дослідити систему",
+      "viewer.guide.open": "Відкрити довідку",
+      "viewer.guide.close": "Закрити довідку",
+      "viewer.guide.shortcuts": "Комбінації клавіш",
+      "viewer.guide.shortcut.export": "Експорт",
+      "viewer.guide.shortcut.theme": "Тема",
+      "viewer.guide.shortcut.style": "Стиль",
+      "viewer.guide.shortcut.reset": "Скинути",
+      "viewer.guide.shortcut.zoomIn": "Збільшити",
+      "viewer.guide.shortcut.zoomOut": "Зменшити",
+      "viewer.guide.shortcut.close": "Закрити",
+      "viewer.finder.title": "Знайти вузол",
+      "viewer.finder.placeholder": "Назва або код вузла",
+      "viewer.finder.search": "Знайти вузол на схемі",
+      "viewer.passport.evidence": "Джерела в репозиторії",
+      "viewer.passport.verified": "Перевірене джерело",
+      "viewer.passport.close": "Закрити опис вузла",
+      "viewer.passport.relations": "Зв’язки",
+      "viewer.passport.relations.show": "Показати зв’язки",
+      "viewer.passport.relations.hide": "Приховати зв’язки",
+      "viewer.passport.relations.list": "Зв’язки вузла",
+      "viewer.passport.relationship.count.one": "Зв’язків — {count}",
+      "viewer.passport.relationship.count.other": "Зв’язків — {count}",
+      "viewer.passport.relationship.group.out": "Вихідні",
+      "viewer.passport.relationship.group.in": "Вхідні",
+      "viewer.passport.sourceCount.one": "Джерела ({count})",
+      "viewer.passport.sourceCount.other": "Джерела ({count})",
+      "viewer.passport.repository.open": "Переглянути версію {revision}",
+      "viewer.passport.source.open": "Відкрити {path} у версії {revision}",
+      "viewer.passport.source.openLink": "Відкрити ↗",
+      "viewer.route.eyebrow": "Маршрут",
+      "viewer.route.start": "Виберіть початок маршруту",
+      "viewer.route.pickTwo": "Виберіть два вузли",
+      "viewer.route.pickOne": "Виберіть вузол на схемі",
+      "viewer.route.traced": "Маршрут",
+      "viewer.route.instructions": "Виберіть початок і кінець. Маршрут пролягає за стрілками.",
+      "viewer.lens.title": "Порівняти ролі компонентів"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 3,
+    "cellW": 196,
+    "cellH": 78,
+    "gapX": 112,
+    "gapY": 72
+  },
+  "components": [
+    {
+      "id": "bus",
+      "type": "external",
+      "label": "Шина та адреса",
+      "sublabel": "Профіль приладу",
+      "explanation": "Обрана шина визначає адаптер і власника адреси. Однаковий номер на різних шинах потребує різних ідентифікаторів.",
+      "sources": [
+        {
+          "path": "services/device-agent/dual_bus_main.py",
+          "line": 292,
+          "end_line": 318,
+          "label": "Шина та адреса · dual_bus_main.py"
+        },
+        {
+          "path": "services/device-agent/dual_bus_main.py",
+          "line": 400,
+          "end_line": 430,
+          "label": "Шина та адреса · dual_bus_main.py"
+        }
+      ],
+      "row": 0,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "check",
+      "type": "backend",
+      "label": "Перевірка зв’язку",
+      "sublabel": "Лише читання",
+      "explanation": "Зчитування профілю дає технічні докази для конкретного адаптера й приладу. Знайдений прилад ще не включено до збору.",
+      "sources": [
+        {
+          "path": "services/device-agent/dual_bus_main.py",
+          "line": 464,
+          "end_line": 502,
+          "label": "Перевірка зв’язку · dual_bus_main.py"
+        },
+        {
+          "path": "services/telemetry-service/app/commissioning/api.py",
+          "line": 335,
+          "end_line": 370,
+          "label": "Перевірка зв’язку · api.py"
+        }
+      ],
+      "row": 0,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "plan",
+      "type": "frontend",
+      "label": "Підключення",
+      "sublabel": "Проєкт змін",
+      "explanation": "Перегляд плану й застосування мають різні запити. Порівняйте версію реєстру перед зміною та перевірте права.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/commissioning/api.py",
+          "line": 386,
+          "end_line": 452,
+          "label": "Підключення · api.py"
+        },
+        {
+          "path": "src/components/equipment/commissioning-wizard-screen.tsx",
+          "line": 1,
+          "end_line": 28,
+          "label": "Підключення · commissioning-wizard-screen.tsx"
+        }
+      ],
+      "row": 0,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "measure",
+      "type": "database",
+      "label": "Прилади й сигнали",
+      "sublabel": "Історія джерела",
+      "explanation": "Метрологічний реєстр зберігає прилади та сигнали. Походження показника можна звірити з історією джерел.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/instrumentation/api.py",
+          "line": 118,
+          "end_line": 154,
+          "label": "Прилади й сигнали · api.py"
+        },
+        {
+          "path": "services/telemetry-service/app/instrumentation/api.py",
+          "line": 367,
+          "end_line": 439,
+          "label": "Прилади й сигнали · api.py"
+        }
+      ],
+      "row": 1,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "config",
+      "type": "database",
+      "label": "Реєстр агента",
+      "sublabel": "Версія і стан",
+      "explanation": "Локальний агент застосовує параметри збору до реєстру. Помилки прив’язки або запуску потребують перевірки попереднього стану.",
+      "sources": [
+        {
+          "path": "services/device-agent/dual_bus_main.py",
+          "line": 651,
+          "end_line": 692,
+          "label": "Реєстр агента · dual_bus_main.py"
+        },
+        {
+          "path": "services/device-agent/dual_bus_main.py",
+          "line": 1000,
+          "end_line": 1030,
+          "label": "Реєстр агента · dual_bus_main.py"
+        }
+      ],
+      "row": 1,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "apply",
+      "type": "backend",
+      "label": "Застосування",
+      "sublabel": "Окрема операція",
+      "explanation": "Сервіс чекає свідчення роботи, фіксує прив’язку або запускає обробку помилки. Схема описує код, жодної операції на майданчику не виконано.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/commissioning/activation_service.py",
+          "line": 137,
+          "end_line": 174,
+          "label": "Застосування · activation_service.py"
+        },
+        {
+          "path": "services/telemetry-service/app/commissioning/activation_service.py",
+          "line": 218,
+          "end_line": 245,
+          "label": "Застосування · activation_service.py"
+        }
+      ],
+      "row": 1,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "history",
+      "type": "database",
+      "label": "Історія даних",
+      "sublabel": "Політика зберігання",
+      "explanation": "Строк зберігання визначає доступне вікно. Контролюйте межу найстарішого запису перед довгими вибірками.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/retention.py",
+          "line": 73,
+          "end_line": 110,
+          "label": "Історія даних · retention.py"
+        },
+        {
+          "path": "services/telemetry-service/app/api.py",
+          "line": 222,
+          "end_line": 249,
+          "label": "Історія даних · api.py"
+        }
+      ],
+      "row": 2,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "nodes",
+      "type": "backend",
+      "label": "Вузли збору",
+      "sublabel": "Стан і належність",
+      "explanation": "Стан конкретного вузла перевіряють окремо від доступності всього сервісу. Перевірка реєстрації відправника залежить від профілю.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/nodes/api.py",
+          "line": 68,
+          "end_line": 114,
+          "label": "Вузли збору · api.py"
+        },
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 178,
+          "end_line": 195,
+          "label": "Вузли збору · main.py"
+        }
+      ],
+      "row": 2,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "health",
+      "type": "backend",
+      "label": "Готовність сервісу",
+      "sublabel": "База та брокер",
+      "explanation": "Готовність залежить від доступу до бази та MQTT. Стан черги, відставання і квитанції слід читати окремо. Перевіряйте також свіжість кожного каналу.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 536,
+          "end_line": 568,
+          "label": "Готовність сервісу · main.py"
+        }
+      ],
+      "row": 2,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "version",
+      "type": "frontend",
+      "label": "Версії",
+      "sublabel": "Каталог і правила",
+      "explanation": "Поточну версію й каталог порівнюють із пакетом. Запит на перевірку оновлення та застосування випуску є різними діями.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/version_management.py",
+          "line": 81,
+          "end_line": 118,
+          "label": "Версії · version_management.py"
+        },
+        {
+          "path": "services/telemetry-service/app/version_management.py",
+          "line": 438,
+          "end_line": 472,
+          "label": "Версії · version_management.py"
+        }
+      ],
+      "row": 3,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "operator",
+      "type": "frontend",
+      "label": "Перевірка системи",
+      "sublabel": "Дії інженера",
+      "explanation": "Узгодьте версію, останню подію, стан вузла й результат живої перевірки. Справна панель не замінює перевірки збору.",
+      "sources": [
+        {
+          "path": "src/components/nodes/nodes-workspace.tsx",
+          "line": 80,
+          "end_line": 103,
+          "label": "Перевірка системи · nodes-workspace.tsx"
+        },
+        {
+          "path": "docs/operations/central-deployment.md",
+          "line": 104,
+          "end_line": 119,
+          "label": "Перевірка системи · central-deployment.md"
+        }
+      ],
+      "row": 3,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "metrics",
+      "type": "backend",
+      "label": "Метрики",
+      "sublabel": "Prometheus",
+      "explanation": "Доступні метрики сервісу й діагностичний знімок. Перевіряйте зміни відставання та розмір черги в часі.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 570,
+          "end_line": 588,
+          "label": "Метрики · main.py"
+        },
+        {
+          "path": "docs/operations/central-deployment.md",
+          "line": 110,
+          "end_line": 119,
+          "label": "Метрики · central-deployment.md"
+        }
+      ],
+      "row": 3,
+      "col": 2,
+      "size": [192, 76]
+    }
+  ],
+  "connections": [
+    {
+      "id": "bus-check",
+      "from": "bus",
+      "to": "check",
+      "label": "Адреса",
+      "variant": "default"
+    },
+    {
+      "id": "check-plan",
+      "from": "check",
+      "to": "plan",
+      "label": "Доказ",
+      "variant": "default"
+    },
+    {
+      "id": "plan-apply",
+      "from": "plan",
+      "to": "apply",
+      "label": "Рішення",
+      "variant": "default"
+    },
+    {
+      "id": "apply-config",
+      "from": "apply",
+      "to": "config",
+      "label": "Реєстр",
+      "variant": "emphasis"
+    },
+    {
+      "id": "config-measure",
+      "from": "config",
+      "to": "measure",
+      "label": "Джерело",
+      "variant": "default"
+    },
+    {
+      "id": "config-nodes",
+      "from": "config",
+      "to": "nodes",
+      "label": "Контекст",
+      "variant": "default"
+    },
+    {
+      "id": "measure-history",
+      "from": "measure",
+      "to": "history",
+      "label": "Канал",
+      "variant": "default"
+    },
+    {
+      "id": "nodes-history",
+      "from": "nodes",
+      "to": "history",
+      "label": "Події",
+      "variant": "default"
+    },
+    {
+      "id": "apply-health",
+      "from": "apply",
+      "to": "health",
+      "label": "Перевірка",
+      "variant": "default"
+    },
+    {
+      "id": "health-metrics",
+      "from": "health",
+      "to": "metrics",
+      "label": "Стан",
+      "variant": "default"
+    },
+    {
+      "id": "metrics-operator",
+      "from": "metrics",
+      "to": "operator",
+      "label": "Дані",
+      "variant": "default"
+    },
+    {
+      "id": "nodes-operator",
+      "from": "nodes",
+      "to": "operator",
+      "label": "Вузол",
+      "variant": "default"
+    },
+    {
+      "id": "version-operator",
+      "from": "version",
+      "to": "operator",
+      "label": "Версія",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Підключення",
+      "items": [
+        "План ґрунтується на конкретній версії реєстру.",
+        "За конфлікту версій план потрібно звірити заново."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Походження даних",
+      "items": ["Вимірювання потребує однозначної прив’язки до сигналу.", "Звірте конфігурацію на час події."]
+    },
+    {
+      "dot": "amber",
+      "title": "Чи працює збір",
+      "items": [
+        "Готовність сервісу не гарантує справності всіх каналів.",
+        "Додатково перевірте час останнього запису."
+      ]
+    }
+  ]
+}

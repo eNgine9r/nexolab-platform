@@ -189,6 +189,25 @@
   },
   "work_packages": [
     {
+      "issue": 2492,
+      "title": "System architecture and full warning register",
+      "branch": "dev/2492-architecture-audit",
+      "lifecycle": "completed",
+      "depends_on": [
+        2489
+      ],
+      "scope": "Developer evidence only. No product change or activation.",
+      "evidence": {
+        "source": "69fb40e948374bbb0dede6006256fed283a08750",
+        "register": "docs/audits/archify-69fb40e9.md",
+        "checks": {
+          "static": "Archify 3.3.5 on 803 files. 156 unique warnings in 120 files matched across Git and per-language runs. P1 29, P2 101, P3 26. These are review priorities, not confirmed defects.",
+          "maps": "Seven views delivered locally with verified source provenance. See PR for hosted browser checks.",
+          "local": "21 development tests, 18 isolated replay tests, 4 session statistics cases, 5 isolated SQLite bucket cases. No hardware acceptance."
+        }
+      }
+    },
+    {
       "issue": 2487,
       "title": "Retire the assistant-only update and verify a combined frontend with doors",
       "branch": "docs/2487-combined-frontend-release",

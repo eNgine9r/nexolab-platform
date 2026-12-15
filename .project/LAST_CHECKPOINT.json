@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T08:00:00Z",
+  "timestamp": "2026-12-15T08:16:14Z",
   "actor": "Claude",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Rechecked the combined candidate 4d811f8e before the owner's separate decision. Live UI f28456d8 and its rollback ZIP are unchanged. Nothing was installed.",
+  "event": "Mapped seven NEXOLAB views and triaged the Archify baseline in #2492. No change to the installed release or pending approval. Rechecked the combined candidate 4d811f8e before the owner's separate decision. Live UI f28456d8 and its rollback ZIP are unchanged. Nothing was installed.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -7193,5 +7193,24 @@
     "package": "Independent download of artifact 16853292720 on the Pi: SHA-256 d705a92a… match, ZIP CRC OK, source 4d811f8e and build YncOPt5JIelT-87T4OxOA match, linux/arm64, Node 22.23.1, both contracts same-origin with local auth and external_https_stage=false, 12/12 internal checksums. Kept in a private cache directory, not in the operator inbox.",
     "pr_2475": "Closed without merge; branch kept as a negative control.",
     "not_done": "No broker preparation, staging into the operator inbox, activation, signed-in use, WAN isolation or hardware check."
+  },
+  "archify_2492": {
+    "issue": 2492,
+    "title": "System architecture and full warning register",
+    "branch": "dev/2492-architecture-audit",
+    "lifecycle": "completed",
+    "depends_on": [
+      2489
+    ],
+    "scope": "Developer evidence only. No product change or activation.",
+    "evidence": {
+      "source": "69fb40e948374bbb0dede6006256fed283a08750",
+      "register": "docs/audits/archify-69fb40e9.md",
+      "checks": {
+        "static": "Archify 3.3.5 on 803 files. 156 unique warnings in 120 files matched across Git and per-language runs. P1 29, P2 101, P3 26. These are review priorities, not confirmed defects.",
+        "maps": "Seven views delivered locally with verified source provenance. See PR for hosted browser checks.",
+        "local": "21 development tests, 18 isolated replay tests, 4 session statistics cases, 5 isolated SQLite bucket cases. No hardware acceptance."
+      }
+    }
   }
 }

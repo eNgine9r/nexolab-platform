@@ -1,0 +1,514 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEXOLAB · Події та відновлення",
+    "subtitle": "Тривоги, доставка звітів і резервні копії · Наявність процедури не підтверджує її виконання",
+    "locale": "uk",
+    "output": "continuity.html",
+    "feedback_links": false,
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/eNgine9r/nexolab-platform",
+      "revision": "69fb40e948374bbb0dede6006256fed283a08750"
+    },
+    "views": [
+      {
+        "id": "view1",
+        "label": "Локальна тривога",
+        "focus": ["event", "rules", "log"],
+        "note": "Журнал фіксує переходи тривог."
+      },
+      {
+        "id": "view2",
+        "label": "Доставка звіту",
+        "focus": ["event", "daily", "snapshot", "telegram"],
+        "note": "Добові звіти мають власний розклад."
+      },
+      {
+        "id": "view3",
+        "label": "Втрата носія",
+        "focus": ["archive", "verify", "local", "copy", "restore", "receipt"],
+        "note": "Перевірка архіву та повне відновлення дають різні докази."
+      }
+    ],
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": {
+          "label": "Обладнання"
+        },
+        "backend": {
+          "label": "Обробка"
+        },
+        "frontend": {
+          "label": "Інтерфейс"
+        },
+        "database": {
+          "label": "Сховища"
+        },
+        "messagebus": {
+          "label": "Доставка"
+        }
+      }
+    },
+    "translations": {
+      "page.title": "{title}",
+      "diagram.description.architecture": "NEXOLAB · Події та відновлення",
+      "node.focus": "Виділити {label}",
+      "node.focus.detail": "Виділити {label}, {detail}",
+      "node.context.architecture": "Компонент системи",
+      "legend.title": "Позначення",
+      "viewer.kind.frontend": "Інтерфейс",
+      "viewer.kind.backend": "Обробка",
+      "viewer.kind.database": "Сховище",
+      "viewer.kind.messagebus": "Доставка",
+      "viewer.kind.external": "Обладнання",
+      "viewer.toolbar.actions": "Дії зі схемою",
+      "viewer.diagnosis.button": "Аналіз коду",
+      "viewer.diagnosis.title": "Аналіз архітектури",
+      "viewer.diagnosis.local": "Archify виконує аналіз локально",
+      "viewer.theme.toggle.title": "Змінити тему (T)",
+      "viewer.theme.toggle": "Змінити тему",
+      "viewer.theme.dark": "Темна",
+      "viewer.theme.light": "Світла",
+      "viewer.preset.choose": "Вибрати стиль",
+      "viewer.preset.choose.title": "Змінити стиль (S)",
+      "viewer.preset.style": "Стиль",
+      "viewer.preset.menu": "Вигляд схеми",
+      "viewer.preset.classic": "Класичний",
+      "viewer.preset.classic.short": "Класичний",
+      "viewer.preset.flow": "Потік",
+      "viewer.preset.blueprint": "Креслення",
+      "viewer.preset.editorial": "Публікація",
+      "viewer.motion.live": "Рух",
+      "viewer.motion.still": "Пауза",
+      "viewer.motion.pause": "Зупинити анімацію",
+      "viewer.motion.resume": "Відновити анімацію",
+      "viewer.present.enter": "Розпочати показ",
+      "viewer.present.enter.title": "Режим показу (F)",
+      "viewer.present.exit": "Завершити показ",
+      "viewer.present.exit.title": "Завершити показ (F або Esc)",
+      "viewer.present.present": "Показ",
+      "viewer.present.exit.label": "Вийти",
+      "viewer.export.button": "Експорт",
+      "viewer.export.button.title": "Експортувати схему (E)",
+      "viewer.export.diagram": "Експортувати схему",
+      "viewer.export.menu": "Експорт",
+      "viewer.export.share": "Поділитися",
+      "viewer.guide.title": "Як дослідити систему",
+      "viewer.guide.open": "Відкрити довідку",
+      "viewer.guide.close": "Закрити довідку",
+      "viewer.guide.shortcuts": "Комбінації клавіш",
+      "viewer.guide.shortcut.export": "Експорт",
+      "viewer.guide.shortcut.theme": "Тема",
+      "viewer.guide.shortcut.style": "Стиль",
+      "viewer.guide.shortcut.reset": "Скинути",
+      "viewer.guide.shortcut.zoomIn": "Збільшити",
+      "viewer.guide.shortcut.zoomOut": "Зменшити",
+      "viewer.guide.shortcut.close": "Закрити",
+      "viewer.finder.title": "Знайти вузол",
+      "viewer.finder.placeholder": "Назва або код вузла",
+      "viewer.finder.search": "Знайти вузол на схемі",
+      "viewer.passport.evidence": "Джерела в репозиторії",
+      "viewer.passport.verified": "Перевірене джерело",
+      "viewer.passport.close": "Закрити опис вузла",
+      "viewer.passport.relations": "Зв’язки",
+      "viewer.passport.relations.show": "Показати зв’язки",
+      "viewer.passport.relations.hide": "Приховати зв’язки",
+      "viewer.passport.relations.list": "Зв’язки вузла",
+      "viewer.passport.relationship.count.one": "Зв’язків — {count}",
+      "viewer.passport.relationship.count.other": "Зв’язків — {count}",
+      "viewer.passport.relationship.group.out": "Вихідні",
+      "viewer.passport.relationship.group.in": "Вхідні",
+      "viewer.passport.sourceCount.one": "Джерела ({count})",
+      "viewer.passport.sourceCount.other": "Джерела ({count})",
+      "viewer.passport.repository.open": "Переглянути версію {revision}",
+      "viewer.passport.source.open": "Відкрити {path} у версії {revision}",
+      "viewer.passport.source.openLink": "Відкрити ↗",
+      "viewer.route.eyebrow": "Маршрут",
+      "viewer.route.start": "Виберіть початок маршруту",
+      "viewer.route.pickTwo": "Виберіть два вузли",
+      "viewer.route.pickOne": "Виберіть вузол на схемі",
+      "viewer.route.traced": "Маршрут",
+      "viewer.route.instructions": "Виберіть початок і кінець. Маршрут пролягає за стрілками.",
+      "viewer.lens.title": "Порівняти ролі компонентів"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 3,
+    "cellW": 196,
+    "cellH": 78,
+    "gapX": 112,
+    "gapY": 72
+  },
+  "components": [
+    {
+      "id": "event",
+      "type": "database",
+      "label": "Подія в БД",
+      "sublabel": "Після запису",
+      "explanation": "Правила застосовуються після збереження показника. Обробка помилок після запису відрізняється від повторної вставки показника.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 213,
+          "end_line": 228,
+          "label": "Подія в БД · main.py"
+        },
+        {
+          "path": "services/telemetry-service/app/ingestion.py",
+          "line": 478,
+          "end_line": 508,
+          "label": "Подія в БД · ingestion.py"
+        }
+      ],
+      "row": 0,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "rules",
+      "type": "backend",
+      "label": "Правила тривог",
+      "sublabel": "Контекст і поріг",
+      "explanation": "Сервіс вибирає застосовні правила й оцінює стан. Перевірте повторення тієї самої події та повернення в допустимий діапазон.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/alerts/processor.py",
+          "line": 67,
+          "end_line": 93,
+          "label": "Правила тривог · processor.py"
+        },
+        {
+          "path": "services/telemetry-service/app/alerts/processor.py",
+          "line": 176,
+          "end_line": 212,
+          "label": "Правила тривог · processor.py"
+        }
+      ],
+      "row": 0,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "log",
+      "type": "frontend",
+      "label": "Журнал тривог",
+      "sublabel": "Історія й реакція",
+      "explanation": "Оператор читає історію, переходи та докази. Підтвердження і закриття є окремими операціями API.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/alerts/api.py",
+          "line": 228,
+          "end_line": 257,
+          "label": "Журнал тривог · api.py"
+        },
+        {
+          "path": "services/telemetry-service/app/alerts/api.py",
+          "line": 276,
+          "end_line": 320,
+          "label": "Журнал тривог · api.py"
+        }
+      ],
+      "row": 0,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "daily",
+      "type": "backend",
+      "label": "Добовий звіт",
+      "sublabel": "Профіль і час",
+      "explanation": "Планувальник відбирає ввімкнені профілі та визначає належний час за часовою зоною. Окремо перевіряйте профілі вилученого обладнання.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/daily_reports/service.py",
+          "line": 65,
+          "end_line": 108,
+          "label": "Добовий звіт · service.py"
+        },
+        {
+          "path": "services/telemetry-service/app/daily_reports/repository.py",
+          "line": 965,
+          "end_line": 990,
+          "label": "Добовий звіт · repository.py"
+        }
+      ],
+      "row": 1,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "snapshot",
+      "type": "database",
+      "label": "Знімки звітів",
+      "sublabel": "API організації",
+      "explanation": "Збережені добові звіти доступні через API. Клієнт шлюзу вибирає сторінки знімків, а не довільні події тривог.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/daily_reports/api.py",
+          "line": 195,
+          "end_line": 225,
+          "label": "Знімки звітів · api.py"
+        },
+        {
+          "path": "services/telegram-gateway/app/backend.py",
+          "line": 158,
+          "end_line": 177,
+          "label": "Знімки звітів · backend.py"
+        }
+      ],
+      "row": 1,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "telegram",
+      "type": "external",
+      "label": "Telegram",
+      "sublabel": "Опція · потрібна мережа",
+      "explanation": "Шлюз використовує власну чергу SQLite, контролює адресата й повторні спроби. Невідому доставку не прирівнюйте до успішної.",
+      "sources": [
+        {
+          "path": "services/telegram-gateway/app/service.py",
+          "line": 131,
+          "end_line": 175,
+          "label": "Telegram · service.py"
+        },
+        {
+          "path": "services/telegram-gateway/app/outbox.py",
+          "line": 35,
+          "end_line": 64,
+          "label": "Telegram · outbox.py"
+        },
+        {
+          "path": "services/telegram-gateway/app/service.py",
+          "line": 179,
+          "end_line": 218,
+          "label": "Telegram · service.py"
+        }
+      ],
+      "row": 1,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "archive",
+      "type": "database",
+      "label": "Архів",
+      "sublabel": "Зашифрований набір",
+      "explanation": "Перед створенням копії потрібно звірити склад і межі захоплення даних. Архів без перевірки відновлення не дає гарантій.",
+      "sources": [
+        {
+          "path": "docs/operations/backup-lite.md",
+          "line": 7,
+          "end_line": 17,
+          "label": "Архів · backup-lite.md"
+        }
+      ],
+      "row": 2,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "verify",
+      "type": "backend",
+      "label": "Перевірка архіву",
+      "sublabel": "Цілісність потоку",
+      "explanation": "Звіряють автентичність усього зашифрованого потоку. За помилки процедуру слід зупинити й зберегти попередні копії.",
+      "sources": [
+        {
+          "path": "docs/operations/backup-lite.md",
+          "line": 9,
+          "end_line": 17,
+          "label": "Перевірка архіву · backup-lite.md"
+        }
+      ],
+      "row": 2,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "local",
+      "type": "backend",
+      "label": "Локальна проба",
+      "sublabel": "Нові томи",
+      "explanation": "Відновлення на тому самому хості дає обмежений доказ. Воно не підтверджує доступність даних після втрати носія.",
+      "sources": [
+        {
+          "path": "docs/operations/backup-lite.md",
+          "line": 19,
+          "end_line": 30,
+          "label": "Локальна проба · backup-lite.md"
+        }
+      ],
+      "row": 2,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "receipt",
+      "type": "database",
+      "label": "Доказ відновлення",
+      "sublabel": "Результат перевірки",
+      "explanation": "Перевіряють відповідність маніфесту, стан сховищ і квитанцію. Актуальність доказів зі стенда слід перевіряти окремо.",
+      "sources": [
+        {
+          "path": "docs/operations/dr-isolated-restore-1632.md",
+          "line": 41,
+          "end_line": 63,
+          "label": "Доказ відновлення · dr-isolated-restore-1632.md"
+        }
+      ],
+      "row": 3,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "restore",
+      "type": "backend",
+      "label": "Ізольована проба",
+      "sublabel": "Інший комп’ютер",
+      "explanation": "Відновлення виконують окремо від робочої мережі на свіжих ресурсах. Потрібні перевірка носія та підтверджена ізоляція.",
+      "sources": [
+        {
+          "path": "docs/operations/dr-isolated-restore-1632.md",
+          "line": 24,
+          "end_line": 43,
+          "label": "Ізольована проба · dr-isolated-restore-1632.md"
+        }
+      ],
+      "row": 3,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "copy",
+      "type": "external",
+      "label": "Окремий носій",
+      "sublabel": "Звірка SHA-256",
+      "explanation": "Окрема копія потребує налаштованого носія. Перевіряють незалежність від джерела і читають назад записані байти.",
+      "sources": [
+        {
+          "path": "docs/operations/dr-offdevice-copy-1631.md",
+          "line": 13,
+          "end_line": 27,
+          "label": "Окремий носій · dr-offdevice-copy-1631.md"
+        },
+        {
+          "path": "docs/operations/backup-lite.md",
+          "line": 10,
+          "end_line": 14,
+          "label": "Окремий носій · backup-lite.md"
+        }
+      ],
+      "row": 3,
+      "col": 2,
+      "size": [192, 76]
+    }
+  ],
+  "connections": [
+    {
+      "id": "event-rules",
+      "from": "event",
+      "to": "rules",
+      "label": "Тригер",
+      "variant": "default"
+    },
+    {
+      "id": "rules-log",
+      "from": "rules",
+      "to": "log",
+      "label": "Переходи",
+      "variant": "emphasis"
+    },
+    {
+      "id": "event-daily",
+      "from": "event",
+      "to": "daily",
+      "label": "Вибірка",
+      "variant": "default"
+    },
+    {
+      "id": "daily-snapshot",
+      "from": "daily",
+      "to": "snapshot",
+      "label": "Знімок",
+      "variant": "default"
+    },
+    {
+      "id": "snapshot-telegram",
+      "from": "snapshot",
+      "to": "telegram",
+      "label": "За умов",
+      "variant": "default"
+    },
+    {
+      "id": "event-archive",
+      "from": "event",
+      "to": "archive",
+      "label": "У складі",
+      "variant": "default"
+    },
+    {
+      "id": "archive-verify",
+      "from": "archive",
+      "to": "verify",
+      "label": "Звірка",
+      "variant": "default"
+    },
+    {
+      "id": "verify-local",
+      "from": "verify",
+      "to": "local",
+      "label": "Проба",
+      "variant": "default"
+    },
+    {
+      "id": "local-copy",
+      "from": "local",
+      "to": "copy",
+      "label": "За умов",
+      "variant": "default"
+    },
+    {
+      "id": "copy-restore",
+      "from": "copy",
+      "to": "restore",
+      "label": "Читання",
+      "variant": "default"
+    },
+    {
+      "id": "restore-receipt",
+      "from": "restore",
+      "to": "receipt",
+      "label": "Результат",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Локальна тривога",
+      "items": ["Журнал фіксує переходи тривог.", "Зіставте час вимірювання з часом підтвердження."]
+    },
+    {
+      "dot": "emerald",
+      "title": "Доставка звіту",
+      "items": [
+        "Добові звіти мають власний розклад.",
+        "Відмова Telegram не повинна зупиняти локальне опитування."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Втрата носія",
+      "items": [
+        "Перевірка архіву та повне відновлення дають різні докази.",
+        "Копію й ключ зберігають окремо. Перевіряйте дату останнього відновлення."
+      ]
+    }
+  ]
+}
