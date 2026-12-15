@@ -1,3 +1,7 @@
+## 2026-12-15 — Monitoring Pi door release (#2471, #2481, #2483)
+
+**Monitoring installation resolved.** The owner chose a door update without a new backup. The UI and API now run on 0039. The previously proposed 0046 release remains subject to its recovery gates. The assistant-only build would remove the door workspace. Commission the separate stand in #2464 and #2467 only when available and approved. Keep 052e4b49 and 75ceb465 for rollback. Reconcile the recovery image pin before future Backup Lite use. Rebuild any subsequent shared frontend with the door features included.
+
 ## 2026-12-15 — Doors on schema 0039 (#2481, #2471)
 
 The migration release to 0046 remains blocked under ADR 0014. The owner selected a code-only release without a new backup for the doors update. The replacement API preserves 0039. Exact-head CI and monitored activation remain. Do not install the assistant-only frontend over a live door workspace. Reconcile the recovery image pin before a future Backup Lite run. #2464 and #2467 remain open for the separate stand.

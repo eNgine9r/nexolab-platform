@@ -46,10 +46,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "tPrfbFJF51dWu7K69_eRA",
-    "frontend_release": "Compact navigation on shared LAN and Google-protected UI at 052e4b49 build tPrfbFJF51dWu7K69_eRA (#2460)",
-    "frontend_rollback_release": "Previous shared UI c97d16c9ac6a963fbb6eaec93611e3da68dabfa2 build AIMkWFI58z2hZ09x2omDA",
-    "frontend_runtime_evidence": "Operator Broker preview 1186 and activation 1188 passed. Matching frontend identities, protected anonymous endpoints and healthy collector and telemetry at 2026-12-14T13:15:52Z.",
+    "frontend_build_id": "SG9lEGodrgerwVgLkp0rl",
+    "frontend_release": "Відкривання дверей on the shared LAN and Google-protected UI, f28456d8 (#2471, #2481).",
+    "frontend_rollback_release": "Previous shared UI 052e4b49 with compact navigation, build tPrfbFJF51dWu7K69_eRA",
+    "frontend_runtime_evidence": "DOORS_0039_GREEN 05:31:21 UTC. Shared UI preview 1201 and activation 1202 at 05:31:49 UTC. Health ready and queue empty. In the four minutes 05:29–05:33 UTC each of 30 streams had 24 distinct timestamps, 720 samples in total. All 12 peers retained their identities and uptime.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -69,10 +69,14 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
-    "frontend_https_build_id": "tPrfbFJF51dWu7K69_eRA",
+    "frontend_source_sha": "f28456d8a1de909bc1d857d9a4df216c0b757858",
+    "frontend_https_build_id": "SG9lEGodrgerwVgLkp0rl",
     "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
-    "frontend_https_source_sha": "052e4b498cb82937cd02be48e9070bd4e621ddbb"
+    "frontend_https_source_sha": "f28456d8a1de909bc1d857d9a4df216c0b757858",
+    "telemetry_release_recipe_sha": "c919ae0bcb474848b5b05227c7d94524568bf6f1",
+    "telemetry_release_image_id": "sha256:b182b7a1802bb85d8c97c3472f490a7cbd0f7f0112420d39238274be7fba00a8",
+    "telemetry_schema_revision": "20261116_0039",
+    "telemetry_base_sha": "75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045"
   },
   "selection": {
     "active_work_package": {
@@ -190,19 +194,31 @@
   },
   "work_packages": [
     {
+      "issue": 2483,
+      "title": "Reconcile the door monitoring release and rollback evidence",
+      "branch": "docs/2483-doors-site-receipt",
+      "lifecycle": "completed",
+      "depends_on": [
+        2471,
+        2481
+      ],
+      "scope": "Canonical state only. Record runtime identities and deferred commissioning."
+    },
+    {
       "issue": 2481,
       "title": "Door programme release on the installed Telemetry schema",
       "branch": "release/2481-doors-schema-0039",
-      "lifecycle": "review",
+      "lifecycle": "completed",
       "depends_on": [
         2472
       ],
       "scope": "Build and verify the session API layer on 75ceb465. Keep schema 0039 and the approved shared UI. No new data backup, migrations, live programme edits or hardware acceptance.",
       "evidence": {
-        "software": "192 session tests, 4 local TLS browser flows, 25 release tests and isolated ARM64 checks passed.",
-        "site": "Protected UI prepared, broker receipt 1201. Image-only plan verified on schema 0039. Live switch pending.",
-        "hardware": "unverified"
-      }
+        "software": "PR #2482 head a8f7c4f7 passed CI 49469481343 and Telemetry service 49469481284. Seven successful jobs, two conditional skips, zero unresolved review threads.",
+        "site": "DOORS_0039_GREEN 05:31:21 UTC. Shared UI preview 1201 and activation 1202 at 05:31:49 UTC. Health ready and queue empty. In the four minutes 05:29–05:33 UTC each of 30 streams had 24 distinct timestamps, 720 samples in total. All 12 peers retained their identities and uptime.",
+        "hardware": "unverified, deferred under #2464 and #2467"
+      },
+      "pull_request": 2482
     },
     {
       "issue": 2472,
@@ -219,12 +235,12 @@
       "issue": 2471,
       "branch": "docs/2471-doors-installation-checkpoint",
       "evidence": {
-        "software": "Isolated UI f28456d8 paired with the c919ae0b recipe on 75ceb465.",
-        "site": "The 0046 migration path remains blocked. The 0039 session-only path passed preflight and protected UI preview.",
-        "hardware": "unverified"
+        "software": "PR #2482 head a8f7c4f7 passed CI 49469481343 and Telemetry service 49469481284. Seven successful jobs, two conditional skips, zero unresolved review threads.",
+        "site": "DOORS_0039_GREEN 05:31:21 UTC. Shared UI preview 1201 and activation 1202 at 05:31:49 UTC. Health ready and queue empty. In the four minutes 05:29–05:33 UTC each of 30 streams had 24 distinct timestamps, 720 samples in total. All 12 peers retained their identities and uptime.",
+        "hardware": "unverified, deferred under #2464 and #2467"
       },
       "title": "Install the approved door feature on the monitoring host",
-      "lifecycle": "in_progress",
+      "lifecycle": "completed",
       "depends_on": [
         2472
       ],
