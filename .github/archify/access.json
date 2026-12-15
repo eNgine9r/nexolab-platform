@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/eNgine9r/nexolab-platform",
-      "revision": "94a3ae155416e41435ad5298a6391927f4ff26ce"
+      "revision": "edf76160d5bda452ecf1a61e3b34bc6e943a29fc"
     },
     "views": [
       {
@@ -149,7 +149,7 @@
       "type": "external",
       "label": "Вхід Google",
       "sublabel": "Зовнішній профіль",
-      "explanation": "Вхід через зовнішній шлюз потребує інтернету й прив’язки до наявного локального облікового запису. Розгортання слід звіряти окремо.",
+      "explanation": "Вхід через зовнішній шлюз потребує інтернету й прив’язки до наявного локального облікового запису. Після входу відкривається та сама сторінка. Розгортання слід звіряти окремо.",
       "sources": [
         {
           "path": "docs/operations/google-single-sign-on.md",
@@ -162,6 +162,12 @@
           "line": 120,
           "end_line": 147,
           "label": "Вхід Google · google_bridge.py"
+        },
+        {
+          "path": "src/features/security/login-navigation.ts",
+          "line": 48,
+          "end_line": 51,
+          "label": "Вхід Google · login-navigation.ts"
         }
       ],
       "row": 0,
@@ -207,8 +213,8 @@
       "sources": [
         {
           "path": "src/hooks/use-dashboard-security.ts",
-          "line": 207,
-          "end_line": 245,
+          "line": 212,
+          "end_line": 250,
           "label": "Оператор LAN · use-dashboard-security.ts"
         },
         {
