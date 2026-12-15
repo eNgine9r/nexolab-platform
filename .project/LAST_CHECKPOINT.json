@@ -3,8 +3,8 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T10:33:36Z",
-  "actor": "Codex",
+  "timestamp": "2026-12-15T14:44:55Z",
+  "actor": "Claude",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",
@@ -75,7 +75,35 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Installed the combined doors and contextual assistant frontend 4d811f8e on LAN and :443 with the owner's approval (receipts 1207, 1208). Post-release reads and telemetry continuity passed. Rollback to f28456d8 is available.",
+  "event": "Issue #2505 is in review: an opt-in remembered browser for local sign-in (ADR 0015, Proposed), switched off by default. Nothing was installed. The active UI stays 29de6cb2 / UJ7xc4SSKuMKz86icnf8U from the owner-approved switch at 12:09:15 UTC on 15 December 2026 (receipts 1216 and 1217).",
+  "shared_frontend_2499": {
+    "verified_head_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
+    "checks": {
+      "ci": "CI 49531278497 passed 2,970 tests, the build and the merge gate. Exact-head review was clean. Archify 49531279142 and the release comparison retained all 36 routes and nine door signals.",
+      "browser": "Test Sessions 49531279221 passed 5 scenarios. Authenticated dashboard 49531286847 passed 54 scenarios including responsive launcher geometry, plus the acquisition invariant.",
+      "pi": "On the Pi, verified the ARM64 artifact from run 49531281529 and its predecessor independently. All 12 artifact checksums and 17,828 runtime files per ZIP passed. The dependencies, same-origin settings and local auth match."
+    },
+    "artifact_sha256": "58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267",
+    "build": "UJ7xc4SSKuMKz86icnf8U",
+    "outcome": "The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026.",
+    "site": "Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.",
+    "work_package": 2499,
+    "record_issue": 2501,
+    "rollback": "Verified recovery target 0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5 / FMbB4_L4DnweKHLgs4ZWR, ZIP 8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e. Its release directory and matching ZIP remain available. No rollback was needed.",
+    "live_source": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
+    "live_build": "UJ7xc4SSKuMKz86icnf8U",
+    "live_zip": "58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267",
+    "installation": {
+      "date_utc": "2026-12-15",
+      "prepare_receipt": 1216,
+      "execute_receipt": 1217,
+      "approval": "One-time owner approval for this frontend only.",
+      "assets": "All 13 LAN pages returned 200. Each local listener served 16 scripts and 2 stylesheets for /doors and /assistant. Both sets contained the fixed launcher and the direct stand UI.",
+      "access": "HTTPS root returned 200 and protected routes redirected to sign-in (302). Anonymous session, bridge and assistant reads returned 401. The LAN telemetry WebSocket upgraded with 101.",
+      "telemetry": "Agent samples advanced from 1,071,526 to 1,071,591 to 1,071,627 across the switch. Uptime increased, the queue stayed empty at each check and MQTT stayed connected. At 12:10:13 UTC the sample count was 1,071,801 and the telemetry service remained healthy and ready."
+    },
+    "installation_record_issue": 2503
+  },
   "assistant_launcher_2497": {
     "timestamp": "2026-12-15T11:08:51Z",
     "actor": "Codex",
@@ -156,10 +184,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "YncOPt5JIelT-87T4OxOA",
-    "frontend_release": "Doors and «AI Асистент» on the shared LAN and Google-protected UI, 4d811f8e (#2487).",
-    "frontend_rollback_release": "Previous shared UI f28456d8 with the door workspace, build SG9lEGodrgerwVgLkp0rl, ZIP 841ebb25bc31aeecd7824e45f0792deb5d88a9500e36eb5bed8c5115104d2a32. Never 052e4b49 or ddcabca8.",
-    "frontend_runtime_evidence": "2026-12-15: deploy.https-frontend prepare 1207 PREPARE_PASS, execute 1208 GREEN at 09:03:35 UTC. Identity on the LAN gateway and port 3105, 13 pages and 20 assets 200, anonymous session and assistant routes 401, :443 sign-in redirect, WebSocket 101. Device Agent about 3 samples/s across the switch, queue 0.",
+    "frontend_build_id": "UJ7xc4SSKuMKz86icnf8U",
+    "frontend_release": "Assistant launcher fix and direct door controls with freshness and receipt checks, 29de6cb2 (#2499).",
+    "frontend_rollback_release": "Verified recovery target 0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5 / FMbB4_L4DnweKHLgs4ZWR, ZIP 8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e. Its release directory and matching ZIP remain available. No rollback was needed.",
+    "frontend_runtime_evidence": "The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026. See docs/operations/contextual-assistant-release-package.md, shared UI #2499.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -179,10 +207,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
-    "frontend_https_build_id": "YncOPt5JIelT-87T4OxOA",
+    "frontend_source_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
+    "frontend_https_build_id": "UJ7xc4SSKuMKz86icnf8U",
     "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
-    "frontend_https_source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
+    "frontend_https_source_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
     "telemetry_release_recipe_sha": "c919ae0bcb474848b5b05227c7d94524568bf6f1",
     "telemetry_release_image_id": "sha256:b182b7a1802bb85d8c97c3472f490a7cbd0f7f0112420d39238274be7fba00a8",
     "telemetry_schema_revision": "20261116_0039",
@@ -5979,7 +6007,7 @@
       }
     }
   ],
-  "next_action": "Before a UI release reconcile the #2495 door workflow and /doors/link with the current installed source. Recheck the rollback target and obtain separate approval. Signed-in operator checks of «AI Асистент» and «Відкривання дверей» per docs/operations/contextual-assistant-release-package.md. WAN isolation (A6), stand commissioning (#2464, #2467) and the #2442 LAN node decision stay separate.",
+  "next_action": "Owner decisions for #2505 before any activation: the trust period (30 days proposed) and the gate window for remembered browsers. Then the checks in docs/operations/trusted-browser-release-plan.md. Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7247,9 +7275,42 @@
     "unchanged": "backend, database, Device Agent, hardware, network, grants",
     "open": "signed-in operator checks (the package's eight questions, door menu), phone use, WAN isolation A6, physical commissioning #2464 #2467, #2442 LAN node decision, removal of superseded ZIP d58b9b78… needs approval"
   },
-  "doors_direct_2495": {
-    "issue": 2495,
-    "scope": "Door stand workspace and authenticated link route",
-    "stage": "Branch verification. No physical acceptance."
+  "trusted_browsers_2505": {
+    "issue": 2505,
+    "title": "Remember a personal browser and restore access to monitoring after idle time",
+    "branch": "feat/2505-trusted-browser-sessions",
+    "lifecycle": "review",
+    "status": "Prepared and switched off. Nothing installed.",
+    "decision": "docs/adr/0015-remembered-browsers-for-local-sign-in.md (Proposed)",
+    "cause": {
+      "site": "Unconfirmed. One 10-minute log window with a healthy session is the only site evidence readable without credentials.",
+      "reproduced": [
+        "Both tokens live only in the tab, so a closed browser has nothing to continue with.",
+        "The server session ends after 8 idle hours.",
+        "By the repository policy the Google gate cookie ends after 2 idle hours."
+      ]
+    },
+    "mechanism": {
+      "cookie": "__Host-nexolab_device, Secure, HttpOnly, SameSite=Strict, Path=/, no Domain, Max-Age equal to the time left",
+      "server": "security_trusted_devices: hash of the rotating secret, account, entry origin, sign-in method, absolute expiry, revocation",
+      "migration": "20261215_0047, additive and reversible",
+      "policy": "AUTH_LOCAL_TRUSTED_DEVICE_SECONDS, 0 (off) by default, at most 2592000",
+      "return_address": "/login/google?returnTo=<path inside the site>, kept by the tab for ten minutes; the candidate gateway keeps the target of a signed-out navigation in __Host-nexolab_return and hands it back after the callback",
+      "gateway_sign_in": "A same-origin probe with redirect: manual tells an entry gateway that asks for its own sign-in from a lost connection; the same address is loaded at most once in five minutes per tab",
+      "gate_window": "Prepared, not active: the candidate gateway keeps a two-hour idle rule with the signed marker __Host-nexolab_recent and lets only a remembered browser's restore pass without it; the policy checker accepts cookie_expire of 24 to 720 hours only with --remembered-browser-hours"
+    },
+    "evidence": {
+      "local": "Telemetry Service tests on SQLite passed, including a service restart between sign-in and restore. Gateway, relay, activity-marker, policy-checker and entry-check tests passed.",
+      "ci": "See the pull request for the exact head. The browser acceptance runs the real interface on one HTTPS address in the Chromium and WebKit engines with desktop and phone profiles.",
+      "site": "Read without credentials on 2026-12-15: backend 75ceb465 at schema 20261116_0039; frontend 29de6cb2 on both entries; the HTTPS gateway answers a signed-out request with a redirect and keeps the requested address."
+    },
+    "open": [
+      "Owner decision: trust period.",
+      "Owner decision: gate window for remembered browsers. Until then one Google action after 2 idle hours remains, then the same graph opens without the local password.",
+      "Plain-HTTP LAN entry keeps the ordinary session.",
+      "Unverified: sign-in after a night on the site, real Google sign-in and renewal, a physical phone and installed Safari, Chrome and Edge, a browser set to block cookies, LAN without the WAN.",
+      "The existing external gateway on the Raspberry Pi: cookie relay on /api/v1/auth/ unverified; the first sign-in with the choice on that entry answers it."
+    ],
+    "release": "docs/operations/trusted-browser-release-plan.md. The backend release runs migrations 0040-0047 from the site's 0039 and follows the backend release gates. A frontend release must also contain the installed 29de6cb2."
   }
 }

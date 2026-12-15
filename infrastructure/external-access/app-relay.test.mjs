@@ -157,6 +157,67 @@ test("pins origin and preserves local access, request body and dashboard headers
   }
 });
 
+test("#2505 carries only the device cookie, only on a marked route, only with its exact attributes", async (t) => {
+  const device = "__Host-nexolab_device=v1.0f8fad5b-d9cb-469f-a165-70867728950e." + "s".repeat(64);
+  const strict = "; Max-Age=2591000; Path=/; Secure; HttpOnly; SameSite=Strict";
+  const rotated = "__Host-nexolab_device=v1.0f8fad5b-d9cb-469f-a165-70867728950e." + "r".repeat(64) + strict;
+  const cleared = "__Host-nexolab_device=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict";
+  let inbound;
+  const application = (req, res) => {
+    inbound = req;
+    res.writeHead(200, {
+      "set-cookie": [
+        rotated,
+        cleared,
+        "application=never; Path=/; Secure; HttpOnly; SameSite=Strict",
+        rotated + "; Domain=edge.example.test",
+        rotated.replace("; Secure", ""),
+        rotated.replace("; HttpOnly", ""),
+        rotated.replace("SameSite=Strict", "SameSite=Lax"),
+        rotated.replace("SameSite=Strict", "SameSite=None"),
+        rotated.replace("Path=/", "Path=/api"),
+        rotated.replace("Max-Age=2591000", "Max-Age=2592001"),
+        rotated.replace("; Max-Age=2591000", ""),
+        rotated.replace("; Max-Age=2591000", "; Expires=Wed, 01 Jan 2031 00:00:00 GMT"),
+        rotated + "; Secure",
+        rotated.replace("r".repeat(64), "short"),
+        "__Host-nexolab_device=not-a-secret" + strict,
+        "__Host-nexolab_device=kept; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Strict",
+        "__Secure-nexolab_device=v1.0f8fad5b-d9cb-469f-a165-70867728950e." + "r".repeat(64) + strict,
+      ],
+    });
+    res.end();
+  };
+  const marked = await gateway(t, createServer(application), { deviceCookie: true });
+
+  const result = await post(marked, { cookie: "gateway=private; " + device + "; other=1" });
+
+  // The secret reaches the application alone: no gateway session, no other cookie.
+  assert.equal(inbound.headers.cookie, device);
+  assert.deepEqual(result.headers["set-cookie"], [
+    "gateway=keep; HttpOnly",
+    "another=keep; HttpOnly",
+    rotated,
+    cleared,
+  ]);
+
+  for (const ambiguous of [
+    device + "; " + device,
+    "__Host-nexolab_device=v1.not-a-uuid." + "s".repeat(64),
+    "__Host-nexolab_device=",
+    "gateway=private",
+  ]) {
+    await post(marked, { cookie: ambiguous });
+    assert.equal(inbound.headers.cookie, undefined);
+  }
+
+  // Everywhere else the relay stays what it was: no cookie in, no cookie out.
+  const unmarked = await gateway(t, createServer(application));
+  const plain = await post(unmarked, { cookie: device });
+  assert.equal(inbound.headers.cookie, undefined);
+  assert.deepEqual(plain.headers["set-cookie"], ["gateway=keep; HttpOnly", "another=keep; HttpOnly"]);
+});
+
 test("issues its own session hint only on the indicated 401, stripping forged assertions", async (t) => {
   for (const [status, sessionHint, expected] of [
     [401, true, "required"],

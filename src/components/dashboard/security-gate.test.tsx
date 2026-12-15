@@ -5,8 +5,12 @@ import { SecurityGate } from "./security-gate";
 
 vi.mock("next/navigation", () => ({ usePathname: () => window.location.pathname }));
 
+const gateway = vi.hoisted(() => ({ restartThroughGateway: vi.fn<() => void>() }));
+vi.mock("@/features/security/gateway-sign-in", () => gateway);
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  gateway.restartThroughGateway.mockClear();
 });
 
 const diagnostics = {
@@ -144,6 +148,48 @@ describe("SecurityGate", () => {
     expect(document.body.textContent).not.toMatch(/401|HTTP|GOOGLE_SIGN_IN_REQUIRED|192\.168/);
   });
 
+  it("#2505 keeps the open page in the Google continuation link", async () => {
+    window.history.replaceState(null, "", "/live?workspace=explorer&range=24h#temperature");
+    try {
+      render(
+        <SecurityGate
+          state="unauthenticated"
+          error={null}
+          errorCode="GOOGLE_SIGN_IN_REQUIRED"
+          diagnostics={{ ...diagnostics, httpStatus: 401 }}
+          onRetry={vi.fn()}
+        />,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("link", { name: "Продовжити з Google" })).toHaveAttribute(
+          "href",
+          "/login/google?returnTo=%2Flive%3Fworkspace%3Dexplorer%26range%3D24h%23temperature",
+        ),
+      );
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("#2505 asks for one confirmation when the entry gateway ended its own sign-in", () => {
+    render(
+      <SecurityGate
+        state="unauthenticated"
+        error="Сеанс входу завершився."
+        errorCode="GATEWAY_SIGN_IN_REQUIRED"
+        diagnostics={null}
+        onRetry={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Сеанс входу завершився");
+    expect(screen.getByText("Підтвердьте вхід, щоб повернутися до цієї сторінки.")).toBeVisible();
+    // One action that loads this address again. No password form and no link to another page.
+    expect(screen.queryByRole("link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Продовжити" }));
+    expect(gateway.restartThroughGateway).toHaveBeenCalledOnce();
+    expect(document.body.textContent).not.toMatch(/Google|401|HTTP|GATEWAY_SIGN_IN_REQUIRED/);
+  });
+
   it("does not present a browser transport failure as an authorization denial", () => {
     render(
       <SecurityGate
@@ -155,7 +201,10 @@ describe("SecurityGate", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Не вдалося перевірити доступ" })).toBeVisible();
+    // #2505: no answer is «Немає зв’язку» with a retry, never a sign-in link.
+    expect(screen.getByRole("heading", { name: "Немає зв’язку" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Спроба повториться автоматично");
+    expect(screen.getByRole("button", { name: "Спробувати ще раз" })).toBeVisible();
     expect(screen.queryByRole("link")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Доступ обмежено|API|CORS|http|192\.168|SESSION_/);
   });
@@ -188,8 +237,31 @@ describe("SecurityGate", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Повторити перевірку" }));
+    fireEvent.click(screen.getByRole("button", { name: "Спробувати ще раз" }));
 
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["SESSION_RESTORE_UNAVAILABLE", null, true],
+    ["SESSION_API_ERROR", 503, true],
+    ["SESSION_API_ERROR", 429, true],
+    ["SESSION_API_ERROR", 400, false],
+    ["INVALID_RESPONSE", 200, false],
+    ["SESSION_MIXED_CONTENT", null, false],
+  ] as const)("treats %s with status %s as a lost connection: %s", (errorCode, httpStatus, lost) => {
+    render(
+      <SecurityGate
+        state="error"
+        error="internal"
+        errorCode={errorCode}
+        diagnostics={{ ...diagnostics, httpStatus }}
+        onRetry={() => undefined}
+      />,
+    );
+
+    expect(screen.queryByRole("heading", { name: "Немає зв’язку" }) !== null).toBe(lost);
+    expect(screen.getByRole("button").textContent).toBe(lost ? "Спробувати ще раз" : "Повторити перевірку");
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

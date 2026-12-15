@@ -25,6 +25,7 @@ export CENTRAL_MQTT_PORT="${LOCAL_AUTH_MQTT_PORT:-11895}"
 export CENTRAL_OBJECT_STORAGE_PORT="${LOCAL_AUTH_OBJECT_STORAGE_PORT:-19012}"
 export CENTRAL_OBJECT_STORAGE_CONSOLE_PORT="${LOCAL_AUTH_OBJECT_STORAGE_CONSOLE_PORT:-19013}"
 export LOCAL_AUTH_WEB_PORT="${LOCAL_AUTH_WEB_PORT:-13011}"
+export LOCAL_AUTH_HTTPS_PORT="${LOCAL_AUTH_HTTPS_PORT:-13443}"
 export ACCEPTANCE_NETWORK_NAME="$COMPOSE_PROJECT_NAME-network"
 export ACCEPTANCE_MQTT_VOLUME_NAME="$COMPOSE_PROJECT_NAME-mqtt"
 export ACCEPTANCE_POSTGRES_VOLUME_NAME="$COMPOSE_PROJECT_NAME-postgres"
@@ -36,7 +37,7 @@ export MINIO_ROOT_USER="nexolab-local-auth-acceptance"
 export MINIO_ROOT_PASSWORD="$(random_secret)"
 export OBJECT_STORAGE_BUCKET="nexolab-local-auth-acceptance"
 export OBJECT_STORAGE_PUBLIC_ENDPOINT_URL="http://127.0.0.1:$CENTRAL_OBJECT_STORAGE_PORT"
-export CORS_ALLOWED_ORIGINS="http://127.0.0.1:$LOCAL_AUTH_WEB_PORT"
+export CORS_ALLOWED_ORIGINS="http://127.0.0.1:$LOCAL_AUTH_WEB_PORT,https://127.0.0.1:$LOCAL_AUTH_HTTPS_PORT"
 export CORS_ALLOW_CREDENTIALS="false"
 export RETENTION_ENABLED="false"
 export TELEMETRY_SERVICE_IMAGE="nexolab-telemetry-service:local-auth-acceptance"
@@ -52,6 +53,9 @@ export AUTH_LOCAL_ACCESS_TOKEN_SECONDS="300"
 export AUTH_LOCAL_REFRESH_TOKEN_SECONDS="3600"
 export AUTH_LOCAL_MAX_FAILED_ATTEMPTS="5"
 export AUTH_LOCAL_LOCKOUT_SECONDS="60"
+# #2505: the remembered-browser policy is on in this stack, so the browser specs can prove both that
+# plain HTTP gets no secret and that an HTTPS entry keeps one across a browser restart.
+export AUTH_LOCAL_TRUSTED_DEVICE_SECONDS="2592000"
 
 export NEXOLAB_LOCAL_AUTH_ORGANIZATION_ID="$AUTH_DEFAULT_ORGANIZATION_ID"
 export NEXOLAB_LOCAL_AUTH_VIEWER_USERNAME="viewer"
@@ -64,6 +68,8 @@ export NEXT_PUBLIC_NEXOLAB_WEBSOCKET_URL="ws://127.0.0.1:$CENTRAL_API_PORT/api/v
 export NEXT_PUBLIC_NEXOLAB_ORGANIZATION_ID="$NEXOLAB_LOCAL_AUTH_ORGANIZATION_ID"
 export NEXT_PUBLIC_NEXOLAB_AUTH_PROVIDER="local"
 export NEXOLAB_LOCAL_AUTH_WEB_URL="http://127.0.0.1:$LOCAL_AUTH_WEB_PORT"
+export NEXOLAB_LOCAL_AUTH_API_URL="http://127.0.0.1:$CENTRAL_API_PORT"
+export NEXOLAB_LOCAL_AUTH_HTTPS_URL="https://127.0.0.1:$LOCAL_AUTH_HTTPS_PORT"
 export NEXT_TELEMETRY_DISABLED="1"
 
 EVIDENCE_DIR="${NEXOLAB_LOCAL_AUTH_EVIDENCE_DIR:-runtime/evidence/offline-auth-acceptance-$RUN_SUFFIX}"
@@ -244,11 +250,17 @@ create_account "$NEXOLAB_LOCAL_AUTH_ADMIN_USERNAME" administrator "Local Adminis
 
 npm ci --no-audit --no-fund
 if [[ "${PLAYWRIGHT_INSTALL_WITH_DEPS:-0}" == "1" ]]; then
-  npx playwright install --with-deps chromium
+  npx playwright install --with-deps chromium webkit
 else
-  npx playwright install chromium
+  npx playwright install chromium webkit
 fi
 npm run build
 npx playwright test --config=playwright.local-auth.config.ts e2e/local-auth.production.e2e.ts
 npx playwright test --config=playwright.local-auth.config.ts e2e/local-auth-persistence.production.e2e.ts
 npx playwright test --config=playwright.local-auth.config.ts e2e/settings-version.production.e2e.ts
+
+# #2505: the build an operator gets on site. One HTTPS address serves pages, API and live stream, and
+# a remembered browser is closed and reopened in Chromium and WebKit, on a desktop and a phone profile.
+NEXT_PUBLIC_NEXOLAB_API_BASE_URL="same-origin" NEXT_PUBLIC_NEXOLAB_WEBSOCKET_URL="same-origin" npm run build
+NEXOLAB_LOCAL_AUTH_PROFILE="same-origin" \
+  npx playwright test --config=playwright.local-auth.config.ts e2e/trusted-browser.production.e2e.ts

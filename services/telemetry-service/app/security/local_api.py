@@ -13,6 +13,15 @@ from app.security.google_bridge import (
     GoogleBridgeUnavailableError,
     InvalidGoogleAssertionError,
 )
+from app.security.trusted_device_api import (
+    DeviceTrustResponse,
+    add_trusted_device_routes,
+    apply_device_cookie,
+    drop_device_cookie,
+    request_device_cookie,
+    request_origin,
+    trust_payload,
+)
 from app.security.local_service import (
     InvalidLocalCredentialsError,
     InvalidLocalRefreshTokenError,
@@ -27,6 +36,8 @@ from app.security.local_service import (
 class LocalLoginRequest(BaseModel):
     username: str = Field(min_length=3, max_length=128)
     password: str = Field(min_length=1, max_length=256)
+    # #2505: opt-in, off by default, honoured only on an HTTPS entry.
+    remember_device: bool = False
 
 
 class LocalRefreshRequest(BaseModel):
@@ -45,6 +56,7 @@ class LocalTokenResponse(BaseModel):
     session_id: str
     expires_in: int
     refresh_expires_in: int
+    device_trust: DeviceTrustResponse | None = None
 
 
 class _LocalAuthRoute(APIRoute):
@@ -87,7 +99,11 @@ def create_local_auth_router(service: LocalAuthService) -> APIRouter:
         prefix="/api/v1/auth", tags=["local-auth"], route_class=_LocalAuthRoute
     )
 
-    @router.post("/google/session", response_model=LocalTokenResponse)
+    @router.post(
+        "/google/session",
+        response_model=LocalTokenResponse,
+        response_model_exclude_none=True,
+    )
     def google_session(request: Request, response: Response) -> LocalTokenResponse:
         assertions = request.headers.getlist(ASSERTION_HEADER)
         if (
@@ -107,14 +123,24 @@ def create_local_auth_router(service: LocalAuthService) -> APIRouter:
         _no_store(response)
         return _token_response(pair)
 
-    @router.post("/local/login", response_model=LocalTokenResponse)
+    @router.post(
+        "/local/login",
+        response_model=LocalTokenResponse,
+        response_model_exclude_none=True,
+    )
     def login(payload: LocalLoginRequest, request: Request, response: Response) -> LocalTokenResponse:
+        origin = request_origin(request) if payload.remember_device else None
         try:
             pair = service.login(
                 username=payload.username,
                 password=payload.password,
                 source_ip=(request.client.host if request.client is not None else None),
                 user_agent=request.headers.get("User-Agent"),
+                remember_device=payload.remember_device,
+                origin=origin,
+                previous_device_cookie=(
+                    request_device_cookie(request) if origin is not None else None
+                ),
             )
         except InvalidLocalCredentialsError as error:
             raise _unauthorized(error.code, "Неправильний логін або пароль.") from error
@@ -133,9 +159,14 @@ def create_local_auth_router(service: LocalAuthService) -> APIRouter:
                 detail={"code": error.code, "message": str(error)},
             ) from error
         _no_store(response)
+        apply_device_cookie(response, pair)
         return _token_response(pair)
 
-    @router.post("/local/refresh", response_model=LocalTokenResponse)
+    @router.post(
+        "/local/refresh",
+        response_model=LocalTokenResponse,
+        response_model_exclude_none=True,
+    )
     def refresh(
         payload: LocalRefreshRequest, request: Request, response: Response
     ) -> LocalTokenResponse:
@@ -163,15 +194,21 @@ def create_local_auth_router(service: LocalAuthService) -> APIRouter:
         return _token_response(pair)
 
     @router.post("/local/logout", status_code=status.HTTP_204_NO_CONTENT)
-    def logout(payload: LocalLogoutRequest, response: Response) -> Response:
+    def logout(payload: LocalLogoutRequest, request: Request, response: Response) -> Response:
+        # A cookie is honoured only on a same-origin HTTPS request. The refresh
+        # token in the body needs no such check: other sites cannot know it.
+        cookie = request_device_cookie(request) if request_origin(request) else None
         try:
-            service.logout(payload.refresh_token)
+            service.logout(payload.refresh_token, device_cookie=cookie)
         except LocalAuthenticationError:
             pass
         _no_store(response)
+        # Signing out on this browser also ends its remembered state.
+        drop_device_cookie(request, response)
         response.status_code = status.HTTP_204_NO_CONTENT
         return response
 
+    add_trusted_device_routes(router, service, _token_response, LocalTokenResponse)
     return router
 
 
@@ -183,6 +220,7 @@ def _token_response(pair: LocalTokenPair) -> LocalTokenResponse:
         session_id=pair.session_id,
         expires_in=pair.access_expires_in,
         refresh_expires_in=pair.refresh_expires_in,
+        device_trust=trust_payload(pair.device_trust),
     )
 
 

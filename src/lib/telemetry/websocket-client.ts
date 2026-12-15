@@ -1,6 +1,7 @@
-import type {
-  SecurityCredentialProvider,
-  SecurityCredentialSnapshot,
+import {
+  requestSecuritySessionRecheck,
+  type SecurityCredentialProvider,
+  type SecurityCredentialSnapshot,
 } from "@/features/security/security-session";
 
 import { parseTelemetryLiveMessage } from "./contract";
@@ -23,12 +24,20 @@ export interface TelemetryWebSocketClientOptions {
   authenticationTimeoutMs?: number;
   heartbeatTimeoutMs?: number;
   maxSeenEventIds?: number;
+  /** #2505: the shortest time between two session checks that the server asked for. */
+  sessionRevalidationWindowMs?: number;
+  /** #2505: the server ended the session behind the stream and one new check did not bring it back. */
+  onSessionUnresolved?: () => void;
 }
 
 const DEFAULT_RECONNECT_DELAYS_MS = [500, 1_000, 2_000, 5_000, 10_000] as const;
 const DEFAULT_CONNECTION_TIMEOUT_MS = 15_000;
 const DEFAULT_AUTHENTICATION_TIMEOUT_MS = 10_000;
 const DEFAULT_HEARTBEAT_TIMEOUT_MS = 45_000;
+const DEFAULT_SESSION_REVALIDATION_WINDOW_MS = 60_000;
+// The server ended the session behind an open stream (revoked, signed out, rights removed).
+const SERVER_SESSION_ENDED_CODE = "websocket_session_ended";
+const SERVER_SESSION_ENDED_REASON = "session ended";
 
 const CLIENT_HEARTBEAT_TIMEOUT_CLOSE_CODE = 4000;
 const CLIENT_AUTH_FAILURE_CLOSE_CODE = 4001;
@@ -152,6 +161,8 @@ export class TelemetryWebSocketClient {
   private readonly authenticationTimeoutMs: number;
   private readonly heartbeatTimeoutMs: number;
   private readonly maxSeenEventIds: number;
+  private readonly sessionRevalidationWindowMs: number;
+  private readonly onSessionUnresolved: () => void;
   private readonly websocketUrl: string;
 
   constructor(websocketUrl: string, options: TelemetryWebSocketClientOptions = {}) {
@@ -164,6 +175,9 @@ export class TelemetryWebSocketClient {
     this.authenticationTimeoutMs = options.authenticationTimeoutMs ?? DEFAULT_AUTHENTICATION_TIMEOUT_MS;
     this.heartbeatTimeoutMs = options.heartbeatTimeoutMs ?? DEFAULT_HEARTBEAT_TIMEOUT_MS;
     this.maxSeenEventIds = options.maxSeenEventIds ?? 10_000;
+    this.sessionRevalidationWindowMs =
+      options.sessionRevalidationWindowMs ?? DEFAULT_SESSION_REVALIDATION_WINDOW_MS;
+    this.onSessionUnresolved = options.onSessionUnresolved ?? requestSecuritySessionRecheck;
   }
 
   subscribe(filters: TelemetryFilters, handlers: TelemetryLiveHandlers): TelemetrySubscription {
@@ -178,6 +192,10 @@ export class TelemetryWebSocketClient {
     let lastState: TelemetryConnectionState | null = null;
     let lastCommittedCapturedAt: string | null = null;
     let lastMessageAt: string | null = null;
+    // #2505: when the server last ended the session behind this stream, and whether the stream is
+    // still waiting to learn if a new check of the session brings it back.
+    let sessionEndedAt: number | null = null;
+    let sessionInDoubt = false;
     const seenEventIds = new Set<string>();
     const seenOrder: string[] = [];
 
@@ -254,6 +272,7 @@ export class TelemetryWebSocketClient {
       clearConnectionTimer();
       clearAuthenticationTimer();
       reconnectAttempt = 0;
+      sessionInDoubt = false;
       setState("connected");
       handlers.onDiagnostic?.({
         type: "connected",
@@ -262,6 +281,14 @@ export class TelemetryWebSocketClient {
         organizationId,
       });
       armHeartbeatTimeout(nextSocket);
+    };
+
+    // The stream cannot continue after the server ended its session. The dashboard checks access
+    // again, which restores a remembered browser or shows the sign-in.
+    const reportUnresolvedSession = (state: TelemetryConnectionState) => {
+      if (!sessionInDoubt || (state !== "unauthorized" && state !== "forbidden")) return;
+      sessionInDoubt = false;
+      this.onSessionUnresolved();
     };
 
     const failTerminal = (
@@ -278,6 +305,7 @@ export class TelemetryWebSocketClient {
       if (nextSocket && socket === nextSocket) {
         nextSocket.close(closeCodeFor(state), message.slice(0, 120));
       }
+      reportUnresolvedSession(state);
     };
 
     const scheduleReconnect = (connect: () => void) => {
@@ -303,6 +331,24 @@ export class TelemetryWebSocketClient {
         reconnectTimer = null;
         connect();
       }, delayMs);
+    };
+
+    // #2505: the server ended the session behind this stream. The credential provider gets one
+    // chance to refresh it or to restore a remembered browser, and the stream resumes from the last
+    // sample. A second end within the window is final, so a refused session cannot loop.
+    const revalidateSession = (endedSocket: WebSocket, stillOpen: boolean, connect: () => void): boolean => {
+      sessionInDoubt = true;
+      if (!this.authenticationRequired || !this.credentials) return false;
+      const now = Date.now();
+      if (sessionEndedAt !== null && now - sessionEndedAt < this.sessionRevalidationWindowMs) return false;
+      sessionEndedAt = now;
+      clearAttemptTimers();
+      if (socket === endedSocket) socket = null;
+      if (stillOpen) endedSocket.close(1000, "session revalidation");
+      // Shown as a reconnection: what is on screen is not live until fresh samples arrive.
+      reconnectAttempt = Math.max(reconnectAttempt, 1);
+      connect();
+      return true;
     };
 
     const connect = () => {
@@ -453,6 +499,12 @@ export class TelemetryWebSocketClient {
               }
 
               if (message.kind === "error") {
+                if (
+                  message.code === SERVER_SESSION_ENDED_CODE &&
+                  revalidateSession(nextSocket, true, connect)
+                ) {
+                  return;
+                }
                 const state = serverErrorState(message.code, message.detail);
                 const error = new TelemetryClientError("websocket", message.detail);
                 if (state) failTerminal(state, error, message.detail, nextSocket);
@@ -505,6 +557,14 @@ export class TelemetryWebSocketClient {
               return;
             }
 
+            if (
+              closeEvent.code === 1008 &&
+              closeEvent.reason === SERVER_SESSION_ENDED_REASON &&
+              revalidateSession(nextSocket, false, connect)
+            ) {
+              return;
+            }
+
             const failureState = closeState(closeEvent.code, closeEvent.reason);
             if (failureState) {
               terminalState = failureState;
@@ -522,6 +582,7 @@ export class TelemetryWebSocketClient {
                   closeEvent.reason || "Telemetry WebSocket access was denied",
                 ),
               );
+              reportUnresolvedSession(failureState);
               return;
             }
 

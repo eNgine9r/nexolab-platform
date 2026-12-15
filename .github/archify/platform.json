@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/eNgine9r/nexolab-platform",
-      "revision": "69fb40e948374bbb0dede6006256fed283a08750"
+      "revision": "c955297f8060d969c0e1e9dc2d8e95351801e6ff"
     },
     "views": [
       {
@@ -303,8 +303,8 @@
         },
         {
           "path": "services/telemetry-service/app/main.py",
-          "line": 694,
-          "end_line": 704,
+          "line": 695,
+          "end_line": 705,
           "label": "Зображення · main.py"
         }
       ],
@@ -327,8 +327,8 @@
         },
         {
           "path": "services/telemetry-service/app/live_api.py",
-          "line": 193,
-          "end_line": 220,
+          "line": 220,
+          "end_line": 234,
           "label": "Захищений API · live_api.py"
         }
       ],

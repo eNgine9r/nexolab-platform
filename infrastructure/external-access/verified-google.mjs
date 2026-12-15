@@ -10,6 +10,8 @@ const AUDIENCES = new Set([
   "urn:nexolab:google-session",
   "urn:nexolab:google-refresh",
   "urn:nexolab:google-socket",
+  // #2505: remembering or restoring a browser for the person Google has just verified.
+  "urn:nexolab:google-device",
 ]);
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 

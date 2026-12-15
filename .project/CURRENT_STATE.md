@@ -1,8 +1,40 @@
-## 2026-12-15 — Direct door stand workspace (#2495)
+## 2026-12-15 — Remembered browsers prepared, not installed (#2505)
 
-The operator can prepare the stand independently of sessions. Keep the sessions menu and records. The paired service verifies organization and permissions, rejects stale form revisions and separates light changes from parameter edits. Starting the test stays local. Use the matching device and server bridge for this release. The UI must remain read-only without a fresh connection. The previous session-transfer view documents the previous workflow. Software checks do not prove relay output or mechanical motion.
+An operator reported signing in again after idle time. **The cause on the site is unconfirmed.** The only site evidence readable without credentials is a 10-minute log window that shows a healthy session. The code of `main` gives three causes, and each is reproduced in a test:
 
-## 2026-12-15 — Combined frontend installed (#2487)
+- both tokens live only in the tab, so a closed browser has nothing to continue with;
+- the server session ends after 8 idle hours;
+- by the repository policy the Google gate cookie ends after 2 idle hours.
+
+The change adds an opt-in remembered browser ([ADR 0015](../docs/adr/0015-remembered-browsers-for-local-sign-in.md), Proposed). A random rotating secret is kept in an `HttpOnly` host-only cookie and its hash in PostgreSQL, bound to the account, the HTTPS entry address and the way the operator signed in. The limit is absolute from the explicit sign-in and is 30 days at most. The policy is off (`AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=0`) until the owner sets it.
+
+- **Service.** Migration `20261215_0047` is additive and reversible. One atomic exchange rotates the secret and opens a short session. Sign-out, the device list, password reset, disabling an account and operator commands end trust on the server. An open WebSocket now re-checks its session, rights and Google binding every 15 seconds and ends on revocation, a disabled account or lost rights. The idle window alone does not end a stream that stayed open, as before. After such an end the page asks for the session once, resumes one stream, and otherwise checks access.
+- **Frontend.** The choice on the sign-in form and once after Google sign-in, restore on a cold start and after the short session ends, «Немає зв’язку» with an automatic retry, and «Мої пристрої» next to sign-out.
+- **Gateways.** The Google gateway relays only the device cookie, only on its routes, and signs a device assertion. The LAN gateway needs no change. Plain HTTP keeps the ordinary session and says why.
+- **Same graph after sign-in.** The Google handoff now carries the page and its chart parameters, and the candidate gateway keeps the target of a signed-out navigation through the Google round trip. Only a path inside the site is accepted.
+- **Gate session ended while a graph is open.** The gateway on the site answers such a request with a redirect, which a page used to show as a lost connection. The page now recognises it, loads the same address once and otherwise shows «Сеанс входу завершився» with «Продовжити».
+- **Gate window for remembered browsers.** Prepared, not active. The candidate gateway keeps the two-hour idle rule itself and lets only a remembered browser's restore pass without recent use. The policy checker accepts a longer proxy session only with an explicit, bounded approval. The shipped example stays at 2 hours.
+- **Checks.** The service tests passed locally on SQLite, including a restart of the service between sign-in and restore. The gateway, relay, activity-marker and policy-checker tests passed locally. The PostgreSQL race and migration, the component tests and the browser acceptance run only in CI: see the pull request for the exact head. The browser acceptance opens the real interface on one HTTPS address in Chromium and WebKit with desktop and phone profiles: sign in once, close the browser, reopen the same graph link.
+
+**Nothing is installed.** The Raspberry Pi, its backend, database, gateways and hardware are unchanged. [Security record](../docs/security/trusted-browser-sessions.md) and [check and rollback plan](../docs/operations/trusted-browser-release-plan.md).
+
+Site facts read on 2026-12-15 without credentials. The backend runs `75ceb465` at schema `20261116_0039`, so a backend release with this change runs migrations `0040`–`0047` and follows the gates of [the December backend package](../docs/operations/backend-release-2026-12-package.md). The gateway on the HTTPS entry keeps the requested address through its Google sign-in. The new frontend works with the installed backend: the remember choice stays hidden until the backend is released.
+
+Still open. The trust period and the gate window are owner decisions. With the 2-hour gate a remembered browser needs one Google action after 2 idle hours and then returns to the same graph without the local password, so «no action after a night» stays open on the Google entry. Unverified: a sign-in after a night on the site, real Google sign-in and renewal, a physical phone and the installed Safari, Chrome and Edge (CI runs the Chromium and WebKit engines with phone profiles), a browser set to block cookies, the cookie relay of the site gateway, and LAN with the WAN disconnected (A6). A frontend release of this work must be built from a tree that also contains the installed `29de6cb2`, which `main` does not.
+
+## 2026-12-15 — Shared frontend and direct door controls (#2499, #2503)
+
+The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026.
+
+All 13 LAN pages returned 200. Each local listener served 16 scripts and 2 stylesheets for /doors and /assistant. Both sets contained the fixed launcher and the direct stand UI. HTTPS root returned 200 and protected routes redirected to sign-in (302). Anonymous session, bridge and assistant reads returned 401. The LAN telemetry WebSocket upgraded with 101. Agent samples advanced from 1,071,526 to 1,071,591 to 1,071,627 across the switch. Uptime increased, the queue stayed empty at each check and MQTT stayed connected. At 12:10:13 UTC the sample count was 1,071,801 and the telemetry service remained healthy and ready.
+
+Verified recovery target 0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5 / FMbB4_L4DnweKHLgs4ZWR, ZIP 8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e. Its release directory and matching ZIP remain available. No rollback was needed.
+
+**Installed and verified.** The launcher stays clear of the alerts bell. The door form expires stale snapshots within seven seconds and reconciles uncertain delivery for up to 22 seconds without retrying the command. The bridge, session API and stand service are unchanged. [Release record](../docs/operations/contextual-assistant-release-package.md#shared-ui-2499) and [review](https://github.com/eNgine9r/nexolab-platform/pull/2500).
+
+Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.
+
+## 2026-12-15 — Earlier installation (#2487)
 
 **Installed on LAN and `:443` with the owner's approval.** The Operator Broker switched the shared UI from f28456d8 to `4d811f8e` / `YncOPt5JIelT-87T4OxOA` (ZIP `d705a92a…`). `deploy.https-frontend` prepare receipt 1207 returned PREPARE_PASS with production unchanged. Execute receipt 1208 returned GREEN at 09:03:35 UTC. Details are in [the package](../docs/operations/contextual-assistant-release-package.md#installation-on-2026-12-15).
 

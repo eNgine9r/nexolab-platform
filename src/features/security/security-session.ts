@@ -264,6 +264,18 @@ export function notifySecurityCredentialsInvalidated(): void {
   window.dispatchEvent(new Event(SECURITY_CREDENTIALS_INVALIDATED_EVENT));
 }
 
+/**
+ * #2505: something outside the session check learned that the server no longer accepts this
+ * session, for example a live stream that the server ended. The dashboard checks access again
+ * without replacing what is on screen.
+ */
+export const SECURITY_SESSION_RECHECK_EVENT = "nexolab:security-session-recheck";
+
+export function requestSecuritySessionRecheck(): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(SECURITY_SESSION_RECHECK_EVENT));
+}
+
 export function notifySecurityCredentialsUpdated(): void {
   if (typeof window === "undefined") return;
   window.dispatchEvent(new Event(SECURITY_CREDENTIALS_UPDATED_EVENT));

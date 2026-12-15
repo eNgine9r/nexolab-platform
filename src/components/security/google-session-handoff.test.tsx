@@ -12,7 +12,10 @@ import {
 } from "@/features/security/security-session";
 
 const replace = vi.hoisted(() => vi.fn());
-vi.mock("@/features/security/login-navigation", () => ({ replaceAfterLogin: replace }));
+vi.mock("@/features/security/login-navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/security/login-navigation")>()),
+  replaceAfterLogin: replace,
+}));
 
 const request = vi.fn<typeof fetch>();
 const bindingKey = "nexolab.local-auth.browser-session-binding";

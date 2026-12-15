@@ -5,6 +5,7 @@ import { Bell, LogOut, Menu, Plus, ShieldCheck } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 
 import { AssistantLauncherButton } from "@/components/assistant/assistant-launcher";
+import { MyDevicesButton } from "@/components/security/my-devices-button";
 import { organizationLabel, roleLabels } from "@/features/security/account-labels";
 import { confirmLeaveIfUnsaved } from "@/features/navigation/unsaved-changes";
 import type { SecurityMembership, SecuritySession } from "@/features/security/security-session";
@@ -189,6 +190,14 @@ export function Topbar({
                 </div>
               </div>
             </div>
+          ) : null}
+          {/* #2505: the operator's own sessions and remembered browsers, next to sign-out */}
+          {securitySession && onSignOut ? (
+            <MyDevicesButton
+              organizationId={selectedMembership?.organizationId ?? null}
+              disabled={accountActionsDisabled}
+              onCurrentEnded={onSignOut}
+            />
           ) : null}
           {onSignOut ? (
             <button

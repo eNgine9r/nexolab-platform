@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/eNgine9r/nexolab-platform",
-      "revision": "ab01eaa942ea0aac178a59f1c89fb02369637bfd"
+      "revision": "c955297f8060d969c0e1e9dc2d8e95351801e6ff"
     },
     "views": [
       {
@@ -401,12 +401,12 @@
       "type": "backend",
       "label": "WebSocket",
       "sublabel": "Нові події",
-      "explanation": "Після перевірки доступу сервер надсилає події за фільтрами клієнта. Клієнт із переповненою чергою від’єднується. На схемі показано звичайний потік нових подій без додаткового відновлення історії після перепідключення.",
+      "explanation": "Після перевірки доступу сервер надсилає події за фільтрами клієнта й повторно перевіряє сесію та права, поки з’єднання відкрите. Клієнт із переповненою чергою від’єднується. Показано звичайний потік нових подій без відновлення історії після перепідключення.",
       "sources": [
         {
           "path": "services/telemetry-service/app/live_api.py",
-          "line": 189,
-          "end_line": 205,
+          "line": 216,
+          "end_line": 234,
           "label": "Точка входу та перевірка доступу"
         },
         {
@@ -417,8 +417,8 @@
         },
         {
           "path": "services/telemetry-service/app/live_api.py",
-          "line": 305,
-          "end_line": 319,
+          "line": 309,
+          "end_line": 366,
           "label": "Передавання події та від’єднання"
         }
       ],
@@ -447,8 +447,8 @@
         },
         {
           "path": "src/lib/telemetry/websocket-client.ts",
-          "line": 445,
-          "end_line": 474,
+          "line": 491,
+          "end_line": 526,
           "label": "Обробка повідомлень WebSocket"
         }
       ],

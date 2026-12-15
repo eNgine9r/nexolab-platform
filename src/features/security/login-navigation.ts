@@ -41,6 +41,56 @@ export function localLoginHref(returnTo: unknown): string {
   return destination === "/" ? "/login" : `/login?returnTo=${encodeURIComponent(destination)}`;
 }
 
+const GOOGLE_RETURN_KEY = "nexolab.google-sign-in.return-to";
+const GOOGLE_RETURN_MAX_AGE_MS = 10 * 60 * 1000;
+
+/** The Google handoff page, carrying the page to come back to when it is not the overview. */
+export function googleLoginHref(returnTo: unknown): string {
+  const destination = safeLocalReturnTo(returnTo);
+  return destination === "/" ? "/login/google" : `/login/google?returnTo=${encodeURIComponent(destination)}`;
+}
+
+/**
+ * #2505: the page to open after Google sign-in. The address comes from the handoff link. Google may
+ * ask for one more action on the way, and that round trip returns without the address, so this tab
+ * keeps it for a few minutes. It is only ever a validated path inside this site.
+ */
+export function resolveGoogleReturnTo(search: string, now: number = Date.now()): string {
+  let requested: string[] = [];
+  try {
+    requested = new URLSearchParams(search).getAll("returnTo");
+  } catch {
+    requested = [];
+  }
+  const fromLink = requested.length === 1 ? safeLocalReturnTo(requested[0]) : "/";
+  try {
+    const storage = window.sessionStorage;
+    if (fromLink !== "/") {
+      storage.setItem(GOOGLE_RETURN_KEY, JSON.stringify({ path: fromLink, at: now }));
+      return fromLink;
+    }
+    const kept: unknown = JSON.parse(storage.getItem(GOOGLE_RETURN_KEY) ?? "null");
+    if (kept && typeof kept === "object") {
+      const { path, at } = kept as { path?: unknown; at?: unknown };
+      if (typeof at === "number" && now >= at && now - at <= GOOGLE_RETURN_MAX_AGE_MS) {
+        return safeLocalReturnTo(path);
+      }
+    }
+    storage.removeItem(GOOGLE_RETURN_KEY);
+  } catch {
+    // Without tab storage only the address in the link is used.
+  }
+  return fromLink;
+}
+
+export function clearGoogleReturnTo(): void {
+  try {
+    window.sessionStorage.removeItem(GOOGLE_RETURN_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
 export function replaceAfterLogin(
   returnTo: unknown,
   location: Pick<Location, "replace"> = window.location,

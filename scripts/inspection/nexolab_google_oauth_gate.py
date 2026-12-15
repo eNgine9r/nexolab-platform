@@ -26,8 +26,29 @@ EXPECTED_KEYS = {
     "set_xauthrequest", "api_routes", "request_logging", "auth_logging",
 }
 
-def verify(config: dict[str, object], *, expected_origin: str) -> None:
+# #2505: an approved, explicit window for remembered browsers. The proxy session may then stay idle
+# for one to thirty days, never longer than the trust period of ADR 0015. Renewal stays at 15 minutes,
+# so Google still confirms the account on every use. Nothing else in the profile may change with it.
+REMEMBERED_BROWSER_HOURS = range(24, 30 * 24 + 1)
+
+
+def session_lifetime(remembered_browser_hours: int | None) -> str:
+    if remembered_browser_hours is None:
+        return "2h"
+    if (
+        isinstance(remembered_browser_hours, bool)
+        or not isinstance(remembered_browser_hours, int)
+        or remembered_browser_hours not in REMEMBERED_BROWSER_HOURS
+    ):
+        raise GoogleOAuthGateError("remembered-browser window must be a whole number of hours from 24 to 720")
+    return f"{remembered_browser_hours}h"
+
+
+def verify(
+    config: dict[str, object], *, expected_origin: str, remembered_browser_hours: int | None = None
+) -> None:
     """Fail closed when any risky or unreviewed OAuth option is introduced."""
+    lifetime = session_lifetime(remembered_browser_hours)
     keys = set(config)
     if keys != EXPECTED_KEYS:
         raise GoogleOAuthGateError(
@@ -65,20 +86,22 @@ def verify(config: dict[str, object], *, expected_origin: str) -> None:
     ):
         if config[key] is not False:
             raise GoogleOAuthGateError(f"{key} must be false")
-    if config["cookie_samesite"] != "lax" or config["cookie_expire"] != "2h" or config["cookie_refresh"] != "15m":
+    if config["cookie_samesite"] != "lax" or config["cookie_expire"] != lifetime or config["cookie_refresh"] != "15m":
         raise GoogleOAuthGateError("cookie lifetime/SameSite policy changed")
     if config["api_routes"] != ["^/api/"] or config["skip_provider_button"] is not True:
         raise GoogleOAuthGateError("API and browser routing policy changed")
 
 
-def verify_handoff(config: dict[str, object], *, expected_origin: str) -> None:
+def verify_handoff(
+    config: dict[str, object], *, expected_origin: str, remembered_browser_hours: int | None = None
+) -> None:
     """Check only the dedicated loopback Google ID-token consumer for #2365."""
     base = dict(config)
     if base.pop("set_authorization_header", None) is not True:
         raise GoogleOAuthGateError("ID token response on private auth_request is required")
     if base.pop("prompt", None) != "select_account":
         raise GoogleOAuthGateError("explicit Google account selection is required")
-    verify(base, expected_origin=expected_origin)
+    verify(base, expected_origin=expected_origin, remembered_browser_hours=remembered_browser_hours)
 
 
 def verify_allowlist(content: str, *, expected_email: str) -> None:
@@ -103,13 +126,21 @@ def main() -> int:
     p.add_argument("--config", required=True, type=pathlib.Path)
     p.add_argument("--expected-origin", required=True)
     p.add_argument("--google-handoff", action="store_true", help="check the dedicated SSO gateway profile")
+    p.add_argument(
+        "--remembered-browser-hours", type=int,
+        help="approved idle window of the proxy session for remembered browsers (24-720); default is 2h",
+    )
     p.add_argument("--allowlist", type=pathlib.Path)
     p.add_argument("--expected-email-file", type=pathlib.Path)
     args = p.parse_args()
     try:
         data = tomllib.loads(args.config.read_text(encoding="utf-8"))
         check = verify_handoff if args.google_handoff else verify
-        check(data, expected_origin=args.expected_origin)
+        check(
+            data,
+            expected_origin=args.expected_origin,
+            remembered_browser_hours=args.remembered_browser_hours,
+        )
         if bool(args.allowlist) != bool(args.expected_email_file):
             raise GoogleOAuthGateError("both allowlist and expected-identity file are required together")
         if args.allowlist:
@@ -121,6 +152,11 @@ def main() -> int:
         print(f"FAIL: {error}")
         return 1
     print("PASS: static Google OAuth configuration is restrictive and has no embedded credentials")
+    if args.remembered_browser_hours is not None:
+        print(
+            f"REMEMBERED_BROWSER_WINDOW={args.remembered_browser_hours}h: owner approval of ADR 0015 "
+            "and the gateway's own two-hour idle rule are still required"
+        )
     print("PUBLICATION=BLOCKED: real Google OAuth client, protected allowlist, MFA enforcement evidence, IT approval, browser E2E and CVE gate still required")
     return 0
 

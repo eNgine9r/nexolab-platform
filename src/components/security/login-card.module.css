@@ -256,6 +256,49 @@ a.primary:hover {
   padding-right: 48px;
 }
 
+/* #2505: the remember choice is a real checkbox, large enough for a finger. */
+.remember {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 14px;
+  line-height: 1.4;
+  color: #dbe6f5;
+}
+
+.card .remember input {
+  flex: none;
+  margin-top: 1px;
+  width: 22px;
+  min-height: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  accent-color: #55dbff;
+}
+
+.card .remember input:disabled {
+  opacity: 0.5;
+}
+
+.hint {
+  display: block;
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: #9cb6d3;
+}
+
+.notice {
+  border: 1px solid #5d6b3a;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #f3e7b3;
+  background: #2a2a1380;
+  text-align: left;
+}
+
 .card input:focus-visible {
   outline-offset: 1px;
   outline-width: 2px;
