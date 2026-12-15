@@ -1,6 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createLocalCredentialProvider, signInWithLocalPassword, signOutLocal } from "./local-auth";
+import {
+  createLocalCredentialProvider,
+  deviceTrustOffer,
+  deviceTrustSupported,
+  isSignOutUnconfirmed,
+  rememberThisDevice,
+  signInWithLocalPassword,
+  signOutLocal,
+} from "./local-auth";
 import {
   getSecurityCredentials,
   SECURITY_CREDENTIALS_INVALIDATED_EVENT,
@@ -597,5 +605,62 @@ describe("#2102 one credential provider per API and organization", () => {
     expect(createLocalCredentialProvider(API_BASE_URL, ORGANIZATION_ID)).toBe(first);
     expect(createLocalCredentialProvider(`${API_BASE_URL}/`, ORGANIZATION_ID)).toBe(first);
     expect(createLocalCredentialProvider(API_BASE_URL, "other-organization")).not.toBe(first);
+  });
+});
+
+describe("#2505 plain HTTP or a separate API address keeps the ordinary session", () => {
+  it("never sends the choice, never asks for a restore and says why", async () => {
+    // This file runs on a plain-HTTP page whose API is another origin: the LAN entry without TLS.
+    expect(window.location.protocol).toBe("http:");
+    expect(deviceTrustSupported(API_BASE_URL)).toBe(false);
+    expect(deviceTrustSupported(window.location.origin)).toBe(false);
+    const fetchMock = vi.fn(async () => tokenResponse("access-1", "refresh-1"));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await signInWithLocalPassword(API_BASE_URL, "operator", "valid-password", {
+      rememberDevice: true,
+    });
+
+    expect(result).toEqual({ ok: true, deviceTrustNotice: "insecure_origin" });
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({ username: "operator", password: "valid-password" });
+    expect(window.localStorage.getItem("nexolab.local-auth.device-trust")).toBeNull();
+    expect(await rememberThisDevice(API_BASE_URL)).toBe("insecure_origin");
+    expect(await deviceTrustOffer(API_BASE_URL)).toBeNull();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("ignores a leftover hint: a new tab still needs the ordinary sign-in", async () => {
+    window.localStorage.setItem(
+      "nexolab.local-auth.device-trust",
+      JSON.stringify({ subject: "subject-1", expiresAt: Date.now() + 86_400_000 }),
+    );
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const credentials = await createLocalCredentialProvider(API_BASE_URL, ORGANIZATION_ID)();
+
+    expect(credentials).toEqual({ accessToken: null, organizationId: ORGANIZATION_ID });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("tells the operator when the server did not confirm an ordinary sign-out", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(tokenResponse("access-1", "refresh-1"))
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce(tokenResponse("access-2", "refresh-2", 300, "subject-1", "session-2"));
+    vi.stubGlobal("fetch", fetchMock);
+    await signInWithLocalPassword(API_BASE_URL, "operator", "valid-password");
+
+    await signOutLocal(API_BASE_URL);
+
+    expect(isSignOutUnconfirmed()).toBe(true);
+    expectLocalAuthCredentialsCleared();
+    // There is no remembered browser here, so nothing persistent is blocked or stored.
+    expect(Object.keys(window.localStorage)).toEqual([]);
+    await signInWithLocalPassword(API_BASE_URL, "operator", "valid-password");
+    expect(isSignOutUnconfirmed()).toBe(false);
   });
 });

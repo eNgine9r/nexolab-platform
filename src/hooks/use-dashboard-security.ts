@@ -3,8 +3,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { isAccountOperationPending } from "@/features/security/account-operations";
+import { isConnectionLoss } from "@/features/security/connection-loss";
+import { gatewayAsksForSignIn, restartThroughGatewayOnce } from "@/features/security/gateway-sign-in";
+import { googleLoginHref } from "@/features/security/login-navigation";
 import { clearAllRefrigerationStructuralCaches } from "@/features/refrigeration/refrigeration-structural-cache";
-import { createRuntimeCredentialProvider, signOut as signOutRuntime } from "@/features/security/auth-runtime";
+import {
+  createRuntimeCredentialProvider,
+  runtimeSessionRestoreState,
+  signOut as signOutRuntime,
+} from "@/features/security/auth-runtime";
 import {
   createAuthenticatedFetch,
   getSecurityCredentials,
@@ -12,6 +19,7 @@ import {
   HttpSecuritySessionClient,
   SECURITY_CREDENTIALS_INVALIDATED_EVENT,
   SECURITY_CREDENTIALS_UPDATED_EVENT,
+  SECURITY_SESSION_RECHECK_EVENT,
   SELECTED_ORGANIZATION_KEY,
   setSecurityCredentials,
   type SecurityMembership,
@@ -31,11 +39,19 @@ import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
 
 const SECURITY_SESSION_CACHE_KEY = "security:session";
 const SECURITY_SESSION_CACHE = { freshTtlMs: 5_000, staleTtlMs: 5_000, maxEntriesPerScope: 1 } as const;
+// #2505: a lost connection is retried without a sign-in form and without erasing what the browser holds.
+const CONNECTION_RETRY_MS = 15_000;
+// A quick look at another tab is not a return from sleep.
+const RESUME_AFTER_HIDDEN_MS = 30_000;
 
 export type DashboardSecurityState = "demo" | "loading" | "ready" | "unauthenticated" | "forbidden" | "error";
 
 export type DashboardSecurityErrorCode =
-  SecuritySessionErrorCode | "INVALID_CONFIGURATION" | "ORGANIZATION_NOT_AVAILABLE";
+  | SecuritySessionErrorCode
+  | "INVALID_CONFIGURATION"
+  | "ORGANIZATION_NOT_AVAILABLE"
+  | "SESSION_RESTORE_UNAVAILABLE"
+  | "GATEWAY_SIGN_IN_REQUIRED";
 
 export type DashboardSecurityModel = {
   mode: "demo" | "live";
@@ -143,7 +159,9 @@ function startGoogleHandoffOnce(): boolean {
     if (storage.getItem(GOOGLE_HANDOFF_KEY) !== null) return false;
     storage.setItem(GOOGLE_HANDOFF_KEY, "1");
     if (storage.getItem(GOOGLE_HANDOFF_KEY) !== "1") return false;
-    window.location.replace("/login/google");
+    // #2505: come back to the same page and chart, not to the overview.
+    const { pathname, search, hash } = window.location;
+    window.location.replace(googleLoginHref(`${pathname}${search}${hash}`));
     return true;
   } catch {
     // Without reliable tab storage, offer a user-initiated retry only.
@@ -209,6 +227,14 @@ export function useDashboardSecurity(): DashboardSecurityModel {
     setDiagnostics(null);
   }, []);
 
+  // Re-run the check without replacing what is on screen: used when the page returns from the
+  // background, from sleep or from a network outage.
+  const recheck = useCallback(() => {
+    if (runtime.mode === "demo" || !runtime.apiBaseUrl) return;
+    invalidateMonitoringReadModel(securitySessionScope(runtime.apiBaseUrl), SECURITY_SESSION_CACHE_KEY);
+    setGeneration((value) => value + 1);
+  }, [runtime]);
+
   const retry = useCallback(() => {
     if (runtime.mode === "demo") return;
     if (!runtime.apiBaseUrl) {
@@ -257,6 +283,54 @@ export function useDashboardSecurity(): DashboardSecurityModel {
     };
   }, [clearFailure, runtime.apiBaseUrl, runtime.mode]);
 
+  const connectionLost = state === "error" && isConnectionLoss(errorCode, diagnostics?.httpStatus ?? null);
+
+  useEffect(() => {
+    if (runtime.mode === "demo" || !runtime.apiBaseUrl) return;
+
+    let hiddenAt: number | null = document.visibilityState === "hidden" ? Date.now() : null;
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      const hiddenFor = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (connectionLost || hiddenFor >= RESUME_AFTER_HIDDEN_MS) recheck();
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      // A page revived from the back-forward cache shows what the previous operator saw. Without
+      // credentials in this tab nothing of it stays on screen while access is checked again.
+      if (!getSecurityCredentials().accessToken) {
+        clearRetainedReadModels();
+        setSession(null);
+        setMembership(null);
+        clearFailure();
+        setState("loading");
+      }
+      recheck();
+    };
+    const timer = connectionLost
+      ? window.setInterval(() => {
+          if (document.visibilityState === "visible") recheck();
+        }, CONNECTION_RETRY_MS)
+      : null;
+
+    window.addEventListener("online", recheck);
+    // #2505: a live stream that the server ended asks for the same check.
+    window.addEventListener(SECURITY_SESSION_RECHECK_EVENT, recheck);
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      if (timer !== null) window.clearInterval(timer);
+      window.removeEventListener("online", recheck);
+      window.removeEventListener(SECURITY_SESSION_RECHECK_EVENT, recheck);
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [clearFailure, connectionLost, recheck, runtime.apiBaseUrl, runtime.mode]);
+
   useEffect(() => {
     if (runtime.mode === "demo" || !runtime.apiBaseUrl) return;
 
@@ -303,12 +377,53 @@ export function useDashboardSecurity(): DashboardSecurityModel {
         clearFailure();
         setState("ready");
       })
-      .catch((nextError: unknown) => {
+      .catch(async (nextError: unknown) => {
+        if (cancelled) return;
+        // #2505: what looks like a lost connection may be the entry gateway asking for its own
+        // sign-in. One load of the same address lets it do so and return to this page and chart.
+        const failure = nextError instanceof SecuritySessionLoadError ? nextError.failure : null;
+        const unanswered =
+          !failure ||
+          isConnectionLoss(failure.code, failure.diagnostics?.httpStatus ?? null) ||
+          ((failure.code === "GOOGLE_SIGN_IN_REQUIRED" || failure.code === "AUTHENTICATION_REQUIRED") &&
+            runtimeSessionRestoreState() === "offline");
+        if (unanswered && (await gatewayAsksForSignIn(runtime.apiBaseUrl))) {
+          if (cancelled) return;
+          setSession(null);
+          setMembership(null);
+          if (restartThroughGatewayOnce()) {
+            setState("loading");
+            return;
+          }
+          setError("Сеанс входу завершився.");
+          setErrorCode("GATEWAY_SIGN_IN_REQUIRED");
+          setDiagnostics(null);
+          setState("unauthenticated");
+          return;
+        }
         if (cancelled) return;
         if (nextError instanceof SecuritySessionLoadError) {
           setSession(null);
           setMembership(null);
           const googleRequired = nextError.failure.code === "GOOGLE_SIGN_IN_REQUIRED";
+          const signInRequired = googleRequired || nextError.failure.code === "AUTHENTICATION_REQUIRED";
+          // A remembered browser that could not reach the server, or whose account has lost its
+          // rights, is not asked to sign in: the first is retried, the second is a denial.
+          const restore = signInRequired ? runtimeSessionRestoreState() : "idle";
+          if (restore === "offline") {
+            setError("Немає зв’язку із сервером моніторингу.");
+            setErrorCode("SESSION_RESTORE_UNAVAILABLE");
+            setDiagnostics(nextError.failure.diagnostics);
+            setState("error");
+            return;
+          }
+          if (restore === "forbidden") {
+            setError("Цей обліковий запис не має доступу до моніторингу.");
+            setErrorCode("ACCESS_DENIED");
+            setDiagnostics(nextError.failure.diagnostics);
+            setState("forbidden");
+            return;
+          }
           if (googleRequired && startGoogleHandoffOnce()) {
             setState("loading");
             return;

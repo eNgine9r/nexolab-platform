@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import http.client
 import http.server
 import json
 import os
@@ -54,6 +55,26 @@ class _Api(_Upstream):
 
 class _Dashboard(_Upstream):
     name = "dashboard"
+
+
+DEVICE_COOKIE = "__Host-nexolab_device=v1.0f8fad5b-d9cb-469f-a165-70867728950e." + "s" * 64
+DEVICE_SET_COOKIE = DEVICE_COOKIE + "; Max-Age=2591000; Path=/; Secure; HttpOnly; SameSite=Strict"
+
+
+class _DeviceApi(_Upstream):
+    """Echoes what a remembered-browser request looks like to Telemetry Service (#2505)."""
+
+    name = "api"
+
+    def do_POST(self) -> None:  # noqa: N802
+        body = json.dumps({key: self.headers.get(key) for key in
+                           ("cookie", "origin", "host", "x-forwarded-proto", "sec-fetch-site")}).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(body)))
+        self.send_header("set-cookie", DEVICE_SET_COOKIE)
+        self.end_headers()
+        self.wfile.write(body)
 
 
 class _WebSocketEcho(threading.Thread):
@@ -185,6 +206,56 @@ class GatewayTests(unittest.TestCase):
 
 
 @unittest.skipUnless(Path(NODE).exists(), "node is required")
+class TrustedDeviceCookieTests(unittest.TestCase):
+    """#2505: the LAN gateway is a transparent relay for the device cookie and never claims HTTPS."""
+
+    _serve = GatewayTests._serve
+    _start = GatewayTests._start
+    tearDown = GatewayTests.tearDown
+
+    def setUp(self) -> None:
+        self.servers = []
+        self.port = _free_port()
+        self.proc = self._start(self._serve(_DeviceApi), self._serve(_Dashboard))
+
+    def _post(self, headers: dict[str, str]) -> tuple[dict, list[str]]:
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
+        try:
+            connection.request("POST", "/api/v1/auth/device/restore", body=b"{}", headers=headers)
+            response = connection.getresponse()
+            return json.loads(response.read()), response.headers.get_all("set-cookie") or []
+        finally:
+            connection.close()
+
+    def test_cookie_origin_and_host_reach_the_api_unchanged_and_set_cookie_returns_unchanged(self) -> None:
+        seen, set_cookie = self._post({
+            "Host": "edge.lab.example:8443",
+            "Origin": "https://edge.lab.example:8443",
+            "Cookie": f"other=1; {DEVICE_COOKIE}",
+            "Sec-Fetch-Site": "same-origin",
+            "Content-Type": "application/json",
+        })
+        self.assertEqual(seen["cookie"], f"other=1; {DEVICE_COOKIE}")
+        self.assertEqual(seen["origin"], "https://edge.lab.example:8443")
+        self.assertEqual(seen["host"], "edge.lab.example:8443")
+        self.assertEqual(seen["sec-fetch-site"], "same-origin")
+        self.assertEqual(set_cookie, [DEVICE_SET_COOKIE])
+
+    def test_plain_lan_http_is_never_presented_as_https(self) -> None:
+        # The service issues and accepts the secret only for an https:// Origin. On the plain LAN
+        # entry the browser sends an http:// Origin, and a client cannot talk the gateway into
+        # claiming otherwise.
+        seen, _ = self._post({
+            "Host": "192.168.1.220",
+            "Origin": "http://192.168.1.220",
+            "X-Forwarded-Proto": "https",
+            "Content-Type": "application/json",
+        })
+        self.assertEqual(seen["origin"], "http://192.168.1.220")
+        self.assertEqual(seen["x-forwarded-proto"], "http")
+        self.assertIsNone(seen["cookie"])
+
+
 class ConfigTests(unittest.TestCase):
     def _refused(self, api: str) -> str:
         env = {**os.environ, "NEXOLAB_LAN_GATEWAY_HOST": "127.0.0.1", "NEXOLAB_LAN_GATEWAY_PORT": str(_free_port()),

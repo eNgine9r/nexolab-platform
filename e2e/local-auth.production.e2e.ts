@@ -1,7 +1,12 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import http from "node:http";
+import https from "node:https";
+import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import { chromium, devices, expect, test, type Browser, type Page } from "@playwright/test";
 
 const apiBaseUrl = requiredEnvironment("NEXT_PUBLIC_NEXOLAB_API_BASE_URL");
 const organizationId = requiredEnvironment("NEXOLAB_LOCAL_AUTH_ORGANIZATION_ID");
@@ -718,5 +723,328 @@ test("changing a denied account uses the newly verified session after login", as
     } finally {
       await page.context().close();
     }
+  }
+});
+
+// #2505 ---------------------------------------------------------------------------------------------
+// The acceptance stack is plain HTTP with the API on its own port, which is exactly where a browser
+// must not be remembered. A throwaway TLS entry in front of the same API gives one HTTPS origin, the
+// only place where the device cookie may exist, so a real browser profile can be closed and reopened.
+
+const DEVICE_COOKIE = "__Host-nexolab_device";
+
+type HttpsEntry = {
+  origin: string;
+  siblingOrigin: string;
+  /** For every restore request that reached the entry: did the browser attach the device cookie? */
+  restoreCarriedCookie: boolean[];
+  close: () => Promise<void>;
+};
+
+type DeviceRow = {
+  kind: "device" | "session";
+  id: string;
+  current: boolean;
+  browser: string | null;
+  platform: string | null;
+};
+
+/** The fields these scenarios read from the service's JSON answers. */
+type InPageBody = {
+  access_token: string;
+  refresh_token: string;
+  subject: string;
+  session_id: string;
+  device_trust: { status: string };
+  items: DeviceRow[];
+};
+
+type InPageReply = { status: number; body: InPageBody; visibleCookies: string };
+
+async function startHttpsEntry(): Promise<HttpsEntry> {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "nexolab-https-entry-"));
+  const keyFile = path.join(directory, "key.pem");
+  const certificateFile = path.join(directory, "cert.pem");
+  execFileSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-days",
+      "2",
+      "-subj",
+      "/CN=127.0.0.1",
+      "-addext",
+      "subjectAltName=IP:127.0.0.1,DNS:localhost",
+      "-keyout",
+      keyFile,
+      "-out",
+      certificateFile,
+    ],
+    { stdio: "ignore" },
+  );
+  const api = new URL(apiBaseUrl);
+  const restoreCarriedCookie: boolean[] = [];
+  const server = https.createServer(
+    { key: readFileSync(keyFile), cert: readFileSync(certificateFile) },
+    (request, response) => {
+      if (!request.url?.startsWith("/api/v1/")) {
+        response
+          .writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" })
+          .end("<!doctype html><title>NEXOLAB HTTPS entry</title>");
+        return;
+      }
+      if (request.url === "/api/v1/auth/device/restore") {
+        restoreCarriedCookie.push((request.headers.cookie ?? "").includes(`${DEVICE_COOKIE}=`));
+      }
+      // Host and Origin reach the service exactly as the browser sent them.
+      const upstream = http.request(
+        {
+          hostname: api.hostname,
+          port: api.port,
+          path: request.url,
+          method: request.method,
+          headers: request.headers,
+        },
+        (reply) => {
+          response.writeHead(reply.statusCode ?? 502, reply.headers);
+          reply.pipe(response);
+        },
+      );
+      upstream.on("error", () => {
+        if (!response.headersSent) response.writeHead(502);
+        response.end();
+      });
+      request.pipe(upstream);
+    },
+  );
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  return {
+    origin: `https://127.0.0.1:${port}`,
+    siblingOrigin: `https://localhost:${port}`,
+    restoreCarriedCookie,
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.closeAllConnections();
+        server.close(() => resolve());
+      }),
+  };
+}
+
+/** A same-origin request made by the page itself, so the browser decides which cookies travel. */
+async function fromPage(
+  page: Page,
+  pathName: string,
+  options: { method?: "GET" | "POST"; body?: unknown; token?: string } = {},
+): Promise<InPageReply> {
+  return page.evaluate(
+    async ({ pathName, options }) => {
+      const method = options.method ?? "POST";
+      const response = await fetch(pathName, {
+        method,
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: {
+          Accept: "application/json",
+          ...(method === "POST" ? { "Content-Type": "application/json" } : {}),
+          ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+        },
+        ...(method === "POST" ? { body: JSON.stringify(options.body ?? {}) } : {}),
+      });
+      const text = await response.text();
+      return {
+        status: response.status,
+        body: text ? JSON.parse(text) : null,
+        visibleCookies: document.cookie,
+      };
+    },
+    { pathName, options },
+  );
+}
+
+test("#2505 the plain-HTTP entry says why this device cannot be remembered and issues no secret", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto("/login", { waitUntil: "networkidle" });
+    const choice = page.getByRole("checkbox", { name: /Запам’ятати цей пристрій на 30 днів/ });
+    await expect(choice).toBeVisible();
+    await expect(choice).toBeDisabled();
+    await expect(choice).not.toBeChecked();
+    await expect(
+      page.getByText("Запам’ятати пристрій можна лише за адресою з HTTPS.", { exact: false }),
+    ).toBeVisible();
+
+    // Even a client that asks for it over HTTP gets an ordinary session and nothing persistent.
+    const response = await page.request.post(`${apiBaseUrl}/api/v1/auth/local/login`, {
+      data: { username: accounts.viewer, password, remember_device: true },
+      headers: { Origin: new URL(page.url()).origin },
+    });
+    expect(response.status()).toBe(200);
+    const tokens = await response.json();
+    expect(tokens.device_trust).toEqual({ status: "unavailable", reason: "insecure_origin" });
+    expect(response.headersArray().filter((header) => header.name.toLowerCase() === "set-cookie")).toEqual(
+      [],
+    );
+    const restore = await page.request.post(`${apiBaseUrl}/api/v1/auth/device/restore`, {
+      data: {},
+      headers: { Origin: new URL(page.url()).origin },
+    });
+    expect(restore.status()).toBe(403);
+    await page.request.post(`${apiBaseUrl}/api/v1/auth/local/logout`, {
+      data: { refresh_token: tokens.refresh_token },
+    });
+  } finally {
+    await context.close();
+  }
+});
+
+test("#2505 a remembered browser survives a restart on an HTTPS entry, and nothing else gets in", async ({
+  browser,
+}) => {
+  const entry = await startHttpsEntry();
+  const profile = mkdtempSync(path.join(os.tmpdir(), "nexolab-browser-profile-"));
+  const credentials = { username: accounts.operator, password, remember_device: true };
+  // The desk reports itself as desktop Chrome on Windows, stated here so the row label is known.
+  const deskBrowser = { ignoreHTTPSErrors: true, userAgent: devices["Desktop Chrome"].userAgent };
+  try {
+    // Friday: an explicit sign-in with the choice, in a real browser profile.
+    let desk = await chromium.launchPersistentContext(profile, deskBrowser);
+    let page = desk.pages()[0] ?? (await desk.newPage());
+    await page.goto(`${entry.origin}/`);
+    const signedIn = await fromPage(page, "/api/v1/auth/local/login", { body: credentials });
+    expect(signedIn.status).toBe(200);
+    expect(signedIn.body.device_trust.status).toBe("active");
+    // The secret is not in the response and not readable by script.
+    expect(signedIn.visibleCookies).toBe("");
+    expect(JSON.stringify(signedIn.body)).not.toContain(DEVICE_COOKIE);
+    const issued = (await desk.cookies(entry.origin)).find((cookie) => cookie.name === DEVICE_COOKIE);
+    expect(issued).toMatchObject({
+      domain: "127.0.0.1",
+      path: "/",
+      httpOnly: true,
+      secure: true,
+      sameSite: "Strict",
+    });
+    const lifetimeDays = ((issued?.expires ?? 0) - Date.now() / 1000) / 86_400;
+    expect(lifetimeDays).toBeGreaterThan(29.9);
+    expect(lifetimeDays).toBeLessThanOrEqual(30);
+    const kept = await fromPage(page, "/api/v1/auth/device/confirm", { token: signedIn.body.access_token });
+    expect(kept.body).toEqual({ stored: true });
+    // Every tab and the browser process are gone.
+    await desk.close();
+
+    // Monday: the same profile in a new browser process. No tab state survived, the cookie did.
+    desk = await chromium.launchPersistentContext(profile, deskBrowser);
+    page = desk.pages()[0] ?? (await desk.newPage());
+    await page.goto(`${entry.origin}/`);
+    expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
+    const restored = await fromPage(page, "/api/v1/auth/device/restore");
+    expect(restored.status).toBe(200);
+    expect(restored.body.subject).toBe(signedIn.body.subject);
+    expect(restored.body.session_id).not.toBe(signedIn.body.session_id);
+    expect(restored.visibleCookies).toBe("");
+    expect(
+      (await fromPage(page, "/api/v1/auth/session", { method: "GET", token: restored.body.access_token }))
+        .status,
+    ).toBe(200);
+    const rotated = (await desk.cookies(entry.origin)).find((cookie) => cookie.name === DEVICE_COOKIE);
+    expect(rotated?.value).not.toBe(issued?.value);
+    // Rotation does not move the absolute limit.
+    expect(Math.abs((rotated?.expires ?? 0) - (issued?.expires ?? 0))).toBeLessThan(120);
+
+    // Another site opened in the same browser cannot make the cookie travel.
+    const sibling = await desk.newPage();
+    await sibling.goto(`${entry.siblingOrigin}/`);
+    const attempts = entry.restoreCarriedCookie.length;
+    await sibling.evaluate(async (target) => {
+      await fetch(target, { method: "POST", mode: "no-cors", credentials: "include" }).catch(() => undefined);
+    }, `${entry.origin}/api/v1/auth/device/restore`);
+    await expect.poll(() => entry.restoreCarriedCookie.length).toBe(attempts + 1);
+    expect(entry.restoreCarriedCookie.at(-1)).toBe(false);
+    await sibling.close();
+    expect((await fromPage(page, "/api/v1/auth/device/restore")).status).toBe(200);
+
+    // Another profile (a new browser, a private window, a phone) starts with nothing. The phone is
+    // an emulated mobile Chromium: this proves the flow in that engine, not on a physical device.
+    const other = await browser.newContext({ ...devices["Pixel 5"], ignoreHTTPSErrors: true });
+    const phone = await other.newPage();
+    await phone.goto(`${entry.origin}/`);
+    expect((await fromPage(phone, "/api/v1/auth/device/restore")).status).toBe(401);
+
+    // The phone signs in and ends the desk browser from «Мої пристрої».
+    const onPhone = await fromPage(phone, "/api/v1/auth/local/login", { body: credentials });
+    expect(onPhone.status).toBe(200);
+    const listing = await fromPage(phone, "/api/v1/auth/device/entries", {
+      method: "GET",
+      token: onPhone.body.access_token,
+    });
+    const remembered = listing.body.items.filter((item) => item.kind === "device");
+    expect(remembered).toHaveLength(2);
+    expect(remembered.filter((item) => item.current)).toHaveLength(1);
+    const deskRow = remembered.find((item) => !item.current);
+    // One row per browser, labelled for the operator from what each browser reported at sign-in.
+    expect(deskRow).toMatchObject({ browser: "Chrome", platform: "Windows" });
+    expect(remembered.find((item) => item.current)).toMatchObject({ browser: "Chrome", platform: "Android" });
+
+    // Another operator, in their own browser, sees none of these rows and cannot end them.
+    const colleagueContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    const colleague = await colleagueContext.newPage();
+    await colleague.goto(`${entry.origin}/`);
+    const asColleague = await fromPage(colleague, "/api/v1/auth/local/login", {
+      body: { username: accounts.viewer, password },
+    });
+    expect(asColleague.status).toBe(200);
+    const theirs = await fromPage(colleague, "/api/v1/auth/device/entries", {
+      method: "GET",
+      token: asColleague.body.access_token,
+    });
+    expect(theirs.body.items.filter((item) => item.kind === "device")).toEqual([]);
+    expect(theirs.body.items.some((item) => item.id === deskRow?.id)).toBe(false);
+    const refused = await fromPage(colleague, "/api/v1/auth/device/entries/revoke", {
+      token: asColleague.body.access_token,
+      body: { kind: "device", id: deskRow?.id },
+    });
+    expect(refused.status).toBe(404);
+    expect((await fromPage(page, "/api/v1/auth/device/restore")).status).toBe(200);
+    await fromPage(colleague, "/api/v1/auth/local/logout", {
+      body: { refresh_token: asColleague.body.refresh_token },
+    });
+    await colleagueContext.close();
+    const ended = await fromPage(phone, "/api/v1/auth/device/entries/revoke", {
+      token: onPhone.body.access_token,
+      body: { kind: "device", id: deskRow?.id },
+    });
+    expect(ended.body).toEqual({ revoked: true, current: false });
+
+    // The desk loses the API at once and its cookie on the next visit. The phone keeps working.
+    expect(
+      (await fromPage(page, "/api/v1/auth/session", { method: "GET", token: restored.body.access_token }))
+        .status,
+    ).toBe(401);
+    expect((await fromPage(page, "/api/v1/auth/device/restore")).status).toBe(401);
+    expect((await desk.cookies(entry.origin)).some((cookie) => cookie.name === DEVICE_COOKIE)).toBe(false);
+    expect(
+      (await fromPage(phone, "/api/v1/auth/session", { method: "GET", token: onPhone.body.access_token }))
+        .status,
+    ).toBe(200);
+
+    // Signing out on the phone removes its trust too, and a later private window inherits nothing.
+    const signedOut = await fromPage(phone, "/api/v1/auth/local/logout", {
+      body: { refresh_token: onPhone.body.refresh_token },
+    });
+    expect(signedOut.status).toBe(204);
+    expect((await other.cookies(entry.origin)).some((cookie) => cookie.name === DEVICE_COOKIE)).toBe(false);
+    expect((await fromPage(phone, "/api/v1/auth/device/restore")).status).toBe(401);
+    await other.close();
+    await desk.close();
+  } finally {
+    await entry.close();
   }
 });

@@ -11,7 +11,10 @@ function UnsavedEditor() {
   return null;
 }
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 vi.mock("next/link", () => ({
   default: ({ children, href, ...props }: { children: ReactNode; href: string }) => (
@@ -34,6 +37,28 @@ const session: SecuritySession = {
 };
 
 describe("Topbar operator actions", () => {
+  it("#2505 offers «Мої пристрої» next to sign-out only for the local identity provider", () => {
+    const account = {
+      title: "Огляд",
+      onMenuOpen: vi.fn(),
+      onSignOut: vi.fn(),
+      securitySession: session,
+      selectedMembership: session.memberships[0],
+    };
+    const view = render(<Topbar {...account} />);
+    expect(screen.queryByRole("button", { name: "Мої пристрої" })).toBeNull();
+    view.unmount();
+
+    vi.stubEnv("NEXT_PUBLIC_NEXOLAB_AUTH_PROVIDER", "local");
+    render(<Topbar {...account} />);
+    const devices = screen.getByRole("button", { name: "Мої пристрої" });
+    expect(devices).toHaveAttribute("aria-haspopup", "dialog");
+    expect(devices).toHaveClass("icon-button", "max-lg:min-h-11", "max-lg:min-w-11");
+    // It sits immediately before sign-out, inside the account block.
+    expect(devices.nextElementSibling).toBe(screen.getByRole("button", { name: "Вийти з NEXOLAB" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("offers real destinations and does not invent account or notification data", () => {
     render(<Topbar title="Огляд" onMenuOpen={vi.fn()} showAlerts />);
     expect(screen.getByText("Огляд")).toBeInTheDocument();

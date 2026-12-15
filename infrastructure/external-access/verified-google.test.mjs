@@ -228,6 +228,7 @@ test("the local Ed25519 assertion is single-purpose, short-lived and contains no
     "urn:nexolab:google-session",
     "urn:nexolab:google-refresh",
     "urn:nexolab:google-socket",
+    "urn:nexolab:google-device",
   ]) {
     const start = Math.floor(Date.now() / 1000);
     const [header, payload, signature] = signAssertion(privateKey, sub, aud).split(".");
@@ -245,6 +246,6 @@ test("the local Ed25519 assertion is single-purpose, short-lived and contains no
     assert.throws(() => signAssertion(rsa.privateKey, sub, aud), invalid);
     assert.throws(() => signAssertion(privateKey, "invalid", aud), invalid);
   }
-  assert.equal(ids.size, 3);
+  assert.equal(ids.size, 4);
   assert.throws(() => signAssertion(privateKey, sub, "other"), invalid);
 });

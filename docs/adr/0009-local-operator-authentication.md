@@ -4,6 +4,7 @@
 - Date: 2026-08-01
 - Decision owners: Product Owner, NEXOLAB engineering
 - Profile: `LOCAL_LAN`
+- Extended by: [ADR 0015](0015-remembered-browsers-for-local-sign-in.md) (Proposed). It adds an opt-in remembered browser with a separate secret in an `HttpOnly` cookie. Every decision below stays in force, including that tokens never enter persistent browser storage.
 
 ## Context
 

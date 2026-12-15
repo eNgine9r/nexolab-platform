@@ -7,6 +7,7 @@ import {
   getSecurityCredentials,
   SECURITY_CREDENTIALS_INVALIDATED_EVENT,
   SECURITY_CREDENTIALS_UPDATED_EVENT,
+  SECURITY_SESSION_RECHECK_EVENT,
   setSecurityCredentials,
 } from "@/features/security/security-session";
 import * as readModelCache from "@/lib/monitoring-read-model-cache";
@@ -15,6 +16,16 @@ const authState = vi.hoisted(() => ({
   apiBaseUrl: "https://api.example.test",
   signOut: vi.fn(),
   credentials: vi.fn(),
+  // #2505: what the last attempt to restore a remembered browser reported.
+  restore: "idle" as "idle" | "offline" | "forbidden",
+  // #2505: whether the entry gateway answers with a redirect to its own sign-in.
+  gatewayAsks: vi.fn<(apiBaseUrl: string | null) => Promise<boolean>>(async () => false),
+  gatewayRestart: vi.fn(() => true),
+}));
+
+vi.mock("@/features/security/gateway-sign-in", () => ({
+  gatewayAsksForSignIn: authState.gatewayAsks,
+  restartThroughGatewayOnce: authState.gatewayRestart,
 }));
 
 vi.mock("@/lib/telemetry/runtime-config", () => ({
@@ -28,6 +39,11 @@ vi.mock("@/lib/telemetry/runtime-config", () => ({
 vi.mock("@/features/security/supabase-auth", () => ({
   createRuntimeCredentialProvider: () => authState.credentials,
   signOut: authState.signOut,
+}));
+
+vi.mock("@/features/security/auth-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/security/auth-runtime")>()),
+  runtimeSessionRestoreState: () => authState.restore,
 }));
 
 import { useDashboardSecurity } from "./use-dashboard-security";
@@ -68,12 +84,13 @@ function sessionResponse(): Response {
 
 function mockNavigation() {
   const replace = vi.fn();
-  const { origin, protocol } = window.location;
+  const { origin, protocol, pathname, search, hash } = window.location;
+  const location = { origin, protocol, pathname, search, hash, replace };
   vi.stubGlobal(
     "window",
     new Proxy(window, {
       get(target, key) {
-        return key === "location" ? { origin, protocol, replace } : Reflect.get(target, key, target);
+        return key === "location" ? location : Reflect.get(target, key, target);
       },
     }),
   );
@@ -88,6 +105,7 @@ describe("useDashboardSecurity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authState.apiBaseUrl = "https://api.example.test";
+    authState.restore = "idle";
     readModelCache.clearAllMonitoringReadModels();
     refrigerationCache.clearAllRefrigerationStructuralCaches();
     window.localStorage.clear();
@@ -129,6 +147,27 @@ describe("useDashboardSecurity", () => {
     await waitFor(() => expect(result.current.state).toBe("ready"));
     act(() => result.current.retry());
     await waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
+  });
+
+  it("#2505 carries the open chart through the Google handoff", async () => {
+    authState.apiBaseUrl = window.location.origin;
+    window.history.replaceState(null, "", "/live?workspace=explorer&range=24h#temperature");
+    try {
+      const replace = mockNavigation();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => googleRequiredResponse()),
+      );
+      renderHook(() => useDashboardSecurity());
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledExactlyOnceWith(
+          "/login/google?returnTo=%2Flive%3Fworkspace%3Dexplorer%26range%3D24h%23temperature",
+        ),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, "", "/");
+    }
   });
 
   it("offers manual sign-in instead of redirecting if tab storage is blocked", async () => {
@@ -425,5 +464,259 @@ describe("useDashboardSecurity", () => {
     }
     act(() => result.current.selectOrganization("org-2"));
     expect(result.current.membership?.organizationId).toBe("org-2");
+  });
+
+  // #2505 ---------------------------------------------------------------------------------------
+
+  function unauthenticatedResponse(): Response {
+    return new Response(JSON.stringify({ detail: { code: "missing_bearer_token", message: "internal" } }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  it("does not ask a remembered browser to sign in while the server is unreachable, and retries by itself", async () => {
+    authState.restore = "offline";
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => unauthenticatedResponse())
+      .mockImplementation(async () => sessionResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useDashboardSecurity());
+
+    await waitFor(() => {
+      expect(result.current.state).toBe("error");
+    });
+    expect(result.current.errorCode).toBe("SESSION_RESTORE_UNAVAILABLE");
+    expect(result.current.session).toBeNull();
+
+    // The connection is back: the page re-checks without a sign-in form and without a manual retry.
+    authState.restore = "idle";
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    expect(result.current.state).toBe("error");
+    await waitFor(() => {
+      expect(result.current.state).toBe("ready");
+    });
+    expect(result.current.errorCode).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("#2505 checks access again when a live stream reports that the server ended its session", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => sessionResponse())
+      .mockImplementation(async () => unauthenticatedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useDashboardSecurity());
+    await waitFor(() => expect(result.current.state).toBe("ready"));
+
+    act(() => {
+      window.dispatchEvent(new Event(SECURITY_SESSION_RECHECK_EVENT));
+    });
+    // What is on screen stays until the server answers.
+    expect(result.current.state).toBe("ready");
+    await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+    expect(result.current.session).toBeNull();
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("#2505 reloads the same address once when the entry gateway has ended its own sign-in", async () => {
+    authState.gatewayAsks.mockResolvedValue(true);
+    authState.gatewayRestart.mockReturnValueOnce(true);
+    const fetchMock = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { result } = renderHook(() => useDashboardSecurity());
+
+      await waitFor(() => expect(authState.gatewayRestart).toHaveBeenCalledOnce());
+      expect(authState.gatewayAsks).toHaveBeenCalledWith("https://api.example.test");
+      // No sign-in form and no «Немає зв’язку» while the browser goes through the gateway.
+      expect(result.current.state).toBe("loading");
+      expect(result.current.errorCode).toBeNull();
+    } finally {
+      authState.gatewayAsks.mockReset().mockResolvedValue(false);
+      authState.gatewayRestart.mockReset().mockReturnValue(true);
+    }
+  });
+
+  it("#2505 offers one explicit continuation instead of a reload loop", async () => {
+    authState.restore = "offline";
+    authState.gatewayAsks.mockResolvedValue(true);
+    authState.gatewayRestart.mockReturnValue(false);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => unauthenticatedResponse()),
+    );
+    try {
+      const { result } = renderHook(() => useDashboardSecurity());
+
+      await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+      expect(result.current.errorCode).toBe("GATEWAY_SIGN_IN_REQUIRED");
+      expect(result.current.session).toBeNull();
+    } finally {
+      authState.restore = "idle";
+      authState.gatewayAsks.mockReset().mockResolvedValue(false);
+      authState.gatewayRestart.mockReset().mockReturnValue(true);
+    }
+  });
+
+  it("#2505 does not consult the gateway about a plain sign-in or a denial", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => unauthenticatedResponse()),
+    );
+    const { result } = renderHook(() => useDashboardSecurity());
+
+    await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+    expect(result.current.errorCode).toBe("AUTHENTICATION_REQUIRED");
+    expect(authState.gatewayAsks).not.toHaveBeenCalled();
+  });
+
+  it("keeps retrying a lost connection on a timer while the page is visible", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockImplementation(async () => sessionResponse());
+      vi.stubGlobal("fetch", fetchMock);
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+
+      const { result } = renderHook(() => useDashboardSecurity());
+
+      await waitFor(() => {
+        expect(result.current.state).toBe("error");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(result.current.state).toBe("error");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      await waitFor(() => {
+        expect(result.current.state).toBe("ready");
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("shows a denial instead of a sign-in when the remembered account has lost its rights", async () => {
+    authState.restore = "forbidden";
+    const replace = mockNavigation();
+    const fetchMock = vi.fn(async () => unauthenticatedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useDashboardSecurity());
+
+    await waitFor(() => {
+      expect(result.current.state).toBe("forbidden");
+    });
+    expect(result.current.errorCode).toBe("ACCESS_DENIED");
+    expect(result.current.session).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("asks for a sign-in only when nothing can be restored", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => unauthenticatedResponse()),
+    );
+
+    const { result } = renderHook(() => useDashboardSecurity());
+
+    await waitFor(() => {
+      expect(result.current.state).toBe("unauthenticated");
+    });
+    expect(result.current.errorCode).toBe("AUTHENTICATION_REQUIRED");
+  });
+
+  it("re-checks access after a long time in the background without replacing the screen", async () => {
+    const fetchMock = vi.fn(async () => sessionResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const base = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(base);
+    try {
+      const { result } = renderHook(() => useDashboardSecurity());
+      await waitFor(() => {
+        expect(result.current.state).toBe("ready");
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const leave = (at: number, state: "hidden" | "visible") => {
+        clock.mockReturnValue(at);
+        visibility.mockReturnValue(state);
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+      };
+
+      // A glance at another tab is not a return from sleep.
+      leave(base + 1_000, "hidden");
+      leave(base + 5_000, "visible");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // A night with the lid closed is.
+      leave(base + 6_000, "hidden");
+      leave(base + 6_000 + 8 * 3_600_000, "visible");
+      expect(result.current.state).toBe("ready");
+      expect(result.current.session?.identity.id).toBe("identity-1");
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+      expect(result.current.state).toBe("ready");
+    } finally {
+      visibility.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it("shows nothing of the previous operator when a signed-out page is revived from history", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => sessionResponse())
+      .mockImplementation(async () => unauthenticatedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const clearReadModels = vi.spyOn(readModelCache, "clearAllMonitoringReadModels");
+    const { result } = renderHook(() => useDashboardSecurity());
+    await waitFor(() => {
+      expect(result.current.state).toBe("ready");
+    });
+
+    // Another tab signed out, then the browser brought this page back with «Назад».
+    setSecurityCredentials({ accessToken: null, organizationId: null });
+    authState.credentials.mockResolvedValue({ accessToken: null, organizationId: null });
+    clearReadModels.mockClear();
+    const revived = new Event("pageshow");
+    Object.defineProperty(revived, "persisted", { value: true });
+    act(() => {
+      window.dispatchEvent(revived);
+    });
+
+    expect(result.current.state).toBe("loading");
+    expect(result.current.session).toBeNull();
+    expect(result.current.membership).toBeNull();
+    expect(clearReadModels).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(result.current.state).toBe("unauthenticated");
+    });
+
+    // An ordinary page show (not from the history cache) changes nothing.
+    const callsBefore = fetchMock.mock.calls.length;
+    act(() => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsBefore);
   });
 });

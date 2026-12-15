@@ -9,6 +9,8 @@ on:
       - "e2e/local-auth.production.e2e.ts"
       - "e2e/local-auth-persistence.production.e2e.ts"
       - "e2e/settings-version.production.e2e.ts"
+      - "e2e/trusted-browser.production.e2e.ts"
+      - "e2e/support/trusted-browser-entry.mjs"
       - "infrastructure/compose/compose.central.yaml"
       - "infrastructure/object-storage/**"
       - "scripts/object-storage-s3.py"

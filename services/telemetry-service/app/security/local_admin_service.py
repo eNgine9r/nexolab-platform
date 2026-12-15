@@ -19,7 +19,12 @@ from app.security.authorization import (
     effective_permissions_from_grants,
 )
 from app.security.local_models import SecurityLocalAccount, SecurityLocalSession
-from app.security.local_repository import LOCAL_AUTH_PROVIDER, normalize_optional, normalize_username
+from app.security.local_repository import (
+    LOCAL_AUTH_PROVIDER,
+    normalize_optional,
+    normalize_username,
+    revoke_account_devices,
+)
 from app.security.models import (
     SecurityIdentity,
     SecurityMembershipPermission,
@@ -388,6 +393,10 @@ class LocalUserAdminService:
 
                 if role_changed or active_changed:
                     self._revoke_sessions(session, account.id, now)
+                if active_changed and not is_active:
+                    # A disabled operator must not return through a remembered
+                    # browser, also after the account is enabled again (#2505).
+                    revoke_account_devices(session, account.id, now, "account_disabled")
 
         return self.get_user(
             organization_id=organization_id,
@@ -519,6 +528,7 @@ class LocalUserAdminService:
                 account.locked_until = None
                 account.updated_at = now
                 self._revoke_sessions(session, account.id, now)
+                revoke_account_devices(session, account.id, now, "password_reset")
                 self._audit(
                     session,
                     organization_id=organization_id,
@@ -558,6 +568,7 @@ class LocalUserAdminService:
                     for_update=True,
                 )
                 count = self._revoke_sessions(session, account.id, now)
+                revoke_account_devices(session, account.id, now, "sessions_revoked")
                 self._audit(
                     session,
                     organization_id=organization_id,

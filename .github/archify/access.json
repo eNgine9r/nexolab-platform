@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/eNgine9r/nexolab-platform",
-      "revision": "69fb40e948374bbb0dede6006256fed283a08750"
+      "revision": "c955297f8060d969c0e1e9dc2d8e95351801e6ff"
     },
     "views": [
       {
@@ -149,7 +149,7 @@
       "type": "external",
       "label": "Вхід Google",
       "sublabel": "Зовнішній профіль",
-      "explanation": "Вхід через зовнішній шлюз потребує інтернету й прив’язки до наявного локального облікового запису. Розгортання слід звіряти окремо.",
+      "explanation": "Вхід через зовнішній шлюз потребує інтернету й прив’язки до наявного локального облікового запису. Після входу відкривається та сама сторінка. Розгортання слід звіряти окремо.",
       "sources": [
         {
           "path": "docs/operations/google-single-sign-on.md",
@@ -159,9 +159,15 @@
         },
         {
           "path": "services/telemetry-service/app/security/google_bridge.py",
-          "line": 109,
-          "end_line": 136,
+          "line": 120,
+          "end_line": 147,
           "label": "Вхід Google · google_bridge.py"
+        },
+        {
+          "path": "src/features/security/login-navigation.ts",
+          "line": 48,
+          "end_line": 51,
+          "label": "Вхід Google · login-navigation.ts"
         }
       ],
       "row": 0,
@@ -173,19 +179,25 @@
       "type": "backend",
       "label": "Локальний вхід",
       "sublabel": "Сесія та оновлення",
-      "explanation": "Маршрути локального входу й обміну підтвердження Google видають локальну сесію. Для доступу через LAN є власний шлях входу.",
+      "explanation": "Маршрути локального входу й обміну підтвердження Google видають локальну сесію. Запам’ятований браузер отримує нову коротку сесію за одноразовим обміном секрету з cookie. Для доступу через LAN є власний шлях входу.",
       "sources": [
         {
           "path": "services/telemetry-service/app/security/local_api.py",
-          "line": 85,
-          "end_line": 131,
+          "line": 97,
+          "end_line": 163,
           "label": "Локальний вхід · local_api.py"
         },
         {
           "path": "services/telemetry-service/app/security/local_api.py",
-          "line": 139,
-          "end_line": 173,
+          "line": 170,
+          "end_line": 209,
           "label": "Локальний вхід · local_api.py"
+        },
+        {
+          "path": "services/telemetry-service/app/security/trusted_device_api.py",
+          "line": 122,
+          "end_line": 156,
+          "label": "Локальний вхід · trusted_device_api.py"
         }
       ],
       "row": 0,
@@ -201,8 +213,8 @@
       "sources": [
         {
           "path": "src/hooks/use-dashboard-security.ts",
-          "line": 195,
-          "end_line": 226,
+          "line": 213,
+          "end_line": 251,
           "label": "Оператор LAN · use-dashboard-security.ts"
         },
         {
@@ -243,8 +255,8 @@
       "sources": [
         {
           "path": "services/telemetry-service/app/security/dependencies.py",
-          "line": 108,
-          "end_line": 174,
+          "line": 111,
+          "end_line": 226,
           "label": "Організація й роль · dependencies.py"
         },
         {

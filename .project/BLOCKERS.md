@@ -1,3 +1,15 @@
+## 2026-12-15 — Remembered browsers (#2505)
+
+Prepared and switched off. Nothing below blocks the merge; each item blocks turning the policy on at the site.
+
+- **Owner decision: trust period.** The proposal is 30 days from the explicit sign-in ([ADR 0015](../docs/adr/0015-remembered-browsers-for-local-sign-in.md), open decision 1).
+- **Owner decision: gate window for remembered browsers.** With `cookie_expire = "2h"` a remembered browser needs one Google action after 2 idle hours, then returns to the same graph. The local password is no longer asked. Removing that action is prepared and not active: it needs the owner's approval of a window, the two-hour idle rule in the entry gateway of the site, and site evidence that Google renews the session after a long idle time and that the installed proxy checks the allowlist on every request (ADR 0015, «The Google entry»).
+- **Plain-HTTP LAN entry.** It cannot hold a `Secure` cookie, so it keeps the ordinary session. Remembering there needs TLS on that entry, which is a separate Work Package.
+- **Site evidence.** The cause of the reported sign-ins is unconfirmed. Step 3 of [the acceptance on the site](../docs/operations/trusted-browser-release-plan.md#acceptance-on-the-site) settles it.
+- **Existing external gateway on the Raspberry Pi.** It is not in the repository. It keeps the requested address through its Google sign-in (one anonymous request, 2026-12-15). Whether it passes `Cookie` and `Set-Cookie` on `/api/v1/auth/` cannot be read without a Google session. The first sign-in with the choice on that entry answers it: the form reports when the cookie did not come back.
+- **Unverified:** real Google sign-in and renewal, a physical phone and the installed Safari, Chrome and Edge (CI runs the Chromium and WebKit engines with phone profiles), a browser set to block cookies, LAN with the WAN disconnected (A6).
+- **Release dependencies.** The site backend is at schema `20261116_0039`, so the backend release runs `0040`–`0047` and follows the backend release gates: off-device copy, rehearsal on a restored copy, a verified backup and the owner-run window. The frontend must be built from a tree that also contains the installed `29de6cb2`.
+
 ## 2026-12-15 — Shared frontend and direct door controls (#2499, #2503)
 
 The #2499 deployment decision is resolved. The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026. Recovery to 0fb0aa04 is available.
