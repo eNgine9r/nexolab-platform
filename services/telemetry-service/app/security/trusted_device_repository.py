@@ -502,10 +502,19 @@ class TrustedDeviceRepository:
         now: datetime,
         idle_timeout_seconds: int,
         not_before: datetime | None,
+        streaming_session_ids: frozenset[str] = frozenset(),
     ) -> tuple[DeviceEntry, ...]:
-        """Remembered browsers, then active sessions of browsers that are not remembered."""
+        """Remembered browsers, then active sessions of browsers that are not remembered.
+
+        A session with an open live stream stays listed after its idle window,
+        because that stream is still served and must stay revocable by its owner.
+        """
 
         idle_floor = now - timedelta(seconds=idle_timeout_seconds)
+        in_use = SecurityLocalSession.expires_at > now
+        in_use = in_use & (SecurityLocalSession.last_refreshed_at > idle_floor)
+        if streaming_session_ids:
+            in_use = or_(in_use, SecurityLocalSession.id.in_(sorted(streaming_session_ids)))
         with Session(self._engine) as session:
             devices = session.scalars(
                 select(SecurityTrustedDevice).where(
@@ -520,15 +529,19 @@ class TrustedDeviceRepository:
                 select(SecurityLocalSession).where(
                     SecurityLocalSession.account_id == account_id,
                     SecurityLocalSession.revoked_at.is_(None),
-                    SecurityLocalSession.expires_at > now,
-                    SecurityLocalSession.last_refreshed_at > idle_floor,
+                    in_use,
                 )
             ).all()
         device_ids = {row.id for row in devices}
+
+        def last_seen(row: SecurityLocalSession) -> datetime:
+            # An open stream was checked within the last minute.
+            return now if row.id in streaming_session_ids else _utc(row.last_refreshed_at)
+
         latest: dict[str, datetime] = {}
         for row in sessions:
             if row.trusted_device_id in device_ids:
-                seen = _utc(row.last_refreshed_at)
+                seen = last_seen(row)
                 latest[row.trusted_device_id] = max(latest.get(row.trusted_device_id, seen), seen)
         entries = [
             DeviceEntry(
@@ -553,7 +566,7 @@ class TrustedDeviceRepository:
                 sign_in_method=row.sign_in_method,
                 active=True,
                 created_at=_utc(row.created_at),
-                last_active_at=_utc(row.last_refreshed_at),
+                last_active_at=last_seen(row),
                 trusted_until=None,
                 user_agent=row.user_agent,
             )

@@ -323,11 +323,36 @@ def test_open_socket_outlives_the_idle_window_and_still_ends_when_revoked(
         assert websocket.receive_json()["type"] == "heartbeat"
         assert websocket.receive_json()["type"] == "heartbeat"
 
-        # Revocation still ends it at once.
-        with Session(database.engine) as session, session.begin():
-            session.get(SecurityLocalSession, tokens["session_id"]).revoked_at = datetime.now(UTC)
+        # Another browser of the same person still sees that screen and can end it.
+        other = send(client, LOGIN, json={"username": "viewer", "password": PASSWORD}).json()
+        listed = client.get(
+            "/api/v1/auth/device/entries",
+            headers={"Authorization": f"Bearer {other['access_token']}"},
+        ).json()["items"]
+        monitor = [entry for entry in listed if entry["id"] == tokens["session_id"]]
+        assert [(entry["kind"], entry["current"], entry["status"]) for entry in monitor] == [
+            ("session", False, "active")
+        ]
+        revoked = send(
+            client,
+            "/api/v1/auth/device/entries/revoke",
+            token=other["access_token"],
+            json={"kind": "session", "id": tokens["session_id"]},
+        )
+        assert revoked.json() == {"revoked": True, "current": False}
         frames, code = _frames_until_close(websocket)
         assert code == 1008 and frames[-1] == "error"
+
+    # With the stream gone, an expired session is not listed.
+    with Session(database.engine) as session, session.begin():
+        row = session.get(SecurityLocalSession, tokens["session_id"])
+        row.revoked_at = None
+    client.app.state.local_auth_service._open_streams[tokens["session_id"]] -= 61
+    listed = client.get(
+        "/api/v1/auth/device/entries",
+        headers={"Authorization": f"Bearer {other['access_token']}"},
+    ).json()["items"]
+    assert tokens["session_id"] not in [entry["id"] for entry in listed]
 
 
 # --- Administrator actions ----------------------------------------------------

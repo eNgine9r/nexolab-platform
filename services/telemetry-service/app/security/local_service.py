@@ -4,6 +4,8 @@ import base64
 import hashlib
 import hmac
 import secrets
+import threading
+import time
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from math import ceil
@@ -63,6 +65,8 @@ from app.security.trusted_devices import (
 
 _REFRESH_RETRY_GRACE_SECONDS = 30
 _LOGOUT_ROTATION_DEPTH = 4
+# Four repeated checks of an open stream (15 s each).
+_OPEN_STREAM_SEEN_SECONDS = 60
 _DEVICE_FAILURE_LIMIT = 5
 _DEVICE_FAILURE_WINDOW_SECONDS = 300
 _GLOBAL_DEVICE_FAILURE_LIMIT = 60
@@ -190,6 +194,11 @@ class LocalAuthService:
             else TrustedDevicePolicy.from_environment()
         )
         self._devices = TrustedDeviceRepository(repository.engine)
+        # Sessions whose open live stream passed its repeated check, with the time
+        # of that check. One process serves every stream, so memory is enough: a
+        # restart closes the streams, and a new one needs a session in its window.
+        self._open_streams: dict[str, float] = {}
+        self._open_streams_lock = threading.Lock()
         self._device_rotation_key = hashlib.sha256(
             b"nexolab-trusted-device-rotation-v1\0" + private_key.encode("utf-8")
         ).digest()
@@ -691,6 +700,7 @@ class LocalAuthService:
             now=now,
             idle_timeout_seconds=self._refresh_token_seconds,
             not_before=policy.not_before,
+            streaming_session_ids=self._open_stream_sessions(),
         )
         device_ids = {entry.id for entry in entries if entry.kind == "device"}
         current_device = (
@@ -947,6 +957,21 @@ class LocalAuthService:
             subject=claims.subject,
             open_stream=True,
         )
+        with self._open_streams_lock:
+            self._open_streams[claims.session_id] = time.monotonic()
+
+    def _open_stream_sessions(self) -> frozenset[str]:
+        """Sessions with a stream that passed its check in the last minute.
+
+        The device list keeps them, so a screen that only streams stays visible
+        and revocable after its idle window. A closed stream drops out by itself.
+        """
+
+        floor = time.monotonic() - _OPEN_STREAM_SEEN_SECONDS
+        with self._open_streams_lock:
+            for session_id in [key for key, seen in self._open_streams.items() if seen < floor]:
+                del self._open_streams[session_id]
+            return frozenset(self._open_streams)
 
     def validate_google_socket(self, assertion: str, local_subject: str) -> None:
         binding = verify_google_assertion(

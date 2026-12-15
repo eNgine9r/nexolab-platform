@@ -71,7 +71,7 @@ A restore never repeats a command. It only obtains tokens; requests that change 
 
 ### «Мої пристрої»
 
-The button is next to sign-out. Each row shows the browser and the system, «Цей пристрій», the last activity, the state and the trust limit. A remembered browser is one row however many tabs or refreshes it has, and it stays listed after its short session ended. Browsers that are not remembered appear as active sessions.
+The button is next to sign-out. Each row shows the browser and the system, «Цей пристрій», the last activity, the state and the trust limit. A remembered browser is one row however many tabs or refreshes it has, and it stays listed after its short session ended. Browsers that are not remembered appear as active sessions. A screen that only shows the live graph stays in the list while its stream is open, also after its idle window, so its owner can end it from another browser.
 
 - **«Завершити сеанс»** ends one row on the server. Ending the current browser signs it out.
 - **«Вийти на всіх інших пристроях»** asks for confirmation and keeps only the calling browser.

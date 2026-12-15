@@ -44,7 +44,7 @@ An operator may ask Telemetry Service to remember **one browser profile, for one
    - Sign-out on a browser revokes its trust and the sessions opened from it.
    - «Мої пристрої» lists own sessions and remembered browsers, ends one row, or ends all others.
    - Password reset, disabling an account and «sign out everywhere» revoke all remembered browsers of the account.
-   - An open WebSocket re-checks its session, rights and Google binding every 15 seconds. It is closed when the session is revoked, the account is disabled or the rights or the binding are gone. The idle window alone does not close a stream that stayed open: the stream is the use, as before this change. A request or a new connection still needs a session that has not expired.
+   - An open WebSocket re-checks its session, rights and Google binding every 15 seconds. It is closed when the session is revoked, the account is disabled or the rights or the binding are gone. The idle window alone does not close a stream that stayed open: the stream is the use, as before this change. A request or a new connection still needs a session that has not expired. A session with an open stream stays in «Мої пристрої» for as long as the stream runs, so it can always be ended there.
    - When the server ends a stream this way, the page asks for the session once more, which restores a remembered browser, and resumes one stream from the last sample. If no session comes back, the page checks access and shows the sign-in.
 8. **Off by default.** `AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=0` issues nothing and refuses every cookie. The maximum the service accepts is 30 days.
 
