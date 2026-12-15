@@ -1,3 +1,13 @@
+## 2026-12-16 — Update package for remembered browsers (#2505)
+
+Nothing is installed. Each item blocks a stage of [the update package](../docs/operations/trusted-browser-update-package.md).
+
+- **Vulnerability policy, #2508.** The scan of the Telemetry Service image reports `CVE-2026-91094` in `dpkg 1.22.22` (HIGH, no fixed version) since 2026-12-15 about 22:00 UTC. «Container Supply Chain» is red on `main`. The finding is new in the scanner's data and does not come from #2505. Accepting it or waiting for a fix is the Product Owner's decision. No exception was added.
+- **Migration rehearsal.** Not done for this candidate. The rehearsal of 2026-12-13 covered `0039` to `0046`; this one ends at `20261215_0047`. Stage A, owner.
+- **Space.** 25.6 GiB free on `/` of the Pi with both candidates staged. Stage A adds about 3.8 GiB and one backup set, and the reserve is 20 GiB. Freeing space is a separate owner decision.
+- **Turning the feature on.** The backend window tool keeps every setting of the running container and cannot add `AUTH_LOCAL_TRUSTED_DEVICE_SECONDS`. That step needs its own reviewed tool and approval.
+- **Review finding on #2507.** The repository's Google gateway does not forward `x-door-action`, so a door or light command through that gateway stops at 415. It fails closed and that gateway is not installed. Recorded on #2496.
+
 ## 2026-12-15 — Remembered browsers (#2505)
 
 Prepared and switched off. Nothing below blocks the merge; each item blocks turning the policy on at the site.

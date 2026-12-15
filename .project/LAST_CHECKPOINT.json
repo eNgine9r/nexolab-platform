@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T14:44:55Z",
+  "timestamp": "2026-12-15T22:33:45Z",
   "actor": "Claude",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Issue #2505 is in review: an opt-in remembered browser for local sign-in (ADR 0015, Proposed), switched off by default. Nothing was installed. The active UI stays 29de6cb2 / UJ7xc4SSKuMKz86icnf8U from the owner-approved switch at 12:09:15 UTC on 15 December 2026 (receipts 1216 and 1217).",
+  "event": "Issue #2505: PR #2506 is merged into main as 897c5a62 with the policy off, and the update package is prepared. Nothing was installed and no Operator Broker prepare or execute was called. The active UI stays 29de6cb2 / UJ7xc4SSKuMKz86icnf8U and the Telemetry Service stays doors-0039-c919ae0bcb47 at schema 20261116_0039.",
   "shared_frontend_2499": {
     "verified_head_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
     "checks": {
@@ -6007,7 +6007,7 @@
       }
     }
   ],
-  "next_action": "Owner decisions for #2505 before any activation: the trust period (30 days proposed) and the gate window for remembered browsers. Then the checks in docs/operations/trusted-browser-release-plan.md. Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
+  "next_action": "Owner decisions for #2505: the vulnerability finding #2508, then stage A of docs/operations/trusted-browser-update-package.md (rehearsal, no production change), then separate approvals for the backend window, the frontend switch and turning the feature on. Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor; the candidate 15aa943d does. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7279,8 +7279,8 @@
     "issue": 2505,
     "title": "Remember a personal browser and restore access to monitoring after idle time",
     "branch": "feat/2505-trusted-browser-sessions",
-    "lifecycle": "review",
-    "status": "Prepared and switched off. Nothing installed.",
+    "lifecycle": "needs_validation",
+    "status": "Merged and switched off. Update package prepared. Nothing installed.",
     "decision": "docs/adr/0015-remembered-browsers-for-local-sign-in.md (Proposed)",
     "cause": {
       "site": "Unconfirmed. One 10-minute log window with a healthy session is the only site evidence readable without credentials.",
@@ -7297,20 +7297,37 @@
       "policy": "AUTH_LOCAL_TRUSTED_DEVICE_SECONDS, 0 (off) by default, at most 2592000",
       "return_address": "/login/google?returnTo=<path inside the site>, kept by the tab for ten minutes; the candidate gateway keeps the target of a signed-out navigation in __Host-nexolab_return and hands it back after the callback",
       "gateway_sign_in": "A same-origin probe with redirect: manual tells an entry gateway that asks for its own sign-in from a lost connection; the same address is loaded at most once in five minutes per tab",
-      "gate_window": "Prepared, not active: the candidate gateway keeps a two-hour idle rule with the signed marker __Host-nexolab_recent and lets only a remembered browser's restore pass without it; the policy checker accepts cookie_expire of 24 to 720 hours only with --remembered-browser-hours"
+      "gate_window": "Prepared, not active: the candidate gateway keeps a two-hour idle rule with the signed marker __Host-nexolab_recent and lets only a remembered browser's restore pass without it; the policy checker accepts cookie_expire of 24 to 720 hours only with --remembered-browser-hours",
+      "open_stream": "An open live stream is not ended by the idle window alone. Its session stays in the device list while it runs. After the server ends the session, the page asks for it once and resumes one stream."
     },
     "evidence": {
       "local": "Telemetry Service tests on SQLite passed, including a service restart between sign-in and restore. Gateway, relay, activity-marker, policy-checker and entry-check tests passed.",
-      "ci": "See the pull request for the exact head. The browser acceptance runs the real interface on one HTTPS address in the Chromium and WebKit engines with desktop and phone profiles.",
-      "site": "Read without credentials on 2026-12-15: backend 75ceb465 at schema 20261116_0039; frontend 29de6cb2 on both entries; the HTTPS gateway answers a signed-out request with a redirect and keeps the requested address."
+      "ci": "Final head 45d3ab84: all 42 triggered checks passed. Unit and component tests 3067. Telemetry Service with PostgreSQL 1331 and 2. Browser acceptance over HTTPS 16 of 16 in the Chromium and WebKit engines with desktop and phone profiles. Codex completed with no findings.",
+      "site": "Read without credentials on 2026-12-16: Telemetry Service doors-0039-c919ae0bcb47 (75ceb465 plus three door-programme session files) at schema 20261116_0039; frontend 29de6cb2 / UJ7xc4SSKuMKz86icnf8U; 25.6 GiB free on / with both candidates staged. The HTTPS gateway answers a signed-out request with a redirect and keeps the requested address."
     },
     "open": [
-      "Owner decision: trust period.",
-      "Owner decision: gate window for remembered browsers. Until then one Google action after 2 idle hours remains, then the same graph opens without the local password.",
-      "Plain-HTTP LAN entry keeps the ordinary session.",
-      "Unverified: sign-in after a night on the site, real Google sign-in and renewal, a physical phone and installed Safari, Chrome and Edge, a browser set to block cookies, LAN without the WAN.",
-      "The existing external gateway on the Raspberry Pi: cookie relay on /api/v1/auth/ unverified; the first sign-in with the choice on that entry answers it."
+      "Owner approval for each stage: rehearsal (A), backend window (B), frontend switch (C), turning the feature on (D).",
+      "Vulnerability finding #2508 (CVE-2026-91094 in dpkg, no fix) keeps Container Supply Chain red on main.",
+      "Migration rehearsal on a restored copy for this candidate, off-device copy, free space on the Pi (25.6 GiB).",
+      "Owner decisions: trust period and the gate window for remembered browsers.",
+      "Stage D has no reviewed tool: the backend window tool cannot add the policy variable.",
+      "Unverified: sign-in after a night on the site, real Google sign-in and renewal, a physical phone and installed Safari, Chrome and Edge, a browser set to block cookies, the cookie relay of the site gateway, LAN without the WAN."
     ],
-    "release": "docs/operations/trusted-browser-release-plan.md. The backend release runs migrations 0040-0047 from the site's 0039 and follows the backend release gates. A frontend release must also contain the installed 29de6cb2."
+    "release": "docs/operations/trusted-browser-update-package.md and docs/operations/trusted-browser-release-plan.md.",
+    "merge": {
+      "pull_request": 2506,
+      "verified_head_sha": "45d3ab84301c8ba5b04946a024ad625161c45f7a"
+    },
+    "package": {
+      "document": "docs/operations/trusted-browser-update-package.md",
+      "backend_source": "897c5a62dd78e05354ffc0204c964da7600cb59b",
+      "backend_window_tool": "~/owner-outbox/backend-window-897c5a62dd78, SHA256SUMS b03a70aeeaafc980f09e524282df81f310a0608d840d82f33890e3f2af330631",
+      "backup_lite": "~/owner-outbox/backup-lite-897c5a62dd78, SHA256SUMS 927a09db6c82bbe5226f08aad714ee5aa8bca3169513072b0e66c511f849e7ad",
+      "frontend_source": "15aa943d34c34a3543775df2d8b730dd3e4d0238",
+      "frontend_build": "6O5yzfBK1d8nQPglhD8AA",
+      "frontend_zip_sha256": "38202a658800bd1da8315004e86dfc2dbf743af5074b94509cb7ac7aa8993c89",
+      "frontend_evidence_pull_request": 2507,
+      "rollback": "Frontend: 29de6cb2 / UJ7xc4SSKuMKz86icnf8U, ZIP 58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267. Backend: the running image and schema 20261116_0039, by the window tool. Feature: AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=0 or revoke-trusted-devices --all."
+    }
   }
 }

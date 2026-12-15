@@ -2,7 +2,7 @@
 
 [Issue #2505](https://github.com/eNgine9r/nexolab-platform/issues/2505) · [ADR 0015](../adr/0015-remembered-browsers-for-local-sign-in.md) · [Security record](../security/trusted-browser-sessions.md)
 
-**Nothing here is installed.** This is the plan for a later, separately approved release. It does not authorize a switch, a restart, a migration or a change of the gateway. Every step that changes the site needs the owner's approval in words and the standard release gates (verified backup, Operator Broker, exact-head CI).
+**Nothing here is installed.** This is the plan for a later, separately approved release. The candidates, their identities and the commands are in [the update package](trusted-browser-update-package.md). It does not authorize a switch, a restart, a migration or a change of the gateway. Every step that changes the site needs the owner's approval in words and the standard release gates (verified backup, Operator Broker, exact-head CI).
 
 ## What a release would change
 
@@ -14,9 +14,9 @@
 | Gateways          | None. The LAN gateway already relays what is needed                                  | —                                                    |
 | Google gate       | None. A longer session for remembered browsers is a separate decision (ADR 0015)     | Stays at 2 hours                                     |
 
-The site runs the Telemetry Service from `75ceb465` at schema `20261116_0039`. The backend release prepared in [the December package](backend-release-2026-12-package.md) was rehearsed there and not installed. A backend release with remembered browsers therefore contains that whole range plus migration `20261215_0047` (one table, two nullable columns), and it follows the same gates and the same owner-run window.
+The site runs the Telemetry Service image `doors-0039-c919ae0bcb47` at schema `20261116_0039`: the backend of `75ceb465` plus three door-programme session files, which are byte-identical in `main`. The backend release prepared in [the December package](backend-release-2026-12-package.md) was rehearsed there and not installed. A backend release with remembered browsers therefore contains that whole range plus migration `20261215_0047` (one table, two nullable columns), and it follows the same gates and the same owner-run window.
 
-The frontend on the site is `29de6cb2` from the release branch `release/2499-assistant-button-direct-doors`. It is not an ancestor of `main`. A frontend candidate must be built from that branch with this change added, or the door workspace and `/doors/link` would be lost.
+The frontend on the site is `29de6cb2` from the release branch `release/2499-assistant-button-direct-doors`. It is not an ancestor of `main`. A frontend candidate must be built from that branch with this change added, or the door workspace and `/doors/link` would be lost. The candidate `15aa943d` on `release/2505-trusted-browser` is built that way.
 
 The backend and the frontend can be released in either order:
 
