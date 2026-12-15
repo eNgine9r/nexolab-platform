@@ -1,0 +1,543 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEXOLAB · Доступ і асистент",
+    "subtitle": "Вхід, права та пояснення даних · Зовнішні й необов’язкові функції позначено окремо",
+    "locale": "uk",
+    "output": "access.html",
+    "feedback_links": false,
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/eNgine9r/nexolab-platform",
+      "revision": "69fb40e948374bbb0dede6006256fed283a08750"
+    },
+    "views": [
+      {
+        "id": "view1",
+        "label": "Хто отримує доступ",
+        "focus": ["lan", "google", "identity", "rights"],
+        "note": "Вхід створює сесію. Сервер окремо приймає рішення про доступ."
+      },
+      {
+        "id": "view2",
+        "label": "Як отримано число",
+        "focus": ["question", "intent", "rights", "data", "facts"],
+        "note": "Швидка відповідь спирається на вибірку й обчислення."
+      },
+      {
+        "id": "view3",
+        "label": "Що може модель",
+        "focus": ["facts", "explain", "model", "check"],
+        "note": "Модель працює за окремим налаштуванням."
+      }
+    ],
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": {
+          "label": "Зовнішній ресурс"
+        },
+        "backend": {
+          "label": "Обробка"
+        },
+        "frontend": {
+          "label": "Інтерфейс"
+        },
+        "database": {
+          "label": "Сховища"
+        },
+        "messagebus": {
+          "label": "Доставка"
+        }
+      }
+    },
+    "translations": {
+      "page.title": "{title}",
+      "diagram.description.architecture": "NEXOLAB · Доступ і асистент",
+      "node.focus": "Виділити {label}",
+      "node.focus.detail": "Виділити {label}, {detail}",
+      "node.context.architecture": "Компонент системи",
+      "legend.title": "Позначення",
+      "viewer.kind.frontend": "Інтерфейс",
+      "viewer.kind.backend": "Обробка",
+      "viewer.kind.database": "Сховище",
+      "viewer.kind.messagebus": "Доставка",
+      "viewer.kind.external": "Зовнішній ресурс",
+      "viewer.toolbar.actions": "Дії зі схемою",
+      "viewer.diagnosis.button": "Аналіз коду",
+      "viewer.diagnosis.title": "Аналіз архітектури",
+      "viewer.diagnosis.local": "Archify виконує аналіз локально",
+      "viewer.theme.toggle.title": "Змінити тему (T)",
+      "viewer.theme.toggle": "Змінити тему",
+      "viewer.theme.dark": "Темна",
+      "viewer.theme.light": "Світла",
+      "viewer.preset.choose": "Вибрати стиль",
+      "viewer.preset.choose.title": "Змінити стиль (S)",
+      "viewer.preset.style": "Стиль",
+      "viewer.preset.menu": "Вигляд схеми",
+      "viewer.preset.classic": "Класичний",
+      "viewer.preset.classic.short": "Класичний",
+      "viewer.preset.flow": "Потік",
+      "viewer.preset.blueprint": "Креслення",
+      "viewer.preset.editorial": "Публікація",
+      "viewer.motion.live": "Рух",
+      "viewer.motion.still": "Пауза",
+      "viewer.motion.pause": "Зупинити анімацію",
+      "viewer.motion.resume": "Відновити анімацію",
+      "viewer.present.enter": "Розпочати показ",
+      "viewer.present.enter.title": "Режим показу (F)",
+      "viewer.present.exit": "Завершити показ",
+      "viewer.present.exit.title": "Завершити показ (F або Esc)",
+      "viewer.present.present": "Показ",
+      "viewer.present.exit.label": "Вийти",
+      "viewer.export.button": "Експорт",
+      "viewer.export.button.title": "Експортувати схему (E)",
+      "viewer.export.diagram": "Експортувати схему",
+      "viewer.export.menu": "Експорт",
+      "viewer.export.share": "Поділитися",
+      "viewer.guide.title": "Як дослідити систему",
+      "viewer.guide.open": "Відкрити довідку",
+      "viewer.guide.close": "Закрити довідку",
+      "viewer.guide.shortcuts": "Комбінації клавіш",
+      "viewer.guide.shortcut.export": "Експорт",
+      "viewer.guide.shortcut.theme": "Тема",
+      "viewer.guide.shortcut.style": "Стиль",
+      "viewer.guide.shortcut.reset": "Скинути",
+      "viewer.guide.shortcut.zoomIn": "Збільшити",
+      "viewer.guide.shortcut.zoomOut": "Зменшити",
+      "viewer.guide.shortcut.close": "Закрити",
+      "viewer.finder.title": "Знайти вузол",
+      "viewer.finder.placeholder": "Назва або код вузла",
+      "viewer.finder.search": "Знайти вузол на схемі",
+      "viewer.passport.evidence": "Джерела в репозиторії",
+      "viewer.passport.verified": "Перевірене джерело",
+      "viewer.passport.close": "Закрити опис вузла",
+      "viewer.passport.relations": "Зв’язки",
+      "viewer.passport.relations.show": "Показати зв’язки",
+      "viewer.passport.relations.hide": "Приховати зв’язки",
+      "viewer.passport.relations.list": "Зв’язки вузла",
+      "viewer.passport.relationship.count.one": "Зв’язків — {count}",
+      "viewer.passport.relationship.count.other": "Зв’язків — {count}",
+      "viewer.passport.relationship.group.out": "Вихідні",
+      "viewer.passport.relationship.group.in": "Вхідні",
+      "viewer.passport.sourceCount.one": "Джерела ({count})",
+      "viewer.passport.sourceCount.other": "Джерела ({count})",
+      "viewer.passport.repository.open": "Переглянути версію {revision}",
+      "viewer.passport.source.open": "Відкрити {path} у версії {revision}",
+      "viewer.passport.source.openLink": "Відкрити ↗",
+      "viewer.route.eyebrow": "Маршрут",
+      "viewer.route.start": "Виберіть початок маршруту",
+      "viewer.route.pickTwo": "Виберіть два вузли",
+      "viewer.route.pickOne": "Виберіть вузол на схемі",
+      "viewer.route.traced": "Маршрут",
+      "viewer.route.instructions": "Виберіть початок і кінець. Маршрут пролягає за стрілками.",
+      "viewer.lens.title": "Порівняти ролі компонентів"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 3,
+    "cellW": 196,
+    "cellH": 78,
+    "gapX": 112,
+    "gapY": 72
+  },
+  "components": [
+    {
+      "id": "google",
+      "type": "external",
+      "label": "Вхід Google",
+      "sublabel": "Зовнішній профіль",
+      "explanation": "Вхід через зовнішній шлюз потребує інтернету й прив’язки до наявного локального облікового запису. Розгортання слід звіряти окремо.",
+      "sources": [
+        {
+          "path": "docs/operations/google-single-sign-on.md",
+          "line": 7,
+          "end_line": 12,
+          "label": "Вхід Google · google-single-sign-on.md"
+        },
+        {
+          "path": "services/telemetry-service/app/security/google_bridge.py",
+          "line": 109,
+          "end_line": 136,
+          "label": "Вхід Google · google_bridge.py"
+        }
+      ],
+      "row": 0,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "identity",
+      "type": "backend",
+      "label": "Локальний вхід",
+      "sublabel": "Сесія та оновлення",
+      "explanation": "Маршрути локального входу й обміну підтвердження Google видають локальну сесію. Для доступу через LAN є власний шлях входу.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/security/local_api.py",
+          "line": 85,
+          "end_line": 131,
+          "label": "Локальний вхід · local_api.py"
+        },
+        {
+          "path": "services/telemetry-service/app/security/local_api.py",
+          "line": 139,
+          "end_line": 173,
+          "label": "Локальний вхід · local_api.py"
+        }
+      ],
+      "row": 0,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "lan",
+      "type": "frontend",
+      "label": "Оператор LAN",
+      "sublabel": "Браузер",
+      "explanation": "Панель перевіряє стан авторизації. У локальному профілі доступ до системи не залежить від зовнішнього входу.",
+      "sources": [
+        {
+          "path": "src/hooks/use-dashboard-security.ts",
+          "line": 195,
+          "end_line": 226,
+          "label": "Оператор LAN · use-dashboard-security.ts"
+        },
+        {
+          "path": "docs/operations/google-single-sign-on.md",
+          "line": 7,
+          "end_line": 8,
+          "label": "Оператор LAN · google-single-sign-on.md"
+        }
+      ],
+      "row": 0,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "mcp",
+      "type": "external",
+      "label": "Клієнт MCP",
+      "sublabel": "Окремий доступ",
+      "explanation": "Сервер реєструє інструменти читання готовності й вузлів. Перевіряйте дозволи на API окремо. Це інший шлях доступу до даних.",
+      "sources": [
+        {
+          "path": "services/nexolab-mcp/src/server.ts",
+          "line": 72,
+          "end_line": 120,
+          "label": "Клієнт MCP · server.ts"
+        }
+      ],
+      "row": 1,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "rights",
+      "type": "backend",
+      "label": "Організація й роль",
+      "sublabel": "Контроль API",
+      "explanation": "Сервер перевіряє чинність облікових даних, поточну організацію та потрібний дозвіл. Видимість кнопки не підтверджує права на операцію.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/security/dependencies.py",
+          "line": 108,
+          "end_line": 174,
+          "label": "Організація й роль · dependencies.py"
+        },
+        {
+          "path": "services/telemetry-service/app/security/authorization.py",
+          "line": 197,
+          "end_line": 222,
+          "label": "Організація й роль · authorization.py"
+        }
+      ],
+      "row": 1,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "question",
+      "type": "frontend",
+      "label": "Запит оператора",
+      "sublabel": "Контекст вітрини",
+      "explanation": "Контекст включає вибір обладнання та попередній перевірений план. Після зміни контексту слід повторно звірити канал і період.",
+      "sources": [
+        {
+          "path": "src/app/assistant/page.tsx",
+          "line": 1,
+          "end_line": 13,
+          "label": "Запит оператора · page.tsx"
+        },
+        {
+          "path": "src/features/assistant/orchestration/orchestrate.ts",
+          "line": 275,
+          "end_line": 296,
+          "label": "Запит оператора · orchestrate.ts"
+        }
+      ],
+      "row": 1,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "data",
+      "type": "backend",
+      "label": "Вимірювання",
+      "sublabel": "Історія й статистика",
+      "explanation": "Сервер повертає дані відповідно до вибірки. Окремо перевіряйте межі періоду та прогалини в історії.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/api.py",
+          "line": 222,
+          "end_line": 254,
+          "label": "Вимірювання · api.py"
+        },
+        {
+          "path": "services/telemetry-service/app/api.py",
+          "line": 288,
+          "end_line": 311,
+          "label": "Вимірювання · api.py"
+        }
+      ],
+      "row": 2,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "facts",
+      "type": "frontend",
+      "label": "Обчислені факти",
+      "sublabel": "Швидкий режим",
+      "explanation": "Детерміновані обчислення повертають відповідь або потребу в уточненні. Доступ до даних для вибраних каналів слід перевірити до пояснення.",
+      "sources": [
+        {
+          "path": "src/features/assistant/fast-mode/fast-answer.ts",
+          "line": 931,
+          "end_line": 967,
+          "label": "Обчислені факти · fast-answer.ts"
+        },
+        {
+          "path": "src/features/assistant/orchestration/orchestrate.ts",
+          "line": 286,
+          "end_line": 307,
+          "label": "Обчислені факти · orchestrate.ts"
+        }
+      ],
+      "row": 2,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "intent",
+      "type": "frontend",
+      "label": "План запиту",
+      "sublabel": "Канал та період",
+      "explanation": "Парсер визначає намір та обмеження. Для неоднозначного запиту безпечніше отримати уточнення перед розрахунком.",
+      "sources": [
+        {
+          "path": "src/features/assistant/fast-mode/parse-query.ts",
+          "line": 2510,
+          "end_line": 2542,
+          "label": "План запиту · parse-query.ts"
+        }
+      ],
+      "row": 2,
+      "col": 2,
+      "size": [192, 76]
+    },
+    {
+      "id": "check",
+      "type": "frontend",
+      "label": "Перевірка чисел",
+      "sublabel": "Перед показом",
+      "explanation": "Текст моделі звіряється з числами у фактах і запитанні. Це не є доказом правильності висновків. Критичні рішення звіряйте з вимірюваннями.",
+      "sources": [
+        {
+          "path": "src/features/assistant/orchestration/orchestrate.ts",
+          "line": 469,
+          "end_line": 488,
+          "label": "Перевірка чисел · orchestrate.ts"
+        },
+        {
+          "path": "src/features/assistant/orchestration/numeric-fidelity.ts",
+          "line": 151,
+          "end_line": 168,
+          "label": "Перевірка чисел · numeric-fidelity.ts"
+        }
+      ],
+      "row": 3,
+      "col": 0,
+      "size": [192, 76]
+    },
+    {
+      "id": "model",
+      "type": "external",
+      "label": "Локальна модель",
+      "sublabel": "Опція · loopback",
+      "explanation": "Сервер запитує пояснення лише в налаштованого локального процесу. За його відсутності швидкий розрахунок залишається окремим шляхом.",
+      "sources": [
+        {
+          "path": "src/app/api/assistant/explain/route.ts",
+          "line": 39,
+          "end_line": 61,
+          "label": "Локальна модель · route.ts"
+        },
+        {
+          "path": "src/app/api/assistant/runtime/route.ts",
+          "line": 10,
+          "end_line": 29,
+          "label": "Локальна модель · route.ts"
+        }
+      ],
+      "row": 3,
+      "col": 1,
+      "size": [192, 76]
+    },
+    {
+      "id": "explain",
+      "type": "backend",
+      "label": "Дозвіл на пояснення",
+      "sublabel": "Сервер Next.js",
+      "explanation": "Запит на пояснення проходить повторну перевірку сесії та прав організації. Асистент передає моделі обмежений набір фактів.",
+      "sources": [
+        {
+          "path": "src/app/api/assistant/authorize.ts",
+          "line": 23,
+          "end_line": 48,
+          "label": "Дозвіл на пояснення · authorize.ts"
+        },
+        {
+          "path": "src/app/api/assistant/explain/route.ts",
+          "line": 18,
+          "end_line": 38,
+          "label": "Дозвіл на пояснення · route.ts"
+        }
+      ],
+      "row": 3,
+      "col": 2,
+      "size": [192, 76]
+    }
+  ],
+  "connections": [
+    {
+      "id": "google-identity",
+      "from": "google",
+      "to": "identity",
+      "label": "Опція",
+      "variant": "default"
+    },
+    {
+      "id": "lan-identity",
+      "from": "lan",
+      "to": "identity",
+      "label": "Вхід",
+      "variant": "default"
+    },
+    {
+      "id": "identity-rights",
+      "from": "identity",
+      "to": "rights",
+      "label": "Сесія",
+      "variant": "default"
+    },
+    {
+      "id": "mcp-rights",
+      "from": "mcp",
+      "to": "rights",
+      "label": "API",
+      "variant": "default"
+    },
+    {
+      "id": "rights-data",
+      "from": "rights",
+      "to": "data",
+      "label": "Доступ",
+      "variant": "default"
+    },
+    {
+      "id": "rights-question",
+      "from": "rights",
+      "to": "question",
+      "label": "Права",
+      "variant": "default"
+    },
+    {
+      "id": "question-intent",
+      "from": "question",
+      "to": "intent",
+      "label": "Запит",
+      "variant": "default"
+    },
+    {
+      "id": "intent-facts",
+      "from": "intent",
+      "to": "facts",
+      "label": "План",
+      "variant": "default"
+    },
+    {
+      "id": "data-facts",
+      "from": "data",
+      "to": "facts",
+      "label": "Дані",
+      "variant": "default"
+    },
+    {
+      "id": "facts-check",
+      "from": "facts",
+      "to": "check",
+      "label": "Факти",
+      "variant": "emphasis"
+    },
+    {
+      "id": "facts-explain",
+      "from": "facts",
+      "to": "explain",
+      "label": "За потреби",
+      "variant": "default"
+    },
+    {
+      "id": "explain-model",
+      "from": "explain",
+      "to": "model",
+      "label": "Запит",
+      "variant": "default"
+    },
+    {
+      "id": "model-check",
+      "from": "model",
+      "to": "check",
+      "label": "Текст",
+      "variant": "default"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Хто отримує доступ",
+      "items": [
+        "Вхід створює сесію. Сервер окремо приймає рішення про доступ.",
+        "Змініть роль у тестовому середовищі та перевірте вже відкриту вкладку."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Як отримано число",
+      "items": [
+        "Швидка відповідь спирається на вибірку й обчислення.",
+        "Порівняйте одиниці, канал і період із графіком."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Що може модель",
+      "items": [
+        "Модель працює за окремим налаштуванням.",
+        "За відсутності моделі статус має відображати її недоступність."
+      ]
+    }
+  ]
+}

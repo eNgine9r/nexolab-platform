@@ -10,6 +10,10 @@
   - The LAN inference node decision for #2442.
 - **Inbox.** Removing the superseded ZIP d58b9b78… from the inbox needs a separate approval.
 
+## 2026-12-15 — Architecture review (#2492)
+
+No site action for #2492. The review leaves 45 risk scenarios for targeted follow-up. Local checks cover selected calculations and replay behavior only. Map coverage cannot establish hardware acceptance, recovery readiness or current deployment. Existing release decisions below remain unchanged.
+
 ## 2026-12-15 — Combined frontend (#2487)
 
 **No installation authorised.** Keep f28456d8 on the monitoring Pi. The assistant-only ZIP d58b9b78… (#2475) would remove the door workspace. Retire its approval request. The [new candidate](../docs/operations/contextual-assistant-release-package.md) is separate. Recheck exact-head results, live identity and rollback to f28456d8 before a separate owner decision for the combined ZIP. The recheck at 08:00 UTC found no change (CURRENT_STATE). PR #2475 is closed without merge. Signed-in site checks, WAN isolation and physical commissioning remain open. #2442 requires a separate decision on the optional LAN inference node.

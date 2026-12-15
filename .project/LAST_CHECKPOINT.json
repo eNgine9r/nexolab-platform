@@ -7194,6 +7194,25 @@
     "pr_2475": "Closed without merge; branch kept as a negative control.",
     "not_done": "No broker preparation, staging into the operator inbox, activation, signed-in use, WAN isolation or hardware check."
   },
+  "archify_2492": {
+    "issue": 2492,
+    "title": "System architecture and full warning register",
+    "branch": "dev/2492-architecture-audit",
+    "lifecycle": "completed",
+    "depends_on": [
+      2489
+    ],
+    "scope": "Developer evidence only. No product change or activation.",
+    "evidence": {
+      "source": "69fb40e948374bbb0dede6006256fed283a08750",
+      "register": "docs/audits/archify-69fb40e9.md",
+      "checks": {
+        "static": "Archify 3.3.5 on 803 files. 156 unique warnings in 120 files matched across Git and per-language runs. P1 29, P2 101, P3 26. These are review priorities, not confirmed defects.",
+        "maps": "Seven views delivered locally with verified source provenance. See PR for hosted browser checks.",
+        "local": "21 development tests, 18 isolated replay tests, 4 session statistics cases, 5 isolated SQLite bucket cases. No hardware acceptance."
+      }
+    }
+  },
   "combined_install_2487": {
     "approved_by": "owner, in words, 2026-12-15: install 4d811f8e / ZIP d705a92a on LAN and HTTPS through the Operator Broker; verify rollback to f28456d8; no backend, database, hardware or network change; standard rollback on a critical error",
     "baseline": "09:02 UTC: f28456d8 / SG9lEGodrgerwVgLkp0rl on LAN gateway and 3105; sign-in gate ping 200; telemetry ready, lag 0.1 s, queue 0; grant frontend-release 3/12 switches",

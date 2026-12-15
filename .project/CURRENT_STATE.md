@@ -9,6 +9,10 @@
 - **Unchanged.** Backend, database, Device Agent, hardware, network and grants.
 - **Still open.** Signed-in operator checks, phone use, WAN isolation (A6), physical commissioning and #2442.
 
+## 2026-12-15 — Architecture review (#2492)
+
+[Seven architecture views](../docs/operations/archify.md) cover the development baseline. The [register](../docs/audits/archify-69fb40e9.md) groups all 156 warnings into 45 verification scenarios. Prioritize the 29 P1 signals when planning work. No application, deployment, permission or hardware change.
+
 ## 2026-12-15 — Combined candidate rechecked (#2487)
 
 **No switch; the installed UI remains f28456d8.** At 08:00 UTC both entry points served f28456d8 / SG9lEGodrgerwVgLkp0rl, and the rollback ZIP 841ebb25… was in the operator inbox with a matching SHA-256. Every check on 4d811f8e passed, including the NEXOLAB Merge Gate. [Dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) passed against the telemetry service built from the same commit, not the installed overlay. An independent download of artifact 16853292720 matched `d705a92a…`, the source, the build and the ARM64 contracts. The ADR 0014 classifier result is unchanged. Anonymous requests to the installed API found every endpoint the assistant calls. PR #2475 is closed without merge. The owner's decision on the combined ZIP stays pending as recorded in the [package](../docs/operations/contextual-assistant-release-package.md).
