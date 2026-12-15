@@ -8,10 +8,15 @@
 
 | Component         | Change                                                                               | Effect while the policy is off                       |
 | ----------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------- |
-| Telemetry Service | New image with migration `20261215_0047` (one table, two nullable columns)           | None for sign-in. An open WebSocket re-checks access |
+| Telemetry Service | New image. The site is at schema `20261116_0039`, so the release runs `0040`–`0047`  | None for sign-in. An open WebSocket re-checks access |
 | Frontend          | New build: the remember choice, «Мої пристрої», «Немає зв’язку» with automatic retry | The choice is not shown. The rest is active          |
 | `.env.central`    | `AUTH_LOCAL_TRUSTED_DEVICE_SECONDS`                                                  | `0` until the owner sets it                          |
 | Gateways          | None. The LAN gateway already relays what is needed                                  | —                                                    |
+| Google gate       | None. A longer session for remembered browsers is a separate decision (ADR 0015)     | Stays at 2 hours                                     |
+
+The site runs the Telemetry Service from `75ceb465` at schema `20261116_0039`. The backend release prepared in [the December package](backend-release-2026-12-package.md) was rehearsed there and not installed. A backend release with remembered browsers therefore contains that whole range plus migration `20261215_0047` (one table, two nullable columns), and it follows the same gates and the same owner-run window.
+
+The frontend on the site is `29de6cb2` from the release branch `release/2499-assistant-button-direct-doors`. It is not an ancestor of `main`. A frontend candidate must be built from that branch with this change added, or the door workspace and `/doors/link` would be lost.
 
 The backend and the frontend can be released in either order:
 
@@ -26,16 +31,22 @@ Two behaviours change with the backend image alone, also with the policy off:
 ## Decisions needed first
 
 1. The trust period. The proposal is 30 days (`2592000`).
-2. Whether the Google entry keeps its 2-hour gate session. With it, a remembered browser still needs one Google action after 2 idle hours. See ADR 0015, open decision 2.
+2. Whether the Google entry keeps its 2-hour gate session. With it, a remembered browser needs one Google action after 2 idle hours and then returns to the same page without the local password. A longer session needs the two-hour rule in the entry gateway first. See «The Google entry» in ADR 0015.
 3. Which entries are HTTPS and serve the page and `/api/v1/` from one origin. Only those can remember a browser. The plain-HTTP LAN entry cannot.
 
 ## Before the release
 
 1. **Exact-head CI green** on the release commit: Telemetry service (PostgreSQL, including `test_trusted_devices_postgres.py`), unit and component tests, Offline Auth Acceptance (the browser spec), Security Browser Acceptance, Authenticated Dashboard Acceptance, External OAuth Offline Acceptance, Offline Bundle.
 2. **Archify** comparison of the release commit with the installed source of each component, as in [the procedure](archify.md).
-3. **Release rehearsal** of the migration on a copy: upgrade `20261211_0046` → `20261215_0047`, then downgrade, with accounts and sessions counted before and after.
+3. **Release rehearsal** of the migration on a restored copy of the site's data: upgrade `20261116_0039` → `20261215_0047`, then downgrade to `0039`. The Offline Bundle must be built with `upgrade_from_schema_heads` naming `20261116_0039`.
 4. **Verified backup** by the gate that is in force for backend releases.
-5. **Entry check, read-only.** For each HTTPS entry, confirm that a response of `/api/v1/auth/device/policy` arrives and that the terminator passes `Host` with the port the browser used. A proxy that rewrites `Host` to a bare name makes the feature unavailable on a non-default port; it then fails closed and the form explains nothing more than «not available».
+5. **Entry check, after the backend release.** For each HTTPS entry run the check below. It sends one restore attempt with a made-up cookie, needs no account and changes nothing. `FIT` means the cookie travels both ways and the service accepts the address. `ORIGIN_REJECTED` means a proxy rewrites `Host` or the entry is not HTTPS for the service: the feature then fails closed there. `GATE_FIRST` means the entry asks for its own sign-in before the service is reached, as the Google entry does. That entry is checked by acceptance step 1 instead: the form reports when the cookie did not come back.
+
+   ```bash
+   python3 -I docs/operations/trusted-browser/nexolab-trusted-browser-entry-check.py --entry https://<entry address>
+   ```
+
+6. **Downgrade guard.** The backend window refuses a schema downgrade while operator data from the new range exists. Remembered browsers are not in that list on purpose: a downgrade drops them, and each operator signs in once.
 
 ## Release order
 
@@ -47,21 +58,25 @@ Two behaviours change with the backend image alone, also with the policy off:
 
 To be done by the owner or an operator. Record only outcomes, the entry class, the time and a safe status. Never record a cookie, a token, an address of a device or an account name.
 
-| #   | Step                                                                  | Expected                                                                  |
-| --- | --------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 1   | HTTPS entry, sign in with the choice ticked, on a personal PC         | The monitor opens. «Мої пристрої» shows one row with «Цей пристрій»       |
-| 2   | Close every tab and the browser. Open the same graph link after 5 min | «Перевіряємо доступ», then the same graph. No form                        |
-| 3   | Repeat after 15 min, 2 h, 8 h, a night and a weekend                  | As step 2. On the Google entry, note whether Google asked for an action   |
-| 4   | The same on a phone: lock it, return after an hour and after a night  | As step 2                                                                 |
-| 5   | Private window, another browser, another profile                      | A sign-in is required                                                     |
-| 6   | From the PC, «Завершити сеанс» for the phone                          | The phone shows a sign-in within 15 s. The PC continues                   |
-| 7   | «Вийти на всіх інших пристроях», then «Вийти» on the PC               | Every other browser is signed out. After «Вийти», reopening needs sign-in |
-| 8   | Plain-HTTP LAN entry                                                  | The choice is disabled with its reason. Sign-in works as before           |
-| 9   | Disconnect the WAN (A6, owner). Repeat steps 2 and 8 on the LAN       | Both work without the internet                                            |
-| 10  | Stop the service for a minute while a remembered browser is open      | «Немає зв’язку», then the page returns by itself. No sign-in              |
-| 11  | Shared PC: sign in without the choice, close the browser, open again  | A sign-in is required                                                     |
+| #   | Step                                                                  | Expected                                                                   |
+| --- | --------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| 1   | HTTPS entry, sign in with the choice ticked, on a personal PC         | The monitor opens. «Мої пристрої» shows one row with «Цей пристрій»        |
+| 2   | Close every tab and the browser. Open the same graph link after 5 min | «Перевіряємо доступ», then the same graph and period. No form              |
+| 3   | Repeat after 15 min, 2 h, 8 h, a night and a weekend                  | As step 2. On the Google entry, note whether Google asked for an action    |
+| 4   | The same on a phone: lock it, return after an hour and after a night  | As step 2                                                                  |
+| 5   | Private window, another browser, another profile                      | A sign-in is required                                                      |
+| 6   | From the PC, «Завершити сеанс» for the phone                          | The phone shows a sign-in within 15 s. The PC continues                    |
+| 7   | «Вийти на всіх інших пристроях», then «Вийти» on the PC               | Every other browser is signed out. After «Вийти», reopening needs sign-in  |
+| 8   | Plain-HTTP LAN entry                                                  | The choice is disabled with its reason. Sign-in works as before            |
+| 9   | Disconnect the WAN (A6, owner). Repeat steps 2 and 8 on the LAN       | Both work without the internet                                             |
+| 10  | Stop the service for a minute while a remembered browser is open      | «Немає зв’язку», then the page returns by itself. No sign-in               |
+| 11  | Shared PC: sign in without the choice, close the browser, open again  | A sign-in is required                                                      |
+| 12  | Google entry, signed out: open a graph link with a period             | After Google the same graph and period open, not the start page            |
+| 13  | Google entry: leave a graph open for more than 2 hours, then return   | The page reloads once and returns to the same graph, or shows «Продовжити» |
+| 14  | Chrome and Safari on a phone, Chrome or Edge on a PC                  | Steps 1 and 2 pass in each                                                 |
+| 15  | A browser set to block cookies                                        | «Вхід виконано» with the reason. The next start asks for a sign-in         |
 
-A sign-in after a night counts as proven on the site only when step 3 passed there. Green CI does not prove it.
+A sign-in after a night counts as proven on the site only when step 3 passed there. Green CI does not prove it. Steps 4, 14 and 15 need real devices and real browser settings: CI runs Chromium and WebKit with phone profiles on a test stand, which is not a phone.
 
 ## Rollback
 

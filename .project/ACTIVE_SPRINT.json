@@ -15002,7 +15002,7 @@
       "branch": "feat/2505-trusted-browser-sessions",
       "lifecycle": "review",
       "depends_on": [],
-      "scope": "Opt-in remembered browser for local sign-in (ADR 0015, Proposed): a rotating secret in an HttpOnly host-only cookie, its hash and binding in PostgreSQL, an absolute limit of at most 30 days, the device list and revocation, restore in the UI, and the cookie contract at the gateways. Switched off by default. No installation, no gateway or account change, no hardware.",
+      "scope": "Opt-in remembered browser for local sign-in (ADR 0015, Proposed): a rotating secret in an HttpOnly host-only cookie, its hash and binding in PostgreSQL, an absolute limit of at most 30 days, the device list and revocation, restore in the UI, the cookie contract at the gateways, the return to the same graph after sign-in (also through Google), recognition of an entry gateway that asks for its own sign-in, and a prepared, inactive gate window for remembered browsers. Switched off by default. No installation, no gateway or account change on the site, no hardware.",
       "permitted_paths": [
         "src/features/security/",
         "src/components/security/",
@@ -15024,14 +15024,20 @@
         "docs/adr/",
         "docs/security/",
         "docs/operations/",
-        ".project/"
+        ".project/",
+        "src/components/dashboard/security-gate.test.tsx",
+        "src/hooks/use-dashboard-security.test.ts",
+        "playwright.local-auth.config.ts",
+        "scripts/inspection/nexolab_google_oauth_gate.py",
+        ".github/workflows/offline-auth-acceptance.yml",
+        ".github/archify/"
       ],
       "evidence": {
         "checks": {
-          "local": "61 new Telemetry Service tests on SQLite and 25 existing auth tests passed. Gateway relay and gateway tests passed. Check exact-head CI in the PR for PostgreSQL, component tests and the Chromium profile restart.",
-          "site": "Unverified. The cause of the reported sign-ins is unconfirmed. Real Google sign-in, WebKit, a physical phone and LAN without the WAN are not verified."
+          "local": "Telemetry Service tests on SQLite passed, including a service restart between sign-in and restore. Gateway, relay, activity-marker, policy-checker and entry-check tests passed. Check exact-head CI in the PR for PostgreSQL, component tests and the browser acceptance (Chromium and WebKit engines, desktop and phone profiles, real interface on one HTTPS address).",
+          "site": "Read without credentials on 2026-12-15: backend 75ceb465 at schema 20261116_0039; the HTTPS gateway keeps the requested address through its Google sign-in. Unverified: the cause of the reported sign-ins, a sign-in after a night, real Google sign-in and renewal, a physical phone and installed browsers, a browser set to block cookies, the cookie relay of the site gateway, and LAN without the WAN."
         },
-        "release": "Nothing installed. The policy is off until AUTH_LOCAL_TRUSTED_DEVICE_SECONDS is set. See docs/operations/trusted-browser-release-plan.md. A frontend release must also contain the installed 29de6cb2."
+        "release": "Nothing installed. The policy is off until AUTH_LOCAL_TRUSTED_DEVICE_SECONDS is set. See docs/operations/trusted-browser-release-plan.md. The backend release runs migrations 0040-0047 from the site's 0039 and follows the backend release gates. A frontend release must also contain the installed 29de6cb2."
       }
     }
   ],

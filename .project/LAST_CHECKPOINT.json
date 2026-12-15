@@ -6007,7 +6007,7 @@
       }
     }
   ],
-  "next_action": "Owner decisions for #2505 before any activation: the trust period (30 days proposed) and the Google gate lifetime. Then the checks in docs/operations/trusted-browser-release-plan.md. Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
+  "next_action": "Owner decisions for #2505 before any activation: the trust period (30 days proposed) and the gate window for remembered browsers. Then the checks in docs/operations/trusted-browser-release-plan.md. Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7294,19 +7294,23 @@
       "cookie": "__Host-nexolab_device, Secure, HttpOnly, SameSite=Strict, Path=/, no Domain, Max-Age equal to the time left",
       "server": "security_trusted_devices: hash of the rotating secret, account, entry origin, sign-in method, absolute expiry, revocation",
       "migration": "20261215_0047, additive and reversible",
-      "policy": "AUTH_LOCAL_TRUSTED_DEVICE_SECONDS, 0 (off) by default, at most 2592000"
+      "policy": "AUTH_LOCAL_TRUSTED_DEVICE_SECONDS, 0 (off) by default, at most 2592000",
+      "return_address": "/login/google?returnTo=<path inside the site>, kept by the tab for ten minutes; the candidate gateway keeps the target of a signed-out navigation in __Host-nexolab_return and hands it back after the callback",
+      "gateway_sign_in": "A same-origin probe with redirect: manual tells an entry gateway that asks for its own sign-in from a lost connection; the same address is loaded at most once in five minutes per tab",
+      "gate_window": "Prepared, not active: the candidate gateway keeps a two-hour idle rule with the signed marker __Host-nexolab_recent and lets only a remembered browser's restore pass without it; the policy checker accepts cookie_expire of 24 to 720 hours only with --remembered-browser-hours"
     },
     "evidence": {
-      "local": "61 new Telemetry Service tests on SQLite and 25 existing auth tests passed. Gateway relay and gateway tests passed.",
-      "ci": "First complete round on 2e8a2f88 was green: 1328 Telemetry Service tests on PostgreSQL with the migration round trip and the rotation race, component tests, build, and the Chromium profile restart on an HTTPS entry. See the pull request for the exact head."
+      "local": "Telemetry Service tests on SQLite passed, including a service restart between sign-in and restore. Gateway, relay, activity-marker, policy-checker and entry-check tests passed.",
+      "ci": "See the pull request for the exact head. The browser acceptance runs the real interface on one HTTPS address in the Chromium and WebKit engines with desktop and phone profiles.",
+      "site": "Read without credentials on 2026-12-15: backend 75ceb465 at schema 20261116_0039; frontend 29de6cb2 on both entries; the HTTPS gateway answers a signed-out request with a redirect and keeps the requested address."
     },
     "open": [
       "Owner decision: trust period.",
-      "Owner decision: Google gate lifetime. One Google action after 2 idle hours remains.",
+      "Owner decision: gate window for remembered browsers. Until then one Google action after 2 idle hours remains, then the same graph opens without the local password.",
       "Plain-HTTP LAN entry keeps the ordinary session.",
-      "Unverified: sign-in after a night on the site, real Google sign-in, WebKit, a physical phone, a browser that blocks cookies, LAN without the WAN.",
-      "The existing external gateway on the Raspberry Pi: cookie relay on /api/v1/auth/ unverified."
+      "Unverified: sign-in after a night on the site, real Google sign-in and renewal, a physical phone and installed Safari, Chrome and Edge, a browser set to block cookies, LAN without the WAN.",
+      "The existing external gateway on the Raspberry Pi: cookie relay on /api/v1/auth/ unverified; the first sign-in with the choice on that entry answers it."
     ],
-    "release": "docs/operations/trusted-browser-release-plan.md. A frontend release must also contain the installed 29de6cb2."
+    "release": "docs/operations/trusted-browser-release-plan.md. The backend release runs migrations 0040-0047 from the site's 0039 and follows the backend release gates. A frontend release must also contain the installed 29de6cb2."
   }
 }

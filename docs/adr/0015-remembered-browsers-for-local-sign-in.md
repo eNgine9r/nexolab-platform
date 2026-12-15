@@ -61,6 +61,37 @@ An operator may ask Telemetry Service to remember **one browser profile, for one
 - **Rights.** Roles and organizations are resolved by the server on each request, so a restored session gets the current rights. An account without an active membership is denied with 403 and its cookie is left intact.
 - **Attempts.** Failed restores are limited per device and in total. The limit bounds noise. The secret has at least 256 bits, so guessing it is infeasible with or without the limit.
 
+## The Google entry
+
+The gate stays the first check on the HTTPS entry. Three additions make a remembered browser useful behind it.
+
+### Back to the same page
+
+Google returns to one fixed address, so the page an operator was opening has to be kept on this side.
+
+- The handoff link names the page as `/login/google?returnTo=…`. The tab keeps that address for ten minutes, because Google may ask for one more action and then returns without it.
+- The candidate gateway keeps the target of a signed-out navigation in `__Host-nexolab_return` for ten minutes and hands it to the handoff page after the callback. The cookie is `Secure`, `HttpOnly`, `SameSite=Lax`, host-only.
+- Both sides accept only a path inside this site, never `/login`, `/api`, `/_next`, `/oauth2` or `/auth`, and the application checks the path again before it navigates.
+
+### A gateway that redirects instead of refusing
+
+The gateway on the site answers a signed-out request with a redirect to its own sign-in and keeps the requested address, API calls included. This was observed on 2026-12-15 with one anonymous request, the same one any visitor can send. A script cannot follow that redirect, so an open page used to see only a failed request.
+
+The page now asks one same-origin question that changes nothing. A redirect in reply means the gateway wants its sign-in. The page then loads the same address once, and the gateway brings the operator back to it. A tab does this at most once in five minutes. After that it shows «Сеанс входу завершився» with one button, never a loop.
+
+### The gate window for remembered browsers
+
+**Prepared and tested. Not approved and not active.**
+
+With `cookie_expire = "2h"` the proxy session ends after two idle hours for every browser, remembered or not. To let a remembered browser pass after a weekend, the proxy session has to live longer. That must not help anyone else, so the two-hour rule moves from the proxy cookie to the gateway.
+
+- **Proxy.** `cookie_expire` may be raised to an approved whole number of hours from 24 to 720. `cookie_refresh` stays at 15 minutes, so Google confirms the account on every use. `scripts/inspection/nexolab_google_oauth_gate.py` accepts the longer value only with `--remembered-browser-hours N`, and nothing else in the profile may change with it. The shipped example keeps `2h`.
+- **Gateway.** `infrastructure/external-access/gate-activity.mjs` issues `__Host-nexolab_recent`: an HMAC over the verified Google subject and an expiry two hours ahead, keyed from the gateway's private key. It is renewed at most every five minutes of use. It is not a credential and carries no identity.
+- **Without the marker** the gateway serves the application shell, sign-out and one request: `POST /api/v1/auth/device/restore` that carries a device cookie. Everything else gets 401, the live stream included. Only the service's 200 on that restore, or a fresh Google sign-in, starts a new idle period.
+- **Result.** After two idle hours a browser that was not remembered goes through Google exactly as today. A remembered browser continues without any action until its trust ends, and the service still restores it only for the same verified person.
+
+The candidate gateway applies the rule always, so it is safe with either proxy setting. The gateway that runs on the site today has no such rule. With a longer proxy session there, every browser that passed Google would pass the gate for that long, and only the application sign-in would stand behind it. A longer session on the site therefore needs the owner's explicit approval, and the rule in the entry gateway first.
+
 ## Consequences
 
 ### Positive
@@ -101,7 +132,7 @@ Restored short sessions need no such floor: a backup older than the 8-hour idle 
 ## Open decisions
 
 1. **Trust period.** The proposal is 30 days from the explicit sign-in (`AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=2592000`). The owner fixes the value before a site release.
-2. **Google gate lifetime.** With the repository policy (`cookie_expire = "2h"`, `cookie_refresh = "15m"`, checked by `scripts/inspection/nexolab_google_oauth_gate.py`), the gate asks for one Google action after 2 idle hours. After this change the local password is no longer asked, but the Google step remains, so «after the weekend without any action» stays **open** on the Google entry. A longer gate session for remembered browsers is a separate decision with its own policy check; this ADR does not change the gate.
+2. **Gate window for remembered browsers.** The mechanism and its policy check are described in «The Google entry» above. Until the owner approves a window and the site gateway applies the two-hour rule itself, the proxy session stays at `2h`: after two idle hours the Google entry asks for one Google action and returns to the same page, and the local password is not asked on a remembered browser. «After the weekend without any action» on the Google entry stays **open** until then. Two facts need site evidence before approval: that Google renews the session after a long idle time, and that the installed proxy checks the allowlist on every request.
 3. **Entry over HTTPS for the LAN.** The plain-HTTP LAN entry cannot remember a browser. Offering it there needs TLS on that entry, which is outside this Work Package.
 
 ## Verification
@@ -115,5 +146,7 @@ The decision is accepted only with evidence for:
 - revocation of one browser from another, with the API and the WebSocket closed for the first and kept for the second;
 - no access for another operator's rows, after lost rights, after sign-out and from history;
 - `Set-Cookie` attributes and the cookie relay in both directions at each gateway;
-- a real browser profile closed and reopened on an HTTPS entry;
+- a real browser profile closed and reopened on an HTTPS entry, in Chromium and WebKit, on a desktop and a phone profile, in the real interface with the same chart address;
+- the return address through the Google round trip, and refusal of every address outside the site;
+- the gateway's two-hour rule: no data without the marker, a new idle period only after the service restored a remembered browser;
 - LAN operation with the WAN disconnected, and a sign-in after a night on the site. Software tests do not prove these two.
