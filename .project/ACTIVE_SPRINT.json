@@ -15028,7 +15028,7 @@
       ],
       "evidence": {
         "checks": {
-          "local": "60 new Telemetry Service tests on SQLite and 25 existing auth tests passed. Gateway relay and gateway tests passed. Check exact-head CI in the PR for PostgreSQL, component tests and the Chromium profile restart.",
+          "local": "61 new Telemetry Service tests on SQLite and 25 existing auth tests passed. Gateway relay and gateway tests passed. Check exact-head CI in the PR for PostgreSQL, component tests and the Chromium profile restart.",
           "site": "Unverified. The cause of the reported sign-ins is unconfirmed. Real Google sign-in, WebKit, a physical phone and LAN without the WAN are not verified."
         },
         "release": "Nothing installed. The policy is off until AUTH_LOCAL_TRUSTED_DEVICE_SECONDS is set. See docs/operations/trusted-browser-release-plan.md. A frontend release must also contain the installed 29de6cb2."

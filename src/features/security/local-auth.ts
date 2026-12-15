@@ -103,6 +103,9 @@ let channel: BroadcastChannel | null = null;
 let refreshPromise: Promise<SecurityCredentialSnapshot> | null = null;
 let restoreState: LocalSessionRestoreState = "idle";
 let signOutPendingInMemory = false;
+// The server has already said that this browser is not remembered. Without readable storage there is
+// no hint to clear, so the answer is kept for the life of the tab instead of being asked again.
+let restoreRefused = false;
 const pendingPeerRequests = new Map<string, PendingPeerRequest>();
 
 // #2102: one provider per (API, organization). The route-persistent telemetry client shares its WebSocket, request
@@ -949,7 +952,7 @@ async function requestLogout(normalizedBaseUrl: string, refreshToken: string): P
 function canRestoreFromDevice(normalizedBaseUrl: string): boolean {
   if (!deviceTrustSupported(normalizedBaseUrl) || isRestoreBlocked()) return false;
   const hint = readDeviceTrustHint();
-  if (hint === "unknown") return true;
+  if (hint === "unknown") return !restoreRefused;
   if (!hint) return false;
   if (hint.expiresAt <= Date.now()) {
     // Past the absolute limit the server refuses the cookie. A new explicit choice is needed.
@@ -991,7 +994,10 @@ async function restoreRememberedSession(
   if (attempt.outcome !== "restored") {
     restoreState =
       attempt.outcome === "offline" ? "offline" : attempt.outcome === "forbidden" ? "forbidden" : "idle";
-    if (attempt.outcome === "invalid") clearDeviceTrustHint();
+    if (attempt.outcome === "invalid") {
+      clearDeviceTrustHint();
+      restoreRefused = true;
+    }
     return null;
   }
   restoreState = "idle";
@@ -1081,6 +1087,7 @@ async function settleDeviceTrust(
 
 function noteDeviceTrust(pair: LocalTokenPayload): void {
   if (pair.device_trust?.status !== "active") return;
+  restoreRefused = false;
   writeDeviceTrustHint({ subject: pair.subject, expiresAt: pair.device_trust.expiresAt });
 }
 

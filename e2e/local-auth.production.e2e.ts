@@ -911,9 +911,11 @@ test("#2505 a remembered browser survives a restart on an HTTPS entry, and nothi
   const entry = await startHttpsEntry();
   const profile = mkdtempSync(path.join(os.tmpdir(), "nexolab-browser-profile-"));
   const credentials = { username: accounts.operator, password, remember_device: true };
+  // The desk reports itself as desktop Chrome on Windows, stated here so the row label is known.
+  const deskBrowser = { ignoreHTTPSErrors: true, userAgent: devices["Desktop Chrome"].userAgent };
   try {
     // Friday: an explicit sign-in with the choice, in a real browser profile.
-    let desk = await chromium.launchPersistentContext(profile, { ignoreHTTPSErrors: true });
+    let desk = await chromium.launchPersistentContext(profile, deskBrowser);
     let page = desk.pages()[0] ?? (await desk.newPage());
     await page.goto(`${entry.origin}/`);
     const signedIn = await fromPage(page, "/api/v1/auth/local/login", { body: credentials });
@@ -939,7 +941,7 @@ test("#2505 a remembered browser survives a restart on an HTTPS entry, and nothi
     await desk.close();
 
     // Monday: the same profile in a new browser process. No tab state survived, the cookie did.
-    desk = await chromium.launchPersistentContext(profile, { ignoreHTTPSErrors: true });
+    desk = await chromium.launchPersistentContext(profile, deskBrowser);
     page = desk.pages()[0] ?? (await desk.newPage());
     await page.goto(`${entry.origin}/`);
     expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
@@ -988,7 +990,7 @@ test("#2505 a remembered browser survives a restart on an HTTPS entry, and nothi
     expect(remembered.filter((item) => item.current)).toHaveLength(1);
     const deskRow = remembered.find((item) => !item.current);
     // One row per browser, labelled for the operator from what each browser reported at sign-in.
-    expect(deskRow).toMatchObject({ browser: "Chrome", platform: "Linux" });
+    expect(deskRow).toMatchObject({ browser: "Chrome", platform: "Windows" });
     expect(remembered.find((item) => item.current)).toMatchObject({ browser: "Chrome", platform: "Android" });
 
     // Another operator, in their own browser, sees none of these rows and cannot end them.

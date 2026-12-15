@@ -11,7 +11,7 @@ The change adds an opt-in remembered browser ([ADR 0015](../docs/adr/0015-rememb
 - **Service.** Migration `20261215_0047` is additive and reversible. One atomic exchange rotates the secret and opens a short session. Sign-out, the device list, password reset, disabling an account and operator commands end trust on the server. An open WebSocket now re-checks its session, rights and Google binding every 15 seconds.
 - **Frontend.** The choice on the sign-in form and once after Google sign-in, restore on a cold start and after the short session ends, «Немає зв’язку» with an automatic retry, and «Мої пристрої» next to sign-out.
 - **Gateways.** The Google gateway relays only the device cookie, only on its routes, and signs a device assertion. The LAN gateway needs no change. Plain HTTP keeps the ordinary session and says why.
-- **Checks.** 60 new service tests passed locally on SQLite, with the 25 existing local-auth, Google bridge, WebSocket and user-admin tests. The gateway relay and gateway tests passed locally. The PostgreSQL race and migration, the component tests and the Chromium profile restart run only in CI: see the pull request for the exact head.
+- **Checks.** 61 new service tests passed locally on SQLite, with the 25 existing local-auth, Google bridge, WebSocket and user-admin tests. The gateway relay and gateway tests passed locally. The PostgreSQL race and migration, the component tests and the Chromium profile restart run only in CI: see the pull request for the exact head.
 
 **Nothing is installed.** The Raspberry Pi, its backend, database, gateways and hardware are unchanged. [Security record](../docs/security/trusted-browser-sessions.md) and [check and rollback plan](../docs/operations/trusted-browser-release-plan.md).
 

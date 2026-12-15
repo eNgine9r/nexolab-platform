@@ -405,6 +405,25 @@ describe("opening the graph again after the browser was closed", () => {
     expect(auth.getLocalSessionRestoreState()).toBe("idle");
   });
 
+  it("asks only once when storage cannot be read and the server knows no such browser", async () => {
+    const { auth } = await load();
+    // jsdom keeps Storage methods on the prototype. Only the persistent store is blocked here.
+    const readItem = Storage.prototype.getItem;
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(function (this: Storage, key: string) {
+      if (this === window.localStorage) throw new DOMException("Storage is blocked", "SecurityError");
+      return readItem.call(this, key);
+    });
+    serve({ [RESTORE]: denied(401, "device_trust_invalid") });
+    const provider = auth.createLocalCredentialProvider(API, ORGANIZATION_ID);
+
+    expect((await provider()).accessToken).toBeNull();
+    expect((await provider()).accessToken).toBeNull();
+    expect((await provider()).accessToken).toBeNull();
+
+    // The cookie may exist although the hint cannot be read, so one question is right. Three are not.
+    expect(paths()).toEqual([RESTORE]);
+  });
+
   it("stops asking once the absolute limit has passed", async () => {
     const { auth } = await load();
     rememberedHint("subject-1", -1);

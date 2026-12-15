@@ -204,11 +204,15 @@ def call(
     user_agent: str = DESKTOP,
     headers: dict[str, str] | None = None,
 ) -> Response:
-    """One browser request. The cookie is passed explicitly, never from a jar."""
+    """One browser request. The cookie is passed explicitly, never from a jar.
+
+    Like a browser, it sends `Origin` only with a request that can change state:
+    a same-origin GET carries none.
+    """
 
     client.cookies.clear()
     sent = {"User-Agent": user_agent}
-    if origin is not None:
+    if origin is not None and method != "GET":
         sent["Origin"] = origin
     if token is not None:
         sent["Authorization"] = f"Bearer {token}"
@@ -754,7 +758,12 @@ def test_list_shows_one_row_per_browser_and_marks_this_device(stand: Stand) -> N
     assert len(remembered) == 2 and {item["status"] for item in remembered} == {"remembered"}
     assert [item["current"] for item in later["items"] if item["kind"] == "session"] == [True]
     assert later["current"]["device_id"] is None
+    # The list is read with a GET, which carries no Origin: it must not call the address insecure.
     assert later["current"]["remember_available"] is True
+    assert later["current"]["remember_unavailable_reason"] is None
+    stand.age(901)
+    stale = call(client, "GET", ENTRIES, token=fresh["access_token"]).json()
+    assert stale["current"]["remember_unavailable_reason"] == "sign_in_too_old"
     assert all(key in desk and key in phone and key in plain for key in ("session_id",))
     assert phone_cookie
 

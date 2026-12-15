@@ -220,14 +220,13 @@ def add_trusted_device_routes(
 
     @router.get("/device/entries")
     def device_entries(
-        request: Request,
         response: Response,
         authorization: str | None = Header(default=None, alias="Authorization"),
     ) -> dict[str, Any]:
         claims = _claims(service, authorization)
         response.headers.update(_NO_STORE)
         try:
-            listing = service.device_entries(claims, origin=request_origin(request))
+            listing = service.device_entries(claims)
         except TrustedDeviceError:
             raise _unauthorized() from None
         policy = service.device_policy

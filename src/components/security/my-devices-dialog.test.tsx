@@ -9,13 +9,17 @@ const state = vi.hoisted(() => ({
   revoke: vi.fn(),
   revokeOthers: vi.fn(),
   remember: vi.fn(),
+  supported: vi.fn(),
 }));
 vi.mock("@/features/security/trusted-devices", () => ({
   loadDeviceList: state.load,
   revokeDeviceEntry: state.revoke,
   revokeOtherDevices: state.revokeOthers,
 }));
-vi.mock("@/features/security/local-auth", () => ({ rememberThisDevice: state.remember }));
+vi.mock("@/features/security/local-auth", () => ({
+  rememberThisDevice: state.remember,
+  deviceTrustSupported: state.supported,
+}));
 vi.mock("@/features/security/auth-runtime", () => ({
   createRuntimeCredentialProvider: () => () => ({ accessToken: "access", organizationId: "org-1" }),
 }));
@@ -106,6 +110,7 @@ beforeEach(() => {
   state.revoke.mockResolvedValue({ ok: true, value: { current: false } });
   state.revokeOthers.mockResolvedValue({ ok: true, value: { ended: 2 } });
   state.remember.mockResolvedValue(null);
+  state.supported.mockReturnValue(true);
 });
 
 afterEach(() => {
@@ -258,16 +263,20 @@ describe("#2505 «Мої пристрої»", () => {
     expect(screen.queryByRole("button", { name: /Запам’ятати цей пристрій/ })).toBeNull();
     cleanup();
 
+    // The list request carries no address. The page itself knows that it is not on an HTTPS entry.
+    state.supported.mockReturnValue(false);
     state.load.mockResolvedValue({
       ok: true,
       value: list([{ ...shared, current: true }], {
         currentRemembered: false,
-        rememberAvailable: false,
-        rememberUnavailableReason: "insecure_origin",
+        rememberAvailable: true,
+        rememberUnavailableReason: null,
       }),
     });
     open();
     expect(await screen.findByText(/лише за адресою з HTTPS/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Запам’ятати цей пристрій/ })).toBeNull();
+    expect(state.supported).toHaveBeenCalledWith(API);
   });
 
   it("closes from its button and from Escape", async () => {

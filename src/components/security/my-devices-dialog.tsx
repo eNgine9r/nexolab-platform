@@ -12,7 +12,7 @@ import {
   REMEMBER_HINT,
   trustDaysLabel,
 } from "@/features/security/device-trust-copy";
-import { rememberThisDevice } from "@/features/security/local-auth";
+import { deviceTrustSupported, rememberThisDevice } from "@/features/security/local-auth";
 import { createAuthenticatedFetch } from "@/features/security/security-session";
 import {
   loadDeviceList,
@@ -145,6 +145,9 @@ export function MyDevicesDialog({ apiBaseUrl, organizationId, onClose, onCurrent
 
   const list = view.state === "ready" ? view.list : null;
   const others = list ? list.items.filter((entry) => !entry.current).length : 0;
+  // The server cannot see the address of a list request. The page can: only an HTTPS entry that
+  // also serves the API may hold the cookie, and the server checks that again when asked.
+  const secureEntry = deviceTrustSupported(apiBaseUrl);
 
   return (
     <dialog
@@ -257,7 +260,9 @@ export function MyDevicesDialog({ apiBaseUrl, organizationId, onClose, onCurrent
 
           {list && list.trustEnabled && !list.currentRemembered ? (
             <div className="mt-4 rounded-2xl border border-white/[0.07] p-3 text-xs leading-5 text-slate-300">
-              {list.rememberAvailable ? (
+              {!secureEntry ? (
+                <p>{INSECURE_ADDRESS_HINT}</p>
+              ) : list.rememberAvailable ? (
                 <>
                   <p>{REMEMBER_HINT}</p>
                   <button
@@ -269,8 +274,6 @@ export function MyDevicesDialog({ apiBaseUrl, organizationId, onClose, onCurrent
                     Запам’ятати цей пристрій на {trustDaysLabel(list.trustDays)}
                   </button>
                 </>
-              ) : list.rememberUnavailableReason === "insecure_origin" ? (
-                <p>{INSECURE_ADDRESS_HINT}</p>
               ) : (
                 <p>
                   Щоб запам’ятати цей пристрій, вийдіть і ввійдіть ще раз із позначкою «Запам’ятати цей

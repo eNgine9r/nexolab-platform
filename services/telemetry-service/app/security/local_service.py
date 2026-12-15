@@ -671,12 +671,14 @@ class LocalAuthService:
         )
         return False
 
-    def device_entries(
-        self,
-        claims: VerifiedIdentityClaims,
-        *,
-        origin: str | None,
-    ) -> DeviceEntryList:
+    def device_entries(self, claims: VerifiedIdentityClaims) -> DeviceEntryList:
+        """Own sessions and remembered browsers, and whether this session may still be remembered.
+
+        The address is deliberately not judged here: a browser sends no
+        `Origin` on a same-origin GET, so the list cannot know it. The page
+        knows whether it is on HTTPS, and enrollment checks the origin itself.
+        """
+
         if claims.session_id is None:
             raise TrustedDeviceError("local session is required")
         now = datetime.now(UTC)
@@ -698,8 +700,6 @@ class LocalAuthService:
             reason: str | None = "disabled"
         elif current_device is not None:
             reason = "already_remembered"
-        elif origin is None:
-            reason = "insecure_origin"
         elif context.sign_in_method not in (PASSWORD_METHOD, GOOGLE_METHOD) or (
             context.created_at + timedelta(seconds=policy.enrollment_window_seconds) <= now
         ):
