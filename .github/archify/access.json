@@ -36,7 +36,7 @@
       "mode": "auto",
       "entries": {
         "external": {
-          "label": "Обладнання"
+          "label": "Зовнішній ресурс"
         },
         "backend": {
           "label": "Обробка"
@@ -63,7 +63,7 @@
       "viewer.kind.backend": "Обробка",
       "viewer.kind.database": "Сховище",
       "viewer.kind.messagebus": "Доставка",
-      "viewer.kind.external": "Обладнання",
+      "viewer.kind.external": "Зовнішній ресурс",
       "viewer.toolbar.actions": "Дії зі схемою",
       "viewer.diagnosis.button": "Аналіз коду",
       "viewer.diagnosis.title": "Аналіз архітектури",
