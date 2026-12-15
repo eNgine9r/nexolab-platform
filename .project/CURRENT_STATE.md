@@ -1,4 +1,12 @@
-## 2026-12-15 — Combined frontend installed (#2487)
+## 2026-12-15 — Shared frontend and direct door controls (#2499, #2501)
+
+Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed.
+
+**Verified, awaiting approval.** The launcher stays clear of the alerts bell. The door form expires stale snapshots within seven seconds and reconciles uncertain delivery for up to 22 seconds without retrying the command. The bridge, session API and stand service are unchanged. [Release record](../docs/operations/contextual-assistant-release-package.md#shared-ui-2499) and [review](https://github.com/eNgine9r/nexolab-platform/pull/2500).
+
+Await a separate owner decision on #2499 before the guarded shared UI switch. Recheck identities and rollback first. Do not deploy a main-only build or 6992bed5. Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.
+
+## 2026-12-15 — Earlier installation (#2487)
 
 **Installed on LAN and `:443` with the owner's approval.** The Operator Broker switched the shared UI from f28456d8 to `4d811f8e` / `YncOPt5JIelT-87T4OxOA` (ZIP `d705a92a…`). `deploy.https-frontend` prepare receipt 1207 returned PREPARE_PASS with production unchanged. Execute receipt 1208 returned GREEN at 09:03:35 UTC. Details are in [the package](../docs/operations/contextual-assistant-release-package.md#installation-on-2026-12-15).
 

@@ -1,3 +1,11 @@
+## 2026-12-15 — Shared frontend and direct door controls (#2499, #2501)
+
+Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed.
+
+Await a separate owner decision on #2499 before the guarded shared UI switch. Recheck identities and rollback first. Do not deploy a main-only build or 6992bed5. Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.
+
+The #2497 and #2487 notes below are historical. Use the #2499 record for the active build and recovery conditions.
+
 ## 2026-12-15 — Assistant button (#2497)
 
 The layout fix has no hardware dependency. Do not activate a frontend from the pre-#2496 tree. It would omit `/doors/link` present in `0fb0aa04`. Verify the integrated candidate against the actual installed UI, keep its rollback package and obtain separate approval. The #2487 release and rollback statements below apply to that earlier deployment.

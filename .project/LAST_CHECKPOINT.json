@@ -3,8 +3,8 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T09:06:30Z",
-  "actor": "Claude",
+  "timestamp": "2026-12-15T11:51:40Z",
+  "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",
@@ -75,7 +75,25 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Installed the combined doors and contextual assistant frontend 4d811f8e on LAN and :443 with the owner's approval (receipts 1207, 1208). Post-release reads and telemetry continuity passed. Rollback to f28456d8 is available.",
+  "event": "Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed.",
+  "shared_frontend_2499": {
+    "verified_head_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
+    "checks": {
+      "ci": "CI 49531278497 passed 2,970 tests, the build and the merge gate. Exact-head review was clean. Archify 49531279142 and the release comparison retained all 36 routes and nine door signals.",
+      "browser": "Test Sessions 49531279221 passed 5 scenarios. Authenticated dashboard 49531286847 passed 54 scenarios including responsive launcher geometry, plus the acquisition invariant.",
+      "pi": "On the Pi, verified the ARM64 artifact from run 49531281529 and its predecessor independently. All 12 artifact checksums and 17,828 runtime files per ZIP passed. The dependencies, same-origin settings and local auth match."
+    },
+    "artifact_sha256": "58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267",
+    "build": "UJ7xc4SSKuMKz86icnf8U",
+    "outcome": "Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed.",
+    "site": "Signed-in operator acceptance, WAN isolation (A6) and physical commissioning (#2464 and #2467) remain open. No hardware or Modbus command was issued.",
+    "work_package": 2499,
+    "record_issue": 2501,
+    "rollback": "The current release 0fb0aa04 / FMbB4_L4DnweKHLgs4ZWR, ZIP 8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e, is the verified rollback target if the 29de6cb2 switch proceeds. No rollback performed.",
+    "live_source": "0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5",
+    "live_build": "FMbB4_L4DnweKHLgs4ZWR",
+    "live_zip": "8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e"
+  },
   "assistant_launcher_2497": {
     "timestamp": "2026-12-15T11:08:51Z",
     "actor": "Codex",
@@ -156,10 +174,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "YncOPt5JIelT-87T4OxOA",
-    "frontend_release": "Doors and «AI Асистент» on the shared LAN and Google-protected UI, 4d811f8e (#2487).",
-    "frontend_rollback_release": "Previous shared UI f28456d8 with the door workspace, build SG9lEGodrgerwVgLkp0rl, ZIP 841ebb25bc31aeecd7824e45f0792deb5d88a9500e36eb5bed8c5115104d2a32. Never 052e4b49 or ddcabca8.",
-    "frontend_runtime_evidence": "2026-12-15: deploy.https-frontend prepare 1207 PREPARE_PASS, execute 1208 GREEN at 09:03:35 UTC. Identity on the LAN gateway and port 3105, 13 pages and 20 assets 200, anonymous session and assistant routes 401, :443 sign-in redirect, WebSocket 101. Device Agent about 3 samples/s across the switch, queue 0.",
+    "frontend_build_id": "FMbB4_L4DnweKHLgs4ZWR",
+    "frontend_release": "Direct door controls and AI assistant on the shared LAN and HTTPS frontend, 0fb0aa04 (#2499).",
+    "frontend_rollback_release": "The current release 0fb0aa04 / FMbB4_L4DnweKHLgs4ZWR, ZIP 8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e, is the verified rollback target if the 29de6cb2 switch proceeds. No rollback performed.",
+    "frontend_runtime_evidence": "Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed. See docs/operations/contextual-assistant-release-package.md, shared UI #2499.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -179,10 +197,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
-    "frontend_https_build_id": "YncOPt5JIelT-87T4OxOA",
+    "frontend_source_sha": "0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5",
+    "frontend_https_build_id": "FMbB4_L4DnweKHLgs4ZWR",
     "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
-    "frontend_https_source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
+    "frontend_https_source_sha": "0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5",
     "telemetry_release_recipe_sha": "c919ae0bcb474848b5b05227c7d94524568bf6f1",
     "telemetry_release_image_id": "sha256:b182b7a1802bb85d8c97c3472f490a7cbd0f7f0112420d39238274be7fba00a8",
     "telemetry_schema_revision": "20261116_0039",
@@ -5979,7 +5997,7 @@
       }
     }
   ],
-  "next_action": "Before a UI release reconcile the #2495 door workflow and /doors/link with the current installed source. Recheck the rollback target and obtain separate approval. Signed-in operator checks of «AI Асистент» and «Відкривання дверей» per docs/operations/contextual-assistant-release-package.md. WAN isolation (A6), stand commissioning (#2464, #2467) and the #2442 LAN node decision stay separate.",
+  "next_action": "Await a separate owner decision on #2499 before the guarded shared UI switch. Recheck identities and rollback first. Do not deploy a main-only build or 6992bed5. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
