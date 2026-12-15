@@ -3,14 +3,12 @@ name: Archify developer review
 on:
   pull_request:
     branches: [main]
-    paths:
-      - ".github/archify/**"
-      - ".github/workflows/archify.yml"
-      - "tests/test_ci_archify.py"
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       base:
-        description: Full SHA of the previously reviewed commit
+        description: Full SHA of the installed component or previously reviewed source
         required: true
         type: string
 
@@ -21,24 +19,67 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || inputs.base }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
     steps:
       - uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ env.HEAD_SHA }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Check routes and source evidence
+        id: plan
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$(git rev-parse HEAD)" == "$HEAD_SHA" ]]
+          flags=()
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            BASE_SHA=$(git merge-base "$BASE_SHA" "$HEAD_SHA")
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            flags+=(--release)
+          fi
+          echo "base=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          python3 -I -B .github/archify/review.py plan --base "$BASE_SHA" --head "$HEAD_SHA" "${flags[@]}" |
+            tee "$RUNNER_TEMP/plan"
+          if grep -Fxq 'Documentation only' "$RUNNER_TEMP/plan"; then
+            echo "light=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v6
+        if: steps.plan.outputs.light != 'true'
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
       - name: Verify the pinned development archive
+        if: steps.plan.outputs.light != 'true'
         run: python3 -I -B .github/archify/review.py setup
-      - name: Check diagram sources, provenance and browser layout
+      - name: Verify diagram sources and browser layout
+        if: steps.plan.outputs.light != 'true'
         run: python3 -I -B .github/archify/review.py maps --browser --out "$RUNNER_TEMP/maps"
-      - name: Compare the two source trees without publishing source reports
+      - name: Compare source trees privately
+        if: steps.plan.outputs.light != 'true'
+        shell: bash
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          FROM_SHA: ${{ steps.plan.outputs.base }}
         run: |
+          set -euo pipefail
           python3 -I -B .github/archify/review.py review --profile core \
-            --base "$BASE_SHA" --head "$HEAD_SHA" --out "$RUNNER_TEMP/review"
+            --base "$FROM_SHA" --head "$HEAD_SHA" --out "$RUNNER_TEMP/review" |
+            tee "$RUNNER_TEMP/counts"
+      - name: Summarize architecture evidence
+        if: always()
+        shell: bash
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Archify · $RESULT"
+            echo 'Static review only. Site acceptance is separate.'
+            echo
+            for file in "$RUNNER_TEMP/plan" "$RUNNER_TEMP/counts"; do
+              if [[ -f "$file" ]]; then
+                sed -n -E '/^(Base |Head |Changed files |Routes |telemetry sources |doors sources |Review |Analysis required|Documentation only|src: files |services: files )/s/^/    /p' "$file"
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

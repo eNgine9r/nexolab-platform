@@ -7145,6 +7145,15 @@
     "isolated_arm64": "Synthetic temporary database on the candidate returned 201, 200, 200, 409 and 422 for create, edit, read, stale edit and invalid edit.",
     "rollback_image_id": "sha256:0f7c60213a9ca946d8746d4174bd4ffe540f2b756f5f034b00e697602ec3bfc2"
   },
+  "archify_2489": {
+    "issue": 2489,
+    "branch": "dev/2489-archify-lifecycle",
+    "recorded_at": "2026-12-15T07:28:16Z",
+    "baseline": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
+    "scope": "Every PR targeting main, pushes to main, manual installed-source reviews, work packages, AI instructions and PR handoff. No runtime changes.",
+    "evidence": "19 focused tests passed. At the baseline 35 route files, all 8 markers, 11 telemetry and 7 door source files matched. Verify Actions on the exact candidate and merge. For future reviews follow docs/operations/archify.md.",
+    "limits": "File drift needs human interpretation. Core scans only JS/TS under src and Python under services. No site verification or deployment."
+  },
   "archify_2485": {
     "upstream": "tt-a1i/archify@3383334ae2d443457af080e4f611e94c26cf12a6",
     "archive_sha256": "9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277",

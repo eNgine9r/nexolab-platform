@@ -56,6 +56,10 @@ Hard runtime constraints:
 - New ideas go to Backlog unless classified as a critical defect or approved architecture change.
 - Update `.project/CURRENT_STATE.md` and `.project/LAST_CHECKPOINT.json` before ending a Work Package.
 
+## Archify throughout development
+
+Follow the [Archify procedure](docs/operations/archify.md) for every Work Package. Claude inherits this rule through CLAUDE.md. Record the affected flow or a justified exclusion in the Issue. Inspect the pinned sources before designing a change. At each reviewable commit run the plan against the branch point and follow its scope. Verify changed citations and explain new findings in the PR. Check the merged result and record remaining risks at handoff. For a release, compare with the actual installed source of each affected component. Keep reports private and tooling off the monitoring Pi.
+
 ## Architecture principles
 
 Preserve existing repository principles unless an accepted ADR changes them:

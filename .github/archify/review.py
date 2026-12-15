@@ -202,22 +202,74 @@ code{{color:#afc4df}}h1{{line-height:1.2}}li{{margin:.6rem 0}}</style>
     return int(result["review_required"])
 
 
+def full_scan(paths):
+    """Only known documentation and state changes qualify for the light lane."""
+    def light(path):
+        return (path in {"README.md", "AGENTS.md", "CLAUDE.md", ".github/pull_request_template.md"}
+                or path.startswith("docs/") and path.endswith(".md")
+                or path in {".project/" + name for name in (
+                    "CURRENT_STATE.md", "LAST_CHECKPOINT.json", "ACTIVE_SPRINT.json", "BLOCKERS.md")})
+    return any(not light(path) for path in paths)
+
+
+def source_status(root, head, name):
+    # Read the candidate's specification, never an uncommitted local edit.
+    spec = json.loads(git(root, "show", f"{head}:.github/archify/{name}.json"))
+    pinned = spec["meta"]["repository"]["revision"]
+    verify_commit(root, pinned)
+    parts = spec.get("components") or spec["participants"]
+    require(parts and all(p["sources"] for p in parts), "Missing diagram evidence")
+    paths = {s["path"] for p in parts for s in p["sources"]}
+    require(all(p.startswith(("src/", "services/", "tools/", "docs/")) and ".." not in p
+                for p in paths), "Invalid diagram path")
+    def objects(rev):
+        data = git(root, "ls-tree", "-rz", rev, "--", "src", "services", "tools", "docs")
+        return {path.decode(): meta for row in data.split(b"\0") if row
+                for meta, path in [row.split(b"\t", 1)] if meta.split()[0] in (b"100644", b"100755")}
+    before, after = objects(pinned), objects(head)
+    require(paths <= before.keys(), "Diagram cites a missing source in its pinned revision")
+    return len(paths), sum(before[p] != after.get(p) for p in paths), len(paths - after.keys())
+
+
+def plan(root, result, release=False):
+    base, head = result["base"], result["head"]
+    names = git(root, "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, head, "--")
+    paths = [os.fsdecode(p) for p in names.split(b"\0") if p]
+    full = release or full_scan(paths)
+    print(f"Base {base}\nHead {head}\nChanged files {len(paths)}")
+    print(f"Routes {result['routes']}, added {len(result['added'])}, removed {len(result['removed'])}, "
+          f"missing door signals {len(result['door_signals_missing'])}")
+    required = result["review_required"]
+    for name in MAPS:
+        count, drift, missing = source_status(root, head, name)
+        print(f"{name} sources {count}, changed since map {drift}, missing {missing}")
+        if drift:
+            print(f"Review {name} citations against the candidate")
+        required |= bool(missing)
+    print("Analysis required" if full else "Documentation only")
+    return int(required)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["setup", "maps", "review", "routes"])
+    parser.add_argument("command", choices=["setup", "maps", "review", "routes", "plan"])
     parser.add_argument("--archive", type=Path, default=CACHE)
     parser.add_argument("--out", type=Path)
     parser.add_argument("--base")
     parser.add_argument("--head")
     parser.add_argument("--profile", choices=SCOPES, default="sessions")
     parser.add_argument("--browser", action="store_true", help="Require Chrome for maps")
+    parser.add_argument("--release", action="store_true", help="Require full release analysis in plan")
     opt = parser.parse_args()
+    require(not opt.release or opt.command == "plan", "--release requires plan")
     root = ROOT
     require(socket.gethostname().lower().split(".")[0] != "nexolab-edge-01", "Developer machines only")
     require(not opt.browser or opt.command == "maps", "--browser requires maps")
-    if opt.command in ("routes", "review"):
+    if opt.command in ("routes", "review", "plan"):
         require(opt.base and opt.head, "Specify --base and --head")
         result = compare(root, opt.base, opt.head)
+        if opt.command == "plan":
+            return plan(root, result, opt.release)
         print(f"Routes {result['routes']}, removed {len(result['removed'])}, "
               f"missing door signals {len(result['door_signals_missing'])}")
         if opt.command == "routes":

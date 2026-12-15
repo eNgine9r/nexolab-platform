@@ -2,6 +2,10 @@
 
 [Archify reviews](../docs/operations/archify.md) are development-only. Two pinned maps document telemetry and the passive door handoff. Offline comparisons used verified Git objects for the selected scopes, not a full local build. The route check detects the known missing page in #2475. PR #2486 adds no runtime dependency. Run 49482719093 at b24ae53f verified both maps with Chrome and analyzed 803 source files under src and services. The 156 warning-level signals are advisory. Local scoped counts overlap this run. See final PR checks for merge readiness. No change to deployed modules, services or site acceptance.
 
+## 2026-12-15 — Archify lifecycle (#2489)
+
+[Archify](../docs/operations/archify.md) checks every PR into main and each push to main. Review source drift and record the decision in the PR. Manual comparisons use the installed component revision. No runtime changes.
+
 ## 2026-12-15 — Monitoring Pi door release (#2471, #2481, #2483)
 
 **Installed.** [Door release](../docs/operations/doors-0039/README.md) on the monitoring Pi. The live UI is f28456d8, build SG9lEGodrgerwVgLkp0rl. Telemetry runs image b182b7a1802b from recipe c919ae0b on 75ceb465 and schema 0039. The owner requested installation without a new backup. A single verified file layer on 75ceb465 adds the door programme API. No database migration, backup job, seed, retention change, live session edit, hardware or network change.

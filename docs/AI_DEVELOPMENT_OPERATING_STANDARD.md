@@ -192,6 +192,10 @@ A future squash merge SHA is **not required** to complete repository-side Work P
 
 A state-only change does not invalidate already completed product/hardware evidence when no product/runtime path changed. Any product/runtime change after evidence was collected requires affected evidence to be rerun.
 
+### Architecture evidence across the lifecycle
+
+Use the [Archify procedure](operations/archify.md) for planning, committed changes, review, main verification and release preparation. Record affected boundaries, baseline, candidate, analysis scope, changes in findings, source drift and unanswered questions. For documentation alone, record the lightweight result. For areas outside static coverage, provide targeted evidence. Reviewers check the Archify run for the current revision alongside the existing verification matrix. An incomplete comparison needs investigation. Warnings require triage. Retain the decision and relevant run links in the handoff. Release approval, rollback proof and physical acceptance remain separate.
+
 ## 9. Offline readiness
 
 For local and hybrid runtimes verify:
