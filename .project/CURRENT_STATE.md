@@ -15,7 +15,7 @@ The change adds an opt-in remembered browser ([ADR 0015](../docs/adr/0015-rememb
 
 **Nothing is installed.** The Raspberry Pi, its backend, database, gateways and hardware are unchanged. [Security record](../docs/security/trusted-browser-sessions.md) and [check and rollback plan](../docs/operations/trusted-browser-release-plan.md).
 
-Still open. The trust period and the Google gate lifetime are owner decisions. With the 2-hour gate a remembered browser still needs one Google action after 2 idle hours, so «no action after a night» stays open on the Google entry. Unverified: a sign-in after a night on the site, real Google sign-in, WebKit, a physical phone, a browser that blocks cookies and LAN with the WAN disconnected (A6). A frontend release of this work must be built from a tree that also contains the installed `29de6cb2`, which `main` does not.
+Still open. The trust period and the Google gate lifetime are owner decisions. With the 2-hour gate a remembered browser still needs one Google action after 2 idle hours, so «no action after a night» stays open on the Google entry. Unverified: a sign-in after a night on the site, real Google sign-in, WebKit, a physical phone (the browser spec uses desktop and emulated mobile Chromium), a browser that blocks cookies and LAN with the WAN disconnected (A6). A frontend release of this work must be built from a tree that also contains the installed `29de6cb2`, which `main` does not.
 
 ## 2026-12-15 — Shared frontend and direct door controls (#2499, #2503)
 

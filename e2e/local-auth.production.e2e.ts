@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 
-import { chromium, expect, test, type Browser, type Page } from "@playwright/test";
+import { chromium, devices, expect, test, type Browser, type Page } from "@playwright/test";
 
 const apiBaseUrl = requiredEnvironment("NEXT_PUBLIC_NEXOLAB_API_BASE_URL");
 const organizationId = requiredEnvironment("NEXOLAB_LOCAL_AUTH_ORGANIZATION_ID");
@@ -741,7 +741,13 @@ type HttpsEntry = {
   close: () => Promise<void>;
 };
 
-type DeviceRow = { kind: "device" | "session"; id: string; current: boolean };
+type DeviceRow = {
+  kind: "device" | "session";
+  id: string;
+  current: boolean;
+  browser: string | null;
+  platform: string | null;
+};
 
 /** The fields these scenarios read from the service's JSON answers. */
 type InPageBody = {
@@ -963,8 +969,9 @@ test("#2505 a remembered browser survives a restart on an HTTPS entry, and nothi
     await sibling.close();
     expect((await fromPage(page, "/api/v1/auth/device/restore")).status).toBe(200);
 
-    // Another profile (a new browser, a private window, a phone) starts with nothing.
-    const other = await browser.newContext({ ignoreHTTPSErrors: true });
+    // Another profile (a new browser, a private window, a phone) starts with nothing. The phone is
+    // an emulated mobile Chromium: this proves the flow in that engine, not on a physical device.
+    const other = await browser.newContext({ ...devices["Pixel 5"], ignoreHTTPSErrors: true });
     const phone = await other.newPage();
     await phone.goto(`${entry.origin}/`);
     expect((await fromPage(phone, "/api/v1/auth/device/restore")).status).toBe(401);
@@ -980,6 +987,34 @@ test("#2505 a remembered browser survives a restart on an HTTPS entry, and nothi
     expect(remembered).toHaveLength(2);
     expect(remembered.filter((item) => item.current)).toHaveLength(1);
     const deskRow = remembered.find((item) => !item.current);
+    // One row per browser, labelled for the operator from what each browser reported at sign-in.
+    expect(deskRow).toMatchObject({ browser: "Chrome", platform: "Linux" });
+    expect(remembered.find((item) => item.current)).toMatchObject({ browser: "Chrome", platform: "Android" });
+
+    // Another operator, in their own browser, sees none of these rows and cannot end them.
+    const colleagueContext = await browser.newContext({ ignoreHTTPSErrors: true });
+    const colleague = await colleagueContext.newPage();
+    await colleague.goto(`${entry.origin}/`);
+    const asColleague = await fromPage(colleague, "/api/v1/auth/local/login", {
+      body: { username: accounts.viewer, password },
+    });
+    expect(asColleague.status).toBe(200);
+    const theirs = await fromPage(colleague, "/api/v1/auth/device/entries", {
+      method: "GET",
+      token: asColleague.body.access_token,
+    });
+    expect(theirs.body.items.filter((item) => item.kind === "device")).toEqual([]);
+    expect(theirs.body.items.some((item) => item.id === deskRow?.id)).toBe(false);
+    const refused = await fromPage(colleague, "/api/v1/auth/device/entries/revoke", {
+      token: asColleague.body.access_token,
+      body: { kind: "device", id: deskRow?.id },
+    });
+    expect(refused.status).toBe(404);
+    expect((await fromPage(page, "/api/v1/auth/device/restore")).status).toBe(200);
+    await fromPage(colleague, "/api/v1/auth/local/logout", {
+      body: { refresh_token: asColleague.body.refresh_token },
+    });
+    await colleagueContext.close();
     const ended = await fromPage(phone, "/api/v1/auth/device/entries/revoke", {
       token: onPhone.body.access_token,
       body: { kind: "device", id: deskRow?.id },

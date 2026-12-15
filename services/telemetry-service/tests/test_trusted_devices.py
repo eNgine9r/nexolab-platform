@@ -589,6 +589,21 @@ def test_other_profile_cleared_cookies_and_guesses_need_a_sign_in(stand: Stand) 
     assert restore(client, cookie).status_code == 200
 
 
+def test_trust_does_not_move_to_another_entry_address(stand: Stand) -> None:
+    client = stand.client()
+    _, cookie = sign_in(client)
+    # A copied cookie presented on another HTTPS address that is served consistently
+    # (its own Origin and Host) is still refused: the device belongs to one address.
+    elsewhere = restore(
+        client, cookie, origin="https://other.example:8443", headers={"Host": "other.example:8443"}
+    )
+    assert elsewhere.status_code == 401
+    assert elsewhere.json()["detail"]["code"] == "device_trust_invalid"
+    (device,) = stand.devices()
+    assert device.revoked_at is None and device.origin == ORIGIN
+    assert restore(client, cookie).status_code == 200
+
+
 def test_repeated_failures_for_one_device_are_throttled(stand: Stand) -> None:
     client = stand.client()
     _, cookie = sign_in(client)

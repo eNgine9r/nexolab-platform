@@ -7,7 +7,7 @@ Prepared and switched off. Nothing below blocks the merge; each item blocks turn
 - **Plain-HTTP LAN entry.** It cannot hold a `Secure` cookie, so it keeps the ordinary session. Remembering there needs TLS on that entry, which is a separate Work Package.
 - **Site evidence.** The cause of the reported sign-ins is unconfirmed. Step 3 of [the acceptance on the site](../docs/operations/trusted-browser-release-plan.md#acceptance-on-the-site) settles it.
 - **Existing external gateway on the Raspberry Pi.** It is not in the repository. Whether it passes `Cookie` and `Set-Cookie` on `/api/v1/auth/` is unverified and must be read before the policy is turned on there.
-- **Unverified:** real Google sign-in and renewal, WebKit, mobile Chromium, a physical phone, a browser that blocks cookies, LAN with the WAN disconnected (A6).
+- **Unverified:** real Google sign-in and renewal, WebKit, a physical phone (the browser spec uses desktop and emulated mobile Chromium), a browser that blocks cookies, LAN with the WAN disconnected (A6).
 - **Release dependencies.** The backend carries a migration, so it follows the backend release gates. The frontend must be built from a tree that also contains the installed `29de6cb2`.
 
 ## 2026-12-15 — Shared frontend and direct door controls (#2499, #2503)

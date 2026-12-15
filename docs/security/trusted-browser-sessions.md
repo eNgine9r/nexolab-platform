@@ -134,6 +134,6 @@ Not verified by this change, and not claimed:
 
 - a sign-in after a night **on the site**, on either entry;
 - real Google sign-in, renewal and the account chooser;
-- WebKit, mobile Chromium and any physical phone. The browser spec runs desktop Chromium only;
+- WebKit and any physical phone. The browser spec runs desktop Chromium and an emulated mobile Chromium, which proves the flow in that engine and not on a device;
 - a browser configured to block cookies or storage;
 - LAN operation with the WAN cable out (A6).
