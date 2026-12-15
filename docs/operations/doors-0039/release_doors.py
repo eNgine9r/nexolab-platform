@@ -89,7 +89,7 @@ class Release:
         # no attributable samples. Never change it. Block on any sign of an
         # active test, even if the old attribution code missed its samples.
         counts = self.window.psql("""
-            SELECT count(*) FILTER (WHERE state = 'running' AND (
+            SELECT count(*) FILTER (WHERE state IN ('running', 'paused') AND (
                 started_at IS NULL OR started_at >= now() - interval '30 days'
                 OR updated_at IS NULL OR updated_at >= now() - interval '30 days'
                 OR EXISTS (SELECT FROM session_events e WHERE e.session_id = s.id

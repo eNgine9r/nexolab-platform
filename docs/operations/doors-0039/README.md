@@ -24,7 +24,7 @@ python3 -I -B release_doors.py plan "${api[@]}"
 python3 -I -B activate_ui.py prepare
 ```
 
-A historical running flag alone is inconclusive. The installer blocks on missing or recent start/update times, events in the last 30 days, any attributed samples, matching raw samples in the last 24 hours, or an existing reserved programme. It repeats this check immediately before the switch. Never change an existing session to clear the check.
+Both running and paused tests receive telemetry. A historical status alone is inconclusive. The installer blocks on missing or recent start/update times, events in the last 30 days, any attributed samples, matching raw samples in the last 24 hours, or an existing reserved programme. It repeats this check immediately before the switch. Never change an existing session to clear the check.
 
 After exact-head CI, review, preview and approval, recheck the live UI and hold session edits during the switch. Only proceed from a verified healthy backend. A brief interruption of the Telemetry API is expected. The collector and other services stay up.
 

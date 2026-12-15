@@ -199,7 +199,7 @@ class ReleaseTests(unittest.TestCase):
             os.close(lock)
         self.assertEqual(self.actions, [])
 
-    def test_running_or_colliding_session_before_switch(self):
+    def test_running_paused_or_colliding_session_before_switch(self):
         for response in ("0|1", "1|0", ""):
             self.bw.psql.side_effect = ["0|0", response]
             with self.assertRaisesRegex(ValueError, "RUNNING_TEST_OR_RESERVED_METADATA"):
@@ -207,7 +207,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.actions, [])
         for call in self.bw.psql.call_args_list:
             sql = call.args[0]
-            self.assertTrue(sql.strip().startswith("SELECT count(*) FILTER (WHERE state = 'running' AND"))
+            self.assertTrue(sql.strip().startswith("SELECT count(*) FILTER (WHERE state IN ('running', 'paused') AND"))
             self.assertIn("metadata_payload::jsonb ? 'iso23953_door_program'", sql)
             self.assertIn("session_events e", sql)
             self.assertIn("telemetry_session_contexts c", sql)
