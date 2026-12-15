@@ -1,6 +1,6 @@
 ## 2026-12-15 — Archify developer review (#2485)
 
-[Archify reviews](../docs/operations/archify.md) are development-only. Two pinned maps document telemetry and the passive door handoff. Offline comparisons used verified Git objects for the selected scopes, not a full local build. The route check detects the known missing page in #2475. No change to deployed modules, services or site acceptance. See the PR checks for the integration revision.
+[Archify reviews](../docs/operations/archify.md) are development-only. Two pinned maps document telemetry and the passive door handoff. Offline comparisons used verified Git objects for the selected scopes, not a full local build. The route check detects the known missing page in #2475. PR #2486 adds no runtime dependency. Run 49482719093 at b24ae53f verified both maps with Chrome and analyzed 803 source files under src and services. The 156 warning-level signals are advisory. Local scoped counts overlap this run. See final PR checks for merge readiness. No change to deployed modules, services or site acceptance.
 
 ## 2026-12-15 — Monitoring Pi door release (#2471, #2481, #2483)
 

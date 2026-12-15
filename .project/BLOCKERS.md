@@ -1,6 +1,6 @@
 ## 2026-12-15 — Archify developer review (#2485)
 
-A local Chrome executable was unavailable for the browser stage. The dedicated workflow checks both views on a hosted runner. Raw source reports stay private. The separate doors commissioning and backup decisions below remain in force. The older #2475 package is a regression control only.
+Local Chrome was unavailable. The dedicated workflow verified both maps on a hosted runner (49482719093). No site changes are required. Raw source reports stay private. The separate doors commissioning and backup decisions below remain in force. The older #2475 package is a regression control only.
 
 ## 2026-12-15 — Monitoring Pi door release (#2471, #2481, #2483)
 

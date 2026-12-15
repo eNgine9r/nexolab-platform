@@ -23,7 +23,9 @@ class ArchifyTests(unittest.TestCase):
         self.root.mkdir()
 
     def git(self, *args):
-        return subprocess.check_output(["git", "-C", str(self.root), *args]).decode().strip()
+        return subprocess.check_output(
+            ["git", "-C", str(self.root), *args], env=review.local_env()
+        ).decode().strip()
 
     def commit(self):
         self.git("add", "-A")
@@ -127,6 +129,25 @@ class ArchifyTests(unittest.TestCase):
                     self.assertNotIn("..", citation["path"])
                     self.assertLessEqual(1, citation["line"])
                     self.assertLessEqual(citation["line"], citation["end_line"])
+
+    def test_incomparable_analysis_requires_review_in_all_outputs(self):
+        base = self.baseline()
+        result = review.compare(self.root, base, base)
+        result["analysis"] = [{"scope": "src", "language": "ts", "comparable": False,
+                               "counts": {"warning": 0, "error": 0}, "files": 1, "new": None}]
+        out = self.root.parent
+        self.assertEqual(review.write_review(out, result), 1)
+        self.assertTrue(json.loads((out / "summary.json").read_bytes())["review_required"])
+        self.assertIn("Потрібна перевірка змін", (out / "index.html").read_text(encoding="utf-8"))
+
+    def test_report_text_escapes_filenames(self):
+        base = self.baseline()
+        report = review.compare(self.root, base, base)
+        report.update(analysis=[], review_required=True, removed=["src/app/<img>/page.tsx"])
+        self.assertEqual(review.write_review(self.root.parent, report), 1)
+        page = (self.root.parent / "index.html").read_text(encoding="utf-8")
+        self.assertIn("&lt;img&gt;", page)
+        self.assertNotIn("<img>", page)
 
     def test_current_tree_keeps_door_contract(self):
         for file, marker in review.CONTRACT.items():

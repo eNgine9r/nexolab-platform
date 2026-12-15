@@ -171,7 +171,9 @@ def analysis(cli, root, dest, language, scope, base, head):
             "new": len(review["new"]) if review["comparable"] else None}
 
 
-def index(out, result):
+def write_review(out, result):
+    result["review_required"] |= any(not row["comparable"] for row in result["analysis"])
+    result["archify"] = PIN
     links = []
     for row in result["analysis"]:
         counts = row["counts"]
@@ -181,7 +183,8 @@ def index(out, result):
                      f'помилок {counts["error"]} · нових знахідок {new}</li>')
     items = "".join(f"<li>{html.escape(x)}</li>" for x in sorted(set(
         result["removed"] + result["door_signals_missing"])))
-    status = "Потрібна перевірка змін" if items else "Втрат за перевіреними ознаками не виявлено"
+    status = ("Потрібна перевірка змін" if result["review_required"]
+              else "Втрат за перевіреними ознаками не виявлено")
     page = f"""<!doctype html><html lang="uk"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>NEXOLAB · Огляд змін</title>
 <style>body{{background:#101a28;color:#eef5ff;font:17px/1.6 system-ui;margin:6vh auto;
@@ -195,6 +198,8 @@ code{{color:#afc4df}}h1{{line-height:1.2}}li{{margin:.6rem 0}}</style>
 <p>Лише для внутрішнього перегляду. Звіти містять код. Зовнішні зв’язки, права,
 обладнання й роботу системи перевіряють окремо. Огляд не дозволяє встановлення.</p></html>"""
     (out / "index.html").write_text(page, encoding="utf-8")
+    (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    return int(result["review_required"])
 
 
 def main():
@@ -208,7 +213,6 @@ def main():
     parser.add_argument("--browser", action="store_true", help="Require Chrome for maps")
     opt = parser.parse_args()
     root = ROOT
-    os.umask(0o077)
     require(socket.gethostname().lower().split(".")[0] != "nexolab-edge-01", "Developer machines only")
     require(not opt.browser or opt.command == "maps", "--browser requires maps")
     if opt.command in ("routes", "review"):
@@ -240,15 +244,15 @@ def main():
         for language, scope in SCOPES[opt.profile]:
             row = analysis(cli, root, out / language, language, scope, opt.base, opt.head)
             result["analysis"].append(row)
-            print(f"{scope}: files {row['files']}, errors {row['counts']['error']}, warnings {row['counts']['warning']}, new {row['new']}")
-        result["archify"] = PIN
-        index(out, result)
-        (out / "summary.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            print(f"{scope}: files {row['files']}, errors {row['counts']['error']}, "
+                  f"warnings {row['counts']['warning']}, new {row['new']}")
+        status = write_review(out, result)
         print(out / "index.html")
-        return int(result["review_required"] or any(not row["comparable"] for row in result["analysis"]))
+        return status
 
 
 if __name__ == "__main__":
+    os.umask(0o077)
     try:
         sys.exit(main())
     except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired, zipfile.BadZipFile) as error:
