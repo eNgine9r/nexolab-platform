@@ -3,8 +3,8 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T08:16:14Z",
-  "actor": "Claude",
+  "timestamp": "2026-12-15T10:33:36Z",
+  "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",
@@ -7212,5 +7212,10 @@
         "local": "21 development tests, 18 isolated replay tests, 4 session statistics cases, 5 isolated SQLite bucket cases. No hardware acceptance."
       }
     }
+  },
+  "doors_direct_2495": {
+    "issue": 2495,
+    "scope": "Door stand workspace and authenticated link route",
+    "stage": "Branch verification. No physical acceptance."
   }
 }

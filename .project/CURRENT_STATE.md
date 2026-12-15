@@ -1,3 +1,7 @@
+## 2026-12-15 — Direct door stand workspace (#2495)
+
+The operator can prepare the stand independently of sessions. Keep the sessions menu and records. The paired service verifies organization and permissions, rejects stale form revisions and separates light changes from parameter edits. Starting the test stays local. Use the matching device and server bridge for this release. The UI must remain read-only without a fresh connection. The previous session-transfer view documents the previous workflow. Software checks do not prove relay output or mechanical motion.
+
 ## 2026-12-15 — Architecture review (#2492)
 
 [Seven architecture views](../docs/operations/archify.md) cover the development baseline. The [register](../docs/audits/archify-69fb40e9.md) groups all 156 warnings into 45 verification scenarios. Prioritize the 29 P1 signals when planning work. No application, deployment, permission or hardware change.
