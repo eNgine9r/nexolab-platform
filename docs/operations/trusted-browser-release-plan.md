@@ -25,7 +25,7 @@ The backend and the frontend can be released in either order:
 
 Two behaviours change with the backend image alone, also with the policy off:
 
-- an open live stream is closed within 15 seconds after its session is revoked or expires, or its rights are removed. Before, it ran until the tab closed;
+- an open live stream is closed within 15 seconds after its session is revoked, its account is disabled or its rights are removed. Before, it ran until the tab closed. The idle window alone still does not close a stream that stayed open;
 - sign-out, password reset, «sign out everywhere» and disabling an account also revoke remembered browsers (there are none while the policy is off).
 
 ## Decisions needed first

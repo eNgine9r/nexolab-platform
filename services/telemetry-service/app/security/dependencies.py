@@ -41,6 +41,7 @@ class SecurityDependencies:
         authenticator: JwtAuthenticator | None,
         default_organization_id: str,
         local_session_validator: Callable[[VerifiedIdentityClaims], None] | None = None,
+        local_stream_validator: Callable[[VerifiedIdentityClaims], None] | None = None,
     ) -> None:
         if mode in {"jwt", "local"} and authenticator is None:
             raise ValueError("JWT authenticator is required when authentication is enabled")
@@ -51,6 +52,8 @@ class SecurityDependencies:
         self._authenticator = authenticator
         self._default_organization_id = default_organization_id
         self._local_session_validator = local_session_validator
+        # #2505: the check repeated on an open stream. Without one, the request check is used.
+        self._local_stream_validator = local_stream_validator or local_session_validator
 
     @property
     def authentication_required(self) -> bool:
@@ -158,7 +161,8 @@ class SecurityDependencies:
         A socket outlives the five-minute access token by design, so the check
         ignores token expiry. It re-reads what the server can change meanwhile:
         the local session and account, the membership and the permission. It
-        raises the same HTTP errors as a fresh request (#2505).
+        raises the same HTTP errors as a fresh request (#2505). The stream
+        validator decides whether the idle window alone ends an open stream.
         """
 
         authorized = self.authorize_credentials(
@@ -171,9 +175,9 @@ class SecurityDependencies:
 
         def recheck() -> None:
             if self._mode == "local":
-                assert self._local_session_validator is not None
+                assert self._local_stream_validator is not None
                 try:
-                    self._local_session_validator(claims)
+                    self._local_stream_validator(claims)
                 except LocalSessionInvalidError as error:
                     raise HTTPException(
                         status_code=status.HTTP_401_UNAUTHORIZED,

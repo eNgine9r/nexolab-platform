@@ -15030,7 +15030,10 @@
         "playwright.local-auth.config.ts",
         "scripts/inspection/nexolab_google_oauth_gate.py",
         ".github/workflows/offline-auth-acceptance.yml",
-        ".github/archify/"
+        ".github/archify/",
+        "src/lib/telemetry/websocket-client.ts",
+        "src/lib/telemetry/websocket-client.test.ts",
+        "services/telemetry-service/app/main.py"
       ],
       "evidence": {
         "checks": {

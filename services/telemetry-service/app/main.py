@@ -666,6 +666,7 @@ def _create_security_runtime(
                 authenticator=authenticator,
                 default_organization_id=settings.auth_default_organization_id,
                 local_session_validator=service.validate_access_claims,
+                local_stream_validator=service.validate_open_stream,
             ),
             service,
         )

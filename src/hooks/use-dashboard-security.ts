@@ -19,6 +19,7 @@ import {
   HttpSecuritySessionClient,
   SECURITY_CREDENTIALS_INVALIDATED_EVENT,
   SECURITY_CREDENTIALS_UPDATED_EVENT,
+  SECURITY_SESSION_RECHECK_EVENT,
   SELECTED_ORGANIZATION_KEY,
   setSecurityCredentials,
   type SecurityMembership,
@@ -317,11 +318,14 @@ export function useDashboardSecurity(): DashboardSecurityModel {
       : null;
 
     window.addEventListener("online", recheck);
+    // #2505: a live stream that the server ended asks for the same check.
+    window.addEventListener(SECURITY_SESSION_RECHECK_EVENT, recheck);
     window.addEventListener("pageshow", handlePageShow);
     document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       if (timer !== null) window.clearInterval(timer);
       window.removeEventListener("online", recheck);
+      window.removeEventListener(SECURITY_SESSION_RECHECK_EVENT, recheck);
       window.removeEventListener("pageshow", handlePageShow);
       document.removeEventListener("visibilitychange", handleVisibility);
     };

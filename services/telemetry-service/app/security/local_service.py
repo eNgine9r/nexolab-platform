@@ -930,6 +930,24 @@ class LocalAuthService:
             subject=claims.subject,
         )
 
+    def validate_open_stream(self, claims: VerifiedIdentityClaims) -> None:
+        """Re-check a live stream that is already open (#2505).
+
+        It ends with a revoked session, a disabled account or a changed subject. The idle window
+        alone does not end it: the stream itself is the use, and a new connection or any request
+        still needs a session that has not expired.
+        """
+
+        if claims.provider != LOCAL_AUTH_PROVIDER:
+            raise LocalSessionInvalidError("unexpected local token provider")
+        if claims.token_type != "access" or claims.session_id is None:
+            raise LocalSessionInvalidError("local access token claims are incomplete")
+        self._repository.validate_access_session(
+            session_id=claims.session_id,
+            subject=claims.subject,
+            open_stream=True,
+        )
+
     def validate_google_socket(self, assertion: str, local_subject: str) -> None:
         binding = verify_google_assertion(
             self._google_bridge_file, assertion, audience=SOCKET_AUDIENCE

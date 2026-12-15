@@ -7,6 +7,7 @@ import {
   getSecurityCredentials,
   SECURITY_CREDENTIALS_INVALIDATED_EVENT,
   SECURITY_CREDENTIALS_UPDATED_EVENT,
+  SECURITY_SESSION_RECHECK_EVENT,
   setSecurityCredentials,
 } from "@/features/security/security-session";
 import * as readModelCache from "@/lib/monitoring-read-model-cache";
@@ -502,6 +503,25 @@ describe("useDashboardSecurity", () => {
     });
     expect(result.current.errorCode).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("#2505 checks access again when a live stream reports that the server ended its session", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => sessionResponse())
+      .mockImplementation(async () => unauthenticatedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => useDashboardSecurity());
+    await waitFor(() => expect(result.current.state).toBe("ready"));
+
+    act(() => {
+      window.dispatchEvent(new Event(SECURITY_SESSION_RECHECK_EVENT));
+    });
+    // What is on screen stays until the server answers.
+    expect(result.current.state).toBe("ready");
+    await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+    expect(result.current.session).toBeNull();
+    expect(fetchMock.mock.calls.length).toBeGreaterThanOrEqual(2);
   });
 
   it("#2505 reloads the same address once when the entry gateway has ended its own sign-in", async () => {

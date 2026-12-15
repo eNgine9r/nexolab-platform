@@ -291,6 +291,45 @@ def test_open_socket_ends_on_sign_out_lost_rights_and_removed_binding(
         assert _frames_until_close(websocket)[1] == 1008
 
 
+def test_open_socket_outlives_the_idle_window_and_still_ends_when_revoked(
+    remembering: None, gateway: Gateway
+) -> None:
+    """A wall monitor that only streams is in use: the idle window alone must not stop it."""
+
+    client = gateway.client
+    database = client.app.state.database
+    tokens = send(client, LOGIN, json={"username": "viewer", "password": PASSWORD}).json()
+    bearer = {"Authorization": f"Bearer {tokens['access_token']}", "X-Organization-ID": ORGANIZATION_ID}
+
+    with websocket_session(client, LIVE) as websocket:
+        _authenticate(websocket, tokens["access_token"])
+        # Nine hours pass without a single refresh.
+        with Session(database.engine) as session, session.begin():
+            row = session.get(SecurityLocalSession, tokens["session_id"])
+            row.last_refreshed_at -= timedelta(hours=9)
+            row.expires_at -= timedelta(hours=9)
+        # A request and a new connection are refused: the session has expired.
+        assert client.get("/api/v1/auth/session", headers=bearer).status_code == 401
+        with websocket_session(client, LIVE) as late:
+            late.send_json(
+                {
+                    "type": "authenticate",
+                    "access_token": tokens["access_token"],
+                    "organization_id": ORGANIZATION_ID,
+                }
+            )
+            assert _frames_until_close(late)[1] == 1008
+        # The open stream passes many checks meanwhile and keeps running.
+        assert websocket.receive_json()["type"] == "heartbeat"
+        assert websocket.receive_json()["type"] == "heartbeat"
+
+        # Revocation still ends it at once.
+        with Session(database.engine) as session, session.begin():
+            session.get(SecurityLocalSession, tokens["session_id"]).revoked_at = datetime.now(UTC)
+        frames, code = _frames_until_close(websocket)
+        assert code == 1008 and frames[-1] == "error"
+
+
 # --- Administrator actions ----------------------------------------------------
 
 

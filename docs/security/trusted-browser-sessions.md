@@ -31,7 +31,7 @@ Request types behave differently, and the table reflects that:
 - **REST** is checked on every request against the session row, so revocation is immediate.
 - **The gate cookie** is renewed by oauth2-proxy on a request after 15 minutes and expires 2 hours after the last renewal. The lifetimes on the site were not read; the repository values are a template.
 - **The gateway on the site** answers a signed-out request with a redirect to its own sign-in, API calls included, and keeps the requested address. One anonymous request on 2026-12-15 showed this. A graph link therefore survives the Google sign-in there.
-- **The WebSocket** outlives the 5-minute access token by design. It now re-checks its session, rights and Google binding while open.
+- **The WebSocket** outlives the 5-minute access token by design. It now re-checks its session, rights and Google binding while open, and is closed on revocation, a disabled account or lost rights. The idle window alone does not close a stream that stayed open, so a screen that only shows the live graph keeps running as before. After such a close the page asks for the session once, resumes one stream from the last sample, and otherwise checks access and shows the sign-in.
 
 ### Google action at each boundary
 

@@ -361,4 +361,175 @@ describe("TelemetryWebSocketClient", () => {
       }),
     );
   });
+
+  describe("#2505 a session that the server ended behind an open stream", () => {
+    const ended = {
+      type: "error",
+      code: "websocket_session_ended",
+      detail: "The session behind this connection has ended",
+    };
+
+    function openStream(credentials: ReturnType<typeof vi.fn>) {
+      const sockets: MockWebSocket[] = [];
+      const states: TelemetryConnectionState[] = [];
+      const onSessionUnresolved = vi.fn<() => void>();
+      const onSample = vi.fn();
+      const client = new TelemetryWebSocketClient("wss://central/api/v1/telemetry/live", {
+        createSocket: (url) => {
+          const socket = new MockWebSocket(url);
+          sockets.push(socket);
+          return socket as unknown as WebSocket;
+        },
+        credentials,
+        authenticationRequired: true,
+        reconnectDelaysMs: [10, 10],
+        authenticationTimeoutMs: 100,
+        heartbeatTimeoutMs: 600_000,
+        sessionRevalidationWindowMs: 60_000,
+        onSessionUnresolved,
+      });
+      client.subscribe({}, { onSample, onStateChange: (state) => states.push(state) });
+      return { sockets, states, onSessionUnresolved, onSample };
+    }
+
+    function authenticate(socket: MockWebSocket) {
+      socket.open();
+      socket.message({ type: "authenticated", subject: "viewer-user", organization_id: "org-1" });
+    }
+
+    it("checks the session once and resumes one stream from the last sample", async () => {
+      vi.useFakeTimers();
+      const credentials = vi
+        .fn()
+        .mockResolvedValueOnce({ accessToken: "jwt-one", organizationId: "org-1" })
+        .mockResolvedValueOnce({ accessToken: "jwt-restored", organizationId: "org-1" });
+      const { sockets, states, onSessionUnresolved, onSample } = openStream(credentials);
+      await flushConnection();
+      authenticate(sockets[0]);
+      sockets[0].message(sample);
+      expect(states.at(-1)).toBe("connected");
+
+      sockets[0].message(ended);
+      // Not live while access is checked again, and not a refusal either.
+      expect(states.at(-1)).toBe("reconnecting");
+      expect(sockets[0].close).toHaveBeenCalledWith(1000, "session revalidation");
+      await flushConnection();
+      expect(sockets).toHaveLength(2);
+      expect(credentials).toHaveBeenCalledTimes(2);
+      expect(new URL(sockets[1].url).searchParams.get("after")).toBe(sample.captured_at);
+
+      // The close that follows the server's message belongs to the replaced socket.
+      sockets[0].disconnect(1008, "session ended");
+      authenticate(sockets[1]);
+      expect(sockets[1].send).toHaveBeenCalledWith(expect.stringContaining("jwt-restored"));
+      expect(states.at(-1)).toBe("connected");
+      // The replayed sample is the one already on screen, so it is not delivered twice.
+      sockets[1].message(sample);
+      expect(onSample).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(sockets).toHaveLength(2);
+      expect(onSessionUnresolved).not.toHaveBeenCalled();
+    });
+
+    it("treats a second end within the window as final and asks for an access check once", async () => {
+      vi.useFakeTimers();
+      const credentials = vi.fn().mockResolvedValue({ accessToken: "jwt", organizationId: "org-1" });
+      const { sockets, states, onSessionUnresolved } = openStream(credentials);
+      await flushConnection();
+      authenticate(sockets[0]);
+      sockets[0].message(ended);
+      await flushConnection();
+      authenticate(sockets[1]);
+
+      await vi.advanceTimersByTimeAsync(15_000);
+      sockets[1].message(ended);
+      sockets[1].disconnect(1008, "session ended");
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(states.at(-1)).toBe("unauthorized");
+      expect(sockets).toHaveLength(2);
+      expect(onSessionUnresolved).toHaveBeenCalledTimes(1);
+    });
+
+    it("checks again once the window has passed", async () => {
+      vi.useFakeTimers();
+      const credentials = vi.fn().mockResolvedValue({ accessToken: "jwt", organizationId: "org-1" });
+      const { sockets, states, onSessionUnresolved } = openStream(credentials);
+      await flushConnection();
+      authenticate(sockets[0]);
+      sockets[0].message(ended);
+      await flushConnection();
+      authenticate(sockets[1]);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      // The server closed without the message reaching the page.
+      sockets[1].disconnect(1008, "session ended");
+      await flushConnection();
+      expect(sockets).toHaveLength(3);
+      authenticate(sockets[2]);
+      expect(states.at(-1)).toBe("connected");
+      expect(onSessionUnresolved).not.toHaveBeenCalled();
+    });
+
+    it("ends the stream and asks for an access check when no session comes back", async () => {
+      vi.useFakeTimers();
+      const credentials = vi
+        .fn()
+        .mockResolvedValueOnce({ accessToken: "jwt-one", organizationId: "org-1" })
+        .mockResolvedValueOnce({ accessToken: null, organizationId: "org-1" });
+      const { sockets, states, onSessionUnresolved } = openStream(credentials);
+      await flushConnection();
+      authenticate(sockets[0]);
+
+      sockets[0].message(ended);
+      await flushConnection();
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(states.at(-1)).toBe("unauthorized");
+      expect(sockets).toHaveLength(1);
+      expect(onSessionUnresolved).toHaveBeenCalledTimes(1);
+    });
+
+    it("ends the stream when the server refuses the session that was checked again", async () => {
+      vi.useFakeTimers();
+      const credentials = vi.fn().mockResolvedValue({ accessToken: "jwt", organizationId: "org-1" });
+      const { sockets, states, onSessionUnresolved } = openStream(credentials);
+      await flushConnection();
+      authenticate(sockets[0]);
+      sockets[0].message(ended);
+      await flushConnection();
+
+      sockets[1].open();
+      sockets[1].message({
+        type: "error",
+        code: "local_session_invalid",
+        detail: "local session is revoked",
+      });
+      sockets[1].disconnect(1008, "access denied");
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(states.at(-1)).toBe("unauthorized");
+      expect(sockets).toHaveLength(2);
+      expect(onSessionUnresolved).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves an ordinary refusal alone", async () => {
+      vi.useFakeTimers();
+      const credentials = vi.fn().mockResolvedValue({ accessToken: "jwt", organizationId: "org-1" });
+      const { sockets, states, onSessionUnresolved } = openStream(credentials);
+      await flushConnection();
+      sockets[0].open();
+      sockets[0].message({
+        type: "error",
+        code: "organization_membership_not_found",
+        detail: "Organization membership not found",
+      });
+      await vi.advanceTimersByTimeAsync(5_000);
+
+      expect(states.at(-1)).toBe("forbidden");
+      expect(sockets).toHaveLength(1);
+      expect(onSessionUnresolved).not.toHaveBeenCalled();
+    });
+  });
 });

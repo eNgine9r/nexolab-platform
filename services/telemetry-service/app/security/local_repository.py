@@ -433,7 +433,15 @@ class LocalAuthRepository:
         session_id: str,
         subject: str,
         now: datetime | None = None,
+        open_stream: bool = False,
     ) -> None:
+        """Check the session behind a request, or behind a connection that is already open.
+
+        The idle window ends a session that nothing uses. A live stream that has stayed open is in
+        use, so `open_stream` skips that one rule, as before #2505. Revocation, a disabled account
+        and a changed subject end the stream like any request.
+        """
+
         checked_at = now or datetime.now(UTC)
         with Session(self._engine) as session:
             row = session.execute(
@@ -456,6 +464,7 @@ class LocalAuthRepository:
                 account,
                 identity,
                 now=checked_at,
+                ignore_expiry=open_stream,
             )
             if identity.subject != subject:
                 raise LocalSessionInvalidError("local session subject mismatch")
@@ -520,10 +529,11 @@ class LocalAuthRepository:
         *,
         now: datetime,
         idle_timeout_seconds: int | None = None,
+        ignore_expiry: bool = False,
     ) -> None:
         if local_session.revoked_at is not None:
             raise LocalSessionInvalidError("local session is revoked")
-        if _as_utc(local_session.expires_at) <= now:
+        if not ignore_expiry and _as_utc(local_session.expires_at) <= now:
             raise LocalSessionInvalidError("local session is expired")
         if idle_timeout_seconds is not None:
             last_refreshed_at = _as_utc(local_session.last_refreshed_at)
