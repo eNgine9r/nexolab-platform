@@ -1,3 +1,15 @@
+## 2026-12-15 — Combined frontend installed (#2487)
+
+**The installation blocker is resolved.** The owner approved, and `4d811f8e` / `YncOPt5JIelT-87T4OxOA` is live on LAN and `:443` (receipts 1207 and 1208).
+
+- **Rollback target.** Keep f28456d8 / SG9lEGodrgerwVgLkp0rl (ZIP 841ebb25…). Never roll back to 052e4b49 or ddcabca8.
+- **Still open.**
+  - Signed-in operator checks of the assistant and the door menu (the package's eight questions).
+  - Phone use and WAN isolation (A6).
+  - Physical commissioning (#2464, #2467).
+  - The LAN inference node decision for #2442.
+- **Inbox.** Removing the superseded ZIP d58b9b78… from the inbox needs a separate approval.
+
 ## 2026-12-15 — Combined frontend (#2487)
 
 **No installation authorised.** Keep f28456d8 on the monitoring Pi. The assistant-only ZIP d58b9b78… (#2475) would remove the door workspace. Retire its approval request. The [new candidate](../docs/operations/contextual-assistant-release-package.md) is separate. Recheck exact-head results, live identity and rollback to f28456d8 before a separate owner decision for the combined ZIP. The recheck at 08:00 UTC found no change (CURRENT_STATE). PR #2475 is closed without merge. Signed-in site checks, WAN isolation and physical commissioning remain open. #2442 requires a separate decision on the optional LAN inference node.

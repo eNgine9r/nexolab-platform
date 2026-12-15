@@ -1,3 +1,14 @@
+## 2026-12-15 — Combined frontend installed (#2487)
+
+**Installed on LAN and `:443` with the owner's approval.** The Operator Broker switched the shared UI from f28456d8 to `4d811f8e` / `YncOPt5JIelT-87T4OxOA` (ZIP `d705a92a…`). `deploy.https-frontend` prepare receipt 1207 returned PREPARE_PASS with production unchanged. Execute receipt 1208 returned GREEN at 09:03:35 UTC. Details are in [the package](../docs/operations/contextual-assistant-release-package.md#installation-on-2026-12-15).
+
+- **Identity and pages.** The LAN gateway and port 3105 report the new identity. 13 LAN pages and 20 page assets return 200. The served bundles contain «AI Асистент», «Відкривання дверей» and LAB KK2.
+- **Protection.** Without a session, the session read, both new assistant routes and the door programme API return 401. On `:443`, protected paths redirect to sign-in, and the sign-in gate answers. The WebSocket returns 101.
+- **Telemetry.** Samples continued at about 3 per second across the switch: 1,037,976 at 09:02:16 and 1,038,529 at 09:05:20. The queue stayed at 0, MQTT stayed connected and no errors were reported. All 13 running containers are unchanged.
+- **Rollback.** The f28456d8 release directory and ZIP 841ebb25… are on the host. The rollback was not exercised.
+- **Unchanged.** Backend, database, Device Agent, hardware, network and grants.
+- **Still open.** Signed-in operator checks, phone use, WAN isolation (A6), physical commissioning and #2442.
+
 ## 2026-12-15 — Combined candidate rechecked (#2487)
 
 **No switch; the installed UI remains f28456d8.** At 08:00 UTC both entry points served f28456d8 / SG9lEGodrgerwVgLkp0rl, and the rollback ZIP 841ebb25… was in the operator inbox with a matching SHA-256. Every check on 4d811f8e passed, including the NEXOLAB Merge Gate. [Dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) passed against the telemetry service built from the same commit, not the installed overlay. An independent download of artifact 16853292720 matched `d705a92a…`, the source, the build and the ARM64 contracts. The ADR 0014 classifier result is unchanged. Anonymous requests to the installed API found every endpoint the assistant calls. PR #2475 is closed without merge. The owner's decision on the combined ZIP stays pending as recorded in the [package](../docs/operations/contextual-assistant-release-package.md).
