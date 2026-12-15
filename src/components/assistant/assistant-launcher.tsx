@@ -57,7 +57,7 @@ function LauncherButton() {
   return (
     <button
       type="button"
-      className="icon-button inline-flex items-center gap-1.5 px-2.5 max-lg:min-h-11 max-lg:min-w-11"
+      className="icon-button inline-flex shrink-0 items-center justify-center gap-1.5 px-2.5 whitespace-nowrap max-lg:min-h-11 max-lg:min-w-11 xl:min-w-max"
       aria-controls={ASSISTANT_PANEL_ID}
       aria-expanded={open}
       aria-label="Відкрити AI Асистента для цієї сторінки"
@@ -65,7 +65,7 @@ function LauncherButton() {
       data-testid="assistant-launcher"
       onClick={(event) => toggleAssistantPanel(event.currentTarget)}
     >
-      <Bot className="h-[18px] w-[18px]" aria-hidden="true" />
+      <Bot className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
       <span className="text-xs font-medium max-xl:sr-only">AI Асистент</span>
     </button>
   );

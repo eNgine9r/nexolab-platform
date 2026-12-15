@@ -1,3 +1,7 @@
+## 2026-12-15 — Assistant button (#2497)
+
+The layout fix has no hardware dependency. Do not activate a frontend from the pre-#2496 tree. It would omit `/doors/link` present in `0fb0aa04`. Verify the integrated candidate against the actual installed UI, keep its rollback package and obtain separate approval. The #2487 release and rollback statements below apply to that earlier deployment.
+
 ## 2026-12-15 — Combined frontend installed (#2487)
 
 **The installation blocker is resolved.** The owner approved, and `4d811f8e` / `YncOPt5JIelT-87T4OxOA` is live on LAN and `:443` (receipts 1207 and 1208).

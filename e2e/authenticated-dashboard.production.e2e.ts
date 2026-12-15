@@ -572,12 +572,40 @@ test("shared header keeps account actions usable on mobile and desktop", async (
     await page.goto("/", { waitUntil: "domcontentloaded" });
     await expect(page.getByText("Viewer Acceptance", { exact: true })).toBeVisible();
     const header = page.getByTestId("platform-topbar");
-    for (const width of [320, 375, 768, 1280]) {
+    const assistantOn = process.env.NEXT_PUBLIC_NEXOLAB_ASSISTANT?.trim().toLowerCase() === "on";
+    const launcher = header.getByRole("button", { name: "Відкрити AI Асистента для цієї сторінки" });
+    const alerts = header.getByRole("link", { name: "Відкрити тривоги" });
+    for (const width of [320, 375, 768, 1024, 1279, 1280, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       const logout = header.getByRole("button", { name: "Вийти з NEXOLAB" });
       await expect(logout).toBeVisible();
       await expect(header.locator("[data-organization-id]")).toBeVisible();
-      await expect(header.getByRole("link", { name: "Відкрити тривоги" })).toHaveAttribute("href", "/alerts");
+      await expect(alerts).toHaveAttribute("href", "/alerts");
+      if (assistantOn) {
+        // #2497: a wrapped label can cover the bell without increasing the header's scrollWidth.
+        await expect(launcher).toBeVisible();
+        await expect(async () => {
+          const [button, icon, label, bell] = await Promise.all([
+            launcher.boundingBox(),
+            launcher.locator("svg").boundingBox(),
+            launcher.getByText("AI Асистент", { exact: true }).boundingBox(),
+            alerts.boundingBox(),
+          ]);
+          if (!button || !icon || !label || !bell) throw new Error(`Missing header geometry at ${width}px`);
+          expect(icon.width).toBeGreaterThanOrEqual(18);
+          expect(button.x + button.width).toBeLessThan(bell.x);
+          if (width >= 1280) {
+            expect(label.width).toBeGreaterThan(1);
+            expect(label.x).toBeGreaterThan(icon.x + icon.width);
+            expect(label.x + label.width).toBeLessThan(button.x + button.width);
+            expect(label.height).toBeLessThanOrEqual(icon.height);
+          } else {
+            expect(label.width).toBeLessThanOrEqual(1);
+            expect(Math.min(button.width, button.height)).toBeGreaterThanOrEqual(width < 1024 ? 44 : 40);
+            expect(icon.x + icon.width / 2).toBeCloseTo(button.x + button.width / 2, 0);
+          }
+        }).toPass({ timeout: 3000 });
+      }
       await expect(header.getByRole("searchbox")).toHaveCount(0);
       const selector = header.getByRole("combobox", { name: "Організація" });
       if (await selector.count()) await expect(selector).toBeVisible();
@@ -593,11 +621,9 @@ test("shared header keeps account actions usable on mobile and desktop", async (
     await page.keyboard.press("Tab");
     await expect(header.getByRole("button", { name: "Налаштувати Огляд" })).toBeFocused();
     // #2441: with the assistant on (as on the installation) its button follows the page's own action
-    if (process.env.NEXT_PUBLIC_NEXOLAB_ASSISTANT?.trim().toLowerCase() === "on") {
+    if (assistantOn) {
       await page.keyboard.press("Tab");
-      await expect(
-        header.getByRole("button", { name: "Відкрити AI Асистента для цієї сторінки" }),
-      ).toBeFocused();
+      await expect(launcher).toBeFocused();
     }
     await page.keyboard.press("Tab");
     await expect(header.getByRole("link", { name: "Відкрити тривоги" })).toBeFocused();

@@ -189,6 +189,20 @@
   },
   "work_packages": [
     {
+      "issue": 2497,
+      "title": "Keep the assistant label inside its launcher and clear of the alerts bell",
+      "branch": "fix/2497-assistant-launcher-width",
+      "lifecycle": "completed",
+      "depends_on": [],
+      "scope": "Top bar layout and browser regression coverage only. No installation.",
+      "evidence": {
+        "checks": {
+          "local": "17 targeted tests and isolated geometry at nine viewport widths. Check exact-head CI in the PR."
+        },
+        "release": "Preserve the direct door workflow and validate the current baseline before a separately approved release."
+      }
+    },
+    {
       "issue": 2492,
       "title": "System architecture and full warning register",
       "branch": "dev/2492-architecture-audit",
