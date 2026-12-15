@@ -4,10 +4,10 @@
 
 **2026-12-15 · Verified, awaiting approval.** Both local listeners serve 0fb0aa04 with the direct stand workspace. The verified 29de6cb2 package awaits the owner's separate switch decision. It is not installed.
 
-| Item | Source | Build | ZIP SHA-256 |
-| --- | --- | --- | --- |
+| Item                  | Source                                     | Build                   | ZIP SHA-256                                                        |
+| --------------------- | ------------------------------------------ | ----------------------- | ------------------------------------------------------------------ |
 | Direct stand baseline | `0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5` | `FMbB4_L4DnweKHLgs4ZWR` | `8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e` |
-| Reviewed update | `29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6` | `UJ7xc4SSKuMKz86icnf8U` | `58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267` |
+| Reviewed update       | `29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6` | `UJ7xc4SSKuMKz86icnf8U` | `58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267` |
 
 The launcher stays clear of the alerts bell. The door form expires stale snapshots within seven seconds and reconciles uncertain delivery for up to 22 seconds without retrying the command. The bridge, session API and stand service are unchanged. A command without a matching receipt requires a check on the stand before a manual retry.
 
