@@ -9,6 +9,12 @@
 - **Unchanged.** Backend, database, Device Agent, hardware, network and grants.
 - **Still open.** Signed-in operator checks, phone use, WAN isolation (A6), physical commissioning and #2442.
 
+## 2026-12-15 — Assistant button and alerts (#2497)
+
+The shared launcher now reserves space for its icon and one-line label at xl and centres the compact icon below xl. Only the launcher and the authenticated header regression test change in the application. Local Chromium reproduced the overlap with the served stylesheet. The isolated two-control check with project-compiled CSS passed at nine widths from 320 to 1920 px. Both targeted suites passed (17 tests). See the PR for exact-head CI and the full dashboard result.
+
+**Release hold.** A later read of the shared UI returned `0fb0aa04` on both local listeners. The #2487 entry above records a previous installation. This branch starts from `caa58248`, which lacks the deployed `/doors/link` handler. Preserve the direct door workflow (#2495) and recheck the live identity, routes, rollback and approval before any release. No site change or operator acceptance in this work package.
+
 ## 2026-12-15 — Architecture review (#2492)
 
 [Seven architecture views](../docs/operations/archify.md) cover the development baseline. The [register](../docs/audits/archify-69fb40e9.md) groups all 156 warnings into 45 verification scenarios. Prioritize the 29 P1 signals when planning work. No application, deployment, permission or hardware change.

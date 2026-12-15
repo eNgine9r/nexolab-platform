@@ -76,6 +76,17 @@
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
   "event": "Installed the combined doors and contextual assistant frontend 4d811f8e on LAN and :443 with the owner's approval (receipts 1207, 1208). Post-release reads and telemetry continuity passed. Rollback to f28456d8 is available.",
+  "assistant_launcher_2497": {
+    "timestamp": "2026-12-15T11:08:51Z",
+    "actor": "Codex",
+    "issue": 2497,
+    "branch": "fix/2497-assistant-launcher-width",
+    "base": "caa58248362358ed66af22b9bcc4d8fc0cbc9de4",
+    "scope": "Size the launcher for the visible caption. Keep compact touch targets and alerts independent.",
+    "verification": "Launcher and topbar suites 17/17. Isolated Chromium geometry at 320, 375, 768, 1023, 1024, 1279, 1280, 1366 and 1920. Exact-head CI recorded in the PR.",
+    "observed_ui": "0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5",
+    "release": "Not deployed by this change. The earlier #2487 receipt is historical. Preserve /doors/link before any switch."
+  },
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -5968,7 +5979,7 @@
       }
     }
   ],
-  "next_action": "Signed-in operator checks of «AI Асистент» and «Відкривання дверей» per docs/operations/contextual-assistant-release-package.md. Keep f28456d8 as rollback. WAN isolation (A6), stand commissioning (#2464, #2467) and the #2442 LAN node decision stay separate.",
+  "next_action": "Before a UI release reconcile the #2495 door workflow and /doors/link with the current installed source. Recheck the rollback target and obtain separate approval. Signed-in operator checks of «AI Асистент» and «Відкривання дверей» per docs/operations/contextual-assistant-release-package.md. WAN isolation (A6), stand commissioning (#2464, #2467) and the #2442 LAN node decision stay separate.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
