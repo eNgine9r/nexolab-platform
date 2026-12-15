@@ -285,7 +285,7 @@
       "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
       "branch": "feat/2440-conditional-sample-counts",
       "lifecycle": "review",
-      "scope": "Merged #2447 (3b26da3c, Codex clean on 49823d7b): value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, unread words refused by name. Consolidated release ddcabca8 / build 2NNicSy7KUkftGUuPIiDc (main 3b26da3c with the door merges reverted; evidence PR #2475, 24/24 workflow runs GREEN; ZIP d58b9b78… staged) awaits the owner's approval: docs/operations/contextual-assistant-release-package.md. Site evidence on real readings unverified until the switch.",
+      "scope": "Merged #2447 (3b26da3c, Codex clean on 49823d7b): value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, unread words refused by name. Consolidated release ddcabca8 / build 2NNicSy7KUkftGUuPIiDc (main 3b26da3c with the door merges reverted; evidence PR #2475, 24/24 workflow runs GREEN; ZIP d58b9b78… staged) awaits the owner's approval: docs/operations/contextual-assistant-release-package.md. Site evidence on real readings unverified until the switch. Follow-up #2476 (Celsius range without «температура», «у діапазоні від … до …») merged in #2478 (1e8d91f3) for the next combined UI.",
       "release_branch": "release/2440-contextual-assistant"
     },
     {

@@ -9,6 +9,7 @@
 - **Gate and compatibility.** Frontend category, nothing unclassified. Every read uses an endpoint present in `75ceb465`; the aggregate 404 falls back to raw history as in the live build. No new package, CDN or external origin.
 - **Rollback.** `052e4b49` / `tPrfbFJF51dWu7K69_eRA`, ZIP `2182893e…` present and serving now.
 - **Acceptance questions** for the operator were run through the release parser. A count naming only «°C», without «температура», asks which value to count instead of counting; no number is guessed (backlog #2476).
+- **#2476 fixed on `main`** (#2478, `1e8d91f3`, CI GREEN, Codex review clean on `21de5bce`): a count's Celsius range names temperature on a page; «у діапазоні від 2 до 4 °C» is one range; pressure with a °C range asks which quantity instead of counting temperature. Not in the staged release `ddcabca8`; it goes into the next combined UI.
 - **Local model.** Unchanged result of AI-03c (#2461): no configuration passes under the unchanged limits. The optional LAN inference node is the owner's separate decision.
 - **Owner decisions:** approve this artifact; confirm the order with the staged doors release (#2471). Recommendation: assistant UI first, then one combined UI after the doors backend window.
 

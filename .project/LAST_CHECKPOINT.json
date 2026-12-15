@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T01:24:00Z",
+  "timestamp": "2026-12-15T02:14:00Z",
   "actor": "Claude",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -30,7 +30,8 @@
     "baseline": "2026-12-15 receipts 1199/1200: 35 GiB free, 1297 MiB available, load 1.35, 50.2 °C, throttled=0x0, containers healthy, backend 75ceb465.",
     "package": "docs/operations/contextual-assistant-release-package.md",
     "status": "Awaiting the owner's approval and the order decision with the doors release (#2471). No prepare or execute ran.",
-    "review": "Codex review of ddcabca8 on #2475: no major issues (2026-12-15T01:27Z). #2447 itself: clean on 49823d7b."
+    "review": "Codex review of ddcabca8 on #2475: no major issues (2026-12-15T01:27Z). #2447 itself: clean on 49823d7b.",
+    "after_package": "#2476 fixed by #2478 (1e8d91f3) on main after CI GREEN and a clean Codex review; not in ddcabca8, included in the next combined UI build."
   },
   "door_install_2471": {
     "kiosk_sha256": "4b935adbbfca50598e5e7611ecb359299726ba5ff9ba37733a1c0d10513112a9",
