@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { SecurityCredentialProvider } from "@/features/security/security-session";
+
 import type { TelemetryConnectionState, TelemetrySample } from "./types";
 import { TelemetryWebSocketClient } from "./websocket-client";
 
@@ -369,7 +371,7 @@ describe("TelemetryWebSocketClient", () => {
       detail: "The session behind this connection has ended",
     };
 
-    function openStream(credentials: ReturnType<typeof vi.fn>) {
+    function openStream(credentials: SecurityCredentialProvider) {
       const sockets: MockWebSocket[] = [];
       const states: TelemetryConnectionState[] = [];
       const onSessionUnresolved = vi.fn<() => void>();
