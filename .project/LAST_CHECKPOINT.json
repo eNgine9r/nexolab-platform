@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Mapped seven NEXOLAB views and triaged the Archify baseline in #2492. No change to the installed release or pending approval. Rechecked the combined candidate 4d811f8e before the owner's separate decision. Live UI f28456d8 and its rollback ZIP are unchanged. Nothing was installed.",
+  "event": "Installed the combined doors and contextual assistant frontend 4d811f8e on LAN and :443 with the owner's approval (receipts 1207, 1208). Post-release reads and telemetry continuity passed. Rollback to f28456d8 is available.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -145,10 +145,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "SG9lEGodrgerwVgLkp0rl",
-    "frontend_release": "Відкривання дверей on the shared LAN and Google-protected UI, f28456d8 (#2471, #2481).",
-    "frontend_rollback_release": "Previous shared UI 052e4b49 with compact navigation, build tPrfbFJF51dWu7K69_eRA",
-    "frontend_runtime_evidence": "DOORS_0039_GREEN 05:31:21 UTC. Shared UI preview 1201 and activation 1202 at 05:31:49 UTC. Health ready and queue empty. In the four minutes 05:29–05:33 UTC each of 30 streams had 24 distinct timestamps, 720 samples in total. All 12 peers retained their identities and uptime.",
+    "frontend_build_id": "YncOPt5JIelT-87T4OxOA",
+    "frontend_release": "Doors and «AI Асистент» on the shared LAN and Google-protected UI, 4d811f8e (#2487).",
+    "frontend_rollback_release": "Previous shared UI f28456d8 with the door workspace, build SG9lEGodrgerwVgLkp0rl, ZIP 841ebb25bc31aeecd7824e45f0792deb5d88a9500e36eb5bed8c5115104d2a32. Never 052e4b49 or ddcabca8.",
+    "frontend_runtime_evidence": "2026-12-15: deploy.https-frontend prepare 1207 PREPARE_PASS, execute 1208 GREEN at 09:03:35 UTC. Identity on the LAN gateway and port 3105, 13 pages and 20 assets 200, anonymous session and assistant routes 401, :443 sign-in redirect, WebSocket 101. Device Agent about 3 samples/s across the switch, queue 0.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -168,10 +168,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "f28456d8a1de909bc1d857d9a4df216c0b757858",
-    "frontend_https_build_id": "SG9lEGodrgerwVgLkp0rl",
+    "frontend_source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
+    "frontend_https_build_id": "YncOPt5JIelT-87T4OxOA",
     "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
-    "frontend_https_source_sha": "f28456d8a1de909bc1d857d9a4df216c0b757858",
+    "frontend_https_source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
     "telemetry_release_recipe_sha": "c919ae0bcb474848b5b05227c7d94524568bf6f1",
     "telemetry_release_image_id": "sha256:b182b7a1802bb85d8c97c3472f490a7cbd0f7f0112420d39238274be7fba00a8",
     "telemetry_schema_revision": "20261116_0039",
@@ -5968,7 +5968,7 @@
       }
     }
   ],
-  "next_action": "Review the exact combined candidate under ADR 0014. Recheck current identity and rollback ZIP for f28456d8. Require separate owner approval before any switch. Keep stand commissioning (#2464, #2467), WAN isolation and #2442 separate. Reconcile the recovery image pin before future Backup Lite use.",
+  "next_action": "Signed-in operator checks of «AI Асистент» and «Відкривання дверей» per docs/operations/contextual-assistant-release-package.md. Keep f28456d8 as rollback. WAN isolation (A6), stand commissioning (#2464, #2467) and the #2442 LAN node decision stay separate.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7167,7 +7167,7 @@
     }
   },
   "combined_frontend_2487": {
-    "status": "Verified in a development workspace only. No broker preparation, approval or activation.",
+    "status": "Installed on LAN and :443 with the owner's approval on 2026-12-15 at 09:03:35 UTC (receipts 1207 and 1208). Rollback to f28456d8 is available and was not exercised.",
     "guide": "docs/operations/contextual-assistant-release-package.md",
     "source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
     "build_id": "YncOPt5JIelT-87T4OxOA",
@@ -7180,7 +7180,7 @@
     "rollback_source": "f28456d8a1de909bc1d857d9a4df216c0b757858",
     "rollback_build": "SG9lEGodrgerwVgLkp0rl",
     "rollback_sha256": "841ebb25bc31aeecd7824e45f0792deb5d88a9500e36eb5bed8c5115104d2a32",
-    "site": "Read-only identity and rollback archive check. No activation, rollback exercise, signed-in site acceptance, WAN interruption or hardware verification."
+    "site": "Anonymous post-release reads only: identity, pages, assets, protection, sign-in gate, WebSocket 101, telemetry continuity. No signed-in operator check, WAN interruption or hardware verification."
   },
   "combined_recheck_2487": {
     "recorded_at": "2026-12-15T08:00:00Z",
@@ -7212,6 +7212,29 @@
         "local": "21 development tests, 18 isolated replay tests, 4 session statistics cases, 5 isolated SQLite bucket cases. No hardware acceptance."
       }
     }
+  },
+  "combined_install_2487": {
+    "approved_by": "owner, in words, 2026-12-15: install 4d811f8e / ZIP d705a92a on LAN and HTTPS through the Operator Broker; verify rollback to f28456d8; no backend, database, hardware or network change; standard rollback on a critical error",
+    "baseline": "09:02 UTC: f28456d8 / SG9lEGodrgerwVgLkp0rl on LAN gateway and 3105; sign-in gate ping 200; telemetry ready, lag 0.1 s, queue 0; grant frontend-release 3/12 switches",
+    "staging": "ZIP d705a92a… copied from the independently verified download into the operator inbox, mode 444, SHA-256 rechecked",
+    "prepare": {
+      "receipt": 1207,
+      "marker": "HTTPS_FRONTEND_PREPARE_PASS",
+      "production_changed": false
+    },
+    "execute": {
+      "receipt": 1208,
+      "started": "2026-12-15T09:03:23Z",
+      "finished": "2026-12-15T09:03:35Z",
+      "marker": "HTTPS_FRONTEND_GREEN"
+    },
+    "identity_after": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71 / YncOPt5JIelT-87T4OxOA on LAN gateway port 80 and port 3105",
+    "checks_after": "13 LAN pages 200; 20 page assets 200; bundles contain «AI Асистент», «Відкривання дверей», LAB KK2; anonymous session, /api/assistant/runtime, /api/assistant/explain and door programme API 401; :443 protected paths 302 to sign-in, / 200, gate ping 200; WebSocket /api/v1/telemetry/live 101",
+    "telemetry": "Device Agent samples 1037976 at 09:02:16 and 1038529 at 09:05:20 (about 3/s across the switch), MQTT connected, queue 0, no error; Telemetry Service ready, lag 0.16-0.19 s, last stored reading at each check time; 13 running containers unchanged (images, ports, no restarts)",
+    "resources": "memory available 1507 MiB, throttled=0x0, 32.5 GiB free",
+    "rollback": "f28456d8 release directory present; ZIP 841ebb25… in inbox, SHA-256 match; deploy.https-frontend phase=rollback expect_current_source=4d811f8e269cd57e7d86ac7c19fd006bc597ad71 expect_current_build=YncOPt5JIelT-87T4OxOA; not exercised",
+    "unchanged": "backend, database, Device Agent, hardware, network, grants",
+    "open": "signed-in operator checks (the package's eight questions, door menu), phone use, WAN isolation A6, physical commissioning #2464 #2467, #2442 LAN node decision, removal of superseded ZIP d58b9b78… needs approval"
   },
   "doors_direct_2495": {
     "issue": 2495,

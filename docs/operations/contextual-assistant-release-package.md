@@ -1,6 +1,6 @@
 # Doors and contextual assistant on the shared frontend (#2487)
 
-**2026-12-15 · Candidate verified in isolation. No site switch approved or performed.** Keep the installed door workspace on both entry points. The decision about release order ended with the [door installation](doors-0039/README.md) at 05:31:49 UTC (#2484).
+**2026-12-15 · Installed on LAN and `:443` at 09:03:35 UTC with the owner's approval (receipts 1207 and 1208).** See [Installation](#installation-on-2026-12-15). Rollback target: `f28456d8`. Keep the door workspace on both entry points. The decision about release order ended with the [door installation](doors-0039/README.md) at 05:31:49 UTC (#2484).
 
 **Retired package.** Never request approval of or install `ddcabca8` (ZIP `d58b9b78…`, #2475). That branch reverted the door changes and would remove the working menu. Its successful CI covered a different feature set. The [earlier evidence](https://github.com/eNgine9r/nexolab-platform/blob/4d811f8e269cd57e7d86ac7c19fd006bc597ad71/docs/operations/contextual-assistant-release-package.md) is historical only. Disregard its procedure and earlier rollback target.
 
@@ -73,7 +73,45 @@ These are source and package checks. Signed-in use against the installed overlay
 2. Only after that separate approval, follow the existing guarded shared-frontend procedure. Bind the preview to the full digest and source and check the expected current source and build. Preserve the door API, acquisition, storage, account permissions and network settings.
 3. After a future switch verify both served identities, authenticated navigation, session protection, asset loading, WebSocket continuity and fresh telemetry. If the candidate fails, use the approved broker rollback for the matching active candidate and verify both entries return to `f28456d8`. Never substitute the pre-door build `052e4b49`.
 
-## Operator checks after a separately approved switch
+Steps 1 and 2 are complete. Step 3 is recorded below, except for authenticated navigation.
+
+## Installation on 2026-12-15
+
+The owner approved, in words, the installation of `4d811f8e`, ZIP `d705a92a…`, on LAN and HTTPS through the Operator Broker. The approval required a rollback check to `f28456d8` and no change to the backend, database, hardware or network.
+
+- **Before (09:02 UTC).**
+  - Both entry points served `f28456d8` / `SG9lEGodrgerwVgLkp0rl`.
+  - The sign-in gate answered its ping.
+  - Telemetry was ready with a 0.1 s lag and an empty queue.
+  - Grant `frontend-release` was active, with 3 of 12 switches used.
+- **Staging.** The independently verified ZIP was put into the operator inbox under its digest, read-only, and its SHA-256 was rechecked there.
+- **`deploy.https-frontend phase=prepare`.** Receipt 1207, `HTTPS_FRONTEND_PREPARE_PASS`, `production_changed=false`. The live identity was unchanged after it.
+- **`phase=execute`.** 09:03:23–09:03:35 UTC, receipt 1208, `HTTPS_FRONTEND_GREEN`. One switch of the `:3105` service covers `:443` and the LAN gateway.
+- **After (09:03:51–09:05:20 UTC):**
+  - **Identity.** The LAN gateway on port 80 and port 3105 both serve `4d811f8e` / `YncOPt5JIelT-87T4OxOA`.
+  - **Pages.** 13 LAN pages return 200: `/`, `/login`, `/doors`, `/assistant`, `/live`, `/refrigeration`, `/equipment`, `/sessions`, `/alerts`, `/reports`, `/settings`, `/nodes`, `/energy`. All 20 assets that `/doors` and `/assistant` reference return 200. The served bundles contain «AI Асистент», «Відкривання дверей» and LAB KK2.
+  - **Protection.**
+    - Without a session, `/api/v1/auth/session` returns 401.
+    - `/api/assistant/runtime` and `/api/assistant/explain` are new on the site. Both return 401 `authentication_required`.
+    - The door programme API returns 401.
+    - On `:443`, `/` returns 200, and `/doors`, `/assistant` and the identity route redirect to sign-in. The sign-in gate answers its ping.
+    - The WebSocket `/api/v1/telemetry/live` upgrades with 101.
+  - **Telemetry continuity.** The Device Agent counted 1,037,976 samples at 09:02:16 and 1,038,529 at 09:05:20, about 3 per second across the switch. MQTT stayed connected, the queue stayed at 0 and no errors were reported. The Telemetry Service stayed ready with a 0.16–0.19 s lag, and its last stored reading matched the time of each check.
+  - **Containers.** The 13 running containers kept their images and ports, and none restarted.
+  - **Resources.** Memory available was 1,507 MiB, `throttled=0x0`, and 32.5 GiB of disk was free.
+- **Rollback, checked but not exercised.**
+  - The `f28456d8` release directory is still on the host. Its ZIP `841ebb25…` is in the inbox with a matching SHA-256.
+  - Command: `deploy.https-frontend phase=rollback expect_current_source=4d811f8e269cd57e7d86ac7c19fd006bc597ad71 expect_current_build=YncOPt5JIelT-87T4OxOA`. Then verify `f28456d8` / `SG9lEGodrgerwVgLkp0rl` on both entry points.
+  - Never roll back to `052e4b49` or `ddcabca8`.
+- **Unchanged.** Backend, database, Device Agent, hardware, network and grants.
+- **Not verified.**
+  - Signed-in use of the assistant and the door menu: the operator checks below.
+  - Phone use.
+  - WAN isolation (A6).
+  - Physical commissioning.
+  - The superseded ZIP `d58b9b78…` remains in the inbox. Removing it needs a separate approval.
+
+## Operator checks after the switch
 
 Open «Відкривання дверей» as a permitted user. Confirm the programme view and both Wi-Fi instructions without sending a command or changing a session. Check the profile and compact navigation, then open «AI Асистент» from a cabinet page.
 

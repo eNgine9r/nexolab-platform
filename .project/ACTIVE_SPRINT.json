@@ -46,10 +46,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "SG9lEGodrgerwVgLkp0rl",
-    "frontend_release": "Відкривання дверей on the shared LAN and Google-protected UI, f28456d8 (#2471, #2481).",
-    "frontend_rollback_release": "Previous shared UI 052e4b49 with compact navigation, build tPrfbFJF51dWu7K69_eRA",
-    "frontend_runtime_evidence": "DOORS_0039_GREEN 05:31:21 UTC. Shared UI preview 1201 and activation 1202 at 05:31:49 UTC. Health ready and queue empty. In the four minutes 05:29–05:33 UTC each of 30 streams had 24 distinct timestamps, 720 samples in total. All 12 peers retained their identities and uptime.",
+    "frontend_build_id": "YncOPt5JIelT-87T4OxOA",
+    "frontend_release": "Doors and «AI Асистент» on the shared LAN and Google-protected UI, 4d811f8e (#2487).",
+    "frontend_rollback_release": "Previous shared UI f28456d8 with the door workspace, build SG9lEGodrgerwVgLkp0rl, ZIP 841ebb25bc31aeecd7824e45f0792deb5d88a9500e36eb5bed8c5115104d2a32. Never 052e4b49 or ddcabca8.",
+    "frontend_runtime_evidence": "2026-12-15: deploy.https-frontend prepare 1207 PREPARE_PASS, execute 1208 GREEN at 09:03:35 UTC. Identity on the LAN gateway and port 3105, 13 pages and 20 assets 200, anonymous session and assistant routes 401, :443 sign-in redirect, WebSocket 101. Device Agent about 3 samples/s across the switch, queue 0.",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -69,10 +69,10 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "f28456d8a1de909bc1d857d9a4df216c0b757858",
-    "frontend_https_build_id": "SG9lEGodrgerwVgLkp0rl",
+    "frontend_source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
+    "frontend_https_build_id": "YncOPt5JIelT-87T4OxOA",
     "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
-    "frontend_https_source_sha": "f28456d8a1de909bc1d857d9a4df216c0b757858",
+    "frontend_https_source_sha": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
     "telemetry_release_recipe_sha": "c919ae0bcb474848b5b05227c7d94524568bf6f1",
     "telemetry_release_image_id": "sha256:b182b7a1802bb85d8c97c3472f490a7cbd0f7f0112420d39238274be7fba00a8",
     "telemetry_schema_revision": "20261116_0039",
@@ -212,14 +212,21 @@
       "title": "Retire the assistant-only update and verify a combined frontend with doors",
       "branch": "docs/2487-combined-frontend-release",
       "lifecycle": "completed",
-      "scope": "Release documentation and isolated package verification only. No activation or hardware acceptance.",
+      "scope": "Release documentation, isolated package verification and the owner-approved installation of 4d811f8e on LAN and :443. No hardware acceptance.",
       "depends_on": [],
       "evidence": {
         "source": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
         "workflow_run": 49485789366,
         "artifact": 16853292720,
         "guide": "docs/operations/contextual-assistant-release-package.md",
-        "rollback_source": "f28456d8a1de909bc1d857d9a4df216c0b757858"
+        "rollback_source": "f28456d8a1de909bc1d857d9a4df216c0b757858",
+        "installation": {
+          "prepare_receipt": 1207,
+          "execute_receipt": 1208,
+          "executed_at": "2026-12-15T09:03:35Z",
+          "package_sha256": "d705a92ae0d63a9b57adb69e1b90e34e971e9a46ffdad161661eaca95d803b45",
+          "build": "YncOPt5JIelT-87T4OxOA"
+        }
       }
     },
     {
@@ -383,22 +390,22 @@
       "issue": 2440,
       "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
       "branch": "feat/2440-conditional-sample-counts",
-      "lifecycle": "review",
-      "scope": "Merged #2447 (3b26da3c, Codex clean on 49823d7b): value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, unread words refused by name. Includes #2476 via #2478 (1e8d91f3) in the combined #2487 candidate. Site evidence on real readings remains open."
+      "lifecycle": "needs_validation",
+      "scope": "Merged #2447 (3b26da3c, Codex clean on 49823d7b): value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, unread words refused by name. Includes #2476 via #2478 (1e8d91f3). Installed on LAN and :443 in 4d811f8e / YncOPt5JIelT-87T4OxOA (#2487, receipts 1207 and 1208, 2026-12-15). A signed-in operator check on real readings remains open."
     },
     {
       "issue": 2441,
       "title": "[P0][AI UX] Global contextual assistant panel across authenticated NEXOLAB pages",
       "branch": "feat/2441-contextual-assistant-panel",
       "lifecycle": "completed",
-      "scope": "Merged #2453 (23dc1581): launcher in the shared top bar, lazy side panel, typed allow-listed PageContext (page, cabinet, sensors, range and time zone, metric), context chips and a switch to ignore them, no request before the first question, answers bound to their context. Included in #2487. No site activation."
+      "scope": "Merged #2453 (23dc1581): launcher in the shared top bar, lazy side panel, typed allow-listed PageContext (page, cabinet, sensors, range and time zone, metric), context chips and a switch to ignore them, no request before the first question, answers bound to their context. Installed on LAN and :443 in 4d811f8e (#2487, receipts 1207 and 1208, 2026-12-15). Signed-in site check open."
     },
     {
       "issue": 2442,
       "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
       "branch": "feat/2442-local-model-explainer",
       "lifecycle": "blocked",
-      "scope": "Merged #2455 (69ec5a7b): truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only. Included in #2487 without a language model. Connecting a model is blocked: AI-03c (#2461) found no configuration that passes under the unchanged limits (Q3_K_M needs ~1077 MiB against MemoryHigh=900M; UD-IQ2_M fits but gives false «no data»). Next step is the owner's decision on the optional LAN inference node (docs/operations/ai-runtime/lan-inference-option.md)."
+      "scope": "Merged #2455 (69ec5a7b): truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only. Installed in 4d811f8e (#2487) without a language model. Connecting a model is blocked: AI-03c (#2461) found no configuration that passes under the unchanged limits (Q3_K_M needs ~1077 MiB against MemoryHigh=900M; UD-IQ2_M fits but gives false «no data»). Next step is the owner's decision on the optional LAN inference node (docs/operations/ai-runtime/lan-inference-option.md)."
     },
     {
       "issue": 2460,
