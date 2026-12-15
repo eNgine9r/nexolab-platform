@@ -1,0 +1,44 @@
+name: Archify developer review
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/archify/**"
+      - ".github/workflows/archify.yml"
+      - "tests/test_ci_archify.py"
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Full SHA of the previously reviewed commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Verify the pinned development archive
+        run: python3 -I -B .github/archify/review.py setup
+      - name: Check diagram sources, provenance and browser layout
+        run: python3 -I -B .github/archify/review.py maps --browser --out "$RUNNER_TEMP/maps"
+      - name: Compare the two source trees without publishing source reports
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 -I -B .github/archify/review.py review --profile core \
+            --base "$BASE_SHA" --head "$HEAD_SHA" --out "$RUNNER_TEMP/review"

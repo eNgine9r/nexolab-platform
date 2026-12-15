@@ -1,0 +1,336 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "NEXOLAB · Програма відкривання дверей",
+    "output": "doors.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/eNgine9r/nexolab-platform.git",
+      "revision": "ab01eaa942ea0aac178a59f1c89fb02369637bfd"
+    },
+    "legend": {
+      "entries": {
+        "default": {
+          "label": "Дія"
+        },
+        "emphasis": {
+          "label": "Програма"
+        },
+        "security": {
+          "label": "Перевірка"
+        },
+        "return": {
+          "label": "Відповідь"
+        }
+      }
+    },
+    "translations": {
+      "page.title": "{title}",
+      "diagram.description.sequence": "Послідовність збереження й передавання програми на стенд.",
+      "node.context.sequence": "Учасник обміну",
+      "legend.title": "Позначення",
+      "viewer.motion.live": "Рух",
+      "viewer.motion.still": "Статика",
+      "viewer.export.button": "Експорт",
+      "viewer.theme.dark": "Темна",
+      "viewer.theme.light": "Світла",
+      "viewer.preset.style": "Стиль",
+      "viewer.nav.route.short": "ШЛЯХ",
+      "viewer.nav.radar.short": "МАПА",
+      "viewer.nav.lens.short": "ЛУПА",
+      "viewer.outline.title": "Учасники",
+      "viewer.rail.show": "Примітки",
+      "viewer.passport.eyebrow": "Учасник обміну",
+      "viewer.passport.relations": "Зв’язки",
+      "viewer.passport.copy": "Копіювати посилання",
+      "viewer.passport.payload": "Дані",
+      "viewer.finder.title": "Пошук учасника",
+      "viewer.finder.placeholder": "Назва або ідентифікатор"
+    }
+  },
+  "participants": [
+    {
+      "id": "operator",
+      "type": "external",
+      "icon": "person",
+      "label": "Оператор",
+      "sublabel": "ISO 23953",
+      "explanation": "Інженер може зберегти параметри навіть тоді, коли стенд вимкнений. Для передавання оператор відкриває NEXOLAB із кіоску й звіряє номер сесії, версію та параметри.",
+      "sources": [
+        {
+          "path": "docs/operations/iso23953-door-program.md",
+          "line": 7,
+          "end_line": 14,
+          "label": "Збереження програми"
+        },
+        {
+          "path": "docs/operations/iso23953-door-program.md",
+          "line": 28,
+          "end_line": 37,
+          "label": "Перевірка на стенді"
+        }
+      ]
+    },
+    {
+      "id": "kiosk",
+      "type": "frontend",
+      "label": "Кіоск стенда",
+      "sublabel": "Локальна форма",
+      "explanation": "Кіоск приймає копію лише через відкрите ним вікно. Він перевіряє джерело й одноразовий код, показує параметри та підтверджує отримання. Після окремої дії оператора кіоск чекає до 3 с на свіже підтвердження, що стенд вільний. Заповнення форми не запускає випробування.",
+      "sources": [
+        {
+          "path": "tools/iso23953/door-kiosk.js",
+          "line": 197,
+          "end_line": 240,
+          "label": "Вікно й перевірка відправника"
+        },
+        {
+          "path": "tools/iso23953/door-kiosk.js",
+          "line": 252,
+          "end_line": 295,
+          "label": "Перегляд та підтвердження"
+        },
+        {
+          "path": "tools/iso23953/door-kiosk.js",
+          "line": 312,
+          "end_line": 394,
+          "label": "Умови заповнення форми"
+        }
+      ]
+    },
+    {
+      "id": "ui",
+      "type": "frontend",
+      "label": "NEXOLAB",
+      "sublabel": "/doors",
+      "explanation": "Перед передаванням сторінка повторно читає сесію. Вона звіряє організацію, ідентифікатор і номер сесії, її стан, версію, вміст програми та час старту. Якщо перевірка не вдалася, кіоск не отримує програму.",
+      "sources": [
+        {
+          "path": "src/lib/sessions/api-client.ts",
+          "line": 197,
+          "end_line": 215,
+          "label": "Запити до API"
+        },
+        {
+          "path": "src/components/sessions/door-program-panel.tsx",
+          "line": 147,
+          "end_line": 218,
+          "label": "Зіставлення версій і обробка помилок"
+        },
+        {
+          "path": "src/components/sessions/use-door-kiosk.ts",
+          "line": 26,
+          "end_line": 176,
+          "label": "Обмін повідомленнями між вікнами"
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "API сесій",
+      "sublabel": "FastAPI",
+      "explanation": "Для запису потрібне право sessions.manage. Сервер блокує рядок на час перевірки й відхиляє застарілу версію. Коли параметри змінюються, сервер збільшує номер версії та реєструє подію. Перед передаванням він перевіряє права читання й керування, стан сесії та збережені дані.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/sessions/api.py",
+          "line": 135,
+          "end_line": 181,
+          "label": "Дозволи й стан сесії"
+        },
+        {
+          "path": "services/telemetry-service/app/sessions/repository.py",
+          "line": 231,
+          "end_line": 306,
+          "label": "Запис версії та події"
+        },
+        {
+          "path": "services/telemetry-service/app/sessions/api.py",
+          "line": 283,
+          "end_line": 301,
+          "label": "Конфлікт версій"
+        }
+      ]
+    }
+  ],
+  "segments": [
+    {
+      "from": 143,
+      "to": 280,
+      "label": "01 Запис"
+    },
+    {
+      "from": 297,
+      "to": 437,
+      "label": "02 Кіоск"
+    },
+    {
+      "from": 454,
+      "to": 625,
+      "label": "03 Копія"
+    },
+    {
+      "from": 642,
+      "to": 758,
+      "label": "04 Форма"
+    }
+  ],
+  "messages": [
+    {
+      "id": "save",
+      "from": "operator",
+      "to": "ui",
+      "y": 170,
+      "label": "Зберегти програму до старту сесії"
+    },
+    {
+      "id": "patch",
+      "from": "ui",
+      "to": "api",
+      "y": 202,
+      "label": "PATCH · план і версія",
+      "variant": "emphasis",
+      "payload": {
+        "summary": "PATCH /api/v1/sessions/{id} передає door_program та expected_lock_version. Для зміни потрібне право sessions.manage."
+      }
+    },
+    {
+      "id": "saved",
+      "from": "api",
+      "to": "ui",
+      "y": 233,
+      "label": "Версія або HTTP 409",
+      "variant": "return"
+    },
+    {
+      "id": "review",
+      "from": "ui",
+      "to": "operator",
+      "y": 264,
+      "label": "За конфлікту оновіть сесію і звірте дані",
+      "variant": "security"
+    },
+    {
+      "id": "choose",
+      "from": "operator",
+      "to": "kiosk",
+      "y": 325,
+      "label": "Вибір на вільному стенді"
+    },
+    {
+      "id": "window",
+      "from": "kiosk",
+      "to": "ui",
+      "y": 356,
+      "label": "Відкрити /doors"
+    },
+    {
+      "id": "hello",
+      "from": "ui",
+      "to": "kiosk",
+      "y": 387,
+      "label": "Запит на зв’язок"
+    },
+    {
+      "id": "ready",
+      "from": "kiosk",
+      "to": "ui",
+      "y": 418,
+      "label": "Одноразовий код",
+      "variant": "security"
+    },
+    {
+      "id": "send",
+      "from": "operator",
+      "to": "ui",
+      "y": 482,
+      "label": "Передати в кіоск збережену програму"
+    },
+    {
+      "id": "read",
+      "from": "ui",
+      "to": "api",
+      "y": 513,
+      "label": "GET · звірити план",
+      "variant": "security",
+      "payload": {
+        "summary": "GET /api/v1/sessions/{id}/door-program запитує свіжі дані без кешу. Потрібні обидва дозволи на читання й виконання."
+      }
+    },
+    {
+      "id": "confirmed",
+      "from": "api",
+      "to": "ui",
+      "y": 544,
+      "label": "Поточна версія",
+      "variant": "return"
+    },
+    {
+      "id": "copy",
+      "from": "ui",
+      "to": "kiosk",
+      "y": 575,
+      "label": "Копія за збігу даних",
+      "variant": "emphasis"
+    },
+    {
+      "id": "ack",
+      "from": "kiosk",
+      "to": "ui",
+      "y": 606,
+      "label": "Копію отримано",
+      "variant": "return"
+    },
+    {
+      "id": "preview",
+      "from": "kiosk",
+      "to": "operator",
+      "y": 670,
+      "label": "Звірте параметри"
+    },
+    {
+      "id": "fill",
+      "from": "operator",
+      "to": "kiosk",
+      "y": 704,
+      "label": "Заповнити форму"
+    },
+    {
+      "id": "no-start",
+      "from": "kiosk",
+      "to": "operator",
+      "y": 738,
+      "label": "Форма готова, тест не запущено",
+      "variant": "return"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "rose",
+      "title": "Коли зупинитися",
+      "items": [
+        "Зміни можна зберегти в чернетці або підготовленій сесії.",
+        "За відповіді HTTP 409 чи розбіжності даних операція зупиняється. Оновіть сесію й перевірте дані."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Два проміжки по 5 хв",
+      "items": [
+        "На вибір і передавання є 5 хв від відкриття вікна. На перевірку в кіоску є ще 5 хв від отримання копії.",
+        "NEXOLAB чекає на підтвердження до 8 с. Воно означає, що копія готова до перегляду."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Фізичний пуск окремо",
+      "items": [
+        "Кіоск заповнює форму після перевірки стану стенда. Додаткові параметри потребують підтвердження.",
+        "Схема описує код. Фізичну роботу стенда перевіряють окремо."
+      ]
+    }
+  ]
+}

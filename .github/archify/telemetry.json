@@ -1,0 +1,565 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "NEXOLAB · Від датчика до екрана",
+    "subtitle": "Dixell XJP60D · Стрілки показують напрямок даних. Знімок коду ab01eaa9.",
+    "locale": "uk",
+    "output": "telemetry.html",
+    "feedback_links": false,
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/eNgine9r/nexolab-platform",
+      "revision": "ab01eaa942ea0aac178a59f1c89fb02369637bfd"
+    },
+    "views": [
+      {
+        "id": "buffer",
+        "label": "Без зв’язку з брокером",
+        "focus": ["dixell", "poll", "outbox", "sender"],
+        "note": "Агент записує подію в SQLite до спроби передати її мережею."
+      },
+      {
+        "id": "persistence",
+        "label": "Що збережено",
+        "focus": ["sender", "broker", "receiver", "ingest", "postgres"],
+        "note": "Квитанція MQTT і вставка в PostgreSQL відбуваються на різних етапах."
+      },
+      {
+        "id": "read",
+        "label": "Два канали браузера",
+        "focus": ["ingest", "postgres", "rest", "stream", "dashboard"],
+        "note": "REST повертає вибірку за запитом. WebSocket доставляє нову подію підписнику після запису."
+      }
+    ],
+    "legend": {
+      "mode": "auto",
+      "entries": {
+        "external": {
+          "label": "Обладнання"
+        },
+        "backend": {
+          "label": "Обробка"
+        },
+        "frontend": {
+          "label": "Інтерфейс"
+        },
+        "database": {
+          "label": "Сховища"
+        },
+        "messagebus": {
+          "label": "Доставка"
+        }
+      }
+    },
+    "translations": {
+      "page.title": "{title}",
+      "diagram.description.architecture": "Архітектура локального моніторингу NEXOLAB",
+      "node.focus": "Виділити {label}",
+      "node.focus.detail": "Виділити {label}, {detail}",
+      "node.context.architecture": "Компонент системи",
+      "legend.title": "Позначення",
+      "viewer.kind.frontend": "Інтерфейс",
+      "viewer.kind.backend": "Обробка",
+      "viewer.kind.database": "Сховище",
+      "viewer.kind.messagebus": "Доставка",
+      "viewer.kind.external": "Обладнання",
+      "viewer.toolbar.actions": "Дії зі схемою",
+      "viewer.diagnosis.button": "Аналіз коду",
+      "viewer.diagnosis.title": "Аналіз архітектури",
+      "viewer.diagnosis.local": "Archify виконує аналіз локально",
+      "viewer.theme.toggle.title": "Змінити тему (T)",
+      "viewer.theme.toggle": "Змінити тему",
+      "viewer.theme.dark": "Темна",
+      "viewer.theme.light": "Світла",
+      "viewer.preset.choose": "Вибрати стиль",
+      "viewer.preset.choose.title": "Змінити стиль (S)",
+      "viewer.preset.style": "Стиль",
+      "viewer.preset.menu": "Вигляд схеми",
+      "viewer.preset.classic": "Класичний",
+      "viewer.preset.classic.short": "Класичний",
+      "viewer.preset.flow": "Потік",
+      "viewer.preset.blueprint": "Креслення",
+      "viewer.preset.editorial": "Публікація",
+      "viewer.motion.live": "Рух",
+      "viewer.motion.still": "Пауза",
+      "viewer.motion.pause": "Зупинити анімацію",
+      "viewer.motion.resume": "Відновити анімацію",
+      "viewer.present.enter": "Розпочати показ",
+      "viewer.present.enter.title": "Режим показу (F)",
+      "viewer.present.exit": "Завершити показ",
+      "viewer.present.exit.title": "Завершити показ (F або Esc)",
+      "viewer.present.present": "Показ",
+      "viewer.present.exit.label": "Вийти",
+      "viewer.export.button": "Експорт",
+      "viewer.export.button.title": "Експортувати схему (E)",
+      "viewer.export.diagram": "Експортувати схему",
+      "viewer.export.menu": "Експорт",
+      "viewer.export.share": "Поділитися",
+      "viewer.guide.title": "Як дослідити систему",
+      "viewer.guide.open": "Відкрити довідку",
+      "viewer.guide.close": "Закрити довідку",
+      "viewer.guide.shortcuts": "Комбінації клавіш",
+      "viewer.guide.shortcut.export": "Експорт",
+      "viewer.guide.shortcut.theme": "Тема",
+      "viewer.guide.shortcut.style": "Стиль",
+      "viewer.guide.shortcut.reset": "Скинути",
+      "viewer.guide.shortcut.zoomIn": "Збільшити",
+      "viewer.guide.shortcut.zoomOut": "Зменшити",
+      "viewer.guide.shortcut.close": "Закрити",
+      "viewer.finder.title": "Знайти вузол",
+      "viewer.finder.placeholder": "Назва або код вузла",
+      "viewer.finder.search": "Знайти вузол на схемі",
+      "viewer.passport.evidence": "Джерела в репозиторії",
+      "viewer.passport.verified": "Перевірене джерело",
+      "viewer.passport.close": "Закрити опис вузла",
+      "viewer.passport.relations": "Зв’язки",
+      "viewer.passport.relations.show": "Показати зв’язки",
+      "viewer.passport.relations.hide": "Приховати зв’язки",
+      "viewer.passport.relations.list": "Зв’язки вузла",
+      "viewer.passport.relationship.count.one": "Зв’язків — {count}",
+      "viewer.passport.relationship.count.other": "Зв’язків — {count}",
+      "viewer.passport.relationship.group.out": "Вихідні",
+      "viewer.passport.relationship.group.in": "Вхідні",
+      "viewer.passport.sourceCount.one": "Джерела ({count})",
+      "viewer.passport.sourceCount.other": "Джерела ({count})",
+      "viewer.passport.repository.open": "Переглянути версію {revision}",
+      "viewer.passport.source.open": "Відкрити {path} у версії {revision}",
+      "viewer.passport.source.openLink": "Відкрити ↗",
+      "viewer.route.eyebrow": "Маршрут",
+      "viewer.route.start": "Виберіть початок маршруту",
+      "viewer.route.pickTwo": "Виберіть два вузли",
+      "viewer.route.pickOne": "Виберіть вузол на схемі",
+      "viewer.route.traced": "Маршрут",
+      "viewer.route.instructions": "Виберіть початок і кінець. Маршрут пролягає за стрілками.",
+      "viewer.lens.title": "Порівняти ролі компонентів"
+    }
+  },
+  "layout": {
+    "mode": "grid",
+    "cols": 3,
+    "cellW": 174,
+    "cellH": 70,
+    "gapX": 100,
+    "gapY": 62
+  },
+  "components": [
+    {
+      "id": "dixell",
+      "type": "external",
+      "label": "Dixell XJP60D",
+      "sublabel": "Канал температури",
+      "explanation": "Агент читає налаштовані канали через Modbus RTU. Це опис обміну за кодом. Зв’язок з конкретним приладом перевіряють окремо.",
+      "sources": [
+        {
+          "path": "services/device-agent/main.py",
+          "line": 871,
+          "end_line": 888,
+          "label": "Створення клієнта Modbus RTU"
+        },
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1016,
+          "end_line": 1026,
+          "label": "Читання за адресою та каналом"
+        }
+      ],
+      "row": 0,
+      "col": 0,
+      "size": [168, 70]
+    },
+    {
+      "id": "poll",
+      "type": "backend",
+      "label": "Опитування",
+      "sublabel": "Device Agent",
+      "explanation": "Кожен запис містить час вимірювання, ідентифікатор події та якість. Якщо зв’язок із каналом втрачено, агент реєструє communication_error без числового значення. Навіть за відсутності MQTT спочатку виконується запис у локальну чергу.",
+      "sources": [
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1021,
+          "end_line": 1061,
+          "label": "Вимірювання або помилка зв’язку"
+        },
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1371,
+          "end_line": 1387,
+          "label": "Цикл збору та публікації"
+        },
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1303,
+          "end_line": 1325,
+          "label": "Запис перед мережевою спробою"
+        }
+      ],
+      "row": 0,
+      "col": 1,
+      "size": [168, 70]
+    },
+    {
+      "id": "outbox",
+      "type": "database",
+      "label": "Локальна черга",
+      "sublabel": "SQLite",
+      "explanation": "Черга зберігає подію, тему та вміст повідомлення. Поле event_id унікальне. Для телеметрії організації присвоєння номера та запис виконуються в одній транзакції. Відправник читає записи за зростанням їхніх номерів.",
+      "sources": [
+        {
+          "path": "services/device-agent/main.py",
+          "line": 441,
+          "end_line": 478,
+          "label": "Файл SQLite та схема черги"
+        },
+        {
+          "path": "services/device-agent/main.py",
+          "line": 623,
+          "end_line": 655,
+          "label": "Присвоєння номера й запис"
+        },
+        {
+          "path": "services/device-agent/main.py",
+          "line": 660,
+          "end_line": 679,
+          "label": "Читання та вилучення записів"
+        }
+      ],
+      "row": 0,
+      "col": 2,
+      "size": [168, 70]
+    },
+    {
+      "id": "sender",
+      "type": "backend",
+      "label": "Відправлення",
+      "sublabel": "Device Agent",
+      "explanation": "У базовому режимі агент чекає на підтвердження MQTT. Якщо спливає час очікування, запис залишається в черзі. Для режиму committed receipts існує окремий шлях без видалення запису за самим PUBACK.",
+      "sources": [
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1327,
+          "end_line": 1364,
+          "label": "Публікація та умова вилучення"
+        }
+      ],
+      "row": 1,
+      "col": 2,
+      "size": [168, 70]
+    },
+    {
+      "id": "broker",
+      "type": "messagebus",
+      "label": "Брокер MQTT",
+      "sublabel": "За підпискою",
+      "explanation": "Агент передає повідомлення з QoS 1. Коли ввімкнено MQTT, служба телеметрії підписується на теми зі своєї конфігурації. Підтвердження приймання брокером саме по собі не гарантує запису в PostgreSQL.",
+      "sources": [
+        {
+          "path": "services/device-agent/main.py",
+          "line": 1340,
+          "end_line": 1360,
+          "label": "Підтвердження на стороні агента"
+        },
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 260,
+          "end_line": 263,
+          "label": "Увімкнення приймача"
+        },
+        {
+          "path": "services/telemetry-service/app/mqtt_consumer.py",
+          "line": 117,
+          "end_line": 126,
+          "label": "Підписка на теми"
+        }
+      ],
+      "row": 1,
+      "col": 1,
+      "size": [168, 70]
+    },
+    {
+      "id": "receiver",
+      "type": "backend",
+      "label": "Приймання",
+      "sublabel": "Telemetry Service",
+      "explanation": "Коли ввімкнено ручне підтвердження, служба спочатку намагається надійно зберегти повідомлення у вхідній черзі. У разі невдачі повторює спробу із затримкою. За іншої конфігурації передає дані обробнику напряму.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/mqtt_consumer.py",
+          "line": 168,
+          "end_line": 182,
+          "label": "Вибір потоку телеметрії"
+        },
+        {
+          "path": "services/telemetry-service/app/mqtt_consumer.py",
+          "line": 202,
+          "end_line": 240,
+          "label": "Підтвердження або повтор"
+        },
+        {
+          "path": "services/telemetry-service/app/ingestion.py",
+          "line": 188,
+          "end_line": 217,
+          "label": "Збереження у вхідній черзі"
+        }
+      ],
+      "row": 1,
+      "col": 0,
+      "size": [168, 70]
+    },
+    {
+      "id": "ingest",
+      "type": "backend",
+      "label": "Обробка подій",
+      "sublabel": "Telemetry Service",
+      "explanation": "Служба передає дозволену подію на запис. У разі нової вставки сповіщає підписників. Дублікат не породжує повторного повідомлення в прямому ефірі. Якщо сповіщення не вдалося надіслати, збережена подія залишається у базі.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/ingestion.py",
+          "line": 404,
+          "end_line": 423,
+          "label": "Перевірка доступу та запис"
+        },
+        {
+          "path": "services/telemetry-service/app/ingestion.py",
+          "line": 482,
+          "end_line": 498,
+          "label": "Розрізнення нової та повторної події"
+        },
+        {
+          "path": "services/telemetry-service/app/main.py",
+          "line": 214,
+          "end_line": 224,
+          "label": "Зв’язок із каналом оновлень"
+        }
+      ],
+      "row": 2,
+      "col": 0,
+      "size": [168, 70]
+    },
+    {
+      "id": "postgres",
+      "type": "database",
+      "label": "PostgreSQL",
+      "sublabel": "Історія й стан",
+      "explanation": "Повторна доставка з тим самим event_id не створює другого вимірювання. Останній стан серії визначається за captured_at. За однакового часу перевагу має більший sample_id.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/db.py",
+          "line": 473,
+          "end_line": 484,
+          "label": "Вставка з перевіркою event_id"
+        },
+        {
+          "path": "services/telemetry-service/app/db.py",
+          "line": 527,
+          "end_line": 537,
+          "label": "Оновлення поточного значення"
+        },
+        {
+          "path": "services/telemetry-service/app/db.py",
+          "line": 361,
+          "end_line": 385,
+          "label": "Порядок за часом і номером"
+        }
+      ],
+      "row": 2,
+      "col": 1,
+      "size": [168, 70]
+    },
+    {
+      "id": "rest",
+      "type": "backend",
+      "label": "REST API",
+      "sublabel": "Запити даних",
+      "explanation": "Браузер запитує останні відомі значення або історію за період. Запити підтримують фільтри та сторінки. Якщо вичерпано ресурс для читання історії, сервер може повернути HTTP 503.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/api.py",
+          "line": 194,
+          "end_line": 220,
+          "label": "Останні значення та права читання"
+        },
+        {
+          "path": "services/telemetry-service/app/api.py",
+          "line": 256,
+          "end_line": 283,
+          "label": "Знімок історії за період"
+        },
+        {
+          "path": "services/telemetry-service/app/db.py",
+          "line": 765,
+          "end_line": 781,
+          "label": "Читання сторінки зі знімка"
+        }
+      ],
+      "row": 2,
+      "col": 2,
+      "size": [168, 70]
+    },
+    {
+      "id": "stream",
+      "type": "backend",
+      "label": "WebSocket",
+      "sublabel": "Нові події",
+      "explanation": "Після перевірки доступу сервер надсилає події за фільтрами клієнта. Клієнт із переповненою чергою від’єднується. На схемі показано звичайний потік нових подій без додаткового відновлення історії після перепідключення.",
+      "sources": [
+        {
+          "path": "services/telemetry-service/app/live_api.py",
+          "line": 189,
+          "end_line": 205,
+          "label": "Точка входу та перевірка доступу"
+        },
+        {
+          "path": "services/telemetry-service/app/live.py",
+          "line": 87,
+          "end_line": 108,
+          "label": "Фільтри і черги клієнтів"
+        },
+        {
+          "path": "services/telemetry-service/app/live_api.py",
+          "line": 305,
+          "end_line": 319,
+          "label": "Передавання події та від’єднання"
+        }
+      ],
+      "row": 3,
+      "col": 0,
+      "size": [168, 70]
+    },
+    {
+      "id": "dashboard",
+      "type": "frontend",
+      "label": "Панель NEXOLAB",
+      "sublabel": "Браузер оператора",
+      "explanation": "Адаптер поєднує запити REST і підписку на потік. Для останніх значень можливе читання з кешу. Клієнт окремо обробляє сигнали про стан зв’язку й відкидає вже отримані події за ідентифікатором.",
+      "sources": [
+        {
+          "path": "src/lib/telemetry/live-adapter.ts",
+          "line": 55,
+          "end_line": 91,
+          "label": "Вибір джерела даних"
+        },
+        {
+          "path": "src/lib/telemetry/rest-client.ts",
+          "line": 124,
+          "end_line": 140,
+          "label": "Маршрути REST"
+        },
+        {
+          "path": "src/lib/telemetry/websocket-client.ts",
+          "line": 445,
+          "end_line": 474,
+          "label": "Обробка повідомлень WebSocket"
+        }
+      ],
+      "row": 3,
+      "col": 2,
+      "size": [168, 70]
+    }
+  ],
+  "connections": [
+    {
+      "id": "dixell-poll",
+      "from": "dixell",
+      "to": "poll",
+      "label": "Modbus RTU",
+      "variant": "default"
+    },
+    {
+      "id": "poll-outbox",
+      "from": "poll",
+      "to": "outbox",
+      "label": "Запис",
+      "variant": "default"
+    },
+    {
+      "id": "outbox-sender",
+      "from": "outbox",
+      "to": "sender",
+      "label": "FIFO",
+      "variant": "default"
+    },
+    {
+      "id": "sender-broker",
+      "from": "sender",
+      "to": "broker",
+      "label": "QoS 1",
+      "variant": "emphasis"
+    },
+    {
+      "id": "broker-receiver",
+      "from": "broker",
+      "to": "receiver",
+      "label": "Телеметрія",
+      "variant": "default"
+    },
+    {
+      "id": "receiver-ingest",
+      "from": "receiver",
+      "to": "ingest",
+      "label": "Подія",
+      "variant": "default"
+    },
+    {
+      "id": "ingest-postgres",
+      "from": "ingest",
+      "to": "postgres",
+      "label": "Вставка",
+      "variant": "default"
+    },
+    {
+      "id": "postgres-rest",
+      "from": "postgres",
+      "to": "rest",
+      "label": "За запитом",
+      "variant": "default"
+    },
+    {
+      "id": "rest-dashboard",
+      "from": "rest",
+      "to": "dashboard",
+      "label": "Вибірка",
+      "variant": "default"
+    },
+    {
+      "id": "ingest-stream",
+      "from": "ingest",
+      "to": "stream",
+      "label": "Після запису",
+      "variant": "emphasis"
+    },
+    {
+      "id": "stream-dashboard",
+      "from": "stream",
+      "to": "dashboard",
+      "label": "Оновлення",
+      "variant": "emphasis"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Чому немає температури?",
+      "items": [
+        "Якщо Dixell не відповідає, подія містить ознаку помилки без числового значення.",
+        "Якщо брокер недоступний, агент зберігає події у SQLite."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Що заважає дублюванню?",
+      "items": [
+        "PostgreSQL розрізняє події за event_id.",
+        "Давніше вимірювання не витіснить новіше, навіть якщо прийде пізніше."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Що підтверджує схема?",
+      "items": [
+        "Код описує базовий режим MQTT із QoS 1.",
+        "Окремі квитанції про запис і фізичний стенд потребують власних перевірок."
+      ]
+    }
+  ]
+}
