@@ -1,3 +1,7 @@
+## 2026-12-15 — Contextual AI Assistant release (E11)
+
+The consolidated frontend `ddcabca8` / `2NNicSy7KUkftGUuPIiDc` (ZIP `d58b9b78…`) is verified and staged. Its activation needs the owner's approval in words and a decision on the order with the staged doors release (#2471): whichever UI goes second removes the other's features until a combined UI is built. Connecting a local model (#2442) is blocked until the owner decides on the optional LAN inference node; no Pi configuration passes AI-03c.
+
 ## 2026-12-14 — Monitoring Pi staging (#2471)
 
 #2472 is resolved by #2473. #2471 remains blocked. The two verified software packages are staged. No independent backup medium or mounted share was available. The earlier rehearsal covered a different image. Before switching, obtain the protected Backup Lite plan, rehearse the exact candidate on a fresh restored copy and verify independent custody of that encrypted set under ADR 0014. Then recheck the backend window and old UI identity, activate only the server and verify ingestion before the shared UI preview and switch. Keep #2464 and #2467 separate.

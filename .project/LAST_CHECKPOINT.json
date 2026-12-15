@@ -3,8 +3,35 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-14T21:00:57Z",
-  "actor": "Codex",
+  "timestamp": "2026-12-15T01:24:00Z",
+  "actor": "Claude",
+  "assistant_release_2475": {
+    "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
+    "branch": "release/2440-contextual-assistant",
+    "main_base": "3b26da3cbc205fd1e2374a15de32a929ea72b16f",
+    "reverted_merges": [
+      "b3e7ca6a (#2473)",
+      "d2f8a457 (#2470)",
+      "a6b4eab3 (#2468)",
+      "4863e1de (#2465)"
+    ],
+    "source_check": "Outside .project the tree equals pre-door main 769de714 plus exactly the 21 files #2447 changed, identical to the merge.",
+    "evidence_pr": 2475,
+    "ci": "24 of 24 workflow runs GREEN on ddcabca8 (41 checks passed, 3 skipped), including CI 49421884716 with NEXOLAB Merge Gate and Offline Bundle 49421884829. The first Committed-receipt attempt failed only its runner throughput gate (40.65 rows/s, correctness passed); the re-run passed at 54.97 rows/s.",
+    "workflow_run": 49421895098,
+    "artifact": 16825053533,
+    "build_id": "2NNicSy7KUkftGUuPIiDc",
+    "package_sha256": "d58b9b780dccc5da5db157b3367c85b9f057b34e4806441c1315ceeee830be7e",
+    "verification": "Pi: ZIP SHA-256 equals GitHub digest, CRC OK, source match, linux/arm64, Node 22.23.1, 12 of 12 internal checksums, public and runtime contracts same-origin, external_https_stage=false; bundle carries the assistant strings and switch. Staged in the operator inbox, mode 444.",
+    "gate": "classify-release-gate: frontend (49 frontend, 18 no-runtime, 4 not shipped, 0 unclassified). Reads only endpoints present in 75ceb465; the aggregate 404 falls back to raw history as in the live build.",
+    "rollback_source": "052e4b498cb82937cd02be48e9070bd4e621ddbb",
+    "rollback_build": "tPrfbFJF51dWu7K69_eRA",
+    "rollback_sha256": "2182893eade810cecd74c219d313d5f1791f6fdbd75dd6174c4bff1e02346d3b",
+    "baseline": "2026-12-15 receipts 1199/1200: 35 GiB free, 1297 MiB available, load 1.35, 50.2 °C, throttled=0x0, containers healthy, backend 75ceb465.",
+    "package": "docs/operations/contextual-assistant-release-package.md",
+    "status": "Awaiting the owner's approval and the order decision with the doors release (#2471). No prepare or execute ran.",
+    "review": "Codex review of ddcabca8 on #2475: no major issues (2026-12-15T01:27Z). #2447 itself: clean on 49823d7b."
+  },
   "door_install_2471": {
     "kiosk_sha256": "4b935adbbfca50598e5e7611ecb359299726ba5ff9ba37733a1c0d10513112a9",
     "branch": "docs/2471-doors-installation-checkpoint",
@@ -46,7 +73,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Monitoring installation #2471 staged after #2473. Waiting for fresh site recovery evidence before switching. No physical commissioning.",
+  "event": "Consolidated Contextual AI Assistant frontend release ddcabca8 prepared and verified; awaiting owner approval. Monitoring installation #2471 stays staged.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
