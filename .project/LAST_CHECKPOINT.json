@@ -3,8 +3,8 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T07:20:46Z",
-  "actor": "Codex",
+  "timestamp": "2026-12-15T08:00:00Z",
+  "actor": "Claude",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Verified a combined doors and contextual assistant candidate in isolation (#2487). The operator request for #2475 is withdrawn. Live UI remains f28456d8.",
+  "event": "Rechecked the combined candidate 4d811f8e before the owner's separate decision. Live UI f28456d8 and its rollback ZIP are unchanged. Nothing was installed.",
   "private_session_2395": {
     "branch": "feat/2395-private-session-renewal",
     "status": "needs_validation",
@@ -7176,10 +7176,22 @@
     "package_sha256": "d705a92ae0d63a9b57adb69e1b90e34e971e9a46ffdad161661eaca95d803b45",
     "platform": "linux/arm64",
     "verification": "Pi ZIP SHA-256 and CRC, 12/12 artifact checksums, 17847 runtime hashes, four routes present, contracts match live except build ID. Offline source check retained 33 routes and 8 door signals, added 2 assistant routes.",
-    "ci": "Source CI 49484907705 and Telemetry service 49484907709 passed. Check [dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) for the independent browser result before any switch.",
+    "ci": "Source CI 49484907705, Telemetry service 49484907709 and the NEXOLAB Merge Gate passed on the exact source. Dashboard acceptance 49485795388 passed both jobs against the telemetry service built from the same commit, not the installed overlay.",
     "rollback_source": "f28456d8a1de909bc1d857d9a4df216c0b757858",
     "rollback_build": "SG9lEGodrgerwVgLkp0rl",
     "rollback_sha256": "841ebb25bc31aeecd7824e45f0792deb5d88a9500e36eb5bed8c5115104d2a32",
     "site": "Read-only identity and rollback archive check. No activation, rollback exercise, signed-in site acceptance, WAN interruption or hardware verification."
+  },
+  "combined_recheck_2487": {
+    "recorded_at": "2026-12-15T08:00:00Z",
+    "actor": "Claude",
+    "live_identity": "LAN gateway port 80 and local listener 3105 both serve f28456d8 / SG9lEGodrgerwVgLkp0rl.",
+    "rollback": "841ebb25… ZIP present in the operator inbox, SHA-256 recomputed and matching.",
+    "free_space_gib": 33,
+    "gate": "ADR 0014 classifier f28456d8 -> 4d811f8e with backend 75ceb465: 49 frontend, 26 no-runtime, 7 not shipped, 0 unclassified (unchanged).",
+    "compatibility": "Runtime changes are assistant-only; src/lib and src/features/refrigeration are unchanged from f28456d8. 75ceb465 defines /api/v1/auth/session and the circuit derived read. Anonymous requests to the installed API: session 401, circuits 400, derived 400, unknown route 404.",
+    "package": "Independent download of artifact 16853292720 on the Pi: SHA-256 d705a92a… match, ZIP CRC OK, source 4d811f8e and build YncOPt5JIelT-87T4OxOA match, linux/arm64, Node 22.23.1, both contracts same-origin with local auth and external_https_stage=false, 12/12 internal checksums. Kept in a private cache directory, not in the operator inbox.",
+    "pr_2475": "Closed without merge; branch kept as a negative control.",
+    "not_done": "No broker preparation, staging into the operator inbox, activation, signed-in use, WAN isolation or hardware check."
   }
 }

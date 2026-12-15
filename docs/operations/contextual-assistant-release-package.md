@@ -33,10 +33,28 @@
 ## Verification record
 
 - The site read on 2026-12-15 matched the installed source and build at the LAN gateway and the local listener on port 3105 behind HTTPS. The LAN shell routes `/doors` and `/assistant` returned 200. An anonymous session request returned 401. These reads did not exercise Google sign-in or an operator account.
-- Source CI [49484907705](https://github.com/eNgine9r/nexolab-platform/actions/runs/49484907705) and Telemetry service [49484907709](https://github.com/eNgine9r/nexolab-platform/actions/runs/49484907709) passed. Check [dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) for the independent browser result before any switch.
+- Source CI [49484907705](https://github.com/eNgine9r/nexolab-platform/actions/runs/49484907705) and Telemetry service [49484907709](https://github.com/eNgine9r/nexolab-platform/actions/runs/49484907709) passed. So did the NEXOLAB Merge Gate on the exact source.
+- [Dashboard acceptance 49485795388](https://github.com/eNgine9r/nexolab-platform/actions/runs/49485795388) passed both jobs at the exact source: route resolution, and JWT REST history, WebSocket and the acquisition invariant. It ran against the telemetry service built from that commit, not against the installed overlay.
 - The offline [route comparison](archify.md) used the exact Git commit and tree objects plus the contract blobs. Compared with `f28456d8`, the candidate retains all 33 route files and adds two assistant routes. All eight door signals remain. As a negative control, #2475 lost `src/app/doors/page.tsx` and all eight signals.
 - On the Pi the candidate matched the GitHub digest, ZIP CRCs, source, architecture, build ID, 12 artifact checksums and 17,847 runtime file hashes. The runtime archive contains both pages and both assistant API handlers. Client bundles include the door programme, LAB KK2, assistant panel and conditional count tool.
 - The runtime contract matches the installed ZIP. The public contract differs only in build ID. API and WebSocket use the same origin with local authentication and `external_https_stage=false`. Package and lock files match the installed archive byte for byte. No new external runtime dependency. WAN isolation on site remains untested.
+
+**Recheck at 08:00 UTC on 2026-12-15.** Nothing changed since the verification above. Nothing was installed or staged.
+
+- **Live identity.** The LAN gateway on port 80 and the listener on port 3105 both serve `f28456d8` / `SG9lEGodrgerwVgLkp0rl`. 33 GiB free.
+- **Rollback.** The rollback ZIP `841ebb25…` is in the operator inbox. Its recomputed SHA-256 matches.
+- **Independent download.** A second copy of artifact 16853292720 verified:
+  - SHA-256 `d705a92a…`, ZIP CRC, source, build ID and `linux/arm64`;
+  - both contracts same-origin with local authentication;
+  - 12 of 12 internal checksums.
+- **Release gate.** The ADR 0014 classifier gives the same result.
+- **Runtime scope.** The runtime changes are in the assistant only. `src/lib` and `src/features/refrigeration` are unchanged from `f28456d8`.
+- **Endpoints on `75ceb465`.** It defines the session read and the circuit derived read. Anonymous requests to the installed API found every endpoint the assistant calls:
+  - `/api/v1/auth/session` 401;
+  - the circuit list 400;
+  - the derived read 400;
+  - an unknown route 404.
+- **Retired package.** PR #2475 for the retired package is closed without merge. Its branch stays as a negative control.
 
 ## Compatibility on 0039
 
