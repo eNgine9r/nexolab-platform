@@ -10,11 +10,11 @@ Every stage below needs its own approval in words. Stage A changes nothing in pr
 
 Read without credentials on 2026-12-15 and 2026-12-16, through the Operator Broker and the local identity route.
 
-| Component         | Now                                                                                                                                                                           |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Telemetry Service | Image `nexolab/telemetry-service:doors-0039-c919ae0bcb47-arm64`: the backend of `75ceb465` plus three door-programme session files, recipe `c919ae0b`. Schema `20261116_0039` |
-| Frontend          | `29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6`, build `UJ7xc4SSKuMKz86icnf8U`, on the LAN and on HTTPS. It is not an ancestor of `main`                                           |
-| Free space on `/` | 27 GiB (89 % used). Docker images 30.5 GB, of which 17.4 GB is reclaimable (not touched). The reserve is 20 GiB                                                               |
+| Component         | Now                                                                                                                                                                                       |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Telemetry Service | Image `nexolab/telemetry-service:doors-0039-c919ae0bcb47-arm64`: the backend of `75ceb465` plus three door-programme session files, recipe `c919ae0b`. Schema `20261116_0039`             |
+| Frontend          | `29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6`, build `UJ7xc4SSKuMKz86icnf8U`, on the LAN and on HTTPS. It is not an ancestor of `main`                                                       |
+| Free space on `/` | 25.6 GiB (89 % used) with both candidates staged; they are on the same disk and take 0.8 GiB. Docker images 30.5 GB, of which 17.4 GB is reclaimable (not touched). The reserve is 20 GiB |
 
 ## 2. Candidates
 
@@ -59,17 +59,17 @@ The static analysis counts new warnings against each base (9 for #2506 against `
 
 ## 4. Gates
 
-| #   | Gate                                     | State                                                                                                                                                                                   |
-| --- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | CI on the exact candidates               | Backend: see section 3, with the open item of section 8. Frontend: GREEN on `15aa943d`                                                                                                  |
-| 2   | Review                                   | #2506 clean. #2507 has one finding in code the site already runs (section 8)                                                                                                            |
-| 3   | Container vulnerability policy           | **Open**, #2508. A new HIGH finding without a fix blocks the Telemetry Service image (section 8). Owner decision                                                                        |
-| 4   | Migration rehearsal on a restored copy   | **Stage A**, owner. Not done for this candidate. The rehearsal of 2026-12-13 covered `0039` → `0046`                                                                                    |
-| 5   | Verified backup ≤ 26 h before the window | Stage A's own run produces one                                                                                                                                                          |
-| 6   | Off-device copy (C)                      | **Owner**, required for a critical release                                                                                                                                              |
-| 7   | Space                                    | 27 GiB free. Stage A adds about 3.8 GiB plus one backup set. The window tool and the frontend switch each refuse to run below their reserve. Freeing space is a separate owner decision |
-| 8   | Rollback                                 | Built into the window tool and into the Operator Broker switch (section 7). CI proves the schema round trip; Stage A proves it on the site's data                                       |
-| 9   | Decisions before stage D                 | The trust period (30 days proposed) and whether the Google gate keeps its 2-hour session. See «Decisions needed first» in [the plan](trusted-browser-release-plan.md)                   |
+| #   | Gate                                     | State                                                                                                                                                                                                                                                       |
+| --- | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | CI on the exact candidates               | Backend: see section 3, with the open item of section 8. Frontend: GREEN on `15aa943d`                                                                                                                                                                      |
+| 2   | Review                                   | #2506 clean. #2507 has one finding in code the site already runs (section 8)                                                                                                                                                                                |
+| 3   | Container vulnerability policy           | **Open**, #2508. A new HIGH finding without a fix blocks the Telemetry Service image (section 8). Owner decision                                                                                                                                            |
+| 4   | Migration rehearsal on a restored copy   | **Stage A**, owner. Not done for this candidate. The rehearsal of 2026-12-13 covered `0039` → `0046`                                                                                                                                                        |
+| 5   | Verified backup ≤ 26 h before the window | Stage A's own run produces one                                                                                                                                                                                                                              |
+| 6   | Off-device copy (C)                      | **Owner**, required for a critical release                                                                                                                                                                                                                  |
+| 7   | Space                                    | **Tight.** 25.6 GiB free. Stage A adds about 3.8 GiB plus one backup set, which leaves under 22 GiB before that set. The frontend switch needs about 20.8 GiB. Each tool refuses to run below its reserve. Freeing space first is a separate owner decision |
+| 8   | Rollback                                 | Built into the window tool and into the Operator Broker switch (section 7). CI proves the schema round trip; Stage A proves it on the site's data                                                                                                           |
+| 9   | Decisions before stage D                 | The trust period (30 days proposed) and whether the Google gate keeps its 2-hour session. See «Decisions needed first» in [the plan](trusted-browser-release-plan.md)                                                                                       |
 
 ## 5. Stage A — rehearsal (no production change)
 
@@ -169,7 +169,7 @@ The old backend image `doors-0039-c919ae0bcb47` stays on the Pi. Nothing in this
 
 - **Vulnerability policy.** Since 2026-12-15 about 22:00 UTC the scan of the Telemetry Service image reports `CVE-2026-91094` in `dpkg 1.22.22` (HIGH, no fixed version). «Container Supply Chain» is red on `main` `897c5a62` for this reason, also after a re-run. The same job passed on the pull request head twenty minutes earlier, so the finding is new in the scanner's data and does not come from #2505. An exception is the Product Owner's decision and was not added. Tracked in #2508.
 - **Review finding on #2507.** The repository's Google gateway does not forward the `x-door-action` header, so a door or light command sent through that gateway stops at 415. It fails closed. The gateway is not installed on the site and the door files equal the installed release, so nothing changes there. Recorded on #2496, where the door route belongs.
-- **Space.** 27 GiB free on `/` is close to what stage A and the reserve need together.
+- **Space.** 25.6 GiB free on `/` is close to what stage A and the reserve need together. Free space before stage A, or the rehearsal may stop at its own space check.
 - **Stage D** has no reviewed tool yet.
 
 ## 9. Not verified

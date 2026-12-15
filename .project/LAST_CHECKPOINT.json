@@ -7303,12 +7303,12 @@
     "evidence": {
       "local": "Telemetry Service tests on SQLite passed, including a service restart between sign-in and restore. Gateway, relay, activity-marker, policy-checker and entry-check tests passed.",
       "ci": "Final head 45d3ab84: all 42 triggered checks passed. Unit and component tests 3067. Telemetry Service with PostgreSQL 1331 and 2. Browser acceptance over HTTPS 16 of 16 in the Chromium and WebKit engines with desktop and phone profiles. Codex completed with no findings.",
-      "site": "Read without credentials on 2026-12-16: Telemetry Service doors-0039-c919ae0bcb47 (75ceb465 plus three door-programme session files) at schema 20261116_0039; frontend 29de6cb2 / UJ7xc4SSKuMKz86icnf8U; 27 GiB free on /. The HTTPS gateway answers a signed-out request with a redirect and keeps the requested address."
+      "site": "Read without credentials on 2026-12-16: Telemetry Service doors-0039-c919ae0bcb47 (75ceb465 plus three door-programme session files) at schema 20261116_0039; frontend 29de6cb2 / UJ7xc4SSKuMKz86icnf8U; 25.6 GiB free on / with both candidates staged. The HTTPS gateway answers a signed-out request with a redirect and keeps the requested address."
     },
     "open": [
       "Owner approval for each stage: rehearsal (A), backend window (B), frontend switch (C), turning the feature on (D).",
       "Vulnerability finding #2508 (CVE-2026-91094 in dpkg, no fix) keeps Container Supply Chain red on main.",
-      "Migration rehearsal on a restored copy for this candidate, off-device copy, free space on the Pi (27 GiB).",
+      "Migration rehearsal on a restored copy for this candidate, off-device copy, free space on the Pi (25.6 GiB).",
       "Owner decisions: trust period and the gate window for remembered browsers.",
       "Stage D has no reviewed tool: the backend window tool cannot add the policy variable.",
       "Unverified: sign-in after a night on the site, real Google sign-in and renewal, a physical phone and installed Safari, Chrome and Edge, a browser set to block cookies, the cookie relay of the site gateway, LAN without the WAN."

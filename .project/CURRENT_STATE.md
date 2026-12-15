@@ -5,7 +5,7 @@
 - **Backend candidate.** `main` `897c5a62`, an arm64 Offline Bundle built for an upgrade from the site's schema `20261116_0039` to `20261215_0047`. The site runs `doors-0039-c919ae0bcb47` (the backend of `75ceb465` plus three door-programme session files). Those three files are byte-identical in `main`, so the door programme API is kept.
 - **Frontend candidate.** `15aa943d`, the installed `29de6cb2` merged with `main`, build `6O5yzfBK1d8nQPglhD8AA`. Its ZIP is verified and staged in the operator inbox. Evidence pull request #2507 is not for merge.
 - **Added since the first review round.** The open chart is restored after Google sign-in. A gateway that redirects to its own sign-in is told apart from a lost connection. An open live stream is not ended by the idle window alone and is recovered once after the server ends its session. A session with an open stream stays in «Мої пристрої». The browser acceptance runs the real interface on one HTTPS address in Chromium and WebKit with desktop and phone profiles.
-- **Open before any installation.** The migration rehearsal on a restored copy for this candidate, the off-device copy, free space (27 GiB on `/`), and the new vulnerability finding #2508 that keeps «Container Supply Chain» red on `main`.
+- **Open before any installation.** The migration rehearsal on a restored copy for this candidate, the off-device copy, free space (25.6 GiB on `/`), and the new vulnerability finding #2508 that keeps «Container Supply Chain» red on `main`.
 - **Not proven.** A sign-in after a night on the site, real Google sign-in, installed browsers and a physical phone.
 
 ## 2026-12-15 — Remembered browsers prepared, not installed (#2505)
