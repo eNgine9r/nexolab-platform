@@ -15000,7 +15000,7 @@
       "title": "Remember a personal browser and restore access to monitoring after idle time",
       "priority": "high",
       "branch": "feat/2505-trusted-browser-sessions",
-      "lifecycle": "review",
+      "lifecycle": "needs_validation",
       "depends_on": [],
       "scope": "Opt-in remembered browser for local sign-in (ADR 0015, Proposed): a rotating secret in an HttpOnly host-only cookie, its hash and binding in PostgreSQL, an absolute limit of at most 30 days, the device list and revocation, restore in the UI, the cookie contract at the gateways, the return to the same graph after sign-in (also through Google), recognition of an entry gateway that asks for its own sign-in, and a prepared, inactive gate window for remembered browsers. Switched off by default. No installation, no gateway or account change on the site, no hardware.",
       "permitted_paths": [
@@ -15038,9 +15038,11 @@
       "evidence": {
         "checks": {
           "local": "Telemetry Service tests on SQLite passed, including a service restart between sign-in and restore. Gateway, relay, activity-marker, policy-checker and entry-check tests passed. Check exact-head CI in the PR for PostgreSQL, component tests and the browser acceptance (Chromium and WebKit engines, desktop and phone profiles, real interface on one HTTPS address).",
-          "site": "Read without credentials on 2026-12-15: backend 75ceb465 at schema 20261116_0039; the HTTPS gateway keeps the requested address through its Google sign-in. Unverified: the cause of the reported sign-ins, a sign-in after a night, real Google sign-in and renewal, a physical phone and installed browsers, a browser set to block cookies, the cookie relay of the site gateway, and LAN without the WAN."
+          "site": "Read without credentials on 2026-12-15: backend 75ceb465 at schema 20261116_0039; the HTTPS gateway keeps the requested address through its Google sign-in. Unverified: the cause of the reported sign-ins, a sign-in after a night, real Google sign-in and renewal, a physical phone and installed browsers, a browser set to block cookies, the cookie relay of the site gateway, and LAN without the WAN.",
+          "ci": "PR #2506 merged as 897c5a62 at its final head 45d3ab84: all 42 triggered checks passed, Merge Gate included. Unit and component tests 3067. Telemetry Service with PostgreSQL 1331 and 2. Browser acceptance over HTTPS 16 of 16 in the Chromium and WebKit engines with desktop and phone profiles. Schema round trip 20261116_0039 to 20261215_0047 and back with real Docker passed. Codex completed on that head with no findings.",
+          "candidates": "Backend: main 897c5a62 as an arm64 Offline Bundle for an upgrade from 20261116_0039. Frontend: 15aa943d (installed 29de6cb2 merged with main), build 6O5yzfBK1d8nQPglhD8AA, ZIP 38202a658800bd1da8315004e86dfc2dbf743af5074b94509cb7ac7aa8993c89, CI green on PR #2507 (evidence only). See docs/operations/trusted-browser-update-package.md."
         },
-        "release": "Nothing installed. The policy is off until AUTH_LOCAL_TRUSTED_DEVICE_SECONDS is set. See docs/operations/trusted-browser-release-plan.md. The backend release runs migrations 0040-0047 from the site's 0039 and follows the backend release gates. A frontend release must also contain the installed 29de6cb2."
+        "release": "Nothing installed and no Operator Broker prepare or execute was called. The package is docs/operations/trusted-browser-update-package.md. Open before installation: the rehearsal for this candidate, the off-device copy, free space on the Pi and the vulnerability finding #2508. The policy stays off until AUTH_LOCAL_TRUSTED_DEVICE_SECONDS is set in a separate, approved step."
       }
     }
   ],
