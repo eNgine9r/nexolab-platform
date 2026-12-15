@@ -77,13 +77,13 @@
   "selection": {
     "active_work_package": {
       "issue": 2440,
-      "title": "[P0][AI-06] Conditional measurement counts without dropping predicates",
-      "branch": "feat/2440-conditional-sample-counts",
-      "pull_request": 2447
+      "title": "[P0][E11] Consolidated Contextual AI Assistant frontend release (#2447, #2453, #2455, #2438) — owner approval",
+      "branch": "release/2440-contextual-assistant",
+      "pull_request": 2475
     },
     "next_work_package": {
       "issue": 2442,
-      "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
+      "title": "[P0][AI-04/11] Local model: owner decision on the optional LAN inference node (no Pi configuration passes AI-03c)",
       "branch": "feat/2442-local-model-explainer",
       "pull_request": 2455
     },
@@ -285,21 +285,22 @@
       "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
       "branch": "feat/2440-conditional-sample-counts",
       "lifecycle": "review",
-      "scope": "PR #2447: value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, plan schema and follow-ups, clarification for «скільки разів» and durations, evidence table. Site evidence on real readings unverified until a release."
+      "scope": "Merged #2447 (3b26da3c, Codex clean on 49823d7b): value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, unread words refused by name. Consolidated release ddcabca8 / build 2NNicSy7KUkftGUuPIiDc (main 3b26da3c with the door merges reverted; evidence PR #2475, 24/24 workflow runs GREEN; ZIP d58b9b78… staged) awaits the owner's approval: docs/operations/contextual-assistant-release-package.md. Site evidence on real readings unverified until the switch.",
+      "release_branch": "release/2440-contextual-assistant"
     },
     {
       "issue": 2441,
       "title": "[P0][AI UX] Global contextual assistant panel across authenticated NEXOLAB pages",
       "branch": "feat/2441-contextual-assistant-panel",
       "lifecycle": "completed",
-      "scope": "Merged #2453 (23dc1581): launcher in the shared top bar, lazy side panel, typed allow-listed PageContext (page, cabinet, sensors, range and time zone, metric), context chips and a switch to ignore them, no request before the first question, answers bound to their context. Not deployed."
+      "scope": "Merged #2453 (23dc1581): launcher in the shared top bar, lazy side panel, typed allow-listed PageContext (page, cabinet, sensors, range and time zone, metric), context chips and a switch to ignore them, no request before the first question, answers bound to their context. In the consolidated release ddcabca8 awaiting approval; not deployed."
     },
     {
       "issue": 2442,
       "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
       "branch": "feat/2442-local-model-explainer",
-      "lifecycle": "review",
-      "scope": "PR #2455: truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only; explainer used only when ready; limits unchanged. No model accepted on the Pi (AI-03 #2280); LAN inference option drafted for separate approval only."
+      "lifecycle": "blocked",
+      "scope": "Merged #2455 (69ec5a7b): truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only; in the consolidated release ddcabca8. Connecting a model is blocked: AI-03c (#2461) found no configuration that passes under the unchanged limits (Q3_K_M needs ~1077 MiB against MemoryHigh=900M; UD-IQ2_M fits but gives false «no data»). Next step is the owner's decision on the optional LAN inference node (docs/operations/ai-runtime/lan-inference-option.md)."
     },
     {
       "issue": 2460,

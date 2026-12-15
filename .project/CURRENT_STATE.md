@@ -1,3 +1,17 @@
+## 2026-12-15 — Contextual AI Assistant release prepared (E11)
+
+**Prepared, not deployed.** One consolidated frontend update with #2438, #2453, #2455 and #2447 awaits the owner's approval. The package is `docs/operations/contextual-assistant-release-package.md`. The running UI remains `052e4b49` / `tPrfbFJF51dWu7K69_eRA` on LAN and `:3105`, and the backend remains `75ceb465`.
+
+- **#2447 merged** as `3b26da3c` after CI GREEN and a clean Codex review of `49823d7b`. The earlier request had failed with «Something went wrong» and was repeated.
+- **Release source `ddcabca8`** (`release/2440-contextual-assistant`). It is `main` `3b26da3c` with the merges of #2473, #2470, #2468 and #2465 reverted, `.project` kept. Outside `.project` the tree equals pre-door `main` `769de714` plus exactly the 21 files #2447 changed. The profile (#2451) and compact navigation (#2459) stay as live.
+- **CI.** Evidence PR #2475 (draft, never merged): 24 of 24 workflow runs GREEN on the exact head, including NEXOLAB Merge Gate and Offline Bundle. The first Committed-receipt attempt failed only its runner throughput gate (40.65 rows/s, correctness passed); the re-run passed at 54.97 rows/s. The services under test equal a passing `main` except an unimported door module.
+- **Artifact.** Run 49421895098, artifact 16825053533, build `2NNicSy7KUkftGUuPIiDc`, ZIP `d58b9b78…`. Verified on the Pi: digest, CRC, source, `linux/arm64`, 12 of 12 checksums, same-origin contracts. Staged in the operator inbox, mode 444.
+- **Gate and compatibility.** Frontend category, nothing unclassified. Every read uses an endpoint present in `75ceb465`; the aggregate 404 falls back to raw history as in the live build. No new package, CDN or external origin.
+- **Rollback.** `052e4b49` / `tPrfbFJF51dWu7K69_eRA`, ZIP `2182893e…` present and serving now.
+- **Acceptance questions** for the operator were run through the release parser. A count naming only «°C», without «температура», asks which value to count instead of counting; no number is guessed (backlog #2476).
+- **Local model.** Unchanged result of AI-03c (#2461): no configuration passes under the unchanged limits. The optional LAN inference node is the owner's separate decision.
+- **Owner decisions:** approve this artifact; confirm the order with the staged doors release (#2471). Recommendation: assistant UI first, then one combined UI after the doors backend window.
+
 ## 2026-12-14 — Monitoring Pi staging (#2471)
 
 **Staged, no switch.** PR #2473 merged as b3e7ca6a. The operator approved the monitoring installation and deferred physical commissioning. The running UI remains 052e4b49, the server remains 75ceb465 at schema 0039, and the Device Agent is unchanged. [Issue #2471](https://github.com/eNgine9r/nexolab-platform/issues/2471) records the package identities and recovery steps.
