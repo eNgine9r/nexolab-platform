@@ -225,6 +225,24 @@
       "pull_request": 2486
     },
     {
+      "issue": 2489,
+      "branch": "dev/2489-archify-lifecycle",
+      "recorded_at": "2026-12-15T07:28:16Z",
+      "baseline": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
+      "scope": "Every PR targeting main, pushes to main, manual installed-source reviews, work packages, AI instructions and PR handoff. No runtime changes.",
+      "evidence": {
+        "checks": {
+          "focused": "19 focused tests passed. At the baseline 35 route files, all 8 markers, 11 telemetry and 7 door source files matched. Verify Actions on the exact candidate and merge. For future reviews follow docs/operations/archify.md."
+        }
+      },
+      "limits": "File drift needs human interpretation. Core scans only JS/TS under src and Python under services. No site verification or deployment.",
+      "title": "Archify throughout development and release review",
+      "lifecycle": "completed",
+      "depends_on": [
+        2485
+      ]
+    },
+    {
       "issue": 2483,
       "title": "Reconcile the door monitoring release and rollback evidence",
       "branch": "docs/2483-doors-site-receipt",

@@ -54,6 +54,13 @@ body:
     validations:
       required: true
   - type: textarea
+    id: architecture
+    attributes:
+      label: Architecture impact and Archify evidence
+      description: Identify the flow, affected components, source map or coverage gap, offline risks and comparison baseline. Explain exclusions for documentation. See docs/operations/archify.md.
+    validations:
+      required: true
+  - type: textarea
     id: acceptance
     attributes:
       label: Acceptance criteria

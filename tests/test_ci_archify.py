@@ -161,3 +161,67 @@ class ArchifyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Developer"):
                 review.main()
             setup.assert_not_called()
+
+    def mapped(self):
+        base = self.baseline()
+        folder = self.root / ".github/archify"
+        folder.mkdir(parents=True)
+        spec = {"meta": {"repository": {"revision": base}},
+                "components": [{"sources": [{"path": "src/app/page.tsx"}]}]}
+        for name in review.MAPS:
+            (folder / f"{name}.json").write_text(json.dumps(spec))
+        return self.commit()
+
+    def planned(self, base, head, release=False):
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            status = review.plan(self.root, review.compare(self.root, base, head), release)
+        return status, out.getvalue()
+
+    def test_light_only_for_known_documents(self):
+        self.assertFalse(review.full_scan(["docs/guide.md", ".project/ACTIVE_SPRINT.json"]))
+        for path in ["src/a.md", "services/app.py", "tools/kiosk.js", "docs/install.sh",
+                     ".github/workflows/archify.yml", "package.json", "unknown"]:
+            self.assertTrue(review.full_scan(["README.md", path]))
+
+    def test_documentation_and_forced_release(self):
+        base = self.mapped()
+        (self.root / "README.md").write_text("private note")
+        head = self.commit()
+        self.assertIn("Documentation only", self.planned(base, head)[1])
+        self.assertIn("Analysis required", self.planned(base, head, True)[1])
+
+    def test_source_drift_uses_committed_files_and_pinned_revision(self):
+        base = self.mapped()
+        (self.root / "src/app/page.tsx").write_text("sensitive")
+        self.assertEqual(review.source_status(self.root, base, "doors"), (1, 0, 0))
+        head = self.commit()
+        (self.root / "README.md").write_text("unrelated")
+        status, report = self.planned(head, self.commit())
+        self.assertEqual(status, 0)
+        self.assertIn("Review doors citations", report)
+        self.assertNotIn("sensitive", report)
+
+    def test_missing_cited_file_and_renamed_route_fail_without_disclosing_paths(self):
+        base = self.mapped()
+        (self.root / "src/app/page.tsx").rename(self.root / "private-name")
+        status, report = self.planned(base, self.commit())
+        self.assertEqual(status, 1)
+        self.assertIn("missing 1", report)
+        self.assertNotIn("private-name", report)
+
+    def test_invalid_map_reference_is_not_a_pass(self):
+        base = self.mapped()
+        path = self.root / ".github/archify/doors.json"
+        path.write_text(path.read_text().replace("src/app/page.tsx", "src/missing.ts"))
+        with self.assertRaisesRegex(ValueError, "missing source"):
+            self.planned(base, self.commit())
+
+    def test_removing_only_a_door_marker_requires_review(self):
+        base = self.mapped()
+        (self.root / "tools/iso23953/door-kiosk.js").write_text("unrelated")
+        status, report = self.planned(base, self.commit())
+        self.assertEqual(status, 1)
+        self.assertIn("missing door signals 1", report)
