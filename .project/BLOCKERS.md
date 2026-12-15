@@ -1,3 +1,7 @@
+## 2026-12-15 — Doors on schema 0039 (#2481, #2471)
+
+The migration release to 0046 remains blocked under ADR 0014. The owner selected a code-only release without a new backup for the doors update. The replacement API preserves 0039. Exact-head CI and monitored activation remain. Do not install the assistant-only frontend over a live door workspace. Reconcile the recovery image pin before a future Backup Lite run. #2464 and #2467 remain open for the separate stand.
+
 ## 2026-12-15 — Contextual AI Assistant release (E11)
 
 The consolidated frontend `ddcabca8` / `2NNicSy7KUkftGUuPIiDc` (ZIP `d58b9b78…`) is verified and staged. Its activation needs the owner's approval in words and a decision on the order with the staged doors release (#2471): whichever UI goes second removes the other's features until a combined UI is built. Connecting a local model (#2442) is blocked until the owner decides on the optional LAN inference node; no Pi configuration passes AI-03c.
