@@ -5,8 +5,12 @@ import { SecurityGate } from "./security-gate";
 
 vi.mock("next/navigation", () => ({ usePathname: () => window.location.pathname }));
 
+const gateway = vi.hoisted(() => ({ restartThroughGateway: vi.fn<() => void>() }));
+vi.mock("@/features/security/gateway-sign-in", () => gateway);
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/");
+  gateway.restartThroughGateway.mockClear();
 });
 
 const diagnostics = {
@@ -168,35 +172,22 @@ describe("SecurityGate", () => {
   });
 
   it("#2505 asks for one confirmation when the entry gateway ended its own sign-in", () => {
-    const reload = vi.fn();
-    vi.stubGlobal(
-      "window",
-      new Proxy(window, {
-        get(target, key) {
-          return key === "location" ? { reload } : Reflect.get(target, key, target);
-        },
-      }),
+    render(
+      <SecurityGate
+        state="unauthenticated"
+        error="Сеанс входу завершився."
+        errorCode="GATEWAY_SIGN_IN_REQUIRED"
+        diagnostics={null}
+        onRetry={vi.fn()}
+      />,
     );
-    try {
-      render(
-        <SecurityGate
-          state="unauthenticated"
-          error="Сеанс входу завершився."
-          errorCode="GATEWAY_SIGN_IN_REQUIRED"
-          diagnostics={null}
-          onRetry={vi.fn()}
-        />,
-      );
-      expect(screen.getByRole("status")).toHaveTextContent("Сеанс входу завершився");
-      expect(screen.getByText("Підтвердьте вхід, щоб повернутися до цієї сторінки.")).toBeVisible();
-      // One action that reloads this address. No password form and no link to another page.
-      expect(screen.queryByRole("link")).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Продовжити" }));
-      expect(reload).toHaveBeenCalledOnce();
-      expect(document.body.textContent).not.toMatch(/Google|401|HTTP|GATEWAY_SIGN_IN_REQUIRED/);
-    } finally {
-      vi.unstubAllGlobals();
-    }
+    expect(screen.getByRole("status")).toHaveTextContent("Сеанс входу завершився");
+    expect(screen.getByText("Підтвердьте вхід, щоб повернутися до цієї сторінки.")).toBeVisible();
+    // One action that loads this address again. No password form and no link to another page.
+    expect(screen.queryByRole("link")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Продовжити" }));
+    expect(gateway.restartThroughGateway).toHaveBeenCalledOnce();
+    expect(document.body.textContent).not.toMatch(/Google|401|HTTP|GATEWAY_SIGN_IN_REQUIRED/);
   });
 
   it("does not present a browser transport failure as an authorization denial", () => {

@@ -22,6 +22,7 @@ const THIRTY_DAYS_SECONDS = 30 * 24 * 60 * 60;
 type EntryState = {
   apiDown: boolean;
   dropDeviceCookie: boolean;
+  olderService: boolean;
   restoreRequests: number;
   restoreWithCookie: number;
   liveStreams: number;
@@ -92,14 +93,14 @@ async function signIn(page: Page, username: string, remember: boolean, touch: bo
   else await submit.click();
 }
 
-test.describe.configure({ mode: "serial" });
+// One worker runs these in order. A failure in one must not hide the result of the others.
 
 test.beforeEach(async ({ request }) => {
-  await entryState(request, { apiDown: false, dropDeviceCookie: false });
+  await entryState(request, { apiDown: false, dropDeviceCookie: false, olderService: false });
 });
 
 test.afterEach(async ({ request }) => {
-  await entryState(request, { apiDown: false, dropDeviceCookie: false });
+  await entryState(request, { apiDown: false, dropDeviceCookie: false, olderService: false });
 });
 
 test("a remembered browser reopens the same chart after it was closed, through an outage and until sign-out", async ({
@@ -227,6 +228,10 @@ test("a remembered browser reopens the same chart after it was closed, through a
     if (hasTouch) await signOut.tap();
     else await signOut.click();
     await expect.poll(async () => Boolean(await deviceCookie(context))).toBe(false);
+    // Sign-out leaves the operator on the sign-in form.
+    await expect(page.getByRole("heading", { name: "Вхід оператора" })).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe("/login");
+    await page.goto(CHART, { waitUntil: "domcontentloaded" });
     const signInAgain = page.getByRole("link", { name: "Увійти", exact: true });
     await expect(signInAgain).toBeVisible();
     if (hasTouch) await signInAgain.tap();
@@ -322,6 +327,58 @@ test("a browser that does not keep the cookie is told so and is asked to sign in
       return response.status;
     });
     expect(reply).toBe(401);
+  } finally {
+    await context.close();
+  }
+});
+
+test("a service released before this feature keeps the ordinary sign-in and loses nothing", async ({
+  browser,
+  request,
+  hasTouch,
+}) => {
+  // The first release on site may be the interface alone. Staged at the entry: the device routes
+  // answer 404, as they do on the service installed there. Its other answers are not replayed.
+  await entryState(request, { olderService: true });
+  const before = await entryState(request);
+  const context = await browser.newContext({ ignoreHTTPSErrors: true, baseURL: entry });
+  try {
+    const page = await context.newPage();
+    const policy = page.waitForResponse((reply) => reply.url().endsWith("/api/v1/auth/device/policy"));
+    await page.goto(`/login?returnTo=${encodeURIComponent(CHART)}`, { waitUntil: "domcontentloaded" });
+    expect((await policy).status()).toBe(404);
+    // No choice is offered, and no reason is shown for something this server never had.
+    await page.getByLabel("Логін або email", { exact: true }).fill(accounts.viewer);
+    await page.getByLabel("Пароль", { exact: true }).fill(password);
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
+    await expect(page.getByText(/Запам’ятати цей пристрій/)).toHaveCount(0);
+    const submit = page.getByRole("button", { name: "Увійти", exact: true });
+    if (hasTouch) await submit.tap();
+    else await submit.click();
+    await expectChartOpen(page);
+    expect(await deviceCookie(context)).toBeUndefined();
+
+    // The device list says so plainly and does not break the page.
+    const devicesButton = page.getByRole("button", { name: "Мої пристрої", exact: true });
+    if (hasTouch) await devicesButton.tap();
+    else await devicesButton.click();
+    const devices = page.getByRole("dialog", { name: "Мої пристрої" });
+    await expect(devices.getByText("Список пристроїв на цьому сервері ще недоступний.")).toBeVisible();
+    await devices.getByLabel("Закрити список пристроїв").click();
+    await expect(devices).toHaveCount(0);
+
+    // A reload keeps the session of this tab, and sign-out ends it as before.
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expectChartOpen(page);
+    const signOut = page.getByLabel("Вийти з NEXOLAB");
+    if (hasTouch) await signOut.tap();
+    else await signOut.click();
+    await expect(page.getByRole("heading", { name: "Вхід оператора" })).toBeVisible();
+    await page.goto(CHART, { waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("link", { name: "Увійти", exact: true })).toBeVisible();
+    await expect(page.getByLabel("Вийти з NEXOLAB")).toHaveCount(0);
+    // Nothing asked this server to restore anyone.
+    expect((await entryState(request)).restoreRequests).toBe(before.restoreRequests);
   } finally {
     await context.close();
   }

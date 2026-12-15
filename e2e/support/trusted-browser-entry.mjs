@@ -3,9 +3,10 @@
 // operator reaches the monitor on site. Requests reach the application exactly as the browser sent
 // them, including Host and Origin. Certificate and state live only for this run.
 //
-// Two switches let a test stage what cannot be staged in a browser:
+// Three switches let a test stage what cannot be staged in a browser:
 //   apiDown           the API answers 502, as during a restart of the service;
-//   dropDeviceCookie  the remembered-browser cookie never reaches the browser, as when it refuses it.
+//   dropDeviceCookie  the remembered-browser cookie never reaches the browser, as when it refuses it;
+//   olderService      the device routes do not exist, as on a service released before this feature.
 
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
@@ -16,7 +17,8 @@ import os from "node:os";
 import path from "node:path";
 
 const DEVICE_COOKIE = "__Host-nexolab_device";
-const RESTORE = "/api/v1/auth/device/restore";
+const DEVICE_ROUTES = "/api/v1/auth/device/";
+const RESTORE = DEVICE_ROUTES + "restore";
 
 function required(name) {
   const value = process.env[name]?.trim();
@@ -59,6 +61,7 @@ execFileSync(
 const state = {
   apiDown: false,
   dropDeviceCookie: false,
+  olderService: false,
   restoreRequests: 0,
   restoreWithCookie: 0,
   liveStreams: 0,
@@ -84,7 +87,7 @@ function control(request, response) {
   request.on("end", () => {
     try {
       const wanted = JSON.parse(text);
-      for (const name of ["apiDown", "dropDeviceCookie"]) {
+      for (const name of ["apiDown", "dropDeviceCookie", "olderService"]) {
         if (typeof wanted[name] === "boolean") state[name] = wanted[name];
       }
       json(response, 200, state);
@@ -135,6 +138,9 @@ const server = https.createServer(
       response.writeHead(502, { "cache-control": "no-store" }).end();
       return;
     }
+    // What FastAPI answers for a route it does not have.
+    if (state.olderService && url.startsWith(DEVICE_ROUTES))
+      return json(response, 404, { detail: "Not Found" });
     forward(request, response, api);
   },
 );

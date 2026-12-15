@@ -20,7 +20,7 @@ The frontend on the site is `29de6cb2` from the release branch `release/2499-ass
 
 The backend and the frontend can be released in either order:
 
-- **New frontend, old backend:** the policy request gets 404, so the choice is not shown. Sign-in, refresh and sign-out work as before.
+- **New frontend, old backend:** the policy request gets 404, so the choice is not shown. Sign-in, refresh and sign-out work as before. The browser acceptance stages this by answering 404 on the device routes. It does not run the installed image itself.
 - **New backend, old frontend:** nobody can ask to be remembered. The new routes are unused.
 
 Two behaviours change with the backend image alone, also with the policy off:
