@@ -3,8 +3,8 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T12:10:44Z",
-  "actor": "Codex",
+  "timestamp": "2026-12-15T14:13:44Z",
+  "actor": "Claude",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026.",
+  "event": "Issue #2505 is in review: an opt-in remembered browser for local sign-in (ADR 0015, Proposed), switched off by default. Nothing was installed. The active UI stays 29de6cb2 / UJ7xc4SSKuMKz86icnf8U from the owner-approved switch at 12:09:15 UTC on 15 December 2026 (receipts 1216 and 1217).",
   "shared_frontend_2499": {
     "verified_head_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
     "checks": {
@@ -6007,7 +6007,7 @@
       }
     }
   ],
-  "next_action": "Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
+  "next_action": "Owner decisions for #2505 before any activation: the trust period (30 days proposed) and the Google gate lifetime. Then the checks in docs/operations/trusted-browser-release-plan.md. Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor. The draft #2496 and the pre-integration main tree each lack part of the installed release. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7274,5 +7274,39 @@
     "rollback": "f28456d8 release directory present; ZIP 841ebb25… in inbox, SHA-256 match; deploy.https-frontend phase=rollback expect_current_source=4d811f8e269cd57e7d86ac7c19fd006bc597ad71 expect_current_build=YncOPt5JIelT-87T4OxOA; not exercised",
     "unchanged": "backend, database, Device Agent, hardware, network, grants",
     "open": "signed-in operator checks (the package's eight questions, door menu), phone use, WAN isolation A6, physical commissioning #2464 #2467, #2442 LAN node decision, removal of superseded ZIP d58b9b78… needs approval"
+  },
+  "trusted_browsers_2505": {
+    "issue": 2505,
+    "title": "Remember a personal browser and restore access to monitoring after idle time",
+    "branch": "feat/2505-trusted-browser-sessions",
+    "lifecycle": "review",
+    "status": "Prepared and switched off. Nothing installed.",
+    "decision": "docs/adr/0015-remembered-browsers-for-local-sign-in.md (Proposed)",
+    "cause": {
+      "site": "Unconfirmed. One 10-minute log window with a healthy session is the only site evidence readable without credentials.",
+      "reproduced": [
+        "Both tokens live only in the tab, so a closed browser has nothing to continue with.",
+        "The server session ends after 8 idle hours.",
+        "By the repository policy the Google gate cookie ends after 2 idle hours."
+      ]
+    },
+    "mechanism": {
+      "cookie": "__Host-nexolab_device, Secure, HttpOnly, SameSite=Strict, Path=/, no Domain, Max-Age equal to the time left",
+      "server": "security_trusted_devices: hash of the rotating secret, account, entry origin, sign-in method, absolute expiry, revocation",
+      "migration": "20261215_0047, additive and reversible",
+      "policy": "AUTH_LOCAL_TRUSTED_DEVICE_SECONDS, 0 (off) by default, at most 2592000"
+    },
+    "evidence": {
+      "local": "60 new Telemetry Service tests on SQLite and 25 existing auth tests passed. Gateway relay and gateway tests passed.",
+      "ci": "PostgreSQL race and migration, component tests and the Chromium profile restart run in CI. See the pull request for the exact head."
+    },
+    "open": [
+      "Owner decision: trust period.",
+      "Owner decision: Google gate lifetime. One Google action after 2 idle hours remains.",
+      "Plain-HTTP LAN entry keeps the ordinary session.",
+      "Unverified: sign-in after a night on the site, real Google sign-in, WebKit, a physical phone, a browser that blocks cookies, LAN without the WAN.",
+      "The existing external gateway on the Raspberry Pi: cookie relay on /api/v1/auth/ unverified."
+    ],
+    "release": "docs/operations/trusted-browser-release-plan.md. A frontend release must also contain the installed 29de6cb2."
   }
 }

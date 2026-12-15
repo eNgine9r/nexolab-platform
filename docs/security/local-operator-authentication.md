@@ -63,7 +63,12 @@ AUTH_LOCAL_ACCESS_TOKEN_SECONDS=300
 AUTH_LOCAL_REFRESH_TOKEN_SECONDS=28800
 AUTH_LOCAL_MAX_FAILED_ATTEMPTS=5
 AUTH_LOCAL_LOCKOUT_SECONDS=300
+AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=0
+AUTH_LOCAL_TRUSTED_DEVICE_RETENTION_SECONDS=7776000
+AUTH_LOCAL_TRUSTED_DEVICE_NOT_BEFORE=
 ```
+
+The three `AUTH_LOCAL_TRUSTED_DEVICE_*` settings belong to [remembered browsers](trusted-browser-sessions.md) (ADR 0015). `0` keeps the feature off.
 
 `compose.local-auth.yaml` overrides the container to `AUTH_MODE=jwt` and `AUTH_LOCAL_ENABLED=true`. Keeping `AUTH_MODE=disabled` in the shared environment prevents accidental activation when the required overlay is omitted; the production start command must include the overlay.
 
@@ -96,6 +101,7 @@ The local-auth tables are:
 ```text
 security_local_accounts
 security_local_sessions
+security_trusted_devices
 ```
 
 Identities, memberships, roles and audit records remain in the existing security tables.
@@ -160,7 +166,9 @@ For the offline bundle, also include `infrastructure/offline/compose.central.off
 - access tokens from a revoked session are rejected immediately;
 - five failed password attempts lock the account for five minutes by default;
 - passwords and refresh tokens are never written to audit snapshots;
-- organization and role authorization remain server-side.
+- organization and role authorization remain server-side;
+- an open live stream re-checks its session, rights and Google binding every 15 seconds and is closed when any of them is gone;
+- when the operator opted in on an HTTPS entry, a [remembered browser](trusted-browser-sessions.md) obtains a new short session without a sign-in until its absolute limit. Its secret is in an `HttpOnly` cookie and is never stored in `sessionStorage` or `localStorage`.
 
 ## Password recovery
 
@@ -179,7 +187,7 @@ docker compose \
   --password-file /run/operator-password
 ```
 
-Password reset revokes every active refresh session for that account. Existing access JWTs are rejected through their revoked `sid`.
+Password reset revokes every active refresh session and every remembered browser for that account. Existing access JWTs are rejected through their revoked `sid`.
 
 ## Emergency session revocation
 
@@ -192,6 +200,8 @@ docker compose \
   python -m app.security.local_cli revoke-sessions \
   --username administrator
 ```
+
+This also ends the remembered browsers of that account. `revoke-trusted-devices --username <name>` or `--all` ends remembered browsers and the sessions opened from them, and leaves other sessions alone.
 
 ## Key rotation
 
@@ -217,6 +227,8 @@ Back up together:
 
 A database restore without the matching signing key preserves accounts but invalidates existing access tokens. A key restore without the matching database cannot restore refresh sessions or memberships.
 
+After restoring the database from a backup, set `AUTH_LOCAL_TRUSTED_DEVICE_NOT_BEFORE` to the restore time before starting the service. A remembered browser that was revoked after the backup would otherwise be trusted again until its original limit.
+
 ## Rollback
 
 Rollback must preserve PostgreSQL volumes. Never use `docker compose down -v`.
@@ -234,3 +246,5 @@ Rolling back to a version before ADR 0009 disables local login endpoints and doe
 - [ ] Audit records identify provider `nexolab-local` and the local actor subject.
 - [ ] PostgreSQL and signing keys are present in the controlled backup set.
 - [ ] No password, token or private key appears in Git, logs or artifacts.
+- [ ] Revoking a session closes its open live stream within 15 seconds.
+- [ ] With the remembered-browser policy on: the checks in [the release plan](../operations/trusted-browser-release-plan.md#acceptance-on-the-site).

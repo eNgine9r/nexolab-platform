@@ -1,3 +1,22 @@
+## 2026-12-15 — Remembered browsers prepared, not installed (#2505)
+
+An operator reported signing in again after idle time. **The cause on the site is unconfirmed.** The only site evidence readable without credentials is a 10-minute log window that shows a healthy session. The code of `main` gives three causes, and each is reproduced in a test:
+
+- both tokens live only in the tab, so a closed browser has nothing to continue with;
+- the server session ends after 8 idle hours;
+- by the repository policy the Google gate cookie ends after 2 idle hours.
+
+The change adds an opt-in remembered browser ([ADR 0015](../docs/adr/0015-remembered-browsers-for-local-sign-in.md), Proposed). A random rotating secret is kept in an `HttpOnly` host-only cookie and its hash in PostgreSQL, bound to the account, the HTTPS entry address and the way the operator signed in. The limit is absolute from the explicit sign-in and is 30 days at most. The policy is off (`AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=0`) until the owner sets it.
+
+- **Service.** Migration `20261215_0047` is additive and reversible. One atomic exchange rotates the secret and opens a short session. Sign-out, the device list, password reset, disabling an account and operator commands end trust on the server. An open WebSocket now re-checks its session, rights and Google binding every 15 seconds.
+- **Frontend.** The choice on the sign-in form and once after Google sign-in, restore on a cold start and after the short session ends, «Немає зв’язку» with an automatic retry, and «Мої пристрої» next to sign-out.
+- **Gateways.** The Google gateway relays only the device cookie, only on its routes, and signs a device assertion. The LAN gateway needs no change. Plain HTTP keeps the ordinary session and says why.
+- **Checks.** 60 new service tests passed locally on SQLite, with the 25 existing local-auth, Google bridge, WebSocket and user-admin tests. The gateway relay and gateway tests passed locally. The PostgreSQL race and migration, the component tests and the Chromium profile restart run only in CI: see the pull request for the exact head.
+
+**Nothing is installed.** The Raspberry Pi, its backend, database, gateways and hardware are unchanged. [Security record](../docs/security/trusted-browser-sessions.md) and [check and rollback plan](../docs/operations/trusted-browser-release-plan.md).
+
+Still open. The trust period and the Google gate lifetime are owner decisions. With the 2-hour gate a remembered browser still needs one Google action after 2 idle hours, so «no action after a night» stays open on the Google entry. Unverified: a sign-in after a night on the site, real Google sign-in, WebKit, a physical phone, a browser that blocks cookies and LAN with the WAN disconnected (A6). A frontend release of this work must be built from a tree that also contains the installed `29de6cb2`, which `main` does not.
+
 ## 2026-12-15 — Shared frontend and direct door controls (#2499, #2503)
 
 The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026.

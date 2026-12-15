@@ -14994,6 +14994,45 @@
       "depends_on": [
         2288
       ]
+    },
+    {
+      "issue": 2505,
+      "title": "Remember a personal browser and restore access to monitoring after idle time",
+      "priority": "high",
+      "branch": "feat/2505-trusted-browser-sessions",
+      "lifecycle": "review",
+      "depends_on": [],
+      "scope": "Opt-in remembered browser for local sign-in (ADR 0015, Proposed): a rotating secret in an HttpOnly host-only cookie, its hash and binding in PostgreSQL, an absolute limit of at most 30 days, the device list and revocation, restore in the UI, and the cookie contract at the gateways. Switched off by default. No installation, no gateway or account change, no hardware.",
+      "permitted_paths": [
+        "src/features/security/",
+        "src/components/security/",
+        "src/app/login/",
+        "src/hooks/use-dashboard-security.ts",
+        "src/components/dashboard/topbar.tsx",
+        "src/components/dashboard/security-gate.tsx",
+        "services/telemetry-service/app/security/",
+        "services/telemetry-service/app/live_api.py",
+        "services/telemetry-service/app/model_registry.py",
+        "services/telemetry-service/migrations/versions/",
+        "services/telemetry-service/tests/",
+        "infrastructure/external-access/",
+        "infrastructure/compose/compose.local-auth.yaml",
+        "infrastructure/compose/.env.central.example",
+        "scripts/run-offline-auth-acceptance.sh",
+        "e2e/",
+        "tests/",
+        "docs/adr/",
+        "docs/security/",
+        "docs/operations/",
+        ".project/"
+      ],
+      "evidence": {
+        "checks": {
+          "local": "60 new Telemetry Service tests on SQLite and 25 existing auth tests passed. Gateway relay and gateway tests passed. Check exact-head CI in the PR for PostgreSQL, component tests and the Chromium profile restart.",
+          "site": "Unverified. The cause of the reported sign-ins is unconfirmed. Real Google sign-in, WebKit, a physical phone and LAN without the WAN are not verified."
+        },
+        "release": "Nothing installed. The policy is off until AUTH_LOCAL_TRUSTED_DEVICE_SECONDS is set. See docs/operations/trusted-browser-release-plan.md. A frontend release must also contain the installed 29de6cb2."
+      }
     }
   ],
   "maintenance_actions": [

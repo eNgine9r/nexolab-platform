@@ -33,6 +33,7 @@ type Props = {
 type View =
   | { state: "loading" }
   | { state: "offline" }
+  | { state: "unsupported" }
   | { state: "unauthenticated" }
   | { state: "ready"; list: DeviceList };
 
@@ -78,11 +79,10 @@ export function MyDevicesDialog({ apiBaseUrl, organizationId, onClose, onCurrent
 
   const load = useCallback(async () => {
     const result = await loadDeviceList(apiBaseUrl, authenticatedFetch);
-    setView(
-      result.ok
-        ? { state: "ready", list: result.value }
-        : { state: result.reason === "unauthenticated" ? "unauthenticated" : "offline" },
-    );
+    if (result.ok) setView({ state: "ready", list: result.value });
+    else if (result.reason === "unauthenticated") setView({ state: "unauthenticated" });
+    // A server from before this feature has no such list. That is not a lost connection.
+    else setView({ state: result.reason === "not_found" ? "unsupported" : "offline" });
   }, [apiBaseUrl, authenticatedFetch]);
 
   useEffect(() => {
@@ -182,6 +182,11 @@ export function MyDevicesDialog({ apiBaseUrl, organizationId, onClose, onCurrent
           {view.state === "unauthenticated" ? (
             <p role="alert" className="py-6 text-sm text-amber-100">
               Сеанс завершено. Увійдіть ще раз, щоб побачити пристрої.
+            </p>
+          ) : null}
+          {view.state === "unsupported" ? (
+            <p role="status" className="py-6 text-sm text-slate-300">
+              Список пристроїв на цьому сервері ще недоступний.
             </p>
           ) : null}
           {view.state === "offline" ? (

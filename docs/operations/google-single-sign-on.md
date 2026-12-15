@@ -11,6 +11,16 @@
 5. Stage `NEXOLAB_GOOGLE_CLIENT_ID_FILE` (client ID text) and `NEXOLAB_GOOGLE_SIGNING_KEY_FILE` (dedicated Ed25519 private PEM) as protected files for the gateway only. Never reuse Google credentials or the local session signing key. The private key must be owner-only. Mount `AUTH_GOOGLE_BRIDGE_FILE` separately, read-only, to both the gateway and telemetry. Use absolute regular files, root or service ownership, no group/other writes, no links. Keep every file outside Git, UI and logs.
 6. The bridge file is a JSON object with exactly two keys. `public_key` contains the corresponding Ed25519 SPKI public PEM. `bindings` maps each approved decimal Google subject string to one distinct existing local account UUID (also its local identity subject). Obtain the subject in an independently verified operator enrollment, never via an email guess or a value supplied by a browser. Start with the individually approved operator. No automatic registration or permissions changes. Missing bindings deny access. Keep the two mounted views synchronized. Removing a binding must also revoke the local sessions for that operator and close existing connections.
 
+### Remembered browsers behind the gate (#2505)
+
+[ADR 0015](../adr/0015-remembered-browsers-for-local-sign-in.md) lets an operator ask to be remembered on a personal browser. Behind this gateway it works under three rules, all covered by `google-gateway.test.mjs` and `app-relay.test.mjs`.
+
+- **One cookie, on its own routes.** The relay passes `__Host-nexolab_device` to Telemetry Service only on `/api/v1/auth/device/...` and on sign-out, and never to oauth2-proxy or the dashboard. It passes a `Set-Cookie` back only for that name with `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`, no `Domain` and a `Max-Age` of at most 30 days.
+- **The same verified person.** Every state-changing device route carries a signed assertion with the audience `urn:nexolab:google-device`. The service restores a browser only when that person is still bound to the browser's account. Admission by Google alone restores nobody, and another person on a browser that holds the secret ends its trust.
+- **The gate is unchanged.** With `cookie_expire = "2h"` a remembered browser still needs one Google action after 2 idle hours; the local session then continues without a second sign-in. Lengthening the gate session for remembered browsers is a separate decision and needs its own policy check in `nexolab_google_oauth_gate.py`. Until then «no action after a night» stays open on this entry.
+
+The existing external gateway on the Raspberry Pi is not in this repository. Whether it passes `Cookie` and `Set-Cookie` on `/api/v1/auth/` was not checked and must be confirmed read-only before the policy is turned on there.
+
 ## Acceptance before any approved switch
 
 - Run the external-access Vitest suite and the Google policy unittest suite. With an isolated local-auth database run the telemetry Google bridge, authorization, refresh and WebSocket tests. Keep the existing offline checks green.

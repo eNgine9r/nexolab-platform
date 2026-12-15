@@ -1,3 +1,15 @@
+## 2026-12-15 — Remembered browsers (#2505)
+
+Prepared and switched off. Nothing below blocks the merge; each item blocks turning the policy on at the site.
+
+- **Owner decision: trust period.** The proposal is 30 days from the explicit sign-in ([ADR 0015](../docs/adr/0015-remembered-browsers-for-local-sign-in.md), open decision 1).
+- **Owner decision: Google gate lifetime.** With `cookie_expire = "2h"` a remembered browser needs one Google action after 2 idle hours. The local password is no longer asked. «No action after a night» stays open on the Google entry until the gate lifetime is decided (open decision 2).
+- **Plain-HTTP LAN entry.** It cannot hold a `Secure` cookie, so it keeps the ordinary session. Remembering there needs TLS on that entry, which is a separate Work Package.
+- **Site evidence.** The cause of the reported sign-ins is unconfirmed. Step 3 of [the acceptance on the site](../docs/operations/trusted-browser-release-plan.md#acceptance-on-the-site) settles it.
+- **Existing external gateway on the Raspberry Pi.** It is not in the repository. Whether it passes `Cookie` and `Set-Cookie` on `/api/v1/auth/` is unverified and must be read before the policy is turned on there.
+- **Unverified:** real Google sign-in and renewal, WebKit, mobile Chromium, a physical phone, a browser that blocks cookies, LAN with the WAN disconnected (A6).
+- **Release dependencies.** The backend carries a migration, so it follows the backend release gates. The frontend must be built from a tree that also contains the installed `29de6cb2`.
+
 ## 2026-12-15 — Shared frontend and direct door controls (#2499, #2503)
 
 The #2499 deployment decision is resolved. The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026. Recovery to 0fb0aa04 is available.

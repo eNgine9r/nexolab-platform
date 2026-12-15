@@ -208,6 +208,15 @@ describe("#2505 «Мої пристрої»", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("does not call an older server a lost connection", async () => {
+    state.load.mockResolvedValue({ ok: false, reason: "not_found" });
+    open();
+
+    expect(await screen.findByText("Список пристроїв на цьому сервері ще недоступний.")).toBeVisible();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Спробувати ще раз" })).toBeNull();
+  });
+
   it("reports a failed revocation instead of pretending it worked", async () => {
     state.revoke.mockResolvedValue({ ok: false, reason: "offline" });
     open();
