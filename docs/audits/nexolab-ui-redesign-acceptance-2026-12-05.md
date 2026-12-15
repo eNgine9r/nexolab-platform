@@ -294,8 +294,12 @@ All of this evidence is on the release `8a162f49`. Nothing is reported yet on `1
     2026-12-14T13:15:52Z.
 - On 2026-12-15 at 05:31:49 UTC, the [door release](../operations/doors-0039/README.md) replaced that UI with
   `f28456d8` / `SG9lEGodrgerwVgLkp0rl` (receipts 1201 and 1202, #2484). The assistant-only package #2475 is retired
-  because it removes the door workspace. The [combined candidate](../operations/contextual-assistant-release-package.md)
-  is separate from the running version. No operator criterion changes status from a build or an anonymous page read.
+  because it removes the door workspace.
+- On 2026-12-15 at 09:03:35 UTC, after the owner's approval, the
+  [combined release](../operations/contextual-assistant-release-package.md) replaced `f28456d8` on LAN and `:443` with
+  `4d811f8e` / `YncOPt5JIelT-87T4OxOA` (receipts 1207 and 1208, #2487). It adds the «AI Асистент» panel and keeps the
+  door workspace. The post-release reads are anonymous: identity, pages, sign-in gate, WebSocket 101 and live
+  telemetry. No operator criterion changes status from a build or an anonymous page read.
 - Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.

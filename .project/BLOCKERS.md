@@ -1,3 +1,15 @@
+## 2026-12-15 — Combined frontend installed (#2487)
+
+**The installation blocker is resolved.** The owner approved, and `4d811f8e` / `YncOPt5JIelT-87T4OxOA` is live on LAN and `:443` (receipts 1207 and 1208).
+
+- **Rollback target.** Keep f28456d8 / SG9lEGodrgerwVgLkp0rl (ZIP 841ebb25…). Never roll back to 052e4b49 or ddcabca8.
+- **Still open.**
+  - Signed-in operator checks of the assistant and the door menu (the package's eight questions).
+  - Phone use and WAN isolation (A6).
+  - Physical commissioning (#2464, #2467).
+  - The LAN inference node decision for #2442.
+- **Inbox.** Removing the superseded ZIP d58b9b78… from the inbox needs a separate approval.
+
 ## 2026-12-15 — Architecture review (#2492)
 
 No site action for #2492. The review leaves 45 risk scenarios for targeted follow-up. Local checks cover selected calculations and replay behavior only. Map coverage cannot establish hardware acceptance, recovery readiness or current deployment. Existing release decisions below remain unchanged.
