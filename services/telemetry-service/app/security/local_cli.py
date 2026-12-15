@@ -15,6 +15,8 @@ from app.model_registry import register_models
 from app.security.authorization import Role
 from app.security.local_repository import LocalAuthRepository
 from app.security.passwords import hash_password
+from app.security.trusted_device_repository import TrustedDeviceRepository
+from app.security.trusted_devices import TrustedDevicePolicy
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -68,6 +70,32 @@ def main(argv: list[str] | None = None) -> int:
                 )
                 print(f"revoked {count} local sessions for {args.username!r}")
                 return 0
+            if args.command == "revoke-trusted-devices":
+                devices = TrustedDeviceRepository(repository.engine)
+                account_id = (
+                    None if args.all else repository.get_account(args.username).id
+                )
+                count = devices.revoke_all(
+                    account_id=account_id,
+                    now=datetime.now(UTC),
+                    reason="operator",
+                )
+                scope = "every account" if args.all else repr(args.username)
+                print(f"revoked {count} remembered browsers for {scope}")
+                return 0
+            if args.command == "purge-trusted-devices":
+                retention = TrustedDevicePolicy.from_environment().retention_seconds
+                devices = TrustedDeviceRepository(repository.engine)
+                total = 0
+                while True:
+                    removed = devices.purge(
+                        now=datetime.now(UTC), retention_seconds=retention
+                    )
+                    total += removed
+                    if removed == 0:
+                        break
+                print(f"purged {total} ended remembered-browser records")
+                return 0
         finally:
             database.dispose()
     except (OSError, RuntimeError, ValueError) as error:
@@ -107,6 +135,19 @@ def _parser() -> argparse.ArgumentParser:
 
     revoke = subcommands.add_parser("revoke-sessions", help="revoke every refresh session for an account")
     revoke.add_argument("--username", required=True)
+
+    devices = subcommands.add_parser(
+        "revoke-trusted-devices",
+        help="revoke remembered browsers and their sessions for one account or for all",
+    )
+    scope = devices.add_mutually_exclusive_group(required=True)
+    scope.add_argument("--username")
+    scope.add_argument("--all", action="store_true")
+
+    subcommands.add_parser(
+        "purge-trusted-devices",
+        help="delete remembered-browser records that ended before the retention period",
+    )
     return parser
 
 

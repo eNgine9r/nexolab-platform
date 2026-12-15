@@ -19,6 +19,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 SESSION_AUDIENCE = "urn:nexolab:google-session"
 REFRESH_AUDIENCE = "urn:nexolab:google-refresh"
 SOCKET_AUDIENCE = "urn:nexolab:google-socket"
+DEVICE_AUDIENCE = "urn:nexolab:google-device"
 ASSERTION_HEADER = "X-Nexolab-Google-Assertion"
 _MAX_CONFIG_BYTES = 64 * 1024
 _SUBJECT = re.compile(r"[0-9]{1,255}")
@@ -97,6 +98,16 @@ def _read_config(path: str | None) -> tuple[Ed25519PublicKey, dict[str, str]]:
     if pem.replace("\r\n", "\n") not in (canonical, canonical.rstrip("\n")):
         raise ValueError("expected a single public key")
     return key, bindings
+
+
+def read_google_bindings(path: str | None) -> frozenset[str]:
+    """Local accounts the bridge currently binds. Unavailable config binds none."""
+
+    try:
+        _, bindings = _read_config(path)
+    except (OSError, ValueError, TypeError, RecursionError, UnsupportedAlgorithm):
+        raise GoogleBridgeUnavailableError() from None
+    return frozenset(bindings.values())
 
 
 def _segment(encoded: str) -> bytes:

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import asyncio
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -11,7 +13,11 @@ from app.delivery import PersistedTelemetryReadModel
 from app.live import OVERFLOW, SHUTDOWN, LiveTelemetryFilter, LiveTelemetryHub
 from app.security.authorization import Permission
 from app.security.dependencies import SecurityDependencies
-from app.security.google_bridge import ASSERTION_HEADER, GoogleBridgeError
+from app.security.google_bridge import (
+    ASSERTION_HEADER,
+    GoogleAccessDeniedError,
+    GoogleBridgeError,
+)
 from app.security.local_service import LocalAuthService
 from app.state import RuntimeState
 
@@ -47,7 +53,14 @@ async def _authenticate_websocket(
     *,
     timeout_seconds: float,
     local_auth_service: LocalAuthService | None = None,
-) -> bool:
+) -> Callable[[], None] | None:
+    """Authenticate the first frame.
+
+    Returns None after closing a refused socket. Otherwise returns the check
+    to repeat while the socket stays open, so a revoked session, a removed
+    right or a removed Google binding ends the stream too (#2505).
+    """
+
     assertions = websocket.headers.getlist(ASSERTION_HEADER)
     if assertions and (
         len(assertions) != 1
@@ -56,12 +69,12 @@ async def _authenticate_websocket(
         or not security_dependencies.authentication_required
     ):
         await websocket.close(code=1008, reason="access denied")
-        return False
+        return None
     if (
         security_dependencies is None
         or not security_dependencies.authentication_required
     ):
-        return True
+        return _no_recheck
 
     try:
         payload = await asyncio.wait_for(
@@ -77,9 +90,9 @@ async def _authenticate_websocket(
             }
         )
         await websocket.close(code=1008, reason="authentication timeout")
-        return False
+        return None
     except WebSocketDisconnect:
-        return False
+        return None
     except Exception:
         await websocket.send_json(
             {
@@ -89,7 +102,7 @@ async def _authenticate_websocket(
             }
         )
         await websocket.close(code=1008, reason="invalid authentication payload")
-        return False
+        return None
 
     if not isinstance(payload, dict) or payload.get("type") != "authenticate":
         await websocket.send_json(
@@ -100,7 +113,7 @@ async def _authenticate_websocket(
             }
         )
         await websocket.close(code=1008, reason="authentication required")
-        return False
+        return None
 
     access_token = payload.get("access_token")
     organization_id = payload.get("organization_id")
@@ -113,7 +126,7 @@ async def _authenticate_websocket(
             }
         )
         await websocket.close(code=1008, reason="authentication required")
-        return False
+        return None
     if not isinstance(organization_id, str) or not organization_id.strip():
         await websocket.send_json(
             {
@@ -123,10 +136,10 @@ async def _authenticate_websocket(
             }
         )
         await websocket.close(code=1008, reason="organization required")
-        return False
+        return None
 
     try:
-        authorized = security_dependencies.authorize_credentials(
+        authorized, recheck_session = security_dependencies.authorize_stream(
             f"Bearer {access_token.strip()}",
             organization_id.strip(),
             Permission.READ_TELEMETRY,
@@ -139,7 +152,7 @@ async def _authenticate_websocket(
             )
     except GoogleBridgeError:
         await websocket.close(code=1008, reason="access denied")
-        return False
+        return None
     except HTTPException as error:
         code, message = _http_error(error)
         await websocket.send_json(
@@ -150,7 +163,7 @@ async def _authenticate_websocket(
             }
         )
         await websocket.close(code=1008, reason="access denied")
-        return False
+        return None
 
     await websocket.send_json(
         {
@@ -159,7 +172,20 @@ async def _authenticate_websocket(
             "organization_id": authorized.principal.organization_id,
         }
     )
-    return True
+    if not assertions or local_auth_service is None:
+        return recheck_session
+    subject = authorized.principal.subject
+
+    def recheck_gateway_session() -> None:
+        recheck_session()
+        if not local_auth_service.google_binding_active(subject):
+            raise GoogleAccessDeniedError()
+
+    return recheck_gateway_session
+
+
+def _no_recheck() -> None:
+    return None
 
 
 async def _wait_for_websocket_disconnect(websocket: WebSocket) -> None:
@@ -185,6 +211,7 @@ def create_live_router(
     resume_limit: int,
     security_dependencies: SecurityDependencies | None = None,
     local_auth_service: LocalAuthService | None = None,
+    session_recheck_seconds: float = 15.0,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/v1/telemetry", tags=["telemetry-live"])
     read_model = PersistedTelemetryReadModel(database)
@@ -196,13 +223,15 @@ def create_live_router(
         alarm = params.get("alarm")
 
         await websocket.accept()
-        if not await _authenticate_websocket(
+        recheck_session = await _authenticate_websocket(
             websocket,
             security_dependencies,
             timeout_seconds=auth_timeout_seconds,
             local_auth_service=local_auth_service,
-        ):
+        )
+        if recheck_session is None:
             return
+        recheck_at = time.monotonic() + session_recheck_seconds
 
         if quality is not None and quality not in ALLOWED_QUALITIES:
             await websocket.send_json(
@@ -278,6 +307,24 @@ def create_live_router(
                     state.increment("websocket_resume_total")
 
             while True:
+                if recheck_session is not _no_recheck and time.monotonic() >= recheck_at:
+                    try:
+                        await asyncio.to_thread(recheck_session)
+                    except (HTTPException, GoogleBridgeError):
+                        await send(
+                            {
+                                "type": "error",
+                                "code": "websocket_session_ended",
+                                "detail": "The session behind this connection has ended",
+                            }
+                        )
+                        await websocket.close(code=1008, reason="session ended")
+                        return
+                    except Exception:  # noqa: BLE001 - an unverifiable session must not keep streaming
+                        await websocket.close(code=1011, reason="session check unavailable")
+                        return
+                    recheck_at = time.monotonic() + session_recheck_seconds
+
                 queue_task = asyncio.create_task(client.queue.get())
                 done, _ = await asyncio.wait(
                     {disconnect_task, queue_task},

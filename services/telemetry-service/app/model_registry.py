@@ -169,3 +169,6 @@ def register_models() -> None:
     assert _local_security_models.SecurityLocalSession.__tablename__ == (
         "security_local_sessions"
     )
+    assert _local_security_models.SecurityTrustedDevice.__tablename__ == (
+        "security_trusted_devices"
+    )

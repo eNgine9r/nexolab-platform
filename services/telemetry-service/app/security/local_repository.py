@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 from app.db import Database
 from app.security.authentication import VerifiedIdentityClaims
 from app.security.authorization import LEGACY_ROLES, GRANTABLE_PERMISSIONS, Role, effective_permissions
-from app.security.local_models import SecurityLocalAccount, SecurityLocalSession
+from app.security.local_models import (
+    SecurityLocalAccount,
+    SecurityLocalSession,
+    SecurityTrustedDevice,
+)
 from app.security.models import (
     SecurityIdentity,
     SecurityMembershipPermission,
@@ -75,6 +79,10 @@ class LocalSessionRecord:
 class LocalAuthRepository:
     def __init__(self, database: Database) -> None:
         self._engine = database.engine
+
+    @property
+    def engine(self):  # noqa: ANN201 - SQLAlchemy Engine, shared with the device store
+        return self._engine
 
     def bootstrap_account(
         self,
@@ -264,6 +272,7 @@ class LocalAuthRepository:
         user_agent: str | None,
         now: datetime,
         assertion_id: str | None = None,
+        sign_in_method: str | None = None,
     ) -> str:
         # The database primary key consumes a signed assertion exactly once,
         # including concurrent exchanges on different workers and after logout.
@@ -293,6 +302,7 @@ class LocalAuthRepository:
                         revoked_at=None,
                         source_ip=bounded(source_ip, 64),
                         user_agent=bounded(user_agent, 512),
+                        sign_in_method=sign_in_method,
                     )
                 )
                 if assertion_id is not None:
@@ -389,7 +399,9 @@ class LocalAuthRepository:
         recovery_hashes: tuple[str, ...] = (),
         recovery_after: datetime | None = None,
         now: datetime,
-    ) -> bool:
+    ) -> str | None:
+        """Revoke the session that owns the token and return its id."""
+
         with Session(self._engine) as session:
             with session.begin():
                 local_session = session.scalar(
@@ -410,10 +422,10 @@ class LocalAuthRepository:
                         .with_for_update()
                     )
                 if local_session is None:
-                    return False
+                    return None
                 if local_session.revoked_at is None:
                     local_session.revoked_at = now
-                return True
+                return local_session.id
 
     def validate_access_session(
         self,
@@ -480,6 +492,7 @@ class LocalAuthRepository:
                 )
                 for local_session in sessions:
                     local_session.revoked_at = now
+                revoke_account_devices(session, account.id, now, "password_reset")
 
     def revoke_all_sessions(self, *, username: str, now: datetime) -> int:
         account = self.get_account(username)
@@ -495,6 +508,8 @@ class LocalAuthRepository:
                 for local_session in sessions:
                     local_session.revoked_at = now
                     count += 1
+                # Signing an operator out everywhere also ends remembered browsers.
+                revoke_account_devices(session, account.id, now, "sessions_revoked")
         return count
 
     @staticmethod
@@ -516,6 +531,28 @@ class LocalAuthRepository:
                 raise LocalSessionInvalidError("local session idle timeout expired")
         if not account.is_active or not identity.is_active:
             raise LocalSessionInvalidError("local account is inactive")
+
+
+def revoke_account_devices(
+    session: Session,
+    account_id: str,
+    now: datetime,
+    reason: str,
+) -> int:
+    """Revoke every remembered browser of an account in the caller's transaction (#2505)."""
+
+    rows = session.scalars(
+        select(SecurityTrustedDevice)
+        .where(
+            SecurityTrustedDevice.account_id == account_id,
+            SecurityTrustedDevice.revoked_at.is_(None),
+        )
+        .with_for_update()
+    ).all()
+    for row in rows:
+        row.revoked_at = now
+        row.revoked_reason = reason[:32]
+    return len(rows)
 
 
 def _bound_account(
@@ -580,6 +617,9 @@ def _account_record(
         failed_login_count=account.failed_login_count,
         locked_until=_as_utc(account.locked_until),
     )
+
+
+account_record = _account_record
 
 
 def _as_utc(value: datetime | None) -> datetime | None:

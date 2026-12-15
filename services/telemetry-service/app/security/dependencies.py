@@ -147,6 +147,54 @@ class SecurityDependencies:
             )
         return AuthorizedRequest(identity_id=identity_id, principal=principal)
 
+    def authorize_stream(
+        self,
+        authorization: str | None,
+        selected_organization_id: str | None,
+        permission: Permission,
+    ) -> tuple[AuthorizedRequest, Callable[[], None]]:
+        """Authorize a long-lived connection and return a check to repeat on it.
+
+        A socket outlives the five-minute access token by design, so the check
+        ignores token expiry. It re-reads what the server can change meanwhile:
+        the local session and account, the membership and the permission. It
+        raises the same HTTP errors as a fresh request (#2505).
+        """
+
+        authorized = self.authorize_credentials(
+            authorization, selected_organization_id, permission
+        )
+        if self._mode == "disabled":
+            return authorized, lambda: None
+        claims = self._verify(authorization)
+        organization_id = authorized.principal.organization_id
+
+        def recheck() -> None:
+            if self._mode == "local":
+                assert self._local_session_validator is not None
+                try:
+                    self._local_session_validator(claims)
+                except LocalSessionInvalidError as error:
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail={"code": error.code, "message": str(error)},
+                    ) from error
+            try:
+                _, principal = self._repository.resolve_principal(
+                    claims, organization_id=organization_id
+                )
+            except (IdentityNotProvisionedError, OrganizationMembershipNotFoundError) as error:
+                raise _forbidden(error.code, str(error)) from error
+            decision = authorize(
+                principal, permission, resource_organization_id=organization_id
+            )
+            if not decision.allowed:
+                raise _forbidden(
+                    decision.code, f"permission {permission.value!r} is required"
+                )
+
+        return authorized, recheck
+
     def authorize_identity(
         self,
         identity_id: str,
