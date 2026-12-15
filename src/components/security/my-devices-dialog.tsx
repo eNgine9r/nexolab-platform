@@ -204,13 +204,16 @@ export function MyDevicesDialog({ apiBaseUrl, organizationId, onClose, onCurrent
             <ul className="space-y-2" aria-label="Пристрої та сеанси">
               {list.items.map((entry) => {
                 const title = entryTitle(entry);
-                const Icon = MOBILE_PLATFORMS.has(entry.platform ?? "") ? Smartphone : Laptop;
                 return (
                   <li
                     key={`${entry.kind}:${entry.id}`}
                     className="flex flex-wrap items-start gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3"
                   >
-                    <Icon className="mt-0.5 size-5 shrink-0 text-cyan-300" aria-hidden="true" />
+                    {MOBILE_PLATFORMS.has(entry.platform ?? "") ? (
+                      <Smartphone className="mt-0.5 size-5 shrink-0 text-cyan-300" aria-hidden="true" />
+                    ) : (
+                      <Laptop className="mt-0.5 size-5 shrink-0 text-cyan-300" aria-hidden="true" />
+                    )}
                     <div className="min-w-0 flex-1 text-xs leading-5 text-slate-300">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
                         <span>{title}</span>

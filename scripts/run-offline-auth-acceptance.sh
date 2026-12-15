@@ -52,6 +52,9 @@ export AUTH_LOCAL_ACCESS_TOKEN_SECONDS="300"
 export AUTH_LOCAL_REFRESH_TOKEN_SECONDS="3600"
 export AUTH_LOCAL_MAX_FAILED_ATTEMPTS="5"
 export AUTH_LOCAL_LOCKOUT_SECONDS="60"
+# #2505: the remembered-browser policy is on in this stack, so the browser specs can prove both that
+# plain HTTP gets no secret and that an HTTPS entry keeps one across a browser restart.
+export AUTH_LOCAL_TRUSTED_DEVICE_SECONDS="2592000"
 
 export NEXOLAB_LOCAL_AUTH_ORGANIZATION_ID="$AUTH_DEFAULT_ORGANIZATION_ID"
 export NEXOLAB_LOCAL_AUTH_VIEWER_USERNAME="viewer"
