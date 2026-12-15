@@ -1,3 +1,7 @@
+## 2026-12-15 — Combined frontend (#2487)
+
+**No installation authorised.** Keep f28456d8 on the monitoring Pi. The assistant-only ZIP d58b9b78… (#2475) would remove the door workspace. Retire its approval request. The [new candidate](../docs/operations/contextual-assistant-release-package.md) is separate. Recheck exact-head results, live identity and rollback to f28456d8 before a separate owner decision for the combined ZIP. Signed-in site checks, WAN isolation and physical commissioning remain open. #2442 requires a separate decision on the optional LAN inference node.
+
 ## 2026-12-15 — Archify developer review (#2485)
 
 Local Chrome was unavailable. The dedicated workflow verified both maps on a hosted runner (49482719093). No site changes are required. Raw source reports stay private. The separate doors commissioning and backup decisions below remain in force. The older #2475 package is a regression control only.
@@ -8,15 +12,11 @@ No site action for the development workflow. A missing route, door signal or cit
 
 ## 2026-12-15 — Monitoring Pi door release (#2471, #2481, #2483)
 
-**Monitoring installation resolved.** The owner chose a door update without a new backup. The UI and API now run on 0039. The previously proposed 0046 release remains subject to its recovery gates. The assistant-only build would remove the door workspace. Commission the separate stand in #2464 and #2467 only when available and approved. Keep 052e4b49 and 75ceb465 for rollback. Reconcile the recovery image pin before future Backup Lite use. Rebuild any subsequent shared frontend with the door features included.
+**Monitoring installation resolved.** The owner chose a door update without a new backup. The UI and API now run on 0039. The previously proposed 0046 release remains subject to its recovery gates. The assistant-only build would remove the door workspace. Commission the separate stand in #2464 and #2467 only when available and approved. 052e4b49 and 75ceb465 belong to the earlier door installation recovery plan only. Reconcile the recovery image pin before future Backup Lite use. Rebuild any subsequent shared frontend with the door features included.
 
 ## 2026-12-15 — Doors on schema 0039 (#2481, #2471)
 
 The migration release to 0046 remains blocked under ADR 0014. The owner selected a code-only release without a new backup for the doors update. The replacement API preserves 0039. Exact-head CI and monitored activation remain. Do not install the assistant-only frontend over a live door workspace. Reconcile the recovery image pin before a future Backup Lite run. #2464 and #2467 remain open for the separate stand.
-
-## 2026-12-15 — Contextual AI Assistant release (E11)
-
-The consolidated frontend `ddcabca8` / `2NNicSy7KUkftGUuPIiDc` (ZIP `d58b9b78…`) is verified and staged. Its activation needs the owner's approval in words and a decision on the order with the staged doors release (#2471): whichever UI goes second removes the other's features until a combined UI is built. Connecting a local model (#2442) is blocked until the owner decides on the optional LAN inference node; no Pi configuration passes AI-03c.
 
 ## 2026-12-14 — Monitoring Pi staging (#2471)
 

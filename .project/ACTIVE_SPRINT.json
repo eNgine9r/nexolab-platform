@@ -189,6 +189,21 @@
   },
   "work_packages": [
     {
+      "issue": 2487,
+      "title": "Retire the assistant-only update and verify a combined frontend with doors",
+      "branch": "docs/2487-combined-frontend-release",
+      "lifecycle": "completed",
+      "scope": "Release documentation and isolated package verification only. No activation or hardware acceptance.",
+      "depends_on": [],
+      "evidence": {
+        "source": "4d811f8e269cd57e7d86ac7c19fd006bc597ad71",
+        "workflow_run": 49485789366,
+        "artifact": 16853292720,
+        "guide": "docs/operations/contextual-assistant-release-package.md",
+        "rollback_source": "f28456d8a1de909bc1d857d9a4df216c0b757858"
+      }
+    },
+    {
       "issue": 2485,
       "title": "Offline Archify maps and developer review for NEXOLAB",
       "branch": "dev/2485-archify-offline-review",
@@ -350,22 +365,21 @@
       "title": "[P0][AI-06] Answer conditional measurement counts without dropping predicates",
       "branch": "feat/2440-conditional-sample-counts",
       "lifecycle": "review",
-      "scope": "Merged #2447 (3b26da3c, Codex clean on 49823d7b): value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, unread words refused by name. Consolidated release ddcabca8 / build 2NNicSy7KUkftGUuPIiDc (main 3b26da3c with the door merges reverted; evidence PR #2475, 24/24 workflow runs GREEN; ZIP d58b9b78… staged) awaits the owner's approval: docs/operations/contextual-assistant-release-package.md. Site evidence on real readings unverified until the switch. Follow-up #2476 (Celsius range without «температура», «у діапазоні від … до …») merged in #2478 (1e8d91f3) for the next combined UI.",
-      "release_branch": "release/2440-contextual-assistant"
+      "scope": "Merged #2447 (3b26da3c, Codex clean on 49823d7b): value conditions (=, >, ≥, <, ≤, inclusive/exclusive range, ± tolerance, °C), count_temperature_samples over raw readings with the server's interval_statistics identity/time rules, ≤ 125 000 rows per answer, unread words refused by name. Includes #2476 via #2478 (1e8d91f3) in the combined #2487 candidate. Site evidence on real readings remains open."
     },
     {
       "issue": 2441,
       "title": "[P0][AI UX] Global contextual assistant panel across authenticated NEXOLAB pages",
       "branch": "feat/2441-contextual-assistant-panel",
       "lifecycle": "completed",
-      "scope": "Merged #2453 (23dc1581): launcher in the shared top bar, lazy side panel, typed allow-listed PageContext (page, cabinet, sensors, range and time zone, metric), context chips and a switch to ignore them, no request before the first question, answers bound to their context. In the consolidated release ddcabca8 awaiting approval; not deployed."
+      "scope": "Merged #2453 (23dc1581): launcher in the shared top bar, lazy side panel, typed allow-listed PageContext (page, cabinet, sensors, range and time zone, metric), context chips and a switch to ignore them, no request before the first question, answers bound to their context. Included in #2487. No site activation."
     },
     {
       "issue": 2442,
       "title": "[P0][AI-04/11] Connect accepted local model through authenticated same-origin explainer",
       "branch": "feat/2442-local-model-explainer",
       "lifecycle": "blocked",
-      "scope": "Merged #2455 (69ec5a7b): truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only; in the consolidated release ddcabca8. Connecting a model is blocked: AI-03c (#2461) found no configuration that passes under the unchanged limits (Q3_K_M needs ~1077 MiB against MemoryHigh=900M; UD-IQ2_M fits but gives false «no data»). Next step is the owner's decision on the optional LAN inference node (docs/operations/ai-runtime/lan-inference-option.md)."
+      "scope": "Merged #2455 (69ec5a7b): truthful runtime status (absent/no_model/ready/busy/refused/error) via GET /api/assistant/runtime; POST /api/assistant/explain checked against the Telemetry API session and both assistant permissions, bounded facts over loopback only. Included in #2487 without a language model. Connecting a model is blocked: AI-03c (#2461) found no configuration that passes under the unchanged limits (Q3_K_M needs ~1077 MiB against MemoryHigh=900M; UD-IQ2_M fits but gives false «no data»). Next step is the owner's decision on the optional LAN inference node (docs/operations/ai-runtime/lan-inference-option.md)."
     },
     {
       "issue": 2460,

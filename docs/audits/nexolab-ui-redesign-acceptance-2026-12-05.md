@@ -291,10 +291,11 @@ All of this evidence is on the release `8a162f49`. Nothing is reported yet on `1
   - `ad41bb32` / `h3EZdJmhdfh0MZyxPTphp`, monitoring entry (#2444, receipts 1174 and 1175);
   - `c97d16c9` / `AIMkWFI58z2hZ09x2omDA`, operator profile (#2452, receipts 1177 and 1178);
   - `052e4b49` / `tPrfbFJF51dWu7K69_eRA`, compact navigation (#2460, receipts 1186 and 1188), matched on both at
-    2026-12-14T13:15:52Z and still live on 2026-12-15.
-  - None of these reports a criterion above as verified on site.
-  - The next candidate, `ddcabca8` / `2NNicSy7KUkftGUuPIiDc` (contextual assistant), is staged and awaits the owner's
-    approval (`docs/operations/contextual-assistant-release-package.md`).
+    2026-12-14T13:15:52Z.
+- On 2026-12-15 at 05:31:49 UTC, the [door release](../operations/doors-0039/README.md) replaced that UI with
+  `f28456d8` / `SG9lEGodrgerwVgLkp0rl` (receipts 1201 and 1202, #2484). The assistant-only package #2475 is retired
+  because it removes the door workspace. The [combined candidate](../operations/contextual-assistant-release-package.md)
+  is separate from the running version. No operator criterion changes status from a build or an anonymous page read.
 - Two operators on one scheme on the working installation (#2173).
 - Offline operation with the WAN blocked.
 - A walk-through by a laboratory technician, including the 5-second target of A1.
