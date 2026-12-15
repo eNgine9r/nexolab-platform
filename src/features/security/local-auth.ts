@@ -196,6 +196,20 @@ export async function signInWithLocalPassword(
   }
   activateLocalSession(result.value, getSecurityCredentials().organizationId);
   clearSignOutNotice();
+  const previous = readDeviceTrustHint();
+  if (
+    supported &&
+    previous !== "unknown" &&
+    previous &&
+    previous.subject !== result.value.subject &&
+    result.value.device_trust?.status !== "active"
+  ) {
+    // Another operator signed in on a browser that was remembered for someone else, and did not
+    // ask to be remembered. The cookie still belongs to the previous operator: end that trust, so
+    // the next visit does not silently open the previous operator's account.
+    await requestDeviceRoute(normalizedBaseUrl, "/api/v1/auth/device/forget", {});
+    clearDeviceTrustHint();
+  }
   if (!remember) return { ok: true };
   if (!supported) return { ok: true, deviceTrustNotice: "insecure_origin" };
   const notice = await settleDeviceTrust(normalizedBaseUrl, result.value);
@@ -247,8 +261,10 @@ export async function rememberThisDevice(apiBaseUrl: string | null): Promise<Dev
   if (!deviceTrustSupported(normalizedBaseUrl)) return "insecure_origin";
   const snapshot = readBrowserTokenSnapshot();
   if (!snapshot) return "unavailable";
+  // Both tokens: the server remembers a browser only for whoever holds the whole session.
   const response = await requestDeviceRoute(normalizedBaseUrl, "/api/v1/auth/device/remember", {
     accessToken: snapshot.accessToken,
+    body: { refresh_token: snapshot.refreshToken },
   });
   if (!response || response.status !== 200) return "unavailable";
   const trust = parseDeviceTrust(response.body);
@@ -1010,7 +1026,7 @@ async function requestDeviceRestore(normalizedBaseUrl: string): Promise<RestoreA
 async function requestDeviceRoute(
   normalizedBaseUrl: string,
   path: string,
-  options: { accessToken?: string },
+  options: { accessToken?: string; body?: Record<string, string> },
 ): Promise<{ status: number; body: unknown } | null> {
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
@@ -1025,7 +1041,7 @@ async function requestDeviceRoute(
         "Content-Type": "application/json",
         ...(options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : {}),
       },
-      body: "{}",
+      body: JSON.stringify(options.body ?? {}),
       signal: controller.signal,
     });
     return { status: response.status, body: await readJson(response) };

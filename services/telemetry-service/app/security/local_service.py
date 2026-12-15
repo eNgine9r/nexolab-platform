@@ -56,6 +56,7 @@ from app.security.trusted_devices import (
     TrustedDeviceGrant,
     TrustedDevicePolicy,
     device_label,
+    device_reference,
     encode_device_cookie,
 )
 
@@ -451,10 +452,16 @@ class LocalAuthService:
         origin: str | None,
         source_ip: str | None,
         user_agent: str | None,
+        refresh_token: str,
         google_assertion: str | None = None,
         previous_cookie: tuple[str, str] | None = None,
     ) -> TrustedDeviceGrant:
-        """Start remembering the browser of the session that just signed in."""
+        """Start remembering the browser of the session that just signed in.
+
+        The caller proves the whole session: the access token in `claims` and
+        the session's current refresh token. A stolen access token alone
+        cannot turn five minutes of access into a remembered browser.
+        """
 
         if not self._device_policy.enabled:
             raise TrustedDeviceIneligibleError("disabled")
@@ -481,6 +488,7 @@ class LocalAuthService:
             source_ip=source_ip,
             user_agent=user_agent,
             now=datetime.now(UTC),
+            refresh_token_hash=hash_refresh_token(refresh_token),
         )
         if previous_cookie is not None and previous_cookie[0] != grant.device_id:
             self.forget_device(previous_cookie, reason="superseded")
@@ -816,6 +824,7 @@ class LocalAuthService:
         source_ip: str | None,
         user_agent: str | None,
         now: datetime,
+        refresh_token_hash: str | None = None,
     ) -> TrustedDeviceGrant:
         policy = self._device_policy
         secret = secrets.token_urlsafe(48)
@@ -830,6 +839,7 @@ class LocalAuthService:
             now=now,
             trust_seconds=policy.trust_seconds,
             enrollment_window_seconds=policy.enrollment_window_seconds,
+            refresh_token_hash=refresh_token_hash,
         )
         # Opportunistic, bounded housekeeping under the retention policy.
         self._devices.purge(now=now, retention_seconds=policy.retention_seconds, limit=200)
@@ -893,7 +903,9 @@ class LocalAuthService:
                 actor_roles=membership.roles,
                 action=action,
                 entity_type="trusted_device",
-                entity_id=device.id,
+                # Not the row id: the cookie carries that, and whoever may read
+                # the audit log must not learn enough to address a device.
+                entity_id=device_reference(device.id),
                 after_snapshot={
                     "sign_in_method": device.sign_in_method,
                     "trusted_until": device.expires_at.isoformat(),

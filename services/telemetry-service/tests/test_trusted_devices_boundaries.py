@@ -107,18 +107,25 @@ def test_google_browser_is_remembered_and_restored_only_for_the_same_verified_pe
     assert tokens["subject"] == gateway.viewer and "device_trust" not in tokens
 
     # Remembering needs the gateway to vouch for the same person on that request.
-    bare = send(client, REMEMBER, token=tokens["access_token"])
+    proof = {"refresh_token": tokens["refresh_token"]}
+    bare = send(client, REMEMBER, token=tokens["access_token"], json=proof)
     assert bare.json()["reason"] == "gateway_required" and issued_cookie(bare) is None
     other = send(
-        client, REMEMBER, token=tokens["access_token"], headers=device_assertion(gateway, sub=OTHER_SUBJECT)
+        client,
+        REMEMBER,
+        token=tokens["access_token"],
+        json=proof,
+        headers=device_assertion(gateway, sub=OTHER_SUBJECT),
     )
     assert other.status_code == 403 and other.json()["detail"]["code"] == "google_access_denied"
-    wrong_purpose = send(client, REMEMBER, token=tokens["access_token"], headers=gateway.headers())
+    wrong_purpose = send(
+        client, REMEMBER, token=tokens["access_token"], json=proof, headers=gateway.headers()
+    )
     assert wrong_purpose.status_code == 401
     assert devices(gateway) == []
 
     remembered = send(
-        client, REMEMBER, token=tokens["access_token"], headers=device_assertion(gateway)
+        client, REMEMBER, token=tokens["access_token"], json=proof, headers=device_assertion(gateway)
     )
     cookie = issued_cookie(remembered)
     assert remembered.json()["status"] == "active" and cookie

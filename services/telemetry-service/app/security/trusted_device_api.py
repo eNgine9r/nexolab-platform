@@ -54,6 +54,11 @@ class DeviceTrustResponse(BaseModel):
     expires_at: str | None = None
 
 
+class DeviceRememberRequest(BaseModel):
+    # The session's current refresh token: proof of the whole session.
+    refresh_token: str = Field(min_length=32, max_length=1024)
+
+
 class DeviceEntryRevokeRequest(BaseModel):
     kind: Literal["device", "session"]
     id: str = Field(min_length=36, max_length=36)
@@ -152,6 +157,7 @@ def add_trusted_device_routes(
 
     @router.post("/device/remember", response_model=DeviceTrustResponse)
     def device_remember(
+        payload: DeviceRememberRequest,
         request: Request,
         response: Response,
         authorization: str | None = Header(default=None, alias="Authorization"),
@@ -169,6 +175,7 @@ def add_trusted_device_routes(
                 origin=origin,
                 source_ip=request.client.host if request.client is not None else None,
                 user_agent=request.headers.get("User-Agent"),
+                refresh_token=payload.refresh_token,
                 google_assertion=assertions[0] if assertions else None,
                 previous_cookie=previous,
             )

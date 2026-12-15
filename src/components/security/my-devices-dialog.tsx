@@ -133,6 +133,10 @@ export function MyDevicesDialog({ apiBaseUrl, organizationId, onClose, onCurrent
     if (busy) return;
     setBusy("remember");
     setMessage(null);
+    // The request carries the tab's own access token: make sure it is a fresh one first.
+    await Promise.resolve(createRuntimeCredentialProvider(apiBaseUrl, organizationId)()).catch(
+      () => undefined,
+    );
     const notice = await rememberThisDevice(apiBaseUrl).catch(() => "unavailable" as const);
     setMessage(notice ? deviceTrustNoticeText(notice) : "Цей пристрій запам’ятовано.");
     await load();

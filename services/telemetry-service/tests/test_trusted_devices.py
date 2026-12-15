@@ -398,6 +398,10 @@ def test_remembering_stores_a_hash_and_binds_account_address_and_sign_in(stand: 
     with Session(stand.database.engine) as db:
         for event in db.scalars(select(SecurityAuditEvent)):
             assert secret not in str(event.after_snapshot)
+            if event.entity_type == "trusted_device":
+                # Whoever reads the audit log learns neither the secret nor the cookie's device id.
+                assert event.entity_id.startswith("td-") and device_id not in event.entity_id
+                assert device_id not in str(event.after_snapshot)
 
 
 @pytest.mark.parametrize(
@@ -810,8 +814,9 @@ def test_another_operator_cannot_see_or_end_my_devices(stand: Stand) -> None:
     }
     assert allowed(client, mine["access_token"]) and restore(client, cookie).status_code == 200
     for path, method in ((ENTRIES, "GET"), (REVOKE_OTHERS, "POST"), (REMEMBER, "POST")):
-        assert call(client, method, path).status_code == 401
-        assert call(client, method, path, token="not.a.token").status_code == 401
+        body = {"refresh_token": "r" * 64} if path == REMEMBER else None
+        assert call(client, method, path, json=body).status_code == 401
+        assert call(client, method, path, json=body, token="not.a.token").status_code == 401
 
 
 # --- Remember after sign-in, and browsers that drop the cookie -------------------
@@ -820,31 +825,61 @@ def test_another_operator_cannot_see_or_end_my_devices(stand: Stand) -> None:
 def test_remembering_later_needs_a_recent_explicit_sign_in(stand: Stand) -> None:
     client = stand.client()
     tokens, _ = sign_in(client, remember=False)
-    insecure = call(client, "POST", REMEMBER, token=tokens["access_token"], origin="http://testserver")
+    proof = {"refresh_token": tokens["refresh_token"]}
+    insecure = call(
+        client, "POST", REMEMBER, token=tokens["access_token"], json=proof, origin="http://testserver"
+    )
     assert insecure.json() == {"status": "unavailable", "reason": "insecure_origin", "expires_at": None}
     assert device_cookie(insecure) is None
 
-    remembered = call(client, "POST", REMEMBER, token=tokens["access_token"])
+    # A five-minute access token alone must not buy a month: the whole session is required.
+    stolen = call(
+        client, "POST", REMEMBER, token=tokens["access_token"], json={"refresh_token": "x" * 64}
+    )
+    assert stolen.json()["reason"] == "sign_in_required" and device_cookie(stolen) is None
+    assert call(client, "POST", REMEMBER, token=tokens["access_token"]).status_code == 422
+    assert call(client, "POST", REMEMBER, json=proof).status_code == 401
+    assert stand.devices() == []
+
+    remembered = call(client, "POST", REMEMBER, token=tokens["access_token"], json=proof)
     cookie = device_cookie(remembered)
     assert remembered.json()["status"] == "active" and cookie
-    assert call(client, "POST", REMEMBER, token=tokens["access_token"]).json()["reason"] == (
-        "already_remembered"
-    )
+    assert call(client, "POST", REMEMBER, token=tokens["access_token"], json=proof).json()[
+        "reason"
+    ] == "already_remembered"
 
     # A session that the cookie opened is not an explicit sign-in.
     restored = restore(client, cookie).json()
+    opened = call(
+        client,
+        "POST",
+        REMEMBER,
+        token=restored["access_token"],
+        json={"refresh_token": restored["refresh_token"]},
+    )
+    assert opened.json()["reason"] in {"sign_in_required", "already_remembered"}
     call(client, "POST", REVOKE, token=restored["access_token"], json={
         "kind": "device", "id": cookie.split(".")[1],  # type: ignore[union-attr]
     })
     late, _ = sign_in(client, remember=False)
     stand.age(901)
-    assert call(client, "POST", REMEMBER, token=late["access_token"]).json()["reason"] == (
-        "sign_in_too_old"
-    )
+    assert call(
+        client,
+        "POST",
+        REMEMBER,
+        token=late["access_token"],
+        json={"refresh_token": late["refresh_token"]},
+    ).json()["reason"] == "sign_in_too_old"
     # The limit counts from the sign-in, not from the later request.
     recent, _ = sign_in(client, remember=False)
     stand.age(600)
-    granted = call(client, "POST", REMEMBER, token=recent["access_token"])
+    granted = call(
+        client,
+        "POST",
+        REMEMBER,
+        token=recent["access_token"],
+        json={"refresh_token": recent["refresh_token"]},
+    )
     header = next(h for h in granted.headers.get_list("set-cookie") if h.startswith(DEVICE_COOKIE))
     assert int(header.split("Max-Age=")[1].split(";")[0]) <= THIRTY_DAYS - 600
 

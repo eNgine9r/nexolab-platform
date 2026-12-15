@@ -8,6 +8,7 @@ in the operator's own device list.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import threading
 import time
@@ -118,6 +119,13 @@ def same_origin_fetch(site: str | None) -> bool:
     """Browsers that send Fetch Metadata must report a same-origin request."""
 
     return site is None or site == "same-origin"
+
+
+def device_reference(device_id: str) -> str:
+    """Stable, non-reversible name of a device for the audit log."""
+
+    digest = hashlib.sha256(b"nexolab-trusted-device-reference-v1\0" + device_id.encode("utf-8"))
+    return "td-" + digest.hexdigest()[:32]
 
 
 def encode_device_cookie(device_id: str, secret: str) -> str:

@@ -106,7 +106,7 @@ python -m app.security.local_cli purge-trusted-devices
 
 ### Audit
 
-Three actions are written to the immutable audit log with entity type `trusted_device`: `security.trusted_device.issued`, `.restored` and `.revoked` (with the reason: `logout`, `user`, `revoke_others`, `superseded`, `not_stored`, `reuse_detected`, `identity_changed`, `password_reset`, `sessions_revoked`, `account_disabled`, `forgotten`, `operator`). The secret and its hash are never written.
+Three actions are written to the immutable audit log with entity type `trusted_device`: `security.trusted_device.issued`, `.restored` and `.revoked` (with the reason: `logout`, `user`, `revoke_others`, `superseded`, `not_stored`, `reuse_detected`, `identity_changed`, `password_reset`, `sessions_revoked`, `account_disabled`, `forgotten`, `operator`). The secret and its hash are never written. The entity id is a one-way reference (`td-…`), not the identifier carried in the cookie, so reading the audit log gives nothing that addresses a device.
 
 ### After restoring PostgreSQL from a backup
 

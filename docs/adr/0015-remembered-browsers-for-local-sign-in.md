@@ -57,6 +57,7 @@ An operator may ask Telemetry Service to remember **one browser profile, for one
   - A browser remembered after Google sign-in is restored only when the gateway vouches for the same person on that request, with a signed assertion of the new audience `urn:nexolab:google-device` checked against the current bridge binding.
   - A gateway identity that differs from the browser's account ends that browser's trust. Admission by Google alone never restores anyone's session.
   - The gateway relays the device cookie only on the device routes and sign-out, never to the identity provider or the dashboard, and passes back only a `Set-Cookie` that kept every attribute.
+- **Remembering after sign-in.** The request must carry both tokens of a session that an explicit sign-in created in the last 15 minutes. A stolen 5-minute access token alone cannot be turned into a remembered browser.
 - **Rights.** Roles and organizations are resolved by the server on each request, so a restored session gets the current rights. An account without an active membership is denied with 403 and its cookie is left intact.
 - **Attempts.** Failed restores are limited per device and in total. The limit bounds noise. The secret has at least 256 bits, so guessing it is infeasible with or without the limit.
 

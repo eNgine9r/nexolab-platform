@@ -167,8 +167,14 @@ class TrustedDeviceRepository:
         now: datetime,
         trust_seconds: int,
         enrollment_window_seconds: int,
+        refresh_token_hash: str | None = None,
     ) -> TrustedDeviceRecord:
-        """Remember the browser of a session that an explicit sign-in just created."""
+        """Remember the browser of a session that an explicit sign-in just created.
+
+        `refresh_token_hash` is required from a caller that proves the session
+        with tokens rather than with the password it has just checked: a
+        five-minute access token alone must not buy a month of access.
+        """
 
         with Session(self._engine, expire_on_commit=False) as session:
             with session.begin():
@@ -198,6 +204,11 @@ class TrustedDeviceRepository:
                 ):
                     raise TrustedDeviceIneligibleError("sign_in_required")
                 if local_session.sign_in_method not in EXPLICIT_METHODS:
+                    raise TrustedDeviceIneligibleError("sign_in_required")
+                if (
+                    refresh_token_hash is not None
+                    and local_session.refresh_token_hash != refresh_token_hash
+                ):
                     raise TrustedDeviceIneligibleError("sign_in_required")
                 signed_in_at = _utc(local_session.created_at)
                 if signed_in_at + timedelta(seconds=enrollment_window_seconds) <= now:

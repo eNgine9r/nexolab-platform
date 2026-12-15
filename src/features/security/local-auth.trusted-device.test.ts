@@ -200,6 +200,42 @@ describe("choosing to remember this browser", () => {
     expect(window.sessionStorage.getItem("nexolab.local-auth.access-token")).toBe("access-1");
   });
 
+  it("ends the previous operator's trust when someone else signs in here without asking to be remembered", async () => {
+    const { auth } = await load();
+    rememberedHint("subject-1");
+    serve({
+      [LOGIN]: tokens("access-2", "refresh-2", { session: "session-2", subject: "subject-2" }),
+      [FORGET]: () => new Response(null, { status: 204 }),
+    });
+
+    expect(await auth.signInWithLocalPassword(API, "engineer", "valid-password")).toEqual({ ok: true });
+
+    expect(paths()).toEqual([LOGIN, FORGET]);
+    expect(calls[1].init?.credentials).toBe("same-origin");
+    expect(window.localStorage.getItem(HINT_KEY)).toBeNull();
+
+    // The same operator signing in again keeps their own remembered browser.
+    rememberedHint("subject-2");
+    serve({ [LOGIN]: tokens("access-3", "refresh-3", { session: "session-3", subject: "subject-2" }) });
+    await auth.signInWithLocalPassword(API, "engineer", "valid-password");
+    expect(paths()).toEqual([LOGIN]);
+    expect(JSON.parse(window.localStorage.getItem(HINT_KEY) ?? "null").subject).toBe("subject-2");
+
+    // A new remembered sign-in replaces the cookie on the server: nothing must be forgotten after it.
+    rememberedHint("subject-1");
+    serve({
+      [LOGIN]: tokens("access-4", "refresh-4", {
+        session: "session-4",
+        subject: "subject-2",
+        deviceTrust: trust(),
+      }),
+      [CONFIRM]: () => json({ stored: true }),
+    });
+    await auth.signInWithLocalPassword(API, "engineer", "valid-password", { rememberDevice: true });
+    expect(paths()).toEqual([LOGIN, CONFIRM]);
+    expect(JSON.parse(window.localStorage.getItem(HINT_KEY) ?? "null").subject).toBe("subject-2");
+  });
+
   it("remembers after a sign-in that had no form, with the session's own token", async () => {
     const { auth } = await load();
     tabSession(300_000);
@@ -209,6 +245,9 @@ describe("choosing to remember this browser", () => {
 
     expect(paths()).toEqual([REMEMBER, CONFIRM]);
     expect(header(calls[0], "Authorization")).toBe("Bearer access-old");
+    // The whole session is the proof, not the short access token alone.
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ refresh_token: "refresh-old" });
+    expect(calls[1].init?.body).toBe("{}");
     expect(JSON.parse(window.localStorage.getItem(HINT_KEY) ?? "null").subject).toBe("subject-1");
 
     serve({ [REMEMBER]: () => json({ status: "unavailable", reason: "sign_in_too_old" }) });
