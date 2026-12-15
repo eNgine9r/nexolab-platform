@@ -85,10 +85,25 @@ class Release:
         require(self.window.revision() == SCHEMA, "SCHEMA_CHANGED")
 
     def check_sessions(self):
-        counts = self.window.psql(
-            "SELECT count(*) FILTER (WHERE state = 'running'), "
-            "count(*) FILTER (WHERE metadata_payload::jsonb ? 'iso23953_door_program') FROM public.test_sessions;"
-        )
+        # A historical record can retain a running flag and old bindings with
+        # no attributable samples. Never change it. Block on any sign of an
+        # active test, even if the old attribution code missed its samples.
+        counts = self.window.psql("""
+            SELECT count(*) FILTER (WHERE state = 'running' AND (
+                started_at IS NULL OR started_at >= now() - interval '30 days'
+                OR updated_at IS NULL OR updated_at >= now() - interval '30 days'
+                OR EXISTS (SELECT FROM session_events e WHERE e.session_id = s.id
+                           AND e.inserted_at >= now() - interval '30 days')
+                OR EXISTS (SELECT FROM telemetry_session_contexts c WHERE c.session_id = s.id)
+                OR EXISTS (
+                    SELECT FROM session_channel_bindings b JOIN telemetry_samples t
+                      ON (t.node_id, t.equipment_id, t.channel_id, t.metric)
+                       = (b.node_id, b.equipment_id, b.channel_id, b.metric)
+                    WHERE b.session_id = s.id AND b.released_at IS NULL
+                      AND t.captured_at >= now() - interval '24 hours')
+            )), count(*) FILTER (WHERE metadata_payload::jsonb ? 'iso23953_door_program')
+            FROM public.test_sessions s;
+        """)
         require(counts == "0|0", "RUNNING_TEST_OR_RESERVED_METADATA")
 
     def check_route(self, live, *, installed):

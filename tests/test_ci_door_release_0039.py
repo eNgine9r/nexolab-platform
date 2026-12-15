@@ -207,8 +207,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.actions, [])
         for call in self.bw.psql.call_args_list:
             sql = call.args[0]
-            self.assertTrue(sql.startswith("SELECT count(*) FILTER (WHERE state = 'running')"))
+            self.assertTrue(sql.strip().startswith("SELECT count(*) FILTER (WHERE state = 'running' AND"))
             self.assertIn("metadata_payload::jsonb ? 'iso23953_door_program'", sql)
+            self.assertIn("session_events e", sql)
+            self.assertIn("telemetry_session_contexts c", sql)
+            self.assertIn("session_channel_bindings b JOIN telemetry_samples t", sql)
             self.assertEqual(sql.count(";"), 1)
 
     def test_rejects_changed_tools_overlay_and_extra_runtime_settings(self):
