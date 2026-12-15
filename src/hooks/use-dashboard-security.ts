@@ -3,8 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { isAccountOperationPending } from "@/features/security/account-operations";
+import { isConnectionLoss } from "@/features/security/connection-loss";
 import { clearAllRefrigerationStructuralCaches } from "@/features/refrigeration/refrigeration-structural-cache";
-import { createRuntimeCredentialProvider, signOut as signOutRuntime } from "@/features/security/auth-runtime";
+import {
+  createRuntimeCredentialProvider,
+  runtimeSessionRestoreState,
+  signOut as signOutRuntime,
+} from "@/features/security/auth-runtime";
 import {
   createAuthenticatedFetch,
   getSecurityCredentials,
@@ -31,11 +36,18 @@ import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
 
 const SECURITY_SESSION_CACHE_KEY = "security:session";
 const SECURITY_SESSION_CACHE = { freshTtlMs: 5_000, staleTtlMs: 5_000, maxEntriesPerScope: 1 } as const;
+// #2505: a lost connection is retried without a sign-in form and without erasing what the browser holds.
+const CONNECTION_RETRY_MS = 15_000;
+// A quick look at another tab is not a return from sleep.
+const RESUME_AFTER_HIDDEN_MS = 30_000;
 
 export type DashboardSecurityState = "demo" | "loading" | "ready" | "unauthenticated" | "forbidden" | "error";
 
 export type DashboardSecurityErrorCode =
-  SecuritySessionErrorCode | "INVALID_CONFIGURATION" | "ORGANIZATION_NOT_AVAILABLE";
+  | SecuritySessionErrorCode
+  | "INVALID_CONFIGURATION"
+  | "ORGANIZATION_NOT_AVAILABLE"
+  | "SESSION_RESTORE_UNAVAILABLE";
 
 export type DashboardSecurityModel = {
   mode: "demo" | "live";
@@ -209,6 +221,14 @@ export function useDashboardSecurity(): DashboardSecurityModel {
     setDiagnostics(null);
   }, []);
 
+  // Re-run the check without replacing what is on screen: used when the page returns from the
+  // background, from sleep or from a network outage.
+  const recheck = useCallback(() => {
+    if (runtime.mode === "demo" || !runtime.apiBaseUrl) return;
+    invalidateMonitoringReadModel(securitySessionScope(runtime.apiBaseUrl), SECURITY_SESSION_CACHE_KEY);
+    setGeneration((value) => value + 1);
+  }, [runtime]);
+
   const retry = useCallback(() => {
     if (runtime.mode === "demo") return;
     if (!runtime.apiBaseUrl) {
@@ -256,6 +276,51 @@ export function useDashboardSecurity(): DashboardSecurityModel {
       window.removeEventListener(SECURITY_CREDENTIALS_UPDATED_EVENT, handleCredentialUpdate);
     };
   }, [clearFailure, runtime.apiBaseUrl, runtime.mode]);
+
+  const connectionLost = state === "error" && isConnectionLoss(errorCode, diagnostics?.httpStatus ?? null);
+
+  useEffect(() => {
+    if (runtime.mode === "demo" || !runtime.apiBaseUrl) return;
+
+    let hiddenAt: number | null = document.visibilityState === "hidden" ? Date.now() : null;
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        hiddenAt = Date.now();
+        return;
+      }
+      const hiddenFor = hiddenAt === null ? 0 : Date.now() - hiddenAt;
+      hiddenAt = null;
+      if (connectionLost || hiddenFor >= RESUME_AFTER_HIDDEN_MS) recheck();
+    };
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      // A page revived from the back-forward cache shows what the previous operator saw. Without
+      // credentials in this tab nothing of it stays on screen while access is checked again.
+      if (!getSecurityCredentials().accessToken) {
+        clearRetainedReadModels();
+        setSession(null);
+        setMembership(null);
+        clearFailure();
+        setState("loading");
+      }
+      recheck();
+    };
+    const timer = connectionLost
+      ? window.setInterval(() => {
+          if (document.visibilityState === "visible") recheck();
+        }, CONNECTION_RETRY_MS)
+      : null;
+
+    window.addEventListener("online", recheck);
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      if (timer !== null) window.clearInterval(timer);
+      window.removeEventListener("online", recheck);
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [clearFailure, connectionLost, recheck, runtime.apiBaseUrl, runtime.mode]);
 
   useEffect(() => {
     if (runtime.mode === "demo" || !runtime.apiBaseUrl) return;
@@ -309,6 +374,24 @@ export function useDashboardSecurity(): DashboardSecurityModel {
           setSession(null);
           setMembership(null);
           const googleRequired = nextError.failure.code === "GOOGLE_SIGN_IN_REQUIRED";
+          const signInRequired = googleRequired || nextError.failure.code === "AUTHENTICATION_REQUIRED";
+          // A remembered browser that could not reach the server, or whose account has lost its
+          // rights, is not asked to sign in: the first is retried, the second is a denial.
+          const restore = signInRequired ? runtimeSessionRestoreState() : "idle";
+          if (restore === "offline") {
+            setError("Немає зв’язку із сервером моніторингу.");
+            setErrorCode("SESSION_RESTORE_UNAVAILABLE");
+            setDiagnostics(nextError.failure.diagnostics);
+            setState("error");
+            return;
+          }
+          if (restore === "forbidden") {
+            setError("Цей обліковий запис не має доступу до моніторингу.");
+            setErrorCode("ACCESS_DENIED");
+            setDiagnostics(nextError.failure.diagnostics);
+            setState("forbidden");
+            return;
+          }
           if (googleRequired && startGoogleHandoffOnce()) {
             setState("loading");
             return;

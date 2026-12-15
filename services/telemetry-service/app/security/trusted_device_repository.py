@@ -40,13 +40,27 @@ class TrustedDeviceError(RuntimeError):
     code = "device_trust_invalid"
 
 
-class TrustedDeviceReuseError(TrustedDeviceError):
-    """A replaced secret came back outside the recovery window; trust is revoked."""
+class TrustedDeviceRevokedError(TrustedDeviceError):
+    """The attempt itself ended the trust. The revocation is already committed."""
+
+    reason = "revoked"
 
     def __init__(self, device: "TrustedDeviceRecord", account: LocalAccountRecord) -> None:
-        super().__init__("trusted device secret was reused")
+        super().__init__(f"trusted device was revoked: {self.reason}")
         self.device = device
         self.account = account
+
+
+class TrustedDeviceReuseError(TrustedDeviceRevokedError):
+    """A replaced secret came back outside the recovery window."""
+
+    reason = "reuse_detected"
+
+
+class TrustedDeviceIdentityChangedError(TrustedDeviceRevokedError):
+    """The gateway vouched for another person on a browser that holds the secret."""
+
+    reason = "identity_changed"
 
 
 class TrustedDeviceLockedError(TrustedDeviceError):
@@ -263,6 +277,7 @@ class TrustedDeviceRepository:
         """
 
         reused: tuple[TrustedDeviceRecord, LocalAccountRecord] | None = None
+        another_person: tuple[TrustedDeviceRecord, LocalAccountRecord] | None = None
         result: DeviceExchange | None = None
         with Session(self._engine, expire_on_commit=False) as session:
             with session.begin():
@@ -304,9 +319,16 @@ class TrustedDeviceRepository:
                 if google_account_id is not None and (
                     google_account_id != account.id or identity.subject != google_account_id
                 ):
-                    raise TrustedDeviceError("gateway identity mismatch")
+                    if device.secret_hash not in (presented_hash, replacement_hash):
+                        raise TrustedDeviceError("gateway identity mismatch")
+                    # The browser holds the secret but Google now vouches for someone
+                    # else: it has changed hands, so its trust ends on the server too.
+                    device.revoked_at = now
+                    device.revoked_reason = TrustedDeviceIdentityChangedError.reason
+                    _revoke_device_sessions(session, (device.id,), now)
+                    another_person = (_record(device), account_record(account, identity))
                 locked_until = _utc(account.locked_until)
-                if locked_until is not None and locked_until > now:
+                if another_person is None and locked_until is not None and locked_until > now:
                     raise TrustedDeviceLockedError(
                         int((locked_until - now).total_seconds()) + 1
                     )
@@ -316,7 +338,9 @@ class TrustedDeviceRepository:
                 # below. It then re-reads the row once and takes the recovery
                 # branch, exactly as it does after waiting for the lock.
                 swapped = False
-                if device.secret_hash == presented_hash:
+                if another_person is not None:
+                    pass
+                elif device.secret_hash == presented_hash:
                     swapped = (
                         session.execute(
                             update(SecurityTrustedDevice)
@@ -335,7 +359,9 @@ class TrustedDeviceRepository:
                         == 1
                     )
                     session.refresh(device)
-                if swapped:
+                if another_person is not None:
+                    pass
+                elif swapped:
                     session_id, derived = self._open_session(
                         session,
                         device,
@@ -390,11 +416,13 @@ class TrustedDeviceRepository:
                     raise TrustedDeviceError("trusted device is revoked")
                 else:
                     device.revoked_at = now
-                    device.revoked_reason = "reuse_detected"
+                    device.revoked_reason = TrustedDeviceReuseError.reason
                     _revoke_device_sessions(session, (device.id,), now)
                     reused = (_record(device), record)
+        # Both are raised after the commit so the revocation is durable.
+        if another_person is not None:
+            raise TrustedDeviceIdentityChangedError(*another_person)
         if reused is not None:
-            # Raised after the commit so the revocation is durable.
             raise TrustedDeviceReuseError(*reused)
         assert result is not None
         return result

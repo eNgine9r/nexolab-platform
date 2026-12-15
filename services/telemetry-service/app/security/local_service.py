@@ -47,7 +47,7 @@ from app.security.trusted_device_repository import (
     TrustedDeviceLockedError,
     TrustedDeviceRecord,
     TrustedDeviceRepository,
-    TrustedDeviceReuseError,
+    TrustedDeviceRevokedError,
 )
 from app.security.trusted_devices import (
     GOOGLE_METHOD,
@@ -552,13 +552,13 @@ class LocalAuthService:
                 source_ip=source_ip,
                 user_agent=user_agent,
             )
-        except TrustedDeviceReuseError as error:
+        except TrustedDeviceRevokedError as error:
             self._record_device_failure(device_id)
             self._audit_device(
                 "security.trusted_device.revoked",
                 error.device,
                 account=error.account,
-                snapshot={"reason": "reuse_detected"},
+                snapshot={"reason": error.reason},
                 source_ip=source_ip,
             )
             raise

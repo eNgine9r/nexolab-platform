@@ -6,6 +6,7 @@ import { EntryStatus, LoginCard } from "@/components/security/login-card";
 import styles from "@/components/security/login-card.module.css";
 import { LoginReturnLink } from "@/components/security/login-return-link";
 import type { SecuritySessionDiagnostics } from "@/features/security/security-session";
+import { isConnectionLoss } from "@/features/security/connection-loss";
 import type { DashboardSecurityErrorCode } from "@/hooks/use-dashboard-security";
 
 type SecurityGateState = "loading" | "unauthenticated" | "forbidden" | "error" | "signout-error";
@@ -18,7 +19,11 @@ type SecurityGateProps = {
   onRetry: () => void;
 };
 
-function gateCopy(state: SecurityGateState, code: DashboardSecurityErrorCode | null) {
+function gateCopy(
+  state: SecurityGateState,
+  code: DashboardSecurityErrorCode | null,
+  connectionLost: boolean,
+) {
   if (state === "signout-error")
     return { title: "Не вдалося завершити вихід. Повторіть спробу.", detail: null };
   if (state === "loading") return { title: "Перевіряємо доступ", detail: null };
@@ -46,6 +51,14 @@ function gateCopy(state: SecurityGateState, code: DashboardSecurityErrorCode | n
       detail: "Перевірте адресу сторінки. Якщо вона правильна, зверніться до адміністратора.",
     };
   }
+  if (connectionLost) {
+    // #2505: no answer is not a reason to sign in again, and the page retries by itself.
+    return {
+      title: "Немає зв’язку",
+      detail:
+        "Перевірте мережу лабораторії або інтернет. Спроба повториться автоматично, щойно зв’язок відновиться.",
+    };
+  }
   return {
     title: "Не вдалося перевірити доступ",
     detail: "Перевірте з’єднання з мережею лабораторії або інтернетом і спробуйте ще раз.",
@@ -53,8 +66,9 @@ function gateCopy(state: SecurityGateState, code: DashboardSecurityErrorCode | n
 }
 
 // Never put server text, hostnames or technical diagnostics on the entry screen.
-export function SecurityGate({ state, errorCode, onRetry }: SecurityGateProps) {
-  const { title, detail } = gateCopy(state, errorCode);
+export function SecurityGate({ state, errorCode, diagnostics, onRetry }: SecurityGateProps) {
+  const connectionLost = state === "error" && isConnectionLoss(errorCode, diagnostics?.httpStatus ?? null);
+  const { title, detail } = gateCopy(state, errorCode, connectionLost);
   const loading = state === "loading";
   const canSignIn = state === "unauthenticated" || state === "forbidden";
 
@@ -77,7 +91,7 @@ export function SecurityGate({ state, errorCode, onRetry }: SecurityGateProps) {
             ))}
           <button type="button" onClick={onRetry} className={canSignIn ? styles.secondary : styles.primary}>
             <RotateCcw aria-hidden="true" className="size-4" />
-            Повторити перевірку
+            {connectionLost ? "Спробувати ще раз" : "Повторити перевірку"}
           </button>
         </div>
       )}

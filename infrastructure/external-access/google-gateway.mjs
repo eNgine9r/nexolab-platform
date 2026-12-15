@@ -4,6 +4,7 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { relayApp, relaySocket } from "./app-relay.mjs";
+import { deviceRoute } from "./device-cookie.mjs";
 import { entries } from "./entry.mjs";
 import { createGoogleVerifier, signAssertion } from "./verified-google.mjs";
 
@@ -248,6 +249,13 @@ async function handle(config, req, res) {
   }
   if (path.startsWith("/api/v1/auth/") && path.endsWith("/")) return fail(res, 404);
   let assertion;
+  // #2505: a remembered browser is restored only for the person Google has just verified. Every
+  // state-changing device route carries that proof; sign-out needs none.
+  const device = deviceRoute(path);
+  if (device && path !== LOGOUT && !read) {
+    if (req.method !== "POST" || req.url !== path) return fail(res, 403);
+    assertion = signAssertion(config.key, user.sub, "urn:nexolab:google-device");
+  }
   if (path === EXCHANGE || path === REFRESH) {
     if (
       req.method !== "POST" ||
@@ -273,6 +281,7 @@ async function handle(config, req, res) {
     origin: config.origin,
     assertion,
     sessionHint: path === SESSION,
+    deviceCookie: device,
   });
 }
 

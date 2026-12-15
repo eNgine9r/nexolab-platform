@@ -155,7 +155,10 @@ describe("SecurityGate", () => {
       />,
     );
 
-    expect(screen.getByRole("heading", { name: "Не вдалося перевірити доступ" })).toBeVisible();
+    // #2505: no answer is «Немає зв’язку» with a retry, never a sign-in link.
+    expect(screen.getByRole("heading", { name: "Немає зв’язку" })).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("Спроба повториться автоматично");
+    expect(screen.getByRole("button", { name: "Спробувати ще раз" })).toBeVisible();
     expect(screen.queryByRole("link")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Доступ обмежено|API|CORS|http|192\.168|SESSION_/);
   });
@@ -188,8 +191,31 @@ describe("SecurityGate", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Повторити перевірку" }));
+    fireEvent.click(screen.getByRole("button", { name: "Спробувати ще раз" }));
 
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["SESSION_RESTORE_UNAVAILABLE", null, true],
+    ["SESSION_API_ERROR", 503, true],
+    ["SESSION_API_ERROR", 429, true],
+    ["SESSION_API_ERROR", 400, false],
+    ["INVALID_RESPONSE", 200, false],
+    ["SESSION_MIXED_CONTENT", null, false],
+  ] as const)("treats %s with status %s as a lost connection: %s", (errorCode, httpStatus, lost) => {
+    render(
+      <SecurityGate
+        state="error"
+        error="internal"
+        errorCode={errorCode}
+        diagnostics={{ ...diagnostics, httpStatus }}
+        onRetry={() => undefined}
+      />,
+    );
+
+    expect(screen.queryByRole("heading", { name: "Немає зв’язку" }) !== null).toBe(lost);
+    expect(screen.getByRole("button").textContent).toBe(lost ? "Спробувати ще раз" : "Повторити перевірку");
+    expect(screen.queryByRole("link")).toBeNull();
   });
 });

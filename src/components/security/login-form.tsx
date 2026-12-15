@@ -1,9 +1,24 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 
 import { signInWithPassword } from "@/features/security/auth-runtime";
+import {
+  deviceTrustNoticeText,
+  INSECURE_ADDRESS_HINT,
+  REMEMBER_HINT,
+  SIGN_OUT_UNCONFIRMED,
+  trustDaysLabel,
+} from "@/features/security/device-trust-copy";
+import {
+  deviceTrustSupported,
+  isSignOutUnconfirmed,
+  loadDeviceTrustPolicy,
+  settlePendingSignOut,
+  type DeviceTrustNotice,
+  type DeviceTrustPolicy,
+} from "@/features/security/local-auth";
 import { replaceAfterLogin, safeLocalReturnTo } from "@/features/security/login-navigation";
 import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
 import { LoginCard } from "./login-card";
@@ -24,12 +39,49 @@ function loginFailure(status: number | null) {
   }
 }
 
+function localApiBaseUrl(): string | null {
+  if (process.env.NEXT_PUBLIC_NEXOLAB_AUTH_PROVIDER?.trim().toLowerCase() !== "local") return null;
+  try {
+    const runtime = getTelemetryRuntimeConfig();
+    return runtime.mode === "live" ? runtime.apiBaseUrl : null;
+  } catch {
+    return null;
+  }
+}
+
+type RememberChoice = { policy: DeviceTrustPolicy; supported: boolean };
+
 export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // #2505: off by default and offered only when the server policy allows it.
+  const [remember, setRemember] = useState(false);
+  const [choice, setChoice] = useState<RememberChoice | null>(null);
+  const [signOutUnconfirmed, setSignOutUnconfirmed] = useState(false);
+  const [trustNotice, setTrustNotice] = useState<DeviceTrustNotice | null>(null);
+
+  useEffect(() => {
+    const apiBaseUrl = localApiBaseUrl();
+    if (!apiBaseUrl) return;
+    const controller = new AbortController();
+    // The address is known only in the browser, after hydration.
+    queueMicrotask(async () => {
+      if (controller.signal.aborted) return;
+      if (isSignOutUnconfirmed()) {
+        setSignOutUnconfirmed(true);
+        void settlePendingSignOut(apiBaseUrl).then((settled) => {
+          if (settled && !controller.signal.aborted) setSignOutUnconfirmed(false);
+        });
+      }
+      const policy = await loadDeviceTrustPolicy(apiBaseUrl, controller.signal);
+      if (controller.signal.aborted || !policy?.enabled) return;
+      setChoice({ policy, supported: deviceTrustSupported(apiBaseUrl) });
+    });
+    return () => controller.abort();
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,8 +92,18 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
     try {
       const runtime = getTelemetryRuntimeConfig();
       const apiBaseUrl = runtime.mode === "live" ? runtime.apiBaseUrl : null;
-      const result = await signInWithPassword(apiBaseUrl, identifier, password);
+      const result =
+        remember && choice?.supported
+          ? await signInWithPassword(apiBaseUrl, identifier, password, { rememberDevice: true })
+          : await signInWithPassword(apiBaseUrl, identifier, password);
       if (result.ok) {
+        const notice = "deviceTrustNotice" in result ? (result.deviceTrustNotice ?? null) : null;
+        if (notice) {
+          // Signed in, but not remembered: say why once, then continue on the operator's action.
+          setTrustNotice(notice);
+          setSubmitting(false);
+          return;
+        }
         replaceAfterLogin(safeLocalReturnTo(returnTo));
         return;
       }
@@ -52,10 +114,35 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
     setSubmitting(false);
   }
 
+  if (trustNotice) {
+    return (
+      <LoginCard>
+        <h1>Вхід виконано</h1>
+        <p role="status" className={styles.intro}>
+          {deviceTrustNoticeText(trustNotice)}
+        </p>
+        <div className={styles.actions}>
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={() => replaceAfterLogin(safeLocalReturnTo(returnTo))}
+          >
+            Продовжити
+          </button>
+        </div>
+      </LoginCard>
+    );
+  }
+
   return (
     <LoginCard>
       <h1>Вхід оператора</h1>
       <form className="mt-6 space-y-5 text-left" onSubmit={submit}>
+        {signOutUnconfirmed ? (
+          <p role="status" className={styles.notice}>
+            {SIGN_OUT_UNCONFIRMED}
+          </p>
+        ) : null}
         <label className="block">
           <span className="mb-2 block text-sm text-slate-200">Логін або email</span>
           <input
@@ -99,6 +186,23 @@ export function LoginForm({ returnTo = "/" }: { returnTo?: string }) {
             </button>
           </div>
         </div>
+        {choice ? (
+          <label className={styles.remember}>
+            <input
+              type="checkbox"
+              checked={remember && choice.supported}
+              disabled={submitting || !choice.supported}
+              aria-describedby="remember-device-hint"
+              onChange={(event) => setRemember(event.target.checked)}
+            />
+            <span>
+              Запам’ятати цей пристрій на {trustDaysLabel(choice.policy.trustDays)}
+              <span id="remember-device-hint" className={styles.hint}>
+                {choice.supported ? REMEMBER_HINT : INSECURE_ADDRESS_HINT}
+              </span>
+            </span>
+          </label>
+        ) : null}
         {error ? (
           <p role="alert" className="text-sm text-rose-200">
             {error}

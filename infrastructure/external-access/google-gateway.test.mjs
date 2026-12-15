@@ -26,7 +26,7 @@ async function listen(t, server) {
   t.onTestFinished(() => server.close());
   return server.address().port;
 }
-async function fixture(t, overrides = {}) {
+async function fixture(t, overrides = {}, applicationCookies = "private=never") {
   const upstream = [];
   const proxy = [];
   const port = await listen(
@@ -35,7 +35,7 @@ async function fixture(t, overrides = {}) {
       upstream.push({ path: req.url, headers: req.headers });
       res
         .writeHead(req.url === "/api/v1/auth/session" ? 401 : 200, {
-          "set-cookie": "private=never",
+          "set-cookie": applicationCookies,
           authorization: "Bearer internal",
         })
         .end("upstream");
@@ -275,6 +275,85 @@ test("only the verified subject can exchange, refresh, or send an authenticated 
   assert.equal(hint.headers["x-nexolab-sso"], "required");
   const logout = await hit("/api/v1/auth/local/logout", headers, "POST");
   assert.ok(logout.headers["set-cookie"].some((line) => line.includes("Max-Age=0")));
+});
+
+test("#2505 the device cookie travels only on device routes, never to the provider, with a device assertion", async (t) => {
+  const device = "__Host-nexolab_device=v1.0f8fad5b-d9cb-469f-a165-70867728950e." + "s".repeat(64);
+  const rotated =
+    "__Host-nexolab_device=v1.0f8fad5b-d9cb-469f-a165-70867728950e." +
+    "r".repeat(64) +
+    "; Max-Age=2591000; Path=/; Secure; HttpOnly; SameSite=Strict";
+  const { hit, upstream, proxy } = await fixture(t, {}, [
+    "private=never",
+    rotated,
+    rotated + "; Domain=lab.invalid",
+  ]);
+  const browser = { ...headers, cookie: cookie + "; " + device + "; private=ignored" };
+
+  for (const path of ["/api/v1/auth/device/restore", "/api/v1/auth/device/remember"]) {
+    const response = await hit(path, { ...browser, "x-nexolab-google-assertion": "forged" }, "POST", "{}");
+    assert.equal(response.status, 200);
+    assert.deepEqual(response.headers["set-cookie"], [rotated]);
+    // The identity provider sees its own cookie only. The application sees the device cookie only.
+    assert.equal(proxy.at(-1).headers.cookie, cookie);
+    const sent = upstream.at(-1).headers;
+    assert.equal(sent.cookie, device);
+    const [h, c, s] = sent["x-nexolab-google-assertion"].split(".");
+    assert.ok(verify(null, Buffer.from(h + "." + c), publicKey, Buffer.from(s, "base64url")));
+    const claims = JSON.parse(Buffer.from(c, "base64url"));
+    assert.equal(claims.sub, sub);
+    assert.equal(claims.aud, "urn:nexolab:google-device");
+  }
+
+  // Reading the policy or the list changes nothing and needs no proof of the person.
+  const listed = await hit("/api/v1/auth/device/entries", { cookie: browser.cookie });
+  assert.equal(listed.status, 200);
+  assert.equal(upstream.at(-1).headers["x-nexolab-google-assertion"], undefined);
+  assert.equal(upstream.at(-1).headers.cookie, device);
+
+  // Sign-out clears the gateway session and lets the application clear its own cookie.
+  const logout = await hit("/api/v1/auth/local/logout", browser, "POST", "{}");
+  assert.equal(upstream.at(-1).headers.cookie, device);
+  assert.equal(upstream.at(-1).headers["x-nexolab-google-assertion"], undefined);
+  assert.ok(
+    logout.headers["set-cookie"].some((line) => line.startsWith(cookie.split("=")[0] + "=; Max-Age=0")),
+  );
+  assert.ok(logout.headers["set-cookie"].includes(rotated));
+  assert.ok(logout.headers["set-cookie"].every((line) => !line.includes("Domain=")));
+
+  // No other route carries the cookie in either direction: not the API, not the dashboard, not refresh.
+  const before = upstream.length;
+  for (const [path, method] of [
+    ["/api/v1/dashboard", "GET"],
+    ["/api/v1/auth/session", "GET"],
+    ["/api/v1/auth/local/refresh", "POST"],
+    ["/api/v1/auth/devices", "GET"],
+    ["/api/v1/auth/device", "GET"],
+    ["/live", "GET"],
+  ]) {
+    const response = await hit(path, browser, method, method === "POST" ? "{}" : "");
+    assert.equal(upstream.at(-1).headers.cookie, undefined, path);
+    assert.equal(response.headers["set-cookie"], undefined, path);
+  }
+  assert.equal(upstream.length, before + 6);
+
+  // A device route is exact: no query, no cross-site caller, no missing gateway session.
+  const count = upstream.length;
+  assert.equal((await hit("/api/v1/auth/device/restore?next=x", browser, "POST", "{}")).status, 403);
+  assert.equal(
+    (await hit("/api/v1/auth/device/restore", { ...browser, origin: "https://other.invalid" }, "POST"))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await hit("/api/v1/auth/device/restore", { ...browser, "sec-fetch-site": "same-site" }, "POST")).status,
+    403,
+  );
+  assert.equal(
+    (await hit("/api/v1/auth/device/restore", { ...headers, cookie: device }, "POST")).status,
+    401,
+  );
+  assert.equal(upstream.length, count);
 });
 
 test("gateway refuses a different signing key or ambiguous operator mapping", (t) => {

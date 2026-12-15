@@ -1,8 +1,11 @@
 import { request } from "node:http";
 import { pipeline } from "node:stream";
+import { requestDeviceCookie, responseDeviceCookies } from "./device-cookie.mjs";
 
 // Only relay the application's end-to-end headers. Never copy browser cookies,
 // identity, proxy or internal middleware headers over the loopback boundary.
+// The single exception is the remembered-browser cookie (#2505), and only when
+// the caller marks the route as one that owns it (`deviceCookie`).
 const REQUEST = new Set([
   "accept",
   "accept-encoding",
@@ -98,7 +101,7 @@ function filter(headers, allowed) {
   return Object.fromEntries(Object.entries(headers).filter(([name]) => allowed.has(name) && !hop.has(name)));
 }
 
-function options(req, { upstream, origin, assertion }, websocket = false) {
+function options(req, { upstream, origin, assertion, deviceCookie }, websocket = false) {
   const target = new URL(upstream);
   const site = new URL(origin);
   if (
@@ -118,6 +121,8 @@ function options(req, { upstream, origin, assertion }, websocket = false) {
     throw new Error("Invalid relay destination");
 
   const headers = filter(req.headers, websocket ? WS_REQUEST : REQUEST);
+  const device = !websocket && deviceCookie === true ? requestDeviceCookie(req.headers.cookie) : undefined;
+  if (device) headers.cookie = device;
   headers.host = site.host;
   headers["x-forwarded-host"] = site.host;
   headers["x-forwarded-proto"] = "https";
@@ -152,6 +157,11 @@ export function relayApp(req, res, config) {
       }
       if (reply.statusCode === 401 && config.sessionHint === true) {
         headers["x-nexolab-sso"] = "required";
+      }
+      if (config.deviceCookie === true) {
+        // Added to the caller's own cookies, never instead of them.
+        const device = responseDeviceCookies(reply.headers["set-cookie"]);
+        if (device.length) res.setHeader("set-cookie", [res.getHeader("set-cookie") ?? [], device].flat());
       }
       res.writeHead(reply.statusCode, headers);
       pipeline(reply, res, () => {});

@@ -15,6 +15,8 @@ const authState = vi.hoisted(() => ({
   apiBaseUrl: "https://api.example.test",
   signOut: vi.fn(),
   credentials: vi.fn(),
+  // #2505: what the last attempt to restore a remembered browser reported.
+  restore: "idle" as "idle" | "offline" | "forbidden",
 }));
 
 vi.mock("@/lib/telemetry/runtime-config", () => ({
@@ -28,6 +30,11 @@ vi.mock("@/lib/telemetry/runtime-config", () => ({
 vi.mock("@/features/security/supabase-auth", () => ({
   createRuntimeCredentialProvider: () => authState.credentials,
   signOut: authState.signOut,
+}));
+
+vi.mock("@/features/security/auth-runtime", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/security/auth-runtime")>()),
+  runtimeSessionRestoreState: () => authState.restore,
 }));
 
 import { useDashboardSecurity } from "./use-dashboard-security";
@@ -88,6 +95,7 @@ describe("useDashboardSecurity", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authState.apiBaseUrl = "https://api.example.test";
+    authState.restore = "idle";
     readModelCache.clearAllMonitoringReadModels();
     refrigerationCache.clearAllRefrigerationStructuralCaches();
     window.localStorage.clear();
@@ -425,5 +433,186 @@ describe("useDashboardSecurity", () => {
     }
     act(() => result.current.selectOrganization("org-2"));
     expect(result.current.membership?.organizationId).toBe("org-2");
+  });
+
+  // #2505 ---------------------------------------------------------------------------------------
+
+  function unauthenticatedResponse(): Response {
+    return new Response(JSON.stringify({ detail: { code: "missing_bearer_token", message: "internal" } }), {
+      status: 401,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+
+  it("does not ask a remembered browser to sign in while the server is unreachable, and retries by itself", async () => {
+    authState.restore = "offline";
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => unauthenticatedResponse())
+      .mockImplementation(async () => sessionResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useDashboardSecurity());
+
+    await waitFor(() => {
+      expect(result.current.state).toBe("error");
+    });
+    expect(result.current.errorCode).toBe("SESSION_RESTORE_UNAVAILABLE");
+    expect(result.current.session).toBeNull();
+
+    // The connection is back: the page re-checks without a sign-in form and without a manual retry.
+    authState.restore = "idle";
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    expect(result.current.state).toBe("error");
+    await waitFor(() => {
+      expect(result.current.state).toBe("ready");
+    });
+    expect(result.current.errorCode).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps retrying a lost connection on a timer while the page is visible", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const fetchMock = vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+        .mockImplementation(async () => sessionResponse());
+      vi.stubGlobal("fetch", fetchMock);
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+
+      const { result } = renderHook(() => useDashboardSecurity());
+
+      await waitFor(() => {
+        expect(result.current.state).toBe("error");
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      expect(result.current.state).toBe("error");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(15_000);
+      });
+      await waitFor(() => {
+        expect(result.current.state).toBe("ready");
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("shows a denial instead of a sign-in when the remembered account has lost its rights", async () => {
+    authState.restore = "forbidden";
+    const replace = mockNavigation();
+    const fetchMock = vi.fn(async () => unauthenticatedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { result } = renderHook(() => useDashboardSecurity());
+
+    await waitFor(() => {
+      expect(result.current.state).toBe("forbidden");
+    });
+    expect(result.current.errorCode).toBe("ACCESS_DENIED");
+    expect(result.current.session).toBeNull();
+    expect(replace).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it("asks for a sign-in only when nothing can be restored", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => unauthenticatedResponse()),
+    );
+
+    const { result } = renderHook(() => useDashboardSecurity());
+
+    await waitFor(() => {
+      expect(result.current.state).toBe("unauthenticated");
+    });
+    expect(result.current.errorCode).toBe("AUTHENTICATION_REQUIRED");
+  });
+
+  it("re-checks access after a long time in the background without replacing the screen", async () => {
+    const fetchMock = vi.fn(async () => sessionResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const base = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(base);
+    try {
+      const { result } = renderHook(() => useDashboardSecurity());
+      await waitFor(() => {
+        expect(result.current.state).toBe("ready");
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const leave = (at: number, state: "hidden" | "visible") => {
+        clock.mockReturnValue(at);
+        visibility.mockReturnValue(state);
+        act(() => {
+          document.dispatchEvent(new Event("visibilitychange"));
+        });
+      };
+
+      // A glance at another tab is not a return from sleep.
+      leave(base + 1_000, "hidden");
+      leave(base + 5_000, "visible");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+
+      // A night with the lid closed is.
+      leave(base + 6_000, "hidden");
+      leave(base + 6_000 + 8 * 3_600_000, "visible");
+      expect(result.current.state).toBe("ready");
+      expect(result.current.session?.identity.id).toBe("identity-1");
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+      });
+      expect(result.current.state).toBe("ready");
+    } finally {
+      visibility.mockRestore();
+      clock.mockRestore();
+    }
+  });
+
+  it("shows nothing of the previous operator when a signed-out page is revived from history", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementationOnce(async () => sessionResponse())
+      .mockImplementation(async () => unauthenticatedResponse());
+    vi.stubGlobal("fetch", fetchMock);
+    const clearReadModels = vi.spyOn(readModelCache, "clearAllMonitoringReadModels");
+    const { result } = renderHook(() => useDashboardSecurity());
+    await waitFor(() => {
+      expect(result.current.state).toBe("ready");
+    });
+
+    // Another tab signed out, then the browser brought this page back with «Назад».
+    setSecurityCredentials({ accessToken: null, organizationId: null });
+    authState.credentials.mockResolvedValue({ accessToken: null, organizationId: null });
+    clearReadModels.mockClear();
+    const revived = new Event("pageshow");
+    Object.defineProperty(revived, "persisted", { value: true });
+    act(() => {
+      window.dispatchEvent(revived);
+    });
+
+    expect(result.current.state).toBe("loading");
+    expect(result.current.session).toBeNull();
+    expect(result.current.membership).toBeNull();
+    expect(clearReadModels).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(result.current.state).toBe("unauthenticated");
+    });
+
+    // An ordinary page show (not from the history cache) changes nothing.
+    const callsBefore = fetchMock.mock.calls.length;
+    act(() => {
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsBefore);
   });
 });

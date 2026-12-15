@@ -129,9 +129,6 @@ def test_google_browser_is_remembered_and_restored_only_for_the_same_verified_pe
     # assertion, and not for another admitted person.
     assert send(client, RESTORE, cookie=cookie).status_code == 401
     assert send(
-        client, RESTORE, cookie=cookie, headers=device_assertion(gateway, sub=OTHER_SUBJECT)
-    ).status_code == 401
-    assert send(
         client, RESTORE, cookie=cookie, headers=gateway.headers(aud=SOCKET_AUDIENCE)
     ).status_code == 401
     assert devices(gateway)[0].revoked_at is None
@@ -148,6 +145,24 @@ def test_google_browser_is_remembered_and_restored_only_for_the_same_verified_pe
     assert send(
         client, RESTORE, cookie=cookie, headers=device_assertion(gateway)
     ).status_code == 503
+    assert devices(gateway)[0].revoked_at is None
+
+    # Google now vouches for someone else on a browser that holds the secret:
+    # the browser has changed hands, so the trust and its sessions end.
+    gateway.write_config({SUBJECT: gateway.viewer, OTHER_SUBJECT: gateway.admin})
+    changed = send(
+        client, RESTORE, cookie=cookie, headers=device_assertion(gateway, sub=OTHER_SUBJECT)
+    )
+    assert changed.status_code == 401 and issued_cookie(changed) == ""
+    assert devices(gateway)[0].revoked_reason == "identity_changed"
+    session = client.get(
+        "/api/v1/auth/session",
+        headers={"Authorization": f"Bearer {restored.json()['access_token']}"},
+    )
+    assert session.status_code == 401
+    assert send(
+        client, RESTORE, cookie=cookie, headers=device_assertion(gateway)
+    ).status_code == 401
 
 
 def test_gateway_identity_cannot_restore_a_password_browser_of_someone_else(
@@ -160,13 +175,25 @@ def test_gateway_identity_cannot_restore_a_password_browser_of_someone_else(
     cookie = issued_cookie(signed_in)
     assert cookie and devices(gateway)[0].sign_in_method == "password"
 
+    # A guessed secret with another person's assertion changes nothing.
+    guess = f"v1.{cookie.split('.')[1]}.{'g' * 64}"
     assert send(
-        client, RESTORE, cookie=cookie, headers=device_assertion(gateway, sub=OTHER_SUBJECT)
+        client, RESTORE, cookie=guess, headers=device_assertion(gateway, sub=OTHER_SUBJECT)
     ).status_code == 401
+    assert devices(gateway)[0].revoked_at is None
     same_person = send(client, RESTORE, cookie=cookie, headers=device_assertion(gateway))
     assert same_person.status_code == 200
     # Without a gateway in front (LAN over HTTPS) the cookie alone is enough.
-    assert send(client, RESTORE, cookie=issued_cookie(same_person)).status_code == 200
+    alone = send(client, RESTORE, cookie=issued_cookie(same_person))
+    assert alone.status_code == 200
+    # The real secret presented by another admitted person ends the trust.
+    assert send(
+        client,
+        RESTORE,
+        cookie=issued_cookie(alone),
+        headers=device_assertion(gateway, sub=OTHER_SUBJECT),
+    ).status_code == 401
+    assert devices(gateway)[0].revoked_reason == "identity_changed"
 
 
 # --- Open connections ---------------------------------------------------------
