@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/eNgine9r/nexolab-platform",
-      "revision": "94a3ae155416e41435ad5298a6391927f4ff26ce"
+      "revision": "c955297f8060d969c0e1e9dc2d8e95351801e6ff"
     },
     "views": [
       {
@@ -447,8 +447,8 @@
         },
         {
           "path": "src/lib/telemetry/websocket-client.ts",
-          "line": 445,
-          "end_line": 474,
+          "line": 491,
+          "end_line": 526,
           "label": "Обробка повідомлень WebSocket"
         }
       ],

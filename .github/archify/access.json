@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/eNgine9r/nexolab-platform",
-      "revision": "edf76160d5bda452ecf1a61e3b34bc6e943a29fc"
+      "revision": "c955297f8060d969c0e1e9dc2d8e95351801e6ff"
     },
     "views": [
       {
@@ -213,8 +213,8 @@
       "sources": [
         {
           "path": "src/hooks/use-dashboard-security.ts",
-          "line": 212,
-          "end_line": 250,
+          "line": 213,
+          "end_line": 251,
           "label": "Оператор LAN · use-dashboard-security.ts"
         },
         {
@@ -255,8 +255,8 @@
       "sources": [
         {
           "path": "services/telemetry-service/app/security/dependencies.py",
-          "line": 108,
-          "end_line": 222,
+          "line": 111,
+          "end_line": 226,
           "label": "Організація й роль · dependencies.py"
         },
         {
