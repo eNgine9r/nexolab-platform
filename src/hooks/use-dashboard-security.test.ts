@@ -17,6 +17,14 @@ const authState = vi.hoisted(() => ({
   credentials: vi.fn(),
   // #2505: what the last attempt to restore a remembered browser reported.
   restore: "idle" as "idle" | "offline" | "forbidden",
+  // #2505: whether the entry gateway answers with a redirect to its own sign-in.
+  gatewayAsks: vi.fn<(apiBaseUrl: string | null) => Promise<boolean>>(async () => false),
+  gatewayRestart: vi.fn(() => true),
+}));
+
+vi.mock("@/features/security/gateway-sign-in", () => ({
+  gatewayAsksForSignIn: authState.gatewayAsks,
+  restartThroughGatewayOnce: authState.gatewayRestart,
 }));
 
 vi.mock("@/lib/telemetry/runtime-config", () => ({
@@ -75,12 +83,13 @@ function sessionResponse(): Response {
 
 function mockNavigation() {
   const replace = vi.fn();
-  const { origin, protocol } = window.location;
+  const { origin, protocol, pathname, search, hash } = window.location;
+  const location = { origin, protocol, pathname, search, hash, replace };
   vi.stubGlobal(
     "window",
     new Proxy(window, {
       get(target, key) {
-        return key === "location" ? { origin, protocol, replace } : Reflect.get(target, key, target);
+        return key === "location" ? location : Reflect.get(target, key, target);
       },
     }),
   );
@@ -137,6 +146,27 @@ describe("useDashboardSecurity", () => {
     await waitFor(() => expect(result.current.state).toBe("ready"));
     act(() => result.current.retry());
     await waitFor(() => expect(replace).toHaveBeenCalledTimes(2));
+  });
+
+  it("#2505 carries the open chart through the Google handoff", async () => {
+    authState.apiBaseUrl = window.location.origin;
+    window.history.replaceState(null, "", "/live?workspace=explorer&range=24h#temperature");
+    try {
+      const replace = mockNavigation();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => googleRequiredResponse()),
+      );
+      renderHook(() => useDashboardSecurity());
+      await waitFor(() =>
+        expect(replace).toHaveBeenCalledExactlyOnceWith(
+          "/login/google?returnTo=%2Flive%3Fworkspace%3Dexplorer%26range%3D24h%23temperature",
+        ),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+      window.history.replaceState(null, "", "/");
+    }
   });
 
   it("offers manual sign-in instead of redirecting if tab storage is blocked", async () => {
@@ -472,6 +502,60 @@ describe("useDashboardSecurity", () => {
     });
     expect(result.current.errorCode).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("#2505 reloads the same address once when the entry gateway has ended its own sign-in", async () => {
+    authState.gatewayAsks.mockResolvedValue(true);
+    authState.gatewayRestart.mockReturnValueOnce(true);
+    const fetchMock = vi.fn(async () => {
+      throw new TypeError("Failed to fetch");
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { result } = renderHook(() => useDashboardSecurity());
+
+      await waitFor(() => expect(authState.gatewayRestart).toHaveBeenCalledOnce());
+      expect(authState.gatewayAsks).toHaveBeenCalledWith("https://api.example.test");
+      // No sign-in form and no «Немає зв’язку» while the browser goes through the gateway.
+      expect(result.current.state).toBe("loading");
+      expect(result.current.errorCode).toBeNull();
+    } finally {
+      authState.gatewayAsks.mockReset().mockResolvedValue(false);
+      authState.gatewayRestart.mockReset().mockReturnValue(true);
+    }
+  });
+
+  it("#2505 offers one explicit continuation instead of a reload loop", async () => {
+    authState.restore = "offline";
+    authState.gatewayAsks.mockResolvedValue(true);
+    authState.gatewayRestart.mockReturnValue(false);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => unauthenticatedResponse()),
+    );
+    try {
+      const { result } = renderHook(() => useDashboardSecurity());
+
+      await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+      expect(result.current.errorCode).toBe("GATEWAY_SIGN_IN_REQUIRED");
+      expect(result.current.session).toBeNull();
+    } finally {
+      authState.restore = "idle";
+      authState.gatewayAsks.mockReset().mockResolvedValue(false);
+      authState.gatewayRestart.mockReset().mockReturnValue(true);
+    }
+  });
+
+  it("#2505 does not consult the gateway about a plain sign-in or a denial", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => unauthenticatedResponse()),
+    );
+    const { result } = renderHook(() => useDashboardSecurity());
+
+    await waitFor(() => expect(result.current.state).toBe("unauthenticated"));
+    expect(result.current.errorCode).toBe("AUTHENTICATION_REQUIRED");
+    expect(authState.gatewayAsks).not.toHaveBeenCalled();
   });
 
   it("keeps retrying a lost connection on a timer while the page is visible", async () => {

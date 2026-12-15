@@ -483,6 +483,39 @@ def test_restore_rotates_once_and_a_lost_response_gets_the_same_answer(stand: St
     assert device_cookie(refreshed) is None
 
 
+def test_a_service_restart_keeps_remembered_browsers_and_the_lost_response_window(stand: Stand) -> None:
+    """Nothing about a remembered browser lives in the process: a restart loses no trust."""
+
+    before = stand.client()
+    signed_in, first = sign_in(before)
+    before.close()
+
+    # The service was replaced while the browser was closed. The secret it holds still opens the graph.
+    after = stand.client()
+    restored = restore(after, first)
+    assert restored.status_code == 200
+    second = device_cookie(restored)
+    body = restored.json()
+    assert second and second != first and body["subject"] == signed_in["subject"]
+    assert allowed(after, body["access_token"])
+    after.close()
+
+    # The answer to that restore was lost, and the service restarted once more before the retry.
+    again = stand.client()
+    repeated = restore(again, first)
+    assert repeated.status_code == 200
+    assert device_cookie(repeated) == second
+    assert repeated.json()["refresh_token"] == body["refresh_token"]
+    assert len(stand.devices()) == 1
+    assert stand.audit_actions().count("security.trusted_device.restored") == 1
+
+    # A revocation made before a restart is not forgotten by it either.
+    signed_out = call(again, "POST", LOGOUT, json={"refresh_token": body["refresh_token"]}, cookie=second)
+    assert signed_out.status_code == 204
+    again.close()
+    assert restore(stand.client(), second).status_code == 401
+
+
 def test_replaced_secret_outside_the_window_revokes_trust_and_its_sessions(stand: Stand) -> None:
     client = stand.client()
     signed_in, first = sign_in(client)

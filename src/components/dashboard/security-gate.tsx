@@ -4,9 +4,10 @@ import { LogIn, RotateCcw } from "lucide-react";
 
 import { EntryStatus, LoginCard } from "@/components/security/login-card";
 import styles from "@/components/security/login-card.module.css";
-import { LoginReturnLink } from "@/components/security/login-return-link";
+import { GoogleReturnLink, LoginReturnLink } from "@/components/security/login-return-link";
 import type { SecuritySessionDiagnostics } from "@/features/security/security-session";
 import { isConnectionLoss } from "@/features/security/connection-loss";
+import { restartThroughGateway } from "@/features/security/gateway-sign-in";
 import type { DashboardSecurityErrorCode } from "@/hooks/use-dashboard-security";
 
 type SecurityGateState = "loading" | "unauthenticated" | "forbidden" | "error" | "signout-error";
@@ -27,6 +28,13 @@ function gateCopy(
   if (state === "signout-error")
     return { title: "Не вдалося завершити вихід. Повторіть спробу.", detail: null };
   if (state === "loading") return { title: "Перевіряємо доступ", detail: null };
+  if (state === "unauthenticated" && code === "GATEWAY_SIGN_IN_REQUIRED") {
+    // #2505: the entry gateway has ended its own sign-in. The page comes back to this address.
+    return {
+      title: "Сеанс входу завершився",
+      detail: "Підтвердьте вхід, щоб повернутися до цієї сторінки.",
+    };
+  }
   if (state === "unauthenticated") {
     return {
       title: "Потрібен вхід до системи",
@@ -78,11 +86,16 @@ export function SecurityGate({ state, errorCode, diagnostics, onRetry }: Securit
       {!loading && (
         <div className={styles.actions}>
           {canSignIn &&
-            (errorCode === "GOOGLE_SIGN_IN_REQUIRED" ? (
-              <a href="/login/google" className={styles.primary}>
+            (errorCode === "GATEWAY_SIGN_IN_REQUIRED" ? (
+              <button type="button" onClick={restartThroughGateway} className={styles.primary}>
+                <LogIn aria-hidden="true" className="size-5" />
+                Продовжити
+              </button>
+            ) : errorCode === "GOOGLE_SIGN_IN_REQUIRED" ? (
+              <GoogleReturnLink className={styles.primary}>
                 <GoogleMark />
                 Продовжити з Google
-              </a>
+              </GoogleReturnLink>
             ) : (
               <LoginReturnLink className={styles.primary}>
                 <LogIn aria-hidden="true" className="size-5" />

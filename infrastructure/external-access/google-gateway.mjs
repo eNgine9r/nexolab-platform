@@ -4,8 +4,9 @@ import { closeSync, constants, fstatSync, openSync, readFileSync } from "node:fs
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 import { relayApp, relaySocket } from "./app-relay.mjs";
-import { deviceRoute } from "./device-cookie.mjs";
+import { deviceRoute, requestDeviceCookie } from "./device-cookie.mjs";
 import { entries } from "./entry.mjs";
+import { createActivity, keepReturn, keptReturn, returnTarget } from "./gate-activity.mjs";
 import { createGoogleVerifier, signAssertion } from "./verified-google.mjs";
 
 const ORIGIN = "https://nexolab-edge-01.tail7f9b04.ts.net";
@@ -18,6 +19,7 @@ const SESSION = "/api/v1/auth/session";
 const HANDOFF = "/login/google";
 const CALLBACK = "/oauth2/callback";
 const LIVE = "/api/v1/telemetry/live";
+const RESTORE = "/api/v1/auth/device/restore";
 
 function readProtected(path, secret = false) {
   if (!isAbsolute(path)) throw Error("Invalid file path");
@@ -93,12 +95,24 @@ function cookies(req) {
     .map((v) => v.trim())
     .filter((v) => allowedCookie.test(v.split("=")[0]) && v.includes("="));
 }
-function clearSession(res, items) {
+function addCookies(res, lines) {
+  res.setHeader("set-cookie", [res.getHeader("set-cookie") ?? [], lines].flat());
+}
+function clearSession(config, res, items) {
   const names = new Set([COOKIE, ...items.map((c) => c.split("=")[0])]);
-  res.setHeader(
-    "set-cookie",
-    Array.from(names, (name) => name + "=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax"),
-  );
+  addCookies(res, [
+    ...Array.from(names, (name) => name + "=; Max-Age=0; Path=/; Secure; HttpOnly; SameSite=Lax"),
+    config.activity.clear,
+  ]);
+}
+// A signed-out navigation remembers where it was going. Sign-in pages name the page in `returnTo`.
+function noteReturn(config, req, res, path) {
+  let wanted = req.url;
+  if (path === "/login" || path === "/login/" || path === HANDOFF) {
+    const named = new URL(req.url, config.origin).searchParams.getAll("returnTo");
+    wanted = named.length === 1 ? named[0] : "/";
+  }
+  addCookies(res, keepReturn(returnTarget(wanted, config.origin)));
 }
 function applyCookies(res, reply) {
   const valid = reply.headers
@@ -112,7 +126,8 @@ function applyCookies(res, reply) {
         /;\s*samesite=lax(?:;|$)/i.test(cookie) &&
         !/;\s*domain=/i.test(cookie),
     );
-  if (valid.length) res.setHeader("set-cookie", [...(res.getHeader("set-cookie") ?? []), ...valid]);
+  if (valid.length) addCookies(res, valid);
+  return valid;
 }
 
 function landing(res, name, status = 200) {
@@ -168,7 +183,7 @@ async function identity(config, items, res) {
 }
 
 async function begin(config, res, items) {
-  clearSession(res, items);
+  clearSession(config, res, items);
   const reply = await oauth(config, "/oauth2/start?rd=" + encodeURIComponent(HANDOFF), []);
   if ([302, 303].includes(reply.status)) {
     const target = new URL(reply.headers.get("location"));
@@ -191,11 +206,17 @@ async function complete(config, req, res, items) {
   if ([302, 303].includes(reply.status) && reply.headers.has("location")) {
     const destination = new URL(reply.headers.get("location"), config.origin);
     if (destination.href === config.origin + HANDOFF) {
-      applyCookies(res, reply);
-      return redirect(res, HANDOFF);
+      // Google has just verified this person: their idle period starts now.
+      const session = applyCookies(res, reply).map((line) => line.split(";")[0]);
+      const user = await identity(config, session);
+      if (user.sub) addCookies(res, config.activity.issue(user.sub));
+      // Back to the page the person was opening. The application checks the path again.
+      const target = keptReturn(req.headers.cookie, config.origin);
+      addCookies(res, keepReturn(null));
+      return redirect(res, target ? HANDOFF + "?returnTo=" + encodeURIComponent(target) : HANDOFF);
     }
   }
-  clearSession(res, items);
+  clearSession(config, res, items);
   return fail(res, [401, 403].includes(reply.status) ? 403 : reply.status === 400 ? 401 : 503, true);
 }
 
@@ -234,18 +255,38 @@ async function handle(config, req, res) {
     path === "/api/v1/auth/local/login/"
   )
     return fail(res, 404);
-  if (read && (path === "/login" || path === "/login/")) return landing(res, "start");
+  if (read && (path === "/login" || path === "/login/")) {
+    noteReturn(config, req, res, path);
+    return landing(res, "start");
+  }
   const html =
     read &&
     !path.startsWith("/api/") &&
     !path.startsWith("/_next/") &&
     (path === "/" || path === HANDOFF || req.headers.accept?.includes("text/html"));
-  if (path === LOGOUT && req.method === "POST") clearSession(res, items);
+  if (path === LOGOUT && req.method === "POST") clearSession(config, res, items);
   const user = await identity(config, items, path === LOGOUT ? null : res);
   if (user.status) {
+    if (user.status === 401 && html) noteReturn(config, req, res, path);
     if (user.status === 401 && html && path === "/" && !items.length) return landing(res, "start");
-    if (user.status === 401) clearSession(res, items);
+    if (user.status === 401) clearSession(config, res, items);
     return fail(res, user.status, html);
+  }
+  // #2505: two idle hours end the gate session for everything that carries data, however long the
+  // identity proxy keeps its own cookie. What still passes is the application shell, sign-out, and a
+  // remembered browser proving itself to the service. Only that proof starts a new idle period.
+  let proving = false;
+  if (path !== LOGOUT) {
+    const recent = config.activity.check(req.headers.cookie, user.sub);
+    if (recent === "renew") addCookies(res, config.activity.issue(user.sub));
+    if (!recent) {
+      proving =
+        req.method === "POST" && req.url === RESTORE && requestDeviceCookie(req.headers.cookie) !== undefined;
+      if (!proving && !(read && !path.startsWith("/api/"))) {
+        if (path === SESSION) res.setHeader("x-nexolab-sso", "required");
+        return fail(res, 401);
+      }
+    }
   }
   if (path.startsWith("/api/v1/auth/") && path.endsWith("/")) return fail(res, 404);
   let assertion;
@@ -282,13 +323,20 @@ async function handle(config, req, res) {
     assertion,
     sessionHint: path === SESSION,
     deviceCookie: device,
+    reply: proving
+      ? (status) => status === 200 && addCookies(res, config.activity.issue(user.sub))
+      : undefined,
   });
 }
 
 async function upgrade(config, req, socket, head) {
   if (address(req, config.origin) === LIVE && sameOrigin(req, config.origin) && req.method === "GET") {
     const user = await identity(config, cookies(req));
-    if (!user.status && hasMatchingSubject(req, user.account)) {
+    if (
+      !user.status &&
+      config.activity.check(req.headers.cookie, user.sub) &&
+      hasMatchingSubject(req, user.account)
+    ) {
       return relaySocket(req, socket, head, {
         upstream: config.api,
         origin: config.origin,
@@ -322,6 +370,7 @@ if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) 
     bindings();
     createGateway({
       key,
+      activity: createActivity(key.export({ type: "pkcs8", format: "der" })),
       clientId,
       bindings,
       origin: ORIGIN,

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const API = "https://lab.example.test";
 const state = vi.hoisted(() => ({
@@ -9,7 +9,10 @@ const state = vi.hoisted(() => ({
   remember: vi.fn(),
   decline: vi.fn(),
 }));
-vi.mock("@/features/security/login-navigation", () => ({ replaceAfterLogin: state.replace }));
+vi.mock("@/features/security/login-navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/security/login-navigation")>()),
+  replaceAfterLogin: state.replace,
+}));
 vi.mock("@/features/security/auth-runtime", () => ({ runtimeAuthProvider: () => "local" }));
 vi.mock("@/features/security/local-auth", () => ({
   exchangeGoogleSession: state.exchange,
@@ -95,5 +98,51 @@ describe("#2505 remembering this device after Google sign-in", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("не має доступу до моніторингу");
     expect(state.offer).not.toHaveBeenCalled();
     expect(state.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe("#2505 returning to the chart after Google sign-in", () => {
+  const chart = "/live?workspace=explorer&range=24h#temperature";
+
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+    window.sessionStorage.clear();
+  });
+
+  it("opens the page named by the handoff link instead of the overview", async () => {
+    state.offer.mockResolvedValue(null);
+    window.history.replaceState(null, "", "/login/google?returnTo=" + encodeURIComponent(chart));
+    render(<GoogleSessionHandoff />);
+
+    await waitFor(() => expect(state.replace).toHaveBeenCalledWith(chart));
+    expect(state.replace).toHaveBeenCalledOnce();
+    expect(window.sessionStorage.getItem("nexolab.google-sign-in.return-to")).toBeNull();
+  });
+
+  it("still knows the page when Google asked for one more action on the way", async () => {
+    // First arrival: the gate session has ended, so the operator is sent to Google.
+    state.exchange.mockResolvedValueOnce({ ok: false, reason: "expired" });
+    window.history.replaceState(null, "", "/login/google?returnTo=" + encodeURIComponent(chart));
+    const first = render(<GoogleSessionHandoff />);
+    expect(await screen.findByRole("button", { name: "Увійти знову" })).toBeVisible();
+    expect(state.replace).not.toHaveBeenCalled();
+    first.unmount();
+
+    // Google returns to the fixed handoff address, and the choice to remember comes first.
+    window.history.replaceState(null, "", "/login/google");
+    render(<GoogleSessionHandoff />);
+    fireEvent.click(await offered());
+    fireEvent.click(screen.getByRole("button", { name: "Продовжити" }));
+
+    await waitFor(() => expect(state.replace).toHaveBeenCalledWith(chart));
+    expect(state.remember).toHaveBeenCalledWith(API);
+  });
+
+  it("never leaves the site, whatever the link says", async () => {
+    state.offer.mockResolvedValue(null);
+    window.history.replaceState(null, "", "/login/google?returnTo=https%3A%2F%2Fexample.com%2Flive");
+    render(<GoogleSessionHandoff />);
+
+    await waitFor(() => expect(state.replace).toHaveBeenCalledWith("/"));
   });
 });

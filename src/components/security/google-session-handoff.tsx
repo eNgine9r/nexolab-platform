@@ -13,7 +13,11 @@ import {
   type DeviceTrustPolicy,
   type GoogleSessionResult,
 } from "@/features/security/local-auth";
-import { replaceAfterLogin } from "@/features/security/login-navigation";
+import {
+  clearGoogleReturnTo,
+  replaceAfterLogin,
+  resolveGoogleReturnTo,
+} from "@/features/security/login-navigation";
 import { getTelemetryRuntimeConfig } from "@/lib/telemetry/runtime-config";
 import { EntryStatus, LoginCard } from "./login-card";
 import styles from "./login-card.module.css";
@@ -29,6 +33,14 @@ const messages: Record<Failure, string> = {
   disabled: "Вхід через Google тут недоступний.",
   limited: "Забагато спроб входу. Спробуйте ще раз пізніше.",
 };
+
+// #2505: back to the page and chart the operator was on. The address is a validated path inside
+// this site, taken from the handoff link or kept by this tab across the Google round trip.
+function continueAfterLogin(): void {
+  const destination = resolveGoogleReturnTo(window.location.search);
+  clearGoogleReturnTo();
+  replaceAfterLogin(destination);
+}
 
 async function startHandoff(signal: AbortSignal): Promise<Handoff> {
   try {
@@ -61,6 +73,8 @@ export function GoogleSessionHandoff() {
     // mount should create a session, and a late response must not navigate.
     queueMicrotask(async () => {
       if (controller.signal.aborted) return;
+      // Keep the address before anything can send this tab to Google and back.
+      resolveGoogleReturnTo(window.location.search);
       const { result, apiBaseUrl } = await startHandoff(controller.signal);
       if (controller.signal.aborted) return;
       if (!result.ok) {
@@ -70,7 +84,7 @@ export function GoogleSessionHandoff() {
       const policy = await deviceTrustOffer(apiBaseUrl);
       if (controller.signal.aborted) return;
       if (policy && apiBaseUrl) setOffer({ policy, apiBaseUrl });
-      else replaceAfterLogin("/");
+      else continueAfterLogin();
     });
     return () => controller.abort();
   }, [attempt]);
@@ -84,7 +98,7 @@ export function GoogleSessionHandoff() {
     if (!offer || saving) return;
     if (!remember) {
       declineDeviceTrustOffer();
-      replaceAfterLogin("/");
+      continueAfterLogin();
       return;
     }
     setSaving(true);
@@ -94,7 +108,7 @@ export function GoogleSessionHandoff() {
       setSaving(false);
       return;
     }
-    replaceAfterLogin("/");
+    continueAfterLogin();
   }
 
   if (trustNotice) {
@@ -105,7 +119,7 @@ export function GoogleSessionHandoff() {
           {deviceTrustNoticeText(trustNotice)}
         </p>
         <div className={styles.actions}>
-          <button type="button" className={styles.primary} onClick={() => replaceAfterLogin("/")}>
+          <button type="button" className={styles.primary} onClick={continueAfterLogin}>
             Продовжити
           </button>
         </div>

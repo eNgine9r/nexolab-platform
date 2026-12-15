@@ -163,6 +163,8 @@ export function relayApp(req, res, config) {
         const device = responseDeviceCookies(reply.headers["set-cookie"]);
         if (device.length) res.setHeader("set-cookie", [res.getHeader("set-cookie") ?? [], device].flat());
       }
+      // The caller may add its own headers once the application's verdict is known.
+      config.reply?.(reply.statusCode);
       res.writeHead(reply.statusCode, headers);
       pipeline(reply, res, () => {});
     });

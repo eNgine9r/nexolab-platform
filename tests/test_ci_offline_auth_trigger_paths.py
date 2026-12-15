@@ -25,9 +25,24 @@ class OfflineAuthTriggerPathTests(unittest.TestCase):
             "e2e/local-auth.production.e2e.ts",
             "e2e/local-auth-persistence.production.e2e.ts",
             "e2e/settings-version.production.e2e.ts",
+            "e2e/trusted-browser.production.e2e.ts",
         ):
             self.assertIn(relative, paths)
             self.assertIn(relative, runner)
+
+    def test_same_origin_https_profile_runs_after_its_own_build_in_both_engines(self) -> None:
+        paths = _pull_request_paths()
+        runner = RUNNER.read_text(encoding="utf-8")
+        self.assertIn("e2e/support/trusted-browser-entry.mjs", paths)
+        self.assertIn("playwright install --with-deps chromium webkit", runner)
+        build = runner.index(
+            'NEXT_PUBLIC_NEXOLAB_API_BASE_URL="same-origin" NEXT_PUBLIC_NEXOLAB_WEBSOCKET_URL="same-origin" npm run build'
+        )
+        profile = runner.index('NEXOLAB_LOCAL_AUTH_PROFILE="same-origin"')
+        # The ordinary build and its three specifications come first and are not rebuilt under them.
+        self.assertLess(runner.index("e2e/settings-version.production.e2e.ts"), build)
+        self.assertLess(build, profile)
+        self.assertLess(profile, runner.index("e2e/trusted-browser.production.e2e.ts", profile))
 
     def test_existing_security_and_backend_routes_are_preserved(self) -> None:
         paths = _pull_request_paths()

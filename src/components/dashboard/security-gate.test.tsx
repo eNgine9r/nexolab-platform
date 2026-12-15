@@ -144,6 +144,61 @@ describe("SecurityGate", () => {
     expect(document.body.textContent).not.toMatch(/401|HTTP|GOOGLE_SIGN_IN_REQUIRED|192\.168/);
   });
 
+  it("#2505 keeps the open page in the Google continuation link", async () => {
+    window.history.replaceState(null, "", "/live?workspace=explorer&range=24h#temperature");
+    try {
+      render(
+        <SecurityGate
+          state="unauthenticated"
+          error={null}
+          errorCode="GOOGLE_SIGN_IN_REQUIRED"
+          diagnostics={{ ...diagnostics, httpStatus: 401 }}
+          onRetry={vi.fn()}
+        />,
+      );
+      await waitFor(() =>
+        expect(screen.getByRole("link", { name: "Продовжити з Google" })).toHaveAttribute(
+          "href",
+          "/login/google?returnTo=%2Flive%3Fworkspace%3Dexplorer%26range%3D24h%23temperature",
+        ),
+      );
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
+  });
+
+  it("#2505 asks for one confirmation when the entry gateway ended its own sign-in", () => {
+    const reload = vi.fn();
+    vi.stubGlobal(
+      "window",
+      new Proxy(window, {
+        get(target, key) {
+          return key === "location" ? { reload } : Reflect.get(target, key, target);
+        },
+      }),
+    );
+    try {
+      render(
+        <SecurityGate
+          state="unauthenticated"
+          error="Сеанс входу завершився."
+          errorCode="GATEWAY_SIGN_IN_REQUIRED"
+          diagnostics={null}
+          onRetry={vi.fn()}
+        />,
+      );
+      expect(screen.getByRole("status")).toHaveTextContent("Сеанс входу завершився");
+      expect(screen.getByText("Підтвердьте вхід, щоб повернутися до цієї сторінки.")).toBeVisible();
+      // One action that reloads this address. No password form and no link to another page.
+      expect(screen.queryByRole("link")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Продовжити" }));
+      expect(reload).toHaveBeenCalledOnce();
+      expect(document.body.textContent).not.toMatch(/Google|401|HTTP|GATEWAY_SIGN_IN_REQUIRED/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("does not present a browser transport failure as an authorization denial", () => {
     render(
       <SecurityGate

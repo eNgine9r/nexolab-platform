@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { isAccountOperationPending } from "@/features/security/account-operations";
 import { isConnectionLoss } from "@/features/security/connection-loss";
+import { gatewayAsksForSignIn, restartThroughGatewayOnce } from "@/features/security/gateway-sign-in";
+import { googleLoginHref } from "@/features/security/login-navigation";
 import { clearAllRefrigerationStructuralCaches } from "@/features/refrigeration/refrigeration-structural-cache";
 import {
   createRuntimeCredentialProvider,
@@ -47,7 +49,8 @@ export type DashboardSecurityErrorCode =
   | SecuritySessionErrorCode
   | "INVALID_CONFIGURATION"
   | "ORGANIZATION_NOT_AVAILABLE"
-  | "SESSION_RESTORE_UNAVAILABLE";
+  | "SESSION_RESTORE_UNAVAILABLE"
+  | "GATEWAY_SIGN_IN_REQUIRED";
 
 export type DashboardSecurityModel = {
   mode: "demo" | "live";
@@ -155,7 +158,9 @@ function startGoogleHandoffOnce(): boolean {
     if (storage.getItem(GOOGLE_HANDOFF_KEY) !== null) return false;
     storage.setItem(GOOGLE_HANDOFF_KEY, "1");
     if (storage.getItem(GOOGLE_HANDOFF_KEY) !== "1") return false;
-    window.location.replace("/login/google");
+    // #2505: come back to the same page and chart, not to the overview.
+    const { pathname, search, hash } = window.location;
+    window.location.replace(googleLoginHref(`${pathname}${search}${hash}`));
     return true;
   } catch {
     // Without reliable tab storage, offer a user-initiated retry only.
@@ -368,7 +373,30 @@ export function useDashboardSecurity(): DashboardSecurityModel {
         clearFailure();
         setState("ready");
       })
-      .catch((nextError: unknown) => {
+      .catch(async (nextError: unknown) => {
+        if (cancelled) return;
+        // #2505: what looks like a lost connection may be the entry gateway asking for its own
+        // sign-in. One load of the same address lets it do so and return to this page and chart.
+        const failure = nextError instanceof SecuritySessionLoadError ? nextError.failure : null;
+        const unanswered =
+          !failure ||
+          isConnectionLoss(failure.code, failure.diagnostics?.httpStatus ?? null) ||
+          ((failure.code === "GOOGLE_SIGN_IN_REQUIRED" || failure.code === "AUTHENTICATION_REQUIRED") &&
+            runtimeSessionRestoreState() === "offline");
+        if (unanswered && (await gatewayAsksForSignIn(runtime.apiBaseUrl))) {
+          if (cancelled) return;
+          setSession(null);
+          setMembership(null);
+          if (restartThroughGatewayOnce()) {
+            setState("loading");
+            return;
+          }
+          setError("Сеанс входу завершився.");
+          setErrorCode("GATEWAY_SIGN_IN_REQUIRED");
+          setDiagnostics(null);
+          setState("unauthenticated");
+          return;
+        }
         if (cancelled) return;
         if (nextError instanceof SecuritySessionLoadError) {
           setSession(null);
