@@ -15055,7 +15055,8 @@
       "scope": "One HIGH exception for telemetry-service / dpkg 1.22.22 / CVE-2026-91094 through 2026-12-24 inclusive. Recheck or remove by expiry. No renewal of earlier decisions or production changes.",
       "permitted_paths": [
         "security/vulnerability-exceptions.json",
-        ".project/"
+        ".project/",
+        "tests/test_container_supply_chain_policy.py"
       ],
       "evidence": {
         "checks": {
