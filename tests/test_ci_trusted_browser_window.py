@@ -138,6 +138,138 @@ class BackupTests(unittest.TestCase):
                                      {**receipt, "copied_at": stamp(copied)}, NOW)
 
 
+class InstallationTests(unittest.TestCase):
+    def setUp(self):
+        self.marker = {
+            "kind": "nexolab-backup-lite-verified", "schema_version": 1, "status": "LOCAL_RESTORE_VERIFIED",
+            "verified_at": stamp(NOW - timedelta(hours=74)), "off_device_copy_verified": False,
+            "bundle": {"file": "nexolab-dr-20261213T100000Z-abc123.nxs", "sha256": digest("test"), "size": 4},
+        }
+        self.approval = {"scope": "2513-local-only-30-days", "readback_sha256": digest("test"),
+                         "container_id": digest("container"), "marker_sha256": digest("marker"),
+                         "report_sha256": digest("report"), "checked": stamp(NOW - timedelta(minutes=1))}
+        self.report = {
+            "mode": "execute", "work_package": "2413-backend-window", "outcome": "GREEN",
+            "finished_at_utc": stamp(NOW - timedelta(minutes=20)), "revision_after": window.SCHEMA,
+            "backup": {"sha256": digest("marker"), "verified_at": self.marker["verified_at"],
+                       "bundle": self.marker["bundle"]["file"]},
+            "plan": {"candidate_image": window.IMAGE, "candidate_image_id": window.IMAGE_ID,
+                     "candidate_revision": window.REV, "schema_revision": "20261116_0039"},
+        }
+
+    def verify(self):
+        window.validate_installation(self.marker, digest("marker"), self.approval, self.report, digest("report"),
+                                     digest("container"), NOW)
+
+    def test_binds_original_marker_report_and_container_without_claiming_independent_storage(self):
+        self.verify()
+        self.assertFalse(self.marker["off_device_copy_verified"])
+        for obj, keys in ((self.approval, ["scope", "readback_sha256", "container_id", "marker_sha256", "report_sha256"]),
+                          (self.marker, ["status", "kind", "schema_version"]),
+                          (self.report, ["outcome", "mode", "revision_after", "work_package"]),
+                          (self.report["backup"], ["sha256", "bundle", "verified_at"]),
+                          (self.report["plan"], list(self.report["plan"]))):
+            for key in keys:
+                with self.subTest(key=key), mock.patch.dict(obj, {key: "drift"}), self.assertRaises(ValueError):
+                    self.verify()
+
+    def test_expiry_limits_and_event_order(self):
+        for age in (timedelta(seconds=-1), timedelta(minutes=10, seconds=1)):
+            with mock.patch.dict(self.approval, checked=stamp(NOW - age)), self.assertRaises(ValueError):
+                self.verify()
+        for age in (timedelta(seconds=10), timedelta(hours=1, seconds=1)):
+            with mock.patch.dict(self.report, finished_at_utc=stamp(NOW - age)), self.assertRaises(ValueError):
+                self.verify()
+        self.marker["verified_at"] = stamp(NOW - timedelta(hours=75))
+        window.check_local_marker(self.marker, NOW)
+        with self.assertRaises(ValueError):
+            window.check_local_marker(self.marker, NOW + timedelta(seconds=1))
+        for wrong_day in (NOW - timedelta(days=1), NOW + timedelta(days=1)):
+            self.marker["verified_at"] = stamp(wrong_day)
+            with self.assertRaises(ValueError):
+                window.check_local_marker(self.marker, wrong_day)
+
+    def test_archive_must_be_the_right_file_size_and_digest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve() / "archive"
+            bundle = self.marker["bundle"]
+            path.write_bytes(b"test")
+            self.assertEqual(window.read_back(path, bundle), digest("test"))
+            link = path.with_name("link")
+            link.symlink_to(path)
+            with self.assertRaises(ValueError):
+                window.read_back(link, bundle)
+            for value in (b"edit", b"cut", b"extra"):
+                path.write_bytes(value)
+                with self.assertRaises(ValueError):
+                    window.read_back(path, bundle)
+
+    def test_latest_matching_backend_report_required_for_local_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            run = "20261216T114000123456Z"
+            folder = root / "runs" / run
+            folder.mkdir(parents=True)
+            (root / "LATEST").write_text(run + "\n")
+            marker = root / "marker.json"
+            marker.write_text(json.dumps(self.marker))
+            self.report["run"] = run
+            self.report["backup"]["sha256"] = window.checked_file(marker)[1]
+            report = folder / "execute-report-ok.json"
+            report.write_text(json.dumps(self.report))
+            self.approval["marker_sha256"] = self.report["backup"]["sha256"]
+            self.approval["report_sha256"] = window.checked_file(report)[1]
+            approval = root / "approval"
+            approval.write_text(json.dumps(self.approval))
+            args = mock.Mock(backup_verified=marker, custody=None, same_installation_2513=True)
+            operator = window.Window(args, mock.Mock(DEFAULT_WORKSPACE=str(root)), None)
+            operator.inspect = mock.Mock(return_value={"Id": digest("container")})
+            real = window.checked_file
+            with mock.patch.object(window, "checked_file", side_effect=lambda p, **kw: real(p)) as reader, \
+                    mock.patch.object(window, "LOCAL_APPROVAL", approval), \
+                    mock.patch.object(window, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = NOW
+                operator.backup()
+                reader.assert_any_call(approval, root=True)
+                reader.assert_any_call(marker, root=True)
+                report.write_text(json.dumps(self.report) + " ")
+                with self.assertRaisesRegex(ValueError, "LOCAL_BINDING_CHANGED"):
+                    operator.backup()
+                (root / "LATEST").write_text("../")
+                with self.assertRaisesRegex(ValueError, "INVALID_RUN"):
+                    operator.backup()
+
+    def test_authorization_requires_consent_and_cannot_replace_existing_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            approval = root / "approval"
+            bundle = root / self.marker["bundle"]["file"]
+            bundle.write_bytes(b"test")
+            path = bundle.with_suffix(".verified.json")
+            path.write_text(json.dumps(self.marker))
+            sha = hashlib.sha256(path.read_bytes()).hexdigest()
+            argv = ["--marker-name", path.name, "--marker-sha256", sha, "--report-sha256", digest("report"),
+                    "--container-id", digest("container")]
+            with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                window.authorize_local(argv)
+            argv.append("--accept-local-only-30-days")
+            real = window.checked_file
+            with mock.patch.object(window, "ARCHIVES", root), mock.patch.object(window, "LOCAL_APPROVAL", approval), \
+                    mock.patch.object(window, "checked_file", side_effect=lambda p, **kw: real(p)), \
+                    mock.patch.object(window.os, "uname", return_value=mock.Mock(nodename="nexolab-edge-01")), \
+                    mock.patch.object(window.os, "geteuid", return_value=0), mock.patch.object(window.os, "fchown"), \
+                    mock.patch.object(window.pwd, "getpwnam", return_value=mock.Mock(pw_gid=42)), \
+                    mock.patch.object(window, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = NOW
+                with self.assertRaises(ValueError):
+                    window.authorize_local(["--marker-name", "../bad", *argv[2:]])
+                self.assertFalse(approval.exists())
+                self.assertEqual(window.authorize_local(argv), 0)
+                self.assertEqual(json.loads(approval.read_text())["readback_sha256"], digest("test"))
+                with self.assertRaises(FileExistsError):
+                    window.authorize_local(argv)
+
+
 class PolicyTests(unittest.TestCase):
     def test_requires_the_exact_policy_before_and_after_activation(self):
         for enabled, days in ((False, 0), (True, 30)):
@@ -224,6 +356,36 @@ class WindowTests(unittest.TestCase):
             probe.return_value = "FIT"
             self.op.entries()
             probe.assert_called_with(self.args.entry[0], connect=None, verify_certificate=True, timeout=10)
+
+    def test_local_mode_is_exclusive_and_a_used_approval_cannot_replace_rollback_state(self):
+        flags = ["--tools", str(self.tools), "--entry", "https://example.invalid", "--backup-verified", "marker",
+                 "--same-installation-2513", "--approve-30-days"]
+        with redirect_stderr(io.StringIO()):
+            for argv in (["execute", *flags[:-1]], ["execute", *flags, "--custody", "receipt"],
+                         ["rollback", *flags], ["plan", *flags]):
+                with self.assertRaises(SystemExit):
+                    window.parse_args(argv)
+        self.op.args = window.parse_args(["execute", *flags])
+        (self.work / "used-2513.json").write_text("{}")
+        with mock.patch.object(self.s3, "run") as command, self.assertRaisesRegex(ValueError, "ALREADY_CONSUMED"):
+            self.op.execute(self.work)
+        command.assert_not_called()
+
+    def test_local_evidence_is_checked_again_immediately_before_switch(self):
+        self.args.same_installation_2513 = True
+        self.args.workspace = str(self.work)
+        proof = {"container_id": "id", "candidate_effective": {}, "baseline_effective": {}}
+        with mock.patch.object(self.op, "pinned"), mock.patch.object(self.op, "eligible"), \
+                mock.patch.object(self.op, "inspect", return_value={"Id": "id"}), \
+                mock.patch.object(self.op, "peers", return_value={}), mock.patch.object(self.op, "checked"), \
+                mock.patch.object(self.s3, "effective", return_value={}), mock.patch.object(self.s3, "run") as run, \
+                mock.patch.object(self.s3, "last_persisted", return_value=NOW), \
+                mock.patch.object(self.s3, "continuity", return_value=stamp(NOW)), \
+                mock.patch.object(self.op, "backup", side_effect=ValueError("expired")):
+            with self.assertRaisesRegex(ValueError, "expired"):
+                self.op.switch(self.work, proof, {}, enable=True)
+            run.assert_not_called()
+            self.assertFalse((self.work / "used-2513.json").exists())
 
     def test_both_builds_and_no_prior_grants_required(self):
         page = json.dumps({"source_commit": window.FRONTEND, "build_id": window.BUILD}).encode()

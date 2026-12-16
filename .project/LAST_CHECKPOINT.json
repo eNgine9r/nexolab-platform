@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-16T18:11:24Z",
+  "timestamp": "2026-12-16T19:06:01Z",
   "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Issue #2511 prepares a first activation and rollback tool for #2505. No policy, gateway, running image or data changed. The telemetry-service image is staged at A2.",
+  "event": "Issue #2513 records the #2505 installation and prepares a single-use authorization for stage D. Stages A, C and B completed on 2026-12-16. Do not repeat the migration or frontend switch. Stage D remains off (0 days). #2505 stays open for signed-in acceptance.",
   "shared_frontend_2499": {
     "verified_head_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
     "checks": {
@@ -184,10 +184,10 @@
     "accepted_product_sha": "29cff166e5abfe4d5ef8f871a2a49a3114be40fa",
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
-    "frontend_build_id": "UJ7xc4SSKuMKz86icnf8U",
-    "frontend_release": "Assistant launcher fix and direct door controls with freshness and receipt checks, 29de6cb2 (#2499).",
-    "frontend_rollback_release": "Verified recovery target 0fb0aa04ffc8b8ff3300eb66c897c2da2cb132e5 / FMbB4_L4DnweKHLgs4ZWR, ZIP 8b8e6c9a08177cab4841a3e6004f0ce5c5b27cf974f05b126495c6c69b351c2e. Its release directory and matching ZIP remain available. No rollback was needed.",
-    "frontend_runtime_evidence": "The owner approved the shared LAN and HTTPS update. Operator Broker prepared 29de6cb2 without changing the active UI (receipt 1216) and switched both entries from 0fb0aa04 (receipt 1217, GREEN). Both local listeners reported 29de6cb2 / UJ7xc4SSKuMKz86icnf8U by 12:09:15 UTC on 15 December 2026. See docs/operations/contextual-assistant-release-package.md, shared UI #2499.",
+    "frontend_build_id": "6O5yzfBK1d8nQPglhD8AA",
+    "frontend_release": "Remembered browser UI, 15aa943d (#2505, evidence-only PR #2507). Trust remains off.",
+    "frontend_rollback_release": "Previous release 29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6 / UJ7xc4SSKuMKz86icnf8U. Release directory and ZIP 58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267 verified before stage C.",
+    "frontend_runtime_evidence": "Stage C on 2026-12-16. Operator Broker receipts 1227 (prepare) and 1228 (execute, exit 0). LAN, internal UI and both private HTTPS entries served 15aa943d / 6O5yzfBK1d8nQPglhD8AA at 18:42 UTC. The public sign-in returned 200 and protected routes redirected to sign-in (302).",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
     "sdm120_candidate_device_agent_image_id": "sha256:4964c1d4a43ec20e1f53962968e26b7a5e802841eead4abf7a7dd5360649dff1",
     "sdm120_candidate_frontend_build_id": "Y_SLpdT2dyZiZ5SGk-QZn",
@@ -207,14 +207,15 @@
     "legacy_1638_frontend_rollback_release": "docker:nexolab/dashboard:issue-1522-469485b0-arm64@sha256:ec4d14d34a41e4573c67cc18759a0ae29890928c89f0358eca7d351976d97715; https external-ui/469485b0d7e76bb0dcb80b49f84a1bf4a0371e06",
     "legacy_1638_frontend_runtime_evidence": "private /home/nexolab/commander-workspaces/nexolab-1638-release-f0295409/site-activation-report-1638.json",
     "legacy_1638_frontend_build_id": "PyM62Vg07TywCAwHY6JjL",
-    "frontend_source_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
-    "frontend_https_build_id": "UJ7xc4SSKuMKz86icnf8U",
+    "frontend_source_sha": "15aa943d34c34a3543775df2d8b730dd3e4d0238",
+    "frontend_https_build_id": "6O5yzfBK1d8nQPglhD8AA",
     "operator_broker_version": "1.20.1 (installed broker checksum d29f959edc809cae6264df88480f2e7fd8447ce047ca761ebdb8ce03aa8dcf39, HTTPS tool 3c507d9ea51f025818998a090f1983a6f07e5127a38330bed379ca002c41e856)",
-    "frontend_https_source_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
-    "telemetry_release_recipe_sha": "c919ae0bcb474848b5b05227c7d94524568bf6f1",
-    "telemetry_release_image_id": "sha256:b182b7a1802bb85d8c97c3472f490a7cbd0f7f0112420d39238274be7fba00a8",
-    "telemetry_schema_revision": "20261116_0039",
-    "telemetry_base_sha": "75ceb4654afbc0e7ae8b59ee5cbbb76917eb1045"
+    "frontend_https_source_sha": "15aa943d34c34a3543775df2d8b730dd3e4d0238",
+    "telemetry_release_recipe_sha": "897c5a62dd78e05354ffc0204c964da7600cb59b",
+    "telemetry_release_image_id": "sha256:1baf41bcb7ec9b72b969b2f0864ad80fd4723e276f364e09fd0b6d73cd71cabc",
+    "telemetry_schema_revision": "20261215_0047",
+    "telemetry_base_sha": "897c5a62dd78e05354ffc0204c964da7600cb59b",
+    "telemetry_runtime_evidence": "Stage B was GREEN at 18:56 UTC on 2026-12-16. Migration 20261116_0039 to 20261215_0047 took 6.23 s. API ready, telemetry advancing, PostgreSQL and the agent retained their containers and restart counts."
   },
   "active_work": null,
   "chart_choices_2355": {
@@ -6007,7 +6008,7 @@
       }
     }
   ],
-  "next_action": "For #2505 verify A3/A4 and the new independent copy, then complete B and C with their rollback gates. Check HTTPS, trust term, policy tool and site acceptance before claiming recovery after idle. #2387 and #2398 remain separate for Google. #2442 unchanged.",
+  "next_action": "Review #2513 and verify its checks. Run the updated plan before any activation. Require matching releases, unchanged peers, an empty device table, HTTPS, disk reserve, telemetry progress, rollback and a change to only AUTH_LOCAL_TRUSTED_DEVICE_SECONDS. Stop on expiry or drift. Verify sign-in, idle return, revocation, Google and a physical phone separately. #2442 unchanged.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6016,7 +6017,7 @@
     "production_cutover_authorized": false,
     "mandatory_public_runtime_dependency": "none"
   },
-  "runtime_mutation": "Approved access-service upgrade and audited retirement of obsolete inventory. No product release, hardware writes or history purge.",
+  "runtime_mutation": "Installed the shared frontend and Telemetry Service with migration to 0047 under #2505. No activation, gateway change or hardware write in #2513.",
   "recovery_1388": {
     "incident": 1381,
     "recovery": 1384,
@@ -7280,7 +7281,7 @@
     "title": "Remember a personal browser and restore access to monitoring after idle time",
     "branch": "feat/2505-trusted-browser-sessions",
     "lifecycle": "needs_validation",
-    "status": "Merged and switched off. Update package prepared. Nothing installed.",
+    "status": "Stages A, C and B completed on 2026-12-16. Do not repeat the migration or frontend switch. Stage D remains off (0 days). #2505 stays open for signed-in acceptance.",
     "decision": "docs/adr/0015-remembered-browsers-for-local-sign-in.md (Proposed)",
     "cause": {
       "site": "Unconfirmed. One 10-minute log window with a healthy session is the only site evidence readable without credentials.",
@@ -7306,11 +7307,8 @@
       "site": "Read without credentials on 2026-12-16: Telemetry Service doors-0039-c919ae0bcb47 (75ceb465 plus three door-programme session files) at schema 20261116_0039; frontend 29de6cb2 / UJ7xc4SSKuMKz86icnf8U; 25.6 GiB free on / with both candidates staged. The HTTPS gateway answers a signed-out request with a redirect and keeps the requested address."
     },
     "open": [
-      "Owner approval for each stage: rehearsal (A), backend window (B), frontend switch (C), turning the feature on (D).",
-      "Vulnerability finding #2508 (CVE-2026-91094 in dpkg, no fix) keeps Container Supply Chain red on main.",
-      "Migration rehearsal on a restored copy for this candidate, off-device copy, free space on the Pi (25.6 GiB).",
-      "Owner decisions: trust period and the gate window for remembered browsers.",
-      "Stage D has no reviewed tool: the backend window tool cannot add the policy variable.",
+      "Run the updated plan before any activation. Require matching releases, unchanged peers, an empty device table, HTTPS, disk reserve, telemetry progress, rollback and a change to only AUTH_LOCAL_TRUSTED_DEVICE_SECONDS.",
+      "B4 recovery settings now reference the new image. Unit verification passed. The backup plan could not fit its 8 GiB limit and 20 GiB reserve. No backup ran and no data was removed.",
       "Unverified: sign-in after a night on the site, real Google sign-in and renewal, a physical phone and installed Safari, Chrome and Edge, a browser set to block cookies, the cookie relay of the site gateway, LAN without the WAN."
     ],
     "release": "docs/operations/trusted-browser-update-package.md and docs/operations/trusted-browser-release-plan.md.",
@@ -7327,7 +7325,7 @@
       "frontend_build": "6O5yzfBK1d8nQPglhD8AA",
       "frontend_zip_sha256": "38202a658800bd1da8315004e86dfc2dbf743af5074b94509cb7ac7aa8993c89",
       "frontend_evidence_pull_request": 2507,
-      "rollback": "Frontend: 29de6cb2 / UJ7xc4SSKuMKz86icnf8U, ZIP 58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267. Backend: the running image and schema 20261116_0039, by the window tool. Feature: AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=0 or revoke-trusted-devices --all."
+      "rollback": "Frontend: 29de6cb2 / UJ7xc4SSKuMKz86icnf8U, ZIP 58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267. Backend: the prior doors-0039-c919ae0bcb47-arm64 image and schema 20261116_0039, by the window tool. Feature: AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=0 or revoke-trusted-devices --all."
     }
   },
   "telemetry_dpkg_2508": {
@@ -7340,7 +7338,7 @@
       "arm64_candidate_id": "sha256:1baf41bcb7ec9b72b969b2f0864ad80fd4723e276f364e09fd0b6d73cd71cabc",
       "exposure": "The ARM64 image lacks /usr/bin/dpkg-source and dpkg-dev. Reassess on a change in the runtime, severity or Debian guidance."
     },
-    "site": "Stage A2 verified. No rehearsal result for 0047 yet. No independent backup verified for this window. No cutover or hardware action."
+    "site": "Stage A2 verification preceded the stage B installation. Run 49868837790 on e7dc1714 passed for all five images, including 58 policy tests. The #2510 exception expires after 2026-12-24 UTC."
   },
   "browser_activation_2511": {
     "issue": 2511,
@@ -7348,6 +7346,38 @@
     "source": "docs/operations/trusted-browser/nexolab-trusted-browser-window.py",
     "policy": "Disabled until separately enabled. Only a 30-day opt-in is supported. The Google gate keeps its existing limit.",
     "checks": "First activation, exact configuration delta, copy matching, signed-out entry behavior, continuity, explicit and automatic recovery tested with fixtures. No on-site activation or signed-in browser verification.",
-    "rollback": "Use the saved private rollback proof for the exact candidate. Exit 4 means unverified recovery. No schema downgrade by this tool."
+    "rollback": "Use the saved private rollback proof for the exact candidate. Exit 4 means unverified recovery. No schema downgrade by this tool.",
+    "site": "The #2511 plan passed with trust off. Both private HTTPS entries were FIT. The canonical public entry was GATE_FIRST and the explicit default port gave UNEXPECTED. No signed-in acceptance."
+  },
+  "browser_installation_2513": {
+    "issue": 2513,
+    "branch": "ops/2513-bind-activation-to-installation",
+    "source": "https://github.com/eNgine9r/nexolab-platform/issues/2505",
+    "baseline": "deployed_product_sha remains the earlier limited baseline. Backend and frontend identities are recorded independently.",
+    "stage_a": "The 13 December local archive was used for an isolated 0039 to 0047 to 0039 rehearsal. Upgrade took 3.83 s.",
+    "stage_c": {
+      "source_sha": "15aa943d34c34a3543775df2d8b730dd3e4d0238",
+      "build_id": "6O5yzfBK1d8nQPglhD8AA",
+      "zip_sha256": "38202a658800bd1da8315004e86dfc2dbf743af5074b94509cb7ac7aa8993c89",
+      "evidence": "Stage C on 2026-12-16. Operator Broker receipts 1227 (prepare) and 1228 (execute, exit 0). LAN, internal UI and both private HTTPS entries served 15aa943d / 6O5yzfBK1d8nQPglhD8AA at 18:42 UTC. The public sign-in returned 200 and protected routes redirected to sign-in (302)."
+    },
+    "stage_b": {
+      "source_sha": "897c5a62dd78e05354ffc0204c964da7600cb59b",
+      "image_id": "sha256:1baf41bcb7ec9b72b969b2f0864ad80fd4723e276f364e09fd0b6d73cd71cabc",
+      "schema": "20261215_0047",
+      "evidence": "Stage B was GREEN at 18:56 UTC on 2026-12-16. Migration 20261116_0039 to 20261215_0047 took 6.23 s. API ready, telemetry advancing, PostgreSQL and the agent retained their containers and restart counts.",
+      "recovery": "B4 recovery settings now reference the new image. Unit verification passed. The backup plan could not fit its 8 GiB limit and 20 GiB reserve. No backup ran and no data was removed."
+    },
+    "stage_d": {
+      "trust_days": 0,
+      "approved_days": 30,
+      "decision": "The owner approved 30 days of opt-in trust and use of the existing local archive without a new backup. Independent storage is unverified. The Google gateway remains unchanged.",
+      "limits": "First activation on the exact installed release only on 2026-12-16 UTC, within one hour of stage B and at most 75 hours after original local verification. A protected single-use local authorization lasts at most 10 minutes. Re-read the archive and verify the unchanged marker, successful B report and live installation. The normal independent-copy path remains the default.",
+      "pending": "Run the updated plan before any activation. Require matching releases, unchanged peers, an empty device table, HTTPS, disk reserve, telemetry progress, rollback and a change to only AUTH_LOCAL_TRUSTED_DEVICE_SECONDS."
+    },
+    "checks": {
+      "arm64": "46 of 46 offline tests passed using synthetic inputs on ARM64, including real Compose rendering with a disconnected Docker daemon.",
+      "local": "44 passed, two Docker-only tests skipped locally. State validation and whitespace checks passed."
+    }
   }
 }
