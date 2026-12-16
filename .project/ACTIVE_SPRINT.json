@@ -15069,6 +15069,31 @@
         "offline": "No new runtime dependencies. Separate ARM64 candidate inspection found no dpkg-source.",
         "site": "Stage A2 only. No hardware writes or active service change."
       }
+    },
+    {
+      "issue": 2511,
+      "title": "Controlled first activation and rollback for the #2505 remembered browser policy",
+      "branch": "ops/2511-trusted-browser-activation",
+      "priority": "critical",
+      "lifecycle": "needs_validation",
+      "depends_on": [
+        2505,
+        2508
+      ],
+      "scope": "Plan, check and reverse a 30-day opt-in on the pinned release. Change only AUTH_LOCAL_TRUSTED_DEVICE_SECONDS in telemetry-service. No gateway, credential, image or migration changes.",
+      "permitted_paths": [
+        "docs/operations/trusted-browser/nexolab-trusted-browser-window.py",
+        "docs/operations/trusted-browser-release-plan.md",
+        "tests/test_ci_trusted_browser_window.py",
+        ".project/"
+      ],
+      "evidence": {
+        "checks": {
+          "policy": "14 offline tests passed. The Compose test requires Docker. Both environment cases passed separately with synthetic input via Docker Compose config and no daemon.",
+          "regression": "23 backend-window tests passed locally. The existing Compose test was skipped without Docker."
+        },
+        "site": "Inactive. Rehearsal, verified independent copy, installed B/C, approved policy and usable HTTPS entry required before stage D."
+      }
     }
   ],
   "maintenance_actions": [

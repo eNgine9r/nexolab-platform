@@ -54,6 +54,41 @@ Two behaviours change with the backend image alone, also with the policy off:
 2. Frontend. Check both entries, the sign-in form without the choice, «Мої пристрої» listing the current session, and that pulling the network shows «Немає зв’язку» and recovers without a sign-in.
 3. Only then, and only if decided: set `AUTH_LOCAL_TRUSTED_DEVICE_SECONDS` and recreate the service. Telemetry acquisition is not involved, but the API restarts: do it inside an approved window.
 
+## Stage D operator procedure (#2511)
+
+[The policy tool](trusted-browser/nexolab-trusted-browser-window.py) is restricted to the ARM64 image `1baf41bcb7ec` of backend `897c5a62`, the schema `20261215_0047` and frontend `15aa943d` on both local entries. It supports first activation for 30 days from explicit sign-in. The switch changes only the Telemetry Service setting. The two-hour Google rule remains unchanged. A successful policy probe does not prove browser acceptance.
+
+Use an operator-owned private directory on the Pi containing the reviewed tool and three helpers from the same approved source. Supply the directory as `D`. Check the tool hash against the reviewed source before running it. The tool independently verifies the other three files.
+
+- `docs/operations/backend-window/nexolab-backend-window.py`
+- `docs/operations/network/wp2c-stage3-backend.py`
+- `docs/operations/trusted-browser/nexolab-trusted-browser-entry-check.py`
+
+After the release order and entry checks above, run the plan as `nexolab`. Set `ENTRY` to the actual same-origin HTTPS address. Repeat `--entry` for each additional HTTPS entry, in the same order in both commands. Never include a password, a query string or any cookie. The plan uses temporary private Compose files and does not recreate a container.
+
+```bash
+python3 -I -B "$D/nexolab-trusted-browser-window.py" plan --tools "$D" --entry "$ENTRY"
+```
+
+Require `TRUST_PLAN_ONLY`, at least one `FIT` result and a stable entry check. `GATE_FIRST` needs separate evidence from a signed-in browser. If the only entry redirects to Google, stop and verify the gateway and individual association under #2387 and #2398. Never lengthen the proxy session to pass this check. Plain HTTP, a changed build, a nonempty device table, an unverified copy or a configuration difference outside the single setting blocks first activation.
+
+Before executing, confirm the approved maintenance window, no active lab procedure requiring the API, recovery readiness, and explicit approval for the 30-day choice. Verify the destination again with the [independent-copy procedure](dr-offdevice-copy-1631.md). The operator needs private local copies of the Backup Lite verification marker (`MARKER`) and matching custody receipt (`CUSTODY`), both at most 26 hours old. Keep the key and backup contents outside the tool directory. The tool matches the two records and checks the read-back digest and size. The records alone cannot prove that the medium remains readable.
+
+```bash
+python3 -I -B "$D/nexolab-trusted-browser-window.py" execute --tools "$D" --entry "$ENTRY" \
+  --backup-verified "$MARKER" --custody "$CUSTODY" --approve-30-days
+```
+
+Exit 0 with `POLICY_ENABLED_30D` confirms the policy response, advancing telemetry and the unchanged peers. Run the site checks below. The private rollback files in `~/commander-workspaces/nexolab-trusted-browser-2511` contain runtime settings. Keep them on the host and out of logs, issue uploads and version control. A later release must explicitly preserve the chosen policy.
+
+For an acceptance failure use the checked rollback of this exact deployment. It needs neither internet nor a new backup.
+
+```bash
+python3 -I -B "$D/nexolab-trusted-browser-window.py" rollback --tools "$D"
+```
+
+Exit 0 with `TRUST_OFF_VERIFIED` confirms the requested rollback. Exit 2 means a precondition failed. Exit 3 means an automatic rollback succeeded after a failed activation. Exit 4 is a hard stop because recovery is unverified. Suspend further changes and follow the owner recovery procedure. Disabling does not erase device records. Before any later reactivation, review revocation and the restore cutoff separately.
+
 ## Acceptance on the site
 
 To be done by the owner or an operator. Record only outcomes, the entry class, the time and a safe status. Never record a cookie, a token, an address of a device or an account name.
