@@ -1,3 +1,9 @@
+## 2026-12-16 — Telemetry Service image review (#2508)
+
+The five saved reports from run `49659227217` reproduced one policy failure, `CVE-2026-91094` in `dpkg 1.22.22` for `telemetry-service`. Adding only that entry through 2026-12-24 inclusive let all five reports pass. A change in version, package, CVE, image, severity to CRITICAL or a known fix still blocks. No earlier exception was changed. This replay does not change the original run or replace fresh CI.
+
+For [#2505](../docs/operations/trusted-browser-update-package.md), the verified ARM64 image is staged at A2. Its filesystem lacks `/usr/bin/dpkg-source`. The running Telemetry Service and the UI remain unchanged, with the policy off. The release still requires a fresh rehearsal, backup and independent read-back. The new browser flow has no site acceptance yet.
+
 ## 2026-12-16 — Remembered browsers merged, update package prepared (#2505)
 
 #2506 is merged into `main` as `897c5a62` with the policy off. **Nothing is installed** and no Operator Broker `prepare` or `execute` was called. [The update package](../docs/operations/trusted-browser-update-package.md) holds both candidates, their checks and the way back.

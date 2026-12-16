@@ -662,12 +662,45 @@ def test_device_agent_patched_python_runtime_has_no_high_exceptions() -> None:
 
 
 
-def test_current_approval_is_bound_to_eighteen_reviewed_telemetry_versions() -> None:
+DPKG_CVE = "CVE-2026-91094"
+
+
+def test_2508_adds_one_exact_dpkg_decision_without_changing_the_previous_decisions() -> None:
+    path = ROOT / "security/vulnerability-exceptions.json"
+    entries = json.loads(path.read_text())["exceptions"]
+    assert len(entries) == 18
+    previous = [item for item in entries if item["vulnerability"] != DPKG_CVE]
+    assert len(previous) == 17
+    # Pin the complete earlier records, including all review dates and original rationales.
+    encoded = json.dumps(previous, separators=(",", ":"), ensure_ascii=True, sort_keys=True).encode()
+    assert hashlib.sha256(encoded).hexdigest() == "2397e1af3df8d5b9c393fac598a42d983c7de84fbebf22ee3087104624c1301e"
+    (item,) = [entry for entry in entries if entry["vulnerability"] == DPKG_CVE]
+    assert {key: value for key, value in item.items() if key != "reason"} == {
+        "image_id": "telemetry-service",
+        "package": "dpkg",
+        "vulnerability": DPKG_CVE,
+        "installed_version": "1.22.22",
+        "owner": "platform-security",
+        "expires_on": "2026-12-24",
+    }
+    for evidence in (
+        "#2508", "2026-12-16", "No automatic renewal", "run 49659227217", "18 HIGH, 0 CRITICAL",
+        "5249af1d040783c8ae748f5a4a4287135b1fbd966ab1646940ab1df985bd4b72",
+        "1baf41bcb7ec9b72b969b2f0864ad80fd4723e276f364e09fd0b6d73cd71cabc",
+        "dpkg-dev", "/usr/bin/dpkg-source", "Remove on a compatible fix", "No deployment permission",
+    ):
+        assert evidence in item["reason"]
+    MODULE.validate_exceptions(path, date(2026, 12, 24))
+    with pytest.raises(ValidationFailure, match="expired"):
+        MODULE.validate_exceptions(path, date(2026, 12, 25))
+
+
+def test_2026_12_11_approval_is_bound_to_retained_telemetry_versions() -> None:
     path = ROOT / "security/vulnerability-exceptions.json"
     entries = [
         item
         for item in json.loads(path.read_text())["exceptions"]
-        if item["vulnerability"] not in OPENSSL_QUIC_CVES
+        if item["vulnerability"] not in OPENSSL_QUIC_CVES and item["vulnerability"] != DPKG_CVE
     ]
     keys = sorted(
         (item["image_id"], item["package"], item["vulnerability"], item["installed_version"])
@@ -717,7 +750,7 @@ def test_openssl_quic_exceptions_are_retired_after_the_debian_fix() -> None:
 def test_2026_12_11_decision_keeps_every_per_finding_rationale_and_is_enforced() -> None:
     """#1447, PR #2244: the decision of 2026-12-11 per tuple, the earlier per-finding rationale kept in full."""
     path = ROOT / "security/vulnerability-exceptions.json"
-    entries = json.loads(path.read_text())["exceptions"]
+    entries = [item for item in json.loads(path.read_text())["exceptions"] if item["vulnerability"] != DPKG_CVE]
     assert len(entries) == 17
     for item in entries:
         reason = item["reason"]

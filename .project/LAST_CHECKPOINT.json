@@ -3,8 +3,8 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-15T22:33:45Z",
-  "actor": "Claude",
+  "timestamp": "2026-12-16T17:59:03Z",
+  "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Issue #2505: PR #2506 is merged into main as 897c5a62 with the policy off, and the update package is prepared. Nothing was installed and no Operator Broker prepare or execute was called. The active UI stays 29de6cb2 / UJ7xc4SSKuMKz86icnf8U and the Telemetry Service stays doors-0039-c919ae0bcb47 at schema 20261116_0039.",
+  "event": "Issue #2508 scopes the dpkg 1.22.22 decision to one Telemetry Service finding through 2026-12-24. Policy replay passed on five reports. Stage A2 for #2505 staged a verified ARM64 image on disk. The running backend remains on schema 20261116_0039 and remembered browsers remain off.",
   "shared_frontend_2499": {
     "verified_head_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
     "checks": {
@@ -6007,7 +6007,7 @@
       }
     }
   ],
-  "next_action": "Owner decisions for #2505: the vulnerability finding #2508, then stage A of docs/operations/trusted-browser-update-package.md (rehearsal, no production change), then separate approvals for the backend window, the frontend switch and turning the feature on. Retain /doors/link, the direct stand workspace and both review fixes from 29de6cb2 in any successor; the candidate 15aa943d does. Signed-in operator and physical acceptance remain separate. The optional LAN model decision (#2442) is unchanged.",
+  "next_action": "Check new CI and review evidence for #2508. For #2505 verify the 0039 to 0047 rehearsal and return to 0039, fresh verified backup, read-back on an independent device and available space before any switch. Verify both HTTPS entries and review the separate activation step. Preserve the installed door workspace and /doors/link. No change to #2442.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7329,5 +7329,17 @@
       "frontend_evidence_pull_request": 2507,
       "rollback": "Frontend: 29de6cb2 / UJ7xc4SSKuMKz86icnf8U, ZIP 58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267. Backend: the running image and schema 20261116_0039, by the window tool. Feature: AUTH_LOCAL_TRUSTED_DEVICE_SECONDS=0 or revoke-trusted-devices --all."
     }
+  },
+  "telemetry_dpkg_2508": {
+    "issue": 2508,
+    "branch": "security/2508-telemetry-dpkg-december",
+    "decision": "CVE-2026-91094, telemetry-service, dpkg 1.22.22, only HIGH without a known fix, through 2026-12-24 inclusive. Earlier entries unchanged. No automatic renewal.",
+    "evidence": {
+      "report_sha256": "5249af1d040783c8ae748f5a4a4287135b1fbd966ab1646940ab1df985bd4b72",
+      "report_set": "Five reports from 49659227217 replayed. Original block reproduced. Exact tuple, expiry and negative controls verified.",
+      "arm64_candidate_id": "sha256:1baf41bcb7ec9b72b969b2f0864ad80fd4723e276f364e09fd0b6d73cd71cabc",
+      "exposure": "The ARM64 image lacks /usr/bin/dpkg-source and dpkg-dev. Reassess on a change in the runtime, severity or Debian guidance."
+    },
+    "site": "Stage A2 verified. No rehearsal result for 0047 yet. No independent backup verified for this window. No cutover or hardware action."
   }
 }

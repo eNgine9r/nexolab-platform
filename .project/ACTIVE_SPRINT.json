@@ -15044,6 +15044,31 @@
         },
         "release": "Nothing installed and no Operator Broker prepare or execute was called. The package is docs/operations/trusted-browser-update-package.md. Open before installation: the rehearsal for this candidate, the off-device copy, free space on the Pi and the vulnerability finding #2508. The policy stays off until AUTH_LOCAL_TRUSTED_DEVICE_SECONDS is set in a separate, approved step."
       }
+    },
+    {
+      "issue": 2508,
+      "title": "Bound the Telemetry Service dpkg finding for the #2505 release",
+      "priority": "critical",
+      "branch": "security/2508-telemetry-dpkg-december",
+      "lifecycle": "completed",
+      "depends_on": [],
+      "scope": "One HIGH exception for telemetry-service / dpkg 1.22.22 / CVE-2026-91094 through 2026-12-24 inclusive. Recheck or remove by expiry. No renewal of earlier decisions or production changes.",
+      "permitted_paths": [
+        "security/vulnerability-exceptions.json",
+        ".project/",
+        "tests/test_container_supply_chain_policy.py"
+      ],
+      "evidence": {
+        "checks": {
+          "original_run": 49659227217,
+          "original_blockers": 1,
+          "replayed_reports": 5,
+          "unchanged_exceptions": 17,
+          "negative_cases": "Different image, package, version or CVE, CRITICAL, known fix, stale entry and expiry all rejected."
+        },
+        "offline": "No new runtime dependencies. Separate ARM64 candidate inspection found no dpkg-source.",
+        "site": "Stage A2 only. No hardware writes or active service change."
+      }
     }
   ],
   "maintenance_actions": [
