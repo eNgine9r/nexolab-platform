@@ -1,3 +1,9 @@
+## 2026-12-16 — Telemetry Service image decision (#2508) and pending site checks (#2505)
+
+- The exact exception covers only `dpkg 1.22.22` and `CVE-2026-91094` in `telemetry-service` through 2026-12-24 inclusive. All 17 earlier entries are unchanged. Remove on a compatible fix, a missing finding or a change in risk. Review the fresh CI result independently of the successful replay of the five archived reports.
+- Only the candidate image has been loaded. Require a new restore and migration rehearsal to `20261215_0047` and back to `20261116_0039`. Verify a backup no older than 26 hours and its independent copy before the release. Check space again before each step.
+- The separate activation tool and entry checks remain open. No change to the Google gateway window or the running services.
+
 ## 2026-12-16 — Update package for remembered browsers (#2505)
 
 Nothing is installed. Each item blocks a stage of [the update package](../docs/operations/trusted-browser-update-package.md).
