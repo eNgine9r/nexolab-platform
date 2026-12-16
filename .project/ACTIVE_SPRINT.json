@@ -47,7 +47,7 @@
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
     "frontend_build_id": "6O5yzfBK1d8nQPglhD8AA",
-    "frontend_release": "Remembered browser UI, 15aa943d (#2505, evidence-only PR #2507). Trust remains off.",
+    "frontend_release": "Remembered browser UI, 15aa943d (#2505, evidence-only PR #2507). Optional 30-day trust enabled on 2026-12-16.",
     "frontend_rollback_release": "Previous release 29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6 / UJ7xc4SSKuMKz86icnf8U. Release directory and ZIP 58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267 verified before stage C.",
     "frontend_runtime_evidence": "Stage C on 2026-12-16. Operator Broker receipts 1227 (prepare) and 1228 (execute, exit 0). LAN, internal UI and both private HTTPS entries served 15aa943d / 6O5yzfBK1d8nQPglhD8AA at 18:42 UTC. The public sign-in returned 200 and protected routes redirected to sign-in (302).",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
@@ -15043,7 +15043,7 @@
           "ci": "PR #2506 merged as 897c5a62 at its final head 45d3ab84: all 42 triggered checks passed, Merge Gate included. Unit and component tests 3067. Telemetry Service with PostgreSQL 1331 and 2. Browser acceptance over HTTPS 16 of 16 in the Chromium and WebKit engines with desktop and phone profiles. Schema round trip 20261116_0039 to 20261215_0047 and back with real Docker passed. Codex completed on that head with no findings.",
           "candidates": "Backend: main 897c5a62 as an arm64 Offline Bundle for an upgrade from 20261116_0039. Frontend: 15aa943d (installed 29de6cb2 merged with main), build 6O5yzfBK1d8nQPglhD8AA, ZIP 38202a658800bd1da8315004e86dfc2dbf743af5074b94509cb7ac7aa8993c89, CI green on PR #2507 (evidence only). See docs/operations/trusted-browser-update-package.md."
         },
-        "release": "Stages A, C and B completed on 2026-12-16. Do not repeat the migration or frontend switch. Stage D remains off (0 days). #2505 stays open for signed-in acceptance."
+        "release": "First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D. Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases."
       }
     },
     {
@@ -15077,7 +15077,7 @@
       "title": "Controlled first activation and rollback for the #2505 remembered browser policy",
       "branch": "ops/2511-trusted-browser-activation",
       "priority": "critical",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "depends_on": [
         2505,
         2508
@@ -15094,7 +15094,7 @@
           "policy": "14 offline tests passed. The Compose test requires Docker. Both environment cases passed separately with synthetic input via Docker Compose config and no daemon.",
           "regression": "23 backend-window tests passed locally. The existing Compose test was skipped without Docker."
         },
-        "site": "The #2511 plan passed with trust off. Both private HTTPS entries were FIT. The canonical public entry was GATE_FIRST and the explicit default port gave UNEXPECTED. No signed-in acceptance."
+        "site": "First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D. Both private HTTPS entries returned the installed build and the enabled 30-day policy. The public entry returned 200 and redirected protected requests to sign-in. The live configuration matched the one-setting change and the saved rollback checksums matched."
       }
     },
     {
@@ -15102,7 +15102,7 @@
       "title": "Bind first browser activation to this installation and the owner-verified recovery set",
       "priority": "critical",
       "branch": "ops/2513-bind-activation-to-installation",
-      "lifecycle": "needs_validation",
+      "lifecycle": "completed",
       "depends_on": [
         2505,
         2511
@@ -15122,9 +15122,35 @@
           "arm64": "46 of 46 offline tests passed using synthetic inputs on ARM64, including real Compose rendering with a disconnected Docker daemon.",
           "local": "44 passed, two Docker-only tests skipped locally. State validation and whitespace checks passed."
         },
-        "site": "Stages A, C and B completed on 2026-12-16. Do not repeat the migration or frontend switch. Stage D remains off (0 days). #2505 stays open for signed-in acceptance.",
+        "site": "First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D. Both private HTTPS entries returned the installed build and the enabled 30-day policy. The public entry returned 200 and redirected protected requests to sign-in. The live configuration matched the one-setting change and the saved rollback checksums matched.",
         "decision": "The owner approved 30 days of opt-in trust and use of the existing local archive without a new backup. Independent storage is unverified. The Google gateway remains unchanged.",
-        "pending": "Run the updated plan before any activation. Require matching releases, unchanged peers, an empty device table, HTTPS, disk reserve, telemetry progress, rollback and a change to only AUTH_LOCAL_TRUSTED_DEVICE_SECONDS."
+        "pending": "Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases."
+      }
+    },
+    {
+      "issue": 2515,
+      "branch": "docs/2515-installed-browser-trust",
+      "title": "Record the first activation and remaining signed-in browser checks",
+      "priority": "critical",
+      "lifecycle": "completed",
+      "depends_on": [
+        2513
+      ],
+      "scope": "Site evidence only. First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D.",
+      "permitted_paths": [
+        ".project/CURRENT_STATE.md",
+        ".project/ACTIVE_SPRINT.json",
+        ".project/BLOCKERS.md",
+        ".project/LAST_CHECKPOINT.json"
+      ],
+      "evidence": {
+        "checks": {
+          "policy": "Both private HTTPS entries returned the installed build and the enabled 30-day policy. The public entry returned 200 and redirected protected requests to sign-in. The live configuration matched the one-setting change and the saved rollback checksums matched.",
+          "browser": "Clean Chromium profiles on both private HTTPS entries showed the 30-day choice enabled and unchecked with the personal-device hint. On HTTP the choice was disabled with an HTTPS explanation. Before activation all three forms omitted the choice.",
+          "telemetry": "Within one minute either side of the API start, each of 30 streams recorded 12 readings. All 360 readings were present with a maximum capture interval of 10.01 s. PostgreSQL and the Device Agent kept the same container IDs and restart counts."
+        },
+        "recovery": "Independent storage remains unverified. No new backup was requested or made. The local recovery image was confirmed. Backup Lite planning remains capacity-blocked with an 8 GiB limit plus 20 GiB reserve.",
+        "remaining": "Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases."
       }
     }
   ],

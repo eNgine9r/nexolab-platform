@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-16T19:06:01Z",
+  "timestamp": "2026-12-16T19:26:36Z",
   "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Issue #2513 records the #2505 installation and prepares a single-use authorization for stage D. Stages A, C and B completed on 2026-12-16. Do not repeat the migration or frontend switch. Stage D remains off (0 days). #2505 stays open for signed-in acceptance.",
+  "event": "#2515. First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D.",
   "shared_frontend_2499": {
     "verified_head_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
     "checks": {
@@ -185,7 +185,7 @@
     "deployed_product_sha": "ffdefc4550d71e211724de1154ffe9057f905c9c",
     "frontend_compatibility_source_sha": "f02954091bfa3113c2f435b71d8a7189967b4865",
     "frontend_build_id": "6O5yzfBK1d8nQPglhD8AA",
-    "frontend_release": "Remembered browser UI, 15aa943d (#2505, evidence-only PR #2507). Trust remains off.",
+    "frontend_release": "Remembered browser UI, 15aa943d (#2505, evidence-only PR #2507). Optional 30-day trust enabled on 2026-12-16.",
     "frontend_rollback_release": "Previous release 29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6 / UJ7xc4SSKuMKz86icnf8U. Release directory and ZIP 58f8f991470f330c64e21e816886018aafb364783dfd5c6c18d0a40004f99267 verified before stage C.",
     "frontend_runtime_evidence": "Stage C on 2026-12-16. Operator Broker receipts 1227 (prepare) and 1228 (execute, exit 0). LAN, internal UI and both private HTTPS entries served 15aa943d / 6O5yzfBK1d8nQPglhD8AA at 18:42 UTC. The public sign-in returned 200 and protected routes redirected to sign-in (302).",
     "sdm120_candidate_compatibility_source_sha": "7db6c8c34c7c94874afe2a3301a2209585795744",
@@ -6008,7 +6008,7 @@
       }
     }
   ],
-  "next_action": "Review #2513 and verify its checks. Run the updated plan before any activation. Require matching releases, unchanged peers, an empty device table, HTTPS, disk reserve, telemetry progress, rollback and a change to only AUTH_LOCAL_TRUSTED_DEVICE_SECONDS. Stop on expiry or drift. Verify sign-in, idle return, revocation, Google and a physical phone separately. #2442 unchanged.",
+  "next_action": "Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases. #2442 unchanged.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -6017,7 +6017,7 @@
     "production_cutover_authorized": false,
     "mandatory_public_runtime_dependency": "none"
   },
-  "runtime_mutation": "Installed the shared frontend and Telemetry Service with migration to 0047 under #2505. No activation, gateway change or hardware write in #2513.",
+  "runtime_mutation": "The owner approved enabling opt-in browser trust after the frontend and backend update. Only Telemetry Service was recreated for activation. No gateway, acquisition, hardware or Modbus change.",
   "recovery_1388": {
     "incident": 1381,
     "recovery": 1384,
@@ -7281,7 +7281,7 @@
     "title": "Remember a personal browser and restore access to monitoring after idle time",
     "branch": "feat/2505-trusted-browser-sessions",
     "lifecycle": "needs_validation",
-    "status": "Stages A, C and B completed on 2026-12-16. Do not repeat the migration or frontend switch. Stage D remains off (0 days). #2505 stays open for signed-in acceptance.",
+    "status": "First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D.",
     "decision": "docs/adr/0015-remembered-browsers-for-local-sign-in.md (Proposed)",
     "cause": {
       "site": "Unconfirmed. One 10-minute log window with a healthy session is the only site evidence readable without credentials.",
@@ -7304,10 +7304,10 @@
     "evidence": {
       "local": "Telemetry Service tests on SQLite passed, including a service restart between sign-in and restore. Gateway, relay, activity-marker, policy-checker and entry-check tests passed.",
       "ci": "Final head 45d3ab84: all 42 triggered checks passed. Unit and component tests 3067. Telemetry Service with PostgreSQL 1331 and 2. Browser acceptance over HTTPS 16 of 16 in the Chromium and WebKit engines with desktop and phone profiles. Codex completed with no findings.",
-      "site": "Read without credentials on 2026-12-16: Telemetry Service doors-0039-c919ae0bcb47 (75ceb465 plus three door-programme session files) at schema 20261116_0039; frontend 29de6cb2 / UJ7xc4SSKuMKz86icnf8U; 25.6 GiB free on / with both candidates staged. The HTTPS gateway answers a signed-out request with a redirect and keeps the requested address."
+      "site": "Both private HTTPS entries returned the installed build and the enabled 30-day policy. The public entry returned 200 and redirected protected requests to sign-in. The live configuration matched the one-setting change and the saved rollback checksums matched. Clean Chromium profiles on both private HTTPS entries showed the 30-day choice enabled and unchecked with the personal-device hint. On HTTP the choice was disabled with an HTTPS explanation. Before activation all three forms omitted the choice."
     },
     "open": [
-      "Run the updated plan before any activation. Require matching releases, unchanged peers, an empty device table, HTTPS, disk reserve, telemetry progress, rollback and a change to only AUTH_LOCAL_TRUSTED_DEVICE_SECONDS.",
+      "Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases.",
       "B4 recovery settings now reference the new image. Unit verification passed. The backup plan could not fit its 8 GiB limit and 20 GiB reserve. No backup ran and no data was removed.",
       "Unverified: sign-in after a night on the site, real Google sign-in and renewal, a physical phone and installed Safari, Chrome and Edge, a browser set to block cookies, the cookie relay of the site gateway, LAN without the WAN."
     ],
@@ -7344,10 +7344,10 @@
     "issue": 2511,
     "branch": "ops/2511-trusted-browser-activation",
     "source": "docs/operations/trusted-browser/nexolab-trusted-browser-window.py",
-    "policy": "Disabled until separately enabled. Only a 30-day opt-in is supported. The Google gate keeps its existing limit.",
+    "policy": "A user can opt in for 30 days on HTTPS. The Google gateway remains unchanged and may still require confirmation after two idle hours.",
     "checks": "First activation, exact configuration delta, copy matching, signed-out entry behavior, continuity, explicit and automatic recovery tested with fixtures. No on-site activation or signed-in browser verification.",
     "rollback": "Use the saved private rollback proof for the exact candidate. Exit 4 means unverified recovery. No schema downgrade by this tool.",
-    "site": "The #2511 plan passed with trust off. Both private HTTPS entries were FIT. The canonical public entry was GATE_FIRST and the explicit default port gave UNEXPECTED. No signed-in acceptance."
+    "site": "First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D. Both private HTTPS entries returned the installed build and the enabled 30-day policy. The public entry returned 200 and redirected protected requests to sign-in. The live configuration matched the one-setting change and the saved rollback checksums matched."
   },
   "browser_installation_2513": {
     "issue": 2513,
@@ -7369,11 +7369,18 @@
       "recovery": "B4 recovery settings now reference the new image. Unit verification passed. The backup plan could not fit its 8 GiB limit and 20 GiB reserve. No backup ran and no data was removed."
     },
     "stage_d": {
-      "trust_days": 0,
+      "trust_days": 30,
       "approved_days": 30,
       "decision": "The owner approved 30 days of opt-in trust and use of the existing local archive without a new backup. Independent storage is unverified. The Google gateway remains unchanged.",
       "limits": "First activation on the exact installed release only on 2026-12-16 UTC, within one hour of stage B and at most 75 hours after original local verification. A protected single-use local authorization lasts at most 10 minutes. Re-read the archive and verify the unchanged marker, successful B report and live installation. The normal independent-copy path remains the default.",
-      "pending": "Run the updated plan before any activation. Require matching releases, unchanged peers, an empty device table, HTTPS, disk reserve, telemetry progress, rollback and a change to only AUTH_LOCAL_TRUSTED_DEVICE_SECONDS."
+      "pending": "Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases.",
+      "verified_at": "2026-12-16T19:24:47Z",
+      "result": "First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D.",
+      "policy": "Both private HTTPS entries returned the installed build and the enabled 30-day policy. The public entry returned 200 and redirected protected requests to sign-in. The live configuration matched the one-setting change and the saved rollback checksums matched.",
+      "browser": "Clean Chromium profiles on both private HTTPS entries showed the 30-day choice enabled and unchecked with the personal-device hint. On HTTP the choice was disabled with an HTTPS explanation. Before activation all three forms omitted the choice.",
+      "telemetry": "Within one minute either side of the API start, each of 30 streams recorded 12 readings. All 360 readings were present with a maximum capture interval of 10.01 s. PostgreSQL and the Device Agent kept the same container IDs and restart counts.",
+      "recovery": "Independent storage remains unverified. No new backup was requested or made. The local recovery image was confirmed. Backup Lite planning remains capacity-blocked with an 8 GiB limit plus 20 GiB reserve.",
+      "record_issue": 2515
     },
     "checks": {
       "arm64": "46 of 46 offline tests passed using synthetic inputs on ARM64, including real Compose rendering with a disconnected Docker daemon.",
