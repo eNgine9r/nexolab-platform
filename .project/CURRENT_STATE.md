@@ -1,3 +1,13 @@
+## 2026-12-16 — Installed releases and pending browser activation (#2505, #2513)
+
+[Site evidence](https://github.com/eNgine9r/nexolab-platform/issues/2505) supersedes the earlier staging notes below. The releases have separate identities. `deployed_product_sha` remains the earlier limited baseline.
+
+- **Stage C, 18:42 UTC.** Operator Broker prepared and switched to `15aa943d` / `6O5yzfBK1d8nQPglhD8AA` (receipts 1227 and 1228). LAN, the internal UI and both private HTTPS entries served this build. Keep `29de6cb2` for rollback and #2507 for evidence only.
+- **Stages A and B, GREEN at 18:56 UTC.** The isolated rehearsal used the 13 December archive and went from 0039 to 0047 and back (3.83 s up). The ARM64 Telemetry Service `897c5a62` migrated the site to `20261215_0047` in 6.23 s. The API was ready and readings advanced. PostgreSQL and the collection agent retained their containers without restarts.
+- **Stage D remains off.** The #2511 plan passed with two private HTTPS entries marked `FIT`. The owner approved 30 days of optional browser trust using the existing local archive without a new backup. Independent storage is unverified. The Google gateway keeps its two-hour idle window and may still require sign-in.
+
+[The proposed #2513 procedure](../docs/operations/trusted-browser-release-plan.md) applies only to first activation on this installation on 16 December 2026 UTC, within one hour of B and within 75 hours of original local verification. It requires a single-use local confirmation valid for at most ten minutes, a fresh archive read and matching original evidence. The ordinary independent-copy checks remain the default. Keep #2505 open for signed-in site acceptance.
+
 ## 2026-12-16 — First activation tool for remembered browsers (#2511)
 
 [Stage D](../docs/operations/trusted-browser-release-plan.md#stage-d-operator-procedure-2511) now has a separate plan, execute and rollback path for #2505. It checks the release identities and the independent copy, limits the change to one Telemetry Service setting and verifies the policy response, peers and advancing telemetry. The backend migration tool is unchanged.

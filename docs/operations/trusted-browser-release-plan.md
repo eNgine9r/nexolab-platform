@@ -2,9 +2,9 @@
 
 [Issue #2505](https://github.com/eNgine9r/nexolab-platform/issues/2505) · [ADR 0015](../adr/0015-remembered-browsers-for-local-sign-in.md) · [Security record](../security/trusted-browser-sessions.md)
 
-**Nothing here is installed.** This is the plan for a later, separately approved release. The candidates, their identities and the commands are in [the update package](trusted-browser-update-package.md). It does not authorize a switch, a restart, a migration or a change of the gateway. Every step that changes the site needs the owner's approval in words and the standard release gates (verified backup, Operator Broker, exact-head CI).
+**Installation record, 16 December 2026.** The site now runs Telemetry Service `897c5a62` at `20261215_0047` and frontend `15aa943d`. Stages B and C are complete. The original release description below describes the starting state. Do not repeat either switch. Follow [issue #2505](https://github.com/eNgine9r/nexolab-platform/issues/2505) for the latest activation and acceptance results. The [update package](trusted-browser-update-package.md) records the candidates and recovery paths.
 
-## What a release would change
+## Original release scope
 
 | Component         | Change                                                                               | Effect while the policy is off                       |
 | ----------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------- |
@@ -88,6 +88,29 @@ python3 -I -B "$D/nexolab-trusted-browser-window.py" rollback --tools "$D"
 ```
 
 Exit 0 with `TRUST_OFF_VERIFIED` confirms the requested rollback. Exit 2 means a precondition failed. Exit 3 means an automatic rollback succeeded after a failed activation. Exit 4 is a hard stop because recovery is unverified. Suspend further changes and follow the owner recovery procedure. Disabling does not erase device records. Before any later reactivation, review revocation and the restore cutoff separately.
+
+### First activation during the 16 December installation (#2513)
+
+The owner chose a 30-day opt-in and reuse of the 13 December local archive. The same host successfully rehearsed upgrade to 0047 and downgrade to 0039 on that archive. Loss of the host could still lose the archive. A restore could lose changes since its capture. The ordinary independent-copy procedure above remains the default.
+
+This exception applies once, on 16 December 2026 UTC, up to one hour after successful stage B and at most 75 hours after the original local verification. It cannot authorize a new migration or a gateway change. Check the signed-off source and CI, site activity, available rollback, HTTPS and the plan before starting. Compare the current full container ID, original marker digest and latest successful backend report digest with the installation record on the host. Use only the original marker filename. Keep all evidence local.
+
+1. Use a checksum-verified, owner-controlled copy of the reviewed tool. As the owner on the host, run the following command. It re-reads the encrypted archive, checks its size and digest and writes an exclusive, root-owned authorization in `/run`. It does not open a key or create a backup.
+
+   ```bash
+   python3 -I -B "$OWNER_TOOL" authorize-2513 --accept-local-only-30-days \
+     --marker-name "$MARKER_NAME" --marker-sha256 "$MARKER_SHA256" \
+     --report-sha256 "$REPORT_SHA256" --container-id "$CONTAINER_ID"
+   ```
+
+2. Require `LOCAL_READBACK_CONFIRMED_2513`. Within ten minutes run as the normal operator with the same entries used for the plan. Use the root-owned, read-only marker verified at B. Supply additional entries with repeated `--entry` flags.
+
+   ```bash
+   python3 -I -B "$D/nexolab-trusted-browser-window.py" execute --tools "$D" --entry "$ENTRY" \
+     --backup-verified "$MARKER" --same-installation-2513 --approve-30-days
+   ```
+
+3. The tool checks the marker, latest successful upgrade report, current container and authorization twice. The single-use record is written immediately before the switch. Any mismatch, expiry or previous use stops this path. Never change the dates, replace the authorization or reset its use record. The same rollback and exit codes apply. Verify the normal policy response and telemetry, then perform signed-in acceptance. Report local recovery and independent recovery separately.
 
 ## Acceptance on the site
 

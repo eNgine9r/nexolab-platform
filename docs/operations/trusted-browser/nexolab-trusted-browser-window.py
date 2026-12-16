@@ -10,6 +10,8 @@ import json
 import os
 import pwd
 import re
+import stat
+import sys
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,6 +26,8 @@ BUILD = "6O5yzfBK1d8nQPglhD8AA"
 FRONTEND = "15aa943d34c34a3543775df2d8b730dd3e4d0238"
 SCHEMA = "20261215_0047"
 WORKSPACE = "/home/nexolab/commander-workspaces/nexolab-trusted-browser-2511"
+LOCAL_APPROVAL = Path("/run/nexolab-2513-first-enable.json")
+ARCHIVES = Path("/var/backups/nexolab/dr")
 WINDOW = "nexolab-backend-window.py"
 ENTRY = "nexolab-trusted-browser-entry-check.py"
 HASHES = {
@@ -97,6 +101,92 @@ def validate_copy(marker, receipt, now):
     require(copied >= verified - skew, "COPY_PRECEDES_VERIFICATION")
 
 
+def checked_file(path, *, root=False):
+    require(path.resolve(strict=True) == path, "UNSAFE_EVIDENCE")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_size <= 131072, "UNSAFE_EVIDENCE")
+        if root:
+            require(info.st_uid == 0 and not info.st_mode & 0o022, "UNPROTECTED_EVIDENCE")
+        raw = stream.read(131073)
+    require(len(raw) == info.st_size, "EVIDENCE_CHANGED")
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+
+def check_local_marker(data, now):
+    # A local read-back is never an independent recovery receipt.
+    require(data.get("kind") == "nexolab-backup-lite-verified" and type(data.get("schema_version")) is int
+            and data["schema_version"] == 1 and data.get("status") == "LOCAL_RESTORE_VERIFIED", "INVALID_MARKER")
+    bundle = data["bundle"]
+    require(re.fullmatch(r"nexolab-dr-20261213T[0-9]{6}Z-[a-f0-9]{6}\.nxs", bundle["file"])
+            and re.fullmatch("[a-f0-9]{64}", bundle["sha256"])
+            and type(bundle["size"]) is int and bundle["size"] > 0, "INVALID_BUNDLE")
+    verified = datetime.fromisoformat(data["verified_at"])
+    require(now.astimezone(timezone.utc).date().isoformat() == "2026-12-16"
+            and timedelta(0) <= now - verified <= timedelta(hours=75), "LOCAL_WINDOW_EXPIRED")
+    return bundle
+
+
+def read_back(path, bundle):
+    require(path.resolve(strict=True) == path, "UNSAFE_ARCHIVE")
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        info = os.fstat(stream.fileno())
+        require(stat.S_ISREG(info.st_mode) and info.st_size == bundle["size"], "ARCHIVE_SIZE")
+        checksum = hashlib.file_digest(stream, "sha256").hexdigest()
+    require(checksum == bundle["sha256"], "ARCHIVE_CHANGED")
+    return checksum
+
+
+def authorize_local(argv):
+    """Owner-only read-back. No helper imports, shell, Docker calls or key access."""
+    cli = argparse.ArgumentParser(allow_abbrev=False)
+    cli.add_argument("--marker-name", required=True)
+    cli.add_argument("--marker-sha256", required=True)
+    cli.add_argument("--report-sha256", required=True)
+    cli.add_argument("--container-id", required=True)
+    cli.add_argument("--accept-local-only-30-days", required=True, action="store_true")
+    args = cli.parse_args(argv)
+    require(os.geteuid() == 0 and os.uname().nodename.split(".")[0] == "nexolab-edge-01", "OWNER_HOST_REQUIRED")
+    require(re.fullmatch(r"nexolab-dr-20261213T[0-9]{6}Z-[a-f0-9]{6}\.verified\.json", args.marker_name)
+            and all(re.fullmatch("[a-f0-9]{64}", x) for x in (args.marker_sha256, args.report_sha256,
+                                                               args.container_id)), "BAD_BINDING")
+    marker, sha = checked_file(ARCHIVES / args.marker_name, root=True)
+    require(sha == args.marker_sha256, "MARKER_CHANGED")
+    bundle = check_local_marker(marker, datetime.now(timezone.utc))
+    require(bundle["file"] == args.marker_name.removesuffix(".verified.json") + ".nxs", "BUNDLE_MISMATCH")
+    actual = read_back(ARCHIVES / bundle["file"], bundle)
+    approval = {"scope": "2513-local-only-30-days", "readback_sha256": actual, "marker_sha256": sha,
+                "report_sha256": args.report_sha256, "container_id": args.container_id,
+                "checked": datetime.now(timezone.utc).isoformat()}
+    gid = pwd.getpwnam("nexolab").pw_gid
+    fd = os.open(LOCAL_APPROVAL, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as stream:
+        json.dump(approval, stream)
+        stream.flush()
+        os.fchown(stream.fileno(), 0, gid)
+        os.fchmod(stream.fileno(), 0o640)
+    print("LOCAL_READBACK_CONFIRMED_2513")
+    return 0
+
+
+def validate_installation(marker, marker_sha, approval, report, report_sha, container_id, now):
+    bundle = check_local_marker(marker, now)
+    require(approval["scope"] == "2513-local-only-30-days" and approval["container_id"] == container_id
+            and approval["readback_sha256"] == bundle["sha256"] and approval["report_sha256"] == report_sha
+            and approval["marker_sha256"] == marker_sha == report["backup"]["sha256"]
+            and report["backup"]["bundle"] == bundle["file"]
+            and report["backup"]["verified_at"] == marker["verified_at"], "LOCAL_BINDING_CHANGED")
+    plan = report["plan"]
+    require(report["work_package"] == "2413-backend-window" and report["mode"] == "execute"
+            and report["outcome"] == "GREEN" and report["revision_after"] == SCHEMA
+            and plan["schema_revision"] == "20261116_0039" and plan["candidate_image_id"] == IMAGE_ID
+            and plan["candidate_revision"] == REV and plan["candidate_image"] == IMAGE, "WRONG_INSTALLATION")
+    finished = datetime.fromisoformat(report["finished_at_utc"])
+    checked = datetime.fromisoformat(approval["checked"])
+    require(finished <= checked <= now and now - checked <= timedelta(minutes=10)
+            and now - finished <= timedelta(hours=1), "INSTALLATION_EXPIRED")
+
+
 def load_tools(source):
     # Like the 0039 release, import only checked bytes from a fresh private directory.
     with tempfile.TemporaryDirectory() as tmp:
@@ -119,14 +209,18 @@ def parse_args(argv):
     cli.add_argument("--tools", type=Path, required=True)
     cli.add_argument("--entry", action="append", default=[], help="verified HTTPS origin, repeat per entry")
     cli.add_argument("--backup-verified", type=Path)
-    cli.add_argument("--custody", type=Path)
+    evidence = cli.add_mutually_exclusive_group()
+    evidence.add_argument("--custody", type=Path)
+    evidence.add_argument("--same-installation-2513", action="store_true")
     cli.add_argument("--approve-30-days", action="store_true")
     cli.set_defaults(expect_node="nexolab-edge-01", reserve_gib=20, docker_root="/var/lib/docker",
                      workspace=WORKSPACE, wait_seconds=180, continuity_seconds=180)
     args = cli.parse_args(argv)
-    if args.mode == "execute" and not (args.entry and args.backup_verified and args.custody and args.approve_30_days):
-        cli.error("execute requires --entry, --backup-verified, --custody and --approve-30-days")
-    if args.mode != "execute" and (args.approve_30_days or args.backup_verified or args.custody):
+    if args.mode == "execute" and not (args.entry and args.backup_verified and args.approve_30_days
+                                       and (args.custody or args.same_installation_2513)):
+        cli.error("execute requires an entry, verified marker, evidence and approval")
+    if args.mode != "execute" and (args.approve_30_days or args.backup_verified or args.custody
+                                   or args.same_installation_2513):
         cli.error("approval and backup evidence are for execute only")
     return args
 
@@ -197,6 +291,18 @@ class Window:
 
     def backup(self):
         marker, receipt = self.args.backup_verified, self.args.custody
+        if self.args.same_installation_2513:
+            approval, _ = checked_file(LOCAL_APPROVAL, root=True)
+            data, sha = checked_file(marker, root=True)
+            base = Path(self.bw.DEFAULT_WORKSPACE)
+            run = (base / "LATEST").read_text().strip()
+            require(re.fullmatch(r"[0-9]{8}T[0-9]{12}Z", run), "INVALID_RUN")
+            report_path, = (base / "runs" / run).glob("execute-report-*.json")
+            report, report_sha = checked_file(report_path)
+            require(report["run"] == run, "WRONG_EXECUTION")
+            validate_installation(data, sha, approval, report, report_sha, self.inspect()["Id"],
+                                  datetime.now(timezone.utc))
+            return
         require(all(p.is_file() and not p.is_symlink() and p.stat().st_size <= 131072
                     for p in (marker, receipt)), "UNSAFE_EVIDENCE")
         data = self.s3.read_json(marker, "MARKER_REQUIRED")
@@ -238,13 +344,17 @@ class Window:
             floor = self.s3.parse_ts(self.s3.continuity(self.args, floor))
             require(floor is not None, "NO_FRESH_DATA")
             self.eligible()
-            self.backup()
             live = self.inspect()
             require(live["Id"] == proof["container_id"] and self.s3.effective(live) == proof["baseline_effective"]
                     and self.peers() == peers, "BASE_DRIFT")
             self.checked(directory, proof, "rollback")
         path = self.checked(directory, proof, "candidate" if enable else "rollback")
         if enable:
+            self.backup()
+            if self.args.same_installation_2513:
+                self.s3.write_json(Path(self.args.workspace) / "used-2513.json",
+                                   {"mode": "same-host-only", "used": self.s3.utc_now()}, exclusive=True)
+                print("LOCAL_ONLY_2513_NO_INDEPENDENT_COPY", flush=True)
             self.started = True
         self.s3.run(self.s3.compose_up_argv(path, self.spec), timeout=300)
         self.s3.verify_service(self.spec, expected, self.args, {}, candidate=False)
@@ -269,6 +379,8 @@ class Window:
         return 3 if automatic else 0
 
     def execute(self, workspace):
+        if self.args.same_installation_2513:
+            require(not (workspace / "used-2513.json").exists(), "ALREADY_CONSUMED")
         self.backup()
         self.entry_results = self.entries()
         peers = self.peers()
@@ -326,9 +438,12 @@ class Window:
 
 
 def main(argv=None):
-    args = parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
     os.umask(0o077)
     try:
+        if argv[:1] == ["authorize-2513"]:
+            return authorize_local(argv[1:])
+        args = parse_args(argv)
         return Window(args, *load_tools(args.tools)).run()
     except (Exception, KeyboardInterrupt) as error:
         # Do not echo Compose diagnostics, response bodies, endpoints or operator settings.
