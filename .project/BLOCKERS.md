@@ -1,3 +1,9 @@
+## 2026-12-16 — Remembered browser policy execution (#2511)
+
+- Stage D tooling is prepared. The site still needs the #2505 rehearsal to 0047 and back to 0039, the independent read-back, installed backend and frontend, and an approved 30-day term. No activation result yet.
+- Require at least one verified same-origin HTTPS entry. A Google redirect alone does not establish that the device cookie is relayed. Keep the gateway session unchanged. Signed-in Google acceptance and an actual return after idle time remain open.
+- Stop on a failed rollback. Never retry activation over existing device records without a separate revocation review.
+
 ## 2026-12-16 — Telemetry Service image decision (#2508) and pending site checks (#2505)
 
 - The exact exception covers only `dpkg 1.22.22` and `CVE-2026-91094` in `telemetry-service` through 2026-12-24 inclusive. All 17 earlier entries are unchanged. Remove on a compatible fix, a missing finding or a change in risk. Review the fresh CI result independently of the successful replay of the five archived reports.

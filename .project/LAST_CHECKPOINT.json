@@ -3,7 +3,7 @@
   "project": "NEXOLAB",
   "profile": "LOCAL_LAN",
   "sprint": "PRODUCTION-READINESS-1",
-  "timestamp": "2026-12-16T17:59:03Z",
+  "timestamp": "2026-12-16T18:11:24Z",
   "actor": "Codex",
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
@@ -75,7 +75,7 @@
     "verification": "Local build y60w5J4bjr3in-6HWUeRj on synthetic UI, 2802 frontend tests, 485 Device Agent tests, TLS Mosquitto to PostgreSQL and FastAPI 6/6. No site, hardware or compliance evidence.",
     "next": "Independent acceptance blocked in #2464. Preserve existing deployment and rollback. Follow docs/operations/iso23953-door-stand.md."
   },
-  "event": "Issue #2508 scopes the dpkg 1.22.22 decision to one Telemetry Service finding through 2026-12-24. Policy replay passed on five reports. Stage A2 for #2505 staged a verified ARM64 image on disk. The running backend remains on schema 20261116_0039 and remembered browsers remain off.",
+  "event": "Issue #2511 prepares a first activation and rollback tool for #2505. No policy, gateway, running image or data changed. The telemetry-service image is staged at A2.",
   "shared_frontend_2499": {
     "verified_head_sha": "29de6cb20fe65410a9d023dcc2ecc08ad26bd1e6",
     "checks": {
@@ -6007,7 +6007,7 @@
       }
     }
   ],
-  "next_action": "Check new CI and review evidence for #2508. For #2505 verify the 0039 to 0047 rehearsal and return to 0039, fresh verified backup, read-back on an independent device and available space before any switch. Verify both HTTPS entries and review the separate activation step. Preserve the installed door workspace and /doors/link. No change to #2442.",
+  "next_action": "For #2505 verify A3/A4 and the new independent copy, then complete B and C with their rollback gates. Check HTTPS, trust term, policy tool and site acceptance before claiming recovery after idle. #2387 and #2398 remain separate for Google. #2442 unchanged.",
   "safety": {
     "modbus_write": "none",
     "hardware_write": "none",
@@ -7341,5 +7341,13 @@
       "exposure": "The ARM64 image lacks /usr/bin/dpkg-source and dpkg-dev. Reassess on a change in the runtime, severity or Debian guidance."
     },
     "site": "Stage A2 verified. No rehearsal result for 0047 yet. No independent backup verified for this window. No cutover or hardware action."
+  },
+  "browser_activation_2511": {
+    "issue": 2511,
+    "branch": "ops/2511-trusted-browser-activation",
+    "source": "docs/operations/trusted-browser/nexolab-trusted-browser-window.py",
+    "policy": "Disabled until separately enabled. Only a 30-day opt-in is supported. The Google gate keeps its existing limit.",
+    "checks": "First activation, exact configuration delta, copy matching, signed-out entry behavior, continuity, explicit and automatic recovery tested with fixtures. No on-site activation or signed-in browser verification.",
+    "rollback": "Use the saved private rollback proof for the exact candidate. Exit 4 means unverified recovery. No schema downgrade by this tool."
   }
 }
