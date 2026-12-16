@@ -1,10 +1,10 @@
-## 2026-12-16 — Activation pending after installation (#2513, #2505)
+## 2026-12-16 — Acceptance after activation (#2515, #2505)
 
-The installation supersedes the earlier blockers below. Do not repeat B or C. The policy is still off.
+First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D. This supersedes the older pending release notes below.
 
-- **First activation.** Review #2513 and run its plan. Only the installed release qualifies on 16 December 2026 UTC, within one hour of B, at most 75 hours after original local verification. Re-read it and match the original marker, B report and live system. Require a protected single-use local confirmation valid for at most ten minutes. Stop on expiry or drift. Preserve the normal independent-copy path, all entry and rollback checks and the disk reserve.
+- **Signed-in acceptance.** Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases.
 - **Recovery risk.** The owner approved 30 days with no new backup. Independent storage is unverified. B4 references the new image and unit verification passed. The backup plan lacked room for its 8 GiB limit plus 20 GiB reserve. No backup ran and no data was removed.
-- **Site acceptance.** The two private HTTPS entries were `FIT`. Public sign-in returned 200 and protected requests redirected (302). The canonical public address was `GATE_FIRST` and adding the default port returned `UNEXPECTED`. Verify cookie relay, sign-in, idle return, revocation and a physical phone separately. Google retains its two-hour idle window.
+- **Gateway.** The two private HTTPS entries were `FIT`. Public sign-in returned 200 and protected requests redirected (302). The canonical public address was `GATE_FIRST` and adding the default port returned `UNEXPECTED`. Verify cookie relay, sign-in, idle return, revocation and a physical phone separately. Google retains its two-hour idle window.
 - **Image policy.** Run `49868837790` passed for all five images. Revisit the #2508 exception for Telemetry Service `dpkg 1.22.22` by 24 December 2026 or earlier on a fix or risk change.
 
 ## 2026-12-16 — Remembered browser policy execution (#2511)

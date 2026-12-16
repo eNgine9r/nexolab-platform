@@ -1,12 +1,14 @@
-## 2026-12-16 — Installed releases and pending browser activation (#2505, #2513)
+## 2026-12-16 — Optional 30-day browser trust is active (#2505, #2515)
 
 [Site evidence](https://github.com/eNgine9r/nexolab-platform/issues/2505) supersedes the earlier staging notes below. The releases have separate identities. `deployed_product_sha` remains the earlier limited baseline.
 
 - **Stage C, 18:42 UTC.** Operator Broker prepared and switched to `15aa943d` / `6O5yzfBK1d8nQPglhD8AA` (receipts 1227 and 1228). LAN, the internal UI and both private HTTPS entries served this build. Keep `29de6cb2` for rollback and #2507 for evidence only.
 - **Stages A and B, GREEN at 18:56 UTC.** The isolated rehearsal used the 13 December archive and went from 0039 to 0047 and back (3.83 s up). The ARM64 Telemetry Service `897c5a62` migrated the site to `20261215_0047` in 6.23 s. The API was ready and readings advanced. PostgreSQL and the collection agent retained their containers without restarts.
-- **Stage D remains off.** The #2511 plan passed with two private HTTPS entries marked `FIT`. The owner approved 30 days of optional browser trust using the existing local archive without a new backup. Independent storage is unverified. The Google gateway keeps its two-hour idle window and may still require sign-in.
+- **Stage D, 19:24 UTC.** First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D. A user can opt in for 30 days on HTTPS. The Google gateway remains unchanged and may still require confirmation after two idle hours.
+- **Site checks.** Clean Chromium profiles on both private HTTPS entries showed the 30-day choice enabled and unchecked with the personal-device hint. On HTTP the choice was disabled with an HTTPS explanation. Before activation all three forms omitted the choice. Both private HTTPS entries returned the installed build and the enabled 30-day policy. The public entry returned 200 and redirected protected requests to sign-in. The live configuration matched the one-setting change and the saved rollback checksums matched.
+- **Continuity.** Within one minute either side of the API start, each of 30 streams recorded 12 readings. All 360 readings were present with a maximum capture interval of 10.01 s. PostgreSQL and the Device Agent kept the same container IDs and restart counts.
 
-[The proposed #2513 procedure](../docs/operations/trusted-browser-release-plan.md) applies only to first activation on this installation on 16 December 2026 UTC, within one hour of B and within 75 hours of original local verification. It requires a single-use local confirmation valid for at most ten minutes, a fresh archive read and matching original evidence. The ordinary independent-copy checks remain the default. Keep #2505 open for signed-in site acceptance.
+[The one-time procedure](../docs/operations/trusted-browser-release-plan.md) used the rechecked local archive with owner approval. Independent storage remains unverified. No new backup was requested or made. The local recovery image was confirmed. Backup Lite planning remains capacity-blocked with an 8 GiB limit plus 20 GiB reserve. Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases.
 
 ## 2026-12-16 — First activation tool for remembered browsers (#2511)
 
