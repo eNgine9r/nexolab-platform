@@ -7386,5 +7386,31 @@
       "arm64": "46 of 46 offline tests passed using synthetic inputs on ARM64, including real Compose rendering with a disconnected Docker daemon.",
       "local": "44 passed, two Docker-only tests skipped locally. State validation and whitespace checks passed."
     }
+  },
+  "ssd_audit_1877": {
+    "issue": 1877,
+    "recorded_at": "2026-12-17T16:40:00Z",
+    "actor": "Claude",
+    "status": "blocked",
+    "scope": "Read-only audit and cleanup inside the development account only. No production service, volume, image, backup or release changed.",
+    "free_gib": {
+      "before": 23.9,
+      "after_cleanup": 26.44,
+      "after_restart": 26.07,
+      "reserve": 20,
+      "backup_lite_plan_needs": 28
+    },
+    "removed_dev_account": "43 clean pushed worktrees 1.20 GiB; four hash-equal downloads 0.87 GiB; old CLI version, installer download, test folders and npm cache 0.47 GiB.",
+    "staged_manifests": {
+      "0d319de3b0c84c2dcfc3a8eaa9db45a9e3c26636198018dd2645ca7e1c136008": "storage.remove-inbox-artifacts, 4 ZIPs, 0.87 GiB, run before 2026-12-19T15:19Z",
+      "d89826df5460bd99a54ca8495be25b365dbac2e29b001c45700ad847df746894": "storage.remove-workspace-paths, 2.13 GiB",
+      "b4fde7daac7c700399ac6879c0b68bd621bee650ef5c47eaf8b209c5d88fbbd5": "storage.remove-workspace-paths, 2.52 GiB",
+      "5db89a089f6a9eac4e689a83734885763ed752c508ee5ee7da719bdfe03cc115": "storage.remove-workspace-paths, 1.79 GiB, only with another full copy of the 1381 bundle"
+    },
+    "owner_account": "apt-get clean 0.65 GiB, owner npm cache 0.34 GiB, then the Backup Lite --plan check. No backup.",
+    "growth": "PostgreSQL cluster 1.946 to 2.307 GB over 19.6 ingestion hours, about 0.41 GiB a day. One interval.",
+    "restart_2026_12_17": "No readings from 15:16:29 to 16:18:32 UTC. Cause unknown. Clock about 66 minutes behind at start (#1734 item 2e). 13 containers on the same images afterwards, policy enabled for 30 days, ext4 errors 0.",
+    "not_verified": "Backup Lite --plan (needs sudo), signed-in access, hashes of owner files, capture times of the first samples after the restart.",
+    "next_action": "Wait for the owner's approvals. Then run each approved manifest through the Operator Broker, verify services and free space after each, and ask the owner for the --plan result."
   }
 }
