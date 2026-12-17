@@ -1,3 +1,14 @@
+## 2026-12-17 — SSD space: owner decisions and steady growth (#1877)
+
+Free space is 26.07 GiB against a 20 GiB reserve. Backup Lite planning needs 28 GiB. [The audit record](https://github.com/eNgine9r/nexolab-platform/issues/1877) lists every item.
+
+- **Owner approvals.** Four manifests in the operator inbox each need a one-time approval: `0d319de3` for `storage.remove-inbox-artifacts` (0.87 GiB), then `d89826df` (2.13 GiB), `b4fde7da` (2.52 GiB) and `5db89a08` (1.79 GiB) for `storage.remove-workspace-paths`. Approve `5db89a08` only if another full copy of the 1381 bundle exists. The inbox manifest must run before 2026-12-19 15:19 UTC, six hours before its first CI artifact expires.
+- **Owner account.** `apt-get clean` (0.65 GiB) and the owner's npm cache (0.34 GiB). Then the Backup Lite `--plan` check, which must report `PLAN_OK`. Do not start a backup.
+- **Growth.** Measurement history adds about 0.41 GiB a day (one 20-hour interval). Without any release, the present margin above the reserve lasts about two weeks. Retention settings were not changed and are an owner decision.
+- **No tool yet.** HTTPS release directories outside the 15-entry stack and the `unified-update-c296c58f3cb2` workspace (5.5 GiB) have no Operator Broker operation. The disk monitor of #1877 is not installed.
+- **Rollback protection.** The `nexolab-trusted-browser-2511` workspace is protected only by a mention in the repository. Add it to the installed protected-path list before any workspace removal.
+- **Restart of 2026-12-17.** 62 minutes without readings, cause unknown. The clock started about 66 minutes behind (#1734, item 2e). Capture times of the first samples are unverified.
+
 ## 2026-12-16 — Acceptance after activation (#2515, #2505)
 
 First activation completed on 2026-12-16 at 19:24:47 UTC. POLICY_ENABLED_30D, exit 0. Opt-in only. The one-use approval was consumed. Do not repeat stages B, C or D. This supersedes the older pending release notes below.
