@@ -1,305 +1,248 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
+import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_PROGRAM } from "@/lib/sessions/door-program";
 import { DoorOpeningWorkspace } from "./door-opening-workspace";
 
 const mock = vi.hoisted(() => ({
-  user: "tech",
-  org: "lab",
-  mode: "live",
-  permissions: [] as string[],
-  pending: false,
-  paired: "unavailable",
-  list: vi.fn(),
-  get: vi.fn(),
-  save: vi.fn(),
-  verify: vi.fn(),
+  rights: ["dashboard.read", "sessions.manage", "sessions.operate"],
   send: vi.fn(),
-  begin: vi.fn(),
-  client: vi.fn(),
 }));
 vi.mock("@/components/dashboard/platform-account-boundary", () => ({
   usePlatformAccount: () => {
-    const membership = { organizationId: mock.org, permissions: mock.permissions, roles: [] };
+    const membership = { organizationId: "org", permissions: mock.rights, roles: [] };
     return {
-      operationPending: mock.pending,
-      beginOperation: mock.begin,
+      operationPending: false,
       security: {
-        mode: mock.mode,
+        mode: "live",
         state: "ready",
         membership,
-        session: { identity: { id: mock.user }, memberships: [membership] },
+        session: { identity: { id: "test" }, memberships: [membership] },
       },
     };
   },
 }));
 vi.mock("@/lib/sessions/api-client", () => ({
-  createSessionApiClient: (opts: unknown) => {
-    mock.client(opts);
-    return {
-      listSessions: mock.list,
-      getSession: mock.get,
-      saveDoorProgram: mock.save,
-      getDoorProgramForKiosk: mock.verify,
-    };
-  },
+  createSessionCredentialProvider: () => async () => ({ accessToken: "synthetic", organizationId: "org" }),
 }));
-vi.mock("@/components/sessions/use-door-kiosk", () => ({
-  useDoorKiosk: (id: string) => ({ status: id ? mock.paired : "unavailable", send: mock.send }),
-}));
-vi.mock("@/components/sessions/session-wizard", () => ({
-  SessionWizard: ({ onCreated }: { onCreated: (id: string) => void }) => (
-    <button onClick={() => onCreated("new")}>Створити чернетку</button>
-  ),
-}));
-const row = (id: string = "a", program = true) => ({
-  id,
-  organization_id: "lab",
-  title: "Вітрина " + id,
-  session_number: "LAB-" + id,
-  test_object: "Об’єкт " + id,
-  state: "draft",
-  lock_version: 1,
-  metadata_payload: program ? { iso23953_door_program: DEFAULT_PROGRAM } : {},
+const fixture = {
+  online: true,
+  editable: true,
+  lightReady: true,
+  light: false,
+  wifi: "Test",
+  modbus: true,
+  version: "abcd",
+  state: "READY",
+  program: DEFAULT_PROGRAM,
+};
+const answer = (patch = {}) => ({
+  ok: true,
+  json: async () => ({ ...fixture, seen: Date.now() / 1000, ...patch }),
 });
-const page = { items: [row(), row("b", false)], next_offset: null };
-const click = (id: string) => fireEvent.click(screen.getByTestId(id));
-const change = (id: string, value: string) => fireEvent.change(screen.getByTestId(id), { target: { value } });
-async function pick(id = "a") {
-  fireEvent.click(await screen.findByTestId("door-target-" + id));
-}
 beforeEach(() => {
-  vi.resetAllMocks();
-  localStorage.clear();
-  mock.user = "tech";
-  mock.org = "lab";
-  mock.mode = "live";
-  mock.pending = false;
-  mock.paired = "unavailable";
-  mock.permissions = ["dashboard.read", "sessions.manage"];
-  mock.list.mockResolvedValue(page);
-  mock.get.mockImplementation(async (id: string) => row(id, id === "a"));
-  mock.begin.mockReturnValue(vi.fn());
+  mock.rights = ["dashboard.read", "sessions.manage", "sessions.operate"];
+  mock.send.mockReset().mockResolvedValue(answer());
+  vi.stubGlobal("fetch", mock.send);
 });
 afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  localStorage.clear();
+});
+it("edits a paired stand without creating or selecting a session", async () => {
+  render(<DoorOpeningWorkspace />);
+  const count = await screen.findByTestId("door-count");
+  expect(screen.queryByText("Сесії випробувань")).toBeNull();
+  expect(screen.queryByText("Створити сесію")).toBeNull();
+  fireEvent.change(count, { target: { value: "4" } });
+  fireEvent.click(screen.getByTestId("door-debug"));
+  fireEvent.click(screen.getByText("Застосувати на стенді"));
+  await waitFor(() => expect(mock.send.mock.calls.some((c) => c[1].method === "POST")).toBe(true));
+  const posted = mock.send.mock.calls.find((c) => c[1].method === "POST")!;
+  expect(posted[0]).toBe("/doors/link");
+  expect(JSON.parse(posted[1].body)).toMatchObject({
+    type: "program",
+    version: "abcd",
+    value: { door_count: 4, review: { debug_10x: true } },
+  });
+  expect(mock.send.mock.calls.every((c) => c[0] === "/doors/link")).toBe(true);
+});
+it("keeps light actions explicit and respects a cancelled choice", async () => {
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  render(<DoorOpeningWorkspace />);
+  await screen.findByTestId("door-count");
+  fireEvent.click(screen.getByText("Увімкнути"));
+  expect(confirm).toHaveBeenCalledOnce();
+  expect(mock.send.mock.calls.every((c) => c[1].method !== "POST")).toBe(true);
+  confirm.mockReturnValue(true);
+  fireEvent.click(screen.getByText("Увімкнути"));
+  await waitFor(() => expect(mock.send.mock.calls.some((c) => c[1].method === "POST")).toBe(true));
+  const posted = mock.send.mock.calls.find((c) => c[1].method === "POST")!;
+  expect(JSON.parse(posted[1].body)).toMatchObject({ type: "light", value: true, version: "abcd" });
+});
+it("rejects stale edits after a change at the kiosk", async () => {
+  render(<DoorOpeningWorkspace />);
+  fireEvent.change(await screen.findByTestId("door-count"), { target: { value: "4" } });
+  mock.send.mockResolvedValue(answer({ version: "other" }));
+  fireEvent.click(screen.getByText("Оновити"));
+  await screen.findByText(/На стенді змінилися/);
+  expect((screen.getByText("Застосувати на стенді").closest("button") as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+});
+it.each([{ lightReady: false, editable: false }, { online: false }])(
+  "blocks output when unavailable %j",
+  async (patch) => {
+    mock.send.mockResolvedValue(answer(patch));
+    render(<DoorOpeningWorkspace />);
+    await waitFor(() => expect(mock.send).toHaveBeenCalled());
+    expect((screen.getByText("Увімкнути") as HTMLButtonElement).disabled).toBe(true);
+  },
+);
+it("does not give configuration editors implicit light access", async () => {
+  mock.rights = ["dashboard.read", "sessions.manage"];
+  render(<DoorOpeningWorkspace />);
+  await screen.findByTestId("door-count");
+  expect((screen.getByText("Увімкнути") as HTMLButtonElement).disabled).toBe(true);
 });
 
-describe("standalone door preparation", () => {
-  it.each([
-    ["live", ["dashboard.read"]],
-    ["live", ["sessions.operate"]],
-    ["demo", ["dashboard.read", "sessions.manage"]],
-  ])("does not load session data without live workspace access (%s %o)", (mode, permissions) => {
-    mock.mode = mode;
-    mock.permissions = permissions;
+const now = 1_800_000_000;
+const lightOn = () => screen.getByText("Увімкнути");
+const posted = () => mock.send.mock.calls.filter(([, init]) => init.method === "POST");
+async function mountWithClock() {
+  vi.useFakeTimers({ now: now * 1000 });
+  await act(async () => {
     render(<DoorOpeningWorkspace />);
-    expect(screen.queryByTestId("door-workspace")).toBeNull();
-    expect(mock.client).not.toHaveBeenCalled();
   });
+}
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+async function requestLight(post: () => Promise<unknown>) {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  mock.send.mockImplementation((_url, init) => (init.method === "POST" ? post() : answer()));
+  await mountWithClock();
+  await act(async () => {
+    fireEvent.click(lightOn());
+  });
+  expect(posted()).toHaveLength(1);
+  return JSON.parse(posted()[0][1].body).id as string;
+}
 
-  it("saves only a validated private template then applies and persists it in two explicit steps", async () => {
-    render(<DoorOpeningWorkspace />);
-    await screen.findByTestId("door-target-a");
-    expect(mock.get).not.toHaveBeenCalled();
-    expect(mock.client).toHaveBeenCalledWith(expect.objectContaining({ organizationId: "lab" }));
-    change("door-count", "7");
-    expect(screen.getByTestId("door-save-template")).toBeDisabled();
-    change("door-count", "4");
-    click("door-save-template");
-    const program = { ...DEFAULT_PROGRAM, door_count: 4 };
-    const key = Object.keys(localStorage).find((k) => k.startsWith("nexolab.doors.template."))!;
-    expect(JSON.parse(localStorage.getItem(key)!)).toEqual(program);
-    await pick();
-    expect(await screen.findByTestId("door-program")).toHaveAttribute("open");
-    expect(screen.getByTestId("door-count")).toHaveValue(3);
-    click("door-apply-template");
-    expect(screen.getByTestId("door-count")).toHaveValue(4);
-    expect(mock.save).not.toHaveBeenCalled();
-    const result = { ...row(), lock_version: 2, metadata_payload: { iso23953_door_program: program } };
-    mock.save.mockResolvedValueOnce(result);
-    mock.get.mockResolvedValueOnce(result);
-    click("door-save");
-    await screen.findByText(/версія сесії 2/);
-    expect(mock.save).toHaveBeenCalledWith("a", 1, program, expect.any(AbortSignal));
-    expect(mock.send).not.toHaveBeenCalled();
-    expect(screen.queryByTestId("door-send")).toBeNull();
+it.each([now - 7, now + 0.01, NaN, null, String(now)])(
+  "does not treat an online flag as fresh with seen=%s",
+  async (seen) => {
+    mock.send.mockResolvedValue(answer({ seen }));
+    await mountWithClock();
+    expect(screen.getByText("Немає зв’язку")).toBeInTheDocument();
+    expect(lightOn()).toBeDisabled();
+    expect(screen.getByText("Застосувати на стенді")).toBeDisabled();
+  },
+);
+
+it("uses the Pi's HTTP Date when the client clock is seven seconds behind", async () => {
+  const piNow = now + 7;
+  const headers = new Headers({ date: new Date(piNow * 1000).toUTCString() });
+  mock.send.mockResolvedValueOnce({ ...answer({ seen: piNow + 0.25 }), headers });
+  mock.send.mockResolvedValue({ ...answer({ seen: now }), headers });
+  await mountWithClock();
+  expect(lightOn()).toBeEnabled();
+  await act(async () => {
+    fireEvent.click(screen.getByText("Оновити"));
   });
-  it("guards a dirty template and an unsaved session when changing the target", async () => {
-    const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
-    render(<DoorOpeningWorkspace />);
-    change("door-duration", "8");
-    await pick();
-    expect(mock.get).not.toHaveBeenCalled();
-    expect(screen.getByTestId("door-duration")).toHaveValue(8);
-    ask.mockReturnValueOnce(true);
-    await pick();
-    await screen.findByTestId("door-program");
-    change("door-count", "1");
-    await pick("b");
-    expect(mock.get).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId("door-count")).toHaveValue(1);
-    expect(ask).toHaveBeenCalledTimes(3);
+  expect(screen.getByText("Немає зв’язку")).toBeInTheDocument();
+  expect(lightOn()).toBeDisabled();
+  expect(posted()).toHaveLength(0);
+});
+
+it("expires at the original timestamp even if the next poll repeats it", async () => {
+  mock.send.mockResolvedValue(answer({ seen: now - 2 }));
+  await mountWithClock();
+  fireEvent.change(screen.getByTestId("door-count"), { target: { value: "4" } });
+  await advance(4999);
+  expect(mock.send).toHaveBeenCalledTimes(2);
+  expect(lightOn()).toBeEnabled();
+  expect(screen.getByText("Застосувати на стенді")).toBeEnabled();
+  await advance(1);
+  expect(screen.queryByText("На зв’язку")).toBeNull();
+  expect(lightOn()).toBeDisabled();
+  expect(screen.getByText("Застосувати на стенді")).toBeDisabled();
+  expect(posted()).toHaveLength(0);
+});
+
+it("checks freshness after a blocking confirmation even before the expiry timer fires", async () => {
+  await mountWithClock();
+  vi.spyOn(window, "confirm").mockImplementation(() => {
+    vi.setSystemTime((now + 7) * 1000);
+    return true;
   });
-  it("ignores foreign preferences, malformed templates, unavailable storage and revoked roles", async () => {
-    const view = render(<DoorOpeningWorkspace />);
-    await screen.findByTestId("door-target-a");
-    change("door-count", "2");
-    click("door-save-template");
-    const key = Object.keys(localStorage).find((k) => k.startsWith("nexolab.doors.template."))!;
-    mock.user = "other";
-    view.rerender(<DoorOpeningWorkspace />);
-    expect(screen.getByTestId("door-count")).toHaveValue(3);
-    mock.user = "tech";
-    mock.org = "other";
-    mock.list.mockResolvedValue({ items: [], next_offset: null });
-    view.rerender(<DoorOpeningWorkspace />);
-    expect(screen.getByTestId("door-count")).toHaveValue(3);
-    mock.org = "lab";
-    view.rerender(<DoorOpeningWorkspace />);
-    expect(screen.getByTestId("door-count")).toHaveValue(2);
-    mock.permissions = ["dashboard.read"];
-    view.rerender(<DoorOpeningWorkspace />);
-    expect(screen.queryByTestId("door-count")).toBeNull();
-    localStorage.setItem(key, JSON.stringify({ ...DEFAULT_PROGRAM, door_count: 5, extras: true }));
-    mock.permissions = ["dashboard.read", "sessions.manage"];
-    view.rerender(<DoorOpeningWorkspace />);
-    await screen.findByText("Сесій за цими умовами немає.");
-    expect(screen.getByTestId("door-count")).toHaveValue(3);
-    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
-      throw new Error("blocked");
+  await act(async () => {
+    fireEvent.click(lightOn());
+  });
+  expect(window.confirm).toHaveBeenCalledOnce();
+  expect(posted()).toHaveLength(0);
+});
+
+it.each(["lost", 504, 503])(
+  "reconciles uncertain delivery (%s) with a fresh matching receipt",
+  async (status) => {
+    const id = await requestLight(async () => {
+      if (status === "lost") throw new TypeError("connection lost");
+      return { status };
     });
-    click("door-save-template");
-    expect(screen.getByRole("alert")).toHaveTextContent("Браузер не зберіг шаблон");
-  });
+    expect(lightOn()).toBeDisabled();
+    expect(screen.getByText("Оновити")).toBeDisabled();
+    fireEvent.click(lightOn());
+    mock.send.mockResolvedValue(answer({ receipt: { id: "other", status: "applied" } }));
+    await advance(1100);
+    expect(lightOn()).toBeDisabled();
+    const receipt = { id, status: "applied" };
+    mock.send.mockResolvedValue(answer({ seen: now - 7, receipt, light: true }));
+    await advance(1100);
+    expect(screen.getByText("Оновити")).toBeDisabled();
+    expect(screen.queryByText(/Контролер підтвердив/)).toBeNull();
+    mock.send.mockResolvedValue(answer({ receipt, light: true }));
+    await advance(1100);
+    expect(screen.getByText(/Контролер підтвердив/)).toBeInTheDocument();
+    expect(screen.getByText("Вимкнути")).toBeEnabled();
+    expect(posted()).toHaveLength(1);
+  },
+);
 
-  it("selects a newly created session without copying a template or leaving the workspace", async () => {
-    render(<DoorOpeningWorkspace />);
-    click("door-save-template");
-    click("door-new");
-    fireEvent.click(await screen.findByText("Створити чернетку"));
-    await screen.findByTestId("door-program");
-    expect(mock.get).toHaveBeenCalledWith("new", expect.any(AbortSignal));
-    expect(mock.save).not.toHaveBeenCalled();
-  });
-  it("supports search, paging and server state changes without selecting a target", async () => {
-    mock.list
-      .mockResolvedValueOnce({ ...page, next_offset: 25 })
-      .mockResolvedValueOnce({ items: [row("c")], next_offset: null });
-    render(<DoorOpeningWorkspace />);
-    await screen.findByTestId("door-target-a");
-    const input = screen.getByRole("searchbox");
-    fireEvent.change(input, { target: { value: "об’єкт b" } });
-    expect(screen.queryByTestId("door-target-a")).toBeNull();
-    expect(screen.getByTestId("door-target-b")).toBeVisible();
-    fireEvent.change(input, { target: { value: "" } });
-    fireEvent.click(screen.getByLabelText("Наступна сторінка"));
-    await screen.findByTestId("door-target-c");
-    expect(mock.list).toHaveBeenLastCalledWith(expect.objectContaining({ offset: 25 }), expect.anything());
-    fireEvent.change(screen.getByLabelText("Стан сесії"), { target: { value: "draft" } });
-    await screen.findByTestId("door-target-a");
-    expect(mock.list).toHaveBeenLastCalledWith(
-      expect.objectContaining({ offset: 0, state: "draft" }),
-      expect.anything(),
-    );
-    expect(mock.get).not.toHaveBeenCalled();
-  });
-  it("discards late detail responses and keeps a failed refresh read-only", async () => {
-    let resolve!: (value: unknown) => void;
-    mock.get.mockImplementationOnce(
-      () =>
-        new Promise((r) => {
-          resolve = r;
-        }),
-    );
-    render(<DoorOpeningWorkspace />);
-    await pick();
-    const signal = mock.get.mock.calls[0][1];
-    await pick("b");
-    await screen.findByText("Програму ще не збережено");
-    expect(signal.aborted).toBe(true);
-    await act(async () => resolve(row()));
-    expect(screen.getByText(/LAB-b ·/)).toBeVisible();
-    mock.get.mockRejectedValueOnce(new Error("private"));
-    fireEvent.click(screen.getByText("Оновити сесію"));
-    await screen.findByText(/Немає підтвердження/);
-    expect(screen.getByTestId("door-save")).toBeDisabled();
-    expect(screen.queryByText("private")).toBeNull();
-  });
-  it("rejects crossed organization lists and mismatched details and permits retry", async () => {
-    mock.list.mockResolvedValueOnce({ items: [{ ...row(), organization_id: "foreign" }], next_offset: null });
-    mock.get.mockResolvedValueOnce(row("unexpected"));
-    render(<DoorOpeningWorkspace />);
-    await screen.findByText(/Не вдалося отримати сесії/);
-    expect(screen.queryByTestId("door-target-a")).toBeNull();
-    fireEvent.click(screen.getByLabelText("Оновити список сесій"));
-    await pick();
-    await screen.findByText(/Немає підтвердження/);
-    expect(screen.queryByTestId("door-program")).toBeNull();
-    fireEvent.click(screen.getByText("Оновити сесію"));
-    await screen.findByTestId("door-program");
-  });
+it("keeps an uncertain command locked for 22 seconds without retrying", async () => {
+  await requestLight(async () => ({ status: 504 }));
+  await advance(21999);
+  expect(lightOn()).toBeDisabled();
+  await advance(1);
+  expect(lightOn()).toBeEnabled();
+  expect(screen.queryByText(/Контролер підтвердив/)).toBeNull();
+  expect(posted()).toHaveLength(1);
+});
 
-  it("keeps one kiosk return and permits operators to transmit only a freshly checked saved version", async () => {
-    mock.permissions = ["dashboard.read", "sessions.operate"];
-    mock.paired = "ready";
-    mock.verify.mockResolvedValueOnce(row());
-    const view = render(<DoorOpeningWorkspace />);
-    expect(screen.getByText("Повернутися на стенд")).toBeVisible();
-    expect(screen.queryByTestId("door-save-template")).toBeNull();
-    expect(screen.queryByTestId("door-new")).toBeNull();
-    await pick("b");
-    await screen.findByText(/програму не збережено/);
-    expect(screen.queryByTestId("door-send")).toBeNull();
-    await pick();
-    await screen.findByTestId("door-send");
-    expect(screen.getByTestId("door-mode")).toBeDisabled();
-    expect(screen.queryByTestId("door-save")).toBeNull();
-    click("door-send");
-    await waitFor(() =>
-      expect(mock.send).toHaveBeenCalledWith(
-        expect.objectContaining({ session_id: "a", program: DEFAULT_PROGRAM }),
-      ),
-    );
-    expect(mock.verify).toHaveBeenCalledWith("a", expect.any(AbortSignal));
-    mock.paired = "received";
-    view.rerender(<DoorOpeningWorkspace />);
-    expect(screen.getByText(/Кіоск отримав версію 1/)).toBeVisible();
-    expect(screen.getByTestId("door-target-b")).toBeDisabled();
-    expect(screen.getAllByText("Повернутися на стенд")).toHaveLength(1);
-  });
-  it.each([true, false])(
-    "preserves the frozen draft across a concurrent start (stored programme %s)",
-    async (hasPlan) => {
-      const id = hasPlan ? "a" : "b";
-      render(<DoorOpeningWorkspace />);
-      await pick(id);
-      await screen.findByTestId("door-count");
-      change("door-count", "5");
-      mock.get.mockResolvedValueOnce({ ...row(id, hasPlan), state: "running", lock_version: 2 });
-      fireEvent.click(screen.getByText("Оновити сесію"));
-      await screen.findByText(/вашу локальну чернетку/);
-      expect(screen.getByTestId("door-count")).toHaveValue(5);
-      expect(screen.getByTestId("door-count")).toBeDisabled();
-      expect(screen.queryByTestId("door-send")).toBeNull();
-      expect(screen.queryByTestId("door-save")).toBeNull();
-      fireEvent.click(screen.getByText("Скинути зміни"));
-      if (hasPlan) expect(screen.getByTestId("door-count")).toHaveValue(3);
-      else expect(screen.queryByTestId("door-program")).toBeNull();
-      expect(mock.save).not.toHaveBeenCalled();
-    },
-  );
-  it("exposes a past program read-only and gates historical data by permission", async () => {
-    mock.get.mockResolvedValue({ ...row(), state: "completed", started_at: "2026-01-01T00:00:00Z" });
-    const view = render(<DoorOpeningWorkspace />);
-    await pick();
-    expect(await screen.findByTestId("door-count")).toBeDisabled();
-    expect(screen.queryByTestId("door-save")).toBeNull();
-    expect(screen.queryByTestId("door-evidence")).toBeNull();
-    mock.permissions.push("telemetry.read");
-    view.rerender(<DoorOpeningWorkspace />);
-    await pick();
-    await screen.findByTestId("door-evidence");
-  });
+it("releases the controls immediately on an explicit 409", async () => {
+  await requestLight(async () => ({ status: 409 }));
+  expect(screen.getByText(/Стан змінився/)).toBeInTheDocument();
+  expect(lightOn()).toBeEnabled();
+});
+
+it("does not report success for an applied receipt with the wrong light value", async () => {
+  const id = await requestLight(async () => ({ status: 503 }));
+  mock.send.mockResolvedValue(answer({ receipt: { id, status: "applied" }, light: false }));
+  await advance(1100);
+  expect(screen.queryByText(/Контролер підтвердив/)).toBeNull();
+  expect(posted()).toHaveLength(1);
+});
+
+it("ignores a late POST rejection after a matching receipt", async () => {
+  const reply = Promise.withResolvers<{ status: number }>();
+  const id = await requestLight(() => reply.promise);
+  mock.send.mockResolvedValue(answer({ receipt: { id, status: "applied" }, light: true }));
+  await advance(1100);
+  expect(screen.getByText(/Контролер підтвердив/)).toBeInTheDocument();
+  await act(async () => reply.resolve({ status: 409 }));
+  expect(screen.getByText(/Контролер підтвердив/)).toBeInTheDocument();
+  expect(posted()).toHaveLength(1);
 });
