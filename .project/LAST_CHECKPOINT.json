@@ -7389,7 +7389,7 @@
   },
   "ssd_audit_1877": {
     "issue": 1877,
-    "recorded_at": "2026-12-18T14:46:00Z",
+    "recorded_at": "2026-12-19T03:05:00Z",
     "actor": "Claude",
     "status": "blocked",
     "scope": "Read-only audit and cleanup inside the development account only. No production service, volume, image, backup or release changed.",
@@ -7398,6 +7398,7 @@
       "after_cleanup": 26.44,
       "after_restart": 26.07,
       "on_2026_12_18": 25.64,
+      "on_2026_12_19": 25.5,
       "reserve": 20,
       "backup_lite_plan_needs": 28
     },
@@ -7409,7 +7410,8 @@
       "5db89a089f6a9eac4e689a83734885763ed752c508ee5ee7da719bdfe03cc115": "storage.remove-workspace-paths, 1.79 GiB, only with another full copy of the 1381 bundle"
     },
     "owner_account": "apt-get clean 0.65 GiB, owner npm cache 0.34 GiB, then the Backup Lite --plan check. No backup.",
-    "growth": "PostgreSQL cluster 1.946, 2.307 and 2.720 GB on 16, 17 and 18 December, about 0.41 GiB a day over two intervals.",
+    "growth": "PostgreSQL cluster 1.946, 2.307, 2.720 and 2.942 GB on 16, 17, 18 and 19 December, about 0.41 GiB a day over three intervals.",
+    "restart_2026_12_19": "No readings from 02:35:40 to 02:59:20 UTC. Cause unknown. Boot record about 27 minutes behind. 13 containers on the same images afterwards, policy enabled, ext4 errors 0, manifests intact. One unused old version of the development tool removed, 0.36 GiB.",
     "restart_2026_12_18": "No readings from 14:37:02 to 14:39:30 UTC. Cause unknown. Clock about four and a half minutes behind at start. 13 containers on the same images afterwards, policy enabled, ext4 errors 0, manifests intact.",
     "restart_2026_12_17": "No readings from 15:16:29 to 16:18:32 UTC. Cause unknown. Clock about 66 minutes behind at start (#1734 item 2e). 13 containers on the same images afterwards, policy enabled for 30 days, ext4 errors 0.",
     "not_verified": "Backup Lite --plan (needs sudo), signed-in access, hashes of owner files, capture times of the first samples after the restart.",
