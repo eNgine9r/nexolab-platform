@@ -23,6 +23,10 @@
 
 [The one-time procedure](../docs/operations/trusted-browser-release-plan.md) used the rechecked local archive with owner approval. Independent storage remains unverified. No new backup was requested or made. The local recovery image was confirmed. Backup Lite planning remains capacity-blocked with an 8 GiB limit plus 20 GiB reserve. Keep #2505 open for signed-in acceptance. Verify actual Google cookie relay and renewal, same-chart return after overnight idle, a physical phone, device revocation and LAN without WAN. Preserve the enabled policy in future backend releases.
 
+## 2026-12-29 — SSD exporter preflight and recovery protection (#2529)
+
+The disk timer is installed. The legacy single-file exporter omits its metrics. An offline check and rollback steps now cover the directory switch. 30 disk and observability tests passed. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings.
+
 ## 2026-12-16 — First activation tool for remembered browsers (#2511)
 
 [Stage D](../docs/operations/trusted-browser-release-plan.md#stage-d-operator-procedure-2511) now has a separate plan, execute and rollback path for #2505. It checks the release identities and the independent copy, limits the change to one Telemetry Service setting and verifies the policy response, peers and advancing telemetry. The backend migration tool is unchanged.
