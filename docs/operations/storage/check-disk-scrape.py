@@ -65,9 +65,22 @@ def check(directory: Path, now: float) -> dict:
     free, total, reserve = gauge("free_bytes"), gauge("total_bytes"), gauge("reserve_bytes")
     if not (0 <= free <= total and reserve >= 20 * GIB and gauge("headroom_bytes") == free - reserve):
         raise ValueError("inconsistent capacity or unsafe reserve")
-    forecast = gauge("forecast_ok")
-    if forecast not in (0, 1) or (forecast == 1 and gauge("forecast_days_to_reserve") < 0):
-        raise ValueError("invalid forecast")
+    groups = {
+        "forecast": ("days_to_reserve",),
+        "journal": ("bytes",),
+        "docker": ("images", "images_bytes", "images_reclaimable_bytes",
+                   "build_cache_bytes", "build_cache_reclaimable_bytes"),
+    }
+    for group, fields in groups.items():
+        available = gauge(group + "_ok")
+        if available not in (0, 1):
+            raise ValueError("invalid availability flag")
+        for field in fields:
+            key = group + "_" + field
+            if available and gauge(key) < 0:
+                raise ValueError("negative measurement")
+            if not available and "nexolab_disk_" + key in disk:
+                raise ValueError("measurement for unavailable group")
     return {"files": len(files), "legacy_preserved": len(previous), "samples": len(merged),
             "age_seconds": int(age), "free_bytes": int(free), "reserve_bytes": int(reserve)}
 

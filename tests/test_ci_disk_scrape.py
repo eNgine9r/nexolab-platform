@@ -67,6 +67,23 @@ class DirectoryScrape(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.check()
 
+    def test_availability_flags_require_complete_groups(self):
+        usage = {"image_count": 3, "images_bytes": 100, "images_reclaimable_bytes": 1,
+                 "build_cache_bytes": 10, "build_cache_reclaimable_bytes": 2}
+        data = RENDER(10000, 21 * GIB, 120 * GIB, 20 * GIB, 100, usage, 2)
+        self.disk.write_bytes(data)
+        self.assertEqual(self.check()["files"], 4)
+        for row in data.splitlines(keepends=True):
+            if row.startswith((b"nexolab_disk_journal_", b"nexolab_disk_docker_")):
+                self.disk.write_bytes(data.replace(row, b""))
+                with self.subTest(row=row), self.assertRaises(ValueError):
+                    self.check()
+        for flag in (b"journal_ok", b"docker_ok", b"forecast_ok"):
+            for value in (b"0", b"2"):
+                self.disk.write_bytes(data.replace(flag + b" 1", flag + b" " + value))
+                with self.subTest(flag=flag, value=value), self.assertRaises(ValueError):
+                    self.check()
+
     def test_refuse_symlink_fifo_and_unsafe_name(self):
         self.extra.unlink()
         self.extra.symlink_to(self.disk)

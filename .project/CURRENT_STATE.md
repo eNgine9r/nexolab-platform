@@ -25,7 +25,7 @@
 
 ## 2026-12-29 — SSD exporter preflight and recovery protection (#2529)
 
-The disk timer is installed. The legacy single-file exporter omits its metrics. An offline check and rollback steps now cover the directory switch. 30 disk and observability tests passed. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings.
+The disk timer is installed. The legacy single-file exporter omits its metrics. An offline check and rollback steps now cover the directory switch. 31 disk and observability tests passed, including missing or inconsistent optional groups. The site check preserved all four legacy gauges among 34 samples across four files. The installed promtool accepted the four optional rules. Metrics lint flagged existing HELP and unit naming warnings.
 
 ## 2026-12-16 — First activation tool for remembered browsers (#2511)
 
