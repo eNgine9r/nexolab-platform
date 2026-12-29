@@ -10,7 +10,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/eNgine9r/nexolab-platform",
-      "revision": "c955297f8060d969c0e1e9dc2d8e95351801e6ff"
+      "revision": "3ea266fb561bfd11427b4d33433b02dbfb82e0cb"
     },
     "views": [
       {
@@ -153,14 +153,14 @@
       "sources": [
         {
           "path": "services/device-agent/main.py",
-          "line": 871,
-          "end_line": 888,
+          "line": 897,
+          "end_line": 914,
           "label": "Датчики й прилади · main.py"
         },
         {
           "path": "services/device-agent/main.py",
-          "line": 1016,
-          "end_line": 1026,
+          "line": 1042,
+          "end_line": 1052,
           "label": "Датчики й прилади · main.py"
         }
       ],
@@ -177,8 +177,8 @@
       "sources": [
         {
           "path": "services/device-agent/main.py",
-          "line": 1299,
-          "end_line": 1328,
+          "line": 1325,
+          "end_line": 1354,
           "label": "Device Agent · main.py"
         }
       ],
@@ -195,8 +195,8 @@
       "sources": [
         {
           "path": "services/device-agent/main.py",
-          "line": 1342,
-          "end_line": 1363,
+          "line": 1368,
+          "end_line": 1389,
           "label": "Брокер MQTT · main.py"
         },
         {
