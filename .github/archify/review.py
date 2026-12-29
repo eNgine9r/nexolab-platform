@@ -42,7 +42,8 @@ SCOPES = {
 CONTRACT = {
     "src/app/doors/page.tsx": "<DoorOpeningWorkspace",
     "src/components/dashboard/sidebar.tsx": 'href: "/doors"',
-    "src/components/doors/door-opening-workspace.tsx": "<DoorProgramPanel",
+    "src/components/doors/door-opening-workspace.tsx": "<DoorProgramFields",
+    "src/app/doors/link/route.ts": "nexolab-dooropen.sock",
     "src/components/sessions/door-program-panel.tsx": "getDoorProgramForKiosk(",
     "src/components/sessions/use-door-kiosk.ts": "nexolab.door.plan",
     "src/lib/sessions/api-client.ts": "/door-program",
