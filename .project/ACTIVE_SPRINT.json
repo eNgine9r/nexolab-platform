@@ -249,6 +249,20 @@
       }
     },
     {
+      "issue": 2526,
+      "title": "Clock continuity in agent health",
+      "branch": "fix/2526-monotonic-agent-clock",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "Agent uptime uses a monotonic clock. Local health records observed UTC corrections without changing readings or requiring WAN.",
+      "evidence": {
+        "checks": {
+          "offline": "The four new tests reproduced the defect on the original source. All 12 clock tests and 489 offline agent tests passed on the candidate, along with compilation."
+        },
+        "pending": "Boot evidence supports loss of RTC holdover. This change cannot power equipment during an outage. Confirm backup power, clock retention and offline startup on the actual installation. No site switch."
+      }
+    },
+    {
       "issue": 2497,
       "title": "Keep the assistant label inside its launcher and clear of the alerts bell",
       "branch": "fix/2497-assistant-launcher-width",

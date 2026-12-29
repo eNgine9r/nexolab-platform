@@ -26,3 +26,18 @@ journalctl -b -u systemd-timesyncd --no-pager | tail -5                  # first
 ```
 
 Acceptance: unplug power for at least 10 minutes with the network disconnected, boot offline, and confirm `date -u` is within a few seconds of a reference clock before any sample is published. Then reconnect and confirm `NTPSynchronized=yes` with no large step.
+
+## Distinguish an outage from a clock correction (#2526)
+
+On a build containing #2526, Device Agent `GET /health` reports elapsed process time from a monotonic clock in `uptime_seconds`. The original UTC `started_at` remains available for forensics. A UTC adjustment cannot extend or shorten this uptime. Use host boot records to distinguish a container restart from a board restart.
+
+Compare `clock.synchronized` with `clock.step_count` and `clock.last_step`. A change of at least two seconds in UTC elapsed time relative to monotonic elapsed time increments the count. The latest observation includes `direction`, signed `offset_seconds` and `observed_at_uptime_seconds`. The baseline resets after each observation. The count and latest event survive synchronization until process exit. An unavailable synchronization probe stays unknown. A missing field on an older agent gives no assurance.
+
+A detected change bounds a suspect interval between observations. It can include accumulated drift or suspend time. Corrections that cancel between observations may be invisible. The first comparison includes time since agent startup. A device already running on a wrong clock can still report zero changes. Do not infer a power failure or repair individual sample times from this signal. Review original records, independent time evidence and stream continuity separately. Preserve the outbox and original timestamps. Sampling stays available with no WAN.
+
+### Acceptance at the site
+
+1. While production keeps running, compare the previous boot's last journal event, the next boot's RTC initialization, first synchronization, agent start, first capture and first persisted timestamp. Keep evidence local. Measure gaps separately from rejected writes and duplicate deliveries.
+2. Confirm power coverage for the Pi, storage and required measuring equipment. Verify RTC holdover and a reachable local time source at an isolated bench or during a separately approved maintenance window. Do not cut power to the running laboratory to test this change.
+3. With independent reference time, record the first sample after an offline start. Confirm that health can distinguish unavailable, unsynchronized and synchronized time. Verify queue drain, advancing captures, all expected streams and no unexplained duplicate or missing records. A corrected clock cannot reconstruct data that was never acquired.
+4. If the release fails, restore the retained agent image and configuration against the unchanged queue. Verify MQTT, the database and all active channels. No new runtime setting is needed for this change.
