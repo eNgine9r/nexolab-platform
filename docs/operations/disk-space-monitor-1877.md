@@ -57,3 +57,22 @@ reserve, so a release can be planned before any approval is requested.
 
 The DB growth forecast for telemetry (#1551)
 and automatic regenerable reclamation on a timer are follow-ups.
+
+## Check an existing installation before changing the exporter (#2529)
+
+A successful timer and a healthy HTTP exporter can coexist with zero disk alerts. The default exporter reads a single recovery file. Check the actual container setting, active Prometheus targets, series and loaded rules separately. Do not change the shared default.
+
+From a reviewed checkout, run the following offline against the local textfile directory. This reads the same bytes as the exporter and reports counts, age and capacity only.
+
+```bash
+python3 -I -B docs/operations/storage/check-disk-scrape.py /home/nexolab/nexolab-platform/runtime/observability
+```
+
+The check is specific to the pilot's scalar gauges and the Backup Lite status label. It requires a real directory of regular textfiles, the four original DR series, a recent disk reading, consistent free space and reserve, and a value for any available forecast. Duplicate series, unfamiliar label formats, a file changing during comparison, or an unsafe path require review. Check the exporter hash against the installed copy. Also check the exposition with the installed promtool. A capacity warning is a reason to preserve visibility even when available space is already low.
+
+1. Before an approved switch, record the exporter's Compose service hash, image ID, networks, read-only mounts, current single-file value and legacy DR sample set. Compare the rendered service against the running container. Validate the four optional rules with promtool. Record the IDs and restart counters of the agent, brokers, storage, telemetry and database. Check ingestion and queue depth.
+2. With separate approval, use the same project, source files and local image. Set only the textfile path to the mounted directory for the exporter service. Recreate only that service, with dependencies, build and pulls disabled. Preserve the explicit setting for subsequent recreation. Do not edit secret files or replace the whole stack.
+3. Confirm the exporter is healthy. Require the original DR series with unchanged values, disk free and reserve gauges matching the local file, a recent monitor timestamp and a successful scrape. Only after this comparison install the reviewed rules in the mounted rule directory, validate the whole configuration and reload Prometheus. Confirm the reload succeeded, the four rules are healthy and the target stays up. Check pending and firing states against their configured durations. Alertmanager delivery to the local sink is distinct from a notification reaching an operator.
+4. On failure, withdraw only the newly added rule file, revalidate and reload the previous rules. Restore the previous exporter setting and verified image, then verify the original service hash, DR series, target health and peer continuity. Confirm advancing persistence and no accumulating backlog. Never restart the database or acquisition to remedy an exporter error.
+
+The 24-hour forecast reflects all filesystem activity, including one-time downloads. Cross-check it against the longer history. A drop below 28 GiB can already block the Backup Lite plan before the 25 GiB warning. Do not infer that a release archive is expendable from similar filenames or an equal apparent size. Compare the retained content and skip an entire proposed removal manifest on any unresolved mismatch.
