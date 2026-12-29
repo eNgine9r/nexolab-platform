@@ -5,6 +5,15 @@
   "sprint": "PRODUCTION-READINESS-1",
   "timestamp": "2026-12-16T19:26:36Z",
   "actor": "Codex",
+  "p0_2525": {
+    "timestamp": "2026-12-29T07:44:19Z",
+    "issue": 2525,
+    "branch": "fix/2525-xjp60d-status-pacing",
+    "outcome": "The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md).",
+    "verification": "43 focused tests and all 491 Device Agent tests passed offline. Compilation passed.",
+    "blocker": "The first status request sometimes times out and the retry succeeds. A controlled comparison on the commissioned agent is still required. No setting, image or hardware was changed.",
+    "next": "Compare the commissioned source and rollback image before proposing a trial."
+  },
   "assistant_release_2475": {
     "source_sha": "ddcabca8f787a1ac43fb7da763dfa9cf7a06367b",
     "branch": "release/2440-contextual-assistant",

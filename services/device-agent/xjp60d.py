@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import time
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -100,6 +102,10 @@ class XJP60DReader:
     ) -> None:
         if scale <= 0:
             raise ValueError("scale must be positive")
+        gap = os.getenv("XJP60D_STATUS_GAP_MS", "0")
+        if gap not in {"0", "5", "10", "20"}:
+            raise ValueError("XJP60D_STATUS_GAP_MS must be 0, 5, 10 or 20")
+        self._status_gap_seconds = int(gap) / 1000
         self.client = client
         self.scale = scale
         self.unit = unit
@@ -111,6 +117,12 @@ class XJP60DReader:
             raise ValueError(f"XJP60D channel must be 1..6, got {channel}") from exc
 
         raw_value = self.client.read_holding_register(unit_id, value_address)
+        # #2525: one pause per pair, outside the transport retry and latency
+        # measurements. An uninstrumented reader never opts into the trial.
+        if self._status_gap_seconds:
+            is_normal_poll = getattr(self.client, "is_normal_poll", None)
+            if callable(is_normal_poll) and is_normal_poll("xjp60d") is True:
+                time.sleep(self._status_gap_seconds)
         raw_status = self.client.read_holding_register(unit_id, status_address)
         return decode_reading(
             unit_id,

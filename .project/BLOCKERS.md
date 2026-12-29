@@ -1,3 +1,7 @@
+## 2026-12-29 — XJP60D status timing (#2525)
+
+The first status request sometimes times out and the retry succeeds. A controlled comparison on the commissioned agent is still required. No setting, image or hardware was changed.
+
 ## 2026-12-17 — SSD space: owner decisions and steady growth (#1877)
 
 Free space is 25.50 GiB on 2026-12-19 against a 20 GiB reserve. Backup Lite planning needs 28 GiB. [The audit record](https://github.com/eNgine9r/nexolab-platform/issues/1877) lists every item.

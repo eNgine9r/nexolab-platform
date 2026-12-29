@@ -1,3 +1,7 @@
+## 2026-12-29 — XJP60D status timing (#2525)
+
+The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md). 43 focused tests and all 491 Device Agent tests passed offline. Compilation passed.
+
 ## 2026-12-17 — SSD audit, pending owner removals and an unplanned restart (#1877)
 
 [The audit record](https://github.com/eNgine9r/nexolab-platform/issues/1877) holds the full detail. Nothing below changed a production service.

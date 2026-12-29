@@ -190,6 +190,20 @@
   },
   "work_packages": [
     {
+      "issue": 2525,
+      "title": "XJP60D status timing",
+      "branch": "fix/2525-xjp60d-status-pacing",
+      "lifecycle": "needs_validation",
+      "depends_on": [],
+      "scope": "The scheduled reader can wait 5, 10 or 20 ms before reading status. Default timing remains unchanged. See [the trial plan](../docs/operations/xjp60d-status-pacing.md).",
+      "evidence": {
+        "checks": {
+          "offline": "43 focused tests and all 491 Device Agent tests passed offline. Compilation passed."
+        },
+        "pending": "The first status request sometimes times out and the retry succeeds. A controlled comparison on the commissioned agent is still required. No setting, image or hardware was changed."
+      }
+    },
+    {
       "issue": 2503,
       "title": "Record the shared UI activation and verified recovery target",
       "branch": "state/2503-shared-ui-installed",
